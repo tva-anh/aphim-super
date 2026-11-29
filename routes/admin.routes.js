@@ -1915,7 +1915,7 @@ router.get('/custom-streams/:slug', requireAdmin, (req, res) => {
 // POST /api/admin/custom-streams — Lưu hoặc cập nhật link phát cho phim
 router.post('/custom-streams', requireAdmin, (req, res) => {
     try {
-        const { slug, name, origin_name, poster_url, thumb_url, year, quality, lang, content, link_m3u8, link_embed, episodes } = req.body;
+        const { slug, name, origin_name, poster_url, thumb_url, year, quality, lang, content, time, trailer_url, category, country, type, link_m3u8, link_embed, server_name, episode_name, episode_slug, episodes } = req.body;
         if (!slug || !slug.trim()) {
             return res.status(400).json({ success: false, message: 'Vui lòng cung cấp slug phim hợp lệ' });
         }
@@ -1930,8 +1930,16 @@ router.post('/custom-streams', requireAdmin, (req, res) => {
             quality,
             lang,
             content,
+            time,
+            trailer_url,
+            category,
+            country,
+            type,
             link_m3u8,
             link_embed,
+            server_name,
+            episode_name,
+            episode_slug,
             episodes
         });
 

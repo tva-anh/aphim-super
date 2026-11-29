@@ -2817,22 +2817,21 @@
 
       let initialSlug = '';
       let initialName = '';
+      let initialOriginName = '';
       let initialPoster = '';
       let initialThumb = '';
       let initialYear = new Date().getFullYear();
       let initialQuality = 'Bản Đẹp Rạp (Full HD)';
-      let initialLang = 'Vietsub / Thuyết Minh';
+      let initialLang = 'Vietsub Full';
       let initialContent = '';
-      let existingM3u8 = '';
-      let existingEmbed = '';
-      let existingServerName = 'APhim VIP Server (R2 / CDN Bản Đẹp)';
-      let existingEpName = 'Full';
+      let existingServers = [];
       let hasCustom = false;
 
       if (slugOrMovie) {
         if (typeof slugOrMovie === 'object') {
           initialSlug = slugOrMovie.slug || '';
           initialName = slugOrMovie.name || '';
+          initialOriginName = slugOrMovie.origin_name || '';
           initialPoster = slugOrMovie.poster_url || slugOrMovie.poster || '';
           initialThumb = slugOrMovie.thumb_url || slugOrMovie.thumb || initialPoster;
           initialYear = slugOrMovie.year || initialYear;
@@ -2853,6 +2852,7 @@
               const it = data.item;
               hasCustom = true;
               initialName = it.name || initialName;
+              initialOriginName = it.origin_name || initialOriginName;
               initialPoster = it.poster_url || initialPoster;
               initialThumb = it.thumb_url || initialThumb;
               initialYear = it.year || initialYear;
@@ -2860,15 +2860,17 @@
               initialLang = it.lang || initialLang;
               initialContent = it.content || initialContent;
 
-              const firstServer = it.episodes?.[0];
-              if (firstServer) {
-                existingServerName = firstServer.server_name || existingServerName;
-                const firstEp = firstServer.server_data?.[0];
-                if (firstEp) {
-                  existingEpName = firstEp.name || existingEpName;
-                  existingM3u8 = firstEp.link_m3u8 || '';
-                  existingEmbed = firstEp.link_embed || '';
-                }
+              if (Array.isArray(it.episodes) && it.episodes.length > 0) {
+                existingServers = it.episodes.map((srv, idx) => {
+                  const firstEp = srv.server_data?.[0] || {};
+                  return {
+                    server_name: srv.server_name || `APhim VIP Server #${idx + 1}`,
+                    ep_name: firstEp.name || 'Full',
+                    ep_slug: firstEp.slug || 'tap-full',
+                    link_m3u8: firstEp.link_m3u8 || '',
+                    link_embed: firstEp.link_embed || ''
+                  };
+                });
               }
             }
           }
@@ -2883,6 +2885,7 @@
               const found = (sData.items || []).find(m => m.slug === initialSlug);
               if (found) {
                 initialName = initialName || found.name;
+                initialOriginName = initialOriginName || found.origin_name || '';
                 initialPoster = initialPoster || found.poster_url || found.thumb_url;
                 initialThumb = initialThumb || found.thumb_url || found.poster_url;
                 initialYear = initialYear || found.year;
@@ -2893,6 +2896,59 @@
         }
       }
 
+      if (existingServers.length === 0) {
+        existingServers = [{
+          server_name: 'APhim VIP Server (R2 / CDN Bản Đẹp)',
+          ep_name: 'Full',
+          ep_slug: 'tap-full',
+          link_m3u8: '',
+          link_embed: ''
+        }];
+      }
+
+      AdminCore._csExtraMeta = {
+        origin_name: initialOriginName,
+        thumb_url: initialThumb,
+        content: initialContent,
+        year: initialYear
+      };
+
+      const renderServerBlock = (srv, idx) => `
+        <div class="cs-server-block" data-cs-idx="${idx}" style="background: rgba(255,255,255,0.02); padding: 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 10px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+            <span style="font-size: 12px; font-weight: 700; color: #f59e0b;">Máy chủ #${idx + 1}</span>
+            <div style="display: flex; gap: 6px; align-items: center;">
+              <button type="button" class="btn btn-xs btn-outline" onclick="AdminCore.testCustomStreamPreview(${idx})" style="color: #38bdf8; border-color: rgba(56,189,248,0.4); display: flex; align-items: center; gap: 4px; font-size: 11px;">
+                <i data-lucide="play" style="width: 11px; height: 11px;"></i> Phát thử
+              </button>
+              ${idx > 0 ? `
+                <button type="button" class="btn btn-xs btn-danger" onclick="this.closest('.cs-server-block').remove(); AdminCore.reindexCustomServers();" style="font-size: 11px; padding: 2px 7px;">Xóa</button>
+              ` : ''}
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Link Stream M3U8 hoặc Cloudflare R2 / Direct MP4:</label>
+            <input type="text" class="form-control cs-srv-m3u8" value="${sanitize(srv.link_m3u8)}" placeholder="https://pub-xxxx.r2.dev/video.mp4 hoặc https://.../index.m3u8" style="font-family: monospace;">
+          </div>
+          <div class="form-group" style="margin-top: 8px;">
+            <label class="form-label">Link Iframe Embed (Dự phòng):</label>
+            <input type="text" class="form-control cs-srv-embed" value="${sanitize(srv.link_embed)}" placeholder="https://stream... (tùy chọn)" style="font-family: monospace;">
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px;">
+            <div class="form-group">
+              <label class="form-label">Tên Server hiển thị:</label>
+              <input type="text" class="form-control cs-srv-name" value="${sanitize(srv.server_name)}">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Tên Tập:</label>
+              <input type="text" class="form-control cs-srv-ep" value="${sanitize(srv.ep_name)}">
+            </div>
+          </div>
+        </div>
+      `;
+
+      AdminCore._renderCustomServerBlock = renderServerBlock;
+
       content.innerHTML = `
         <!-- Bảng tìm kiếm phim nhanh nếu chưa chọn hoặc muốn đổi phim -->
         <div class="inspector-section" style="margin-bottom: 16px;">
@@ -2901,7 +2957,7 @@
             <span style="font-size: 11px; color: var(--text-dim);">Tự động điền thông tin</span>
           </label>
           <div style="position: relative;">
-            <input type="text" id="csSearchMovieInput" class="form-control" placeholder="Gõ tên phim (ví dụ: Trại Buôn Người, Lật Mặt...)" style="padding-right: 32px;">
+            <input type="text" id="csSearchMovieInput" class="form-control" placeholder="Gõ tên phim (ví dụ: Trại Buôn Người, Trại Giam Hạnh Phúc...)" style="padding-right: 32px;">
             <div id="csSearchLoading" style="display: none; position: absolute; right: 10px; top: 9px;">
               <i data-lucide="loader" class="spin" style="width: 16px; height: 16px; color: var(--primary);"></i>
             </div>
@@ -2912,7 +2968,7 @@
         ${hasCustom ? `
           <div style="margin-bottom: 14px; padding: 10px 12px; border-radius: 8px; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); color: #a7f3d0; font-size: 12.5px; display: flex; align-items: center; justify-content: space-between;">
             <div>
-              <strong style="color: #34d399;">✅ Phim Đang Chiếu Bản Tùy Biến</strong>
+              <strong style="color: #34d399;">✅ Phim Đang Chiếu Bản Tùy Biến (${existingServers.length} Server)</strong>
               <div style="font-size: 11.5px; color: rgba(167, 243, 208, 0.8);">Phim này đã có link phát đang hoạt động trên website chính.</div>
             </div>
             <a href="/phim/${initialSlug}" target="_blank" class="btn btn-xs btn-outline" style="color: #34d399; border-color: #34d399; text-decoration: none;">Xem Web ➔</a>
@@ -2926,11 +2982,11 @@
             <div style="flex: 1; min-width: 0;">
               <div class="form-group">
                 <label class="form-label">Tên phim:</label>
-                <input type="text" id="csMovieName" class="form-control" value="${sanitize(initialName)}" placeholder="Ví dụ: Trại Buôn Người">
+                <input type="text" id="csMovieName" class="form-control" value="${sanitize(initialName)}" placeholder="Ví dụ: Trại Giam Hạnh Phúc">
               </div>
               <div class="form-group" style="margin-top: 8px;">
                 <label class="form-label">Slug URL:</label>
-                <input type="text" id="csMovieSlug" class="form-control" value="${sanitize(initialSlug)}" placeholder="trai-buon-nguoi" style="font-family: monospace;">
+                <input type="text" id="csMovieSlug" class="form-control" value="${sanitize(initialSlug)}" placeholder="trai-giam-hanh-phuc" style="font-family: monospace;">
               </div>
             </div>
           </div>
@@ -2947,55 +3003,44 @@
           </div>
 
           <div class="form-group" style="margin-top: 10px;">
-            <label class="form-label">Link Poster / Thumbnail URL:</label>
+            <label class="form-label">Link Poster URL:</label>
             <input type="text" id="csMoviePoster" class="form-control" value="${sanitize(initialPoster)}" placeholder="https://..." oninput="document.getElementById('csPosterPreview').src = this.value;">
+          </div>
+          <div class="form-group" style="margin-top: 8px;">
+            <label class="form-label">Link Thumbnail ngang (Backdrop):</label>
+            <input type="text" id="csMovieThumb" class="form-control" value="${sanitize(initialThumb)}" placeholder="https://... (tự lấy poster nếu để trống)">
           </div>
         </div>
 
-        <!-- Cấu hình luồng phát Stream Video -->
+        <!-- Cấu hình nhiều luồng phát Stream Video -->
         <div class="inspector-section" style="margin-top: 16px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
             <label class="form-label" style="font-weight: 700; color: #f59e0b; margin-bottom: 0;">
-              <i data-lucide="play-circle" style="width: 16px; height: 16px; display: inline-block; vertical-align: middle;"></i> Cấu Hình Luồng Phát (Stream):
+              <i data-lucide="play-circle" style="width: 16px; height: 16px; display: inline-block; vertical-align: middle;"></i> Danh Sách Luồng Phát (R2 / M3U8 / MP4):
             </label>
-            <span style="font-size: 11px; color: var(--text-muted);">Hỗ trợ R2, M3U8, MP4, Iframe</span>
+            <button type="button" class="btn btn-xs btn-outline" onclick="AdminCore.addCustomServerBlock()" style="color: #10b981; border-color: rgba(16,185,129,0.45); font-size: 11px;">
+              + Thêm Server
+            </button>
           </div>
 
-          <div class="form-group">
-            <label class="form-label">Link Stream M3U8 hoặc Cloudflare R2 / Direct MP4:</label>
-            <input type="text" id="csStreamM3U8" class="form-control" value="${sanitize(existingM3u8)}" placeholder="https://pub-xxxx.r2.dev/video.m3u8 hoặc https://.../video.mp4" style="font-family: monospace;">
-            <small style="font-size: 11px; color: var(--text-dim); display: block; margin-top: 4px;">⚡ Khuyến nghị: Dán link m3u8 hoặc mp4 từ Cloudflare R2 để tải siêu tốc không giật lag.</small>
+          <div id="csServersList">
+            ${existingServers.map((srv, idx) => renderServerBlock(srv, idx)).join('')}
           </div>
-
-          <div class="form-group" style="margin-top: 10px;">
-            <label class="form-label">Link Iframe Embed (Dự phòng):</label>
-            <input type="text" id="csStreamEmbed" class="form-control" value="${sanitize(existingEmbed)}" placeholder="https://stream... (tùy chọn)" style="font-family: monospace;">
-          </div>
-
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
-            <div class="form-group">
-              <label class="form-label">Tên Server hiển thị:</label>
-              <input type="text" id="csServerName" class="form-control" value="${sanitize(existingServerName)}">
-            </div>
-            <div class="form-group">
-              <label class="form-label">Tên Tập:</label>
-              <input type="text" id="csEpName" class="form-control" value="${sanitize(existingEpName)}">
-            </div>
-          </div>
+          <small style="font-size: 11px; color: var(--text-dim); display: block; margin-top: 2px;">⚡ Hỗ trợ nhiều máy chủ dự phòng (CAM Full, Link phụ R2...); Proxy bảo mật tự động phân biệt từng máy chủ.</small>
         </div>
 
         <!-- Khung xem thử (Live Stream Preview Player) -->
         <div class="inspector-section" style="margin-top: 16px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
             <label class="form-label" style="margin-bottom: 0;">Kiểm Tra & Phát Thử (Live Preview):</label>
-            <button type="button" class="btn btn-xs btn-outline" onclick="AdminCore.testCustomStreamPreview()" style="color: #38bdf8; border-color: rgba(56,189,248,0.4); display: flex; align-items: center; gap: 4px;">
-              <i data-lucide="play" style="width: 12px; height: 12px;"></i> Phát Thử Ngay
+            <button type="button" class="btn btn-xs btn-outline" onclick="AdminCore.testCustomStreamPreview(0)" style="color: #38bdf8; border-color: rgba(56,189,248,0.4); display: flex; align-items: center; gap: 4px;">
+              <i data-lucide="play" style="width: 12px; height: 12px;"></i> Phát Thử Server #1
             </button>
           </div>
           <div id="csPreviewPlayerContainer" style="position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden; border-radius: 8px; background: #000; border: 1px solid var(--border-default);">
             <div id="csPreviewPlaceholder" style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-dim); font-size: 12px; gap: 6px;">
               <i data-lucide="video" style="width: 24px; height: 24px; opacity: 0.5;"></i>
-              <span>Bấm "Phát Thử Ngay" để kiểm tra luồng video</span>
+              <span>Bấm "Phát thử" ở máy chủ muốn kiểm tra</span>
             </div>
           </div>
         </div>
@@ -3035,13 +3080,16 @@
                 resultsBox.style.display = 'block';
                 resultsBox.innerHTML = data.items.slice(0, 8).map(m => {
                   const poster = m.poster_url || m.thumb_url || '';
+                  const thumb = m.thumb_url || m.poster_url || '';
                   const fullPoster = poster.startsWith('http') ? poster : `https://phimimg.com/${poster.replace(/^\//, '')}`;
+                  const fullThumb = thumb.startsWith('http') ? thumb : `https://phimimg.com/${thumb.replace(/^\//, '')}`;
                   const isMomo = !!m.is_momo;
                   const itemJson = JSON.stringify({
                     slug: m.slug,
                     name: m.name,
                     origin_name: m.origin_name || '',
                     poster_url: fullPoster,
+                    thumb_url: fullThumb,
                     year: m.year,
                     content: m.content || ''
                   }).replace(/"/g, '&quot;');
@@ -3080,20 +3128,54 @@
       }
     },
 
+    addCustomServerBlock: () => {
+      const listEl = document.getElementById('csServersList');
+      if (!listEl || !AdminCore._renderCustomServerBlock) return;
+      const idx = listEl.querySelectorAll('.cs-server-block').length;
+      listEl.insertAdjacentHTML('beforeend', AdminCore._renderCustomServerBlock({
+        server_name: `Vietsub #${idx + 1} (Link Phụ R2)`,
+        ep_name: 'Full',
+        ep_slug: 'tap-full',
+        link_m3u8: '',
+        link_embed: ''
+      }, idx));
+      if (window.lucide) lucide.createIcons();
+    },
+
+    reindexCustomServers: () => {
+      const blocks = document.querySelectorAll('#csServersList .cs-server-block');
+      blocks.forEach((b, idx) => {
+        b.setAttribute('data-cs-idx', String(idx));
+        const title = b.querySelector('span');
+        if (title) title.textContent = `Máy chủ #${idx + 1}`;
+        const playBtn = b.querySelector('button[onclick*="testCustomStreamPreview"]');
+        if (playBtn) playBtn.setAttribute('onclick', `AdminCore.testCustomStreamPreview(${idx})`);
+      });
+    },
+
     selectMovieForCustomStream: (jsonStr) => {
       try {
         const m = JSON.parse(jsonStr.replace(/&quot;/g, '"'));
         const nameInput = document.getElementById('csMovieName');
         const slugInput = document.getElementById('csMovieSlug');
         const posterInput = document.getElementById('csMoviePoster');
+        const thumbInput = document.getElementById('csMovieThumb');
         const posterImg = document.getElementById('csPosterPreview');
         const resultsBox = document.getElementById('csSearchResults');
 
         if (nameInput) nameInput.value = m.name || '';
         if (slugInput) slugInput.value = m.slug || '';
         if (posterInput) posterInput.value = m.poster_url || '';
+        if (thumbInput) thumbInput.value = m.thumb_url || m.poster_url || '';
         if (posterImg && m.poster_url) posterImg.src = m.poster_url;
         if (resultsBox) resultsBox.style.display = 'none';
+
+        AdminCore._csExtraMeta = {
+          origin_name: m.origin_name || '',
+          thumb_url: m.thumb_url || m.poster_url || '',
+          content: m.content || '',
+          year: m.year || new Date().getFullYear()
+        };
 
         // Tự động kiểm tra xem phim đã có stream chưa
         if (m.slug) {
@@ -3102,22 +3184,21 @@
           }).then(r => r.json()).then(data => {
             if (data.success && data.item) {
               const it = data.item;
-              const sM3u8 = document.getElementById('csStreamM3U8');
-              const sEmbed = document.getElementById('csStreamEmbed');
-              const sServer = document.getElementById('csServerName');
-              const sEp = document.getElementById('csEpName');
-
-              const firstServer = it.episodes?.[0];
-              if (firstServer) {
-                if (sServer) sServer.value = firstServer.server_name || '';
-                const firstEp = firstServer.server_data?.[0];
-                if (firstEp) {
-                  if (sEp) sEp.value = firstEp.name || 'Full';
-                  if (sM3u8) sM3u8.value = firstEp.link_m3u8 || '';
-                  if (sEmbed) sEmbed.value = firstEp.link_embed || '';
-                }
+              const listEl = document.getElementById('csServersList');
+              if (listEl && Array.isArray(it.episodes) && it.episodes.length > 0 && AdminCore._renderCustomServerBlock) {
+                listEl.innerHTML = it.episodes.map((srv, idx) => {
+                  const firstEp = srv.server_data?.[0] || {};
+                  return AdminCore._renderCustomServerBlock({
+                    server_name: srv.server_name || `APhim VIP Server #${idx + 1}`,
+                    ep_name: firstEp.name || 'Full',
+                    ep_slug: firstEp.slug || 'tap-full',
+                    link_m3u8: firstEp.link_m3u8 || '',
+                    link_embed: firstEp.link_embed || ''
+                  }, idx);
+                }).join('');
+                if (window.lucide) lucide.createIcons();
               }
-              showToast(`Phim "${it.name}" đã có link phát trên hệ thống!`, 'info');
+              showToast(`Phim "${it.name}" đã có ${it.episodes?.length || 1} luồng phát trên hệ thống!`, 'info');
             }
           }).catch(() => {});
         }
@@ -3126,10 +3207,12 @@
       }
     },
 
-    testCustomStreamPreview: () => {
+    testCustomStreamPreview: (serverIdx = 0) => {
       const container = document.getElementById('csPreviewPlayerContainer');
-      const m3u8 = (document.getElementById('csStreamM3U8')?.value || '').trim();
-      const embed = (document.getElementById('csStreamEmbed')?.value || '').trim();
+      const blocks = document.querySelectorAll('#csServersList .cs-server-block');
+      const targetBlock = blocks[serverIdx] || blocks[0];
+      const m3u8 = (targetBlock?.querySelector('.cs-srv-m3u8')?.value || '').trim();
+      const embed = (targetBlock?.querySelector('.cs-srv-embed')?.value || '').trim();
 
       if (!container) return;
       if (!m3u8 && !embed) {
@@ -3179,22 +3262,37 @@
       const slug = (document.getElementById('csMovieSlug')?.value || '').trim().toLowerCase();
       const name = (document.getElementById('csMovieName')?.value || '').trim();
       const poster = (document.getElementById('csMoviePoster')?.value || '').trim();
+      const thumb = (document.getElementById('csMovieThumb')?.value || '').trim() || poster;
       const quality = (document.getElementById('csMovieQuality')?.value || '').trim();
       const lang = (document.getElementById('csMovieLang')?.value || '').trim();
-      const m3u8 = (document.getElementById('csStreamM3U8')?.value || '').trim();
-      const embed = (document.getElementById('csStreamEmbed')?.value || '').trim();
-      const serverName = (document.getElementById('csServerName')?.value || '').trim() || 'APhim VIP Server';
-      const epName = (document.getElementById('csEpName')?.value || '').trim() || 'Full';
+
+      const blocks = Array.from(document.querySelectorAll('#csServersList .cs-server-block'));
+      const episodes = blocks.map((b, idx) => {
+        const m3u8 = (b.querySelector('.cs-srv-m3u8')?.value || '').trim();
+        const embed = (b.querySelector('.cs-srv-embed')?.value || '').trim();
+        const serverName = (b.querySelector('.cs-srv-name')?.value || '').trim() || `APhim VIP Server #${idx + 1}`;
+        const epName = (b.querySelector('.cs-srv-ep')?.value || '').trim() || 'Full';
+        if (!m3u8 && !embed) return null;
+        return {
+          server_name: serverName,
+          server_data: [{
+            name: epName,
+            slug: 'tap-' + (epName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'full'),
+            link_m3u8: m3u8,
+            link_embed: embed
+          }]
+        };
+      }).filter(Boolean);
 
       if (!slug) {
-        showToast('Vui lòng nhập Slug URL cho phim (ví dụ: trai-buon-nguoi)!', 'warning');
+        showToast('Vui lòng nhập Slug URL cho phim (ví dụ: trai-giam-hanh-phuc)!', 'warning');
         return;
       }
       if (!name) {
         showToast('Vui lòng nhập Tên phim!', 'warning');
         return;
       }
-      if (!m3u8 && !embed) {
+      if (episodes.length === 0) {
         showToast('Vui lòng nhập ít nhất 1 link phát (M3U8 / MP4 hoặc Embed Iframe)!', 'warning');
         return;
       }
@@ -3206,6 +3304,8 @@
         if (window.lucide) lucide.createIcons();
       }
 
+      const extra = AdminCore._csExtraMeta || {};
+
       try {
         const res = await fetch('/api/admin/custom-streams', {
           method: 'POST',
@@ -3216,15 +3316,14 @@
           body: JSON.stringify({
             slug,
             name,
+            origin_name: extra.origin_name || '',
+            year: extra.year || new Date().getFullYear(),
+            content: extra.content || '',
             poster_url: poster,
-            thumb_url: poster,
+            thumb_url: thumb,
             quality: quality || 'Bản Đẹp Rạp (Full HD)',
-            lang: lang || 'Vietsub / Thuyết Minh',
-            server_name: serverName,
-            episode_name: epName,
-            episode_slug: epName.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'tap-full',
-            link_m3u8: m3u8,
-            link_embed: embed
+            lang: lang || 'Vietsub Full',
+            episodes
           })
         });
 

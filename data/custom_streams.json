@@ -591,5 +591,64 @@
     ],
     "created_at": 1795106234660,
     "updated_at": 1795107348885
+  },
+  "trai-giam-hanh-phuc": {
+    "slug": "trai-giam-hanh-phuc",
+    "name": "Trại Giam Hạnh Phúc",
+    "origin_name": "Trại Giam Hạnh Phúc",
+    "year": 2026,
+    "quality": "Bản Đẹp Rạp (Full HD)",
+    "lang": "Vietsub Full",
+    "thumb_url": "https://image-fworker.momocdn.net/momo-external/379a536eda2fe4619921b89cfe9dc1daa45d0cee66da4581c958592b58091f7b",
+    "poster_url": "https://cinema.momocdn.net/img/3867294930842850-tghp.jpg",
+    "content": "Phúc (Tuấn Trần) vốn là một thầy giáo hiền lành, nhưng phải ngồi tù sau khi gây ra án mạng để bảo vệ em gái mình (Sally Hồng Anh). Trong trại giam, lòng tốt của Phúc dần cảm hóa các bạn tù và cả Tú (Ma Ran Đô), người quản giáo luôn làm đúng nguyên tắc. Trong khi em gái Phúc phải một mình đối mặt với khó khăn ở bên ngoài, Long (Lương Thế Thành), một phạm nhân sừng sỏ, vẫn nuôi ý định trả thù anh.",
+    "category": [
+      "Phim Chiếu Rạp",
+      "Hài",
+      "Chính Kịch"
+    ],
+    "country": [
+      "Việt Nam"
+    ],
+    "type": "single",
+    "time": "2 giờ 3 phút",
+    "trailer_url": "https://www.youtube.com/watch?v=rG3MuGSBY5k",
+    "episodes": [
+      {
+        "server_name": "Vietsub #1 (CAM Full R2)",
+        "server_data": [
+          {
+            "name": "Full",
+            "slug": "tap-full",
+            "link_m3u8": "https://pub-8f3b918d77aa4174a8b7af09fda29a8a.r2.dev/cam-full.mp4",
+            "link_embed": ""
+          }
+        ]
+      },
+      {
+        "server_name": "Vietsub #2 (CAM Link Phụ Gốc R2)",
+        "server_data": [
+          {
+            "name": "Full",
+            "slug": "tap-full",
+            "link_m3u8": "https://pub-8f3b918d77aa4174a8b7af09fda29a8a.r2.dev/cam-phu-goc.mp4",
+            "link_embed": ""
+          }
+        ]
+      },
+      {
+        "server_name": "Vietsub #3 (CAM Link Phụ SV2 R2)",
+        "server_data": [
+          {
+            "name": "Full",
+            "slug": "tap-full",
+            "link_m3u8": "https://pub-8f3b918d77aa4174a8b7af09fda29a8a.r2.dev/cam-phu-sv2.mp4",
+            "link_embed": ""
+          }
+        ]
+      }
+    ],
+    "created_at": 1795932518418,
+    "updated_at": 1795932518418
   }
 }

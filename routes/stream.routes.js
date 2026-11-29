@@ -25,8 +25,10 @@ async function handleStreamProxy(req, res) {
 
     const cleanSlug = String(slug).replace(/\.(mp4|m3u8|webm|ts)$/i, '').toLowerCase().trim();
     const cleanEpSlug = epSlug ? String(epSlug).replace(/\.(mp4|m3u8|webm|ts)$/i, '').toLowerCase().trim() : '';
+    const rawSv = req.query.sv;
+    const serverIdx = (rawSv !== undefined && /^\d+$/.test(String(rawSv))) ? parseInt(String(rawSv), 10) : null;
 
-    const realUrl = customStreams.getRealStreamUrl(cleanSlug, cleanEpSlug);
+    const realUrl = customStreams.getRealStreamUrl(cleanSlug, cleanEpSlug, serverIdx);
     if (!realUrl) {
         return res.status(404).json({ error: 'Video stream not found', slug: cleanSlug });
     }
