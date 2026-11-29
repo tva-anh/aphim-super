@@ -390,40 +390,51 @@
                     relocateMovieInfoCard();
 
                     // 📐 DYNAMIC AUTO-SYNC HEIGHT: Guarantees Movie Info Card height matches Player Box with full content visibility
-                    function syncSidebarCardHeight() {
-                        relocateMovieInfoCard();
-                        const playerBox = document.getElementById('main-player-box');
-                        const infoCard = document.getElementById('main-movie-info-card');
-                        if (!playerBox || !infoCard) return;
+                    let _lastSyncMode = '';
+                    let _lastSyncHeight = 0;
+                    let _syncRafId = null;
 
-                        if (window.innerWidth >= 1024) {
-                            const playerHeight = Math.round(playerBox.getBoundingClientRect().height);
-                            if (playerHeight > 100) {
-                                infoCard.style.minHeight = playerHeight + 'px';
+                    function syncSidebarCardHeight() {
+                        if (_syncRafId) return;
+                        _syncRafId = requestAnimationFrame(() => {
+                            _syncRafId = null;
+                            relocateMovieInfoCard();
+                            const infoCard = document.getElementById('main-movie-info-card');
+                            if (!infoCard) return;
+
+                            if (window.innerWidth >= 1024) {
+                                const playerBox = document.getElementById('main-player-box');
+                                if (!playerBox) return;
+                                const playerHeight = Math.round(playerBox.getBoundingClientRect().height);
+                                if (playerHeight > 100 && (_lastSyncMode !== 'desktop' || Math.abs(playerHeight - _lastSyncHeight) > 2)) {
+                                    _lastSyncMode = 'desktop';
+                                    _lastSyncHeight = playerHeight;
+                                    infoCard.style.minHeight = playerHeight + 'px';
+                                    infoCard.style.height = 'auto';
+                                    infoCard.style.maxHeight = 'none';
+                                }
+                            } else if (_lastSyncMode !== 'mobile') {
+                                _lastSyncMode = 'mobile';
+                                _lastSyncHeight = 0;
                                 infoCard.style.height = 'auto';
                                 infoCard.style.maxHeight = 'none';
+                                infoCard.style.minHeight = 'auto';
                             }
-                        } else {
-                            infoCard.style.height = 'auto';
-                            infoCard.style.maxHeight = 'none';
-                            infoCard.style.minHeight = 'auto';
-                        }
+                        });
                     }
 
                     window.syncSidebarCardHeight = syncSidebarCardHeight;
-                    window.addEventListener('resize', syncSidebarCardHeight);
+                    window.addEventListener('resize', syncSidebarCardHeight, { passive: true });
                     window.addEventListener('orientationchange', () => {
                         setTimeout(syncSidebarCardHeight, 50);
                     });
                     window.addEventListener('load', syncSidebarCardHeight);
-                    setTimeout(syncSidebarCardHeight, 100);
-                    setTimeout(syncSidebarCardHeight, 400);
-                    setTimeout(syncSidebarCardHeight, 1000);
-                    setTimeout(syncSidebarCardHeight, 2500);
+                    setTimeout(syncSidebarCardHeight, 250);
+                    setTimeout(syncSidebarCardHeight, 1200);
 
                     if (typeof ResizeObserver !== 'undefined') {
                         const ro = new ResizeObserver(() => {
-                            syncSidebarCardHeight();
+                            if (window.innerWidth >= 1024) syncSidebarCardHeight();
                         });
                         const pb = document.getElementById('main-player-box');
                         if (pb) ro.observe(pb);

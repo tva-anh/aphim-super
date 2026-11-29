@@ -607,6 +607,7 @@ let autoSlideConfig = {
 };
 let autoSlideTimer = null;
 let isUserHoldingOrDragging = false;
+let isHeroInViewport = true;
 let lastAutoSlideConfigHash = '';
 
 function initHeroAutoSlide() {
@@ -655,6 +656,23 @@ function initHeroAutoSlide() {
         window.addEventListener('pointercancel', onUserHoldEnd, { passive: true });
         window.addEventListener('touchend', onUserHoldEnd, { passive: true });
         window.addEventListener('mouseup', onUserHoldEnd, { passive: true });
+
+        // Tạm dừng Auto-Slide khi Hero cuộn khuất khỏi màn hình để tránh chớp/đổi slide ngầm khi kéo lên lại
+        if ('IntersectionObserver' in window) {
+            try {
+                const heroVisObserver = new IntersectionObserver((entries) => {
+                    const entry = entries[0];
+                    if (!entry) return;
+                    isHeroInViewport = entry.isIntersecting;
+                    if (!isHeroInViewport) {
+                        clearAutoSlideTimer();
+                    } else if (autoSlideConfig.enabled && !isUserHoldingOrDragging) {
+                        startAutoSlideTimer();
+                    }
+                }, { threshold: 0.05 });
+                heroVisObserver.observe(heroEl);
+            } catch (_) {}
+        }
     }
 
     // 4. Tự động tạm dừng khi ẩn tab & tiếp tục khi trở lại tab / khôi phục từ bfcache
@@ -704,7 +722,7 @@ function applyAutoSlideConfig(cfg, forceRestart = false) {
 function startAutoSlideTimer() {
     clearAutoSlideTimer();
     if (!autoSlideConfig.enabled || !heroSlides || heroSlides.length <= 1) return;
-    if (isUserHoldingOrDragging) return; // Đang ấn giữ chuẩn bị kéo lướt -> tạm dừng
+    if (isUserHoldingOrDragging || !isHeroInViewport) return; // Đang giữ chuột hoặc đã cuộn qua Hero -> tạm dừng
 
     // Giới hạn độ trễ chuẩn xác theo đúng số giây Admin cài (3s - 10s)
     const delayMs = Math.min(10, Math.max(3, Number(autoSlideConfig.interval) || 6)) * 1000;
@@ -737,6 +755,7 @@ function resetAutoReturn() {
 // ================================================================
 let currentLayerName = 'A';
 let transitionTimer = null;
+let layerCleanupTimer = null;
 
 function selectHeroThumbnail(index) {
     switchHeroSlide(index);
@@ -756,6 +775,10 @@ function switchHeroSlide(newIndex, explicitDirection, isAutoReturn) {
     if (transitionTimer) {
         clearTimeout(transitionTimer);
         transitionTimer = null;
+    }
+    if (layerCleanupTimer) {
+        clearTimeout(layerCleanupTimer);
+        layerCleanupTimer = null;
     }
     isTransitioning = true;
     clearAutoSlideTimer();
@@ -798,9 +821,14 @@ function switchHeroSlide(newIndex, explicitDirection, isAutoReturn) {
         const targetSlug = movie.slug || movie.name || '';
         nextLayer.setAttribute('data-movie-slug', targetSlug);
         nextLayer.setAttribute('data-original-src', targetUrl);
+        nextLayer.decoding = 'sync';
         if (nextLayer.getAttribute('src') !== targetUrl) {
             nextLayer.src = targetUrl;
         }
+        nextLayer.style.willChange = 'opacity, transform';
+        currentLayer.style.willChange = 'opacity, transform';
+        nextLayer.style.visibility = 'visible';
+        currentLayer.style.visibility = 'visible';
         nextLayer.style.transition = 'none';
         nextLayer.style.transform = `translateZ(0) translateX(${direction * 48}px) scale(1.03)`;
         nextLayer.style.opacity = '0';
@@ -811,6 +839,7 @@ function switchHeroSlide(newIndex, explicitDirection, isAutoReturn) {
 
     // Chuẩn bị khung nội dung bên trái (Lướt nhẹ nhàng đồng bộ từ bên trái vào)
     if (heroInfoCol) {
+        heroInfoCol.style.willChange = 'opacity, transform';
         heroInfoCol.style.transition = 'none';
         heroInfoCol.style.opacity = '0';
         heroInfoCol.style.transform = `translateZ(0) translateX(${-direction * 45}px)`;
@@ -847,6 +876,21 @@ function switchHeroSlide(newIndex, explicitDirection, isAutoReturn) {
         transitionTimer = null;
         startAutoSlideTimer();
     }, 350);
+
+    // Giải phóng will-change & ẩn layer phụ sau khi animation 0.78s kết thúc để tiết kiệm VRAM GPU khi cuộn trang
+    layerCleanupTimer = setTimeout(() => {
+        if (currentLayer) {
+            currentLayer.style.visibility = 'hidden';
+            currentLayer.style.willChange = 'auto';
+        }
+        if (nextLayer) {
+            nextLayer.style.willChange = 'auto';
+        }
+        if (heroInfoCol) {
+            heroInfoCol.style.willChange = 'auto';
+        }
+        layerCleanupTimer = null;
+    }, 820);
 }
 
 // -- Build optimized image URL ------------------------------------
@@ -1579,11 +1623,13 @@ function renderHeroBannerContent(movie, isInstant) {
     const layerB = document.getElementById('heroImageLayerB');
     if (layerA) {
         if (finalUrl && layerA.getAttribute('src') !== finalUrl) layerA.src = finalUrl;
+        layerA.style.visibility = 'visible';
         layerA.style.opacity = '1';
         layerA.style.transform = 'translateZ(0) scale(1)';
     }
     if (layerB) {
         layerB.style.opacity = '0';
+        layerB.style.visibility = 'hidden';
     }
 
     if (finalUrl) {

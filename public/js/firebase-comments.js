@@ -792,8 +792,8 @@
             }
             /* Căn mép dưới khung bình luận trang /phim thẳng hàng tuyệt đối với mép dưới thẻ #10 bên cột trái */
             body.page-phim-detail #comments-section {
-                margin-top: 50px !important;
-                margin-bottom: 24px !important;
+                margin-top: 24px !important;
+                margin-bottom: 0 !important;
                 flex: 1 1 auto !important;
                 display: flex !important;
                 flex-direction: column !important;
@@ -808,7 +808,8 @@
                 flex: 1 1 auto !important;
             }
             body.page-phim-detail .ap-cmt-empty-msg {
-                flex: 1 1 auto !important;
+                flex: 0 0 auto !important;
+                margin: auto !important;
             }
         }
         .ap-cmt-wrapper {

@@ -1240,7 +1240,7 @@
                     <span id="breadcrumb-movie-name" class="text-white font-extrabold truncate flex-1 min-w-0"><%= typeof movie !== 'undefined' && movie ? (movie.name || movie.origin_name || '') : '' %></span>
                 </div>
 
-                <div class="movie-main-grid grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 xl:gap-10 mt-0 lg:mt-8 relative z-10">
+                <div class="movie-main-grid grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 xl:gap-10 mt-0 lg:mt-8 mb-6 lg:mb-8 relative z-10">
                     <div class="lg:col-span-4 xl:col-span-3 flex flex-col gap-4 lg:gap-6">
                         <style>
                             .custom-mobile-poster {
@@ -1941,7 +1941,7 @@
                         </script>
 
                         <!-- CÁC MỤC THÔNG TIN PHIM TRẮN SANG TRỌNG KHÔNG VIỀN BỌC NGOÀI LỚN -->
-                        <div class="flex flex-col gap-8 w-full mb-10 text-left">
+                        <div class="flex flex-col gap-6 lg:gap-7 w-full mb-0 text-left">
                             <!-- Khối 1: Nội dung phim -->
                             <div id="movie-content-section" class="w-full text-left">
                                 <h2 class="text-lg font-bold text-white mb-3">Nội dung phim</h2>
@@ -2031,7 +2031,7 @@
             <script src="/js/search-icon-enhance.js?v=99" defer></script>
             <script src="/js/image-optimization.js?v=200" defer></script>
             <script src="/js/seo-optimizer.js?v=100" defer></script>
-            <script src="/js/api.js?v=107" defer></script>
+            <script src="/js/api.js?v=108" defer></script>
             <script src="/js/premium-ad-blocker.js?v=99" defer></script>
             <script src="/js/user.js?v=99" defer></script>
             <script src="/js/rating.js?v=99" defer></script>
@@ -2051,8 +2051,8 @@
                         if (_prewarmed) return;
                         _prewarmed = true;
                         var assets = [
-                            { href: '/css/watch-page.css?v=20261125', as: 'style' },
-                            { href: '/js/watch.js?v=20261125', as: 'script' }
+                            { href: '/css/watch-page.css?v=20261129b', as: 'style' },
+                            { href: '/js/watch.js?v=20261129', as: 'script' }
                         ];
                         assets.forEach(function (item) {
                             try {
@@ -2107,8 +2107,8 @@
             <script src="/js/sticky-nav.js?v=99" defer></script>
 
             <!-- ====== Sidebar & Comments ====== -->
-            <script src="/js/top-weekly-sidebar.js?v=10014" defer></script>
-            <script src="/js/firebase-comments.js?v=20261127e" defer></script>
+            <script src="/js/top-weekly-sidebar.js?v=10016" defer></script>
+            <script src="/js/firebase-comments.js?v=20261129b" defer></script>
 
             <script src="/js/nav-active-indicator.js?v=99" defer></script>
 

@@ -4010,17 +4010,15 @@
             }
         }
 
-        if (!observerActive) {
-            function onScroll() {
-                if (!ticking) {
-                    requestAnimationFrame(function () {
-                        updateSofaHeaderScroll(false);
-                    });
-                    ticking = true;
-                }
+        // Đồng bộ tức thì khi băng qua ngưỡng 24px (tránh trễ 1-2 frame của IntersectionObserver khi kéo lên đỉnh y=0)
+        // Chỉ ghi DOM đúng 1 lần khi trạng thái đổi, 0 reflow khi cuộn bình thường.
+        window.addEventListener('scroll', function () {
+            var y = window.scrollY || document.documentElement.scrollTop || 0;
+            var want = y > 24 ? 'scrolled' : 'top';
+            if (want !== lastAppliedHeaderState) {
+                updateSofaHeaderScroll(false, want);
             }
-            window.addEventListener('scroll', onScroll, { passive: true });
-        }
+        }, { passive: true });
 
         // Tránh Forced Synchronous Reflow tại DOMContentLoaded khi IntersectionObserver đã hoạt động
         if (!observerActive) {

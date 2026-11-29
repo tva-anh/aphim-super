@@ -1427,19 +1427,29 @@ function renderMovieInfo(movie, episode) {
     const sidebarPoster = document.getElementById('sidebar-poster');
     if (sidebarPoster) {
         const posterUrl = movieAPI.getImageURL(movie.poster_url || movie.thumb_url, 300, 85, true);
+        const thumbFallbackUrl = movie.thumb_url ? movieAPI.getImageURL(movie.thumb_url, 300, 85, true) : '';
         sidebarPoster.dataset.src = posterUrl;
         sidebarPoster.dataset.tmdbSlug = movie.slug;
         sidebarPoster.dataset.tmdbId = movie.tmdb?.id || '';
         sidebarPoster.dataset.tmdbName = (movie.name || '').replace(/"/g, '&quot;');
         sidebarPoster.dataset.tmdbYear = movie.year || '';
         sidebarPoster.dataset.tmdbType = 'poster';
-        sidebarPoster.src = posterUrl || "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22600%22%3E%3Crect fill=%22%23111%22 width=%22400%22 height=%22600%22/%3E%3Ctext fill=%22%23555%22 x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 alignment-baseline=%22middle%22 font-family=%22sans-serif%22 font-size=%2220%22%3ENo Image%3C/text%3E%3C/svg%3E";
         sidebarPoster.onerror = function () {
+            if (thumbFallbackUrl && thumbFallbackUrl !== this.src && !this.dataset.thumbFallbackTried) {
+                this.dataset.thumbFallbackTried = '1';
+                this.src = thumbFallbackUrl;
+                return;
+            }
             this.onerror = null;
             if (window.autoHealMovieImage) {
                 window.autoHealMovieImage(this, movie.slug, movie.name || movie.title);
             }
         };
+        const currentSrc = sidebarPoster.getAttribute('src') || '';
+        const alreadyLoadedSamePoster = currentSrc === posterUrl && sidebarPoster.complete && sidebarPoster.naturalWidth > 0;
+        if (!alreadyLoadedSamePoster) {
+            sidebarPoster.src = posterUrl || "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22600%22%3E%3Crect fill=%22%23111%22 width=%22400%22 height=%22600%22/%3E%3Ctext fill=%22%23555%22 x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 alignment-baseline=%22middle%22 font-family=%22sans-serif%22 font-size=%2220%22%3ENo Image%3C/text%3E%3C/svg%3E";
+        }
 
         // ⚡ Anti-Stall Watchdog: Nếu phimimg.com bị nghẽn (>3s), chủ động kích hoạt TMDB cho poster xem phim
         if (movie.tmdb && movie.tmdb.id && typeof imageOptimizer !== 'undefined') {

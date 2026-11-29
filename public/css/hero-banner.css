@@ -45,7 +45,7 @@
         border: none !important;
         border-bottom: none !important;
         box-shadow: none !important;
-        transition: background 0.3s ease, background-color 0.3s ease, backdrop-filter 0.3s ease, box-shadow 0.3s ease !important;
+        transition: background-color 0.2s ease, border-bottom-color 0.2s ease, box-shadow 0.2s ease !important;
     }
 
     /* Đảm bảo toàn bộ menu nav links luôn màu trắng sáng khi header trong suốt (cả Dark và Light mode) - trừ Reels và Phim Ngắn */
@@ -163,21 +163,21 @@
         }
     }
 
-    /* Khi cuộn trang xuống (> 50px): Header đổi sang kính mờ sang trọng */
+    /* Khi cuộn trang xuống (> 24px): Header nền mờ đặc nhẹ GPU (không chạy blur 20px gây khựng & chớp khi chạm đỉnh) */
     #sofa-header.scrolled,
     header#sofa-header.scrolled {
-        background: rgba(20, 24, 36, 0.95) !important;
-        backdrop-filter: blur(20px) saturate(180%) !important;
-        -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+        background: rgba(20, 24, 36, 0.96) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
         box-shadow: 0 4px 24px rgba(0, 0, 0, 0.55) !important;
     }
 
     html.light-mode #sofa-header.scrolled,
     html.light-mode header#sofa-header.scrolled {
-        background: rgba(245, 240, 230, 0.96) !important;
-        backdrop-filter: blur(20px) saturate(180%) !important;
-        -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+        background: rgba(250, 247, 242, 0.97) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         border-bottom: 1px solid #e7e0d3 !important;
         box-shadow: 0 4px 20px rgba(78, 64, 45, 0.08) !important;
     }
@@ -221,6 +221,7 @@
         overflow-x: clip !important;
         overflow-y: visible !important;
         box-sizing: border-box !important;
+        contain: layout style;
         background-color: transparent !important;
         background: transparent !important;
         user-select: none !important;
@@ -247,7 +248,7 @@
         cursor: pointer !important;
     }
 
-    /* 3. Ảnh nền Hero: Dual-Layer 60fps Cinema Crossfade & Smooth Slide (Không giật, Không chớp nhoáng) */
+    /* 3. Ảnh nền Hero: Dual-Layer 60fps Cinema Crossfade & Smooth Slide (Giữ nét gốc, không ép filter/will-change thừa gây evict GPU) */
     #desktopHeroShowcase .hero-bg-layer,
     #desktopHeroShowcase #heroImage {
         position: absolute;
@@ -256,11 +257,9 @@
         height: 100%;
         object-fit: cover !important;
         object-position: center 20% !important;
-        filter: brightness(1.02) contrast(1.02) !important;
         backface-visibility: hidden;
         -webkit-backface-visibility: hidden;
         transform: translateZ(0);
-        will-change: opacity, transform;
         pointer-events: none !important;
         -webkit-user-drag: none !important;
         user-select: none !important;
@@ -277,7 +276,6 @@
 
     /* ── HIỆU ỨNG CHUYỂN NỘI DUNG BÊN TRÁI: MƯỢT MÀ TỪ TRÁI VÀO (CHUYỂN CẢNH ĐỒNG BỘ ĐIỆN ẢNH) ── */
     #desktopHeroShowcase .hero-info-col {
-        will-change: opacity, transform;
         transform: translateZ(0) translateX(0);
         backface-visibility: hidden;
         -webkit-backface-visibility: hidden;

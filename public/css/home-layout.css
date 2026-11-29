@@ -2673,7 +2673,7 @@
    Mobile (<1024px) và cream theme không bị ảnh hưởng.
    ================================================================ */
 @media (min-width: 1024px) {
-    .interests-section,
+    /* Không áp dụng content-visibility: auto cho .interests-section (nằm trong Hero trên nếp gấp) để kéo lên lại không bị chớp bật lại */
     .home-cv-section,
     #snCountrySection,
     #cinemaHotSection,
@@ -2691,10 +2691,6 @@
 
     .trending-keywords-section {
         contain-intrinsic-size: auto 260px;
-    }
-
-    .interests-section {
-        contain-intrinsic-size: auto 220px;
     }
 
     .landscape-poster-wrap.aphim-poster-loaded,

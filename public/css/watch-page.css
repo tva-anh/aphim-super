@@ -4191,9 +4191,42 @@ html.light-mode #sidebar-cast p {
 
 @media (min-width: 1024px) {
     #comments-section {
-        margin-top: 32px !important;
-        margin-bottom: 24px !important;
+        margin-top: 28px !important;
+        margin-bottom: 0 !important;
         padding-bottom: 0 !important;
+    }
+
+    /* Căn mép dưới khung bình luận trang /xem-phim thẳng hàng tuyệt đối với mép dưới thẻ #10 của Top phim tuần này */
+    #watch-main-grid:not(.aphim-sidebar-collapsed) {
+        align-items: stretch !important;
+    }
+    #watch-main-grid:not(.aphim-sidebar-collapsed) > #sidebar-col {
+        align-self: start !important;
+    }
+    #watch-main-grid:not(.aphim-sidebar-collapsed) > #player-and-controls {
+        display: flex !important;
+        flex-direction: column !important;
+    }
+    #watch-main-grid:not(.aphim-sidebar-collapsed) #comments-section {
+        margin-top: 28px !important;
+        margin-bottom: 0 !important;
+        padding-bottom: 0 !important;
+        flex: 1 1 auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+    #watch-main-grid:not(.aphim-sidebar-collapsed) .ap-cmt-wrapper {
+        flex: 1 1 auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+        width: 100% !important;
+    }
+    #watch-main-grid:not(.aphim-sidebar-collapsed) .ap-cmt-list {
+        flex: 1 1 auto !important;
+    }
+    #watch-main-grid:not(.aphim-sidebar-collapsed) .ap-cmt-empty-msg {
+        flex: 0 0 auto !important;
+        margin: auto !important;
     }
 }
 

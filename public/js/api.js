@@ -85,7 +85,7 @@ window.autoHealMovieImage = async function(imgEl, slug, movieTitle) {
 };
 
 window.getCleanMovieImageUrl = function(rawUrl) {
-    if (!rawUrl) return 'https://aphim.top/android-chrome-512x512.png';
+    if (!rawUrl) return '/android-chrome-512x512.png';
     let url = String(rawUrl).trim();
     if (url.startsWith('data:image')) return url;
 
@@ -94,6 +94,9 @@ window.getCleanMovieImageUrl = function(rawUrl) {
     url = url.replace(/^(?:uploads\/movies\/)+(upload\/vod\/)/, '$1');
 
     if (url.startsWith('http://') || url.startsWith('https://')) {
+        if (url.includes('phimimg.com/uploads/movies/img/')) {
+            return url.replace('phimimg.com/uploads/movies/img/', 'oncdn.vip/img/');
+        }
         return url.replace(/img\.ophimimg\.com/g, 'phimimg.com').replace(/phimapi\.com\/uploads/g, 'phimimg.com/uploads');
     }
     const clean = url.replace(/^\//, '');
@@ -842,7 +845,8 @@ class MovieAPI {
         }
 
         // Tự động sửa các link bị gán sai tiền tố phimimg.com/uploads/movies/img/... về đúng OnCDN
-        fullUrl = fullUrl.replace(/https?:\/\/[^\/]+\/(?:uploads\/movies\/)?img\//g, 'https://oncdn.vip/img/');
+        // (Chỉ áp dụng cho domain phimimg/phimapi/ophim, KHÔNG ghi đè các CDN hợp lệ khác như cinema.momocdn.net/img/...)
+        fullUrl = fullUrl.replace(/https?:\/\/(?:phimimg\.com|img\.phimapi\.com|phimapi\.com|img\.ophimimg\.com|ophim1\.com)\/uploads\/movies\/img\//gi, 'https://oncdn.vip/img/');
 
         if (!fullUrl.startsWith('http://') && !fullUrl.startsWith('https://')) {
             let filename = fullUrl.replace(/^\//, '');
@@ -1217,14 +1221,16 @@ if (typeof window !== 'undefined') {
     window.addEventListener('error', function (e) {
         if (e && e.target && e.target.tagName === 'IMG') {
             const img = e.target;
+            // Không cướp quyền xử lý của các ảnh đã có onerror / autoHeal / fallback riêng (poster trang phim, xem phim, card phim)
+            if (typeof img.onerror === 'function' || img.getAttribute('onerror') || img.dataset.healStep || img.dataset.tmdbSlug || img.dataset.fallback) {
+                return;
+            }
             if (!img.dataset.fallbackTried) {
                 img.dataset.fallbackTried = '1';
-                if (img.src && img.src.includes('phimimg.com')) {
-                    img.src = img.src.replace('phimimg.com', 'phimimg.com');
-                } else if (img.src && img.src.includes('phimapi.com')) {
-                    img.src = img.src.replace('phimapi.com', 'phimimg.com');
+                if (img.src && (img.src.includes('phimapi.com') || img.src.includes('img.ophimimg.com'))) {
+                    img.src = img.src.replace(/img\.ophimimg\.com/g, 'phimimg.com').replace(/phimapi\.com/g, 'phimimg.com');
                 } else if (img.src && !img.src.includes('android-chrome')) {
-                    img.src = 'https://aphim.top/android-chrome-512x512.png';
+                    img.src = '/android-chrome-512x512.png';
                 }
             }
         }

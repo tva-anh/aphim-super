@@ -27,9 +27,9 @@
                 <link rel="preconnect" href="https://static-cgv.vncdn.vn" crossorigin>
                 <style>@media (min-width: 769px){#mobile3DShowcaseSection{display:none!important}} @media (max-width: 1023px){#desktopHeroShowcase{display:none!important}}</style>
                 <link rel="stylesheet" href="/css/mobile-3d-showcase.css?v=29" media="(max-width: 768px)">
-                <link rel="stylesheet" href="/css/hero-banner.css?v=195" media="(min-width: 1024px)">
+                <link rel="stylesheet" href="/css/hero-banner.css?v=196" media="(min-width: 1024px)">
                 <link rel="stylesheet" href="/css/interests-section.css?v=171">
-                <link rel="stylesheet" href="/css/home-layout.css?v=20261127">
+                <link rel="stylesheet" href="/css/home-layout.css?v=20261129">
                 <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Playfair+Display:wght@600;700;800&display=swap"
                     rel="stylesheet" media="print" data-defer-css="1">
                 <noscript>
@@ -114,10 +114,10 @@
                     <!-- Dual Layer Hero Images for Flawless Cinematic Crossfade & Slide Transitions -->
                     <img id="heroImageLayerA" class="hero-bg-layer is-active" alt="<%= ssrTitle %>"
                         src="<%= ssrBgImg %>" data-original-src="<%= rawBgImg %>" data-movie-slug="<%= ssrSlug %>"
-                        loading="lazy" fetchpriority="high" decoding="async" />
+                        loading="eager" fetchpriority="high" decoding="sync" />
                     <img id="heroImageLayerB" class="hero-bg-layer" alt="" src="<%= rawBgImg1 %>"
                         data-original-src="<%= rawBgImg1 %>" data-movie-slug="<%= ssrSlug1 %>"
-                        style="opacity: 0;" loading="lazy" decoding="async" />
+                        style="opacity: 0; visibility: hidden;" loading="eager" decoding="async" />
                     <!-- Fallback element for compatibility -->
                     <img id="heroImage" class="hidden" alt="<%= ssrTitle %>" data-src="<%= ssrBgImg %>" />
 
@@ -4381,7 +4381,7 @@
                         });
                     })();
                 </script>
-                <script src="/js/hero-banner.js?v=198" defer></script>
+                <script src="/js/hero-banner.js?v=199" defer></script>
 </body>
 
 </html>

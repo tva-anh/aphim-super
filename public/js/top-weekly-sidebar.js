@@ -42,12 +42,79 @@
 
             if (!items || items.length === 0) return;
 
-            // Lọc bỏ phim hiện tại nếu đang xem chi tiết
-            const currentSlug = new URLSearchParams(window.location.search).get('slug') || pathname.split('/').pop();
+            // Lọc bỏ phim hiện tại nếu đang xem chi tiết hoặc đang xem phim
+            const slugMatch = pathname.match(/\/(?:xem-phim|phim|watch)\/([^/?#]+)/);
+            const currentSlug = new URLSearchParams(window.location.search).get('slug') || (slugMatch ? slugMatch[1] : pathname.split('/').pop());
             const filtered = items.filter(m => m && m.slug !== currentSlug);
 
-            // Lấy 10 phim hàng đầu cho bảng xếp hạng tuần
-            const topWeekly = filtered.slice(0, 10);
+            // Lưu tối đa 20 phim để tự động bổ sung thêm thẻ khi cột nội dung bên cạnh cao hơn Top 10
+            const pool = filtered.slice(0, 20);
+            const baseCount = Math.min(10, pool.length);
+            let currentCount = baseCount;
+
+            function buildCardHtml(item, index) {
+                const movieTitle = (item.name || item.title || 'Phim hot').replace(/"/g, '&quot;');
+                const originTitle = (item.origin_name || '').replace(/"/g, '&quot;');
+                const rawImg = item.poster_url || item.thumb_url || '';
+
+                let imgUrl = rawImg;
+                if (imgUrl) {
+                    if (imgUrl.includes('img.ophimimg.com')) {
+                        imgUrl = imgUrl.replace('img.ophimimg.com', 'phimimg.com');
+                    } else if (!imgUrl.startsWith('http')) {
+                        imgUrl = 'https://phimimg.com/' + imgUrl.replace(/^\//, '');
+                    }
+                    if (typeof imageOptimizer !== 'undefined' && imageOptimizer.optimizeImageUrl) {
+                        imgUrl = imageOptimizer.optimizeImageUrl(imgUrl, 150, 80);
+                    }
+                } else {
+                    imgUrl = '/android-chrome-512x512.png';
+                }
+
+                const detailUrl = `/phim/${item.slug}`;
+
+                // Parse badge và số tập
+                const qualityBadge = item.quality || 'FHD';
+                let epText = item.episode_current || 'Full';
+                if (typeof epText === 'number' || (!isNaN(epText) && !String(epText).toLowerCase().includes('tập'))) {
+                    epText = `Tập ${epText}`;
+                }
+
+                // Giả lập rating T13/T18 hoặc Quality nếu không có
+                const ratingBadge = (index % 3 === 0) ? 'T13' : ((index % 5 === 0) ? 'T18' : qualityBadge);
+
+                const rankNum = index + 1;
+                const rankClass = rankNum <= 3 ? `rank-${rankNum}` : '';
+
+                return `
+                    <a href="${detailUrl}" class="ap-top-weekly-item">
+                        <div class="ap-top-weekly-card ${rankClass}">
+                            <div class="ap-top-weekly-rank ${rankClass}">
+                                <span class="ap-top-weekly-rank-num">${rankNum}</span>
+                            </div>
+                            <div class="ap-top-weekly-thumb">
+                                <img src="${imgUrl}" alt="${movieTitle}" class="ap-top-weekly-img" loading="lazy" onerror="window.autoHealMovieImage ? window.autoHealMovieImage(this, '${item.slug}', '${movieTitle}') : null" />
+                            </div>
+                            <div class="ap-top-weekly-info">
+                                <h4 class="ap-top-weekly-name" title="${movieTitle}">
+                                    ${movieTitle}
+                                </h4>
+                                ${originTitle ? `<div class="ap-top-weekly-origin" title="${originTitle}">${originTitle}</div>` : ''}
+                                <div class="ap-top-weekly-meta">
+                                    <span class="ap-top-weekly-badge">${ratingBadge}</span>
+                                    <span class="ap-top-weekly-dot">•</span>
+                                    <span class="ap-top-weekly-ep">${epText}</span>
+                                </div>
+                            </div>
+                            <div class="ap-top-weekly-arrow-wrap">
+                                <span class="material-icons-round ap-top-weekly-arrow">chevron_right</span>
+                            </div>
+                        </div>
+                    </a>
+                `;
+            }
+
+            const topWeekly = pool.slice(0, baseCount);
 
             const html = `
                 <div class="ap-top-weekly-wrapper">
@@ -59,67 +126,7 @@
                     </div>
 
                     <div class="ap-top-weekly-list">
-                        ${topWeekly.map((item, index) => {
-                            const movieTitle = (item.name || item.title || 'Phim hot').replace(/"/g, '&quot;');
-                            const originTitle = (item.origin_name || '').replace(/"/g, '&quot;');
-                            const rawImg = item.poster_url || item.thumb_url || '';
-                            
-                            let imgUrl = rawImg;
-                            if (imgUrl) {
-                                if (imgUrl.includes('img.ophimimg.com')) {
-                                    imgUrl = imgUrl.replace('img.ophimimg.com', 'phimimg.com');
-                                } else if (!imgUrl.startsWith('http')) {
-                                    imgUrl = 'https://phimimg.com/' + imgUrl.replace(/^\//, '');
-                                }
-                                if (typeof imageOptimizer !== 'undefined' && imageOptimizer.optimizeImageUrl) {
-                                    imgUrl = imageOptimizer.optimizeImageUrl(imgUrl, 150, 80);
-                                }
-                            } else {
-                                imgUrl = '/android-chrome-512x512.png';
-                            }
-
-                            const detailUrl = `/phim/${item.slug}`;
-                            
-                            // Parse badge và số tập
-                            const qualityBadge = item.quality || 'FHD';
-                            let epText = item.episode_current || 'Full';
-                            if (typeof epText === 'number' || (!isNaN(epText) && !String(epText).toLowerCase().includes('tập'))) {
-                                epText = `Tập ${epText}`;
-                            }
-
-                            // Giả lập rating T13/T18 hoặc Quality nếu không có
-                            const ratingBadge = (index % 3 === 0) ? 'T13' : ((index % 5 === 0) ? 'T18' : qualityBadge);
-
-                            const rankNum = index + 1;
-                            const rankClass = rankNum <= 3 ? `rank-${rankNum}` : '';
-
-                            return `
-                                <a href="${detailUrl}" class="ap-top-weekly-item">
-                                    <div class="ap-top-weekly-card ${rankClass}">
-                                        <div class="ap-top-weekly-rank ${rankClass}">
-                                            <span class="ap-top-weekly-rank-num">${rankNum}</span>
-                                        </div>
-                                        <div class="ap-top-weekly-thumb">
-                                            <img src="${imgUrl}" alt="${movieTitle}" class="ap-top-weekly-img" loading="lazy" onerror="window.autoHealMovieImage ? window.autoHealMovieImage(this, '${item.slug}', '${movieTitle}') : null" />
-                                        </div>
-                                        <div class="ap-top-weekly-info">
-                                            <h4 class="ap-top-weekly-name" title="${movieTitle}">
-                                                ${movieTitle}
-                                            </h4>
-                                            ${originTitle ? `<div class="ap-top-weekly-origin" title="${originTitle}">${originTitle}</div>` : ''}
-                                            <div class="ap-top-weekly-meta">
-                                                <span class="ap-top-weekly-badge">${ratingBadge}</span>
-                                                <span class="ap-top-weekly-dot">•</span>
-                                                <span class="ap-top-weekly-ep">${epText}</span>
-                                            </div>
-                                        </div>
-                                        <div class="ap-top-weekly-arrow-wrap">
-                                            <span class="material-icons-round ap-top-weekly-arrow">chevron_right</span>
-                                        </div>
-                                    </div>
-                                </a>
-                            `;
-                        }).join('')}
+                        ${topWeekly.map((item, index) => buildCardHtml(item, index)).join('')}
                     </div>
                 </div>
 
@@ -127,7 +134,7 @@
                     .ap-top-weekly-wrapper {
                         width: 100% !important;
                         box-sizing: border-box !important;
-                        margin-bottom: 24px !important;
+                        margin-bottom: 0 !important;
                     }
                     .ap-top-weekly-header {
                         display: flex !important;
@@ -382,10 +389,116 @@
 
             sidebar.innerHTML = html;
 
-            // Tự động căn chỉnh vị trí Top phim tuần này ngang hàng với mục Diễn viên
+            let syncRafId = null;
+
+            function syncTopWeeklyCount() {
+                if (window.innerWidth < 1024) return;
+                if (isWatchPage) {
+                    const grid = document.getElementById('watch-main-grid');
+                    if (grid && grid.classList.contains('aphim-sidebar-collapsed')) return;
+                }
+                if (sidebar.offsetParent === null) return;
+
+                const listEl = sidebar.querySelector('.ap-top-weekly-list');
+                const cmtList = document.querySelector('#comments-section .ap-cmt-list');
+                if (!listEl || !cmtList || listEl.children.length < baseCount) return;
+
+                const cmtCs = getComputedStyle(cmtList);
+                if (cmtCs.display === 'none') return;
+
+                const padAndBorder = (parseFloat(cmtCs.paddingTop) || 0)
+                    + (parseFloat(cmtCs.paddingBottom) || 0)
+                    + (parseFloat(cmtCs.borderTopWidth) || 0)
+                    + (parseFloat(cmtCs.borderBottomWidth) || 0);
+                const cmtGap = parseFloat(cmtCs.rowGap || cmtCs.gap) || 0;
+                let kidsH = 0;
+                let visibleCount = 0;
+                for (let i = 0; i < cmtList.children.length; i++) {
+                    const child = cmtList.children[i];
+                    if (getComputedStyle(child).display === 'none') continue;
+                    const h = child.getBoundingClientRect().height;
+                    if (h <= 0) continue;
+                    if (visibleCount > 0) kidsH += cmtGap;
+                    kidsH += h;
+                    visibleCount++;
+                }
+                if (visibleCount === 0) return;
+
+                const sy = window.scrollY;
+                const cmtNaturalBottom = cmtList.getBoundingClientRect().top + sy + padAndBorder + kidsH;
+
+                const baseLastCard = listEl.children[baseCount - 1];
+                const baseCardRect = baseLastCard.getBoundingClientRect();
+                const cardH = baseCardRect.height || 84;
+                if (cardH <= 0) return;
+
+                const weeklyListCs = getComputedStyle(listEl);
+                const cardGap = parseFloat(weeklyListCs.rowGap || weeklyListCs.gap) || 8;
+                const step = cardH + cardGap;
+                const baseBottom = baseCardRect.bottom + sy;
+
+                const extraNeeded = cmtNaturalBottom - baseBottom;
+                const targetCount = extraNeeded > 4
+                    ? Math.min(pool.length, baseCount + Math.ceil(extraNeeded / step))
+                    : baseCount;
+
+                if (targetCount === currentCount) return;
+
+                if (targetCount > currentCount) {
+                    const frag = document.createDocumentFragment();
+                    const tpl = document.createElement('template');
+                    for (let i = currentCount; i < targetCount; i++) {
+                        tpl.innerHTML = buildCardHtml(pool[i], i).trim();
+                        if (tpl.content.firstElementChild) {
+                            frag.appendChild(tpl.content.firstElementChild);
+                        }
+                    }
+                    listEl.appendChild(frag);
+                } else {
+                    while (listEl.children.length > targetCount) {
+                        listEl.lastElementChild.remove();
+                    }
+                }
+                currentCount = listEl.children.length;
+            }
+
+            function scheduleSyncTopWeeklyCount() {
+                if (syncRafId) return;
+                syncRafId = requestAnimationFrame(() => {
+                    syncRafId = null;
+                    syncTopWeeklyCount();
+                });
+            }
+            window.syncTopWeeklyCount = scheduleSyncTopWeeklyCount;
+
+            if (typeof ResizeObserver !== 'undefined') {
+                const ro = new ResizeObserver(scheduleSyncTopWeeklyCount);
+                const targets = isWatchPage
+                    ? ['#player-and-controls', '#desktop-movie-info-slot', '#movie-gallery-container', '#episode-list', '#comments-section']
+                    : ['#movie-cast-side-section', '#movie-metadata-container', '#comments-section'];
+                targets.forEach(sel => {
+                    const el = document.querySelector(sel);
+                    if (el) ro.observe(el);
+                });
+            }
+
+            if (typeof MutationObserver !== 'undefined') {
+                const cmtSection = document.getElementById('comments-section');
+                if (cmtSection) {
+                    const mo = new MutationObserver(scheduleSyncTopWeeklyCount);
+                    mo.observe(cmtSection, { childList: true, subtree: true });
+                }
+            }
+
+            window.addEventListener('resize', scheduleSyncTopWeeklyCount, { passive: true });
+
+            // Tự động căn chỉnh vị trí Top phim tuần này ngang hàng với mục Diễn viên (trang /phim)
+            // và cân bằng mép dưới với khung bình luận trên cả /phim và /xem-phim
             alignTopWeeklyWithCast();
-            setTimeout(alignTopWeeklyWithCast, 300);
-            setTimeout(alignTopWeeklyWithCast, 800);
+            scheduleSyncTopWeeklyCount();
+            setTimeout(() => { alignTopWeeklyWithCast(); scheduleSyncTopWeeklyCount(); }, 350);
+            setTimeout(() => { alignTopWeeklyWithCast(); scheduleSyncTopWeeklyCount(); }, 1000);
+            setTimeout(scheduleSyncTopWeeklyCount, 2200);
 
         } catch (error) {
             console.error('[TopWeeklySidebar] Error rendering top weekly sidebar:', error);
@@ -408,6 +521,9 @@
             if (diff > 0) {
                 topSidebar.style.marginTop = `${24 + diff}px`;
             }
+            if (typeof window.syncTopWeeklyCount === 'function') {
+                window.syncTopWeeklyCount();
+            }
         });
     }
     window.alignTopWeeklyWithCast = alignTopWeeklyWithCast;
@@ -422,9 +538,9 @@
         }
         if (isWatchPage) {
             if ('requestIdleCallback' in window) {
-                requestIdleCallback(initTopWeeklySidebar, { timeout: 3500 });
+                requestIdleCallback(initTopWeeklySidebar, { timeout: 1200 });
             } else {
-                setTimeout(initTopWeeklySidebar, 1800);
+                setTimeout(initTopWeeklySidebar, 1000);
             }
         } else {
             initTopWeeklySidebar();
