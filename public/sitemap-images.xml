@@ -108225,4 +108225,24 @@
         <image:image><image:loc>https://phimimg.com/uploads/movies/upload/vod/20231211-1/b32b658b13442ec27e3c1390ac25b9b3.jpg</image:loc><image:title>The Blazing World</image:title></image:image>
         <image:image><image:loc>https://phimimg.com/uploads/movies/upload/vod/20231211-1/1ea51a83bb3f80488098a4e26d18314f.jpg</image:loc><image:title>The Blazing World - Poster</image:title></image:image>
     </url>
+    <url>
+        <loc>https://aphim.store/phim/co-nhac-phong-hoa-luc</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261129/co-nhac-phong-hoa-luc-thumb.webp</image:loc><image:title>Cổ Nhạc Phong Hoa Lục</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261129/co-nhac-phong-hoa-luc-poster.webp</image:loc><image:title>Cổ Nhạc Phong Hoa Lục - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/phong-thi-nghiem-crunch-phan-6</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261129/phong-thi-nghiem-crunch-phan-6-thumb.webp</image:loc><image:title>Phòng Thí Nghiệm Crunch (Phần 6)</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/upload/vod/20260327-1/bd8873c5088c4a133a24dc99539d5a97.jpg</image:loc><image:title>Phòng Thí Nghiệm Crunch (Phần 6) - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/phong-thi-nghiem-crunch-phan-5</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261129/phong-thi-nghiem-crunch-phan-5-thumb.webp</image:loc><image:title>Phòng Thí Nghiệm Crunch (Phần 5)</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/upload/vod/20260327-1/bd8873c5088c4a133a24dc99539d5a97.jpg</image:loc><image:title>Phòng Thí Nghiệm Crunch (Phần 5) - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/phong-thi-nghiem-crunch-phan-4</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261129/phong-thi-nghiem-crunch-phan-4-thumb.webp</image:loc><image:title>Phòng Thí Nghiệm Crunch (Phần 4)</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/upload/vod/20260327-1/bd8873c5088c4a133a24dc99539d5a97.jpg</image:loc><image:title>Phòng Thí Nghiệm Crunch (Phần 4) - Poster</image:title></image:image>
+    </url>
 </urlset>
