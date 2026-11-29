@@ -615,7 +615,18 @@
     "trailer_url": "https://www.youtube.com/watch?v=rG3MuGSBY5k",
     "episodes": [
       {
-        "server_name": "Vietsub #1 (CAM Full R2)",
+        "server_name": "Vietsub #1 (Nhanh • Chuẩn Mobile/iOS)",
+        "server_data": [
+          {
+            "name": "Full",
+            "slug": "tap-full",
+            "link_m3u8": "https://pub-8f3b918d77aa4174a8b7af09fda29a8a.r2.dev/cam-phu-sv2.mp4",
+            "link_embed": ""
+          }
+        ]
+      },
+      {
+        "server_name": "Vietsub #2 (CAM Full R2 • PC)",
         "server_data": [
           {
             "name": "Full",
@@ -626,23 +637,12 @@
         ]
       },
       {
-        "server_name": "Vietsub #2 (CAM Link Phụ Gốc R2)",
+        "server_name": "Vietsub #3 (CAM Bản Gốc R2)",
         "server_data": [
           {
             "name": "Full",
             "slug": "tap-full",
             "link_m3u8": "https://pub-8f3b918d77aa4174a8b7af09fda29a8a.r2.dev/cam-phu-goc.mp4",
-            "link_embed": ""
-          }
-        ]
-      },
-      {
-        "server_name": "Vietsub #3 (CAM Link Phụ SV2 R2)",
-        "server_data": [
-          {
-            "name": "Full",
-            "slug": "tap-full",
-            "link_m3u8": "https://pub-8f3b918d77aa4174a8b7af09fda29a8a.r2.dev/cam-phu-sv2.mp4",
             "link_embed": ""
           }
         ]

@@ -7458,11 +7458,12 @@ function initializePlayer(episode) {
     // Direct MP4 or HLS connection
     const isDirectMp4 = videoUrl.endsWith('.mp4') || videoUrl.includes('.mp4?') || videoUrl.includes('/api/stream/');
     if (isDirectMp4) {
-        console.log('✅ [Direct MP4 Core] Khởi tạo phát MP4 bảo mật tốc độ cao (Range 206 Native)');
+        console.log('✅ [Direct MP4 Core] Khởi tạo phát MP4 tốc độ cao (Cloudflare Edge + iOS Native Ready)');
         if (window.hlsInstance) {
             try { window.hlsInstance.destroy(); } catch (e) { }
             window.hlsInstance = null;
         }
+        window.hls = null;
         let nativeVideoUrl = videoUrl;
         if (videoUrl.includes('/api/proxy/m3u8')) {
             if (!videoUrl.includes('native=1')) nativeVideoUrl = `${videoUrl}&native=1`;
@@ -7471,16 +7472,11 @@ function initializePlayer(episode) {
         }
         player.src = nativeVideoUrl;
         _isInitializingPlayer = false;
-        player.addEventListener('loadedmetadata', () => {
-            const shouldResume = !isTimeRestored && 
-                                 progress && 
-                                 progress.currentTime > 5 && 
-                                 !progress.completed &&
-                                 (!progress.duration || (progress.duration - progress.currentTime > 15 && (progress.currentTime / progress.duration) < 0.95));
-            if (shouldResume) {
-                isTimeRestored = true;
-                try { player.currentTime = progress.currentTime; } catch(e) {}
-            }
+
+        // ⚡ Bắt buộc gọi player.load() để Safari iOS / AVPlayer khởi động pipeline tải moov & giải mã ngay
+        try { player.load(); } catch (e) { }
+
+        const attemptMp4Playback = () => {
             const mp4PlayPromise = player.play();
             if (mp4PlayPromise && mp4PlayPromise.catch) {
                 mp4PlayPromise.catch(() => {
@@ -7489,6 +7485,29 @@ function initializePlayer(episode) {
                     if (typeof updateUnmuteBanner === 'function') updateUnmuteBanner();
                     player.play().catch(() => {});
                 });
+            }
+        };
+
+        // 🛡️ Nếu TVC Pre-roll đang phát thì chỉ đệm ngầm không bật tiếng; ngược lại phát ngay trong user-gesture (tránh iOS chặn autoplay & đen hình)
+        if (window._isTvcActive) {
+            player.muted = true;
+            player.volume = 0;
+        } else {
+            attemptMp4Playback();
+        }
+
+        player.addEventListener('loadedmetadata', () => {
+            const shouldResume = !isTimeRestored &&
+                                 progress &&
+                                 progress.currentTime > 5 &&
+                                 !progress.completed &&
+                                 (!progress.duration || (progress.duration - progress.currentTime > 15 && (progress.currentTime / progress.duration) < 0.95));
+            if (shouldResume) {
+                isTimeRestored = true;
+                try { player.currentTime = progress.currentTime; } catch (e) {}
+            }
+            if (!window._isTvcActive && player.paused) {
+                attemptMp4Playback();
             }
         }, { once: true });
     } else if (typeof Hls !== 'undefined' && Hls.isSupported()) {

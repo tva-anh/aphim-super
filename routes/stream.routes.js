@@ -40,10 +40,29 @@ async function handleStreamProxy(req, res) {
 
     const isHead = req.method.toUpperCase() === 'HEAD';
 
+    // ⚡ FAST-PATH CLOUDFLARE R2 / DIRECT MP4 EDGE REDIRECT:
+    // Thay vì bắt Node.js pipe file MP4 700MB–5.5GB qua 2 chặng (tốn ~1000ms/Range & bóp băng thông 0.5-1.7MB/s,
+    // dễ treo/đen hình trên iPhone Safari AVPlayer), chuyển hướng 302 thẳng tới Cloudflare R2 Edge CDN (~40ms, 12-50MB/s, chuẩn HTTP/3 + Range 206).
+    const isDirectEdgeMedia = req.query.proxy !== '1' &&
+        /\.(mp4|m4v|webm)(?:\?|$)/i.test(realUrl) &&
+        /(?:\.r2\.dev|\.r2\.cloudflarestorage\.com|cdn\.aphim\.)/i.test(realUrl);
+
+    if (isDirectEdgeMedia) {
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Cache-Control', 'public, max-age=300');
+        return res.redirect(302, realUrl);
+    }
+
     try {
         const headers = {};
         if (req.headers.range) {
             headers['range'] = req.headers.range;
+        }
+        if (req.headers['if-range']) {
+            headers['if-range'] = req.headers['if-range'];
+        }
+        if (req.headers['if-none-match']) {
+            headers['if-none-match'] = req.headers['if-none-match'];
         }
         if (req.headers['user-agent']) {
             headers['user-agent'] = req.headers['user-agent'];
@@ -54,7 +73,8 @@ async function handleStreamProxy(req, res) {
             url: realUrl,
             headers,
             responseType: isHead ? 'text' : 'stream',
-            timeout: 25000,
+            // Không đặt tổng timeout 25s cho stream đang phát vì iOS AVPlayer mở Range dài đọc dần theo tốc độ xem
+            timeout: isHead ? 15000 : 0,
             httpAgent: streamHttpAgent,
             httpsAgent: streamHttpsAgent,
             validateStatus: status => status >= 200 && status < 400
@@ -93,14 +113,24 @@ async function handleStreamProxy(req, res) {
         }
 
         res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Headers', 'Range, Accept-Ranges, Content-Type, User-Agent');
-        res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges, Content-Type');
-        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.setHeader('Access-Control-Allow-Headers', 'Range, If-Range, Accept-Ranges, Content-Type, User-Agent');
+        res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges, Content-Type, ETag');
+        res.setHeader('Vary', 'Range');
+        res.setHeader('Cache-Control', 'public, max-age=86400, no-transform');
         res.setHeader('X-Content-Type-Options', 'nosniff');
 
         if (isHead) {
             return res.end();
         }
+
+        upstream.data.on('error', (streamErr) => {
+            console.warn(`[StreamProxy] Upstream stream closed (${cleanSlug}):`, streamErr.message);
+            if (!res.headersSent) {
+                try { res.status(502).end(); } catch (e) {}
+            } else {
+                try { res.end(); } catch (e) {}
+            }
+        });
 
         upstream.data.pipe(res);
 
