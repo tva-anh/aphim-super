@@ -270,8 +270,11 @@
                 width: 100% !important;
             }
 
+            #versions-container h2.movie-section-heading,
             #versions-container h3.movie-section-heading,
+            html.light-mode #versions-container h2.movie-section-heading,
             html.light-mode #versions-container h3.movie-section-heading,
+            html:not(.light-mode) #versions-container h2.movie-section-heading,
             html:not(.light-mode) #versions-container h3.movie-section-heading {
                 margin-top: 0 !important;
                 margin-bottom: 12px !important;
@@ -1376,6 +1379,7 @@
                 /* Tiêu đề mục "Các bản chiếu" & "Danh sách tập phim" */
                 html.light-mode body.page-phim-detail .movie-section-heading,
                 html.light-mode body.page-phim-detail #versions-container .movie-section-heading,
+                html.light-mode body.page-phim-detail #versions-container h2,
                 html.light-mode body.page-phim-detail #versions-container h3,
                 html.light-mode body.page-phim-detail #tab-panel-episodes h2,
                 html.light-mode body.page-phim-detail #tab-panel-episodes .movie-section-heading,
@@ -1390,6 +1394,7 @@
                 /* Icon svg của "Các bản chiếu" & "Danh sách tập phim" */
                 html.light-mode body.page-phim-detail .movie-section-heading svg:not(.ap-versions-noel-icon),
                 html.light-mode body.page-phim-detail #versions-container .movie-section-heading svg:not(.ap-versions-noel-icon),
+                html.light-mode body.page-phim-detail #versions-container h2 svg:not(.ap-versions-noel-icon),
                 html.light-mode body.page-phim-detail #versions-container h3 svg:not(.ap-versions-noel-icon),
                 html.light-mode body.page-phim-detail #tab-panel-episodes h2 svg:not(.ap-versions-noel-icon),
                 html.light-mode body.page-phim-detail #tab-panel-episodes .movie-section-heading svg:not(.ap-versions-noel-icon),
@@ -3299,7 +3304,7 @@
                 window.initialMovie = <%- JSON.stringify(typeof movie !== 'undefined' && movie ? movie : null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
                 window.initialEpisodes = <%- JSON.stringify(typeof episodes !== 'undefined' && episodes ? episodes : (typeof movie !== 'undefined' && movie && movie.episodes ? movie.episodes : [])).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
             </script>
-            <script src="/js/movie-detail.js?v=20261130b" defer></script>
+            <script src="/js/movie-detail.js?v=20261201a" defer></script>
 
             <script>
                 (function () {

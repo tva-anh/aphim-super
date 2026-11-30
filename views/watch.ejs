@@ -5,6 +5,13 @@
     <%- include('partials/head') %>
         <link rel="stylesheet" href="/css/watch-page.css?v=20261129r" />
         <style>
+            @media (max-width: 767px) {
+                #playerPlaceholder #playerMovieTitle {
+                    font-size: 13px !important;
+                    line-height: 1.2 !important;
+                    max-width: 200px !important;
+                }
+            }
             /* Tên phim trong Card bên phải: Vàng amber sắc nét, tương phản cao, không bị lợt trên nền kem */
             html.light-mode #sidebar-movie-name,
             html.light-mode h3#sidebar-movie-name {
@@ -745,6 +752,12 @@
 
         <main
             class="app-container relative z-10 pt-4 sm:pt-6 pb-16 md:pb-24 space-y-4.5 md:space-y-5 watch-main-container">
+            <h1 id="watchPageHeading" class="sr-only">
+                <%= (typeof movie !== 'undefined' && movie && movie.name) ? ('Xem Phim ' + movie.name + ((typeof isSingleMovie !== 'undefined' && isSingleMovie) ? ' - Bản Full' : (typeof episodeParam !== 'undefined' && episodeParam ? ' - Tập ' + String(episodeParam).replace(/^tap-0*/i, '') : '')) + ' Vietsub Full HD') : 'Xem Phim Online Full HD - APhim' %>
+            </h1>
+            <h2 class="sr-only">
+                Trình phát xem phim <%= (typeof movie !== 'undefined' && movie && movie.name) ? movie.name : 'Full HD Vietsub' %>
+            </h2>
 
             <div class="space-y-2 watch-top-bar" style="margin-bottom: 14px !important;">
                 <div class="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap w-full">
@@ -982,7 +995,7 @@
 
                                             <div
                                                 style="transform: translateZ(10px); display: flex; flex-direction: column; gap: 4px;">
-                                                <h1 id="playerMovieTitle" style="
+                                                <div id="playerMovieTitle" class="player-movie-title" style="
                                                     margin: 0;
                                                     font-family: 'Inter', system-ui, sans-serif;
                                                     font-size: clamp(18px, 2.5vw, 32px);
@@ -998,7 +1011,7 @@
                                                     animation: shimmer-title 3s ease-in-out infinite;
                                                 ">
                                                     <%= (typeof movie !== 'undefined' && movie && movie.name) ? (movie.name + ((typeof isSingleMovie !== 'undefined' && isSingleMovie) ? ' - Bản Full' : (typeof episodeParam !== 'undefined' && episodeParam ? ' - Tập ' + String(episodeParam).replace(/^tap-0*/i, '') : ''))) : 'Xem Phim Online Full HD - APhim' %>
-                                                </h1>
+                                                </div>
 
                                                 <div
                                                     style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">

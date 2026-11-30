@@ -1313,7 +1313,7 @@ function renderVersions(movie) {
 
     const versionsHTML = `
         <div class="w-full mt-0 mb-0 pl-0 ml-0">
-            <h3 class="text-base sm:text-lg font-bold text-white mb-2.5 flex items-center gap-2 pl-0 ml-0 movie-section-heading">
+            <h2 class="text-base sm:text-lg font-bold text-white mb-2.5 flex items-center gap-2 pl-0 ml-0 movie-section-heading">
                 <svg class="ap-versions-noel-icon flex-shrink-0" viewBox="0 0 28 28" aria-hidden="true">
                     <rect class="ap-vni-box" x="5" y="7.5" width="18.5" height="18.5" rx="3.8" stroke-width="1.6" fill="none"/>
                     <polygon class="ap-vni-play" points="11.8,12.4 11.8,21.1 18.8,16.75"/>
@@ -1321,7 +1321,7 @@ function renderVersions(movie) {
                     <rect class="ap-vni-hat-brim" x="0.8" y="7.1" width="11.8" height="3.6" rx="1.8" transform="rotate(-17 6.7 8.9)" stroke-width="1.45"/>
                 </svg>
                 Các bản chiếu
-            </h3>
+            </h2>
             <div class="ap-versions-grid w-full pl-0 ml-0">
                 ${cardsHTML}
             </div>
@@ -1657,7 +1657,7 @@ function addMovieMetadata(movie) {
                 <div style="${cardHeaderStyle}" class="flex items-center justify-between">
                     <div class="flex items-center">
                         <span style="width:8px;height:8px;border-radius:50%;background:#4A9EFF;display:inline-block;margin-right:6px;box-shadow:0 0 6px rgba(74,158,255,0.6)"></span>
-                        <h4 style="color: #60a5fa; text-shadow: 0 1px 2px rgba(0,0,0,0.5); font-size: 12px !important;" class="font-bold tracking-wide">Thể loại</h4>
+                        <h3 style="color: #60a5fa; text-shadow: 0 1px 2px rgba(0,0,0,0.5); font-size: 12px !important;" class="font-bold tracking-wide">Thể loại</h3>
                     </div>
                     <span style="background-color: rgba(59,130,246,0.25); color: #eff6ff; font-size: 9px !important; padding: 1px 6px !important;" class="font-bold rounded-full shadow-sm">${categories.length || 1}</span>
                 </div>
@@ -1679,7 +1679,7 @@ function addMovieMetadata(movie) {
                 <div style="${cardHeaderStyle}" class="flex items-center justify-between">
                     <div class="flex items-center">
                         <span style="width:8px;height:8px;border-radius:50%;background:#A855F7;display:inline-block;margin-right:6px;box-shadow:0 0 6px rgba(168,85,247,0.6)"></span>
-                        <h4 style="color: #c084fc; text-shadow: 0 1px 2px rgba(0,0,0,0.5); font-size: 12px !important;" class="font-bold tracking-wide">Quốc gia</h4>
+                        <h3 style="color: #c084fc; text-shadow: 0 1px 2px rgba(0,0,0,0.5); font-size: 12px !important;" class="font-bold tracking-wide">Quốc gia</h3>
                     </div>
                     <span style="background-color: rgba(168,85,247,0.25); color: #faf5ff; font-size: 9px !important; padding: 1px 6px !important;" class="font-bold rounded-full shadow-sm">${countries.length || 1}</span>
                 </div>
@@ -1701,7 +1701,7 @@ function addMovieMetadata(movie) {
                 <div style="${cardHeaderStyle}" class="flex items-center justify-between">
                     <div class="flex items-center">
                         <span style="width:8px;height:8px;border-radius:50%;background:#22C55E;display:inline-block;margin-right:6px;box-shadow:0 0 6px rgba(34,197,94,0.6)"></span>
-                        <h4 style="color: #4ade80; text-shadow: 0 1px 2px rgba(0,0,0,0.5); font-size: 12px !important;" class="font-bold tracking-wide">Thông tin</h4>
+                        <h3 style="color: #4ade80; text-shadow: 0 1px 2px rgba(0,0,0,0.5); font-size: 12px !important;" class="font-bold tracking-wide">Thông tin</h3>
                     </div>
                     <span style="background-color: rgba(34,197,94,0.25); color: #f0fdf4; font-size: 9px !important; padding: 1px 6px !important;" class="font-bold rounded-full shadow-sm uppercase">${movie.status === 'completed' ? 'FULL' : 'ONGOING'}</span>
                 </div>
@@ -1762,7 +1762,7 @@ function addMovieMetadata(movie) {
                 <div style="${cardHeaderStyle}" class="flex items-center justify-between">
                     <div class="flex items-center">
                         <span style="width:8px;height:8px;border-radius:50%;background:#F97316;display:inline-block;margin-right:6px;box-shadow:0 0 6px rgba(249,115,22,0.6)"></span>
-                        <h4 style="color: #fb923c; text-shadow: 0 1px 2px rgba(0,0,0,0.5); font-size: 12px !important;" class="font-bold tracking-wide">Đạo diễn</h4>
+                        <h3 style="color: #fb923c; text-shadow: 0 1px 2px rgba(0,0,0,0.5); font-size: 12px !important;" class="font-bold tracking-wide">Đạo diễn</h3>
                     </div>
                     <span style="background-color: rgba(249,115,22,0.25); color: #fff7ed; font-size: 9px !important; padding: 1px 6px !important;" class="font-bold rounded-full shadow-sm">${directors.length}</span>
                 </div>
@@ -2416,7 +2416,7 @@ function loadRatingsAndComments(slug) {
                 <div class="flex-1">
                     <div class="flex items-center justify-between mb-2">
                         <div>
-                            <h4 class="font-bold text-white">${rating.userName}</h4>
+                            <div class="font-bold text-white">${rating.userName}</div>
                             <div class="flex items-center gap-2 text-sm text-gray-400">
                                 <span class="flex items-center gap-1 text-yellow-400 font-bold">
                                     <span class="material-icons-round text-sm">star</span>
@@ -2852,7 +2852,7 @@ async function populateMovieTabContents(movie) {
                     <img src="${actor.photoUrl}" alt="${actor.name}" class="w-full h-full object-cover object-[center_18%] group-hover:scale-105 transition-transform duration-500" loading="lazy" onerror="this.src='${actor.fallbackUrl}';" />
                 </div>
                 <div class="pt-2 text-center flex flex-col justify-center px-0.5">
-                    <h5 class="text-white font-semibold text-xs sm:text-[13px] line-clamp-2 leading-snug group-hover:text-[#fcd576] transition-colors" title="${actor.name}">${actor.name}</h5>
+                    <h3 class="text-white font-semibold text-xs sm:text-[13px] line-clamp-2 leading-snug group-hover:text-[#fcd576] transition-colors" title="${actor.name}">${actor.name}</h3>
                     ${actor.character ? `<p class="text-gray-400 text-[10.5px] font-normal line-clamp-1 mt-0.5" title="${actor.character}">${actor.character}</p>` : ''}
                 </div>
             </div>
@@ -2933,7 +2933,7 @@ async function populateMovieTabContents(movie) {
                 <div class="ap-cast-photo">
                     <img src="${actor.photoUrl}" alt="${actor.name}" loading="lazy" onerror="this.src='${actor.fallbackUrl}';" />
                 </div>
-                <h5 class="ap-cast-name" title="${actor.name}">${actor.name}</h5>
+                <h3 class="ap-cast-name" title="${actor.name}">${actor.name}</h3>
                 ${actor.character && actor.character.trim().toLowerCase() !== 'diễn viên' ? `<p class="ap-cast-role" title="${actor.character}">${actor.character}</p>` : ''}
             </div>
         `).join('');
