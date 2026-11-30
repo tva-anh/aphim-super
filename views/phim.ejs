@@ -2217,7 +2217,7 @@
                     }
                 }
             %>
-            <img id="movieHeroBackdrop" alt="Xem phim <%= (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name).replace(/"/g, '&quot;') : 'APhim' %> Vietsub Full HD"
+            <img id="movieHeroBackdrop" alt="Xem phim <%= (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name) : 'APhim' %> Vietsub Full HD"
                 class="w-full h-full object-cover object-top transition-opacity duration-300 opacity-70 lg:opacity-40"
                 src="<%= ssrBackdropUrl %>"
                 data-fallback="<%= rawOriginBd %>"
@@ -2358,7 +2358,7 @@
                                     }
                                 }
                             %>
-                            <img id="movieDetailPoster" alt="Xem phim <%= (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name).replace(/"/g, '&quot;') : 'APhim' %> Vietsub Full HD"
+                            <img id="movieDetailPoster" alt="Xem phim <%= (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name) : 'APhim' %> Vietsub Full HD"
                                 class="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-700"
                                 src="<%= ssrPosterUrl %>"
                                 data-fallback="<%= rawOriginPoster %>"
@@ -3086,9 +3086,9 @@
                                                 relImg = 'https://phimimg.com/' + relImg.replace(/^\/+/, '');
                                             }
                                         %>
-                                            <a href="/phim/<%= rel.slug %>" title="Xem phim <%= relName.replace(/"/g, '&quot;') %> Full HD Vietsub" class="group block rounded-xl overflow-hidden bg-[#181b26] border border-white/5 hover:border-[#fcd576]/40">
+                                            <a href="/phim/<%= rel.slug %>" title="Xem phim <%= relName %> Full HD Vietsub" class="group block rounded-xl overflow-hidden bg-[#181b26] border border-white/5 hover:border-[#fcd576]/40">
                                                 <div class="relative aspect-[2/3] w-full overflow-hidden bg-[#141720]">
-                                                    <img src="<%= relImg %>" alt="Xem phim <%= relName.replace(/"/g, '&quot;') %> Vietsub Full HD" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                                                    <img src="<%= relImg %>" alt="Xem phim <%= relName %> Vietsub Full HD" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                                                 </div>
                                                 <div class="p-2">
                                                     <span class="text-xs font-bold text-white truncate block"><%= relName %></span>

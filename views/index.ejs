@@ -116,14 +116,14 @@
                 <!-- Background Image & Clean Vignettes (Zero Foggy Overlay, Dual-Layer 60fps Cinema Transitions) -->
                 <div class="hero-bg-holder absolute inset-0 z-0 overflow-hidden">
                     <!-- Dual Layer Hero Images for Flawless Cinematic Crossfade & Slide Transitions -->
-                    <img id="heroImageLayerA" class="hero-bg-layer is-active" alt="Xem phim <%= String(ssrTitle).replace(/"/g, '&quot;') %> Vietsub Full HD"
+                    <img id="heroImageLayerA" class="hero-bg-layer is-active" alt="Xem phim <%= String(ssrTitle) %> Vietsub Full HD"
                         src="<%= ssrBgImg %>" data-original-src="<%= rawBgImg %>" data-movie-slug="<%= ssrSlug %>"
                         loading="eager" fetchpriority="high" decoding="sync" />
-                    <img id="heroImageLayerB" class="hero-bg-layer" alt="Xem phim <%= String(ssrTitle1 || ssrTitle).replace(/"/g, '&quot;') %> Vietsub Full HD" src="<%= rawBgImg1 %>"
+                    <img id="heroImageLayerB" class="hero-bg-layer" alt="Xem phim <%= String(ssrTitle1 || ssrTitle) %> Vietsub Full HD" src="<%= rawBgImg1 %>"
                         data-original-src="<%= rawBgImg1 %>" data-movie-slug="<%= ssrSlug1 %>"
                         style="opacity: 0; visibility: hidden;" loading="eager" decoding="async" />
                     <!-- Fallback element for compatibility -->
-                    <img id="heroImage" class="hidden" alt="Xem phim <%= String(ssrTitle).replace(/"/g, '&quot;') %> Vietsub Full HD" data-src="<%= ssrBgImg %>" />
+                    <img id="heroImage" class="hidden" alt="Xem phim <%= String(ssrTitle) %> Vietsub Full HD" data-src="<%= ssrBgImg %>" />
 
                     <!-- Left Gradient Vignette: Natural shadow for crisp text readability without fogging the art -->
                     <div class="hero-left-blend pointer-events-none"></div>
@@ -293,7 +293,7 @@
                                         %>
                                         <div class="hero-thumb-item <%= idx === 0 ? 'hero-thumb-active active' : '' %>"
                                             onclick="switchHeroSlide(<%= idx %>)" data-slide-index="<%= idx %>"
-                                            title="Xem phim <%= String(m.name || '').replace(/"/g, '&quot;') %> Full HD Vietsub">
+                                            title="Xem phim <%= String(m.name || '') %> Full HD Vietsub">
                                             <% if (idx === 0) { %>
                                             <span class="noel-thumb-santa" aria-hidden="true">
                                                 <svg class="noel-thumb-santa-svg" viewBox="0 0 88 46" fill="none">
@@ -324,7 +324,7 @@
                                                 </svg>
                                             </span>
                                             <% } %>
-                                            <img src="<%= thumbImg %>" alt="Xem phim <%= String(m.name || 'APhim').replace(/"/g, '&quot;') %> Vietsub Full HD"
+                                            <img src="<%= thumbImg %>" alt="Xem phim <%= String(m.name || 'APhim') %> Vietsub Full HD"
                                                 loading="lazy" decoding="async">
                                         </div>
                                         <% }) %>
@@ -543,8 +543,8 @@
                                         cardClass += ' is-hidden';
                                     }
                             %>
-                            <div class="<%= cardClass %>" data-index="<%= idx %>" onclick="handle3DCardClick(<%= idx %>)" role="button" aria-label="Xem phim <%= String(item.name || 'Phim Mới').replace(/"/g, '&quot;') %>">
-                                <img src="<%= rawImg %>" data-original-src="<%= rawImg %>" data-fallback="<%= fallbackImg %>" alt="Xem phim <%= String(item.name || 'Phim Mới').replace(/"/g, '&quot;') %> Vietsub Full HD" loading="<%= loadingMode %>" fetchpriority="<%= priority %>" decoding="<%= decodingMode %>" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
+                            <div class="<%= cardClass %>" data-index="<%= idx %>" onclick="handle3DCardClick(<%= idx %>)" role="button" aria-label="Xem phim <%= String(item.name || 'Phim Mới') %>">
+                                <img src="<%= rawImg %>" data-original-src="<%= rawImg %>" data-fallback="<%= fallbackImg %>" alt="Xem phim <%= String(item.name || 'Phim Mới') %> Vietsub Full HD" loading="<%= loadingMode %>" fetchpriority="<%= priority %>" decoding="<%= decodingMode %>" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
                             </div>
                             <% }); } %>
                         </div>

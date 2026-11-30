@@ -1393,7 +1393,7 @@
                                         }
                                     %>
                                     <% const ssrWatchName = (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name).trim() : 'Xem Phim Online'; %>
-                                    <img id="sidebar-poster" src="<%= ssrWatchPoster %>" data-fallback="<%= rawOriginWatchP %>" onerror="if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}" alt="Xem phim <%= ssrWatchName.replace(/"/g, '&quot;') %> Vietsub Full HD" class="w-full h-full object-cover" />
+                                    <img id="sidebar-poster" src="<%= ssrWatchPoster %>" data-fallback="<%= rawOriginWatchP %>" onerror="if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}" alt="Xem phim <%= ssrWatchName %> Vietsub Full HD" class="w-full h-full object-cover" />
                                     <span id="sidebar-poster-badge"
                                         style="<%= isBilingualWatchMovie ? 'background: linear-gradient(135deg, #a855f7 0%, #7c3aed 100%); color: #ffffff;' : 'display: none;' %>"
                                         class="absolute top-1 right-1 text-[9px] font-extrabold px-1.5 py-0.5 rounded shadow-md z-10 inline-flex items-center whitespace-nowrap leading-none select-none pointer-events-none">Song Ngữ</span>

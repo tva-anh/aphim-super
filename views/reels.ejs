@@ -3026,7 +3026,7 @@
                                     const safeReelSlugJs = String(item.slug || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                                     const safeReelMovieJs = String(item.movieTitle || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
                                     const safeReelTitleJs = String(item.title || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                                    const safeReelMovieAttr = String(item.movieTitle || 'Review Phim').trim().replace(/"/g, '&quot;');
+                                    const safeReelMovieAttr = String(item.movieTitle || 'Review Phim').trim();
                                 %>
                                 <div class="reels-actions-bar">
                                     <a href="<%= item.watchUrl %>" class="reel-action-btn reel-avatar-btn group" title="Xem phim <%= safeReelMovieAttr %> ngay">
@@ -3248,9 +3248,9 @@
 
             <!-- 🖥️ DESKTOP FLOATING ACTION DOCK (LEFT SIDE - TIKTOK DESKTOP STYLE) -->
             <% if (initialReels && initialReels[0]) { var first = initialReels[0];
-               var safeFirstMovieAttr = String(first.movieTitle || 'Review Phim').trim().replace(/"/g, '&quot;');
-               var safeFirstTitleAttr = String(first.title || '').trim().replace(/"/g, '&quot;');
-               var safeFirstAuthorAttr = String(first.author || 'APhim').trim().replace(/"/g, '&quot;');
+               var safeFirstMovieAttr = String(first.movieTitle || 'Review Phim').trim();
+               var safeFirstTitleAttr = String(first.title || '').trim();
+               var safeFirstAuthorAttr = String(first.author || 'APhim').trim();
             %>
             <div class="reels-desktop-action-dock" id="reels-desktop-action-dock">
                 <!-- Avatar with '+' Watch Movie Badge -->
@@ -3333,7 +3333,7 @@
              ========================================================= -->
         <aside class="reels-desktop-info-panel" id="reels-desktop-info-panel">
             <% if (initialReels && initialReels[0]) { var first = initialReels[0];
-               var safePanelMovieAttr = String(first.movieTitle || 'Review Phim').trim().replace(/"/g, '&quot;');
+               var safePanelMovieAttr = String(first.movieTitle || 'Review Phim').trim();
             %>
                 <div class="info-panel-poster-wrap">
                     <img src="<%= first.poster %>" alt="Xem phim <%= safePanelMovieAttr %> Vietsub Full HD" class="info-panel-poster-img" id="panel-hero-img" data-yt="<%= first.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-512x512.png'; }" />
@@ -3379,7 +3379,7 @@
                 </div>
                 <div class="info-panel-related-list" id="panel-related-list">
                     <% initialReels.slice(1, 6).forEach(function(rel, rIdx) {
-                        var safeRelAttr = String(rel.movieTitle || 'Review Phim').trim().replace(/"/g, '&quot;');
+                        var safeRelAttr = String(rel.movieTitle || 'Review Phim').trim();
                     %>
                         <div class="info-related-item" onclick="scrollToReelIndex('<%= rIdx + 1 %>')">
                             <div class="info-related-thumb-wrap">
@@ -3410,7 +3410,7 @@
                 </div>
                 <div class="info-panel-related-list" id="panel-top-trending-list">
                     <% (initialReels.length > 6 ? initialReels.slice(6, 11) : initialReels.slice(0, 5)).forEach(function(topRel, tIdx) {
-                        var safeTopAttr = String(topRel.movieTitle || 'Review Phim').trim().replace(/"/g, '&quot;');
+                        var safeTopAttr = String(topRel.movieTitle || 'Review Phim').trim();
                     %>
                         <div class="info-related-item" onclick="scrollToReelIndex('<%= (tIdx + 6) % initialReels.length %>')">
                             <div class="info-related-thumb-wrap relative flex-shrink-0">
@@ -3613,7 +3613,7 @@
                     <% if (initialReels && initialReels.length > 0) { %>
                         <% initialReels.slice(0, 5).forEach(function(sItem, sIdx) {
                             const safeSearchJs = String(sItem.movieTitle || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                            const safeSearchAttr = String(sItem.movieTitle || 'Review Phim').trim().replace(/"/g, '&quot;');
+                            const safeSearchAttr = String(sItem.movieTitle || 'Review Phim').trim();
                         %>
                             <div class="search-result-card" onclick="filterReelsByQuery('<%= safeSearchJs %>')">
                                 <div class="search-card-thumb-wrap">

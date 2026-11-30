@@ -13462,7 +13462,7 @@
                             <!-- Mobile Hero Full-Bleed Cover Backdrop (Only visible on mobile <= 991px) -->
                             <div class="as-hero-mobile-poster-wrap">
                                 <img id="asHeroMobileCover" src="<%= primaryHero.cover %>"
-                                    alt="Xem phim <%= String(primaryHero.title || 'Phim Ngắn').replace(/"/g, '&quot;') %> Vietsub Full HD">
+                                    alt="Xem phim <%= String(primaryHero.title || 'Phim Ngắn') %> Vietsub Full HD">
                                 <div class="as-hero-mobile-gradient"></div>
                             </div>
 
@@ -14391,7 +14391,7 @@
                             <div class="as-rec-video-frame" id="asRecVideoFrame" onclick="toggleRecPlayPause(event)">
                                 <img class="as-rec-video-poster" id="asRecVideoPoster"
                                     src="<%= (safeRecObj && safeRecObj.cover) ? safeRecObj.cover : '/images/phim-ngan/nha-co-nam-con-gai.jpg' %>"
-                                    alt="Xem phim <%= safeRecTitle.replace(/"/g, '&quot;') %> Vietsub Full HD"
+                                    alt="Xem phim <%= safeRecTitle %> Vietsub Full HD"
                                     onerror="this.onerror=null; this.src='/images/phim-ngan/nha-co-nam-con-gai.jpg';">
                                 <video class="as-rec-video-element" id="asRecVideoElement" playsinline loop
                                     preload="auto"></video>
@@ -14854,7 +14854,7 @@
                                 <% 
                                 const initialSearchPage = SEARCH_POOL_ITEMS.slice(0, 18);
                                 initialSearchPage.forEach(d => {
-                                    const titleEsc = (d.title || '').replace(/"/g, '&quot;');
+                                    const titleEsc = d.title || '';
                                     const dramaIdEsc = String(d.id || '').replace(/'/g, "\\'");
                                     const coverUrl = d.cover || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=500&auto=format&fit=crop';
                                     const epCount = d.totalEpisodes ? (d.totalEpisodes + ' tập') : '';
@@ -15013,7 +15013,7 @@
                         <div class="as-detail-poster-wrap">
                             <img id="asDetailPoster" class="as-detail-poster"
                                 src="<%= (typeof initialDrama !== 'undefined' && initialDrama && initialDrama.cover) ? initialDrama.cover : '' %>"
-                                alt="Xem phim <%= safeDetailName.replace(/"/g, '&quot;') %> Vietsub Full HD"
+                                alt="Xem phim <%= safeDetailName %> Vietsub Full HD"
                                 loading="eager">
                             <div class="as-detail-mobile-gradient"></div>
                         </div>
