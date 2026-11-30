@@ -1,4 +1,5 @@
 <%- include('splash-screen') %>
+<link rel="stylesheet" href="/css/noel-theme.css?v=20261130b" />
 <style>
     /* Marker đo ngưỡng cuộn 24px cho IntersectionObserver trên cả Desktop & Mobile (0ms Main-Thread overhead) */
     .site-header-scroll-marker,
@@ -478,38 +479,79 @@
         fill: none !important;
     }
 
-    /* 🌟 Mobile + Desktop: Dấu 3 gạch trên /phim khi ở ĐẦU TRANG là MÀU TRẮNG (cả Light Mode & Dark Mode) */
-    body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn,
-    body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn,
-    body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn,
-    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn,
-    html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn,
-    html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn {
+    /* 🌟 Mobile Light Mode (< 1024px) trên /phim khi ở ĐẦU TRANG: dấu 3 gạch trần màu TRẮNG trên ảnh ngang; khi cuộn (.scrolled) trên nền kem là màu ĐEN #1c1917 */
+    @media (max-width: 1023.98px) {
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn {
+            background: transparent !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            border: none !important;
+            box-shadow: none !important;
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+        }
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg path {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+            fill: none !important;
+            filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55)) !important;
+        }
+    }
+
+    /* 🌟 Desktop + Dark Mode: Dấu 3 gạch trên /phim khi ở ĐẦU TRANG là MÀU TRẮNG */
+    html:not(.light-mode) body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn,
+    html:not(.light-mode) body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn,
+    html:not(.light-mode) body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn {
         color: #ffffff !important;
         stroke: #ffffff !important;
     }
 
-    body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg,
-    body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
-    body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
-    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg,
-    html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
-    html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg {
+    html:not(.light-mode) body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+    html:not(.light-mode) body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+    html:not(.light-mode) body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg {
         color: #ffffff !important;
         stroke: #ffffff !important;
         fill: none !important;
     }
 
-    body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
-    body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
-    body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
-    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
-    html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
-    html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg path {
+    html:not(.light-mode) body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+    html:not(.light-mode) body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+    html:not(.light-mode) body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg path {
         color: #ffffff !important;
         stroke: #ffffff !important;
         fill: none !important;
         filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65)) !important;
+    }
+
+    @media (min-width: 1024px) {
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+        }
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+            fill: none !important;
+        }
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg path {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+            fill: none !important;
+            filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65)) !important;
+        }
     }
 
     html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill) {
@@ -1355,15 +1397,25 @@
         visibility: visible !important;
         transform: scale(1) translateY(0) !important;
         pointer-events: auto !important;
+        transition: opacity 0.18s ease 0s, transform 0.18s ease 0s, visibility 0s linear 0s !important;
     }
 
-    /* Khi đóng: ép ẩn ngay cả khi chuột/chạm đang ở trên trigger */
-    .nav-profile-dropdown:not(.is-open) .ap-user-dropdown-menu,
+    /* Khi đóng: ép ẩn; có delay 150ms nhẹ khi rời chuột tự nhiên để không tắt đột ngột khi rê chéo */
+    .nav-profile-dropdown:not(.is-open) .ap-user-dropdown-menu {
+        opacity: 0 !important;
+        visibility: hidden !important;
+        transform: scale(0.95) translateY(-6px) !important;
+        pointer-events: none !important;
+        transition: opacity 0.18s ease 0.14s, transform 0.18s ease 0.14s, visibility 0s linear 0.32s !important;
+    }
+
+    /* Khi bấm đóng chủ động (.is-closing): đóng ngay lập tức 0ms */
     .nav-profile-dropdown.is-closing .ap-user-dropdown-menu {
         opacity: 0 !important;
         visibility: hidden !important;
         transform: scale(0.95) translateY(-6px) !important;
         pointer-events: none !important;
+        transition: opacity 0.14s ease 0s, transform 0.14s ease 0s, visibility 0s linear 0.14s !important;
     }
 
     .nav-profile-dropdown:not(.is-open) .ap-user-chevron-icon,
@@ -1371,8 +1423,31 @@
         transform: rotate(0deg) !important;
     }
 
+    /* Cầu nối vô hình phủ kín khe hở 12px giữa nút tài khoản và khung menu để rê chuột xuống không bị rớt hover */
+    .ap-user-dropdown-menu::before {
+        content: '';
+        position: absolute;
+        top: -22px;
+        left: -12px;
+        right: -12px;
+        height: 24px;
+        background: transparent;
+        pointer-events: inherit;
+    }
+
     /* Trên desktop có chuột thật: hỗ trợ hover mở nhanh, nhưng click đóng vẫn ưu tiên */
     @media (min-width: 1025px) and (hover: hover) and (pointer: fine) {
+        .nav-profile-dropdown:not(.is-closing):hover::after {
+            content: '';
+            position: absolute;
+            top: 100%;
+            left: -28px;
+            right: -8px;
+            height: 22px;
+            background: transparent;
+            z-index: 999998;
+        }
+
         .nav-profile-dropdown:not(.is-closing):hover .ap-user-chevron-icon {
             transform: rotate(180deg) !important;
             color: #fcd576 !important;
@@ -1384,6 +1459,7 @@
             visibility: visible !important;
             transform: scale(1) translateY(0) !important;
             pointer-events: auto !important;
+            transition: opacity 0.18s ease 0s, transform 0.18s ease 0s, visibility 0s linear 0s !important;
         }
     }
 
@@ -3040,10 +3116,36 @@
             filter: none !important;
         }
 
-        /* 🌟 RIÊNG ĐÚNG /phim (TRANG CHI TIẾT PHIM CHÍNH), /phim-ngan (TRANG CHỦ) VÀ /phim-ngan/thong-tin: KHI Ở ĐẦU TRANG (:not(.scrolled)) NỀN KEM: DẤU 3 GẠCH MÀU TRẮNG */
+        /* 🌟 MOBILE LIGHT MODE trên /phim khi ở ĐẦU TRANG (:not(.scrolled)): Dấu 3 gạch trần màu TRẮNG trên ảnh ngang; cuộn xuống (.scrolled) tự chuyển ĐEN #1c1917 trên nền kem */
         html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn,
         html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn,
-        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn {
+            background: transparent !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            border: none !important;
+            box-shadow: none !important;
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+        }
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+            fill: none !important;
+            filter: none !important;
+        }
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg path {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+            fill: none !important;
+            filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55)) !important;
+        }
+
+        /* 🌟 RIÊNG /phim-ngan (TRANG CHỦ) VÀ /phim-ngan/thong-tin: KHI Ở ĐẦU TRANG (:not(.scrolled)): DẤU 3 GẠCH MÀU TRẮNG */
         html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode):not(.page-recommend-mode) #sofa-header:not(.scrolled) .sofa-menu-btn,
         html.light-mode body.page-detail-mode #sofa-header:not(.scrolled) .sofa-menu-btn,
         html.light-mode body:has(#asHeroSection) #sofa-header:not(.scrolled) .sofa-menu-btn,
@@ -3053,9 +3155,6 @@
             stroke: #ffffff !important;
         }
 
-        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg,
-        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
-        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
         html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode):not(.page-recommend-mode) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
         html.light-mode body.page-detail-mode #sofa-header:not(.scrolled) .sofa-menu-btn svg,
         html.light-mode body:has(#asHeroSection) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
@@ -3066,9 +3165,6 @@
             fill: none !important;
         }
 
-        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
-        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
-        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
         html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode):not(.page-recommend-mode) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
         html.light-mode body.page-detail-mode #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
         html.light-mode body:has(#asHeroSection) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
@@ -3691,6 +3787,11 @@
                 })();
             </script>
         </div>
+    </div>
+    <!-- Noel 4C: Dây đèn nhấp nháy mini chạy dọc mép dưới thanh Header -->
+    <div id="noel-header-lights" class="noel-header-lights" aria-hidden="true">
+        <span class="noel-lights-layer noel-lights-odd"></span>
+        <span class="noel-lights-layer noel-lights-even"></span>
     </div>
 </header>
 

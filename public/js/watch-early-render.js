@@ -108,8 +108,8 @@
                     : category === 'Vietsub'
                         ? '<span class="server-cat-tag server-cat-tag-vietsub">CC</span>'
                         : category === 'Thuyết Minh'
-                            ? '<span class="server-cat-tag server-cat-tag-thuyet-minh">🎙️</span>'
-                            : '<span class="server-cat-tag server-cat-tag-long-tieng">🗣️</span>';
+                            ? '<span class="server-cat-tag server-cat-tag-thuyet-minh">TM</span>'
+                            : '<span class="server-cat-tag server-cat-tag-long-tieng">LT</span>';
 
                 var buttonsInGroup = items.map(function(item) {
                     var server = item.server;

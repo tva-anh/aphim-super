@@ -186,9 +186,9 @@
                 width: 100% !important;
             }
 
-            #server-list-mobile button,
-            html.light-mode #server-list-mobile button,
-            html:not(.light-mode) #server-list-mobile button {
+            #server-list-mobile button:not(.ap-detail-srv-btn),
+            html.light-mode #server-list-mobile button:not(.ap-detail-srv-btn),
+            html:not(.light-mode) #server-list-mobile button:not(.ap-detail-srv-btn) {
                 height: 34px !important;
                 padding: 0 12px !important;
                 border-width: 1.5px !important;
@@ -200,47 +200,52 @@
                 border-radius: 8px !important;
             }
 
-            /* Tìm kiếm tập phim mobile */
+            /* Tìm kiếm tập phim mobile (tinh gọn, thẩm mỹ) */
             #episode-search-mobile,
             html.light-mode #episode-search-mobile,
             html:not(.light-mode) #episode-search-mobile {
-                gap: 8px !important;
+                gap: 6px !important;
                 margin-top: 0 !important;
-                margin-bottom: 12px !important;
+                margin-bottom: 10px !important;
                 width: 100% !important;
             }
 
             #search-episode-input-mobile,
             html.light-mode #search-episode-input-mobile,
             html:not(.light-mode) #search-episode-input-mobile {
-                height: 38px !important;
+                height: 33px !important;
+                padding-top: 0 !important;
+                padding-bottom: 0 !important;
+                border-radius: 9px !important;
                 box-sizing: border-box !important;
-                font-size: 13px !important;
+                font-size: 12px !important;
             }
 
             #sort-episodes-btn-mobile,
             html.light-mode #sort-episodes-btn-mobile,
             html:not(.light-mode) #sort-episodes-btn-mobile {
-                width: 38px !important;
-                height: 38px !important;
+                width: 33px !important;
+                height: 33px !important;
+                border-radius: 9px !important;
                 box-sizing: border-box !important;
             }
 
-            /* Grid danh sách tập mobile */
+            /* Grid danh sách tập mobile (tinh gọn hài hòa) */
             #episodes-mobile,
             html.light-mode #episodes-mobile,
             html:not(.light-mode) #episodes-mobile {
-                gap: 8px !important;
+                gap: 7px !important;
                 width: 100% !important;
             }
 
             #episodes-mobile a,
             html.light-mode #episodes-mobile a,
             html:not(.light-mode) #episodes-mobile a {
-                height: 38px !important;
+                height: 30px !important;
                 box-sizing: border-box !important;
-                border-width: 1.5px !important;
-                font-size: 13px !important;
+                border-width: 1px !important;
+                border-radius: 8px !important;
+                font-size: 11.5px !important;
                 padding: 0 8px !important;
                 display: flex !important;
                 align-items: center !important;
@@ -306,41 +311,372 @@
                 text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95) !important;
             }
 
-            /* Tag và icon của mỗi thẻ mang màu sắc đặc trưng riêng biệt */
+            /* Đồng bộ 1 tông vàng kim điện ảnh sang trọng cho tất cả 4 thẻ Các bản chiếu */
             #versions-container .version-tag-1,
             #versions-container .version-tag-1 span,
+            #versions-container .version-tag-2,
+            #versions-container .version-tag-2 span,
+            #versions-container .version-tag-3,
+            #versions-container .version-tag-3 span,
+            #versions-container .version-tag-4,
+            #versions-container .version-tag-4 span,
             html.light-mode #versions-container .version-tag-1,
-            html.light-mode #versions-container .version-tag-1 span {
+            html.light-mode #versions-container .version-tag-1 span,
+            html.light-mode #versions-container .version-tag-2,
+            html.light-mode #versions-container .version-tag-2 span,
+            html.light-mode #versions-container .version-tag-3,
+            html.light-mode #versions-container .version-tag-3 span,
+            html.light-mode #versions-container .version-tag-4,
+            html.light-mode #versions-container .version-tag-4 span {
                 color: #fcd576 !important;
                 -webkit-text-fill-color: #fcd576 !important;
             }
             #versions-container .version-tag-1 svg,
-            html.light-mode #versions-container .version-tag-1 svg {
+            #versions-container .version-tag-2 svg,
+            #versions-container .version-tag-3 svg,
+            #versions-container .version-tag-4 svg,
+            html.light-mode #versions-container .version-tag-1 svg,
+            html.light-mode #versions-container .version-tag-2 svg,
+            html.light-mode #versions-container .version-tag-3 svg,
+            html.light-mode #versions-container .version-tag-4 svg {
                 fill: #fcd576 !important;
             }
 
-            #versions-container .version-tag-2,
-            #versions-container .version-tag-2 span,
-            html.light-mode #versions-container .version-tag-2,
-            html.light-mode #versions-container .version-tag-2 span {
-                color: #34d399 !important;
-                -webkit-text-fill-color: #34d399 !important;
+            /* ── CÁC BẢN CHIẾU: Mobile 2x2 (4 ô gọn) | Desktop 3 ô thẳng 1 hàng ngang ── */
+            #versions-container .ap-versions-grid {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 10px !important;
+                width: 100% !important;
             }
-            #versions-container .version-tag-2 svg,
-            html.light-mode #versions-container .version-tag-2 svg {
-                fill: #34d399 !important;
+            @media (min-width: 768px) {
+                #versions-container .ap-versions-grid {
+                    gap: 12px !important;
+                }
+            }
+            @media (min-width: 1024px) {
+                #versions-container .ap-versions-grid {
+                    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                    gap: 14px !important;
+                }
+                #versions-container .ap-versions-grid .ap-version-card:nth-child(n+4) {
+                    display: none !important;
+                }
+            }
+            #versions-container .ap-version-card {
+                position: relative !important;
+                min-height: 98px !important;
+                padding: 13px 11px 10px !important;
+                border-radius: 13px !important;
+                background: #141724 !important;
+                border: 1px solid rgba(255, 255, 255, 0.1) !important;
+                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24) !important;
+                gap: 8px !important;
+                transition: transform 0.22s ease, box-shadow 0.22s ease !important;
+            }
+            @media (min-width: 1024px) {
+                #versions-container .ap-version-card {
+                    min-height: 118px !important;
+                    padding: 16px 15px 13px !important;
+                }
+            }
+            #versions-container .ap-version-card:hover {
+                transform: translateY(-2px) !important;
+                box-shadow: 0 8px 20px rgba(0, 0, 0, 0.34) !important;
+            }
+            #versions-container .ap-version-bg {
+                position: absolute !important;
+                inset: 0 !important;
+                width: 100% !important;
+                height: 100% !important;
+                background-size: cover !important;
+                background-position: center 22% !important;
+                pointer-events: none !important;
+                z-index: 0 !important;
+                transition: transform 0.4s ease !important;
+            }
+            #versions-container .ap-version-scrim {
+                position: absolute !important;
+                inset: 0 !important;
+                background: linear-gradient(115deg, rgba(10, 13, 22, 0.88) 0%, rgba(10, 13, 22, 0.62) 54%, rgba(10, 13, 22, 0.22) 100%) !important;
+                pointer-events: none !important;
+                z-index: 1 !important;
+            }
+            #versions-container .ap-version-crown {
+                position: absolute !important;
+                top: 11px !important;
+                right: 9px !important;
+                z-index: 15 !important;
+                width: 18px !important;
+                height: 18px !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                pointer-events: none !important;
+                filter: drop-shadow(0 1px 4px rgba(252, 213, 118, 0.55)) !important;
+            }
+            #versions-container .ap-version-crown svg {
+                width: 16px !important;
+                height: 16px !important;
+                fill: #fcd576 !important;
+            }
+            #versions-container .ap-version-tag-icon {
+                width: 13px !important;
+                height: 13px !important;
+                min-width: 13px !important;
+                max-width: 13px !important;
+                flex-shrink: 0 !important;
+                display: inline-block !important;
+            }
+            #versions-container .ap-version-tag-text {
+                font-size: 10.5px !important;
+                font-weight: 700 !important;
+                line-height: 1.2 !important;
+                letter-spacing: 0.1px !important;
+                text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9) !important;
+            }
+            @media (min-width: 768px) {
+                #versions-container .ap-version-tag-icon {
+                width: 13px !important;
+                height: 13px !important;
+                min-width: 13px !important;
+                max-width: 13px !important;
+                flex-shrink: 0 !important;
+                display: inline-block !important;
+            }
+            #versions-container .ap-version-tag-text {
+                    font-size: 12px !important;
+                }
+            }
+            #versions-container .ap-version-title {
+                font-size: 12px !important;
+                font-weight: 700 !important;
+                line-height: 1.3 !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92) !important;
+                padding-right: 14px !important;
+            }
+            @media (min-width: 768px) {
+                #versions-container .ap-version-title {
+                    font-size: 13.5px !important;
+                }
+            }
+            #versions-container .ap-version-cta {
+                position: relative !important;
+                z-index: 10 !important;
+                align-self: flex-start !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                height: 29px !important;
+                padding: 0 13px !important;
+                border-radius: 9.5px !important;
+                background: #ffffff !important;
+                color: #0f172a !important;
+                -webkit-text-fill-color: #0f172a !important;
+                font-size: 11px !important;
+                font-weight: 800 !important;
+                line-height: 1 !important;
+                letter-spacing: -0.01em !important;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.26) !important;
+                transition: background-color 0.18s ease, transform 0.18s ease !important;
+            }
+            @media (min-width: 768px) {
+                #versions-container .ap-version-cta {
+                    height: 33px !important;
+                    padding: 0 16px !important;
+                    border-radius: 10.5px !important;
+                    font-size: 12.5px !important;
+                }
+            }
+            #versions-container .ap-version-card:hover .ap-version-cta {
+                background: #fef3c7 !important;
             }
 
-            #versions-container .version-tag-3,
-            #versions-container .version-tag-3 span,
-            html.light-mode #versions-container .version-tag-3,
-            html.light-mode #versions-container .version-tag-3 span {
-                color: #38bdf8 !important;
-                -webkit-text-fill-color: #38bdf8 !important;
+            /* 🎅 Icon "Các bản chiếu" (Hộp Play viền bo góc + Mũ Noel đỏ nghiêng góc trái) — giữ nguyên màu gốc mọi chế độ */
+            .ap-versions-noel-icon,
+            html.light-mode body.page-phim-detail #versions-container h3 svg.ap-versions-noel-icon,
+            html.light-mode body.page-phim-detail .movie-section-heading svg.ap-versions-noel-icon {
+                width: 22px !important;
+                height: 22px !important;
+                fill: none !important;
+                background: transparent !important;
+                overflow: visible !important;
+                flex-shrink: 0 !important;
+                margin-right: 1px !important;
             }
-            #versions-container .version-tag-3 svg,
-            html.light-mode #versions-container .version-tag-3 svg {
-                fill: #38bdf8 !important;
+            @media (min-width: 1024px) {
+                .ap-versions-noel-icon,
+                html.light-mode body.page-phim-detail #versions-container h3 svg.ap-versions-noel-icon,
+                html.light-mode body.page-phim-detail .movie-section-heading svg.ap-versions-noel-icon {
+                    width: 26px !important;
+                    height: 26px !important;
+                    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55)) !important;
+                }
+            }
+            .ap-versions-noel-icon .ap-vni-box {
+                fill: none !important;
+                stroke: rgba(255, 255, 255, 0.82) !important;
+            }
+            .ap-versions-noel-icon .ap-vni-play {
+                fill: #ffffff !important;
+                stroke: none !important;
+            }
+            .ap-versions-noel-icon .ap-vni-hat-cap {
+                fill: #dc2626 !important;
+                stroke: #3b1d14 !important;
+            }
+            .ap-versions-noel-icon .ap-vni-hat-brim {
+                fill: #ffffff !important;
+                stroke: #3b1d14 !important;
+            }
+            @media (max-width: 1023.98px) {
+                html.light-mode .ap-versions-noel-icon .ap-vni-box {
+                    stroke: #292524 !important;
+                }
+                html.light-mode .ap-versions-noel-icon .ap-vni-play {
+                    fill: #292524 !important;
+                }
+            }
+
+            /* ── NỘI DUNG PHIM THU GỌN 1 NỬA TRÊN MOBILE (4 DÒNG + "..." + XEM THÊM) ── */
+            @media (max-width: 1023px) {
+                #movie-content.ap-synopsis-clamped {
+                    display: -webkit-box !important;
+                    -webkit-line-clamp: 4 !important;
+                    -webkit-box-orient: vertical !important;
+                    overflow: hidden !important;
+                    text-overflow: ellipsis !important;
+                }
+            }
+            .ap-synopsis-toggle-btn {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                margin-top: 6px;
+                padding: 2px 0;
+                font-size: 12.5px;
+                font-weight: 700;
+                color: #fcd576;
+                background: transparent;
+                border: none;
+                cursor: pointer;
+                transition: opacity 0.18s ease;
+            }
+            .ap-synopsis-toggle-btn:hover { opacity: 0.85; }
+            .ap-synopsis-toggle-btn svg {
+                width: 13px;
+                height: 13px;
+                transition: transform 0.22s ease;
+            }
+            .ap-synopsis-toggle-btn.expanded svg {
+                transform: rotate(180deg);
+            }
+            html.light-mode .ap-synopsis-toggle-btn {
+                color: #b45309 !important;
+                -webkit-text-fill-color: #b45309 !important;
+            }
+
+            /* ── THẺ CHÂN DUNG DIỄN VIÊN THẨM MỸ (BO GÓC ĐIỆN ẢNH, CÂN KHUÔN MẶT, TÊN 2 DÒNG RÕ RÀNG) ── */
+            #movie-cast-side-grid {
+                display: flex !important;
+                align-items: flex-start !important;
+                justify-content: flex-start !important;
+                gap: 10px !important;
+                padding: 4px 0 6px !important;
+                scroll-snap-type: x proximity;
+            }
+            @media (min-width: 768px) {
+                #movie-cast-side-grid {
+                    gap: 12px !important;
+                }
+            }
+            #movie-cast-side-grid .ap-cast-card {
+                width: 66px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                text-align: center;
+                scroll-snap-align: start;
+                transition: transform 0.22s ease;
+            }
+            @media (min-width: 640px) {
+                #movie-cast-side-grid .ap-cast-card {
+                    width: 74px;
+                }
+            }
+            #movie-cast-side-grid .ap-cast-card:hover {
+                transform: translateY(-2px);
+            }
+            #movie-cast-side-grid .ap-cast-photo {
+                width: 64px;
+                height: 80px;
+                border-radius: 10px;
+                overflow: hidden;
+                background: #181b26;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24);
+                margin-bottom: 5px;
+                flex-shrink: 0;
+                transition: border-color 0.22s ease, box-shadow 0.22s ease;
+            }
+            @media (min-width: 640px) {
+                #movie-cast-side-grid .ap-cast-photo {
+                    width: 72px;
+                    height: 90px;
+                    border-radius: 11px;
+                }
+            }
+            #movie-cast-side-grid .ap-cast-card:hover .ap-cast-photo {
+                border-color: rgba(252, 213, 118, 0.65);
+            }
+            #movie-cast-side-grid .ap-cast-photo img {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                object-position: center 18%;
+                display: block;
+                transition: transform 0.35s ease;
+            }
+            #movie-cast-side-grid .ap-cast-card:hover .ap-cast-photo img {
+                transform: scale(1.04);
+            }
+            #movie-cast-side-grid .ap-cast-name {
+                width: 100%;
+                margin: 0;
+                font-size: 11px;
+                font-weight: 600;
+                line-height: 1.28;
+                color: #f1f5f9;
+                display: -webkit-box;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+                overflow: hidden;
+                word-break: break-word;
+            }
+            #movie-cast-side-grid .ap-cast-role {
+                width: 100%;
+                margin: 2px 0 0;
+                font-size: 9.5px;
+                font-weight: 500;
+                line-height: 1.22;
+                color: #94a3b8;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            html.light-mode #movie-cast-side-grid .ap-cast-photo {
+                background: #efeae0 !important;
+                border: 1px solid rgba(206, 192, 170, 0.85) !important;
+                box-shadow: 0 3px 10px rgba(78, 64, 45, 0.1) !important;
+            }
+            html.light-mode #movie-cast-side-grid .ap-cast-name {
+                color: #1c1917 !important;
+                -webkit-text-fill-color: #1c1917 !important;
+            }
+            html.light-mode #movie-cast-side-grid .ap-cast-role {
+                color: #78716c !important;
             }
 
             /* Nút bấm (Xem Tập 1, 2, 3) giữ nền trắng chữ đen rõ nét đồng nhất */
@@ -378,31 +714,575 @@
                 }
             }
 
-            /* Chữ bên trong nút Server (Vietsub N1 | 12 tập) trên nền kem: MÀU ĐEN RÕ NÉT */
-            html.light-mode body.page-phim-detail #desktop-server-wrapper button,
-            html.light-mode body.page-phim-detail #server-list-desktop button,
-            html.light-mode body.page-phim-detail #server-list-mobile button,
-            html.light-mode body.page-phim-detail #server-list button,
-            html.light-mode body.page-phim-detail #desktop-server-wrapper button span,
-            html.light-mode body.page-phim-detail #server-list-desktop button span,
-            html.light-mode body.page-phim-detail #server-list-mobile button span,
-            html.light-mode body.page-phim-detail #server-list button span {
+            /* ─── HỆ THỐNG NHÃN THÔNG SỐ PHIM (IMDb | Vietsub • Series • 2026 | FHD) ─── */
+            .ap-phim-imdb-pill {
+                display: inline-flex !important;
+                align-items: center !important;
+                gap: 4px !important;
+                height: 25px !important;
+                padding: 0 8px !important;
+                border-radius: 7px !important;
+                font-size: 11.5px !important;
+                font-weight: 800 !important;
+                line-height: 1 !important;
+                background: rgba(245, 158, 11, 0.18) !important;
+                border: 1px solid rgba(251, 191, 36, 0.55) !important;
+                color: #fcd576 !important;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
+                white-space: nowrap !important;
+                box-sizing: border-box !important;
+            }
+            html.light-mode .ap-phim-imdb-pill {
+                background: #fffbeb !important;
+                border-color: #f59e0b !important;
+                color: #b45309 !important;
+                box-shadow: 0 2px 6px rgba(217, 119, 6, 0.14) !important;
+            }
+            html.light-mode .ap-phim-imdb-pill span {
+                color: #b45309 !important;
+                -webkit-text-fill-color: #b45309 !important;
+            }
+            .ap-phim-meta-capsule {
+                display: inline-flex !important;
+                align-items: stretch !important;
+                height: 25px !important;
+                border-radius: 7px !important;
+                overflow: hidden !important;
+                font-size: 11.5px !important;
+                font-weight: 700 !important;
+                line-height: 1 !important;
+                border: 1px solid rgba(255, 255, 255, 0.18) !important;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
+                box-sizing: border-box !important;
+            }
+            html.light-mode .ap-phim-meta-capsule {
+                border-color: rgba(190, 176, 154, 0.65) !important;
+                box-shadow: 0 2px 8px rgba(45, 35, 20, 0.1) !important;
+            }
+            .ap-phim-seg-lang {
+                display: inline-flex !important;
+                align-items: center !important;
+                padding: 0 9px !important;
+                background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%) !important;
+                color: #18181b !important;
+                -webkit-text-fill-color: #18181b !important;
+                font-weight: 800 !important;
+                white-space: nowrap !important;
+            }
+            .ap-phim-seg-type {
+                display: inline-flex !important;
+                align-items: center !important;
+                padding: 0 9px !important;
+                background: #1e293b !important;
+                color: #f8fafc !important;
+                -webkit-text-fill-color: #f8fafc !important;
+                font-weight: 700 !important;
+                white-space: nowrap !important;
+            }
+            .ap-phim-seg-year {
+                display: inline-flex !important;
+                align-items: center !important;
+                padding: 0 8.5px !important;
+                background: rgba(255, 255, 255, 0.14) !important;
+                color: #f8fafc !important;
+                -webkit-text-fill-color: #f8fafc !important;
+                font-weight: 700 !important;
+                white-space: nowrap !important;
+            }
+            html.light-mode .ap-phim-seg-year {
+                background: #ffffff !important;
                 color: #1c1917 !important;
                 -webkit-text-fill-color: #1c1917 !important;
-                text-shadow: none !important;
+                font-weight: 800 !important;
+            }
+            .ap-phim-quality-pill {
+                display: inline-flex !important;
+                align-items: center !important;
+                height: 25px !important;
+                padding: 0 8.5px !important;
+                border-radius: 7px !important;
+                font-size: 11px !important;
+                font-weight: 800 !important;
+                letter-spacing: 0.03em !important;
+                line-height: 1 !important;
+                background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%) !important;
+                border: 1px solid rgba(255, 255, 255, 0.22) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                box-shadow: 0 2px 8px rgba(185, 28, 28, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+                white-space: nowrap !important;
+                box-sizing: border-box !important;
             }
 
-            html.light-mode body.page-phim-detail #desktop-server-wrapper button span[class*="text-yellow"],
-            html.light-mode body.page-phim-detail #desktop-server-wrapper button span[class*="text-blue"],
-            html.light-mode body.page-phim-detail #desktop-server-wrapper button span[class*="text-green"],
-            html.light-mode body.page-phim-detail #server-list-desktop button span[class*="text-yellow"],
-            html.light-mode body.page-phim-detail #server-list-desktop button span[class*="text-blue"],
-            html.light-mode body.page-phim-detail #server-list-desktop button span[class*="text-green"],
-            html.light-mode body.page-phim-detail #server-list-mobile button span[class*="text-yellow"],
-            html.light-mode body.page-phim-detail #server-list-mobile button span[class*="text-blue"],
-            html.light-mode body.page-phim-detail #server-list-mobile button span[class*="text-green"] {
-                color: #d97706 !important;
-                -webkit-text-fill-color: #d97706 !important;
+            /* 💻 DESKTOP ONLY (>= 1024px): Nhãn pastel tách riêng tinh gọn, thanh thoát & nút Xem ngay vàng kem gốc */
+            @media (min-width: 1024px) {
+                .ap-phim-meta-bar {
+                    gap: 6px !important;
+                }
+                .ap-phim-meta-capsule {
+                    display: contents !important;
+                }
+                .ap-phim-imdb-pill,
+                html.light-mode .ap-phim-imdb-pill {
+                    order: 1 !important;
+                    height: 24px !important;
+                    padding: 0 8.5px !important;
+                    border-radius: 6px !important;
+                    font-size: 11px !important;
+                    font-weight: 800 !important;
+                    background: #fef3c7 !important;
+                    border: 1px solid #f59e0b !important;
+                    color: #9a3412 !important;
+                    box-shadow: 0 1px 4px rgba(245, 158, 11, 0.16) !important;
+                }
+                .ap-phim-imdb-pill .ap-phim-imdb-label,
+                html.light-mode .ap-phim-imdb-pill .ap-phim-imdb-label {
+                    color: #d97706 !important;
+                    -webkit-text-fill-color: #d97706 !important;
+                }
+                .ap-phim-imdb-pill .ap-phim-imdb-score,
+                html.light-mode .ap-phim-imdb-pill .ap-phim-imdb-score {
+                    color: #7c2d12 !important;
+                    -webkit-text-fill-color: #7c2d12 !important;
+                    font-weight: 900 !important;
+                }
+                .ap-phim-seg-type,
+                html.light-mode .ap-phim-seg-type {
+                    order: 2 !important;
+                    height: 24px !important;
+                    padding: 0 8.5px !important;
+                    border-radius: 6px !important;
+                    font-size: 11px !important;
+                    font-weight: 700 !important;
+                    background: #dbeafe !important;
+                    border: 1px solid #93c5fd !important;
+                    color: #1e3a8a !important;
+                    -webkit-text-fill-color: #1e3a8a !important;
+                    box-shadow: 0 1px 4px rgba(59, 130, 246, 0.12) !important;
+                    box-sizing: border-box !important;
+                }
+                .ap-phim-seg-year,
+                html.light-mode .ap-phim-seg-year {
+                    order: 3 !important;
+                    height: 24px !important;
+                    padding: 0 8.5px !important;
+                    border-radius: 6px !important;
+                    font-size: 11px !important;
+                    font-weight: 700 !important;
+                    background: #f3e8ff !important;
+                    border: 1px solid #d8b4fe !important;
+                    color: #581c87 !important;
+                    -webkit-text-fill-color: #581c87 !important;
+                    box-shadow: 0 1px 4px rgba(168, 85, 247, 0.12) !important;
+                    box-sizing: border-box !important;
+                }
+                .ap-phim-seg-lang,
+                html.light-mode .ap-phim-seg-lang {
+                    order: 4 !important;
+                    height: 24px !important;
+                    padding: 0 8.5px !important;
+                    border-radius: 6px !important;
+                    font-size: 11px !important;
+                    font-weight: 700 !important;
+                    background: #d1fae5 !important;
+                    border: 1px solid #a7f3d0 !important;
+                    color: #064e3b !important;
+                    -webkit-text-fill-color: #064e3b !important;
+                    box-shadow: 0 1px 4px rgba(16, 185, 129, 0.12) !important;
+                    box-sizing: border-box !important;
+                }
+                .ap-phim-quality-pill,
+                html.light-mode .ap-phim-quality-pill {
+                    order: 5 !important;
+                    height: 24px !important;
+                    padding: 0 8.5px !important;
+                    border-radius: 6px !important;
+                    font-size: 11px !important;
+                    font-weight: 700 !important;
+                    letter-spacing: 0 !important;
+                    background: #fee2e2 !important;
+                    border: 1px solid #fca5a5 !important;
+                    color: #991b1b !important;
+                    -webkit-text-fill-color: #991b1b !important;
+                    box-shadow: 0 1px 4px rgba(239, 68, 68, 0.12) !important;
+                    box-sizing: border-box !important;
+                }
+                /* 🎄 DESKTOP ONLY (>= 1024px): Nút "Xem ngay" Noel vàng mật ong đồng bộ trang chủ + mái tuyết trắng + Mũ Noel */
+                body.page-phim-detail #watchNowBtn,
+                html.light-mode body.page-phim-detail #watchNowBtn,
+                html:not(.light-mode) body.page-phim-detail #watchNowBtn {
+                    position: relative !important;
+                    overflow: visible !important;
+                    height: 44px !important;
+                    padding: 2px 26px 0 !important;
+                    gap: 8px !important;
+                    border-radius: 9999px !important;
+                    border: none !important;
+                    outline: none !important;
+                    background-color: #facc15 !important;
+                    background-image: linear-gradient(180deg, #fde047 0%, #facc15 56%, #f5b922 100%) !important;
+                    box-shadow: 0 8px 20px -4px rgba(245, 158, 11, 0.48), 0 2px 6px rgba(0, 0, 0, 0.18), inset 0 -2px 4px rgba(180, 83, 9, 0.18) !important;
+                    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease, box-shadow 0.2s ease !important;
+                }
+                body.page-phim-detail #watchNowBtn:hover,
+                html.light-mode body.page-phim-detail #watchNowBtn:hover,
+                html:not(.light-mode) body.page-phim-detail #watchNowBtn:hover {
+                    transform: translateY(-1px) !important;
+                    filter: brightness(1.04) !important;
+                    box-shadow: 0 12px 24px -4px rgba(245, 158, 11, 0.58), 0 4px 10px rgba(0, 0, 0, 0.22), inset 0 -2px 4px rgba(180, 83, 9, 0.16) !important;
+                }
+                body.page-phim-detail #watchNowBtn span,
+                html.light-mode body.page-phim-detail #watchNowBtn span,
+                html:not(.light-mode) body.page-phim-detail #watchNowBtn span {
+                    color: #0f172a !important;
+                    -webkit-text-fill-color: #0f172a !important;
+                    font-size: 14.5px !important;
+                    font-weight: 800 !important;
+                    letter-spacing: 0.01em !important;
+                    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+                    position: relative !important;
+                    z-index: 2 !important;
+                }
+                body.page-phim-detail #watchNowBtn svg,
+                html.light-mode body.page-phim-detail #watchNowBtn svg,
+                html:not(.light-mode) body.page-phim-detail #watchNowBtn svg {
+                    fill: #0f172a !important;
+                    color: #0f172a !important;
+                    width: 16px !important;
+                    height: 16px !important;
+                    position: relative !important;
+                    z-index: 2 !important;
+                }
+
+                /* 📋 DESKTOP ONLY (>= 1024px): Xít khối "Nội dung phim" lên gọn gàng, cân ngang mép trên ô "Tìm tập..." */
+                body.page-phim-detail .ap-movie-tab-system {
+                    margin-bottom: 12px !important;
+                }
+                body.page-phim-detail #desktop-server-wrapper,
+                body.page-phim-detail #server-list-desktop {
+                    margin-bottom: 0 !important;
+                }
+                body.page-phim-detail #versions-container,
+                html.light-mode body.page-phim-detail #versions-container,
+                html:not(.light-mode) body.page-phim-detail #versions-container {
+                    margin-bottom: 10px !important;
+                }
+                /* Căn tiêu đề "Diễn viên" ngang bằng mép trên "Top phim tuần này" bên cột trái */
+                body.page-phim-detail #movie-cast-side-section {
+                    padding-top: 0 !important;
+                    margin-top: 6px !important;
+                }
+                body.page-phim-detail #movie-cast-side-section h2 {
+                    line-height: 28px !important;
+                }
+                /* Cân đều khoảng cách 3 khối cột phải Desktop: Nội dung phim -> Diễn viên -> Bình luận (= 30px đều nhau) */
+                body.page-phim-detail #movie-cast-side-grid {
+                    padding-bottom: 0 !important;
+                }
+                html body.page-phim-detail #comments-section {
+                    margin-top: 14px !important;
+                }
+
+                /* 📋 DESKTOP ONLY (>= 1024px): Ô tập nhỏ gọn, căn mép phải thẳng hàng tuyệt đối với ô "Tìm tập..." bên trên */
+                #episode-search-desktop {
+                    gap: 8px !important;
+                    margin-bottom: 12px !important;
+                }
+                #search-episode-input-desktop {
+                    height: 35px !important;
+                    padding-top: 0 !important;
+                    padding-bottom: 0 !important;
+                    border-radius: 9px !important;
+                    font-size: 13px !important;
+                    box-sizing: border-box !important;
+                }
+                #sort-episodes-btn-desktop {
+                    width: 35px !important;
+                    height: 35px !important;
+                    min-width: 35px !important;
+                    border-radius: 9px !important;
+                    box-sizing: border-box !important;
+                }
+                #episodes-desktop-wrap {
+                    width: calc(100% - 43px) !important;
+                    padding-right: 0 !important;
+                    scrollbar-width: none !important;
+                    -ms-overflow-style: none !important;
+                }
+                #episodes-desktop-wrap::-webkit-scrollbar {
+                    display: none !important;
+                    width: 0 !important;
+                    height: 0 !important;
+                }
+                #episodes-desktop {
+                    gap: 8px !important;
+                    width: 100% !important;
+                }
+                html body.page-phim-detail #episodes-desktop a,
+                html.light-mode body.page-phim-detail #episodes-desktop a {
+                    height: 30px !important;
+                    min-height: 30px !important;
+                    padding: 5px 8px 4px !important;
+                    font-size: 12px !important;
+                    border-radius: 8px !important;
+                    gap: 5px !important;
+                }
+                /* 🏆 DESKTOP ONLY (>= 1024px): Căn khung "Top phim tuần này" thẳng hàng mép phải với ô tìm tập & danh sách tập */
+                body.page-phim-detail #top-weekly-sidebar {
+                    width: calc(100% - 43px) !important;
+                    max-width: calc(100% - 43px) !important;
+                    box-sizing: border-box !important;
+                }
+                body.page-phim-detail #top-weekly-sidebar .ap-top-weekly-wrapper,
+                body.page-phim-detail #top-weekly-sidebar .ap-top-weekly-list,
+                body.page-phim-detail #top-weekly-sidebar .ap-top-weekly-item,
+                body.page-phim-detail #top-weekly-sidebar .ap-top-weekly-card {
+                    width: 100% !important;
+                    max-width: 100% !important;
+                    box-sizing: border-box !important;
+                }
+            }
+
+            /* ─── HỆ THỐNG NÚT CHỌN MÁY CHỦ ĐỒNG BỘ TRANG XEM PHIM (GỌN THANH LỊCH) ─── */
+            .ap-detail-srv-label {
+                font-size: 10.5px !important;
+                font-weight: 800 !important;
+                letter-spacing: 0.06em !important;
+                text-transform: uppercase !important;
+                color: rgba(255, 255, 255, 0.8) !important;
+                text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65) !important;
+                white-space: nowrap !important;
+            }
+            .ap-detail-srv-btn {
+                display: inline-flex !important;
+                align-items: center !important;
+                gap: 5px !important;
+                height: 30px !important;
+                padding: 0 9px !important;
+                border-radius: 8px !important;
+                font-size: 11.5px !important;
+                font-weight: 700 !important;
+                line-height: 1.15 !important;
+                cursor: pointer !important;
+                user-select: none !important;
+                border-width: 1px !important;
+                border-style: solid !important;
+                transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+                box-sizing: border-box !important;
+                white-space: nowrap !important;
+            }
+            .ap-detail-srv-btn:active {
+                transform: scale(0.97) !important;
+            }
+            .ap-detail-srv-ico {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                flex-shrink: 0 !important;
+            }
+            .ap-detail-srv-ico svg {
+                width: 12px !important;
+                height: 12px !important;
+            }
+            .ap-detail-srv-badge {
+                display: inline-flex !important;
+                align-items: center !important;
+                gap: 3.5px !important;
+                border-radius: 9999px !important;
+                padding: 1.5px 6px !important;
+                font-size: 10px !important;
+                font-weight: 700 !important;
+                line-height: 1.15 !important;
+            }
+            .ap-detail-srv-dot {
+                width: 4px !important;
+                height: 4px !important;
+                border-radius: 50% !important;
+                display: inline-block !important;
+                flex-shrink: 0 !important;
+            }
+
+            /* Active Vietsub (Default Gold) */
+            .ap-detail-srv-btn.active,
+            html.light-mode body.page-phim-detail .ap-detail-srv-btn.active {
+                background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+                border-color: rgba(217, 119, 6, 0.52) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                box-shadow: 0 4px 12px -2px rgba(217, 119, 6, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+            }
+            .ap-detail-srv-btn.ap-srv-cat-song-ngu.active,
+            html.light-mode body.page-phim-detail .ap-detail-srv-btn.ap-srv-cat-song-ngu.active {
+                background: linear-gradient(135deg, #9333ea 0%, #6d28d9 100%) !important;
+                border-color: rgba(124, 58, 237, 0.55) !important;
+                box-shadow: 0 4px 12px -2px rgba(124, 58, 237, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+            }
+            .ap-detail-srv-btn.ap-srv-cat-thuyet-minh.active,
+            html.light-mode body.page-phim-detail .ap-detail-srv-btn.ap-srv-cat-thuyet-minh.active {
+                background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%) !important;
+                border-color: rgba(2, 132, 199, 0.55) !important;
+                box-shadow: 0 4px 12px -2px rgba(2, 132, 199, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+            }
+            .ap-detail-srv-btn.ap-srv-cat-long-tieng.active,
+            html.light-mode body.page-phim-detail .ap-detail-srv-btn.ap-srv-cat-long-tieng.active {
+                background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+                border-color: rgba(5, 150, 105, 0.55) !important;
+                box-shadow: 0 4px 12px -2px rgba(5, 150, 105, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+            }
+            .ap-detail-srv-btn.active *,
+            html.light-mode body.page-phim-detail .ap-detail-srv-btn.active * {
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                text-shadow: none !important;
+            }
+            .ap-detail-srv-btn.active .ap-detail-srv-badge,
+            html.light-mode body.page-phim-detail .ap-detail-srv-btn.active .ap-detail-srv-badge {
+                background: rgba(255, 255, 255, 0.22) !important;
+                border: 1px solid rgba(255, 255, 255, 0.22) !important;
+            }
+            .ap-detail-srv-btn.active .ap-detail-srv-dot,
+            html.light-mode body.page-phim-detail .ap-detail-srv-btn.active .ap-detail-srv-dot {
+                background: #fef08a !important;
+                box-shadow: 0 0 6px rgba(254, 240, 138, 0.85) !important;
+            }
+
+            /* Inactive Dark Mode */
+            html:not(.light-mode) .ap-detail-srv-btn:not(.active) {
+                background: rgba(255, 255, 255, 0.06) !important;
+                border-color: rgba(255, 255, 255, 0.14) !important;
+                color: #e2e8f0 !important;
+            }
+            html:not(.light-mode) .ap-detail-srv-btn:not(.active):hover {
+                background: rgba(255, 255, 255, 0.12) !important;
+                border-color: rgba(245, 158, 11, 0.5) !important;
+                color: #ffffff !important;
+            }
+            html:not(.light-mode) .ap-detail-srv-btn:not(.active) .ap-detail-srv-badge {
+                background: rgba(255, 255, 255, 0.09) !important;
+                color: #94a3b8 !important;
+            }
+            html:not(.light-mode) .ap-detail-srv-btn:not(.active) .ap-detail-srv-dot {
+                background: #64748b !important;
+            }
+
+            /* Inactive Light Mode — Trắng kem viền champagne ấm hòa nền */
+            html.light-mode body.page-phim-detail .ap-detail-srv-btn:not(.active) {
+                background: #ffffff !important;
+                border-color: #e2d9c8 !important;
+                color: #44403c !important;
+                -webkit-text-fill-color: #44403c !important;
+                box-shadow: 0 1px 3px rgba(68, 51, 34, 0.06) !important;
+            }
+            html.light-mode body.page-phim-detail .ap-detail-srv-btn:not(.active) * {
+                color: #44403c !important;
+                -webkit-text-fill-color: #44403c !important;
+                text-shadow: none !important;
+            }
+            html.light-mode body.page-phim-detail .ap-detail-srv-btn:not(.active):hover {
+                background: #fffbeb !important;
+                border-color: #f59e0b !important;
+            }
+            html.light-mode body.page-phim-detail .ap-detail-srv-btn:not(.active):hover * {
+                color: #b45309 !important;
+                -webkit-text-fill-color: #b45309 !important;
+            }
+            html.light-mode body.page-phim-detail .ap-detail-srv-btn:not(.active) .ap-detail-srv-badge {
+                background: #f5efe4 !important;
+            }
+            html.light-mode body.page-phim-detail .ap-detail-srv-btn:not(.active) .ap-detail-srv-badge * {
+                color: #78716c !important;
+                -webkit-text-fill-color: #78716c !important;
+            }
+            html.light-mode body.page-phim-detail .ap-detail-srv-btn:not(.active) .ap-detail-srv-dot {
+                background: #a8a29e !important;
+            }
+            @media (max-width: 639px) {
+                /* Cụm nhãn thông số Mobile gọn thanh thoát */
+                .ap-phim-meta-bar {
+                    gap: 5px !important;
+                }
+                .ap-phim-imdb-pill {
+                    height: 22px !important;
+                    padding: 0 6.5px !important;
+                    font-size: 10.5px !important;
+                    border-radius: 6px !important;
+                }
+                .ap-phim-meta-capsule {
+                    height: 22px !important;
+                    font-size: 10.5px !important;
+                    border-radius: 6px !important;
+                }
+                .ap-phim-seg-lang,
+                .ap-phim-seg-type,
+                .ap-phim-seg-year {
+                    padding: 0 7px !important;
+                }
+                .ap-phim-quality-pill {
+                    height: 22px !important;
+                    padding: 0 7px !important;
+                    font-size: 10px !important;
+                    border-radius: 6px !important;
+                }
+
+                /* Thanh Tab & Tiêu đề Danh sách tập gọn thanh lịch */
+                .ap-movie-tab-nav {
+                    gap: 14px !important;
+                    margin-bottom: 10px !important;
+                }
+                .ap-movie-tab-system .ap-tab-btn,
+                html.light-mode body.page-phim-detail .ap-movie-tab-system .ap-tab-btn {
+                    font-size: 13px !important;
+                    padding: 7px 2px !important;
+                }
+                .movie-section-heading,
+                .movie-content-zone .movie-section-heading,
+                html.light-mode .movie-content-zone .movie-section-heading,
+                html:not(.light-mode) .movie-content-zone .movie-section-heading {
+                    font-size: 14.5px !important;
+                    margin-bottom: 8px !important;
+                    gap: 6px !important;
+                }
+                .movie-section-heading svg:not(.ap-versions-noel-icon) {
+                    width: 16px !important;
+                    height: 16px !important;
+                }
+
+                /* Nút chọn máy chủ Mobile nhỏ gọn, cân đối (đủ chỗ xếp gọn cả 3 nguồn) */
+                #server-list-mobile,
+                html.light-mode #server-list-mobile,
+                html:not(.light-mode) #server-list-mobile {
+                    gap: 6px !important;
+                    margin-bottom: 10px !important;
+                }
+                #server-list-mobile > div:first-child {
+                    flex-basis: 100% !important;
+                    margin-right: 0 !important;
+                    margin-bottom: -2px !important;
+                }
+                #server-list-mobile .ap-detail-srv-label {
+                    font-size: 10px !important;
+                }
+                #server-list-mobile .ap-detail-srv-btn,
+                html.light-mode body.page-phim-detail #server-list-mobile .ap-detail-srv-btn {
+                    height: 29px !important;
+                    padding: 0 8px !important;
+                    font-size: 11.5px !important;
+                    gap: 4.5px !important;
+                    border-radius: 8px !important;
+                }
+                #server-list-mobile .ap-detail-srv-ico svg {
+                    width: 12px !important;
+                    height: 12px !important;
+                }
+                #server-list-mobile .ap-detail-srv-badge {
+                    padding: 1px 5.5px !important;
+                    font-size: 10px !important;
+                    gap: 3px !important;
+                }
+                #server-list-mobile .ap-detail-srv-dot {
+                    width: 4px !important;
+                    height: 4px !important;
+                }
             }
 
             /* "Các bản chiếu" & "Danh sách tập phim" heading (Desktop giữ nguyên màu trắng) */
@@ -419,31 +1299,53 @@
                     font-weight: 800 !important;
                 }
 
-                html.light-mode body.page-phim-detail .movie-section-heading svg,
-                html.light-mode body.page-phim-detail #movie-server-variants svg,
-                html.light-mode body.page-phim-detail #tab-panel-episodes h2 svg,
-                html.light-mode body.page-phim-detail .ap-tab-panel h2 svg,
-                html.light-mode body.page-phim-detail .ap-tab-panel h3 svg {
+                html.light-mode body.page-phim-detail .movie-section-heading svg:not(.ap-versions-noel-icon),
+                html.light-mode body.page-phim-detail #movie-server-variants svg:not(.ap-versions-noel-icon),
+                html.light-mode body.page-phim-detail #tab-panel-episodes h2 svg:not(.ap-versions-noel-icon),
+                html.light-mode body.page-phim-detail .ap-tab-panel h2 svg:not(.ap-versions-noel-icon),
+                html.light-mode body.page-phim-detail .ap-tab-panel h3 svg:not(.ap-versions-noel-icon) {
                     fill: #ffffff !important;
                     color: #ffffff !important;
                     filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.8)) !important;
                 }
             }
 
-            /* 📱 CHỈ ÁP DỤNG TRÊN MÀN HÌNH MOBILE CHO TRANG /phim: CÁC MỤC Ở HÌNH 1 & HÌNH 2 QUA MÀU ĐEN ─── */
+            /* 📱 CHỈ ÁP DỤNG TRÊN MÀN HÌNH MOBILE CHO TRANG /phim: TAB ĐIỀU HƯỚNG & TIÊU ĐỀ TRÊN NỀN SẠCH ─── */
             @media (max-width: 1023.98px) {
-                /* Hình 1: Thanh chuyển Tab Navigation (Tập phim, Gallery, OST, Diễn viên, Đề xuất) */
+                html.light-mode body.page-phim-detail .ap-movie-tab-nav {
+                    background: transparent !important;
+                    border: none !important;
+                    border-bottom: 1px solid #e4dbcb !important;
+                    border-radius: 0 !important;
+                    padding: 0 !important;
+                    box-shadow: none !important;
+                }
+
+                /* Tiêu đề phim & tên gốc trên nền kem sạch dưới banner ngang */
+                html.light-mode body.page-phim-detail .cinematic-gold-title {
+                    color: #1c1917 !important;
+                    -webkit-text-fill-color: #1c1917 !important;
+                    text-shadow: none !important;
+                }
+
+                html.light-mode body.page-phim-detail .cinematic-sub-title {
+                    color: #b45309 !important;
+                    -webkit-text-fill-color: #b45309 !important;
+                    text-shadow: none !important;
+                }
+
+                /* Thanh chuyển Tab Navigation (Tập phim, Gallery, OST, Diễn viên, Đề xuất) */
                 html.light-mode body.page-phim-detail .ap-movie-tab-system .ap-tab-btn,
                 html.light-mode body.page-phim-detail #tab-btn-episodes,
                 html.light-mode body.page-phim-detail #tab-btn-gallery,
                 html.light-mode body.page-phim-detail #tab-btn-ost,
                 html.light-mode body.page-phim-detail #tab-btn-cast,
                 html.light-mode body.page-phim-detail #tab-btn-recommend {
-                    color: #000000 !important;
-                    -webkit-text-fill-color: #000000 !important;
+                    color: #44403c !important;
+                    -webkit-text-fill-color: #44403c !important;
                     text-shadow: none !important;
-                    font-weight: 700 !important;
-                    opacity: 0.82 !important;
+                    font-weight: 600 !important;
+                    opacity: 1 !important;
                 }
 
                 html.light-mode body.page-phim-detail .ap-movie-tab-system .ap-tab-btn:hover,
@@ -452,8 +1354,8 @@
                 html.light-mode body.page-phim-detail #tab-btn-ost:hover,
                 html.light-mode body.page-phim-detail #tab-btn-cast:hover,
                 html.light-mode body.page-phim-detail #tab-btn-recommend:hover {
-                    color: #000000 !important;
-                    -webkit-text-fill-color: #000000 !important;
+                    color: #b45309 !important;
+                    -webkit-text-fill-color: #b45309 !important;
                     text-shadow: none !important;
                     opacity: 1 !important;
                 }
@@ -464,15 +1366,15 @@
                 html.light-mode body.page-phim-detail #tab-btn-ost.active,
                 html.light-mode body.page-phim-detail #tab-btn-cast.active,
                 html.light-mode body.page-phim-detail #tab-btn-recommend.active {
-                    color: #000000 !important;
-                    -webkit-text-fill-color: #000000 !important;
-                    border-bottom: 2.5px solid #000000 !important;
+                    color: #b45309 !important;
+                    -webkit-text-fill-color: #b45309 !important;
+                    border-bottom: 2.5px solid #d97706 !important;
                     text-shadow: none !important;
                     font-weight: 800 !important;
                     opacity: 1 !important;
                 }
 
-                /* Hình 1: Tiêu đề mục "Các bản chiếu" & Hình 2: Tiêu đề "Danh sách tập phim" */
+                /* Tiêu đề mục "Các bản chiếu" & "Danh sách tập phim" */
                 html.light-mode body.page-phim-detail .movie-section-heading,
                 html.light-mode body.page-phim-detail #versions-container .movie-section-heading,
                 html.light-mode body.page-phim-detail #versions-container h3,
@@ -480,35 +1382,35 @@
                 html.light-mode body.page-phim-detail #tab-panel-episodes .movie-section-heading,
                 html.light-mode body.page-phim-detail .ap-tab-panel h2,
                 html.light-mode body.page-phim-detail .ap-tab-panel h3 {
-                    color: #000000 !important;
-                    -webkit-text-fill-color: #000000 !important;
+                    color: #1c1917 !important;
+                    -webkit-text-fill-color: #1c1917 !important;
                     text-shadow: none !important;
                     font-weight: 800 !important;
                 }
 
-                /* Hình 1 & 2: Icon svg của "Các bản chiếu" & "Danh sách tập phim" */
-                html.light-mode body.page-phim-detail .movie-section-heading svg,
-                html.light-mode body.page-phim-detail #versions-container .movie-section-heading svg,
-                html.light-mode body.page-phim-detail #versions-container h3 svg,
-                html.light-mode body.page-phim-detail #tab-panel-episodes h2 svg,
-                html.light-mode body.page-phim-detail #tab-panel-episodes .movie-section-heading svg,
-                html.light-mode body.page-phim-detail .ap-tab-panel h2 svg,
-                html.light-mode body.page-phim-detail .ap-tab-panel h3 svg {
-                    fill: #000000 !important;
-                    color: #000000 !important;
+                /* Icon svg của "Các bản chiếu" & "Danh sách tập phim" */
+                html.light-mode body.page-phim-detail .movie-section-heading svg:not(.ap-versions-noel-icon),
+                html.light-mode body.page-phim-detail #versions-container .movie-section-heading svg:not(.ap-versions-noel-icon),
+                html.light-mode body.page-phim-detail #versions-container h3 svg:not(.ap-versions-noel-icon),
+                html.light-mode body.page-phim-detail #tab-panel-episodes h2 svg:not(.ap-versions-noel-icon),
+                html.light-mode body.page-phim-detail #tab-panel-episodes .movie-section-heading svg:not(.ap-versions-noel-icon),
+                html.light-mode body.page-phim-detail .ap-tab-panel h2 svg:not(.ap-versions-noel-icon),
+                html.light-mode body.page-phim-detail .ap-tab-panel h3 svg:not(.ap-versions-noel-icon) {
+                    fill: #d97706 !important;
+                    color: #d97706 !important;
                     filter: none !important;
                     -webkit-filter: none !important;
                     drop-shadow: none !important;
                 }
 
-                /* Hình 2: Label "MÁY CHỦ :" */
+                /* Label "MÁY CHỦ" rõ nét, nhường điểm nhấn cho các nút chọn server */
                 html.light-mode body.page-phim-detail .server-label-title,
                 html.light-mode body.page-phim-detail #server-list-mobile .server-label-title,
                 html.light-mode body.page-phim-detail #server-list-mobile span[style*="MÁY CHỦ"],
                 html.light-mode body.page-phim-detail #server-list-mobile div.flex.items-center.mr-2 span,
                 html.light-mode body.page-phim-detail div.flex.items-center.mr-2 span.server-label-title {
-                    color: #000000 !important;
-                    -webkit-text-fill-color: #000000 !important;
+                    color: #44403c !important;
+                    -webkit-text-fill-color: #44403c !important;
                     text-shadow: none !important;
                     font-weight: 800 !important;
                 }
@@ -721,61 +1623,120 @@
                 }
             }
 
-            /* 📱 Mobile Movie Detail Backdrop: Extend long down across poster, title and buttons */
-            @media (max-width: 768px) {
+            /* 📱 MOBILE/TABLET LANDSCAPE CINEMATIC HERO BANNER (RÕ NÉT, KHOẢNG HIỂN THỊ RỘNG & HÒA TRỘN MỊN DÀI) */
+            @media (max-width: 1023.98px) {
                 .movie-hero-backdrop-wrap {
                     top: 0 !important;
                     left: 0 !important;
                     right: 0 !important;
-                    height: 980px !important;
-                    -webkit-mask-image: linear-gradient(to bottom, black 0%, black 82%, transparent 100%) !important;
-                    mask-image: linear-gradient(to bottom, black 0%, black 82%, transparent 100%) !important;
+                    height: 440px !important;
+                    -webkit-mask-image: linear-gradient(to bottom,
+                            black 0%,
+                            black 58%,
+                            rgba(0, 0, 0, 0.78) 72%,
+                            rgba(0, 0, 0, 0.36) 85%,
+                            rgba(0, 0, 0, 0.08) 95%,
+                            transparent 100%) !important;
+                    mask-image: linear-gradient(to bottom,
+                            black 0%,
+                            black 58%,
+                            rgba(0, 0, 0, 0.78) 72%,
+                            rgba(0, 0, 0, 0.36) 85%,
+                            rgba(0, 0, 0, 0.08) 95%,
+                            transparent 100%) !important;
                 }
 
                 #movieHeroBackdrop {
-                    object-position: top center !important;
+                    object-fit: cover !important;
+                    object-position: center 18% !important;
                     display: block !important;
-                    opacity: 0.55 !important;
+                    opacity: 1 !important;
                 }
 
                 html.light-mode #movieHeroBackdrop {
-                    opacity: 0.85 !important;
+                    opacity: 1 !important;
                 }
 
-                /* Nền kem: ảnh phải ĐẬM hơn (0.85) để màu kem của body không làm bạc cả màn */
-                html.light-mode #movieHeroBackdrop {
-                    opacity: 0.85 !important;
-                }
-
-                /* 🎬 Giữ nguyên 100% như cũ trên Mobile: chấm bi li ti dịu nhẹ gốc (0.22, 2px), không thay đổi */
+                /* Tắt chấm bi trên Mobile để ảnh ngang của phim nét căng chuẩn điện ảnh */
                 .hero-dot-overlay,
                 html.light-mode .hero-dot-overlay {
-                    position: absolute;
-                    inset: 0;
-                    pointer-events: none;
-                    background-image: radial-gradient(rgba(0, 0, 0, 0.22) 0.25px, transparent 0.75px) !important;
-                    background-size: 2px 2px !important;
-                    -webkit-mask-image: linear-gradient(to bottom, black 0%, black 62%, transparent 88%) !important;
-                    mask-image: linear-gradient(to bottom, black 0%, black 62%, transparent 88%) !important;
+                    display: none !important;
                 }
 
+                /* Gradient Dark Mode: giữ ảnh ngang rõ nét phần trên, tan lợt mượt vào nền tối #1f2331 */
+                .backdrop-gradient,
+                html:not(.light-mode) .backdrop-gradient {
+                    background: linear-gradient(180deg,
+                            rgba(15, 18, 28, 0.28) 0%,
+                            rgba(15, 18, 28, 0.04) 22%,
+                            rgba(31, 35, 49, 0) 56%,
+                            rgba(31, 35, 49, 0.22) 72%,
+                            rgba(31, 35, 49, 0.62) 84%,
+                            rgba(31, 35, 49, 0.90) 94%,
+                            #1f2331 100%) !important;
+                }
+
+                /* Gradient Light Mode: giữ ảnh ngang rõ nét hơn, tan lợt mượt vào nền kem #f5f0e6 */
                 html.light-mode .backdrop-gradient {
                     background: linear-gradient(180deg,
-                            rgba(245, 240, 230, 0) 0%,
-                            rgba(245, 240, 230, 0) 55%,
-                            rgba(245, 240, 230, 0.18) 70%,
-                            rgba(245, 240, 230, 0.70) 85%,
-                            #f5f0e6 96%,
+                            rgba(15, 18, 28, 0.22) 0%,
+                            rgba(15, 18, 28, 0.02) 20%,
+                            rgba(245, 240, 230, 0) 56%,
+                            rgba(245, 240, 230, 0.18) 72%,
+                            rgba(245, 240, 230, 0.58) 84%,
+                            rgba(245, 240, 230, 0.90) 94%,
                             #f5f0e6 100%) !important;
                 }
 
-                html:not(.light-mode) .backdrop-gradient {
-                    background: linear-gradient(180deg,
-                            rgba(15, 23, 42, 0.3) 0%,
-                            rgba(15, 23, 42, 0.06) 30%,
-                            rgba(31, 35, 49, 0.85) 75%,
-                            #1f2331 90%,
-                            #1f2331 100%) !important;
+                /* Header Mobile Light Mode trên đầu trang /phim (:not(.scrolled)): dấu 3 gạch trần màu TRẮNG trên ảnh ngang; khi cuộn xuống (.scrolled) tự chuyển sang ĐEN #1c1917 trên nền kem */
+                html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn {
+                    background: transparent !important;
+                    backdrop-filter: none !important;
+                    -webkit-backdrop-filter: none !important;
+                    border: none !important;
+                    box-shadow: none !important;
+                    color: #ffffff !important;
+                    stroke: #ffffff !important;
+                }
+                html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+                html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg path {
+                    color: #ffffff !important;
+                    stroke: #ffffff !important;
+                    fill: none !important;
+                    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55)) !important;
+                }
+                html.light-mode body.page-phim-detail #sofa-header.scrolled .sofa-menu-btn,
+                html.light-mode body.page-phim-detail #sofa-header.scrolled .sofa-menu-btn svg,
+                html.light-mode body.page-phim-detail #sofa-header.scrolled .sofa-menu-btn svg path {
+                    color: #1c1917 !important;
+                    stroke: #1c1917 !important;
+                    fill: none !important;
+                    filter: none !important;
+                }
+            }
+
+            @media (max-width: 639.98px) {
+                .movie-hero-backdrop-wrap {
+                    height: 395px !important;
+                }
+                .custom-mobile-poster,
+                html.light-mode .custom-mobile-poster,
+                html:not(.light-mode) .custom-mobile-poster {
+                    max-width: 196px !important;
+                    aspect-ratio: 10 / 13.8 !important;
+                    margin: 80px auto 4px !important;
+                    border-radius: 16px !important;
+                    border: none !important;
+                }
+                html.light-mode .custom-mobile-poster {
+                    box-shadow: 0 14px 30px rgba(45, 35, 20, 0.26) !important;
+                }
+                html:not(.light-mode) .custom-mobile-poster {
+                    box-shadow: 0 16px 34px rgba(0, 0, 0, 0.48) !important;
+                }
+                .movie-breadcrumb-bar {
+                    margin-top: 52px !important;
+                    margin-bottom: 0 !important;
                 }
             }
 
@@ -791,15 +1752,15 @@
                 -ms-overflow-style: none !important;
             }
 
-            /* 📱 Mobile Action Buttons: Symmetrical 3x2 Grid Alignment (Preserved Exactly as Before) */
+            /* 📱 Mobile Action Buttons: Refined Compact 3x2 Modern Glass/Ivory Grid */
             @media (max-width: 767px) {
                 .movie-actions-container {
                     display: grid !important;
                     grid-template-columns: repeat(3, 1fr) !important;
-                    gap: 8px !important;
+                    gap: 6px !important;
                     width: 100% !important;
-                    margin-top: 12px !important;
-                    margin-bottom: 16px !important;
+                    margin-top: 10px !important;
+                    margin-bottom: 12px !important;
                 }
 
                 .movie-actions-container > div:first-child,
@@ -814,50 +1775,151 @@
                     grid-column: span 1 / span 1 !important;
                     width: 100% !important;
                     margin-left: 0 !important;
-                    height: 40px !important;
-                    padding: 0 4px !important;
+                    height: 34px !important;
+                    padding: 0 5px !important;
                     display: flex !important;
                     flex-direction: row !important;
                     align-items: center !important;
                     justify-content: center !important;
-                    gap: 4px !important;
+                    gap: 4.5px !important;
                     font-size: 11.5px !important;
+                    font-weight: 700 !important;
+                    letter-spacing: -0.01em !important;
                     box-sizing: border-box !important;
-                    border-radius: 9999px !important;
+                    border-radius: 10px !important;
+                }
+
+                /* 🎄 Nút Xem ngay Mobile: Noel vàng mật ong đồng bộ trang chủ + mái tuyết trắng + Mũ Noel */
+                .movie-actions-container #watchNowBtn,
+                html.light-mode .movie-actions-container #watchNowBtn,
+                html:not(.light-mode) .movie-actions-container #watchNowBtn {
+                    position: relative !important;
+                    overflow: visible !important;
+                    padding-top: 2px !important;
+                    border: none !important;
+                    outline: none !important;
+                    background-color: #facc15 !important;
+                    background-image: linear-gradient(180deg, #fde047 0%, #facc15 58%, #f5b922 100%) !important;
+                    box-shadow: 0 5px 14px -3px rgba(245, 158, 11, 0.44), 0 1px 4px rgba(0, 0, 0, 0.14), inset 0 -2px 3px rgba(180, 83, 9, 0.16) !important;
+                }
+
+                .movie-actions-container #watchNowBtn span,
+                html.light-mode .movie-actions-container #watchNowBtn span,
+                html:not(.light-mode) .movie-actions-container #watchNowBtn span {
+                    color: #0f172a !important;
+                    -webkit-text-fill-color: #0f172a !important;
+                    font-weight: 800 !important;
+                    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+                    position: relative !important;
+                    z-index: 2 !important;
+                }
+
+                .movie-actions-container #watchNowBtn svg,
+                html.light-mode .movie-actions-container #watchNowBtn svg,
+                html:not(.light-mode) .movie-actions-container #watchNowBtn svg {
+                    fill: #0f172a !important;
+                    color: #0f172a !important;
+                    position: relative !important;
+                    z-index: 2 !important;
                 }
 
                 /* Mobile button pills in Dark Mode */
                 html:not(.light-mode) .movie-actions-container button:not(#watchNowBtn):not(#headerRatingBtn),
                 html:not(.light-mode) .movie-actions-container a:not(#watchNowBtn):not(#headerRatingBtn) {
-                    background: rgba(13, 18, 30, 0.6) !important;
-                    border: 1.5px solid rgba(255, 255, 255, 0.22) !important;
-                    color: #ffffff !important;
-                    -webkit-backdrop-filter: blur(14px) saturate(150%) !important;
-                    backdrop-filter: blur(14px) saturate(150%) !important;
-                    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45) !important;
+                    background: rgba(15, 23, 42, 0.68) !important;
+                    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+                    color: #f8fafc !important;
+                    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.36) !important;
+                }
+
+                html:not(.light-mode) .movie-actions-container button:not(#watchNowBtn):not(#headerRatingBtn) svg {
+                    fill: none !important;
+                    stroke: currentColor !important;
+                    color: #e2e8f0 !important;
                 }
 
                 /* Mobile button pills in Light Mode */
                 html.light-mode .movie-actions-container button:not(#watchNowBtn):not(#headerRatingBtn),
                 html.light-mode .movie-actions-container a:not(#watchNowBtn):not(#headerRatingBtn) {
-                    background-color: #ffffff !important;
-                    border: 1.5px solid #d6cebf !important;
-                    color: #1c1917 !important;
-                    box-shadow: 0 2px 8px rgba(78, 64, 45, 0.08) !important;
+                    background-color: rgba(255, 255, 255, 0.92) !important;
+                    border: 1px solid rgba(190, 176, 154, 0.55) !important;
+                    color: #292524 !important;
+                    box-shadow: 0 2px 8px rgba(45, 35, 20, 0.08) !important;
                 }
 
                 html.light-mode .movie-actions-container button:not(#watchNowBtn):not(#headerRatingBtn) span,
                 html.light-mode .movie-actions-container a:not(#watchNowBtn):not(#headerRatingBtn) span {
-                    color: #1c1917 !important;
-                    -webkit-text-fill-color: #1c1917 !important;
+                    color: #292524 !important;
+                    -webkit-text-fill-color: #292524 !important;
                     font-weight: 700 !important;
                     text-shadow: none !important;
                 }
 
                 html.light-mode .movie-actions-container button:not(#watchNowBtn):not(#headerRatingBtn) svg {
-                    color: #1c1917 !important;
-                    fill: currentColor !important;
+                    color: #44403c !important;
+                    fill: none !important;
+                    stroke: currentColor !important;
                     filter: none !important;
+                }
+
+                /* ❤️ Trạng thái Đã lưu (Mobile Dark & Light Mode) - trái tim đỏ đầy sắc nét */
+                html:not(.light-mode) .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn),
+                html.light-mode .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) {
+                    border-color: rgba(239, 68, 68, 0.48) !important;
+                }
+                html.light-mode .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) {
+                    background-color: #fff1f2 !important;
+                }
+                html:not(.light-mode) .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) {
+                    background: rgba(127, 29, 29, 0.35) !important;
+                }
+                html:not(.light-mode) .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) svg,
+                html.light-mode .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) svg,
+                html:not(.light-mode) .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) svg path,
+                html.light-mode .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) svg path {
+                    color: #ef4444 !important;
+                    fill: #ef4444 !important;
+                    stroke: #ef4444 !important;
+                }
+                html.light-mode .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) span {
+                    color: #dc2626 !important;
+                    -webkit-text-fill-color: #dc2626 !important;
+                }
+                html:not(.light-mode) .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) span {
+                    color: #fca5a5 !important;
+                    -webkit-text-fill-color: #fca5a5 !important;
+                }
+
+                /* ✅ Trạng thái Đã thêm vào danh sách phát (Mobile Dark & Light Mode) */
+                html:not(.light-mode) .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn),
+                html.light-mode .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) {
+                    border-color: rgba(16, 185, 129, 0.5) !important;
+                }
+                html.light-mode .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) {
+                    background-color: #ecfdf5 !important;
+                }
+                html:not(.light-mode) .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) {
+                    background: rgba(6, 78, 59, 0.4) !important;
+                }
+                html.light-mode .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) svg,
+                html.light-mode .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) svg path {
+                    color: #059669 !important;
+                    fill: none !important;
+                    stroke: #059669 !important;
+                }
+                html:not(.light-mode) .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) svg,
+                html:not(.light-mode) .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) svg path {
+                    color: #34d399 !important;
+                    fill: none !important;
+                    stroke: #34d399 !important;
+                }
+                html.light-mode .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) span {
+                    color: #047857 !important;
+                    -webkit-text-fill-color: #047857 !important;
+                }
+                html:not(.light-mode) .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) span {
+                    color: #6ee7b7 !important;
+                    -webkit-text-fill-color: #6ee7b7 !important;
                 }
 
                 /* Thứ tự hàng nút trên mobile: Lưu phim (1) -> XEM NGAY (2) -> Thêm vào (3) -> Chia sẻ (4) -> Bình luận (5) -> Xem Review (6) */
@@ -887,8 +1949,8 @@
 
                 .movie-actions-container button svg,
                 .movie-actions-container a svg {
-                    width: 15px !important;
-                    height: 15px !important;
+                    width: 13.5px !important;
+                    height: 13.5px !important;
                     flex-shrink: 0 !important;
                 }
             }
@@ -1328,9 +2390,9 @@
                                 </button>
                             </div>
 
-                            <!-- Grid 2 cột cân xứng 2 bên -->
-                            <div class="max-h-[400px] overflow-y-auto custom-scrollbar pr-1 pb-2 w-full">
-                                <div class="grid grid-cols-2 gap-2.5 w-full" id="episodes-desktop">
+                            <!-- Grid 2 cột cân xứng 2 bên, căn mép ngang ô tìm tập -->
+                            <div id="episodes-desktop-wrap" class="max-h-[400px] overflow-y-auto custom-scrollbar pb-2 w-full">
+                                <div class="grid grid-cols-2 gap-2 w-full" id="episodes-desktop">
                                     <!-- JS will render episodes here -->
                                 </div>
                             </div>
@@ -1346,7 +2408,7 @@
                         class="lg:col-span-8 xl:col-span-9 w-full min-w-0 flex flex-col justify-start items-start pb-0 text-left -mt-2 lg:mt-0">
                         <style>
                             .cinematic-gold-title {
-                                font-family: 'Space Grotesk', 'Be Vietnam Pro', system-ui, sans-serif !important;
+                                font-family: 'Be Vietnam Pro', 'Inter', system-ui, sans-serif !important;
                                 font-weight: 900 !important;
                                 color: #ffffff !important;
                                 -webkit-text-fill-color: #ffffff !important;
@@ -1366,7 +2428,7 @@
                             }
 
                             .cinematic-sub-title {
-                                font-family: 'Space Grotesk', 'Be Vietnam Pro', system-ui, sans-serif !important;
+                                font-family: 'Be Vietnam Pro', 'Inter', system-ui, sans-serif !important;
                                 font-weight: 700 !important;
                                 color: #fcd576 !important;
                                 -webkit-font-smoothing: antialiased !important;
@@ -1382,6 +2444,20 @@
                                 color: #fcd576 !important;
                                 -webkit-text-fill-color: #fcd576 !important;
                                 text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9) !important;
+                            }
+
+                            /* Mobile Light Mode: tiêu đề nằm dưới ảnh ngang trên nền kem sạch nên dùng chữ đậm sắc nét */
+                            @media (max-width: 1023.98px) {
+                                html.light-mode .cinematic-gold-title {
+                                    color: #1c1917 !important;
+                                    -webkit-text-fill-color: #1c1917 !important;
+                                    text-shadow: none !important;
+                                }
+                                html.light-mode .cinematic-sub-title {
+                                    color: #b45309 !important;
+                                    -webkit-text-fill-color: #b45309 !important;
+                                    text-shadow: none !important;
+                                }
                             }
 
                             .ap-tab-btn,
@@ -1535,8 +2611,7 @@
                                     }
                                 %>
                                 <a href="<%= directWatchUrl %>" id="watchNowBtn" onclick="try{sessionStorage.setItem('aphim_direct_play','1');}catch(e){}"
-                                    class="group relative px-6 md:px-7 h-11 sm:h-12 rounded-full transition-all duration-200 flex items-center justify-center gap-2 flex-shrink-0 hover:scale-105 active:scale-95 shadow-lg shadow-[rgba(254,207,89,0.35)]"
-                                    style="background: #fecf59; background-image: linear-gradient(39deg, rgba(254, 207, 89, 1), rgba(255, 241, 204, 1)) !important;">
+                                    class="group relative px-6 md:px-7 h-11 sm:h-12 rounded-full transition-all duration-200 flex items-center justify-center gap-2 flex-shrink-0 hover:scale-105 active:scale-95 shadow-lg shadow-[rgba(254,207,89,0.35)]">
                                     <svg class="w-4 h-4 sm:w-5 sm:h-5 shrink-0" fill="#0f1115" viewBox="0 0 24 24">
                                         <path d="M8 5c0-.8.9-1.3 1.6-.9l9 6c.6.4.6 1.4 0 1.8l-9 6c-.7.4-1.6-.1-1.6-.9V5z"></path>
                                     </svg>
@@ -1548,8 +2623,8 @@
                                 <button id="favoriteMovieBtn"
                                     class="h-11 sm:h-12 px-3 sm:px-4 md:px-2 rounded-full transition-all duration-200 hover:-translate-y-0.5 active:scale-95 flex items-center justify-center gap-1.5 flex-shrink-0 cursor-pointer select-none"
                                     title="Lưu phim">
-                                    <svg class="w-4 h-4 sm:w-6 sm:h-6 shrink-0 transition-transform duration-200" fill="currentColor" viewBox="0 0 24 24">
-                                        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"></path>
+                                    <svg class="w-4 h-4 sm:w-6 sm:h-6 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                                        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path>
                                     </svg>
                                     <span class="text-xs sm:text-[13px] font-medium whitespace-nowrap">Lưu phim</span>
                                 </button>
@@ -1557,7 +2632,7 @@
                                 <button id="saveMovieBtn"
                                     class="h-11 sm:h-12 px-3 sm:px-4 md:px-2 rounded-full transition-all duration-200 hover:-translate-y-0.5 active:scale-95 flex items-center justify-center gap-1.5 flex-shrink-0 cursor-pointer select-none"
                                     title="Thêm vào danh sách">
-                                    <svg class="w-4 h-4 sm:w-6 sm:h-6 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <svg class="w-4 h-4 sm:w-6 sm:h-6 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path>
                                     </svg>
                                     <span class="text-xs sm:text-[13px] font-medium whitespace-nowrap">Thêm vào</span>
@@ -1567,7 +2642,7 @@
                                     onclick="if(typeof shareMovie==='function'){shareMovie();}else if(navigator.clipboard){navigator.clipboard.writeText(location.href);alert('Đã sao chép liên kết phim!');}"
                                     class="h-11 sm:h-12 px-3 sm:px-4 md:px-2 rounded-full transition-all duration-200 hover:-translate-y-0.5 active:scale-95 flex items-center justify-center gap-1.5 flex-shrink-0 cursor-pointer select-none"
                                     title="Chia sẻ">
-                                    <svg class="w-4 h-4 sm:w-6 sm:h-6 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <svg class="w-4 h-4 sm:w-6 sm:h-6 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"></path>
                                     </svg>
                                     <span class="text-xs sm:text-[13px] font-medium whitespace-nowrap">Chia sẻ</span>
@@ -1602,36 +2677,98 @@
                         </div>
 
                         <style>
-                            /* -- Review phim button: GORGEOUS RED GRADIENT ON BOTH LIGHT & DARK MODE -- */
+                            /* ❄️ Nút Xem Review: Tuyết phủ mái trên sạch gọn (không đội mũ — mũ đã chuyển sang nút Xem ngay) */
                             .movie-actions-container #headerRatingBtn,
                             html.light-mode .movie-actions-container #headerRatingBtn,
                             html:not(.light-mode) .movie-actions-container #headerRatingBtn,
                             #headerRatingBtn {
-                                background: linear-gradient(135deg, #f43f5e 0%, #ef4444 55%, #e11d48 100%) !important;
+                                position: relative !important;
+                                overflow: hidden !important;
+                                background: linear-gradient(180deg, #ff4b6a 0%, #f43f5e 56%, #e11d48 100%) !important;
                                 border: none !important;
-                                box-shadow: 0 6px 18px rgba(225, 29, 72, 0.45) !important;
+                                outline: none !important;
+                                box-shadow: 0 7px 18px -4px rgba(244, 63, 94, 0.48), 0 2px 6px rgba(0, 0, 0, 0.18) !important;
                                 color: #ffffff !important;
                                 -webkit-text-fill-color: #ffffff !important;
                                 text-decoration: none !important;
+                                padding-top: 2px !important;
+                            }
+                            @media (min-width: 1024px) {
+                                .movie-actions-container #headerRatingBtn,
+                                html.light-mode .movie-actions-container #headerRatingBtn,
+                                html:not(.light-mode) .movie-actions-container #headerRatingBtn,
+                                #headerRatingBtn {
+                                    height: 44px !important;
+                                    padding: 2px 24px 0 !important;
+                                }
+                            }
+                            /* Lớp tuyết phủ bo theo viền trên nút Xem Review */
+                            #headerRatingBtn::before {
+                                content: "" !important;
+                                position: absolute !important;
+                                inset: 0 !important;
+                                border-radius: inherit !important;
+                                pointer-events: none !important;
+                                z-index: 1 !important;
+                                background-repeat: no-repeat !important;
+                                background-size: 100% 100% !important;
+                                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 46' preserveAspectRatio='none'%3E%3Cpath d='M0,0 L220,0 L220,9.5 Q164,14.5 110,6.5 Q56,14.5 0,9.5 Z' fill='%23fff5f7' fill-opacity='0.96'/%3E%3C/svg%3E") !important;
+                            }
+                            /* 🎅 Nút Xem ngay (Desktop & Mobile): Tuyết phủ bo góc (::before) + Mũ Noel nghiêng góc trên trái (::after) */
+                            body.page-phim-detail #watchNowBtn::before {
+                                content: "" !important;
+                                position: absolute !important;
+                                inset: 0 !important;
+                                border-radius: inherit !important;
+                                pointer-events: none !important;
+                                z-index: 1 !important;
+                                background-repeat: no-repeat !important;
+                                background-size: 100% 100% !important;
+                                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 44' preserveAspectRatio='none'%3E%3Cpath d='M0,0 L220,0 L220,8.2 Q165,13 110,6 Q55,13 0,8.2 Z' fill='%23ffffff' fill-opacity='0.94'/%3E%3C/svg%3E") !important;
+                            }
+                            body.page-phim-detail #watchNowBtn::after {
+                                content: "" !important;
+                                position: absolute !important;
+                                top: -11px !important;
+                                left: -4px !important;
+                                width: 34px !important;
+                                height: 24px !important;
+                                pointer-events: none !important;
+                                z-index: 5 !important;
+                                background-repeat: no-repeat !important;
+                                background-size: contain !important;
+                                background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 26'%3E%3Cpath d='M4.5 18 C5.5 7.5 14 2.5 22 6.8 C25.2 8.5 27.5 11.2 28.2 14 L4.5 18 Z' fill='%23dc2626' stroke='%233b1d14' stroke-width='2.1' stroke-linejoin='round'/%3E%3Crect x='2' y='15.2' width='21.5' height='5.6' rx='2.8' transform='rotate(-14 12.7 18)' fill='%23ffffff' stroke='%233b1d14' stroke-width='2.1'/%3E%3Ccircle cx='28.6' cy='14.4' r='3.5' fill='%23ffffff' stroke='%233b1d14' stroke-width='2'/%3E%3C/svg%3E") !important;
+                                filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25)) !important;
+                            }
+                            @media (max-width: 1023.98px) {
+                                body.page-phim-detail #watchNowBtn::after {
+                                    top: -9px !important;
+                                    left: -4px !important;
+                                    width: 25px !important;
+                                    height: 18px !important;
+                                }
                             }
 
                             .movie-actions-container #headerRatingBtn:hover,
                             html.light-mode .movie-actions-container #headerRatingBtn:hover,
                             html:not(.light-mode) .movie-actions-container #headerRatingBtn:hover,
                             #headerRatingBtn:hover {
-                                background: linear-gradient(135deg, #fb7185 0%, #f43f5e 55%, #e11d48 100%) !important;
-                                box-shadow: 0 8px 24px rgba(225, 29, 72, 0.6) !important;
-                                transform: scale(1.05) translateY(-1px) !important;
+                                background: linear-gradient(180deg, #ff5f7b 0%, #f43f5e 56%, #e11d48 100%) !important;
+                                box-shadow: 0 10px 24px -4px rgba(244, 63, 94, 0.6), 0 3px 8px rgba(0, 0, 0, 0.22) !important;
+                                transform: translateY(-1px) !important;
                             }
 
+                            .movie-actions-container #headerRatingBtn svg,
                             .movie-actions-container #headerRatingBtn span,
                             html.light-mode .movie-actions-container #headerRatingBtn span,
                             html:not(.light-mode) .movie-actions-container #headerRatingBtn span,
                             #headerRatingBtn span {
+                                position: relative !important;
+                                z-index: 2 !important;
                                 color: #ffffff !important;
                                 -webkit-text-fill-color: #ffffff !important;
-                                font-weight: 700 !important;
-                                text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5) !important;
+                                font-weight: 800 !important;
+                                text-shadow: 0 1px 2px rgba(136, 19, 55, 0.35) !important;
                             }
 
                             .movie-actions-container #headerRatingBtn rect,
@@ -1730,14 +2867,66 @@
                                 color: #ef4444 !important;
                             }
 
-                            /* Chữ "Xem ngay" trên nút vàng: MÀU ĐEN trong dark mode.
-                               (Lớp Tailwind text-[#0f1115] không tồn tại trong tailwind.min.css
-                               nên chữ bị kế thừa màu trắng của nền tối) */
-                            html:not(.light-mode) #watchNowBtn span,
-                            html:not(.light-mode) .movie-actions-container #watchNowBtn span {
-                                color: #0f1115 !important;
-                                -webkit-text-fill-color: #0f1115 !important;
-                                text-shadow: none !important;
+                            /* 🎄 Nút "Xem ngay" Mobile/Tablet (<1024px): Noel vàng mật ong đồng bộ trang chủ + mái tuyết trắng + Mũ Noel */
+                            @media (max-width: 1023.98px) {
+                                html:not(.light-mode) #watchNowBtn,
+                                html:not(.light-mode) .movie-actions-container #watchNowBtn,
+                                html.light-mode #watchNowBtn,
+                                html.light-mode .movie-actions-container #watchNowBtn {
+                                    position: relative !important;
+                                    overflow: visible !important;
+                                    padding-top: 2px !important;
+                                    border: none !important;
+                                    outline: none !important;
+                                    background-color: #facc15 !important;
+                                    background-image: linear-gradient(180deg, #fde047 0%, #facc15 58%, #f5b922 100%) !important;
+                                    box-shadow: 0 5px 14px -3px rgba(245, 158, 11, 0.44), 0 1px 4px rgba(0, 0, 0, 0.14), inset 0 -2px 3px rgba(180, 83, 9, 0.16) !important;
+                                }
+                                html:not(.light-mode) #watchNowBtn span,
+                                html:not(.light-mode) .movie-actions-container #watchNowBtn span,
+                                html.light-mode #watchNowBtn span,
+                                html.light-mode .movie-actions-container #watchNowBtn span {
+                                    color: #0f172a !important;
+                                    -webkit-text-fill-color: #0f172a !important;
+                                    font-weight: 800 !important;
+                                    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+                                    position: relative !important;
+                                    z-index: 2 !important;
+                                }
+                                html:not(.light-mode) #watchNowBtn svg,
+                                html:not(.light-mode) .movie-actions-container #watchNowBtn svg,
+                                html.light-mode #watchNowBtn svg,
+                                html.light-mode .movie-actions-container #watchNowBtn svg {
+                                    fill: #0f172a !important;
+                                    color: #0f172a !important;
+                                    position: relative !important;
+                                    z-index: 2 !important;
+                                }
+                                /* 📱 Mobile/Tablet (<1024px): Cân đều khoảng cách giữa Bản FULL -> Nội dung phim -> Diễn viên -> Bình luận (~16-18px) */
+                                body.page-phim-detail .ap-movie-tab-system {
+                                    margin-bottom: 14px !important;
+                                }
+                                body.page-phim-detail #tab-panel-episodes > div {
+                                    margin-bottom: 0 !important;
+                                }
+                                body.page-phim-detail #versions-container,
+                                html.light-mode body.page-phim-detail #versions-container,
+                                html:not(.light-mode) body.page-phim-detail #versions-container {
+                                    margin-bottom: 4px !important;
+                                }
+                                body.page-phim-detail #movie-info-sections-wrap {
+                                    gap: 16px !important;
+                                }
+                                body.page-phim-detail #movie-cast-side-section {
+                                    padding-top: 0 !important;
+                                    margin-top: 0 !important;
+                                }
+                                body.page-phim-detail #movie-cast-side-grid {
+                                    padding-bottom: 0 !important;
+                                }
+                                html body.page-phim-detail #comments-section {
+                                    margin-top: 4px !important;
+                                }
                             }
                         </style>
 
@@ -1917,39 +3106,65 @@
                                     targetBtn.classList.add('text-[#fcd576]', 'border-[#fcd576]', 'font-bold', 'active');
                                 }
                             }
-
-                            // Toggle 6 ô metadata trên Desktop (Xem thêm / Thu gọn)
-                            function toggleDesktopMeta() {
-                                var container = document.getElementById('movie-metadata-container');
-                                var text = document.getElementById('toggleDesktopMetaText');
-                                var icon = document.getElementById('toggleDesktopMetaIcon');
-                                if (!container) return;
-                                // dùng inline display để override class hidden
-                                var isHidden = container.style.display === 'none' || container.style.display === '';
-                                if (isHidden) {
-                                    container.style.display = 'block';
-                                    container.classList.remove('hidden');
-                                    if (text) text.textContent = 'Thu gọn';
-                                    if (icon) icon.style.transform = 'rotate(180deg)';
-                                } else {
-                                    container.style.display = 'none';
-                                    container.classList.add('hidden');
-                                    if (text) text.textContent = 'Xem thêm';
-                                    if (icon) icon.style.transform = 'rotate(0deg)';
-                                }
-                            }
                         </script>
 
                         <!-- CÁC MỤC THÔNG TIN PHIM TRẮN SANG TRỌNG KHÔNG VIỀN BỌC NGOÀI LỚN -->
-                        <div class="flex flex-col gap-6 lg:gap-7 w-full mb-0 text-left">
+                        <div id="movie-info-sections-wrap" class="flex flex-col gap-6 lg:gap-7 w-full mb-0 text-left">
                             <!-- Khối 1: Nội dung phim -->
                             <div id="movie-content-section" class="w-full text-left">
-                                <h2 class="text-lg font-bold text-white mb-3">Nội dung phim</h2>
+                                <h2 class="text-lg font-bold text-white mb-2.5">Nội dung phim</h2>
                                 <div id="movie-content"
-                                    class="text-gray-300 leading-relaxed text-sm md:text-[14.5px] font-light text-justify px-0 break-words">
-                                    <%= (typeof movie !== 'undefined' && movie && movie.content) ? String(movie.content).replace(/<[^>]+>/g, '').trim() : 'Xem phim chất lượng cao Full HD Vietsub Thuyết minh miễn phí tại APhim Super.' %>
+                                    class="ap-synopsis-clamped text-gray-300 leading-relaxed text-sm md:text-[14.5px] font-light text-justify px-0 break-words">
+                                    <%= (typeof movie !== 'undefined' && movie && movie.content) ? String(movie.content).replace(/<[^>]+>/g, '').replace(/&mdash;|&ndash;|&#8212;|&#8211;/gi, '-').replace(/[\u2013\u2014\u2015]/g, '-').trim() : 'Xem phim chất lượng cao Full HD Vietsub Thuyết minh miễn phí tại APhim Super.' %>
                                 </div>
+                                <button id="movie-content-toggle" type="button" onclick="toggleMobileSynopsis()"
+                                    class="ap-synopsis-toggle-btn lg:hidden" style="display: none;">
+                                    <span id="movie-content-toggle-text">Xem thêm</span>
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="m6 9 6 6 6-6" />
+                                    </svg>
+                                </button>
                             </div>
+                            <script>
+                                (function () {
+                                    window.syncMobileSynopsisToggle = function () {
+                                        var el = document.getElementById('movie-content');
+                                        var btn = document.getElementById('movie-content-toggle');
+                                        var txt = document.getElementById('movie-content-toggle-text');
+                                        if (!el || !btn) return;
+                                        if (window.innerWidth >= 1024) {
+                                            btn.style.display = 'none';
+                                            return;
+                                        }
+                                        var wasExpanded = !el.classList.contains('ap-synopsis-clamped');
+                                        if (wasExpanded) {
+                                            btn.style.display = 'inline-flex';
+                                            btn.classList.add('expanded');
+                                            if (txt) txt.textContent = 'Thu gọn';
+                                            return;
+                                        }
+                                        var isOverflow = (el.scrollHeight - el.clientHeight) > 4;
+                                        btn.style.display = isOverflow ? 'inline-flex' : 'none';
+                                        btn.classList.remove('expanded');
+                                        if (txt) txt.textContent = 'Xem thêm';
+                                    };
+                                    window.toggleMobileSynopsis = function () {
+                                        var el = document.getElementById('movie-content');
+                                        var btn = document.getElementById('movie-content-toggle');
+                                        var txt = document.getElementById('movie-content-toggle-text');
+                                        if (!el || !btn) return;
+                                        var clamped = el.classList.toggle('ap-synopsis-clamped');
+                                        btn.classList.toggle('expanded', !clamped);
+                                        if (txt) txt.textContent = clamped ? 'Xem thêm' : 'Thu gọn';
+                                    };
+                                    if (document.readyState === 'loading') {
+                                        document.addEventListener('DOMContentLoaded', window.syncMobileSynopsisToggle);
+                                    } else {
+                                        window.syncMobileSynopsisToggle();
+                                    }
+                                    window.addEventListener('resize', window.syncMobileSynopsisToggle, { passive: true });
+                                })();
+                            </script>
 
                             <!-- Khối bọc Diễn viên & Metadata (Luôn hiện trên mọi màn hình) -->
                             <div id="movie-expandable-details" class="flex flex-col gap-8 w-full">
@@ -1957,18 +3172,6 @@
                                 <div id="movie-cast-side-section" class="w-full text-left pt-2">
                                     <div class="flex items-center justify-between mb-3">
                                         <h2 class="text-lg font-bold text-white">Diễn viên</h2>
-                                        <!-- Nút Xem thêm / Thu gọn metadata – chỉ Desktop -->
-                                        <button id="toggleDesktopMetaBtn" onclick="toggleDesktopMeta()" type="button"
-                                            class="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[#fcd576] hover:text-[#fbbf24] bg-white/5 hover:bg-white/10 border border-[#fcd576]/30 transition-all duration-200 active:scale-95 cursor-pointer whitespace-nowrap shadow-sm"
-                                            style="font-size:11px;font-weight:600;line-height:1.2;">
-                                            <span id="toggleDesktopMetaText">Xem thêm</span>
-                                            <svg id="toggleDesktopMetaIcon" viewBox="0 0 24 24" fill="none"
-                                                stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
-                                                stroke-linejoin="round"
-                                                style="width:12px;height:12px;min-width:12px;flex-shrink:0;transition:transform 0.3s ease;">
-                                                <path d="m6 9 6 6 6-6" />
-                                            </svg>
-                                        </button>
                                     </div>
                                     <div id="movie-cast-side-grid"
                                         class="flex items-start justify-start gap-4 w-full overflow-x-auto scrollbar-hide py-2">
@@ -2042,7 +3245,7 @@
                 window.initialMovie = <%- JSON.stringify(typeof movie !== 'undefined' && movie ? movie : null) %>;
                 window.initialEpisodes = <%- JSON.stringify(typeof episodes !== 'undefined' && episodes ? episodes : (typeof movie !== 'undefined' && movie && movie.episodes ? movie.episodes : [])) %>;
             </script>
-            <script src="/js/movie-detail.js?v=20261127" defer></script>
+            <script src="/js/movie-detail.js?v=20261130b" defer></script>
 
             <script>
                 (function () {
@@ -2051,7 +3254,7 @@
                         if (_prewarmed) return;
                         _prewarmed = true;
                         var assets = [
-                            { href: '/css/watch-page.css?v=20261129b', as: 'style' },
+                            { href: '/css/watch-page.css?v=20261129c', as: 'style' },
                             { href: '/js/watch.js?v=20261129', as: 'script' }
                         ];
                         assets.forEach(function (item) {
@@ -2108,7 +3311,7 @@
 
             <!-- ====== Sidebar & Comments ====== -->
             <script src="/js/top-weekly-sidebar.js?v=10016" defer></script>
-            <script src="/js/firebase-comments.js?v=20261129b" defer></script>
+            <script src="/js/firebase-comments.js?v=20261130b" defer></script>
 
             <script src="/js/nav-active-indicator.js?v=99" defer></script>
 

@@ -132,18 +132,23 @@
       return 0;
     }
     const val = Math.max(0, Math.round(newXP));
+    const computedLevel = Math.floor(val / 150) + 1;
     localStorage.setItem('cinestream_xp', val);
     localStorage.setItem('ap_last_xu_change_ts', String(Date.now()));
     const u = getUser();
     if (u) {
       u.xp = val;
+      u.level = computedLevel;
       try { localStorage.setItem('cinestream_user', JSON.stringify(u)); } catch (e) { }
     }
     try {
       if (typeof authService !== 'undefined') {
-        if (authService.currentUser) authService.currentUser.xp = val;
+        if (authService.currentUser) {
+          authService.currentUser.xp = val;
+          authService.currentUser.level = computedLevel;
+        }
         if (typeof authService.saveUser === 'function' && authService.currentUser) authService.saveUser(authService.currentUser);
-        if (!skipServerSync && typeof authService.updateProfile === 'function') authService.updateProfile({ xp: val });
+        if (!skipServerSync && typeof authService.updateProfile === 'function') authService.updateProfile({ xp: val, level: computedLevel });
       }
     } catch (e) { }
     window.dispatchEvent(new CustomEvent('gamificationUpdated', { detail: { xp: val } }));
@@ -170,17 +175,23 @@
       el.innerHTML = `<span class="avatar-wallet-val">${curXu.toLocaleString()}</span> <span style="font-size:11px;color:#fcd576;font-weight:700;">XU</span>`;
     });
 
-    // Update all Level elements across entire app in real-time
-    const levelEls = document.querySelectorAll('#statLevel, #currentLevelLabel, #heroLevelPill, #epLevelPill, #navLevelText, .user-level-val, .level-tag, #sidebarLevelTxt');
+    // Update all Level & XP elements across entire app in real-time
+    const levelEls = document.querySelectorAll('#statLevel, #currentLevelLabel, #heroLevelPill, #epLevelPill, #navLevelText, .user-level-val, .level-tag, #sidebarLevelTxt, #userLevelBadge');
     levelEls.forEach(el => {
       if (el.id === 'heroLevelPill' || el.id === 'epLevelPill') {
         el.textContent = `Cấp ${lvlInfo.level}`;
+      } else if (el.id === 'userLevelBadge') {
+        el.textContent = `Lv.${lvlInfo.level}`;
       } else if (el.id === 'sidebarLevelTxt') {
         el.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9v3a6 6 0 0012 0V9M6 9H4a2 2 0 01-2-2V5a2 2 0 012-2h2m12 6h2a2 2 0 002-2V5a2 2 0 00-2-2h-2M12 18v3m-4 0h8"/></svg> VIP Level ${lvlInfo.level}`;
       } else {
         el.textContent = lvlInfo.level;
       }
     });
+    const sbXp = document.getElementById('sidebarXpTxt');
+    if (sbXp) sbXp.textContent = `${lvlInfo.currentLvlXP} / ${lvlInfo.nextLvlXP} XP`;
+    const sbFill = document.getElementById('sidebarProgressFill');
+    if (sbFill) sbFill.style.width = `${Math.max(4, lvlInfo.progressPct)}%`;
 
     // Update all Streak elements across entire app in real-time
     const streakData = getDailyStreakData();
@@ -195,9 +206,9 @@
   }
 
   function calculateLevel(xp) {
-    const u = getUser();
-    let lvl = (u && u.level != null && Number(u.level) > 0) ? Number(u.level) : (Math.floor((xp || 0) / 150) + 1);
-    let currentLvlXP = (xp || 0) % 150;
+    const safeXP = Math.max(0, Number(xp) || 0);
+    let lvl = Math.floor(safeXP / 150) + 1;
+    let currentLvlXP = safeXP % 150;
     let nextLvlXP = 150;
     let progressPct = Math.min(100, Math.round((currentLvlXP / nextLvlXP) * 100));
 
@@ -574,7 +585,12 @@
   function getAchievementsList() {
     let histCount = 0, favCount = 0, playlistCount = 0, shopCount = 0, u = getUser();
     try {
-      histCount = JSON.parse(localStorage.getItem('cinestream_watch_history') || '[]').length;
+      const rawHistCount = JSON.parse(localStorage.getItem('cinestream_watch_history') || '[]').length;
+      const lifetimeWatched = Math.max(rawHistCount, Number(localStorage.getItem('ap_total_watched_movies') || 0));
+      if (lifetimeWatched > Number(localStorage.getItem('ap_total_watched_movies') || 0)) {
+        localStorage.setItem('ap_total_watched_movies', String(lifetimeWatched));
+      }
+      histCount = lifetimeWatched;
       favCount = JSON.parse(localStorage.getItem('cinestream_favorites') || '[]').length;
       playlistCount = (typeof playlistService !== 'undefined' ? playlistService.getAll() : JSON.parse(localStorage.getItem('cinestream_playlists') || '[]')).length;
       shopCount = JSON.parse(localStorage.getItem('ap_user_items') || '[]').length;
@@ -878,6 +894,15 @@
 
     try {
       localStorage.setItem('cinestream_user', JSON.stringify(u));
+      localStorage.setItem('ap_vip_expires', u.vipExpires);
+      const token = localStorage.getItem('cinestream_token');
+      if (token) {
+        fetch('/api/gamification/redeem-vip', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          body: JSON.stringify({ days, xuCost })
+        }).catch(() => {});
+      }
     } catch (e) { }
 
     showGamificationToast(`👑 <strong>ĐỔI VIP THÀNH CÔNG!</strong><div style="font-size:12px;color:#fcd576;margin-top:3px;">+${days} Ngày VIP kích hoạt. Hạn dùng: ${curExpires.toLocaleDateString('vi-VN')}</div>`, 'reward');
@@ -939,24 +964,6 @@
       toast.style.opacity = '0';
       setTimeout(() => toast.remove(), 300);
     }, 4000);
-  }
-
-  function updateHeaderChips() {
-    const curXu = getXu();
-    const curXP = getXP();
-    const lvlInfo = calculateLevel(curXP);
-
-    // Update all coin elements
-    const coinEls = document.querySelectorAll('.header-coin-val, #headerCoinVal, .shop-coin-amount, .avatar-wallet-balance');
-    coinEls.forEach(el => {
-      el.textContent = curXu.toLocaleString();
-    });
-
-    // Update XP elements
-    const xpEls = document.querySelectorAll('.hero-xp-counter, #userLevelBadge');
-    xpEls.forEach(el => {
-      if (el.id === 'userLevelBadge') el.textContent = `Lv.${lvlInfo.level}`;
-    });
   }
 
   // ─── 9.5 BẢNG XẾP HẠNG CAO THỦ (LEADERBOARD) TỪ DATA THỰC TẾ ───
@@ -1099,7 +1106,10 @@
         return;
       }
     } catch (e) {}
-    setTimeout(() => { fetchLeaderboard('weekly'); }, 1500);
+    // Chỉ tự nạp trước bảng xếp hạng khi đang ở trang /profile (tránh tải thừa trên trang chủ & trang xem phim)
+    if (window.location.pathname.startsWith('/profile') || window.location.pathname.startsWith('/tai-khoan')) {
+      setTimeout(() => { fetchLeaderboard('weekly'); }, 1500);
+    }
   });
 
   window.addEventListener('ap:user-updated', () => { updateHeaderChips(); updatePillUI(); });

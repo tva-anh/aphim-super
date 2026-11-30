@@ -445,6 +445,12 @@
         var n = banners.length;
 
         containers.forEach(function (container) {
+            var adKey = 'aphim_under_ad_' + (container.id || 'watch');
+            if (getSession(adKey)) {
+                container.style.display = 'none';
+                return;
+            }
+
             var desktopItemsHTML = '';
             var mobileSlidesHTML = '';
 
@@ -465,6 +471,7 @@
 
             var wrapper = document.createElement('div');
             wrapper.className = 'watch-ad-responsive-container';
+            wrapper.style.position = 'relative';
             wrapper.innerHTML =
                 '<!-- Desktop: 4 banner trải ngang -->' +
                 '<div class="watch-ad-desktop-row">' +
@@ -475,10 +482,25 @@
                     mobileSlidesHTML +
                 '</div>';
 
-            var btn = container.querySelector('button');
+            var closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'watch-ad-close-btn';
+            closeBtn.title = 'Đóng quảng cáo';
+            closeBtn.setAttribute('aria-label', 'Đóng quảng cáo');
+            closeBtn.style.cssText = 'position:absolute;top:-9px;right:-6px;z-index:30;width:24px;height:24px;border-radius:9999px;background:#ffffff;color:#1e293b;border:1.5px solid rgba(15,23,42,0.14);box-shadow:0 2px 8px rgba(0,0,0,0.28);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;line-height:1;transition:transform 0.16s ease,color 0.16s ease,background-color 0.16s ease;';
+            closeBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+            closeBtn.addEventListener('click', function (ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                setSession(adKey);
+                container.style.display = 'none';
+            });
+
+            container.style.position = 'relative';
+            container.style.overflow = 'visible';
             container.innerHTML = '';
-            if (btn) container.appendChild(btn);
             container.appendChild(wrapper);
+            container.appendChild(closeBtn);
 
             var mobileSliderEl = container.querySelector('.watch-ad-mobile-slider');
             if (mobileSliderEl) {

@@ -3,7 +3,7 @@
 
 <head>
     <%- include('partials/head') %>
-        <link rel="stylesheet" href="/css/watch-page.css?v=20261129b" />
+        <link rel="stylesheet" href="/css/watch-page.css?v=20261129r" />
         <style>
             /* Tên phim trong Card bên phải: Vàng amber sắc nét, tương phản cao, không bị lợt trên nền kem */
             html.light-mode #sidebar-movie-name,
@@ -45,32 +45,15 @@
                 -webkit-text-fill-color: #1c1917 !important;
             }
 
-            /* Giao diện Popover Máy Chủ • Ping HTTP & Menu Cài Đặt Kính Mờ Trắng (Frosted White Glass) */
+            /* Giao diện Popover Máy Chủ • Ping HTTP (Frosted Glass) */
             #serverPingModalCard,
-            #aphim-settings-menu,
-            html.light-mode #serverPingModalCard,
-            html.light-mode #aphim-settings-menu {
+            html.light-mode #serverPingModalCard {
                 background: linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.12) 100%), rgba(22, 28, 42, 0.45) !important;
                 backdrop-filter: blur(28px) saturate(190%) !important;
                 -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
                 border: 1px solid rgba(255, 255, 255, 0.30) !important;
                 box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.45) !important;
                 color: #ffffff !important;
-            }
-
-            #aphim-settings-menu .aphim-settings-header,
-            html.light-mode #aphim-settings-menu .aphim-settings-header {
-                border: none !important;
-                border-bottom: none !important;
-                color: #ffffff !important;
-                -webkit-text-fill-color: #ffffff !important;
-                text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6) !important;
-            }
-
-            @media (min-width: 641px) {
-                #aphim-settings-menu {
-                    bottom: calc(100% + 30px) !important;
-                }
             }
 
             /* Triệt để bỏ đường kẻ trắng ngang qua bên trên và bên dưới */
@@ -172,116 +155,222 @@
             }
         
             /* ========================================================================== */
-            /* 🌟 HỆ THỐNG PHỐI MÀU Ô NHÃN SERVER CHUẨN THẨM MỸ CAO CẤP (DARK & LIGHT)   */
+            /* 🌟 HỆ THỐNG CHỌN MÁY CHỦ HIỆN ĐẠI, THANH THOÁT (DARK & LIGHT MODE)        */
             /* ========================================================================== */
 
-            /* 1. NÚT SERVER CHUNG (BASE) */
+            /* 1. NÚT SERVER CHUNG (BASE — GỌN SẮC NÉT, ĐỒNG BỘ TRANG /phim) */
+            #server-list {
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 7px !important;
+            }
+            #server-list > :not([hidden]) ~ :not([hidden]) {
+                margin-top: 0 !important;
+            }
             #server-list .server-tab-btn,
             .server-tab-btn {
                 display: inline-flex !important;
                 align-items: center !important;
-                gap: 6px !important;
-                padding: 4px 11px !important;
-                font-size: 12.5px !important;
+                gap: 5.5px !important;
+                height: 29px !important;
+                padding: 0 9.5px !important;
+                font-size: 11.5px !important;
                 font-weight: 700 !important;
                 border-radius: 8px !important;
                 cursor: pointer !important;
                 user-select: none !important;
-                transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
-                border-width: 1.5px !important;
+                transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+                border-width: 1px !important;
                 border-style: solid !important;
-                line-height: 1.3 !important;
+                line-height: 1.15 !important;
                 outline: none !important;
+                box-sizing: border-box !important;
+            }
+            #server-list .server-tab-title,
+            .server-tab-title {
+                font-size: 11.5px !important;
+                line-height: 1.15 !important;
+                white-space: nowrap !important;
+            }
+            #server-list .server-tab-prefix,
+            .server-tab-prefix {
+                font-size: 10.5px !important;
+                font-weight: 800 !important;
+                line-height: 1 !important;
+            }
+
+            #server-list .server-tab-btn:active,
+            .server-tab-btn:active {
+                transform: scale(0.97) !important;
             }
 
             #server-list .server-tab-badge,
             .server-tab-badge {
                 border-radius: 9999px !important;
-                padding: 1px 7px !important;
+                padding: 1.5px 6px !important;
                 display: inline-flex !important;
                 align-items: center !important;
                 justify-content: center !important;
-                gap: 4px !important;
-                font-size: 11px !important;
-                font-weight: 800 !important;
-                line-height: 1.3 !important;
+                gap: 3.5px !important;
+                font-size: 10px !important;
+                font-weight: 700 !important;
+                line-height: 1.15 !important;
             }
 
             #server-list .server-tab-dot,
             .server-tab-dot {
-                width: 6px !important;
-                height: 6px !important;
-                min-width: 6px !important;
-                min-height: 6px !important;
+                width: 4.5px !important;
+                height: 4.5px !important;
+                min-width: 4.5px !important;
+                min-height: 4.5px !important;
                 border-radius: 50% !important;
                 display: inline-block !important;
                 flex-shrink: 0 !important;
             }
 
-            /* Tag Icon Danh Mục Bên Trái */
+            /* Tag Icon Danh Mục Bên Trái (căn cột thẳng hàng giữa các nhóm) */
             #server-list .server-group-row {
                 display: flex !important;
                 align-items: center !important;
                 gap: 8px !important;
                 flex-wrap: wrap !important;
-                margin-bottom: 8px !important;
+                margin: 0 !important;
+            }
+            @media (max-width: 639px) {
+                #server-list .server-group-row {
+                    flex-direction: column !important;
+                    align-items: flex-start !important;
+                    gap: 6px !important;
+                    margin-bottom: 8px !important;
+                }
+                #server-list .server-group-label {
+                    font-size: 11.5px !important;
+                    gap: 5px !important;
+                }
+                #server-list .server-cat-tag,
+                html.light-mode #server-list .server-cat-tag {
+                    font-size: 9.5px !important;
+                    padding: 1.5px 5px !important;
+                    border-radius: 5px !important;
+                }
+                #server-list .server-buttons-wrap {
+                    display: flex !important;
+                    flex-wrap: wrap !important;
+                    align-items: center !important;
+                    gap: 6px !important;
+                    width: 100% !important;
+                }
+                #server-list .server-tab-btn,
+                html.light-mode #server-list .server-tab-btn {
+                    height: 29px !important;
+                    padding: 0 8.5px !important;
+                    font-size: 11.5px !important;
+                    gap: 5px !important;
+                    border-radius: 8px !important;
+                    white-space: nowrap !important;
+                    width: auto !important;
+                    justify-content: center !important;
+                }
+                #server-list .server-tab-title,
+                html.light-mode #server-list .server-tab-title {
+                    white-space: nowrap !important;
+                    font-size: 11.5px !important;
+                    line-height: 1 !important;
+                }
+                #server-list .server-tab-badge,
+                html.light-mode #server-list .server-tab-badge {
+                    padding: 1px 5.5px !important;
+                    font-size: 10px !important;
+                    gap: 3px !important;
+                    white-space: nowrap !important;
+                    flex-shrink: 0 !important;
+                }
+                #server-list .server-tab-dot,
+                html.light-mode #server-list .server-tab-dot {
+                    width: 4px !important;
+                    height: 4px !important;
+                    min-width: 4px !important;
+                    min-height: 4px !important;
+                }
+                #episode-search-container {
+                    gap: 8px !important;
+                    margin-top: 10px !important;
+                }
+                #search-episode-input {
+                    height: 33px !important;
+                    padding: 0 10px 0 30px !important;
+                    font-size: 12px !important;
+                    border-radius: 9px !important;
+                }
+                #sort-episodes-btn {
+                    height: 33px !important;
+                    padding: 0 12px !important;
+                    font-size: 12px !important;
+                    border-radius: 9px !important;
+                }
+                #episode-list {
+                    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)) !important;
+                    gap: 7px !important;
+                    margin-top: 10px !important;
+                }
             }
             #server-list .server-group-label {
-                min-width: 82px !important;
-                font-size: 13px !important;
-                display: flex !important;
+                min-width: 112px !important;
+                font-size: 12px !important;
+                font-weight: 700 !important;
+                display: inline-flex !important;
                 align-items: center !important;
                 gap: 6px !important;
                 flex-shrink: 0 !important;
                 user-select: none !important;
             }
             #server-list .server-cat-tag {
-                font-size: 11px !important;
-                font-weight: 900 !important;
-                padding: 2px 6px !important;
+                min-width: 26px !important;
+                height: 20px !important;
+                font-size: 9.5px !important;
+                font-weight: 800 !important;
+                padding: 0 5px !important;
                 border-radius: 5px !important;
-                letter-spacing: 0.5px !important;
+                letter-spacing: 0.3px !important;
                 display: inline-flex !important;
                 align-items: center !important;
                 justify-content: center !important;
-                line-height: 1.2 !important;
+                line-height: 1 !important;
+                box-sizing: border-box !important;
             }
 
-            /* 2. NHÃN SONG NGỮ (TÍM THỜI THƯỢNG) */
-            /* --- Khi CHỌN (Active) - Cả 2 Theme --- */
+            /* 2. NHÃN SONG NGỮ (TÍM HIỆN ĐẠI + CHIP KÍNH MỜ) */
             #server-list .server-tab-btn.server-cat-song-ngu.active {
-                background: linear-gradient(135deg, #a855f7 0%, #7c3aed 100%) !important;
-                border-color: #c084fc !important;
+                background: linear-gradient(135deg, #9333ea 0%, #6d28d9 100%) !important;
+                border-color: rgba(192, 132, 252, 0.5) !important;
                 color: #ffffff !important;
                 -webkit-text-fill-color: #ffffff !important;
-                box-shadow: 0 4px 14px rgba(168, 85, 247, 0.45) !important;
+                box-shadow: 0 3px 12px rgba(124, 58, 237, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
             }
             #server-list .server-tab-btn.server-cat-song-ngu.active * {
                 color: #ffffff !important;
                 -webkit-text-fill-color: #ffffff !important;
-                font-weight: 800 !important;
+                font-weight: 700 !important;
             }
             #server-list .server-tab-btn.server-cat-song-ngu.active .server-tab-badge {
-                background: #ffffff !important;
-                color: #6b21a8 !important;
-                -webkit-text-fill-color: #6b21a8 !important;
-                font-weight: 900 !important;
+                background: rgba(255, 255, 255, 0.22) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
             }
             #server-list .server-tab-btn.server-cat-song-ngu.active .server-tab-badge * {
-                color: #6b21a8 !important;
-                -webkit-text-fill-color: #6b21a8 !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
             }
 
-            /* --- Khi KHÔNG CHỌN (Inactive) - DARK MODE --- */
             html:not(.light-mode) #server-list .server-tab-btn.server-cat-song-ngu:not(.active) {
-                background: rgba(168, 85, 247, 0.12) !important;
-                border-color: rgba(168, 85, 247, 0.35) !important;
+                background: rgba(168, 85, 247, 0.1) !important;
+                border-color: rgba(168, 85, 247, 0.28) !important;
                 color: #e9d5ff !important;
                 -webkit-text-fill-color: #e9d5ff !important;
             }
             html:not(.light-mode) #server-list .server-tab-btn.server-cat-song-ngu:not(.active):hover {
-                background: rgba(168, 85, 247, 0.22) !important;
-                border-color: rgba(168, 85, 247, 0.6) !important;
+                background: rgba(168, 85, 247, 0.2) !important;
+                border-color: rgba(192, 132, 252, 0.55) !important;
                 color: #ffffff !important;
                 -webkit-text-fill-color: #ffffff !important;
             }
@@ -294,7 +383,7 @@
                 -webkit-text-fill-color: #ffffff !important;
             }
             html:not(.light-mode) #server-list .server-tab-btn.server-cat-song-ngu:not(.active) .server-tab-badge {
-                background: rgba(168, 85, 247, 0.25) !important;
+                background: rgba(168, 85, 247, 0.22) !important;
                 color: #f3e8ff !important;
                 -webkit-text-fill-color: #f3e8ff !important;
             }
@@ -303,8 +392,8 @@
                 -webkit-text-fill-color: #f3e8ff !important;
             }
             html:not(.light-mode) #server-list .server-cat-tag-song-ngu {
-                background: rgba(168, 85, 247, 0.2) !important;
-                border: 1px solid rgba(168, 85, 247, 0.4) !important;
+                background: rgba(168, 85, 247, 0.18) !important;
+                border: 1px solid rgba(168, 85, 247, 0.35) !important;
                 color: #c084fc !important;
             }
             html:not(.light-mode) #server-list .server-group-label-song-ngu .server-group-name {
@@ -312,23 +401,22 @@
                 font-weight: 700 !important;
             }
 
-            /* --- Khi KHÔNG CHỌN (Inactive) - LIGHT MODE (Nền Kem) --- */
             html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active) {
-                background: #faf5ff !important;
-                border-color: #d8b4fe !important;
-                color: #7c3aed !important;
-                -webkit-text-fill-color: #7c3aed !important;
-                box-shadow: 0 1px 3px rgba(124, 58, 237, 0.08) !important;
+                background: #ffffff !important;
+                border-color: #dfd4c2 !important;
+                color: #6d28d9 !important;
+                -webkit-text-fill-color: #6d28d9 !important;
+                box-shadow: 0 1px 3px rgba(78, 64, 45, 0.05) !important;
             }
             html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active):hover {
-                background: #f3e8ff !important;
-                border-color: #a855f7 !important;
+                background: #faf5ff !important;
+                border-color: #c084fc !important;
                 color: #581c87 !important;
                 -webkit-text-fill-color: #581c87 !important;
             }
             html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active) * {
-                color: #7c3aed !important;
-                -webkit-text-fill-color: #7c3aed !important;
+                color: #6d28d9 !important;
+                -webkit-text-fill-color: #6d28d9 !important;
                 font-weight: 700 !important;
             }
             html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active):hover * {
@@ -336,63 +424,61 @@
                 -webkit-text-fill-color: #581c87 !important;
             }
             html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active) .server-tab-badge {
-                background: #ede9fe !important;
-                color: #6b21a8 !important;
-                -webkit-text-fill-color: #6b21a8 !important;
-                font-weight: 800 !important;
+                background: #f3e8ff !important;
+                color: #6d28d9 !important;
+                -webkit-text-fill-color: #6d28d9 !important;
             }
             html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active) .server-tab-badge * {
-                color: #6b21a8 !important;
-                -webkit-text-fill-color: #6b21a8 !important;
+                color: #6d28d9 !important;
+                -webkit-text-fill-color: #6d28d9 !important;
             }
             html.light-mode #server-list .server-cat-tag-song-ngu {
                 background: #f3e8ff !important;
-                border: 1px solid #d8b4fe !important;
+                border: 1px solid #e9d5ff !important;
                 color: #7c3aed !important;
             }
             html.light-mode #server-list .server-group-label-song-ngu .server-group-name {
-                color: #581c87 !important;
+                color: #4c1d95 !important;
                 font-weight: 800 !important;
             }
 
-            /* 3. NHÃN VIETSUB (CAM VÀNG THƯƠNG HIỆU APHIM) */
-            /* --- Khi CHỌN (Active) --- */
+            /* 3. NHÃN VIETSUB (VÀNG HỔ PHÁCH SANG TRỌNG + CHIP KÍNH MỜ DỊU MẮT) */
             #server-list .server-tab-btn.server-cat-vietsub.active {
                 background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
-                border-color: #fbbf24 !important;
+                border-color: rgba(251, 191, 36, 0.55) !important;
                 color: #ffffff !important;
                 -webkit-text-fill-color: #ffffff !important;
-                box-shadow: 0 4px 14px rgba(245, 158, 11, 0.45) !important;
+                box-shadow: 0 3px 12px rgba(217, 119, 6, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
             }
             #server-list .server-tab-btn.server-cat-vietsub.active * {
                 color: #ffffff !important;
                 -webkit-text-fill-color: #ffffff !important;
-                font-weight: 800 !important;
+                font-weight: 700 !important;
             }
             #server-list .server-tab-btn.server-cat-vietsub.active .server-tab-badge {
-                background: #ffffff !important;
-                color: #b45309 !important;
-                -webkit-text-fill-color: #b45309 !important;
-                font-weight: 900 !important;
+                background: rgba(255, 255, 255, 0.22) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                font-weight: 700 !important;
             }
             #server-list .server-tab-btn.server-cat-vietsub.active .server-tab-badge * {
-                color: #b45309 !important;
-                -webkit-text-fill-color: #b45309 !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
             }
             #server-list .server-tab-btn.server-cat-vietsub.active .server-tab-dot {
-                background: #d97706 !important;
+                background: #fef08a !important;
+                box-shadow: 0 0 6px rgba(254, 240, 138, 0.9) !important;
             }
 
-            /* --- Khi KHÔNG CHỌN (Inactive) - DARK MODE --- */
             html:not(.light-mode) #server-list .server-tab-btn.server-cat-vietsub:not(.active) {
                 background: rgba(255, 255, 255, 0.05) !important;
-                border-color: rgba(255, 255, 255, 0.15) !important;
+                border-color: rgba(255, 255, 255, 0.11) !important;
                 color: #cbd5e1 !important;
                 -webkit-text-fill-color: #cbd5e1 !important;
             }
             html:not(.light-mode) #server-list .server-tab-btn.server-cat-vietsub:not(.active):hover {
-                background: rgba(255, 255, 255, 0.12) !important;
-                border-color: rgba(245, 158, 11, 0.5) !important;
+                background: rgba(255, 255, 255, 0.1) !important;
+                border-color: rgba(245, 158, 11, 0.48) !important;
                 color: #ffffff !important;
                 -webkit-text-fill-color: #ffffff !important;
             }
@@ -414,25 +500,25 @@
                 -webkit-text-fill-color: #94a3b8 !important;
             }
             html:not(.light-mode) #server-list .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-dot {
-                background: #94a3b8 !important;
+                background: #64748b !important;
             }
             html:not(.light-mode) #server-list .server-cat-tag-vietsub {
-                background: rgba(245, 158, 11, 0.2) !important;
-                border: 1px solid rgba(245, 158, 11, 0.4) !important;
-                color: #fbbf24 !important;
+                background: rgba(245, 158, 11, 0.16) !important;
+                border: 1px solid rgba(245, 158, 11, 0.34) !important;
+                color: #fcd576 !important;
             }
             html:not(.light-mode) #server-list .server-group-label-vietsub .server-group-name {
                 color: #e2e8f0 !important;
                 font-weight: 700 !important;
             }
 
-            /* --- Khi KHÔNG CHỌN (Inactive) - LIGHT MODE (Nền Kem) --- */
+            /* LIGHT MODE: Viền be ấm hòa nền kem + chip cát dịu thay viền xanh xám cũ */
             html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) {
                 background: #ffffff !important;
-                border-color: #e2e8f0 !important;
-                color: #334155 !important;
-                -webkit-text-fill-color: #334155 !important;
-                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+                border-color: #dfd4c2 !important;
+                color: #292524 !important;
+                -webkit-text-fill-color: #292524 !important;
+                box-shadow: 0 1px 3px rgba(78, 64, 45, 0.05) !important;
             }
             html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active):hover {
                 background: #fffbeb !important;
@@ -441,25 +527,25 @@
                 -webkit-text-fill-color: #b45309 !important;
             }
             html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) * {
-                color: #334155 !important;
-                -webkit-text-fill-color: #334155 !important;
-                font-weight: 700 !important;
+                color: #292524 !important;
+                -webkit-text-fill-color: #292524 !important;
+                font-weight: 600 !important;
             }
             html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active):hover * {
                 color: #b45309 !important;
                 -webkit-text-fill-color: #b45309 !important;
             }
             html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-badge {
-                background: #f1f5f9 !important;
-                color: #64748b !important;
-                -webkit-text-fill-color: #64748b !important;
+                background: #f3ede3 !important;
+                color: #78716c !important;
+                -webkit-text-fill-color: #78716c !important;
             }
             html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-badge * {
-                color: #64748b !important;
-                -webkit-text-fill-color: #64748b !important;
+                color: #78716c !important;
+                -webkit-text-fill-color: #78716c !important;
             }
             html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-dot {
-                background: #94a3b8 !important;
+                background: #a8a29e !important;
             }
             html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active):hover .server-tab-dot {
                 background: #d97706 !important;
@@ -470,36 +556,38 @@
                 color: #b45309 !important;
             }
             html.light-mode #server-list .server-group-label-vietsub .server-group-name {
-                color: #451a03 !important;
+                color: #292524 !important;
                 font-weight: 800 !important;
             }
 
-            /* 4. NHÃN THUYẾT MINH (XANH DƯƠNG OCEAN) */
+            /* 4. NHÃN THUYẾT MINH (XANH DƯƠNG OCEAN + CHIP KÍNH MỜ) */
             #server-list .server-tab-btn.server-cat-thuyet-minh.active {
                 background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%) !important;
-                border-color: #38bdf8 !important;
+                border-color: rgba(56, 189, 248, 0.5) !important;
                 color: #ffffff !important;
                 -webkit-text-fill-color: #ffffff !important;
-                box-shadow: 0 4px 14px rgba(14, 165, 233, 0.45) !important;
+                box-shadow: 0 3px 12px rgba(2, 132, 199, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
             }
             #server-list .server-tab-btn.server-cat-thuyet-minh.active * {
                 color: #ffffff !important;
                 -webkit-text-fill-color: #ffffff !important;
-                font-weight: 800 !important;
+                font-weight: 700 !important;
             }
             #server-list .server-tab-btn.server-cat-thuyet-minh.active .server-tab-badge {
-                background: #ffffff !important;
-                color: #0369a1 !important;
-                -webkit-text-fill-color: #0369a1 !important;
-                font-weight: 900 !important;
+                background: rgba(255, 255, 255, 0.22) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
             }
             #server-list .server-tab-btn.server-cat-thuyet-minh.active .server-tab-badge * {
-                color: #0369a1 !important;
-                -webkit-text-fill-color: #0369a1 !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+            }
+            #server-list .server-tab-btn.server-cat-thuyet-minh.active .server-tab-dot {
+                background: #e0f2fe !important;
             }
             html:not(.light-mode) #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) {
-                background: rgba(14, 165, 233, 0.1) !important;
-                border-color: rgba(14, 165, 233, 0.3) !important;
+                background: rgba(14, 165, 233, 0.08) !important;
+                border-color: rgba(14, 165, 233, 0.25) !important;
                 color: #bae6fd !important;
                 -webkit-text-fill-color: #bae6fd !important;
             }
@@ -507,43 +595,68 @@
                 color: #bae6fd !important;
                 -webkit-text-fill-color: #bae6fd !important;
             }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) .server-tab-badge {
+                background: rgba(14, 165, 233, 0.18) !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) .server-tab-dot {
+                background: #38bdf8 !important;
+            }
+            html:not(.light-mode) #server-list .server-cat-tag-thuyet-minh {
+                background: rgba(14, 165, 233, 0.16) !important;
+                border: 1px solid rgba(56, 189, 248, 0.3) !important;
+                color: #7dd3fc !important;
+            }
             html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) {
                 background: #ffffff !important;
-                border-color: #e2e8f0 !important;
-                color: #0284c7 !important;
-                -webkit-text-fill-color: #0284c7 !important;
+                border-color: #dfd4c2 !important;
+                color: #0369a1 !important;
+                -webkit-text-fill-color: #0369a1 !important;
+                box-shadow: 0 1px 3px rgba(78, 64, 45, 0.05) !important;
             }
             html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) * {
-                color: #0284c7 !important;
-                -webkit-text-fill-color: #0284c7 !important;
+                color: #0369a1 !important;
+                -webkit-text-fill-color: #0369a1 !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) .server-tab-badge {
+                background: #e0f2fe !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) .server-tab-dot {
+                background: #0284c7 !important;
+            }
+            html.light-mode #server-list .server-cat-tag-thuyet-minh {
+                background: #e0f2fe !important;
+                border: 1px solid #bae6fd !important;
+                color: #0369a1 !important;
             }
 
-            /* 5. NHÃN LỒNG TIẾNG (XANH LÁ EMERALD) */
+            /* 5. NHÃN LỒNG TIẾNG (XANH NGỌC EMERALD + CHIP KÍNH MỜ) */
             #server-list .server-tab-btn.server-cat-long-tieng.active {
                 background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
-                border-color: #34d399 !important;
+                border-color: rgba(52, 211, 153, 0.5) !important;
                 color: #ffffff !important;
                 -webkit-text-fill-color: #ffffff !important;
-                box-shadow: 0 4px 14px rgba(16, 185, 129, 0.45) !important;
+                box-shadow: 0 3px 12px rgba(5, 150, 105, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
             }
             #server-list .server-tab-btn.server-cat-long-tieng.active * {
                 color: #ffffff !important;
                 -webkit-text-fill-color: #ffffff !important;
-                font-weight: 800 !important;
+                font-weight: 700 !important;
             }
             #server-list .server-tab-btn.server-cat-long-tieng.active .server-tab-badge {
-                background: #ffffff !important;
-                color: #047857 !important;
-                -webkit-text-fill-color: #047857 !important;
-                font-weight: 900 !important;
+                background: rgba(255, 255, 255, 0.22) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
             }
             #server-list .server-tab-btn.server-cat-long-tieng.active .server-tab-badge * {
-                color: #047857 !important;
-                -webkit-text-fill-color: #047857 !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+            }
+            #server-list .server-tab-btn.server-cat-long-tieng.active .server-tab-dot {
+                background: #d1fae5 !important;
             }
             html:not(.light-mode) #server-list .server-tab-btn.server-cat-long-tieng:not(.active) {
-                background: rgba(16, 185, 129, 0.1) !important;
-                border-color: rgba(16, 185, 129, 0.3) !important;
+                background: rgba(16, 185, 129, 0.08) !important;
+                border-color: rgba(16, 185, 129, 0.25) !important;
                 color: #a7f3d0 !important;
                 -webkit-text-fill-color: #a7f3d0 !important;
             }
@@ -551,15 +664,38 @@
                 color: #a7f3d0 !important;
                 -webkit-text-fill-color: #a7f3d0 !important;
             }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-long-tieng:not(.active) .server-tab-badge {
+                background: rgba(16, 185, 129, 0.18) !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-long-tieng:not(.active) .server-tab-dot {
+                background: #34d399 !important;
+            }
+            html:not(.light-mode) #server-list .server-cat-tag-long-tieng {
+                background: rgba(16, 185, 129, 0.16) !important;
+                border: 1px solid rgba(52, 211, 153, 0.3) !important;
+                color: #6ee7b7 !important;
+            }
             html.light-mode #server-list .server-tab-btn.server-cat-long-tieng:not(.active) {
                 background: #ffffff !important;
-                border-color: #e2e8f0 !important;
-                color: #15803d !important;
-                -webkit-text-fill-color: #15803d !important;
+                border-color: #dfd4c2 !important;
+                color: #047857 !important;
+                -webkit-text-fill-color: #047857 !important;
+                box-shadow: 0 1px 3px rgba(78, 64, 45, 0.05) !important;
             }
             html.light-mode #server-list .server-tab-btn.server-cat-long-tieng:not(.active) * {
-                color: #15803d !important;
-                -webkit-text-fill-color: #15803d !important;
+                color: #047857 !important;
+                -webkit-text-fill-color: #047857 !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-long-tieng:not(.active) .server-tab-badge {
+                background: #dcfce7 !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-long-tieng:not(.active) .server-tab-dot {
+                background: #059669 !important;
+            }
+            html.light-mode #server-list .server-cat-tag-long-tieng {
+                background: #dcfce7 !important;
+                border: 1px solid #bbf7d0 !important;
+                color: #047857 !important;
             }
 
             html.light-mode h2#episode-list-title,
@@ -890,25 +1026,27 @@
                                 style="background: transparent !important; background-color: transparent !important; border: none !important; box-shadow: none !important; scrollbar-width: none; -ms-overflow-style: none;">
 
                                 <div class="player-ctrl-bar-actions-row flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
-                                    <button type="button" id="favoriteMovieBtn" class="player-ctrl-item"
+                                    <button type="button" id="favoriteMovieBtn" class="player-ctrl-item pctrl-fav-btn"
                                         title="Yêu thích phim này">
-                                        <svg class="player-item-svg" viewBox="0 0 24 24" fill="none"
-                                            stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                            stroke-linejoin="round">
-                                            <path
-                                                d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z">
-                                            </path>
+                                        <svg class="player-item-svg pctrl-svg-heart" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.95" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <path class="pctrl-duotone"
+                                                d="M20.4 4.85a5.45 5.45 0 0 0-7.7 0L12 5.6l-.7-.75a5.45 5.45 0 0 0-7.7 7.7l.7.72L12 20.95l7.7-7.68.7-.72a5.45 5.45 0 0 0 0-7.7z" />
                                         </svg>
                                         <span class="whitespace-nowrap hidden sm:inline-flex">Yêu thích</span>
                                     </button>
 
-                                    <button type="button" id="saveMovieBtn" class="player-ctrl-item"
+                                    <button type="button" id="saveMovieBtn" class="player-ctrl-item pctrl-add-btn"
                                         title="Thêm vào danh sách phát">
-                                        <svg class="player-item-svg" viewBox="0 0 24 24" fill="none"
-                                            stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                            stroke-linejoin="round">
-                                            <line x1="12" y1="5" x2="12" y2="19"></line>
-                                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                                        <svg class="player-item-svg pctrl-svg-add" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.95" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <circle class="pctrl-duotone" cx="12" cy="12" r="8.8" />
+                                            <g class="pctrl-plus-cross">
+                                                <line x1="12" y1="8.1" x2="12" y2="15.9" />
+                                                <line x1="8.1" y1="12" x2="15.9" y2="12" />
+                                            </g>
                                         </svg>
                                         <span class="whitespace-nowrap hidden sm:inline-flex">Thêm vào</span>
                                     </button>
@@ -916,13 +1054,14 @@
 
                                 <div class="player-ctrl-bar-toggles-row flex items-center gap-1 sm:gap-1.5 flex-nowrap flex-shrink-0">
                                     <button type="button" id="btnAutoNext" onclick="toggleAutoNextBadge()"
-                                        class="player-ctrl-item is-active"
+                                        class="player-ctrl-item pctrl-next-btn is-active"
                                         title="Tự động phát tập tiếp theo khi hết phim">
-                                        <svg class="player-item-svg" viewBox="0 0 24 24" fill="none"
-                                            stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                            stroke-linejoin="round">
-                                            <polygon points="5 4 15 12 5 20 5 4"></polygon>
-                                            <line x1="19" y1="5" x2="19" y2="19"></line>
+                                        <svg class="player-item-svg pctrl-svg-next" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.95" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <path class="pctrl-duotone pctrl-next-tri"
+                                                d="M4.2 5.3c0-1.08 1.2-1.72 2.12-1.12l9.15 5.97c.82.54.82 1.76 0 2.3L6.32 18.42c-.92.6-2.12-.04-2.12-1.12V5.3z" />
+                                            <rect class="pctrl-solid-bar" x="17.8" y="4.3" width="2.35" height="15.4" rx="1.15" />
                                         </svg>
                                         <span class="whitespace-nowrap hidden sm:inline-flex">Chuyển tập</span>
                                         <span id="badgeAutoNext" class="badge-status-on hidden sm:inline-flex">ON</span>
@@ -930,14 +1069,15 @@
                                     </button>
 
                                     <button type="button" id="btnAutoSkip" onclick="toggleAutoSkipBadge()"
-                                        class="player-ctrl-item" title="Tự động bỏ qua đoạn giới thiệu đầu phim">
-                                        <svg class="player-item-svg" viewBox="0 0 24 24" fill="none"
-                                            stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                            stroke-linejoin="round" style="fill: none !important;">
-                                            <polyline points="9 6 15 12 9 18" fill="none"
-                                                style="fill: none !important;"></polyline>
-                                            <line x1="19" y1="6" x2="19" y2="18" fill="none"
-                                                style="fill: none !important;"></line>
+                                        class="player-ctrl-item pctrl-skip-btn" title="Tự động bỏ qua đoạn giới thiệu đầu phim">
+                                        <svg class="player-item-svg pctrl-svg-skip" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.95" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <g class="pctrl-skip-arrows">
+                                                <path class="pctrl-duotone" d="M3.2 6.05c0-1 1.12-1.58 1.95-1l6.1 4.35c.72.52.72 1.68 0 2.2l-6.1 4.35c-.83.58-1.95 0-1.95-1V6.05z" />
+                                                <path d="M12.5 5.9l4.8 6.1-4.8 6.1" />
+                                            </g>
+                                            <rect class="pctrl-solid-bar" x="18.7" y="5.0" width="2.25" height="14.0" rx="1.1" />
                                         </svg>
                                         <span class="whitespace-nowrap hidden sm:inline-flex">Skip intro</span>
                                         <span id="badgeAutoSkip"
@@ -946,70 +1086,68 @@
                                     </button>
 
                                     <button type="button" id="cinemaModeBtn" onclick="toggleBadgeCinemaMode()"
-                                        class="player-ctrl-item" title="Chế độ tắt đèn rạp phim">
-                                        <svg class="player-item-svg" viewBox="0 0 24 24" fill="none"
-                                            stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                            stroke-linejoin="round" style="fill: none !important;">
-                                            <path
-                                                d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"
-                                                fill="none" style="fill: none !important;"></path>
-                                            <path d="m6.2 5.3 3.1 3.9" fill="none"
-                                                style="fill: none !important; stroke: currentColor !important;"></path>
-                                            <path d="m12.4 3.4 3.1 4" fill="none"
-                                                style="fill: none !important; stroke: currentColor !important;"></path>
-                                            <path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" fill="none"
-                                                style="fill: none !important;"></path>
+                                        class="player-ctrl-item pctrl-cinema-btn" title="Chế độ tắt đèn rạp phim">
+                                        <svg class="player-item-svg pctrl-svg-cinema" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.95" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <g class="pctrl-clap-top">
+                                                <path d="M19.8 7.3L4.4 11.1l-.7-2.4a1.7 1.7 0 0 1 1.2-2.08l11.9-2.95a1.7 1.7 0 0 1 2.06 1.18L19.8 7.3z" />
+                                                <path d="M7.8 6.1l2.1 3.2" />
+                                                <path d="M13.0 4.8l2.1 3.2" />
+                                            </g>
+                                            <path class="pctrl-duotone" d="M3.8 11.2h16.4v7.0a2.1 2.1 0 0 1-2.1 2.1H5.9a2.1 2.1 0 0 1-2.1-2.1v-7.0z" />
+                                            <path class="pctrl-solid-bar" d="M10.5 13.9c0-.44.48-.7.84-.46l2.65 1.66c.34.22.34.7 0 .92l-2.65 1.66c-.36.24-.84-.02-.84-.46V13.9z" />
                                         </svg>
                                         <span class="whitespace-nowrap hidden sm:inline-flex">Rạp phim</span>
                                         <span id="badgeCinema" class="badge-status-off hidden sm:inline-flex">OFF</span>
                                     </button>
 
-                                    <!-- 🎬 Nút Máy chủ • Ping HTTP (Chuẩn Hình 3) -->
+                                    <!-- 🎬 Nút Máy chủ • Ping HTTP -->
                                     <button type="button" id="btnServerPingModal" onclick="openServerPingModal(this, event)"
-                                        class="player-ctrl-item" title="Kiểm tra độ trễ (Ping HTTP) & Chọn máy chủ phát mượt">
-                                        <svg class="player-item-svg server-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 19px !important; height: 19px !important; min-width: 19px !important; max-width: 19px !important; display: inline-block !important; vertical-align: middle !important;">
-                                            <rect x="2" y="13" width="20" height="9" rx="2.5"></rect>
-                                            <path d="M6 17.5h.01"></path>
-                                            <path d="M10 17.5h.01"></path>
-                                            <path d="M3.5 8a12 12 0 0 1 17 0"></path>
-                                            <path d="M7 11a7 7 0 0 1 10 0"></path>
+                                        class="player-ctrl-item pctrl-server-btn" title="Kiểm tra độ trễ (Ping HTTP) & Chọn máy chủ phát mượt">
+                                        <svg class="player-item-svg server-icon-svg pctrl-svg-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path class="pctrl-wave-2" d="M4.6 8.3a10.6 10.6 0 0 1 14.8 0" />
+                                            <path class="pctrl-wave-1" d="M7.7 11.0a6.3 6.3 0 0 1 8.6 0" />
+                                            <rect class="pctrl-duotone" x="3.4" y="13.4" width="17.2" height="7.0" rx="2.2" />
+                                            <circle class="pctrl-solid-dot" cx="7.3" cy="16.9" r="1.05" />
+                                            <circle class="pctrl-solid-dot" cx="10.7" cy="16.9" r="1.05" />
+                                            <line x1="14.3" y1="16.9" x2="17.3" y2="16.9" />
                                         </svg>
                                         <span class="whitespace-nowrap hidden sm:inline-flex">Máy chủ</span>
-                                        <span id="badgeServerCount" class="server-count-badge" style="border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 5px; padding: 0 5px; font-size: 11px; font-weight: 700; color: #f8fafc; background: rgba(255,255,255,0.06); min-width: 16px; height: 17px; line-height: 17px; display: inline-flex; align-items: center; justify-content: center; margin-left: 5px;">1</span>
+                                        <span id="badgeServerCount" class="server-count-badge">1</span>
                                     </button>
 
                                     <!-- 🐛 Nút Báo lỗi -->
                                     <button type="button" onclick="reportError()"
-                                        class="player-ctrl-item player-ctrl-report-btn hover:text-red-400"
+                                        class="player-ctrl-item player-ctrl-report-btn pctrl-report-btn hover:text-red-400"
                                         title="Báo cáo sự cố hoặc lỗi phim">
-                                        <svg class="player-item-svg" viewBox="0 0 24 24" fill="none"
-                                            stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                            stroke-linejoin="round">
-                                            <rect width="8" height="14" x="8" y="6" rx="4"></rect>
-                                            <path d="m19 7-3 2"></path>
-                                            <path d="m5 7 3 2"></path>
-                                            <path d="m19 19-3-2"></path>
-                                            <path d="m5 19 3-2"></path>
-                                            <path d="M20 13h-4"></path>
-                                            <path d="M4 13h4"></path>
-                                            <path d="m10 4 1 2"></path>
-                                            <path d="m14 4-1 2"></path>
+                                        <svg class="player-item-svg pctrl-svg-bug" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.95" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M9.4 3.9l1.3 2.2" />
+                                            <path d="M14.6 3.9l-1.3 2.2" />
+                                            <rect class="pctrl-duotone" x="7.2" y="6.3" width="9.6" height="13.7" rx="4.8" />
+                                            <line x1="12" y1="11.1" x2="12" y2="19.6" />
+                                            <path d="M7.6 10.6h8.8" />
+                                            <path d="M4.0 9.0l3.2 1.5" />
+                                            <path d="M20.0 9.0l-3.2 1.5" />
+                                            <path d="M3.6 13.5h3.6" />
+                                            <path d="M20.4 13.5h-3.6" />
+                                            <path d="M4.4 18.2l3.1-1.5" />
+                                            <path d="M19.6 18.2l-3.1-1.5" />
                                         </svg>
                                         <span class="whitespace-nowrap hidden sm:inline-flex">Báo lỗi</span>
                                     </button>
 
                                     <button type="button" onclick="openShortcutsGuideModal()"
-                                        class="player-ctrl-item player-ctrl-help-btn"
+                                        class="player-ctrl-item player-ctrl-help-btn pctrl-help-btn"
                                         title="Phím tắt & Hướng dẫn xem phim">
-                                        <svg class="player-item-svg" viewBox="0 0 24 24" fill="none"
-                                            stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                                            stroke-linejoin="round" style="fill: none !important;">
-                                            <circle cx="12" cy="12" r="10" fill="none" style="fill: none !important;">
-                                            </circle>
-                                            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" fill="none"
-                                                style="fill: none !important; stroke: currentColor !important;"></path>
-                                            <line x1="12" y1="17" x2="12.01" y2="17" fill="none"
-                                                style="fill: none !important; stroke: currentColor !important;"></line>
+                                        <svg class="player-item-svg pctrl-svg-help" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="1.95" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <circle class="pctrl-duotone" cx="12" cy="12" r="8.8" />
+                                            <path d="M9.55 9.35a2.55 2.55 0 0 1 4.95.88c0 1.68-2.5 2.15-2.5 3.42" />
+                                            <circle class="pctrl-solid-dot" cx="12" cy="16.75" r="0.95" />
                                         </svg>
                                     </button>
                                 </div>
@@ -1020,13 +1158,13 @@
                     <!-- 📺 Under Player Ads: 3 Banner SC88, OK9, FLY88 (Desktop 3 ngang, Mobile gộp 3 vào 1 chuyển 1s) -->
                     <div id="watch-episodes-ad" class="w-full my-3"></div>
 
-                    <div class="w-full space-y-5">
-                        <div style="border-bottom: 1px solid rgba(255, 255, 255, 0.08); padding-bottom: 12px;"
+                    <div class="w-full space-y-3">
+                        <div style="border-bottom: 1px solid rgba(255, 255, 255, 0.08); padding-bottom: 9px;"
                             class="flex items-center justify-between">
-                            <h2 style="color: #ffffff; font-weight: 800; font-size: 17px; letter-spacing: 0.5px;"
-                                class="flex items-center gap-2">
+                            <h2 id="episode-list-title" style="color: #ffffff; font-weight: 800; font-size: 14.5px; letter-spacing: 0.4px;"
+                                class="flex items-center gap-1.5">
                                 DANH SÁCH TẬP <span id="episode-count"
-                                    style="color: #94a3b8; font-weight: 500; font-size: 13px; margin-left: 4px;">(1
+                                    style="color: #94a3b8; font-weight: 600; font-size: 12px; margin-left: 3px;">(1
                                     TẬP)</span>
                             </h2>
                             <!-- Nút Song Ngữ — chỉ hiện trên mobile ở phim có Song Ngữ, mở menu tinh chỉnh -->
@@ -1047,26 +1185,26 @@
                             </button>
                         </div>
 
-                        <div id="server-list" class="w-full space-y-2" style="margin-top: 14px;">
+                        <div id="server-list" class="w-full" style="margin-top: 10px;">
                         </div>
 
-                        <div id="episode-search-container" class="flex items-center justify-between gap-3 flex-wrap"
-                            style="margin-top: 14px;">
-                            <div class="relative" style="width: 220px; max-width: 100%;">
+                        <div id="episode-search-container" class="flex items-center justify-between gap-2.5 flex-wrap"
+                            style="margin-top: 10px;">
+                            <div class="relative" style="width: 210px; max-width: 100%;">
                                 <span class="material-icons-round"
-                                    style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 16px;">search</span>
+                                    style="position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 15px;">search</span>
                                 <input type="text" id="search-episode-input" placeholder="Tìm tập..."
-                                    style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 8px; padding: 7px 12px 7px 32px; color: #ffffff; font-size: 13px; outline: none; width: 100%;" />
+                                    style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 8px; height: 33px; padding: 0 10px 0 30px; color: #ffffff; font-size: 12.5px; outline: none; width: 100%; box-sizing: border-box;" />
                             </div>
                             <button type="button" id="sort-episodes-btn"
-                                style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15); color: #e2e8f0; border-radius: 20px; padding: 6px 18px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;"
+                                style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15); color: #e2e8f0; border-radius: 9999px; height: 31px; padding: 0 14px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box;"
                                 class="hover:bg-white/15 transition-all">
                                 <span>Đảo thứ tự</span>
                             </button>
                         </div>
 
                         <div id="episode-list"
-                            style="display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; margin-top: 14px; margin-bottom: 14px; max-height: 340px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior-y: auto;"
+                            style="display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 12px; margin-bottom: 12px; max-height: 340px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior-y: auto;"
                             class="custom-scrollbar pr-1">
                         </div>
 
@@ -1084,27 +1222,27 @@
                     </div>
 
                     <div id="comments-section" class="w-full text-left space-y-4 mt-6 mb-4 lg:mt-8 lg:mb-6">
-                        <div class="ap-cmt-header-wrap flex items-center justify-between gap-4 flex-wrap mb-4">
+                        <div class="ap-cmt-header-wrap flex items-center justify-between gap-3 flex-wrap mb-3.5">
                             <div class="flex items-center gap-2.5">
-                                <svg style="width: 22px; height: 22px; fill: #ffffff; flex-shrink: 0;"
-                                    viewBox="0 0 24 24">
-                                    <path
-                                        d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 12c.55 0 1-.45 1-1s-.45-1-1-1-1 .45-1 1 .45 1 1 1zm6 0c.55 0 1-.45 1-1s-.45-1-1-1-1 .45-1 1 .45 1 1 1zm6 0c.55 0 1-.45 1-1s-.45-1-1-1-1 .45-1 1 .45 1 1 1z" />
-                                </svg>
-                                <h3
-                                    class="text-base sm:text-lg font-bold text-white flex items-center gap-1.5 tracking-tight">
-                                    Bình luận <span id="ap-cmt-count-span"
-                                        class="text-slate-300 font-semibold text-base sm:text-lg">(0)</span>
+                                <span class="ap-cmt-icon-wrap" aria-hidden="true">
+                                    <svg class="ap-cmt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+                                        <path d="M8.5 11.5h7M8.5 14.5h4.5" stroke-width="1.75"/>
+                                    </svg>
+                                </span>
+                                <h3 class="ap-cmt-title text-base sm:text-[17px] font-bold text-white flex items-center gap-1.5 tracking-tight">
+                                    Bình luận <span id="ap-cmt-count-span" class="ap-cmt-count text-slate-400 font-semibold text-sm sm:text-base">(0)</span>
                                 </h3>
                             </div>
-                            <div
-                                class="inline-flex items-center bg-[#12141d] border border-white/10 rounded-lg p-1 shadow-sm select-none">
-                                <button type="button" id="ap-tab-cmt"
-                                    class="px-3.5 py-1 rounded-md text-xs sm:text-sm font-bold bg-white text-black transition-all shadow-sm">Bình
-                                    luận</button>
-                                <button type="button" id="ap-tab-rating"
-                                    class="px-3.5 py-1 rounded-md text-xs sm:text-sm font-medium text-gray-300 hover:text-white transition-all">Đánh
-                                    giá</button>
+                            <div class="ap-cmt-tabs-wrap">
+                                <button type="button" id="ap-tab-cmt" class="ap-cmt-tab-btn active">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                                    <span>Bình luận</span>
+                                </button>
+                                <button type="button" id="ap-tab-rating" class="ap-cmt-tab-btn">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                                    <span>Đánh giá</span>
+                                </button>
                             </div>
                         </div>
 
@@ -1247,61 +1385,51 @@
                                         class="absolute top-1 right-1 text-[9px] font-extrabold px-1.5 py-0.5 rounded shadow-md z-10 inline-flex items-center whitespace-nowrap leading-none select-none pointer-events-none">Song Ngữ</span>
                                 </div>
 
-                                <div class="flex flex-col gap-2 min-w-0 flex-1">
-                                    <div>
+                                <div class="ap-watch-info-meta flex flex-col gap-2 min-w-0 flex-1">
+                                    <div class="pr-0 lg:pr-16">
                                         <h3 id="sidebar-movie-name"
-                                            class="text-white font-extrabold text-base sm:text-lg leading-snug line-clamp-2">
+                                            class="text-white font-extrabold text-[15.5px] sm:text-[17px] leading-snug line-clamp-2">
                                             <%= (typeof movie !== 'undefined' && movie && movie.name) ? movie.name : 'Đang tải...' %></h3>
                                         <p id="sidebar-movie-origin" style="color: #f59e0b; <%= (typeof movie !== 'undefined' && movie && movie.origin_name) ? '' : 'display: none;' %>"
-                                            class="text-xs sm:text-sm font-medium truncate mt-0.5"><%= (typeof movie !== 'undefined' && movie && movie.origin_name) ? movie.origin_name : '' %></p>
+                                            class="text-xs font-medium truncate mt-0.5"><%= (typeof movie !== 'undefined' && movie && movie.origin_name) ? movie.origin_name : '' %></p>
                                     </div>
 
-                                    <div class="flex flex-wrap items-center gap-2">
-                                        <span
-                                            style="background-color: rgba(245, 158, 11, 0.15); border: 1px solid #f59e0b; color: #f59e0b;"
-                                            class="px-2.5 py-0.5 rounded-md text-xs font-extrabold inline-flex items-center gap-1 shadow-sm">
-                                            <span>IMDb</span> <span id="sidebar-imdb-score">9.2</span>
+                                    <!-- Hàng 1: IMDb + Cụm thông số gọn đồng chiều cao -->
+                                    <div class="ap-watch-meta-row">
+                                        <span class="ap-watch-imdb-pill">
+                                            <span>IMDb</span>
+                                            <span id="sidebar-imdb-score">9.2</span>
                                         </span>
 
-                                        <div
-                                            class="inline-flex items-center rounded-lg overflow-hidden text-xs font-bold shadow-md">
-                                            <span id="sidebar-lang-badge"
-                                                style="background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%); color: #18181b;"
-                                                class="px-2.5 py-1 font-extrabold inline-flex items-center gap-1">
+                                        <div class="ap-watch-meta-capsule">
+                                            <span id="sidebar-lang-badge" class="ap-meta-seg-lang">
                                                 <span id="sidebar-lang-text">Vietsub</span>
                                             </span>
-                                            <span id="sidebar-ep-badge"
-                                                style="background-color: #1e293b; color: #ffffff;"
-                                                class="px-2.5 py-1 font-bold"><%= (movie && (movie.type === 'single' || (movie.category && movie.category.some(c => (typeof c === 'string' ? c : (c.name || '')).toLowerCase().includes('chiếu rạp') || (typeof c === 'string' ? c : (c.name || '')).toLowerCase().includes('phim lẻ'))) || (movie.episode_total && String(movie.episode_total) === '1') || (movie.episode_current && String(movie.episode_current).toLowerCase().includes('full')))) ? 'Full' : ((movie && movie.episode_total && !isNaN(movie.episode_total) && Number(movie.episode_total) > 1) ? (movie.episode_total + ' Tập') : ((movie && movie.episode_current) ? movie.episode_current : 'Full')) %></span>
-                                            <span id="sidebar-year-badge"
-                                                style="background-color: #ffffff; color: #000000;"
-                                                class="px-2.5 py-1 font-extrabold"><%= (movie && movie.year) ? movie.year : '2026' %></span>
+                                            <span id="sidebar-ep-badge" class="ap-meta-seg-ep"><%= (movie && (movie.type === 'single' || (movie.category && movie.category.some(c => (typeof c === 'string' ? c : (c.name || '')).toLowerCase().includes('chiếu rạp') || (typeof c === 'string' ? c : (c.name || '')).toLowerCase().includes('phim lẻ'))) || (movie.episode_total && String(movie.episode_total) === '1') || (movie.episode_current && String(movie.episode_current).toLowerCase().includes('full')))) ? 'Full' : ((movie && movie.episode_total && !isNaN(movie.episode_total) && Number(movie.episode_total) > 1) ? (movie.episode_total + ' Tập') : ((movie && movie.episode_current) ? movie.episode_current : 'Full')) %></span>
+                                            <span id="sidebar-year-badge" class="ap-meta-seg-year"><%= (movie && movie.year) ? movie.year : '2026' %></span>
                                         </div>
                                     </div>
 
-                                    <div id="sidebar-genres-row" class="flex flex-wrap gap-2">
-                                        <span
-                                            style="background-color: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.4); color: #60a5fa;"
-                                            class="px-2.5 py-1 rounded-lg text-xs font-bold shadow-sm">Đang tải thể
-                                            loại...</span>
-                                    </div>
-
+                                    <!-- Hàng 2: Trạng thái phát sóng thanh lịch với chấm trạng thái -->
                                     <div class="flex items-center">
-                                        <span id="sidebar-aired-status-pill"
-                                            style="background-color: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4); color: #f59e0b;"
-                                            class="px-3 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shadow-sm">
-                                            <span>⭐</span>
+                                        <span id="sidebar-aired-status-pill" class="ap-watch-status-pill">
+                                            <span class="ap-watch-status-dot" aria-hidden="true"></span>
                                             <span id="sidebar-aired-status-text">Đang chiếu: Full tập</span>
                                         </span>
+                                    </div>
+
+                                    <!-- Hàng 3: Thể loại đồng bộ trung tính tinh gọn -->
+                                    <div id="sidebar-genres-row" class="ap-watch-genres-row">
+                                        <span class="ap-watch-genre-tag">Đang tải...</span>
                                     </div>
                                 </div>
                             </div>
 
-                            <div style="border-top: none; margin-top: 14px;"
+                            <div style="border-top: none; margin-top: 12px;"
                                 class="space-y-2 flex-1 flex flex-col justify-between min-h-0">
                                 <p id="sidebar-description-text"
-                                    style="color: rgba(255, 255, 255, 0.75); font-size: 13px; line-height: 1.6; text-align: justify !important; text-justify: inter-word !important; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; margin-top: 0;"
-                                    class="line-clamp-3">
+                                    style="color: rgba(255, 255, 255, 0.75); font-size: 13px; line-height: 1.6; text-align: justify !important; text-justify: inter-word !important; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; margin-top: 0;"
+                                    class="line-clamp-4">
                                     Tóm tắt nội dung phim đang được tải...
                                 </p>
                                 <div class="flex items-center justify-between pt-0.5">
@@ -1330,37 +1458,20 @@
                                     </div>
                                 </div>
 
-                                <div class="pt-1.5">
+                                <div class="pt-1">
                                     <a id="sidebar-reels-review-link"
                                         href="/reels/review/<%= movie ? movie.slug : '' %>?return=<%= encodeURIComponent('/xem-phim/' + (movie ? movie.slug : '') + '/tap-1') %>"
                                         class="reels-cta-banner group"
                                         title="Xem video tóm tắt & phân tích phim <%= movie ? movie.name : '' %>">
                                         <div class="reels-cta-left">
-                                            <div class="reels-cta-icon-box">
+                                            <div class="reels-cta-icon-box" aria-hidden="true">
                                                 <div class="reels-cta-icon-inner">
-                                                    <svg class="reels-cta-svg" viewBox="0 0 24 24" fill="none"
-                                                        xmlns="http://www.w3.org/2000/svg">
-                                                        <path
-                                                            d="M4.5 7.5C4.5 5.84315 5.84315 4.5 7.5 4.5H16.5C18.1569 4.5 19.5 5.84315 19.5 7.5V16.5C19.5 18.1569 18.1569 19.5 16.5 19.5H7.5C5.84315 19.5 4.5 18.1569 4.5 16.5V7.5Z"
-                                                            fill="url(#reelsIconGrad)" stroke="rgba(255,255,255,0.4)"
-                                                            stroke-width="1.2" />
-                                                        <path d="M4.5 8.5H19.5" stroke="rgba(255,255,255,0.6)"
-                                                            stroke-width="1.2" stroke-linecap="round" />
-                                                        <path d="M8.5 4.5L6.5 8.5M13.5 4.5L11.5 8.5M18.5 4.5L16.5 8.5"
-                                                            stroke="rgba(255,255,255,0.7)" stroke-width="1.2"
-                                                            stroke-linecap="round" />
-                                                        <polygon points="10.5,11.2 15.5,14 10.5,16.8" fill="#ffffff"
-                                                            filter="drop-shadow(0 1px 2px rgba(0,0,0,0.3))" />
-                                                        <defs>
-                                                            <linearGradient id="reelsIconGrad" x1="4.5" y1="4.5"
-                                                                x2="19.5" y2="19.5" gradientUnits="userSpaceOnUse">
-                                                                <stop stop-color="#ff1e56" />
-                                                                <stop offset="0.5" stop-color="#ff007f" />
-                                                                <stop offset="1" stop-color="#ff9900" />
-                                                            </linearGradient>
-                                                        </defs>
+                                                    <svg class="reels-cta-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                        <rect x="2.5" y="4" width="19" height="16" rx="4.5" stroke="#ffffff" stroke-width="1.8" fill="rgba(255,255,255,0.14)"/>
+                                                        <path d="M2.8 8.6h18.4" stroke="#ffffff" stroke-width="1.5" stroke-opacity="0.82"/>
+                                                        <path d="M7.5 4.2l-1.4 4.2M12.5 4.2l-1.4 4.2M17.5 4.2l-1.4 4.2" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" stroke-opacity="0.82"/>
+                                                        <path d="M10.1 11.4c0-.55.62-.9 1.1-.61l4.4 2.75c.45.28.45.94 0 1.22l-4.4 2.75c-.48.3-1.1-.05-1.1-.61v-5.5z" fill="#ffffff"/>
                                                     </svg>
-                                                    <span class="reels-cta-pulse-ring"></span>
                                                 </div>
                                             </div>
 
@@ -1368,7 +1479,7 @@
                                                 <div class="reels-cta-tags-row">
                                                     <span class="reels-cta-badge-live">
                                                         <span class="reels-cta-live-dot"></span>
-                                                        <span>REELS & REVIEW</span>
+                                                        REELS REVIEW
                                                     </span>
                                                     <span id="sidebar-reels-duration-chip"
                                                         class="reels-cta-time-chip">TÓM TẮT FULL</span>
@@ -1376,17 +1487,18 @@
                                                 <div class="reels-cta-headline">
                                                     Xem video tóm tắt & phân tích phim
                                                 </div>
-                                                <div class="reels-cta-subtext">
-                                                    ⚡ Nhanh gọn • Không spoil • Siêu cuốn
+                                                <div class="reels-cta-sub">
+                                                    Nhanh gọn • Không spoil • Siêu cuốn
                                                 </div>
                                             </div>
                                         </div>
 
-                                        <div class="reels-cta-action-btn">
-                                            <svg class="w-4 h-4 reels-cta-arrow" fill="none" stroke="currentColor"
-                                                stroke-width="2.5" viewBox="0 0 24 24">
+                                        <div class="reels-cta-action-btn" aria-hidden="true">
+                                            <span class="reels-cta-action-label">Xem</span>
+                                            <svg class="reels-cta-arrow" width="13" height="13" fill="none" stroke="currentColor"
+                                                stroke-width="2.4" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round"
-                                                    d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                                                    d="M9 5l7 7-7 7" />
                                             </svg>
                                         </div>
                                     </a>
@@ -1497,7 +1609,7 @@
                  nên file này (rất nhẹ) chạy ngay khi HTML parse xong ⇒ nút Vietsub / Lồng Tiếng
                  + lưới tập hiện ra tức thì, KHÔNG phải chờ hls.js / lottie / watch.js (233KB)...
                  Lưu ý: watch.js gọi lại ApWatchEarlyRender.* để không lệch giao diện. %>
-            <script src="/js/watch-early-render.js?v=20261125" defer></script>
+            <script src="/js/watch-early-render.js?v=20261129a" defer></script>
             <script src="/js/hls.min.js" defer></script>
             <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js" defer></script>
             <script src="/js/api.js?v=108" defer></script>
@@ -1507,9 +1619,9 @@
             <script src="/js/playlist-service.js?v=215" defer></script>
             <script src="/js/playlist-modal.js?v=215" defer></script>
             <script src="/js/top-weekly-sidebar.js?v=10016" defer></script>
-            <script src="/js/watch.js?v=20261129c" defer></script>
-            <script src="/js/firebase-comments.js?v=20261129b" defer></script>
-            <script src="/js/watch-ui-init.js?v=220" defer></script>
+            <script src="/js/watch.js?v=20261129h" defer></script>
+            <script src="/js/firebase-comments.js?v=20261130b" defer></script>
+            <script src="/js/watch-ui-init.js?v=221" defer></script>
             <script src="/js/watch-server-ping.js?v=20261125" defer></script>
 
             <!-- 📡 Popover Máy chủ • Ping HTTP (Chuẩn Kính Mờ & Tinh Gọn Như Hình 3) -->
@@ -1560,140 +1672,202 @@
             <div id="reportMovieModal"
                 style="display: none; position: fixed !important; inset: 0 !important; z-index: 999999 !important; background: rgba(0, 0, 0, 0.8) !important; backdrop-filter: blur(8px) !important; -webkit-backdrop-filter: blur(8px) !important; align-items: center !important; justify-content: center !important; padding: 16px !important;"
                 class="opacity-0 transition-opacity duration-300" onclick="if(event.target===this)closeReportModal()">
-                <div class="relative w-full max-w-md bg-[#161822] border border-white/15 rounded-2xl p-6 shadow-2xl space-y-4 transform scale-95 transition-transform duration-300"
+                <div class="relative w-full max-w-[440px] rounded-[22px] transform scale-95 transition-all duration-200"
                     id="reportMovieModalCard" onclick="event.stopPropagation()">
-                    <div class="flex items-center justify-between border-b border-white/10 pb-3" id="reportModalHeader">
-                        <div class="flex items-center gap-2 text-[#fcd576] font-bold text-base">
-                            <span class="material-icons-round text-xl text-[#f59e0b]">report_problem</span>
-                            <span id="reportModalTitle">Báo Lỗi Phim Cho Admin</span>
+                    <!-- Header -->
+                    <div class="rm-header" id="reportModalHeader">
+                        <div class="rm-header-left">
+                            <div class="rm-header-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path class="rm-duotone" d="M10.3 3.9L2.5 17.5a2 2 0 0 0 1.73 3h15.54a2 2 0 0 0 1.73-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>
+                                    <line x1="12" y1="9.2" x2="12" y2="13.8"/>
+                                    <circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none"/>
+                                </svg>
+                            </div>
+                            <div class="rm-header-titles">
+                                <h3 id="reportModalTitle">Báo lỗi phim</h3>
+                                <p class="rm-header-sub">Gửi trực tiếp Admin • Xử lý nhanh</p>
+                            </div>
                         </div>
-                        <button type="button" onclick="closeReportModal()"
-                            class="text-gray-400 hover:text-white p-1 transition-colors rounded-lg hover:bg-white/10 flex items-center justify-center"
-                            aria-label="Đóng">
-                            <span class="material-icons-round text-lg">close</span>
+                        <button type="button" onclick="closeReportModal()" class="rm-close-btn" aria-label="Đóng">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="18" y1="6" x2="6" y2="18"/>
+                                <line x1="6" y1="6" x2="18" y2="18"/>
+                            </svg>
                         </button>
                     </div>
 
-                    <form id="reportMovieForm" onsubmit="submitMovieReport(event)" class="space-y-3.5 text-left">
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-300 mb-1 report-modal-label">Tên phim &
-                                Tập</label>
-                            <input type="text" id="reportMovieTitleDisplay" readonly
-                                class="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs font-medium text-[#fcd576] outline-none cursor-not-allowed">
+                    <form id="reportMovieForm" onsubmit="submitMovieReport(event)" class="rm-form text-left">
+                        <!-- Movie Context Strip -->
+                        <div class="rm-movie-strip" id="reportMovieBanner">
+                            <div class="rm-movie-strip-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="2.5" y="4.5" width="19" height="15" rx="3" class="rm-duotone"/>
+                                    <path d="M10 9.1c0-.5.55-.8.98-.52l4.4 2.9c.38.25.38.79 0 1.04l-4.4 2.9c-.43.28-.98-.02-.98-.52V9.1z" fill="currentColor" stroke="none"/>
+                                </svg>
+                            </div>
+                            <div class="rm-movie-strip-meta">
+                                <span class="rm-movie-strip-eyebrow">Đang báo lỗi cho</span>
+                                <span class="rm-movie-strip-name" id="reportMovieNameText">Đang tải tên phim...</span>
+                            </div>
+                            <span class="rm-movie-ep-pill" id="reportMovieEpBadge">Full</span>
+                            <input type="hidden" id="reportMovieTitleDisplay" value="">
                         </div>
 
-                        <div class="relative" id="reportIssueDropdownWrapper">
-                            <label class="block text-xs font-semibold text-gray-300 mb-1.5 report-modal-label">Vấn đề gặp phải <span class="text-red-400">*</span></label>
+                        <!-- 1-Tap Quick-Select Issue Grid -->
+                        <div class="rm-field">
+                            <div class="rm-label-row">
+                                <label class="report-modal-label">Chọn sự cố gặp phải <span class="rm-req">*</span></label>
+                                <span class="rm-hint">Chạm để chọn</span>
+                            </div>
                             <input type="hidden" id="reportIssueType" value="Server không phát / Video bị lỗi đen màn hình" />
-
-                            <button type="button" id="reportIssueDropdownBtn" onclick="toggleReportIssueDropdown(event)"
-                                class="w-full bg-[#1e2230] border border-white/15 rounded-xl px-3.5 py-2.5 text-xs text-white flex items-center justify-between outline-none focus:border-[#fcd576] transition-all cursor-pointer select-none">
-                                <span id="reportIssueSelectedLabel" class="truncate font-semibold text-[13px] tracking-wide">Video lỗi / Không phát / Màn hình đen</span>
-                                <svg id="reportIssueArrow" class="w-4 h-4 text-gray-400 flex-shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 9l-7 7-7-7"></path>
-                                </svg>
-                            </button>
-
-                            <div id="reportIssueDropdownMenu"
-                                class="hidden absolute left-0 right-0 top-full mt-2 bg-[#161926] border border-white/15 rounded-2xl shadow-2xl z-50 overflow-hidden p-1.5 space-y-1 transition-all">
-                                <div class="report-issue-option active-issue-option"
+                            <div class="rm-issue-grid" id="reportIssueGrid">
+                                <button type="button" class="report-issue-option rm-issue-card active-issue-option"
                                     data-value="Server không phát / Video bị lỗi đen màn hình"
                                     onclick="selectReportIssue(this)">
-                                    <div class="flex-1 min-w-0 pr-2">
-                                        <div class="issue-title font-semibold text-[13px] leading-snug">Video lỗi / Không phát / Màn hình đen</div>
-                                        <div class="issue-desc text-[11px] text-gray-400 opacity-80 leading-normal mt-0.5">Không tải được luồng phim, bị quay vòng hoặc đen màn hình</div>
-                                    </div>
-                                    <svg class="issue-check-icon w-4 h-4 text-[#fcd576] flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                        <polyline points="20 6 9 17 4 12"></polyline>
-                                    </svg>
-                                </div>
-                                <div class="report-issue-option"
-                                    data-value="Sai tập phim / Bị đảo thứ tự / Thiếu tập"
-                                    onclick="selectReportIssue(this)">
-                                    <div class="flex-1 min-w-0 pr-2">
-                                        <div class="issue-title font-semibold text-[13px] leading-snug">Sai tập / Bị đảo / Thiếu tập phim</div>
-                                        <div class="issue-desc text-[11px] text-gray-400 opacity-80 leading-normal mt-0.5">Tập phim bị trùng lặp, nhảy số tập hoặc thiếu tập</div>
-                                    </div>
-                                    <svg class="issue-check-icon hidden w-4 h-4 text-[#fcd576] flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                        <polyline points="20 6 9 17 4 12"></polyline>
-                                    </svg>
-                                </div>
-                                <div class="report-issue-option"
-                                    data-value="Lỗi âm thanh / Mất tiếng / Lệch tiếng"
-                                    onclick="selectReportIssue(this)">
-                                    <div class="flex-1 min-w-0 pr-2">
-                                        <div class="issue-title font-semibold text-[13px] leading-snug">Mất tiếng / Lệch âm thanh</div>
-                                        <div class="issue-desc text-[11px] text-gray-400 opacity-80 leading-normal mt-0.5">Mất âm thanh hoàn toàn hoặc tiếng đi trước/sau hình</div>
-                                    </div>
-                                    <svg class="issue-check-icon hidden w-4 h-4 text-[#fcd576] flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                        <polyline points="20 6 9 17 4 12"></polyline>
-                                    </svg>
-                                </div>
-                                <div class="report-issue-option"
-                                    data-value="Lỗi phụ đề Vietsub / Phụ đề không khớp"
-                                    onclick="selectReportIssue(this)">
-                                    <div class="flex-1 min-w-0 pr-2">
-                                        <div class="issue-title font-semibold text-[13px] leading-snug">Lỗi phụ đề / Lệch Vietsub</div>
-                                        <div class="issue-desc text-[11px] text-gray-400 opacity-80 leading-normal mt-0.5">Phụ đề sai ngữ cảnh, mất chữ hoặc không khớp lời thoại</div>
-                                    </div>
-                                    <svg class="issue-check-icon hidden w-4 h-4 text-[#fcd576] flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                        <polyline points="20 6 9 17 4 12"></polyline>
-                                    </svg>
-                                </div>
-                                <div class="report-issue-option"
+                                    <span class="rm-issue-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <rect x="2.5" y="4.5" width="19" height="14" rx="2.8" class="rm-duotone"/>
+                                            <line x1="8" y1="21" x2="16" y2="21"/>
+                                            <line x1="9.5" y1="9" x2="14.5" y2="14"/>
+                                            <line x1="14.5" y1="9" x2="9.5" y2="14"/>
+                                        </svg>
+                                    </span>
+                                    <span class="rm-issue-text">
+                                        <span class="issue-title">Không phát / Đen hình</span>
+                                    </span>
+                                    <span class="rm-issue-check" aria-hidden="true">
+                                        <svg class="issue-check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                    </span>
+                                </button>
+
+                                <button type="button" class="report-issue-option rm-issue-card"
                                     data-value="Video bị giật lag / Tải chậm liên tục"
                                     onclick="selectReportIssue(this)">
-                                    <div class="flex-1 min-w-0 pr-2">
-                                        <div class="issue-title font-semibold text-[13px] leading-snug">Giật lag / Tải phim chậm</div>
-                                        <div class="issue-desc text-[11px] text-gray-400 opacity-80 leading-normal mt-0.5">Tốc độ tải chậm, đứng hình liên tục dù mạng ổn định</div>
-                                    </div>
-                                    <svg class="issue-check-icon hidden w-4 h-4 text-[#fcd576] flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                        <polyline points="20 6 9 17 4 12"></polyline>
-                                    </svg>
-                                </div>
-                                <div class="report-issue-option"
+                                    <span class="rm-issue-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M21 12a9 9 0 1 1-3.1-6.8"/>
+                                            <polyline points="21 3 21 8.5 15.5 8.5"/>
+                                        </svg>
+                                    </span>
+                                    <span class="rm-issue-text">
+                                        <span class="issue-title">Giật lag / Tải chậm</span>
+                                    </span>
+                                    <span class="rm-issue-check" aria-hidden="true">
+                                        <svg class="issue-check-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                    </span>
+                                </button>
+
+                                <button type="button" class="report-issue-option rm-issue-card"
+                                    data-value="Lỗi phụ đề Vietsub / Phụ đề không khớp"
+                                    onclick="selectReportIssue(this)">
+                                    <span class="rm-issue-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <rect x="2.5" y="5" width="19" height="14" rx="2.8" class="rm-duotone"/>
+                                            <line x1="6.5" y1="14" x2="12.5" y2="14"/>
+                                            <line x1="15.5" y1="14" x2="17.5" y2="14"/>
+                                            <line x1="6.5" y1="10.5" x2="9.5" y2="10.5"/>
+                                            <line x1="12.5" y1="10.5" x2="17.5" y2="10.5"/>
+                                        </svg>
+                                    </span>
+                                    <span class="rm-issue-text">
+                                        <span class="issue-title">Lỗi / Lệch phụ đề</span>
+                                    </span>
+                                    <span class="rm-issue-check" aria-hidden="true">
+                                        <svg class="issue-check-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                    </span>
+                                </button>
+
+                                <button type="button" class="report-issue-option rm-issue-card"
+                                    data-value="Lỗi âm thanh / Mất tiếng / Lệch tiếng"
+                                    onclick="selectReportIssue(this)">
+                                    <span class="rm-issue-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M3.5 9.8h3.2L11.5 6v12l-4.8-3.8H3.5z" class="rm-duotone"/>
+                                            <line x1="16" y1="9.5" x2="21" y2="14.5"/>
+                                            <line x1="21" y1="9.5" x2="16" y2="14.5"/>
+                                        </svg>
+                                    </span>
+                                    <span class="rm-issue-text">
+                                        <span class="issue-title">Mất / Lệch âm thanh</span>
+                                    </span>
+                                    <span class="rm-issue-check" aria-hidden="true">
+                                        <svg class="issue-check-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                    </span>
+                                </button>
+
+                                <button type="button" class="report-issue-option rm-issue-card"
+                                    data-value="Sai tập phim / Bị đảo thứ tự / Thiếu tập"
+                                    onclick="selectReportIssue(this)">
+                                    <span class="rm-issue-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M4 7h16M4 12h11M4 17h8"/>
+                                            <circle cx="17.5" cy="15.5" r="3.5" class="rm-duotone"/>
+                                        </svg>
+                                    </span>
+                                    <span class="rm-issue-text">
+                                        <span class="issue-title">Sai / Thiếu tập phim</span>
+                                    </span>
+                                    <span class="rm-issue-check" aria-hidden="true">
+                                        <svg class="issue-check-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                    </span>
+                                </button>
+
+                                <button type="button" class="report-issue-option rm-issue-card"
                                     data-value="Vấn đề khác"
                                     onclick="selectReportIssue(this)">
-                                    <div class="flex-1 min-w-0 pr-2">
-                                        <div class="issue-title font-semibold text-[13px] leading-snug">Vấn đề khác</div>
-                                        <div class="issue-desc text-[11px] text-gray-400 opacity-80 leading-normal mt-0.5">Các sự cố phát sinh khác chưa có trong danh sách</div>
-                                    </div>
-                                    <svg class="issue-check-icon hidden w-4 h-4 text-[#fcd576] flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
-                                        <polyline points="20 6 9 17 4 12"></polyline>
-                                    </svg>
-                                </div>
+                                    <span class="rm-issue-ico" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <circle cx="12" cy="12" r="9" class="rm-duotone"/>
+                                            <circle cx="8.5" cy="12" r="1" fill="currentColor" stroke="none"/>
+                                            <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/>
+                                            <circle cx="15.5" cy="12" r="1" fill="currentColor" stroke="none"/>
+                                        </svg>
+                                    </span>
+                                    <span class="rm-issue-text">
+                                        <span class="issue-title">Vấn đề khác</span>
+                                    </span>
+                                    <span class="rm-issue-check" aria-hidden="true">
+                                        <svg class="issue-check-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                    </span>
+                                </button>
                             </div>
                         </div>
 
-                        <div>
-                            <label class="block text-xs font-semibold text-gray-300 mb-1 report-modal-label">Mô tả thêm
-                                (nếu có)</label>
-                            <textarea id="reportIssueDesc" rows="2.5"
-                                placeholder="Chi tiết thời điểm bị lỗi hoặc mô tả chi tiết..."
-                                class="w-full bg-[#1e2230] border border-white/15 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-[#fcd576] resize-none"></textarea>
+                        <!-- Description -->
+                        <div class="rm-field">
+                            <div class="rm-label-row">
+                                <label for="reportIssueDesc" class="report-modal-label">Mô tả chi tiết</label>
+                                <span class="rm-hint">Không bắt buộc</span>
+                            </div>
+                            <textarea id="reportIssueDesc" rows="3"
+                                placeholder="Ví dụ: Lỗi từ phút 15:20, hoặc server Vietsub #1 không tải được..."
+                                class="rm-textarea"></textarea>
                         </div>
 
-                        <div class="pt-2 flex items-center justify-end gap-2">
-                            <button type="button" onclick="closeReportModal()"
-                                class="px-4 py-2 bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-semibold rounded-lg transition-colors report-btn-cancel">Hủy</button>
-                            <button type="submit" id="btnSubmitReport"
-                                class="px-5 py-2 bg-[#ff9900] hover:bg-[#ffaa22] text-black text-xs font-extrabold rounded-lg shadow-md transition-all flex items-center gap-1.5 cursor-pointer">
-                                <span class="material-icons-round text-base">send</span>
-                                <span>Gửi Báo Lỗi</span>
+                        <!-- Footer Actions -->
+                        <div class="rm-footer">
+                            <button type="button" onclick="closeReportModal()" class="report-btn-cancel rm-btn-cancel">Hủy</button>
+                            <button type="submit" id="btnSubmitReport" class="rm-btn-submit">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M21.5 3.5L10.8 14.2"/>
+                                    <path d="M21.5 3.5L14.5 21l-3.7-6.8L4 10.5 21.5 3.5z" fill="currentColor" fill-opacity="0.22"/>
+                                </svg>
+                                <span>Gửi báo lỗi</span>
                             </button>
                         </div>
                     </form>
 
-                    <div id="reportSuccessState" class="hidden text-center py-4 space-y-2">
-                        <div
-                            class="w-12 h-12 bg-emerald-500/20 border border-emerald-500/40 rounded-full flex items-center justify-center text-emerald-400 mx-auto">
-                            <span class="material-icons-round text-2xl">check</span>
+                    <!-- Success State -->
+                    <div id="reportSuccessState" class="hidden rm-success">
+                        <div class="rm-success-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="20 6 9 17 4 12"/>
+                            </svg>
                         </div>
-                        <h4 class="text-white font-bold text-sm" id="reportSuccessTitle">Gửi Báo Lỗi Thành Công!</h4>
-                        <p class="text-gray-300 text-xs" id="reportSuccessDesc">Cảm ơn bạn. Đội ngũ Kỹ thuật A Phim
-                            Super sẽ kiểm tra và khắc phục sự cố ngay.</p>
-                        <button type="button" onclick="closeReportModal()"
-                            class="mt-3 px-4 py-1.5 bg-white/10 hover:bg-white/15 text-white text-xs font-semibold rounded-lg report-btn-close">Đóng</button>
+                        <h4 id="reportSuccessTitle">Đã gửi báo lỗi thành công!</h4>
+                        <p id="reportSuccessDesc">Cảm ơn bạn đã thông báo. Đội ngũ A Phim sẽ kiểm tra và khắc phục ngay lập tức.</p>
+                        <button type="button" onclick="closeReportModal()" class="report-btn-close rm-btn-done">Hoàn tất</button>
                     </div>
                 </div>
             </div>

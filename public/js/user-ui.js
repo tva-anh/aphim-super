@@ -1002,19 +1002,47 @@ function updateUserUI() {
                     visibility: visible !important;
                     transform: scale(1) translateY(0) !important;
                     pointer-events: auto !important;
+                    transition: opacity 0.18s ease 0s, transform 0.18s ease 0s, visibility 0s linear 0s !important;
                 }
-                .nav-profile-dropdown:not(.is-open) .ap-user-dropdown-menu,
+                .nav-profile-dropdown:not(.is-open) .ap-user-dropdown-menu {
+                    opacity: 0 !important;
+                    visibility: hidden !important;
+                    transform: scale(0.95) translateY(-6px) !important;
+                    pointer-events: none !important;
+                    transition: opacity 0.18s ease 0.14s, transform 0.18s ease 0.14s, visibility 0s linear 0.32s !important;
+                }
                 .nav-profile-dropdown.is-closing .ap-user-dropdown-menu {
                     opacity: 0 !important;
                     visibility: hidden !important;
                     transform: scale(0.95) translateY(-6px) !important;
                     pointer-events: none !important;
+                    transition: opacity 0.14s ease 0s, transform 0.14s ease 0s, visibility 0s linear 0.14s !important;
                 }
                 .nav-profile-dropdown:not(.is-open) .ap-user-chevron-icon,
                 .nav-profile-dropdown.is-closing .ap-user-chevron-icon {
                     transform: rotate(0deg) !important;
                 }
+                .ap-user-dropdown-menu::before {
+                    content: '';
+                    position: absolute;
+                    top: -22px;
+                    left: -12px;
+                    right: -12px;
+                    height: 24px;
+                    background: transparent;
+                    pointer-events: inherit;
+                }
                 @media (min-width: 1025px) and (hover: hover) and (pointer: fine) {
+                    .nav-profile-dropdown:not(.is-closing):hover::after {
+                        content: '';
+                        position: absolute;
+                        top: 100%;
+                        left: -28px;
+                        right: -8px;
+                        height: 22px;
+                        background: transparent;
+                        z-index: 999998;
+                    }
                     .nav-profile-dropdown:not(.is-closing):hover .ap-user-chevron-icon {
                         transform: rotate(180deg) !important;
                         color: #fcd576 !important;
@@ -1025,6 +1053,7 @@ function updateUserUI() {
                         visibility: visible !important;
                         transform: scale(1) translateY(0) !important;
                         pointer-events: auto !important;
+                        transition: opacity 0.18s ease 0s, transform 0.18s ease 0s, visibility 0s linear 0s !important;
                     }
                 }
             `;

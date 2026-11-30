@@ -456,10 +456,29 @@
                 })();
 
     (function() {
+        function resolveCurrentMovieMeta() {
+            const rawMovieName =
+                (window.currentMovie && (window.currentMovie.name || window.currentMovie.title)) ||
+                (window.__SSR_WATCH_DATA__ && window.__SSR_WATCH_DATA__.movie && window.__SSR_WATCH_DATA__.movie.name) ||
+                document.getElementById('sidebar-movie-name')?.textContent?.trim() ||
+                document.getElementById('watchBreadcrumbMovieName')?.textContent?.trim() ||
+                document.getElementById('playerMovieTitle')?.textContent?.trim() ||
+                (document.title ? document.title.replace(/^Xem phim\s+/i, '').split(/\s*[-–|]\s*/)[0].trim() : '') ||
+                'Phim';
+            const rawEp =
+                window.currentEpisodeName ||
+                document.getElementById('watchBreadcrumbEpName')?.textContent?.trim() ||
+                '';
+            const cleanEp = rawEp.replace(/^\s*[-–•:]+\s*/, '').trim() || 'Full';
+            return { movieName: rawMovieName.trim(), epName: cleanEp };
+        }
+
         window.openReportModal = function() {
             const modal = document.getElementById('reportMovieModal');
             const card = document.getElementById('reportMovieModalCard');
             const titleInput = document.getElementById('reportMovieTitleDisplay');
+            const nameText = document.getElementById('reportMovieNameText');
+            const epBadge = document.getElementById('reportMovieEpBadge');
             const form = document.getElementById('reportMovieForm');
             const successState = document.getElementById('reportSuccessState');
 
@@ -468,10 +487,11 @@
             if (form) form.classList.remove('hidden');
             if (successState) successState.classList.add('hidden');
 
-            const movieName = (window.currentMovie && (window.currentMovie.name || window.currentMovie.title)) || document.getElementById('playerMovieTitle')?.textContent || 'Phim';
-            const epName = window.currentEpisodeName || document.getElementById('watchBreadcrumbEpName')?.textContent || '';
+            const { movieName, epName } = resolveCurrentMovieMeta();
+            if (nameText) nameText.textContent = movieName;
+            if (epBadge) epBadge.textContent = epName;
             if (titleInput) {
-                titleInput.value = `${movieName} ${epName ? ' ' + epName : ''}`.trim();
+                titleInput.value = `${movieName}${epName ? ' - ' + epName : ''}`.trim();
             }
 
             modal.style.display = 'flex';
@@ -522,6 +542,11 @@
             const check = el.querySelector('.issue-check-icon');
             if (check) check.classList.remove('hidden');
 
+            if (val === 'Vấn đề khác') {
+                const desc = document.getElementById('reportIssueDesc');
+                if (desc) desc.focus();
+            }
+
             const menu = document.getElementById('reportIssueDropdownMenu');
             const arrow = document.getElementById('reportIssueArrow');
             if (menu) menu.classList.add('hidden');
@@ -558,18 +583,16 @@
                     modal.style.display = 'none';
                     document.body.style.overflow = '';
                 }
-            }, 300);
+            }, 220);
         };
 
         window.submitMovieReport = async function(e) {
             if (e) e.preventDefault();
-            const btn = document.getElementById('btnSubmitReport');
             const form = document.getElementById('reportMovieForm');
             const successState = document.getElementById('reportSuccessState');
             const issueType = document.getElementById('reportIssueType')?.value || 'Báo lỗi chung';
             const description = document.getElementById('reportIssueDesc')?.value || '';
-            const movieName = (window.currentMovie && (window.currentMovie.name || window.currentMovie.title)) || document.getElementById('playerMovieTitle')?.textContent || 'Phim';
-            const episode = window.currentEpisodeName || document.getElementById('watchBreadcrumbEpName')?.textContent || '';
+            const { movieName, epName: episode } = resolveCurrentMovieMeta();
             const server = window.currentServerName || '';
 
             let userName = 'Khách vãng lai';

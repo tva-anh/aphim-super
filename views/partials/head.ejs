@@ -242,7 +242,7 @@
         <link rel="stylesheet" href="/css/navigation-modern.css?v=21">
         <link rel="stylesheet" href="/css/navigation-pill-v2.css?v=21">
         <link rel="stylesheet" href="/css/nav-desktop-v2.css?v=63">
-        <link rel="stylesheet" href="/css/bottom-nav.css?v=20261018d">
+        <link rel="stylesheet" href="/css/bottom-nav.css?v=20261129f">
         <link rel="stylesheet" href="/css/material-icons-fix.css?v=21" media="print" data-defer-css="1">
         <link rel="stylesheet" href="/css/avatar-frames.css?v=100" media="print" data-defer-css="1">
         <noscript>
@@ -266,13 +266,20 @@
                 background-color: #1f2331 !important;
                 background: #1f2331 !important;
                 color: #e2e8f0;
-                font-family: 'Be Vietnam Pro', 'Nunito', sans-serif;
+                font-family: 'Be Vietnam Pro', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
                 scroll-behavior: auto !important;
                 -webkit-font-smoothing: antialiased;
                 -moz-osx-font-smoothing: grayscale;
                 overflow-x: hidden !important;
                 width: 100% !important;
                 max-width: 100vw !important;
+            }
+
+            /* Chuẩn hóa font tiếng Việt đồng bộ (thay Space Grotesk thiếu glyph dấu tiếng Việt gây vỡ chữ) */
+            body, .font-display, .font-sans,
+            button:not([class*="material-icons"]),
+            input, textarea, select {
+                font-family: 'Be Vietnam Pro', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
             }
 
             body {
@@ -519,10 +526,10 @@
             }
         </style>
         <link rel="stylesheet" href="/css/movie-cards-v2.css?v=10036">
-        <link rel="stylesheet" href="/css/light-mode.css?v=20261127b">
+        <link rel="stylesheet" href="/css/light-mode.css?v=20261130c">
         <link rel="stylesheet" href="/css/profile-banner-aura.css?v=4" media="print" data-defer-css="1">
         <link rel="stylesheet" href="/css/playlist-modal.css?v=20261017" media="print" data-defer-css="1">
-        <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20271" media="print" data-defer-css="1">
+        <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20272" media="print" data-defer-css="1">
         <script src="/js/config.js?v=100" defer></script>
         <script src="/js/toast-system.js?v=102" defer></script>
         <script>window.__BILINGUAL_SLUGS__ = new Set(<%- JSON.stringify(typeof bilingualSlugs !== 'undefined' ? bilingualSlugs : []) %>);</script>

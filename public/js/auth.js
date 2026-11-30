@@ -391,25 +391,44 @@ class AuthService {
         // Clean up legacy large cookie if still present
         this.eraseCookie(STORAGE_KEYS.USER);
 
-        // Sync arrays back to local storage
+        // Sync arrays back to local storage WITHOUT wiping non-empty local data with empty server defaults
         if (user.favorites && Array.isArray(user.favorites)) {
-            localStorage.setItem('cinestream_favorites', JSON.stringify(user.favorites));
-            try { window.dispatchEvent(new CustomEvent('favoritesUpdated', { detail: user.favorites })); } catch (e) { }
+            let localFav = [];
+            try { localFav = JSON.parse(localStorage.getItem('cinestream_favorites') || '[]'); } catch (e) { }
+            if (user.favorites.length > 0 || localFav.length === 0) {
+                localStorage.setItem('cinestream_favorites', JSON.stringify(user.favorites));
+                try { window.dispatchEvent(new CustomEvent('favoritesUpdated', { detail: user.favorites })); } catch (e) { }
+            }
         }
         if ((user.watchHistory || user.watch_history) && Array.isArray(user.watchHistory || user.watch_history)) {
             const hist = user.watchHistory || user.watch_history;
-            localStorage.setItem('cinestream_watch_history', JSON.stringify(hist));
-            try { window.dispatchEvent(new CustomEvent('watchHistoryUpdated', { detail: hist })); } catch (e) { }
+            let localHist = [];
+            try { localHist = JSON.parse(localStorage.getItem('cinestream_watch_history') || '[]'); } catch (e) { }
+            if (hist.length > 0 || localHist.length === 0) {
+                localStorage.setItem('cinestream_watch_history', JSON.stringify(hist));
+                try { window.dispatchEvent(new CustomEvent('watchHistoryUpdated', { detail: hist })); } catch (e) { }
+            }
         }
-        // Cập nhật: Đồng bộ TIẾN TRÌNH XEM PHIM (giây hiện tại, % hoàn thành) từ Server
+        // Cập nhật: Đồng bộ TIẾN TRÌNH XEM PHIM (giây hiện tại, % hoàn thành) từ Server mà không xóa mất tiến trình local
         if (user.watchProgress || user.watch_progress) {
             const prog = user.watchProgress || user.watch_progress;
-            localStorage.setItem('cinestream_watch_progress', JSON.stringify(prog));
-            try { window.dispatchEvent(new CustomEvent('watchProgressUpdated', { detail: prog })); } catch (e) { }
+            let localProg = {};
+            try { localProg = JSON.parse(localStorage.getItem('cinestream_watch_progress') || '{}'); } catch (e) { }
+            const mergedProg = (prog && typeof prog === 'object' && Object.keys(prog).length > 0)
+                ? { ...localProg, ...prog }
+                : localProg;
+            if (Object.keys(mergedProg).length > 0) {
+                localStorage.setItem('cinestream_watch_progress', JSON.stringify(mergedProg));
+                try { window.dispatchEvent(new CustomEvent('watchProgressUpdated', { detail: mergedProg })); } catch (e) { }
+            }
         }
-        // Đảm bảo đồng bộ Playlists nếu có trong dữ liệu server
+        // Đảm bảo đồng bộ Playlists nếu có dữ liệu thực tế từ server
         if (user.playlists && Array.isArray(user.playlists)) {
-            localStorage.setItem('cinestream_playlists', JSON.stringify(user.playlists));
+            let localPl = [];
+            try { localPl = JSON.parse(localStorage.getItem('cinestream_playlists') || '[]'); } catch (e) { }
+            if (user.playlists.length > 0 || localPl.length === 0) {
+                localStorage.setItem('cinestream_playlists', JSON.stringify(user.playlists));
+            }
         }
         // Đồng bộ kho đồ đã sở hữu (Owned Items & Inventory)
         if (user.ownedItems || user.owned_items || user.inventory) {
@@ -982,7 +1001,7 @@ class AuthService {
 
                 const data = await response.json();
                 if (data.success) {
-                    this.saveToken(data.token);
+                    if (data.token) this.saveToken(data.token);
                     return { success: true };
                 }
                 return { success: false, message: data.message };
@@ -991,11 +1010,7 @@ class AuthService {
             }
         }
 
-        // Fallback
-        if (this.currentUser.password !== btoa(oldPassword)) {
-            return { success: false, message: 'Mật khẩu cũ không đúng' };
-        }
-        return this.updateProfile({ password: btoa(newPassword) });
+        return { success: false, message: 'Vui lòng đăng nhập lại để đổi mật khẩu an toàn trên hệ thống.' };
     }
 
     // Helper methods

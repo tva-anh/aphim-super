@@ -79,7 +79,9 @@
             }
         } catch (e) {}
         try {
-            const uStr = localStorage.getItem('A Phim_user') || localStorage.getItem('user');
+            const uStr = localStorage.getItem('cinestream_user')
+                || localStorage.getItem('A Phim_user')
+                || localStorage.getItem('user');
             if (uStr) return JSON.parse(uStr);
         } catch (e) {}
         return null;
@@ -92,9 +94,12 @@
 
     function getUserToken() {
         if (typeof STORAGE_KEYS !== 'undefined') {
-            return localStorage.getItem(STORAGE_KEYS.TOKEN) || sessionStorage.getItem(STORAGE_KEYS.TOKEN);
+            return localStorage.getItem(STORAGE_KEYS.TOKEN) || sessionStorage.getItem(STORAGE_KEYS.TOKEN) || localStorage.getItem('cinestream_token');
         }
-        return localStorage.getItem('A Phim_token') || sessionStorage.getItem('A Phim_token');
+        return localStorage.getItem('cinestream_token')
+            || localStorage.getItem('A Phim_token')
+            || sessionStorage.getItem('cinestream_token')
+            || sessionStorage.getItem('A Phim_token');
     }
 
     // ── STORED REACTIONS (Guest & Logged User Reactions Persistence) ──
@@ -135,6 +140,8 @@
             this.pollInterval = null;
             this.eventSource = null;
             this._bc = null;
+            this._lastServerList = [];
+            this._syncingLocalIds = new Set();
         }
 
         onReady(fn) { fn(); }
@@ -143,9 +150,79 @@
             return slug;
         }
 
+        _buildAndEmit(slug, serverList, cb) {
+            const localKey = 'ap_local_comments_' + (slug || 'main');
+            let localList = [];
+            try {
+                const localStr = localStorage.getItem(localKey);
+                localList = localStr ? JSON.parse(localStr).map(item => ({ ...item, timestamp: new Date(item.timestamp) })) : [];
+            } catch (e) { localList = []; }
+
+            const combinedMap = new Map();
+            (serverList || []).forEach(c => combinedMap.set(c.id, c));
+            localList.forEach(c => {
+                if (!combinedMap.has(c.id)) {
+                    const isDupe = (serverList || []).some(s =>
+                        s.email === c.email && s.text === c.text && Math.abs(new Date(s.timestamp) - new Date(c.timestamp)) < 20000
+                    );
+                    if (!isDupe) combinedMap.set(c.id, c);
+                }
+            });
+
+            const rawList = Array.from(combinedMap.values());
+            const commentMap = {};
+            const topLevelComments = [];
+            rawList.forEach(c => {
+                commentMap[c.id] = { ...c, replies: c.replies ? [...c.replies] : [] };
+            });
+            rawList.forEach(c => {
+                if (c.parentId && commentMap[c.parentId]) {
+                    commentMap[c.parentId].replies.push(commentMap[c.id]);
+                } else if (!c.parentId) {
+                    topLevelComments.push(commentMap[c.id]);
+                }
+            });
+
+            topLevelComments.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+
+            const storedReactions = getStoredReactions(slug);
+            const user = getCurrentUser();
+            const uKey = user ? (user.email || user.id || user._id) : (localStorage.getItem('ap_guest_react_id') || '');
+
+            function applyReactions(c) {
+                if (!c.reactions) {
+                    c.reactions = {};
+                    if (c.likedBy && Array.isArray(c.likedBy)) c.reactions.like = Array.from(c.likedBy);
+                }
+                if (storedReactions[c.id]) {
+                    for (const [rType, uList] of Object.entries(storedReactions[c.id])) {
+                        if (!c.reactions[rType]) c.reactions[rType] = [];
+                        if (Array.isArray(uList)) {
+                            uList.forEach(u => { if (!c.reactions[rType].includes(u)) c.reactions[rType].push(u); });
+                        }
+                    }
+                }
+                c.userReaction = null;
+                if (uKey) {
+                    for (const [rType, uList] of Object.entries(c.reactions)) {
+                        if (Array.isArray(uList) && uList.includes(uKey)) { c.userReaction = rType; break; }
+                    }
+                }
+                if (c.replies && Array.isArray(c.replies)) c.replies.forEach(applyReactions);
+            }
+
+            topLevelComments.forEach(applyReactions);
+            let totalCount = topLevelComments.length;
+            topLevelComments.forEach(tc => { if (tc.replies) totalCount += tc.replies.length; });
+
+            if (typeof cb === 'function') {
+                cb({ comments: topLevelComments, count: totalCount });
+            }
+        }
+
         async add(slug, { name, text, isSpoiler, parentId, userEmail, avatarUrl }) {
             text = (text || '').trim();
-            if (text.length < 2)    return { ok: false, msg: 'Bình luận quá ngắn!' };
+            if (text.length < 1)    return { ok: false, msg: 'Vui lòng nhập nội dung bình luận!' };
             if (text.length > 1000) return { ok: false, msg: 'Tối đa 1000 ký tự!' };
             
             const user = getCurrentUser();
@@ -156,8 +233,9 @@
             const userAva = avatarUrl || user.avatar || user.avatarUrl || (typeof avatarService !== 'undefined' ? avatarService.getAvatar(userId) : null) || localStorage.getItem('user_avatar') || localStorage.getItem('ap_chosen_avatar') || '';
             const userBadge = typeof getEquippedBadge === 'function' ? getEquippedBadge(user) : (user.equippedBadge || user.badge || localStorage.getItem('ap_equipped_badge') || (user.role === 'admin' ? 'ADMIN TOP 1' : (user.isVip ? 'VIP PRO' : 'LV.' + (user.level || 15))));
             
+            const localId = 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
             const commentPayload = {
-                id: 'local-' + Date.now(),
+                id: localId,
                 movieSlug: slug,
                 movieId: window.currentMovie ? window.currentMovie._id : slug,
                 content: text,
@@ -181,13 +259,16 @@
                 }
             };
 
-            // Save comment locally for instantaneous zero-latency local feedback
+            // Save comment locally for instantaneous 0ms optimistic render
             const localKey = 'ap_local_comments_' + (slug || 'main');
-            const existingLocalStr = localStorage.getItem(localKey);
-            const localList = existingLocalStr ? JSON.parse(existingLocalStr) : [];
+            let localList = [];
+            try {
+                const existingLocalStr = localStorage.getItem(localKey);
+                localList = existingLocalStr ? JSON.parse(existingLocalStr) : [];
+            } catch (e) { localList = []; }
             
             const optimisticComment = {
-                id: commentPayload.id,
+                id: localId,
                 name: commentPayload.user.displayName,
                 email: commentPayload.user.email,
                 text: text,
@@ -208,7 +289,12 @@
             };
 
             localList.push(optimisticComment);
-            localStorage.setItem(localKey, JSON.stringify(localList));
+            try { localStorage.setItem(localKey, JSON.stringify(localList)); } catch (e) {}
+
+            // ⚡ Render INSTANTLY (< 2ms) without waiting for network roundtrip!
+            if (this._lastCb) {
+                this._buildAndEmit(slug, this._lastServerList, this._lastCb);
+            }
 
             // Gamification hook: Progress comment mission & increment total user comments
             try {
@@ -219,27 +305,6 @@
                 }
             } catch(e) {}
 
-            // Send to Realtime Backend Database
-            const token = getUserToken();
-            try {
-                const response = await fetch(`${API_URL}/comments`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-                    },
-                    body: JSON.stringify(commentPayload)
-                });
-                const resData = await response.json();
-                if (resData && resData.success && resData.data) {
-                    // Update ID in local list if saved to MongoDB
-                    const updatedLocal = localList.map(item => item.id === optimisticComment.id ? { ...item, id: resData.data._id } : item);
-                    localStorage.setItem(localKey, JSON.stringify(updatedLocal));
-                }
-            } catch(e) {
-                console.warn('[Comments] Offline/fallback save used:', e.message);
-            }
-
             // Cross-tab instant broadcast
             try {
                 if (typeof BroadcastChannel !== 'undefined') {
@@ -249,8 +314,32 @@
                 }
             } catch(e) {}
 
-            if (this._lastCb) this.fetchData(slug, this._lastCb);
-            return { ok: true };
+            // Send to Realtime Backend Database asynchronously in background (deduped via _syncingLocalIds)
+            const token = getUserToken();
+            this._syncingLocalIds.add(localId);
+            fetch(`${API_URL}/comments`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+                },
+                body: JSON.stringify(commentPayload)
+            }).then(r => r.json()).then(resData => {
+                if (resData && resData.success && resData.data && resData.data._id) {
+                    try {
+                        const freshLocal = JSON.parse(localStorage.getItem(localKey) || '[]');
+                        const updatedLocal = freshLocal.map(item => item.id === localId ? { ...item, id: String(resData.data._id) } : item);
+                        localStorage.setItem(localKey, JSON.stringify(updatedLocal));
+                    } catch (e) {}
+                    if (this._lastCb) this.fetchData(slug, this._lastCb);
+                }
+            }).catch(e => {
+                console.warn('[Comments] Offline/fallback save used:', e.message);
+            }).finally(() => {
+                this._syncingLocalIds.delete(localId);
+            });
+
+            return { ok: true, id: localId };
         }
 
         async vote(slug, commentId, type, userEmail) {}
@@ -298,20 +387,32 @@
                 this._isFetching = false;
             }
 
+            // Store latest server list for instant 0ms optimistic merges
+            this._lastServerList = serverList;
+
             // Load local user added comments (fallbacks not yet in server)
             const localKey = 'ap_local_comments_' + (slug || 'main');
-            const localStr = localStorage.getItem(localKey);
-            const localList = localStr ? JSON.parse(localStr).map(item => ({ ...item, timestamp: new Date(item.timestamp) })) : [];
+            let localList = [];
+            try {
+                const localStr = localStorage.getItem(localKey);
+                localList = localStr ? JSON.parse(localStr).map(item => ({ ...item, timestamp: new Date(item.timestamp) })) : [];
+            } catch (e) { localList = []; }
 
-            // Auto-push any pending local comments to MongoDB Atlas in the background
+            // Auto-push any pending offline local comments to MongoDB Atlas (locked by _syncingLocalIds to prevent dupes!)
             if (localList.length > 0) {
-                const unsynced = localList.filter(item => String(item.id).startsWith('local-'));
+                const unsynced = localList.filter(item => String(item.id).startsWith('local-') && !this._syncingLocalIds.has(item.id));
                 if (unsynced.length > 0) {
                     unsynced.forEach(async (unsyncedItem) => {
+                        const origId = unsyncedItem.id;
+                        this._syncingLocalIds.add(origId);
                         try {
+                            const token = getUserToken();
                             const res = await fetch(`${API_URL}/comments`, {
                                 method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+                                },
                                 body: JSON.stringify({
                                     movieSlug: slug,
                                     movieId: window.currentMovie ? window.currentMovie._id : slug,
@@ -334,93 +435,22 @@
                                 })
                             });
                             const data = await res.json();
-                            if (data && data.success && data.data) {
-                                unsyncedItem.id = String(data.data._id);
-                                localStorage.setItem(localKey, JSON.stringify(localList));
+                            if (data && data.success && data.data && data.data._id) {
+                                try {
+                                    const fresh = JSON.parse(localStorage.getItem(localKey) || '[]');
+                                    const updated = fresh.map(x => x.id === origId ? { ...x, id: String(data.data._id) } : x);
+                                    localStorage.setItem(localKey, JSON.stringify(updated));
+                                } catch (err) {}
                             }
                         } catch(e) {}
+                        finally {
+                            this._syncingLocalIds.delete(origId);
+                        }
                     });
                 }
             }
 
-            // Combine backend + local comments deduplicated by ID & content+timestamp
-            const combinedMap = new Map();
-            serverList.forEach(c => combinedMap.set(c.id, c));
-            localList.forEach(c => {
-                if (!combinedMap.has(c.id)) {
-                    // Check if server already has equivalent comment
-                    const isDupe = serverList.some(s => s.email === c.email && s.text === c.text && Math.abs(new Date(s.timestamp) - new Date(c.timestamp)) < 15000);
-                    if (!isDupe) {
-                        combinedMap.set(c.id, c);
-                    }
-                }
-            });
-
-            let rawList = Array.from(combinedMap.values());
-
-            // Build nested tree
-            const commentMap = {};
-            const topLevelComments = [];
-
-            rawList.forEach(c => {
-                commentMap[c.id] = { ...c, replies: c.replies ? [...c.replies] : [] };
-            });
-
-            rawList.forEach(c => {
-                if (c.parentId && commentMap[c.parentId]) {
-                    commentMap[c.parentId].replies.push(commentMap[c.id]);
-                } else if (!c.parentId) {
-                    topLevelComments.push(commentMap[c.id]);
-                }
-            });
-
-            // Sort: oldest top, newest bottom (or chronological order)
-            topLevelComments.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
-
-            // Apply stored reactions & user reaction state
-            const storedReactions = getStoredReactions(slug);
-            const user = getCurrentUser();
-            let uKey = user ? (user.email || user.id || user._id) : (localStorage.getItem('ap_guest_react_id') || '');
-
-            function applyReactions(c) {
-                if (!c.reactions) {
-                    c.reactions = {};
-                    if (c.likedBy && Array.isArray(c.likedBy)) {
-                        c.reactions.like = Array.from(c.likedBy);
-                    }
-                }
-                if (storedReactions[c.id]) {
-                    for (const [rType, uList] of Object.entries(storedReactions[c.id])) {
-                        if (!c.reactions[rType]) c.reactions[rType] = [];
-                        if (Array.isArray(uList)) {
-                            uList.forEach(u => {
-                                if (!c.reactions[rType].includes(u)) c.reactions[rType].push(u);
-                            });
-                        }
-                    }
-                }
-                c.userReaction = null;
-                if (uKey) {
-                    for (const [rType, uList] of Object.entries(c.reactions)) {
-                        if (Array.isArray(uList) && uList.includes(uKey)) {
-                            c.userReaction = rType;
-                            break;
-                        }
-                    }
-                }
-                if (c.replies && Array.isArray(c.replies)) {
-                    c.replies.forEach(applyReactions);
-                }
-            }
-
-            topLevelComments.forEach(applyReactions);
-
-            let totalCount = topLevelComments.length;
-            topLevelComments.forEach(tc => { if(tc.replies) totalCount += tc.replies.length; });
-
-            if (typeof cb === 'function') {
-                cb({ comments: topLevelComments, count: totalCount });
-            }
+            this._buildAndEmit(slug, serverList, cb);
         }
 
         listen(slug, cb) {
@@ -622,16 +652,50 @@
         .ap-spoiler-label { font-size: 13px; color: #9ca3af; }
         .ap-spoiler-label.active { color: #fcd576; font-weight: 600; }
 
-        .ap-char-count { font-size: 11px; color: #6b7280; }
-        .ap-send-btn { white-space: nowrap; flex-shrink: 0;
-            display: flex; align-items: center; gap: 6px;
-            padding: 8px 20px; border-radius: 20px;
-            background: #fcd576; color: #1a1200;
-            font-weight: 700; font-size: 13px; border: none;
-            cursor: pointer; transition: all 0.2s;
+        .ap-char-count { font-size: 11px; color: #6b7280; transition: color 0.15s ease; }
+        .ap-send-btn {
+            white-space: nowrap; flex-shrink: 0;
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            padding: 7px 16px; border-radius: 999px;
+            background: linear-gradient(135deg, #fcd576 0%, #f59e0b 100%);
+            color: #1a1000;
+            font-weight: 800; font-size: 13px; border: none;
+            box-shadow: 0 4px 14px rgba(245, 158, 11, 0.32);
+            cursor: pointer; transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease, background 0.16s ease;
         }
-        .ap-send-btn:hover { background: #e0b84e; transform: scale(1.02); }
-        .ap-send-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .ap-send-btn svg { width: 14px; height: 14px; fill: currentColor; flex-shrink: 0; transition: transform 0.16s ease; }
+        .ap-send-btn:not(:disabled):hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 18px rgba(245, 158, 11, 0.42);
+        }
+        .ap-send-btn:not(:disabled):hover svg { transform: translateX(1.5px); }
+        .ap-send-btn:not(:disabled):active { transform: scale(0.96); }
+        .ap-send-btn:disabled {
+            background: rgba(148, 163, 184, 0.16);
+            color: #64748b;
+            box-shadow: none;
+            opacity: 0.72;
+            cursor: not-allowed;
+            transform: none;
+        }
+        html.light-mode .ap-send-btn {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+            color: #ffffff !important;
+            box-shadow: 0 4px 12px rgba(217, 119, 6, 0.28) !important;
+        }
+        html.light-mode .ap-send-btn:disabled {
+            background: #f1ece2 !important;
+            color: #a8a29e !important;
+            box-shadow: none !important;
+            opacity: 0.9 !important;
+        }
+        .ap-send-hint {
+            font-size: 11px;
+            color: #64748b;
+            user-select: none;
+        }
+        html.light-mode .ap-send-hint { color: #a8a29e !important; }
+        @media (max-width: 768px) { .ap-send-hint { display: none !important; } }
         
         /* ── MODERN EMOJI & GIF SELECTOR (MATCHING USER REFERENCE) ── */
         .ap-emoji-select { position: relative; display: inline-flex; align-items: center; }
@@ -647,31 +711,24 @@
         }
         .ap-emoji-popover {
             position: absolute; bottom: calc(100% + 10px); left: 0;
-            width: 290px; max-width: 90vw; background: #141724;
+            width: 320px !important; max-width: 92vw !important; background: #141724;
             border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 18px;
-            padding: 14px 14px 12px 14px; box-shadow: 0 16px 45px rgba(0, 0, 0, 0.75), 0 0 20px rgba(0, 0, 0, 0.4);
+            padding: 14px 12px 12px 12px; box-shadow: 0 16px 45px rgba(0, 0, 0, 0.75), 0 0 20px rgba(0, 0, 0, 0.4);
             opacity: 0; visibility: hidden; transform: translateY(12px) scale(0.96);
-            transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1); z-index: 99999;
+            transform-origin: bottom left;
+            transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), visibility 0.18s ease;
+            z-index: 99999;
             backdrop-filter: blur(14px); box-sizing: border-box;
+            pointer-events: none;
+        }
+        .ap-emoji-popover.open-down {
+            bottom: auto !important;
+            top: calc(100% + 10px) !important;
+            transform: translateY(-10px) scale(0.96);
+            transform-origin: top left;
         }
         .ap-emoji-popover.show {
             opacity: 1; visibility: visible; transform: translateY(0) scale(1); pointer-events: auto;
-        }
-        .ap-emoji-popover {
-            width: 320px !important;
-            max-width: 92vw !important;
-            background: #141724;
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            border-radius: 18px;
-            padding: 14px 12px 12px 12px;
-            box-shadow: 0 16px 45px rgba(0, 0, 0, 0.75), 0 0 20px rgba(0, 0, 0, 0.4);
-            opacity: 0;
-            visibility: hidden;
-            transform: translateY(12px) scale(0.96);
-            transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
-            z-index: 99999;
-            backdrop-filter: blur(14px);
-            box-sizing: border-box;
         }
         .ap-emoji-grid {
             display: grid;
@@ -835,20 +892,20 @@
             max-height: none !important;
             overflow: visible !important;
             overflow-y: visible !important;
-            padding: 16px 18px !important;
-            background: rgba(24, 26, 36, 0.45) !important;
-            border: 1.5px dashed rgba(255, 255, 255, 0.15) !important;
-            border-radius: 16px !important;
+            padding: 18px 20px !important;
+            background: rgba(24, 26, 36, 0.42) !important;
+            border: 1px solid rgba(255, 255, 255, 0.08) !important;
+            border-radius: 14px !important;
             box-shadow: none !important;
             box-sizing: border-box !important;
             touch-action: pan-y !important;
             overscroll-behavior: auto !important;
         }
         html.light-mode .ap-cmt-list, body.light-mode .ap-cmt-list {
-            background: rgba(255, 255, 255, 0.62) !important;
-            border: 1.5px dashed #d6cebf !important;
-            border-radius: 16px !important;
-            box-shadow: 0 2px 12px rgba(78, 64, 45, 0.03) !important;
+            background: rgba(255, 255, 255, 0.68) !important;
+            border: 1px solid #e6dfd3 !important;
+            border-radius: 14px !important;
+            box-shadow: 0 2px 10px rgba(78, 64, 45, 0.03) !important;
             max-height: none !important;
             overflow: visible !important;
             overflow-y: visible !important;
@@ -887,7 +944,7 @@
             filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.18));
         }
 
-        /* ── EMPTY STATE KHI CHƯA CÓ BÌNH LUẬN (NẰM TRONG KHUNG NÉT ĐỨT .ap-cmt-list) ── */
+        /* ── EMPTY STATE CHUYÊN NGHIỆP TỐI GIẢN (KHÔNG ICON RƯỜM RÀ, KHÔNG CHỮ GỢI Ý) ── */
         .ap-cmt-empty-msg {
             width: 100% !important;
             box-sizing: border-box !important;
@@ -896,14 +953,13 @@
             align-items: center !important;
             justify-content: center !important;
             text-align: center !important;
-            padding: 12px 10px !important;
+            padding: 26px 16px !important;
             margin: 0 auto !important;
             border-radius: 12px !important;
             background: transparent !important;
             border: none !important;
             box-shadow: none !important;
-            gap: 8px !important;
-            transition: all 0.2s ease !important;
+            gap: 0 !important;
         }
         html.light-mode .ap-cmt-empty-msg,
         body.light-mode .ap-cmt-empty-msg {
@@ -911,136 +967,17 @@
             border: none !important;
             box-shadow: none !important;
         }
-        .ap-cmt-empty-hero {
-            position: relative;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            height: 64px;
-            min-width: 130px;
-            margin-bottom: 2px;
-            user-select: none;
-        }
-        .ap-empty-hero-glow {
-            position: absolute;
-            width: 84px;
-            height: 84px;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(252, 213, 118, 0.26) 0%, rgba(245, 158, 11, 0.06) 55%, transparent 75%);
-            pointer-events: none;
-        }
-        html.light-mode .ap-empty-hero-glow {
-            background: radial-gradient(circle, rgba(245, 158, 11, 0.22) 0%, rgba(217, 119, 6, 0.06) 55%, transparent 75%) !important;
-        }
-        .ap-empty-emoji-center {
-            width: 50px !important;
-            height: 50px !important;
-            object-fit: contain !important;
-            position: relative;
-            z-index: 3;
-            filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.28));
-            animation: apEmptyFloatCenter 2.8s ease-in-out infinite;
-        }
-        .ap-empty-emoji-side {
-            width: 30px !important;
-            height: 30px !important;
-            object-fit: contain !important;
-            position: relative;
-            z-index: 2;
-            filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.22));
-        }
-        .ap-empty-emoji-side.left {
-            margin-right: -8px;
-            transform: rotate(-14deg) translateY(6px);
-            animation: apEmptyFloatLeft 3.1s ease-in-out infinite;
-        }
-        .ap-empty-emoji-side.right {
-            margin-left: -8px;
-            transform: rotate(14deg) translateY(6px);
-            animation: apEmptyFloatRight 3.3s ease-in-out infinite;
-        }
-        @keyframes apEmptyFloatCenter {
-            0%, 100% { transform: translateY(0) scale(1); }
-            50% { transform: translateY(-5px) scale(1.05); }
-        }
-        @keyframes apEmptyFloatLeft {
-            0%, 100% { transform: rotate(-14deg) translateY(6px); }
-            50% { transform: rotate(-20deg) translateY(1px); }
-        }
-        @keyframes apEmptyFloatRight {
-            0%, 100% { transform: rotate(14deg) translateY(6px); }
-            50% { transform: rotate(20deg) translateY(1px); }
-        }
         .ap-cmt-empty-title {
-            font-size: 15px;
-            font-weight: 800;
-            color: #f8fafc;
-            margin: 0;
-            line-height: 1.35;
-            letter-spacing: -0.2px;
-        }
-        html.light-mode .ap-cmt-empty-title,
-        body.light-mode .ap-cmt-empty-title {
-            color: #1c1917 !important;
-        }
-        .ap-cmt-empty-sub {
-            font-size: 12.5px;
+            font-size: 13.5px;
             font-weight: 500;
             color: #94a3b8;
             margin: 0;
-            max-width: 420px;
-            line-height: 1.45;
+            line-height: 1.5;
+            letter-spacing: 0.05px;
         }
-        html.light-mode .ap-cmt-empty-sub,
-        body.light-mode .ap-cmt-empty-sub {
+        html.light-mode .ap-cmt-empty-title,
+        body.light-mode .ap-cmt-empty-title {
             color: #78716c !important;
-        }
-        .ap-cmt-empty-chips {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-top: 6px;
-        }
-        .ap-cmt-quick-chip {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 6px 13px;
-            border-radius: 9999px;
-            font-size: 12.5px;
-            font-weight: 700;
-            color: #e2e8f0;
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            cursor: pointer;
-            user-select: none;
-            transition: all 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.2);
-        }
-        .ap-cmt-quick-chip:hover {
-            background: rgba(252, 213, 118, 0.16);
-            border-color: rgba(252, 213, 118, 0.5);
-            color: #fcd576;
-            transform: translateY(-2px) scale(1.02);
-            box-shadow: 0 4px 12px rgba(252, 213, 118, 0.12);
-        }
-        .ap-cmt-quick-chip:active {
-            transform: scale(0.96);
-        }
-        html.light-mode .ap-cmt-quick-chip,
-        body.light-mode .ap-cmt-quick-chip {
-            background: #ffffff !important;
-            border: 1px solid #dfd7c8 !important;
-            color: #292524 !important;
-            box-shadow: 0 2px 6px rgba(78, 64, 45, 0.06) !important;
-        }
-        html.light-mode .ap-cmt-quick-chip:hover,
-        body.light-mode .ap-cmt-quick-chip:hover {
-            background: #fef3c7 !important;
-            border-color: #f59e0b !important;
-            color: #b45309 !important;
-            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.16) !important;
         }
         
         .ap-cmt-main-row {
@@ -1048,42 +985,118 @@
             overflow: visible !important;
         }
         
-        /* ── Header Tab Switcher (Bình luận / Đánh giá) ── */
+        /* ── Header Icon & Modern Pill Tab Switcher (Bình luận / Đánh giá) ── */
+        .ap-cmt-icon-wrap {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: auto;
+            height: auto;
+            padding: 0;
+            border: none;
+            border-radius: 0;
+            background: transparent !important;
+            box-shadow: none !important;
+            color: #fcd576;
+            flex-shrink: 0;
+        }
+        .ap-cmt-icon {
+            width: 17px;
+            height: 17px;
+            fill: none !important;
+            stroke: currentColor !important;
+            flex-shrink: 0;
+        }
         .ap-cmt-tabs-wrap {
-            display: inline-flex; align-items: center;
-            background: #12141d; border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 8px; padding: 2px; user-select: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 9999px;
+            padding: 3px;
+            user-select: none;
         }
         .ap-cmt-tab-btn {
-            padding: 4px 14px; border-radius: 6px;
-            font-size: 13px; font-weight: 600;
-            background: transparent; color: #cbd5e1;
-            border: none; cursor: pointer; transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            padding: 5px 13px;
+            border-radius: 9999px;
+            font-size: 12.5px;
+            font-weight: 600;
+            line-height: 1.2;
+            background: transparent;
+            color: #94a3b8;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+            white-space: nowrap;
+        }
+        .ap-cmt-tab-btn svg {
+            width: 13px;
+            height: 13px;
+            fill: none !important;
+            stroke: currentColor !important;
+            flex-shrink: 0;
+            opacity: 0.78;
+        }
+        .ap-cmt-tab-btn:hover:not(.active) {
+            color: #e2e8f0;
         }
         .ap-cmt-tab-btn.active {
-            background: #ffffff; color: #000000; font-weight: 700;
+            background: #ffffff;
+            color: #0f172a;
+            font-weight: 700;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
         }
-        .ap-cmt-icon { fill: #ffffff; }
+        .ap-cmt-tab-btn.active svg {
+            opacity: 1;
+            stroke: #d97706 !important;
+        }
         .ap-cmt-title { color: #ffffff; }
-        .ap-cmt-count { color: #cbd5e1; }
+        .ap-cmt-count { color: #94a3b8; }
 
-        /* Light Mode Header Tab Switcher Overrides */
+        /* Light Mode Header Icon & Pill Tab Switcher Overrides */
+        html.light-mode .ap-cmt-icon-wrap {
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            color: #d97706 !important;
+        }
+        html.light-mode .ap-cmt-icon {
+            fill: none !important;
+            stroke: #d97706 !important;
+            color: #d97706 !important;
+        }
         html.light-mode .ap-cmt-tabs-wrap {
-            background: #eae3d5 !important;
-            border: 1px solid #d6cebf !important;
+            background: #ece6dc !important;
+            border: 1px solid rgba(180, 165, 145, 0.35) !important;
+            border-radius: 9999px !important;
+            padding: 3px !important;
+            box-shadow: none !important;
         }
         html.light-mode .ap-cmt-tab-btn {
             color: #57534e !important;
+            border-radius: 9999px !important;
+        }
+        html.light-mode .ap-cmt-tab-btn svg {
+            fill: none !important;
+            stroke: #78716c !important;
         }
         html.light-mode .ap-cmt-tab-btn.active {
             background: #ffffff !important;
             color: #1c1917 !important;
-            font-weight: 800 !important;
-            box-shadow: 0 2px 6px rgba(78, 64, 45, 0.12) !important;
+            font-weight: 700 !important;
+            border: none !important;
+            box-shadow: 0 1px 4px rgba(28, 25, 23, 0.1) !important;
         }
-        html.light-mode .ap-cmt-icon { fill: #1c1917 !important; }
+        html.light-mode .ap-cmt-tab-btn.active svg {
+            stroke: #b45309 !important;
+        }
         html.light-mode .ap-cmt-title { color: #1c1917 !important; }
-        html.light-mode .ap-cmt-count { color: #57534e !important; }
+        html.light-mode .ap-cmt-count { color: #78716c !important; }
 
         /* ── AVATAR FRAME v9 INTEGRATION ── */
         .ap-cmt-avatar, .ap-form-user-ava, .shop-frame-wrap, .user-avatar-frame-wrap {
@@ -1142,8 +1155,32 @@
             background: transparent; padding: 0; border-radius: 0;
             display: inline-block; max-width: 100%;
         }
-        .ap-cmt-text.is-spoiler { filter: blur(6px); cursor: pointer; user-select: none; }
-        .ap-cmt-text.is-spoiler.revealed { filter: blur(0); }
+        .ap-cmt-text.is-spoiler { cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+        .ap-spoiler-pill {
+            display: inline-flex; align-items: center; gap: 5px;
+            padding: 3px 10px; border-radius: 999px;
+            font-size: 11.5px; font-weight: 700; line-height: 1.3;
+            background: rgba(252, 213, 118, 0.14);
+            color: #fcd576;
+            border: 1px solid rgba(252, 213, 118, 0.35);
+            user-select: none;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+        html.light-mode .ap-spoiler-pill, body.light-mode .ap-spoiler-pill {
+            background: #fef3c7 !important;
+            color: #b45309 !important;
+            border-color: #f59e0b !important;
+        }
+        .ap-spoiler-body {
+            filter: blur(6.5px);
+            user-select: none;
+            transition: filter 0.25s ease;
+            display: block;
+            width: 100%;
+        }
+        .ap-cmt-text.is-spoiler.revealed { cursor: text; }
+        .ap-cmt-text.is-spoiler.revealed .ap-spoiler-body { filter: blur(0); user-select: text; }
+        .ap-cmt-text.is-spoiler.revealed .ap-spoiler-pill { display: none; }
 
         .ap-cmt-actions-bottom { display: flex; align-items: center; gap: 8px; margin-top: 3px; flex-wrap: wrap; position: relative; z-index: 50; overflow: visible !important; }
         .ap-cmt-time { font-size: 12px; color: #9ca3af; }
@@ -1518,7 +1555,6 @@
         }
 
         .ap-btn-ava:hover { background: rgba(255,255,255,0.12) !important; }
-        .ap-send-btn:not(:disabled):hover { opacity: 0.85; transform: scale(1.02); }
 
         /* ── DESKTOP ONLY TWEAKS (>= 768px) ── */
         @media (min-width: 768px) {
@@ -2401,27 +2437,26 @@
                             <span class="ap-spoiler-label">Tiết lộ?</span>
                         </label>
 
-                        <!-- Modern Emoji & GIF Button (3D Animated Icon) -->
+                        <!-- Modern Emoji & GIF Button (3D Animated Icon - Lazy loaded on click for 0 idle traffic) -->
                         <div class="ap-emoji-select" id="ap-emoji-select-${pid}">
                             <button type="button" class="ap-btn-emoji-trigger" onclick="window.toggleEmojiPopover('${pid}', event)">
                                 <img src="${getAnimatedEmojiUrl('1f929')}" onerror="this.onerror=null;this.src='/images/emojis/smile.webp';" width="20" height="20" alt="Biểu cảm" style="width:20px;height:20px;object-fit:contain;display:block;flex-shrink:0;">
                                 <span>Biểu cảm</span>
                             </button>
-                            <div class="ap-emoji-popover" id="ap-emoji-drop-${pid}">
-                                ${renderEmojiPickerHtml(pid)}
-                            </div>
+                            <div class="ap-emoji-popover" id="ap-emoji-drop-${pid}"></div>
                         </div>
                     </div>
 
-                    <!-- Right tool: Submit & Cancel Buttons -->
-                    <div style="display: flex; align-items: center; gap: 8px;">
+                    <!-- Right tool: Shortcut hint + Submit & Cancel Buttons -->
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <span class="ap-send-hint">Ctrl + Enter để gửi</span>
                         ${isReply ? `
-                        <button type="button" class="ap-cancel-reply-btn" onclick="window.actionCloseReply('${pid}')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #94a3b8; font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 4px 10px; border-radius: 8px; transition: all 0.2s;">
+                        <button type="button" class="ap-cancel-reply-btn" onclick="window.actionCloseReply('${pid}')" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); color: #94a3b8; font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 6px 12px; border-radius: 999px; transition: all 0.2s;">
                             Hủy
                         </button>` : ''}
-                        <button type="button" class="ap-send-btn" id="ap-btn-${pid}" onclick="window.submitComment('${submitPid}', '${pid}')" disabled style="display: inline-flex; align-items: center; gap: 6px; background: transparent; border: none; color: #fcd576; font-weight: 700; font-size: 14px; cursor: pointer; padding: 2px 4px; transition: opacity 0.2s;">
+                        <button type="button" class="ap-send-btn" id="ap-btn-${pid}" onclick="window.submitComment('${submitPid}', '${pid}')" disabled>
                             <span>Gửi</span>
-                            <svg style="width: 16px; height: 16px; fill: #fcd576; flex-shrink: 0;" viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
                         </button>
                     </div>
                 </div>
@@ -2587,7 +2622,9 @@
                         ${!isChild && c.episodeInfo ? `<span class="ap-ep-tag"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> ${sanitize(c.episodeInfo)}</span>` : ''}
                     </div>
                     
-                    <div class="ap-cmt-text ${c.isSpoiler ? 'is-spoiler' : ''}" onclick="this.classList.add('revealed')">${c.isSpoiler ? '<span class="material-icons-round" style="font-size:14px;vertical-align:middle;color:#fcd576">visibility_off</span> <span style="color:#fcd576;font-weight:700">[Bình luận Tiết lộ nội dung - Click để xem]</span><br>' : ''}${txt}</div>
+                    ${c.isSpoiler
+                        ? `<div class="ap-cmt-text is-spoiler" onclick="this.classList.add('revealed')" title="Chạm để xem nội dung tiết lộ"><span class="ap-spoiler-pill">👁️ Tiết lộ nội dung · Chạm để xem</span><span class="ap-spoiler-body">${txt}</span></div>`
+                        : `<div class="ap-cmt-text">${txt}</div>`}
                     
                     <!-- ── TIKTOK ACTIONS ROW (IMAGE 1 & IMAGE 2) ── -->
                     <div class="ap-cmt-actions-bottom tiktok-actions-row">
@@ -2932,10 +2969,31 @@
             if (p.id !== `ap-emoji-drop-${pid}`) p.classList.remove('show');
         });
 
-        if (!pop.innerHTML.trim()) {
-            pop.innerHTML = renderEmojiPickerHtml(pid);
+        const willOpen = !pop.classList.contains('show');
+        if (willOpen) {
+            if (!pop.innerHTML.trim()) {
+                pop.innerHTML = renderEmojiPickerHtml(pid);
+            }
+            // Auto-flip downward if top area is tight (under sticky navbar/ad banner)
+            const anchor = pop.parentElement || pop;
+            const rect = anchor.getBoundingClientRect();
+            const spaceAbove = rect.top - 140;
+            const spaceBelow = window.innerHeight - rect.bottom - 16;
+            if (spaceAbove < 310 && spaceBelow >= 180) {
+                pop.classList.add('open-down');
+            } else {
+                pop.classList.remove('open-down');
+            }
+            // Prevent right-edge horizontal overflow on narrow mobile screens
+            const popWidth = Math.min(320, Math.floor(window.innerWidth * 0.92));
+            if (rect.left + popWidth > window.innerWidth - 12) {
+                const shiftLeft = Math.max(0, (rect.left + popWidth) - (window.innerWidth - 12));
+                pop.style.left = `-${shiftLeft}px`;
+            } else {
+                pop.style.left = '0px';
+            }
         }
-        pop.classList.toggle('show');
+        pop.classList.toggle('show', willOpen);
     };
 
     window.toggleGifView = function(pid, showGif, event) {
@@ -2961,9 +3019,6 @@
         ta.focus();
 
         ta.dispatchEvent(new Event('input', { bubbles: true }));
-
-        const pop = document.getElementById(`ap-emoji-drop-${pid}`);
-        if (pop) pop.classList.remove('show');
     };
 
     window.insertCommentGif = function(gifUrl, pid, event) {
@@ -3168,11 +3223,22 @@
         showToast('Đã cập nhật trạng thái hiển thị!', 'success');
     }
 
+    const SEND_BTN_HTML = '<span>Gửi</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>';
+
     window.submitComment = async function(submitParentId, boxId) {
-        const user = getCurrentUser();
-        if (!user) return;
-        const slug = window.firebaseComments.currentSlug;
         const pid = boxId || 'main';
+        const btn = document.getElementById(`ap-btn-${pid}`);
+        if (btn && btn.dataset.submitting === '1') return;
+
+        const user = getCurrentUser();
+        if (!user) {
+            showToast('Vui lòng đăng nhập để gửi bình luận!', 'info');
+            if (typeof window.showAuthModal === 'function') {
+                window.showAuthModal('login');
+            }
+            return;
+        }
+        const slug = window.firebaseComments.currentSlug;
         // Get per-user avatar
         const userId2 = user._id || user.id || user.email;
         const avatarUrl = (typeof avatarService !== 'undefined' ? avatarService.getAvatar(userId2) : null)
@@ -3181,7 +3247,6 @@
                        || localStorage.getItem('ap_chosen_avatar')
                        || '';
 
-        
         const ta = document.getElementById(`ap-input-${pid}`);
         let text = ta ? ta.value.trim() : '';
         const attachedGif = ta ? ta.dataset.attachedGif : '';
@@ -3191,64 +3256,116 @@
 
         if (!text) {
             showToast('Vui lòng nhập nội dung bình luận hoặc chọn GIF!', 'info');
+            if (ta) ta.focus();
             return;
         }
 
         const sc = document.getElementById(`ap-spoiler-${pid}`);
         const isSpoiler = sc ? sc.checked : false;
-        
-        const btn = document.getElementById(`ap-btn-${pid}`);
-        if(btn) { btn.disabled = true; btn.innerHTML = 'Đang gửi...'; }
 
-        const res = await window.firebaseComments.add(slug, {
-            name: user.name, userEmail: user.email, text, isSpoiler, parentId: submitParentId || null, avatarUrl
-        });
+        if (btn) {
+            btn.dataset.submitting = '1';
+            btn.disabled = true;
+            btn.innerHTML = '<span>Đang gửi...</span>';
+        }
 
-        if (res.ok) {
-            if (ta) {
-                ta.value = '';
-                delete ta.dataset.attachedGif;
+        try {
+            const res = await window.firebaseComments.add(slug, {
+                name: user.displayName || user.name || 'Người dùng',
+                userEmail: user.email,
+                text,
+                isSpoiler,
+                parentId: submitParentId || null,
+                avatarUrl
+            });
+
+            if (res && res.ok) {
+                if (ta) {
+                    ta.value = '';
+                    ta.style.height = '';
+                    delete ta.dataset.attachedGif;
+                }
+                if (sc) {
+                    sc.checked = false;
+                    const spLabel = sc.closest('label')?.querySelector('.ap-spoiler-label');
+                    if (spLabel) spLabel.classList.remove('active');
+                }
+                const pop = document.getElementById(`ap-emoji-drop-${pid}`);
+                if (pop) pop.classList.remove('show');
+
+                const preview = document.getElementById(`ap-gif-preview-${pid}`);
+                const previewImg = document.getElementById(`ap-gif-preview-img-${pid}`);
+                if (preview) preview.style.display = 'none';
+                if (previewImg) previewImg.src = '';
+                
+                const countEl = document.getElementById(`ap-count-${pid}`);
+                if (countEl) {
+                    countEl.textContent = '0 / 1000';
+                    countEl.style.color = '#6b7280';
+                }
+
+                if (boxId && boxId !== 'main') {
+                    const b = document.getElementById(`reply-form-${boxId}`);
+                    if (b) { b.classList.remove('active'); b.innerHTML = ''; }
+                }
+                showToast('Bình luận đã được gửi!', 'success');
+
+                // Smoothly scroll newly posted comment into view
+                requestAnimationFrame(() => {
+                    const newEl = res.id ? document.querySelector(`.ap-cmt-item[data-id="${res.id}"]`) : null;
+                    if (newEl && typeof newEl.scrollIntoView === 'function') {
+                        newEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }
+                });
+            } else {
+                showToast((res && res.msg) || 'Không thể gửi bình luận lúc này', 'error');
             }
-            const preview = document.getElementById(`ap-gif-preview-${pid}`);
-            const previewImg = document.getElementById(`ap-gif-preview-img-${pid}`);
-            if (preview) preview.style.display = 'none';
-            if (previewImg) previewImg.src = '';
-            
-            const countEl = document.getElementById(`ap-count-${pid}`);
-            if (countEl) countEl.textContent = '0 / 1000';
-
-            if (boxId && boxId !== 'main') {
-                const b = document.getElementById(`reply-form-${boxId}`);
-                if (b) { b.classList.remove('active'); b.innerHTML = ''; }
+        } catch (err) {
+            showToast('Có lỗi khi gửi bình luận, vui lòng thử lại!', 'error');
+        } finally {
+            if (btn && btn.isConnected) {
+                delete btn.dataset.submitting;
+                btn.innerHTML = SEND_BTN_HTML;
+                const hasContent = ta ? (ta.value.trim().length > 0 || Boolean(ta.dataset.attachedGif)) : false;
+                btn.disabled = !hasContent;
             }
-            showToast('Bình luận đã được gửi! ✅', 'success');
-            // ✅ Auto-scroll xuống cuối list (như Facebook)
-            setTimeout(() => {
-                const cList = document.querySelector('.ap-cmt-list');
-                if (cList) cList.scrollTop = cList.scrollHeight;
-            }, 500);
-        } else {
-            showToast(res.msg, 'error');
-            if(btn) { btn.disabled = false; btn.innerHTML = '<span>Gửi</span><svg style="width: 16px; height: 16px; fill: #fcd576; flex-shrink: 0;" viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>'; }
         }
     };
 
-    // ── Input Length Helper ────────────────────────────────────
+    // ── Input Length, Auto-Resize & Ctrl+Enter Helper ──────────
     function setupInputEvents(idSuffix) {
         const ta = document.getElementById(`ap-input-${idSuffix}`);
         const c  = document.getElementById(`ap-count-${idSuffix}`);
         const sb = document.getElementById(`ap-btn-${idSuffix}`);
-        if(!ta || !c || !sb) return;
+        if (!ta || !c || !sb) return;
+        const autoResize = () => {
+            ta.style.height = 'auto';
+            const nextH = Math.min(180, Math.max(76, ta.scrollHeight));
+            ta.style.height = nextH + 'px';
+        };
         const updateCount = (e) => {
             if (e && e.isComposing) return;
-            const l = ta.value.trim().length;
+            const rawLen = ta.value.length;
+            const trimLen = ta.value.trim().length;
             const hasGif = Boolean(ta.dataset.attachedGif);
-            c.textContent = `${l} / 1000`;
-            c.style.color = l > 900 ? '#ef4444' : l > 700 ? '#f59e0b' : '#6b7280';
-            sb.disabled = (l < 1 && !hasGif);
+            c.textContent = `${rawLen} / 1000`;
+            c.style.color = rawLen > 900 ? '#ef4444' : rawLen > 700 ? '#f59e0b' : '#6b7280';
+            if (sb.dataset.submitting !== '1') {
+                sb.disabled = (trimLen < 1 && !hasGif);
+            }
+            autoResize();
         };
         ta.addEventListener('input', updateCount);
         ta.addEventListener('compositionend', () => updateCount());
+        ta.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                if (!sb.disabled) sb.click();
+            } else if (e.key === 'Escape') {
+                const pop = document.getElementById(`ap-emoji-drop-${idSuffix}`);
+                if (pop) pop.classList.remove('show');
+            }
+        });
     }
 
     // ── Khởi Tạo Chính ──────────────────────────────────────────────────
@@ -3305,55 +3422,60 @@
             } catch (_) {}
         };
 
-        function renderEmptyCommentsState() {
+        let activeCmtTab = 'cmt';
+
+        function renderEmptyCommentsState(tabMode) {
+            const msg = tabMode === 'rating'
+                ? 'Chưa có đánh giá nào cho phim này'
+                : 'Chưa có bình luận nào cho phim này';
             return `
             <div class="ap-cmt-empty-msg">
-                <div class="ap-cmt-empty-hero">
-                    <span class="ap-empty-hero-glow"></span>
-                    <img class="ap-empty-emoji-side left" src="${getAnimatedEmojiUrl('1f525')}" onerror="this.onerror=null;this.src='/images/emojis/fire.webp';" alt="Fire" width="30" height="30">
-                    <img class="ap-empty-emoji-center" src="${getAnimatedEmojiUrl('1f37f')}" onerror="this.onerror=null;this.src='/images/emojis/popcorn.webp';" alt="Popcorn" width="50" height="50">
-                    <img class="ap-empty-emoji-side right" src="${getAnimatedEmojiUrl('1f929')}" onerror="this.onerror=null;this.src='/images/emojis/star.webp';" alt="Star" width="30" height="30">
-                </div>
-                <p class="ap-cmt-empty-title">Chưa có bình luận nào cho phim này</p>
-                <p class="ap-cmt-empty-sub">Hãy là người đầu tiên mở màn thảo luận hoặc chọn nhanh cảm nhận bên dưới:</p>
-                <div class="ap-cmt-empty-chips">
-                    <button type="button" class="ap-cmt-quick-chip" onclick="window.fillQuickComment && window.fillQuickComment('🔥 Phim cuốn quá, đáng xem nha mọi người!')">
-                        <img class="ap-chip-emoji-img" src="${getAnimatedEmojiUrl('1f525')}" onerror="this.onerror=null;this.src='/images/emojis/fire.webp';" alt="🔥">
-                        <span>Phim cuốn quá!</span>
-                    </button>
-                    <button type="button" class="ap-cmt-quick-chip" onclick="window.fillQuickComment && window.fillQuickComment('💯 Cốt truyện đỉnh, diễn xuất quá xuất sắc!')">
-                        <img class="ap-chip-emoji-img" src="${getAnimatedEmojiUrl('1f4af')}" onerror="this.onerror=null;this.src='/images/emojis/hundred.webp';" alt="💯">
-                        <span>Cốt truyện đỉnh</span>
-                    </button>
-                    <button type="button" class="ap-cmt-quick-chip" onclick="window.fillQuickComment && window.fillQuickComment('🍿 Đang xem hay quá, hóng tập tiếp theo!')">
-                        <img class="ap-chip-emoji-img" src="${getAnimatedEmojiUrl('1f37f')}" onerror="this.onerror=null;this.src='/images/emojis/popcorn.webp';" alt="🍿">
-                        <span>Hóng tập mới</span>
-                    </button>
-                    <button type="button" class="ap-cmt-quick-chip" onclick="window.fillQuickComment && window.fillQuickComment('🤩 Siêu phẩm 10 điểm không có nhưng!')">
-                        <img class="ap-chip-emoji-img" src="${getAnimatedEmojiUrl('1f929')}" onerror="this.onerror=null;this.src='/images/emojis/star.webp';" alt="🤩">
-                        <span>Siêu phẩm 10đ</span>
-                    </button>
-                </div>
+                <p class="ap-cmt-empty-title">${msg}</p>
             </div>`;
         }
+
+        window.switchCmtTab = function(tabMode) {
+            activeCmtTab = tabMode === 'rating' ? 'rating' : 'cmt';
+            const btnCmt = document.getElementById('ap-tab-cmt');
+            const btnRating = document.getElementById('ap-tab-rating');
+            if (btnCmt) btnCmt.classList.toggle('active', activeCmtTab === 'cmt');
+            if (btnRating) btnRating.classList.toggle('active', activeCmtTab === 'rating');
+            const emptyTitle = document.querySelector('#comments-section .ap-cmt-empty-title');
+            if (emptyTitle) {
+                emptyTitle.textContent = activeCmtTab === 'rating'
+                    ? 'Chưa có đánh giá nào cho phim này'
+                    : 'Chưa có bình luận nào cho phim này';
+            }
+        };
 
         // Wipe any legacy/static HTML inside #comments-section completely
         section.innerHTML = '';
 
-        // 1. Header Bar
+        // 1. Header Bar (Modern outlined vector icon + Sleek Pill Tab Switcher)
         const headerWrap = document.createElement('div');
         headerWrap.className = 'ap-cmt-header-wrap';
-        headerWrap.style.cssText = 'display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; border-bottom: none !important; padding-bottom: 0 !important; width: 100%;';
+        headerWrap.style.cssText = 'display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; border-bottom: none !important; padding-bottom: 0 !important; width: 100%;';
         headerWrap.innerHTML = `
-            <div style="display: flex; align-items: center; gap: 8px;">
-                <svg class="ap-cmt-icon" style="width: 22px; height: 22px; flex-shrink: 0;" viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 12c.55 0 1-.45 1-1s-.45-1-1-1-1 .45-1 1 .45 1 1 1zm6 0c.55 0 1-.45 1-1s-.45-1-1-1-1 .45-1 1 .45 1 1 1zm6 0c.55 0 1-.45 1-1s-.45-1-1-1-1 .45-1 1 .45 1 1 1z"/></svg>
-                <h3 class="ap-cmt-title" style="font-weight: 700; font-size: 17px; margin: 0; display: flex; align-items: center; gap: 6px; letter-spacing: -0.2px;">
-                    Bình luận <span id="ap-cmt-count-span" class="ap-cmt-count" style="font-weight: 600; font-size: 16px;">(0)</span>
+            <div style="display: flex; align-items: center; gap: 9px;">
+                <span class="ap-cmt-icon-wrap" aria-hidden="true">
+                    <svg class="ap-cmt-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+                        <path d="M8.5 11.5h7M8.5 14.5h4.5" stroke-width="1.75"/>
+                    </svg>
+                </span>
+                <h3 class="ap-cmt-title" style="font-weight: 700; font-size: 16.5px; margin: 0; display: flex; align-items: center; gap: 5px; letter-spacing: -0.2px;">
+                    Bình luận <span id="ap-cmt-count-span" class="ap-cmt-count" style="font-weight: 600; font-size: 15px;">(0)</span>
                 </h3>
             </div>
             <div class="ap-cmt-tabs-wrap">
-                <button type="button" class="ap-cmt-tab-btn active" id="ap-tab-cmt" onclick="window.switchCmtTab && window.switchCmtTab('cmt')">Bình luận</button>
-                <button type="button" class="ap-cmt-tab-btn" id="ap-tab-rating" onclick="window.switchCmtTab && window.switchCmtTab('rating')">Đánh giá</button>
+                <button type="button" class="ap-cmt-tab-btn active" id="ap-tab-cmt" onclick="window.switchCmtTab && window.switchCmtTab('cmt')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    <span>Bình luận</span>
+                </button>
+                <button type="button" class="ap-cmt-tab-btn" id="ap-tab-rating" onclick="window.switchCmtTab && window.switchCmtTab('rating')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                    <span>Đánh giá</span>
+                </button>
             </div>
         `;
         section.appendChild(headerWrap);
@@ -3375,17 +3497,16 @@
         listEl.innerHTML = '<div style="text-align:center;color:#6b7280;padding:16px;width:100%;">⏳ Đang tải bình luận...</div>';
         wrapper.appendChild(listEl);
 
-        const user = getCurrentUser();
-        const userEmail = user ? user.email : null;
-
         window.firebaseComments.onReady(() => {
             window.firebaseComments.listen(slug, ({ comments, count }) => {
+                const liveUser = getCurrentUser();
+                const liveEmail = liveUser ? liveUser.email : null;
                 const countSpan = document.getElementById('ap-cmt-count-span');
                 if (countSpan) countSpan.textContent = `(${count})`;
 
                 const newHtml = comments.length === 0 
-                    ? renderEmptyCommentsState()
-                    : comments.map(c => generateHtml(c, userEmail, false)).join('');
+                    ? renderEmptyCommentsState(activeCmtTab)
+                    : comments.map(c => generateHtml(c, liveEmail, false)).join('');
 
                 if (listEl.dataset.lastHtml !== newHtml) {
                     listEl.dataset.lastHtml = newHtml;

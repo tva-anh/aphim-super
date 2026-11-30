@@ -1489,16 +1489,20 @@ function renderMovieInfo(movie, episode) {
         }
     }
 
-    // 🌟 Populate New Sidebar Summary Card Elements Dynamically
+    // 🌟 Populate New Sidebar Summary Card Elements Dynamically (thu gọn 1 nửa còn 4 dòng Mobile / 5 dòng Desktop + "...")
     const sidebarDescription = document.getElementById('sidebar-description-text');
     if (sidebarDescription) {
         let rawContent = movie.content || movie.description || 'Nội dung phim đang được cập nhật...';
-        // Clean HTML tags if any exist
-        let cleanContent = rawContent.replace(/<[^>]*>/g, '').trim();
+        // Clean HTML tags & chuẩn hóa dấu gạch dài (—/–) thành dấu gạch ngắn (-)
+        let cleanContent = rawContent
+            .replace(/<[^>]*>/g, '')
+            .replace(/&mdash;|&ndash;|&#8212;|&#8211;/gi, '-')
+            .replace(/[\u2013\u2014\u2015]/g, '-')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
         sidebarDescription.textContent = cleanContent || 'Nội dung phim đang được cập nhật...';
 
-        const hasActors = movie.actor && movie.actor.length > 0;
-        const clampLines = (window.innerWidth >= 1024) ? (hasActors ? 10 : 14) : 10;
+        const clampLines = (window.innerWidth >= 1024) ? 5 : 4;
         sidebarDescription.style.display = '-webkit-box';
         sidebarDescription.style.webkitBoxOrient = 'vertical';
         sidebarDescription.style.overflow = 'hidden';
@@ -1509,15 +1513,6 @@ function renderMovieInfo(movie, episode) {
     const sidebarGenresRow = document.getElementById('sidebar-genres-row');
     if (sidebarGenresRow) {
         if (movie.category && (Array.isArray(movie.category) ? movie.category.length > 0 : Object.keys(movie.category).length > 0)) {
-            const genreColors = [
-                { bg: 'rgba(59, 130, 246, 0.15)', border: 'rgba(59, 130, 246, 0.4)', color: '#60a5fa' },   // Blue (Chính Kịch, etc.)
-                { bg: 'rgba(168, 85, 247, 0.15)', border: 'rgba(168, 85, 247, 0.4)', color: '#c084fc' },  // Purple (Tâm Lý, etc.)
-                { bg: 'rgba(236, 72, 153, 0.15)', border: 'rgba(236, 72, 153, 0.4)', color: '#f472b6' },  // Pink (Tình Cảm, etc.)
-                { bg: 'rgba(16, 185, 129, 0.15)', border: 'rgba(16, 185, 129, 0.4)', color: '#34d399' },   // Emerald Green
-                { bg: 'rgba(245, 158, 11, 0.15)', border: 'rgba(245, 158, 11, 0.4)', color: '#fbbf24' },   // Amber Gold
-                { bg: 'rgba(14, 165, 233, 0.15)', border: 'rgba(14, 165, 233, 0.4)', color: '#38bdf8' }    // Sky Cyan
-            ];
-
             let rawCats = [];
             if (Array.isArray(movie.category)) {
                 rawCats = movie.category;
@@ -1534,17 +1529,16 @@ function renderMovieInfo(movie, episode) {
             }).filter(c => c.name && c.name !== 'undefined');
 
             if (validCats.length > 0) {
-                sidebarGenresRow.innerHTML = validCats.map((cat, idx) => {
-                    const palette = genreColors[idx % genreColors.length];
-                    return `<a href="/categories?category=${cat.slug}" style="background-color: ${palette.bg}; border: 1px solid ${palette.border}; color: ${palette.color};" class="px-2.5 py-1 rounded-lg text-xs font-bold hover:brightness-125 transition-all shadow-sm">
+                sidebarGenresRow.innerHTML = validCats.map((cat) => {
+                    return `<a href="/categories?category=${cat.slug}" class="ap-watch-genre-tag">
                         ${cat.name}
                     </a>`;
                 }).join('');
             } else {
-                sidebarGenresRow.innerHTML = `<span style="background-color: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.4); color: #60a5fa;" class="px-3 py-1 rounded-lg text-xs font-bold shadow-sm">Tổng hợp</span>`;
+                sidebarGenresRow.innerHTML = `<span class="ap-watch-genre-tag">Tổng hợp</span>`;
             }
         } else {
-            sidebarGenresRow.innerHTML = `<span style="background-color: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.4); color: #60a5fa;" class="px-3 py-1 rounded-lg text-xs font-bold shadow-sm">Tổng hợp</span>`;
+            sidebarGenresRow.innerHTML = `<span class="ap-watch-genre-tag">Tổng hợp</span>`;
         }
     }
 
@@ -1948,13 +1942,11 @@ function renderMovieInfo(movie, episode) {
             const initial = actor.charAt(0).toUpperCase();
 
             return `
-                <div class="flex-shrink-0 w-[68px] sm:w-[76px] text-center group cursor-pointer" data-actor-name="${actor}">
-                    <div class="relative mb-1">
-                        <div class="actor-avatar-container w-11 h-11 sm:w-12 sm:h-12 mx-auto rounded-full bg-gradient-to-br ${colorClass} flex items-center justify-center text-white text-xs sm:text-sm font-black border border-white/10 group-hover:border-primary transition-all duration-300 group-hover:scale-105 overflow-hidden shadow-lg">
-                            ${initial}
-                        </div>
+                <div class="ap-watch-cast-card flex-shrink-0 text-center group cursor-pointer" data-actor-name="${actor}">
+                    <div class="actor-avatar-container ap-watch-cast-photo bg-gradient-to-br ${colorClass} flex items-center justify-center text-white text-sm font-extrabold overflow-hidden">
+                        ${initial}
                     </div>
-                    <p class="text-gray-300 text-[10px] sm:text-[11px] font-semibold truncate w-full group-hover:text-primary transition-colors leading-tight">${actor}</p>
+                    <p class="ap-watch-cast-name" title="${actor}">${actor}</p>
                 </div>
             `;
         }).join('');
@@ -2780,7 +2772,7 @@ function playTvcPreroll(onFinished) {
             // Cập nhật UI âm lượng và icon
             const volIcon = document.getElementById('aphim-icon-volume');
             const volSlider = document.getElementById('aphim-volume-slider');
-            if (volIcon) volIcon.textContent = 'volume_up';
+            if (volIcon) volIcon.setAttribute('data-vol-state', 'high');
             if (volSlider) volSlider.value = 0.9;
         } else {
             // Fallback nếu player chưa khởi tạo
@@ -2979,8 +2971,8 @@ function __legacyRenderServerList_UNUSED(episodes) {
                 : category === 'Vietsub'
                     ? '<span class="server-cat-tag server-cat-tag-vietsub">CC</span>'
                     : category === 'Thuyết Minh'
-                        ? '<span class="server-cat-tag server-cat-tag-thuyet-minh">🎙️</span>'
-                        : '<span class="server-cat-tag server-cat-tag-long-tieng">🗣️</span>';
+                        ? '<span class="server-cat-tag server-cat-tag-thuyet-minh">TM</span>'
+                        : '<span class="server-cat-tag server-cat-tag-long-tieng">LT</span>';
 
             let buttonsInGroup = items.map(item => {
                 let server = item.server;
@@ -3711,9 +3703,17 @@ function initializePlayer(episode) {
                 </div>
             </div>
 
-            <!-- Center Animated Play/Pause Indicator -->
-            <div id="aphim-center-indicator">
-                <span class="material-icons-round" id="aphim-center-icon">play_arrow</span>
+            <!-- Center Animated Play/Pause Indicator (Cinema Frosted Glass SVG) -->
+            <div id="aphim-center-indicator" data-state="play">
+                <span id="aphim-center-icon" class="aphim-center-icon-wrap" aria-hidden="true">
+                    <svg class="aphim-ci-svg aphim-ci-play" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M7.6 5.05c0-1.08 1.18-1.74 2.1-1.18l10.55 6.45c.87.53.87 1.83 0 2.36L9.7 19.13c-.92.56-2.1-.1-2.1-1.18V5.05z"/>
+                    </svg>
+                    <svg class="aphim-ci-svg aphim-ci-pause" viewBox="0 0 24 24" fill="currentColor">
+                        <rect x="6.2" y="4.5" width="4.4" height="15" rx="1.8"/>
+                        <rect x="13.4" y="4.5" width="4.4" height="15" rx="1.8"/>
+                    </svg>
+                </span>
             </div>
 
             <!-- Bottom Floating Control Bar (Original Layout, Pure White Visibility) -->
@@ -3739,25 +3739,61 @@ function initializePlayer(episode) {
                     
                     <!-- Left Group: Play/Pause, Rewind 10s (replay_10), Forward 10s (forward_10), Volume Speaker + Slider, Time (Current / Total) -->
                     <div id="aphim-left-group" class="flex items-center gap-0.5 sm:gap-2 min-w-0">
-                        <!-- Play/Pause Button -->
+                        <!-- Play/Pause Button (Dual-Layer GPU Morph SVG) -->
                         <button type="button" id="aphim-btn-play" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white flex-shrink-0" title="Phát / Tạm dừng (Space)">
-                            <span class="material-icons-round" id="aphim-icon-play">play_arrow</span>
+                            <span id="aphim-icon-play" class="aphim-svg-icon-wrap aphim-play-toggle" data-state="play" aria-hidden="true">
+                                <svg class="aphim-btn-icon aphim-play-glyph" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M7.4 5.15c0-1.02 1.12-1.64 2-1.1l10.25 6.32c.83.51.83 1.75 0 2.26L9.4 18.95c-.88.54-2-.08-2-1.1V5.15z"/>
+                                </svg>
+                                <svg class="aphim-btn-icon aphim-pause-glyph" viewBox="0 0 24 24" fill="currentColor">
+                                    <rect x="6.4" y="4.8" width="4.1" height="14.4" rx="1.55"/>
+                                    <rect x="13.5" y="4.8" width="4.1" height="14.4" rx="1.55"/>
+                                </svg>
+                            </span>
                         </button>
 
-                        <!-- Rewind 10s (replay_10) -->
+                        <!-- Rewind 10s (Bespoke Vector Arc + Crisp 10) -->
                         <button type="button" id="aphim-btn-rewind" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white flex-shrink-0" title="Lùi 10s (← / J)">
-                            <span class="material-icons-round">replay_10</span>
+                            <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-seek-svg aphim-seek-back-svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <g class="aphim-seek-arc">
+                                    <path d="M10.8 6.1A7.4 7.4 0 1 1 4.85 11.5" stroke-width="2.05"/>
+                                    <path d="M12.3 3.4L9.5 6l2.8 2.6" stroke-width="2.05"/>
+                                </g>
+                                <g class="aphim-seek-num">
+                                    <path d="M9.7 16.25V11.35L8.25 12.25" stroke-width="1.65"/>
+                                    <rect x="12.05" y="11.35" width="3.55" height="4.9" rx="1.75" stroke-width="1.65"/>
+                                </g>
+                            </svg>
                         </button>
 
-                        <!-- Forward 10s (forward_10) -->
+                        <!-- Forward 10s (Bespoke Vector Arc + Crisp 10) -->
                         <button type="button" id="aphim-btn-forward" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white flex-shrink-0" title="Tới 10s (→ / L)">
-                            <span class="material-icons-round">forward_10</span>
+                            <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-seek-svg aphim-seek-fwd-svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <g class="aphim-seek-arc">
+                                    <path d="M13.2 6.1A7.4 7.4 0 1 0 19.15 11.5" stroke-width="2.05"/>
+                                    <path d="M11.7 3.4L14.5 6l-2.8 2.6" stroke-width="2.05"/>
+                                </g>
+                                <g class="aphim-seek-num">
+                                    <path d="M9.7 16.25V11.35L8.25 12.25" stroke-width="1.65"/>
+                                    <rect x="12.05" y="11.35" width="3.55" height="4.9" rx="1.75" stroke-width="1.65"/>
+                                </g>
+                            </svg>
                         </button>
 
-                        <!-- Volume Button & Slider -->
+                        <!-- Volume Button & Slider (3-State GPU Wave SVG) -->
                         <div id="aphim-volume-wrapper" class="flex items-center group/vol relative ml-0.5 flex-shrink-0">
                             <button type="button" id="aphim-btn-volume" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white flex-shrink-0" title="Âm lượng (M)">
-                                <span class="material-icons-round" id="aphim-icon-volume">volume_up</span>
+                                <span id="aphim-icon-volume" class="aphim-svg-icon-wrap aphim-vol-wrap" data-vol-state="high" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-vol-svg" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round">
+                                        <path class="aphim-vol-body" d="M3.4 9.8c0-.66.54-1.2 1.2-1.2h2.75l4.3-3.42c.78-.62 1.95-.06 1.95.94v11.76c0 1-1.17 1.56-1.95.94l-4.3-3.42H4.6c-.66 0-1.2-.54-1.2-1.2V9.8z" fill="currentColor" stroke="none"/>
+                                        <path class="aphim-vol-wave-1" d="M16.1 9.15a4.1 4.1 0 0 1 0 5.7"/>
+                                        <path class="aphim-vol-wave-2" d="M18.85 6.6a7.7 7.7 0 0 1 0 10.8"/>
+                                        <g class="aphim-vol-mute-x">
+                                            <path d="M16.4 9.6l4.6 4.8"/>
+                                            <path d="M21 9.6l-4.6 4.8"/>
+                                        </g>
+                                    </svg>
+                                </span>
                             </button>
                             <!-- Custom Pure-DOM Micro-Slider (Không bao giờ dính nền bọc) -->
                             <div id="aphim-volume-slider-box" class="relative flex items-center w-11 sm:w-20 h-6 px-0.5 cursor-pointer select-none">
@@ -3779,9 +3815,12 @@ function initializePlayer(episode) {
 
                     <!-- Right Group: Next Episode, Speed Pill [1x], PiP, Theater Mode, Fullscreen -->
                     <div id="aphim-right-group" class="flex items-center gap-1 sm:gap-2.5 flex-shrink-0">
-                        <!-- Next Episode Button -->
+                        <!-- Next Episode Button (Bespoke Rounded SVG) -->
                         <button type="button" id="aphim-btn-next" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white flex-shrink-0" title="Tập tiếp theo (N)">
-                            <span class="material-icons-round">skip_next</span>
+                            <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-next-svg" fill="currentColor" aria-hidden="true">
+                                <path class="aphim-next-tri" d="M5.4 6.1c0-.95 1.04-1.54 1.86-1.05l8.15 4.9c.78.47.78 1.63 0 2.1l-8.15 4.9c-.82.49-1.86-.1-1.86-1.05V6.1z"/>
+                                <rect class="aphim-next-bar" x="17.2" y="5.2" width="2.4" height="13.6" rx="1.2"/>
+                            </svg>
                         </button>
 
                         <!-- Subtitle Customizer Button (Matching Images 1, 2, 3) -->
@@ -3791,13 +3830,14 @@ function initializePlayer(episode) {
                             </button>
                         </div>
 
-                        <!-- Nguồn âm thanh / Song Ngữ Button (Matching Image 2) -->
+                        <!-- Nguồn âm thanh / Song Ngữ Button (Studio Capsule Mic SVG) -->
                         <div id="aphim-audio-wrapper" class="relative inline-flex items-center">
                             <button type="button" id="aphim-btn-audio" class="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white" title="Nguồn âm thanh / Phụ đề Song ngữ">
-                                <svg viewBox="0 0 24 24" class="aphim-btn-icon" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-                                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                                    <line x1="12" y1="19" x2="12" y2="22" />
+                                <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-mic-svg" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="8.8" y="3.2" width="6.4" height="10.4" rx="3.2" fill="currentColor" fill-opacity="0.22"/>
+                                    <path d="M5.6 10.8a6.4 6.4 0 0 0 12.8 0"/>
+                                    <line x1="12" y1="17.2" x2="12" y2="20.6"/>
+                                    <line x1="9.2" y1="20.6" x2="14.8" y2="20.6"/>
                                 </svg>
                                 <span id="aphim-song-badge" style="
                                     position: absolute;
@@ -3817,11 +3857,11 @@ function initializePlayer(episode) {
                                 ">Song</span>
                             </button>
 
-                            <!-- Nguồn âm thanh Flyout Menu (Thiết kế chuẩn Ảnh 1) -->
+                            <!-- Nguồn âm thanh Flyout Menu (Obsidian Cinema Glass) -->
                             <div id="aphim-audio-menu" class="hidden">
                                 <div class="aphim-settings-header aphim-audio-header">
-                                    <span>Nguồn âm thanh</span>
-                                    <span class="aphim-audio-badge">Audio</span>
+                                    <span class="aphim-hdr-title"><span class="aphim-hdr-dot"></span>Nguồn âm thanh</span>
+                                    <span class="aphim-audio-badge">AUDIO</span>
                                 </div>
                                 <div class="aphim-settings-list" id="aphim-audio-options-list">
                                 </div>
@@ -3831,27 +3871,33 @@ function initializePlayer(episode) {
                         <!-- Settings Button & Multi-Level Flyout Menu (Hexagon Settings) -->
                         <div id="aphim-settings-wrapper" class="relative inline-flex items-center">
                             <button type="button" id="aphim-btn-settings" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white" title="Cài đặt">
-                                <svg viewBox="0 0 24 24" class="aphim-btn-icon" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M12 2.2L20.8 7.3V16.7L12 21.8L3.2 16.7V7.3L12 2.2Z" />
-                                    <circle cx="12" cy="12" r="3.5" />
+                                <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-gear-svg" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M10.75 2.75a2.5 2.5 0 0 1 2.5 0l6.2 3.58a2.5 2.5 0 0 1 1.25 2.16v7.02a2.5 2.5 0 0 1-1.25 2.16l-6.2 3.58a2.5 2.5 0 0 1-2.5 0l-6.2-3.58a2.5 2.5 0 0 1-1.25-2.16V8.49a2.5 2.5 0 0 1 1.25-2.16l6.2-3.58z"/>
+                                    <circle cx="12" cy="12" r="3.35" fill="currentColor" fill-opacity="0.18"/>
                                 </svg>
                             </button>
 
-                            <!-- Multi-level Settings Flyout Menu -->
+                            <!-- Multi-level Settings Flyout Menu (Obsidian Cinema Glass) -->
                             <div id="aphim-settings-menu" class="hidden">
                                 <!-- Main Panel -->
                                 <div id="aphim-settings-main-panel" class="aphim-settings-panel">
                                     <div class="aphim-settings-header">
-                                        <span>CÀI ĐẶT</span>
+                                        <span class="aphim-hdr-title"><span class="aphim-hdr-dot"></span>Cài đặt phát</span>
                                     </div>
                                     <div class="aphim-settings-list">
                                         <!-- Máy chủ -->
                                         <div class="aphim-settings-item" data-target="aphim-panel-server">
                                             <div class="aphim-item-left">
-                                                <svg class="aphim-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                                    <rect x="2.5" y="4.5" width="19" height="15" rx="3.5"></rect>
-                                                    <polygon points="10 8.5 16 12 10 15.5 10 8.5" fill="currentColor"></polygon>
-                                                </svg>
+                                                <span class="aphim-item-icon-box" aria-hidden="true">
+                                                    <svg class="aphim-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">
+                                                        <path d="M4.6 8.3a10.6 10.6 0 0 1 14.8 0"/>
+                                                        <path d="M7.7 11.0a6.3 6.3 0 0 1 8.6 0"/>
+                                                        <rect x="3.4" y="13.4" width="17.2" height="7.0" rx="2.2" fill="currentColor" fill-opacity="0.18"/>
+                                                        <circle cx="7.3" cy="16.9" r="1.0" fill="currentColor" stroke="none"/>
+                                                        <circle cx="10.7" cy="16.9" r="1.0" fill="currentColor" stroke="none"/>
+                                                        <line x1="14.3" y1="16.9" x2="17.3" y2="16.9"/>
+                                                    </svg>
+                                                </span>
                                                 <span class="aphim-item-label">Máy chủ</span>
                                             </div>
                                             <div class="aphim-item-right">
@@ -3865,11 +3911,14 @@ function initializePlayer(episode) {
                                         <!-- Tốc độ phát -->
                                         <div class="aphim-settings-item" data-target="aphim-panel-speed">
                                             <div class="aphim-item-left">
-                                                <svg class="aphim-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                                    <path d="M12 4a8 8 0 0 0-8 8c0 2.2.9 4.2 2.3 5.7M12 4a8 8 0 0 1 8 8c0 2.2-.9 4.2-2.3 5.7"></path>
-                                                    <circle cx="12" cy="12" r="1.5" fill="currentColor"></circle>
-                                                    <line x1="12" y1="12" x2="16" y2="9" stroke-width="2"></line>
-                                                </svg>
+                                                <span class="aphim-item-icon-box" aria-hidden="true">
+                                                    <svg class="aphim-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">
+                                                        <path d="M4.2 16.5a8.5 8.5 0 1 1 15.6 0" fill="currentColor" fill-opacity="0.14"/>
+                                                        <path d="M12 14.2l4.2-4.2"/>
+                                                        <circle cx="12" cy="14.5" r="1.75" fill="currentColor" stroke="none"/>
+                                                        <line x1="7.5" y1="18.6" x2="16.5" y2="18.6"/>
+                                                    </svg>
+                                                </span>
                                                 <span class="aphim-item-label">Tốc độ phát</span>
                                             </div>
                                             <div class="aphim-item-right">
@@ -3883,10 +3932,13 @@ function initializePlayer(episode) {
                                         <!-- Chất lượng -->
                                         <div class="aphim-settings-item" data-target="aphim-panel-quality">
                                             <div class="aphim-item-left">
-                                                <svg class="aphim-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                                    <rect x="2.5" y="4.5" width="19" height="15" rx="3.5"></rect>
-                                                    <polygon points="10 8.5 16 12 10 15.5 10 8.5" fill="currentColor"></polygon>
-                                                </svg>
+                                                <span class="aphim-item-icon-box" aria-hidden="true">
+                                                    <svg class="aphim-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                                                        <rect x="2.8" y="4.8" width="18.4" height="14.4" rx="3.2" fill="currentColor" fill-opacity="0.16"/>
+                                                        <path d="M6.8 9.2v5.6M10.6 9.2v5.6M6.8 12h3.8" stroke-width="1.8"/>
+                                                        <path d="M13.6 9.2h1.6a2.3 2.3 0 0 1 0 5.6h-1.6V9.2z" stroke-width="1.8"/>
+                                                    </svg>
+                                                </span>
                                                 <span class="aphim-item-label">Chất lượng</span>
                                             </div>
                                             <div class="aphim-item-right">
@@ -3897,14 +3949,16 @@ function initializePlayer(episode) {
                                             </div>
                                         </div>
 
-                                        <!-- Tỉ lệ khung hình -->
                                         <!-- Âm thanh -->
                                         <div class="aphim-settings-item" data-target="aphim-panel-audio">
                                             <div class="aphim-item-left">
-                                                <svg class="aphim-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                                                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                                                </svg>
+                                                <span class="aphim-item-icon-box" aria-hidden="true">
+                                                    <svg class="aphim-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">
+                                                        <path d="M3.8 9.9c0-.6.5-1.1 1.1-1.1h2.5l4-3.1c.72-.56 1.8-.05 1.8.88v10.84c0 .93-1.08 1.44-1.8.88l-4-3.1H4.9c-.6 0-1.1-.5-1.1-1.1V9.9z" fill="currentColor" fill-opacity="0.22"/>
+                                                        <path d="M16.2 9.2a4 4 0 0 1 0 5.6"/>
+                                                        <path d="M18.9 6.7a7.5 7.5 0 0 1 0 10.6"/>
+                                                    </svg>
+                                                </span>
                                                 <span class="aphim-item-label">Âm thanh</span>
                                             </div>
                                             <div class="aphim-item-right">
@@ -3915,12 +3969,16 @@ function initializePlayer(episode) {
                                             </div>
                                         </div>
 
+                                        <!-- Tỉ lệ khung hình -->
                                         <div class="aphim-settings-item" data-target="aphim-panel-ratio">
                                             <div class="aphim-item-left">
-                                                <svg class="aphim-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                                    <rect x="2.5" y="4.5" width="19" height="15" rx="3.5"></rect>
-                                                    <polygon points="10 8.5 16 12 10 15.5 10 8.5" fill="currentColor"></polygon>
-                                                </svg>
+                                                <span class="aphim-item-icon-box" aria-hidden="true">
+                                                    <svg class="aphim-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">
+                                                        <rect x="2.8" y="4.8" width="18.4" height="14.4" rx="3.2" fill="currentColor" fill-opacity="0.16"/>
+                                                        <path d="M7.2 11.4V8.4h3"/>
+                                                        <path d="M16.8 12.6v3h-3"/>
+                                                    </svg>
+                                                </span>
                                                 <span class="aphim-item-label">Tỉ lệ khung hình</span>
                                             </div>
                                             <div class="aphim-item-right">
@@ -4012,17 +4070,30 @@ function initializePlayer(episode) {
                             </div>
                         </div>
 
-                        <!-- Picture-in-Picture Button -->
+                        <!-- Picture-in-Picture Button (Bespoke Rounded SVG) -->
                         <button type="button" id="aphim-btn-pip" class="hidden md:flex w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all items-center justify-center cursor-pointer text-white flex-shrink-0" title="Hình trong hình (PiP)">
-                            <svg viewBox="0 0 24 24" class="aphim-btn-icon" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M20 10V6.8C20 5.25 18.75 4 17.2 4H6.8C5.25 4 4 5.25 4 6.8V16.2C4 17.75 5.25 19 6.8 19H10.5" />
-                                <rect x="12.5" y="12.5" width="8" height="6.5" rx="1.6" fill="currentColor" stroke="none" />
+                            <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-pip-svg" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M20.5 10.2V7a3 3 0 0 0-3-3H6.5a3 3 0 0 0-3 3v9.2a3 3 0 0 0 3 3h4.2"/>
+                                <rect class="aphim-pip-mini" x="12.2" y="12.4" width="8.6" height="6.8" rx="2" fill="currentColor" stroke="none"/>
                             </svg>
                         </button>
 
-                        <!-- Fullscreen Button -->
+                        <!-- Fullscreen Button (Dual-State Expanding Bracket SVG) -->
                         <button type="button" id="aphim-btn-fs" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white" title="Toàn màn hình (F)">
-                            <span class="material-icons-round aphim-fs-icon" id="aphim-icon-fs">fullscreen</span>
+                            <span id="aphim-icon-fs" class="aphim-svg-icon-wrap aphim-fs-icon aphim-fs-wrap" data-fs="0" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-fs-enter" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path class="aphim-fs-tl" d="M4.5 9V6.2a1.7 1.7 0 0 1 1.7-1.7H9"/>
+                                    <path class="aphim-fs-tr" d="M15 4.5h2.8a1.7 1.7 0 0 1 1.7 1.7V9"/>
+                                    <path class="aphim-fs-br" d="M19.5 15v2.8a1.7 1.7 0 0 1-1.7 1.7H15"/>
+                                    <path class="aphim-fs-bl" d="M9 19.5H6.2a1.7 1.7 0 0 1-1.7-1.7V15"/>
+                                </svg>
+                                <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-fs-exit" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M9 4.5v2.8A1.7 1.7 0 0 1 7.3 9H4.5"/>
+                                    <path d="M15 4.5v2.8a1.7 1.7 0 0 0 1.7 1.7h2.8"/>
+                                    <path d="M19.5 15h-2.8a1.7 1.7 0 0 0-1.7 1.7v2.8"/>
+                                    <path d="M4.5 15h2.8A1.7 1.7 0 0 1 9 16.7v2.8"/>
+                                </svg>
+                            </span>
                         </button>
                     </div>
                 </div>
@@ -4105,9 +4176,12 @@ function initializePlayer(episode) {
                 overlay.style.borderBottomLeftRadius = '0';
                 overlay.style.background = 'radial-gradient(circle at 10% 50%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 50%, transparent 100%)';
             }
+            const seekSvg = isForward
+                ? `<svg class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.2 6.7c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7zm9.2 0c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7z"/></svg>`
+                : `<svg class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.8 6.7c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7zm-9.2 0c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7z"/></svg>`;
             overlay.innerHTML = `
                 <div class="aphim-seek-badge aphim-seek-animated">
-                    <span class="material-icons-round aphim-seek-icon">${isForward ? 'fast_forward' : 'fast_rewind'}</span>
+                    ${seekSvg}
                     <span class="aphim-seek-text">${text}</span>
                 </div>
             `;
@@ -4122,9 +4196,12 @@ function initializePlayer(episode) {
             overlay.style.transform = 'translate(-50%, -50%)';
             overlay.style.borderRadius = '0';
             overlay.style.background = 'transparent';
+            const seekSvg = isForward
+                ? `<svg class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.2 6.7c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7zm9.2 0c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7z"/></svg>`
+                : `<svg class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.8 6.7c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7zm-9.2 0c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7z"/></svg>`;
             overlay.innerHTML = `
                 <div class="aphim-seek-badge aphim-seek-animated">
-                    ${isForward !== undefined ? `<span class="material-icons-round aphim-seek-icon">${isForward ? 'fast_forward' : 'fast_rewind'}</span>` : ''}
+                    ${isForward !== undefined ? seekSvg : ''}
                     <span class="aphim-seek-text">${text}</span>
                 </div>
             `;
@@ -4137,27 +4214,37 @@ function initializePlayer(episode) {
         }, 600);
     }
 
-    // UI helper: pulse center indicator
-    let centerIndicatorTimer = null;
-    function pulseCenterIndicator(isPlay) {
-        if (!centerIndicator || !centerIcon) return;
-        centerIcon.textContent = isPlay ? 'play_arrow' : 'pause';
-        if (centerIndicatorTimer) clearTimeout(centerIndicatorTimer);
-        centerIndicator.classList.add('active');
-        centerIndicatorTimer = setTimeout(() => {
-            centerIndicator.classList.remove('active');
-        }, 450);
+    // UI helper: zero-reflow Play/Pause icon state sync
+    function setPlayIconState(isPlaying) {
+        if (iconPlay) iconPlay.setAttribute('data-state', isPlaying ? 'pause' : 'play');
     }
 
-    // Toggle Play/Pause
+    // UI helper: pulse center indicator (pure GPU ripple + spring)
+    let centerIndicatorTimer = null;
+    function pulseCenterIndicator(isPlay) {
+        if (!centerIndicator) return;
+        centerIndicator.setAttribute('data-state', isPlay ? 'play' : 'pause');
+        if (centerIndicatorTimer) clearTimeout(centerIndicatorTimer);
+        centerIndicator.classList.remove('active');
+        requestAnimationFrame(() => {
+            centerIndicator.classList.add('active');
+        });
+        centerIndicatorTimer = setTimeout(() => {
+            centerIndicator.classList.remove('active');
+        }, 420);
+    }
+
+    // Toggle Play/Pause (0ms optimistic icon switch for instant tactile feel)
     function togglePlayPause() {
         if (player.paused) {
+            setPlayIconState(true);
             if (player.muted) {
                 player.muted = false;
                 if (!player.volume) player.volume = 0.9;
             }
-            player.play().catch(e => console.log('Play prevented:', e));
+            player.play().catch(e => { setPlayIconState(false); console.log('Play prevented:', e); });
         } else {
+            setPlayIconState(false);
             player.pause();
         }
     }
@@ -4226,10 +4313,10 @@ function initializePlayer(episode) {
                 if (e.cancelable) e.preventDefault();
                 e.stopPropagation();
             }
-            const icon = btnRewind.querySelector('.material-icons-round') || btnRewind;
-            icon.style.transition = 'transform 0.12s cubic-bezier(0.16, 1, 0.3, 1)';
-            icon.style.transform = 'rotate(-35deg) scale(1.12)';
-            setTimeout(() => { icon.style.transform = 'none'; }, 130);
+            btnRewind.classList.remove('aphim-kick-back');
+            requestAnimationFrame(() => btnRewind.classList.add('aphim-kick-back'));
+            clearTimeout(btnRewind._kickT);
+            btnRewind._kickT = setTimeout(() => btnRewind.classList.remove('aphim-kick-back'), 280);
             
             const newTime = Math.max(0, (player.currentTime || 0) - 10);
             player.currentTime = newTime;
@@ -4251,10 +4338,10 @@ function initializePlayer(episode) {
                 if (e.cancelable) e.preventDefault();
                 e.stopPropagation();
             }
-            const icon = btnForward.querySelector('.material-icons-round') || btnForward;
-            icon.style.transition = 'transform 0.12s cubic-bezier(0.16, 1, 0.3, 1)';
-            icon.style.transform = 'rotate(35deg) scale(1.12)';
-            setTimeout(() => { icon.style.transform = 'none'; }, 130);
+            btnForward.classList.remove('aphim-kick-fwd');
+            requestAnimationFrame(() => btnForward.classList.add('aphim-kick-fwd'));
+            clearTimeout(btnForward._kickT);
+            btnForward._kickT = setTimeout(() => btnForward.classList.remove('aphim-kick-fwd'), 280);
 
             const newTime = Math.min(player.duration || 0, (player.currentTime || 0) + 10);
             player.currentTime = newTime;
@@ -4272,10 +4359,10 @@ function initializePlayer(episode) {
     }
     if (btnNext) {
         btnNext.onclick = () => {
-            const icon = btnNext.querySelector('.material-icons-round') || btnNext;
-            icon.style.transition = 'transform 0.12s cubic-bezier(0.16, 1, 0.3, 1)';
-            icon.style.transform = 'translateX(3px) scale(1.12)';
-            setTimeout(() => { icon.style.transform = 'none'; }, 130);
+            btnNext.classList.remove('aphim-kick-next');
+            requestAnimationFrame(() => btnNext.classList.add('aphim-kick-next'));
+            clearTimeout(btnNext._kickT);
+            btnNext._kickT = setTimeout(() => btnNext.classList.remove('aphim-kick-next'), 240);
             playNextEpisode();
         };
     }
@@ -4296,12 +4383,9 @@ function initializePlayer(episode) {
 
     function updateVolumeIcon(vol, muted) {
         if (!iconVolume) return;
-        if (muted || vol === 0) {
-            iconVolume.textContent = 'volume_off';
-        } else if (vol < 0.5) {
-            iconVolume.textContent = 'volume_down';
-        } else {
-            iconVolume.textContent = 'volume_up';
+        const nextState = (muted || vol === 0) ? 'muted' : (vol < 0.5 ? 'low' : 'high');
+        if (iconVolume.getAttribute('data-vol-state') !== nextState) {
+            iconVolume.setAttribute('data-vol-state', nextState);
         }
         updateVolumeSliderFill(muted ? 0 : vol);
     }
@@ -4770,6 +4854,7 @@ function initializePlayer(episode) {
                 if (audioMenu) {
                     audioMenu.classList.add('hidden');
                 }
+                if (btnAudio) btnAudio.classList.remove('is-active');
                 const modal = document.getElementById('aphim-sub-modal');
                 if (modal) {
                     modal.classList.add('hidden');
@@ -4778,7 +4863,10 @@ function initializePlayer(episode) {
                 showSettingsPanel('aphim-settings-main-panel');
                 refreshSettingsServers();
                 refreshSettingsQuality();
+                refreshSettingsAudio();
                 settingsMenu.classList.remove('hidden');
+                settingsMenu.scrollTop = 0;
+                settingsMenu.querySelectorAll('.aphim-settings-list').forEach(l => { l.scrollTop = 0; });
                 btnSettings.classList.add('is-active');
                 if (wrapper) wrapper.classList.add('aphim-menu-open');
                 showControls(6000);
@@ -4805,6 +4893,9 @@ function initializePlayer(episode) {
                 } else if (target === 'aphim-panel-quality') {
                     refreshSettingsQuality();
                     showSettingsPanel('aphim-panel-quality');
+                } else if (target === 'aphim-panel-audio') {
+                    refreshSettingsAudio();
+                    showSettingsPanel('aphim-panel-audio');
                 } else if (target === 'aphim-panel-ratio') {
                     showSettingsPanel('aphim-panel-ratio');
                 }
@@ -5828,53 +5919,11 @@ function initializePlayer(episode) {
 
                 const opt = document.createElement('div');
                 opt.className = `aphim-audio-opt ${isActive ? 'active' : ''}`;
-                opt.style.cssText = `
-                    display: flex !important;
-                    align-items: center !important;
-                    gap: 8px !important;
-                    padding: 6px 10px !important;
-                    margin: 1.5px 0 !important;
-                    border-radius: 8px !important;
-                    cursor: pointer !important;
-                    min-height: 32px !important;
-                    transition: all 0.14s ease !important;
-                    border: 1.2px solid ${isActive ? '#d4a34b' : 'transparent'} !important;
-                    background: ${isActive ? 'rgba(212, 163, 75, 0.12)' : 'rgba(255, 255, 255, 0.02)'} !important;
-                    box-sizing: border-box !important;
-                    width: 100% !important;
-                `;
-
-                // Radio Circle (Thu nhỏ 14px để đồng bộ thanh mảnh như menu Cài Đặt)
-                const radioHtml = isActive 
-                    ? `<div style="width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #eab308; display: flex; align-items: center; justify-content: center; flex-shrink: 0;"><div style="width: 6px; height: 6px; border-radius: 50%; background: #eab308; box-shadow: 0 0 4px rgba(234, 179, 8, 0.6);"></div></div>`
-                    : `<div style="width: 14px; height: 14px; border-radius: 50%; border: 1.2px solid rgba(255, 255, 255, 0.35); flex-shrink: 0;"></div>`;
-
-                // Check icon (Thu nhỏ 16px thanh lịch)
-                const checkHtml = isActive 
-                    ? `<div style="width: 16px; height: 16px; border-radius: 50%; background: #eab308; display: flex; align-items: center; justify-content: center; margin-left: auto; flex-shrink: 0;"><svg viewBox="0 0 24 24" style="width: 10px; height: 10px; color: #111827; stroke-width: 3.2; stroke: currentColor; fill: none;"><polyline points="20 6 9 17 4 12"></polyline></svg></div>`
+                const radioHtml = `<span class="aphim-audio-radio" aria-hidden="true"><span class="aphim-audio-radio-dot"></span></span>`;
+                const checkHtml = isActive
+                    ? `<svg class="aphim-audio-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>`
                     : '';
-
-                opt.innerHTML = `
-                    ${radioHtml}
-                    <span style="
-                        font-size: 12.5px;
-                        font-weight: ${isActive ? '600' : '400'};
-                        color: ${isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.88)'};
-                        letter-spacing: -0.1px;
-                        white-space: nowrap;
-                        flex: 1;
-                        overflow: hidden;
-                        text-overflow: ellipsis;
-                    ">${labelText}</span>
-                    ${checkHtml}
-                `;
-
-                opt.onmouseenter = () => {
-                    if (!isActive) opt.style.background = 'rgba(255, 255, 255, 0.06)';
-                };
-                opt.onmouseleave = () => {
-                    if (!isActive) opt.style.background = 'rgba(255, 255, 255, 0.02)';
-                };
+                opt.innerHTML = `${radioHtml}<span class="aphim-audio-label" title="${labelText.replace(/"/g, '&quot;')}">${labelText}</span>${checkHtml}`;
 
                 const selectAudioOpt = (e) => {
                     if (isTouchScrollingList) {
@@ -6885,7 +6934,7 @@ function initializePlayer(episode) {
 
     function updateFullscreenIcons(isFs) {
         if (!iconFs) return;
-        iconFs.textContent = isFs ? 'fullscreen_exit' : 'fullscreen';
+        iconFs.setAttribute('data-fs', isFs ? '1' : '0');
         if (btnFs) {
             btnFs.title = isFs ? 'Thu nhỏ (F / Esc)' : 'Toàn màn hình (F)';
         }
@@ -8066,7 +8115,7 @@ function initializePlayer(episode) {
 
     // Video State Synchronizations
     player.addEventListener('play', () => {
-        if (iconPlay) iconPlay.textContent = 'pause';
+        setPlayIconState(true);
         pulseCenterIndicator(true);
         showControls();
         try {
@@ -8078,7 +8127,7 @@ function initializePlayer(episode) {
     });
 
     player.addEventListener('pause', () => {
-        if (iconPlay) iconPlay.textContent = 'play_arrow';
+        setPlayIconState(false);
         pulseCenterIndicator(false);
         showControls();
         doSaveProgress();

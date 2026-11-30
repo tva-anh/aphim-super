@@ -1,0 +1,1309 @@
+/* ==========================================================================
+   APhim Seasonal Noel Theme — Lightweight GPU-Only Decorations (0ms jank)
+   - Header 4C (Clean): Blinking Fairy Lights + Snug Logo Santa Hat
+   - Login Button W3: Red Velvet Gift Wrap + All-Gold Silk Ribbon & Bow
+   - Section Divider (Compact): Pine Garland + 8 New Mini Hanging Noel Icons
+   - Hero Play Button (Noel Deluxe): Surging Liquid Ruby Wave + Reindeer Antlers
+   ========================================================================== */
+
+/* 1. Dây đèn nhấp nháy mini chạy dọc mép dưới Header (#sofa-header)
+   Dùng kỹ thuật 3 lớp SVG tile repeat-x (250px/4 bóng tròn chuẩn 1:1 trên mọi màn hình)
+   + chỉ animate opacity trên GPU -> 0 repaint, 0 kéo méo hình oval, giữ nguyên 60 FPS */
+#sofa-header {
+    overflow: visible !important;
+}
+
+#sofa-header .sofa-header-container {
+    position: relative;
+    z-index: 2;
+}
+
+#noel-header-lights.noel-header-lights {
+    position: absolute !important;
+    left: 0 !important;
+    right: 0 !important;
+    top: calc(100% - 1px) !important;
+    height: 18px !important;
+    pointer-events: none !important;
+    user-select: none !important;
+    z-index: 1 !important;
+    overflow: hidden !important;
+    background-repeat: repeat-x !important;
+    background-position: 0 0 !important;
+    background-size: 250px 18px !important;
+    /* Dây đèn cong đều + đui đèn + vỏ bóng trạng thái TẮT (lòng kính tối trầm để lúc BẬT sáng bật mạnh hẳn lên) */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='250' height='18' viewBox='0 0 250 18'%3E%3Cpath d='M0,1 Q31.25,11 62.5,1 Q93.75,11 125,1 Q156.25,11 187.5,1 Q218.75,11 250,1' fill='none' stroke='%2394a3b8' stroke-opacity='0.82' stroke-width='1.4'/%3E%3Crect x='29.75' y='5.2' width='3' height='2.2' rx='0.6' fill='%23475569'/%3E%3Ccircle cx='31.25' cy='10.4' r='3.6' fill='%23453214' fill-opacity='0.78' stroke='%233b2219' stroke-width='1'/%3E%3Crect x='92.25' y='5.2' width='3' height='2.2' rx='0.6' fill='%23475569'/%3E%3Ccircle cx='93.75' cy='10.4' r='3.6' fill='%234a1c1c' fill-opacity='0.78' stroke='%233b2219' stroke-width='1'/%3E%3Crect x='154.75' y='5.2' width='3' height='2.2' rx='0.6' fill='%23475569'/%3E%3Ccircle cx='156.25' cy='10.4' r='3.6' fill='%23143d25' fill-opacity='0.78' stroke='%233b2219' stroke-width='1'/%3E%3Crect x='217.25' y='5.2' width='3' height='2.2' rx='0.6' fill='%23475569'/%3E%3Ccircle cx='218.75' cy='10.4' r='3.6' fill='%23183452' fill-opacity='0.78' stroke='%233b2219' stroke-width='1'/%3E%3C/svg%3E") !important;
+}
+
+/* Nền kem sáng (Light Mode): dây đèn tối hơn nhẹ + vỏ bóng tắt xám ấm */
+html.light-mode #sofa-header #noel-header-lights.noel-header-lights {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='250' height='18' viewBox='0 0 250 18'%3E%3Cpath d='M0,1 Q31.25,11 62.5,1 Q93.75,11 125,1 Q156.25,11 187.5,1 Q218.75,11 250,1' fill='none' stroke='%2364748b' stroke-opacity='0.85' stroke-width='1.45'/%3E%3Crect x='29.75' y='5.2' width='3' height='2.2' rx='0.6' fill='%23475569'/%3E%3Ccircle cx='31.25' cy='10.4' r='3.6' fill='%23785a28' fill-opacity='0.42' stroke='%233b2219' stroke-width='1'/%3E%3Crect x='92.25' y='5.2' width='3' height='2.2' rx='0.6' fill='%23475569'/%3E%3Ccircle cx='93.75' cy='10.4' r='3.6' fill='%237f2d2d' fill-opacity='0.42' stroke='%233b2219' stroke-width='1'/%3E%3Crect x='154.75' y='5.2' width='3' height='2.2' rx='0.6' fill='%23475569'/%3E%3Ccircle cx='156.25' cy='10.4' r='3.6' fill='%2323613c' fill-opacity='0.42' stroke='%233b2219' stroke-width='1'/%3E%3Crect x='217.25' y='5.2' width='3' height='2.2' rx='0.6' fill='%23475569'/%3E%3Ccircle cx='218.75' cy='10.4' r='3.6' fill='%232b5685' fill-opacity='0.42' stroke='%233b2219' stroke-width='1'/%3E%3C/svg%3E") !important;
+}
+
+/* Riêng Light Mode khi header trong suốt đè lên Hero banner tối màu */
+@media (min-width: 1024px) {
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) #noel-header-lights.noel-header-lights,
+    html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) #noel-header-lights.noel-header-lights {
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='250' height='18' viewBox='0 0 250 18'%3E%3Cpath d='M0,1 Q31.25,11 62.5,1 Q93.75,11 125,1 Q156.25,11 187.5,1 Q218.75,11 250,1' fill='none' stroke='%23cbd5e1' stroke-opacity='0.78' stroke-width='1.4'/%3E%3Crect x='29.75' y='5.2' width='3' height='2.2' rx='0.6' fill='%23475569'/%3E%3Ccircle cx='31.25' cy='10.4' r='3.6' fill='%23453214' fill-opacity='0.78' stroke='%233b2219' stroke-width='1'/%3E%3Crect x='92.25' y='5.2' width='3' height='2.2' rx='0.6' fill='%23475569'/%3E%3Ccircle cx='93.75' cy='10.4' r='3.6' fill='%234a1c1c' fill-opacity='0.78' stroke='%233b2219' stroke-width='1'/%3E%3Crect x='154.75' y='5.2' width='3' height='2.2' rx='0.6' fill='%23475569'/%3E%3Ccircle cx='156.25' cy='10.4' r='3.6' fill='%23143d25' fill-opacity='0.78' stroke='%233b2219' stroke-width='1'/%3E%3Crect x='217.25' y='5.2' width='3' height='2.2' rx='0.6' fill='%23475569'/%3E%3Ccircle cx='218.75' cy='10.4' r='3.6' fill='%23183452' fill-opacity='0.78' stroke='%233b2219' stroke-width='1'/%3E%3C/svg%3E") !important;
+    }
+}
+
+#noel-header-lights .noel-lights-layer {
+    position: absolute !important;
+    inset: 0 !important;
+    pointer-events: none !important;
+    background-repeat: repeat-x !important;
+    background-position: 0 0 !important;
+    background-size: 250px 18px !important;
+}
+
+/* Nhóm bóng lẻ: lõi sáng rực gradient tâm trắng nóng, gói gọn 100% bên trong bóng r=3.15 (không lem viền ngoài) */
+#noel-header-lights .noel-lights-odd {
+    animation: apNoelOddSeq 10s linear infinite !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='250' height='18' viewBox='0 0 250 18'%3E%3Cdefs%3E%3CradialGradient id='g1' cx='42%25' cy='38%25' r='62%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='42%25' stop-color='%23ffe45e'/%3E%3Cstop offset='100%25' stop-color='%23f59e0b'/%3E%3C/radialGradient%3E%3CradialGradient id='g3' cx='42%25' cy='38%25' r='62%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='42%25' stop-color='%234ade80'/%3E%3Cstop offset='100%25' stop-color='%2316a34a'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='31.25' cy='10.4' r='3.15' fill='url(%23g1)'/%3E%3Ccircle cx='156.25' cy='10.4' r='3.15' fill='url(%23g3)'/%3E%3C/svg%3E") !important;
+}
+
+/* Nhóm bóng chẵn: lõi sáng rực Đỏ & Xanh băng, đồng bộ cùng nhịp 10s với nhóm lẻ để chớp cùng lúc 3 lần */
+#noel-header-lights .noel-lights-even {
+    animation: apNoelEvenSeq 10s linear infinite !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='250' height='18' viewBox='0 0 250 18'%3E%3Cdefs%3E%3CradialGradient id='g2' cx='42%25' cy='38%25' r='62%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='42%25' stop-color='%23ff5a5f'/%3E%3Cstop offset='100%25' stop-color='%23dc2626'/%3E%3C/radialGradient%3E%3CradialGradient id='g4' cx='42%25' cy='38%25' r='62%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='42%25' stop-color='%2338bdf8'/%3E%3Cstop offset='100%25' stop-color='%232563eb'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='93.75' cy='10.4' r='3.15' fill='url(%23g2)'/%3E%3Ccircle cx='218.75' cy='10.4' r='3.15' fill='url(%23g4)'/%3E%3C/svg%3E") !important;
+}
+
+/* Chu kỳ 10s giống dây đèn LED thật:
+   0% - 76%: Chớp tắt xen kẽ 6 nhịp (Lẻ <-> Chẵn)
+   76% - 100%: Toàn bộ bóng chớp sáng đồng loạt 3 lần (tách - tách - tách) */
+@keyframes apNoelOddSeq {
+    /* 6 nhịp xen kẽ (Lẻ bật ở nhịp 1, 3, 5) */
+    0%, 11%      { opacity: 1; }
+    13%, 24.5%   { opacity: 0; }
+    26%, 36.5%   { opacity: 1; }
+    38.5%, 49.5% { opacity: 0; }
+    51%, 62%     { opacity: 1; }
+    64%, 78.2%   { opacity: 0; }
+    /* Chớp đồng loạt cả dây 3 lần liên tiếp */
+    79%, 83.2%   { opacity: 1; }
+    84%, 86.2%   { opacity: 0; }
+    87%, 91.2%   { opacity: 1; }
+    92%, 94.2%   { opacity: 0; }
+    95%, 98.4%   { opacity: 1; }
+    99.2%, 99.7% { opacity: 0; }
+    100%         { opacity: 1; }
+}
+
+@keyframes apNoelEvenSeq {
+    /* 6 nhịp xen kẽ (Chẵn bật ở nhịp 2, 4, 6) */
+    0%, 12.2%    { opacity: 0; }
+    13.5%, 24%   { opacity: 1; }
+    25.5%, 37.5% { opacity: 0; }
+    39%, 49%     { opacity: 1; }
+    50.5%, 63%   { opacity: 0; }
+    64.5%, 75.5% { opacity: 1; }
+    76.5%, 78.2% { opacity: 0; }
+    /* Chớp đồng loạt cả dây 3 lần liên tiếp khớp tuyệt đối với nhóm lẻ */
+    79%, 83.2%   { opacity: 1; }
+    84%, 86.2%   { opacity: 0; }
+    87%, 91.2%   { opacity: 1; }
+    92%, 94.2%   { opacity: 0; }
+    95%, 98.4%   { opacity: 1; }
+    99.2%, 100%  { opacity: 0; }
+}
+
+/* Mobile: thu mảnh dây đèn vừa tầm màn nhỏ */
+@media (max-width: 767px) {
+    #noel-header-lights.noel-header-lights {
+        height: 15px !important;
+        background-size: 208px 15px !important;
+    }
+    #noel-header-lights .noel-lights-layer {
+        background-size: 208px 15px !important;
+    }
+}
+
+/* 2. Mũ Noel mini đội khít trực tiếp lên đỉnh chữ A của Logo APhim (đồng bộ cả Desktop & Mobile) */
+#sofa-header .sofa-logo-stack {
+    overflow: visible !important;
+}
+
+#sofa-header .sofa-logo-stack::after {
+    content: "" !important;
+    position: absolute !important;
+    top: -4px !important;
+    left: 6px !important;
+    width: 23px !important;
+    height: 19px !important;
+    transform: rotate(-10deg) !important;
+    transform-origin: 40% 80% !important;
+    pointer-events: none !important;
+    z-index: 20 !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    background-size: contain !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 30' fill='none'%3E%3Cpath d='M5 21c2-9 9-14 16-11 4.5 1.8 7 5.5 8 9l-3.5 2.5H5z' fill='%23dc2626' stroke='%233b2219' stroke-width='2' stroke-linejoin='round'/%3E%3Ccircle cx='29' cy='19' r='3' fill='%23ffffff' stroke='%233b2219' stroke-width='1.8'/%3E%3Crect x='3' y='19' width='21' height='5' rx='2.5' fill='%23ffffff' stroke='%233b2219' stroke-width='2'/%3E%3C/svg%3E") !important;
+}
+
+/* 3. Nút Đăng nhập W3: Giữ ĐÚNG kích cỡ nguyên bản (40px Desktop / 36px Mobile), nền Đỏ Nhung + Ruy-băng & Nơ vàng thon gọn */
+html #sofa-header #authContainer .sofa-login-rect-btn,
+html.light-mode #sofa-header #authContainer .sofa-login-rect-btn {
+    position: relative !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+    height: 40px !important;
+    background: linear-gradient(135deg, #ef4444 0%, #dc2626 52%, #b91c1c 100%) !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    border: 1.5px solid #ef4444 !important;
+    box-shadow: 0 2px 10px rgba(220, 38, 38, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+    padding: 0 15px 0 25px !important;
+    font-weight: 700 !important;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25) !important;
+}
+
+html #sofa-header #authContainer .sofa-login-rect-btn:hover,
+html.light-mode #sofa-header #authContainer .sofa-login-rect-btn:hover {
+    background: linear-gradient(135deg, #f24d4d 0%, #df2929 52%, #bf1d1d 100%) !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    border-color: #f05252 !important;
+    box-shadow: 0 4px 12px rgba(185, 28, 28, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+    transform: translateY(-1px) !important;
+}
+
+/* Dải ruy-băng vàng mảnh bọc dọc bên trái */
+html #sofa-header #authContainer .sofa-login-rect-btn::before,
+html.light-mode #sofa-header #authContainer .sofa-login-rect-btn::before {
+    content: "" !important;
+    position: absolute !important;
+    top: -1px !important;
+    bottom: -1px !important;
+    left: 9px !important;
+    width: 6.5px !important;
+    background: linear-gradient(180deg, #fef08a 0%, #fbbf24 45%, #d97706 100%) !important;
+    border-left: 1px solid #fef9c3 !important;
+    border-right: 1px solid #b45309 !important;
+    pointer-events: none !important;
+    z-index: 1 !important;
+}
+
+/* Cái nơ quà màu vàng nhỏ gọn căn đúng trục giữa dải ruy-băng */
+html #sofa-header #authContainer .sofa-login-rect-btn::after,
+html.light-mode #sofa-header #authContainer .sofa-login-rect-btn::after {
+    content: "" !important;
+    position: absolute !important;
+    top: -8.5px !important;
+    left: 1.5px !important;
+    width: 22px !important;
+    height: 15px !important;
+    pointer-events: none !important;
+    z-index: 20 !important;
+    background-repeat: no-repeat !important;
+    background-position: center !important;
+    background-size: contain !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 24' fill='none'%3E%3Cpath d='M18 12.5c-4.2-5.4-10.2-5.4-10.2-2.1 0 3.3 5.5 3.9 10.2 2.1 4.7 1.8 10.2 1.2 10.2-2.1 0-3.3-6-3.3-10.2 2.1z' fill='%23fcd34d' stroke='%233b2219' stroke-width='1.9' stroke-linejoin='round'/%3E%3Ccircle cx='18' cy='12.5' r='2.9' fill='%23f59e0b' stroke='%233b2219' stroke-width='1.6'/%3E%3Ccircle cx='17.2' cy='11.6' r='0.9' fill='%23fef9c3'/%3E%3C/svg%3E") !important;
+}
+
+/* Mobile pill: giữ nguyên chiều cao 36px & tổng padding 32px như nút gốc */
+@media (max-width: 1023px) {
+    html #sofa-header #authContainer .sofa-login-rect-btn,
+    html.light-mode #sofa-header #authContainer .sofa-login-rect-btn {
+        height: 36px !important;
+        padding: 0 10px 0 22px !important;
+    }
+    html #sofa-header #authContainer .sofa-login-rect-btn::before,
+    html.light-mode #sofa-header #authContainer .sofa-login-rect-btn::before {
+        left: 13px !important;
+        width: 5.5px !important;
+        top: 0 !important;
+        bottom: 0 !important;
+    }
+    html #sofa-header #authContainer .sofa-login-rect-btn::after,
+    html.light-mode #sofa-header #authContainer .sofa-login-rect-btn::after {
+        top: -7.5px !important;
+        left: 6px !important;
+        width: 20px !important;
+        height: 13px !important;
+    }
+}
+
+/* 4. Dải phân cách Section gọn nhẹ dưới mục "Bạn đang quan tâm gì?" (10 icon Noel mới mini, khoảng cách khít đều & rung lắc sinh động) */
+#noel-section-divider.noel-section-divider {
+    position: relative !important;
+    width: 100% !important;
+    height: 32px !important;
+    margin: -4px 0 0 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    user-select: none !important;
+    contain: layout style !important;
+}
+
+/* Kéo sát tiêu đề PHIM MỚI ĐỀ CỬ lên cân đối với khoảng cách phía trên dây (bỏ margin-top 24px thừa của .section-header) */
+#noel-section-divider + .home-cv-section {
+    margin-top: 0 !important;
+}
+
+#noel-section-divider + .home-cv-section > .section-header {
+    margin-top: 10px !important;
+}
+
+/* Dây thông uốn lượn + lá nhựa ruồi quả đỏ lặp ngang đều đặn, không kéo méo trên mọi màn hình */
+#noel-section-divider .noel-divider-garland {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 13px !important;
+    pointer-events: none !important;
+    background-repeat: repeat-x !important;
+    background-position: center top !important;
+    background-size: 160px 13px !important;
+    /* Dark mode: xanh thông sáng dịu nổi rõ trên nền #1f2331 */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='13' viewBox='0 0 160 13'%3E%3Cpath d='M0,6.5 Q20,1.5 40,6.5 T80,6.5 T120,6.5 T160,6.5' fill='none' stroke='%2322c55e' stroke-width='2.1' stroke-linecap='round'/%3E%3Cpath d='M0,6.5 Q20,1.5 40,6.5 T80,6.5 T120,6.5 T160,6.5' fill='none' stroke='%2386efac' stroke-width='0.75' stroke-dasharray='3 6' stroke-opacity='0.65'/%3E%3Cellipse cx='16' cy='4' rx='3.2' ry='1.4' transform='rotate(-22 16 4)' fill='%234ade80'/%3E%3Cellipse cx='24' cy='4' rx='3.2' ry='1.4' transform='rotate(22 24 4)' fill='%2322c55e'/%3E%3Ccircle cx='20' cy='3.6' r='1.45' fill='%23f87171'/%3E%3Cellipse cx='96' cy='4' rx='3.2' ry='1.4' transform='rotate(-22 96 4)' fill='%234ade80'/%3E%3Cellipse cx='104' cy='4' rx='3.2' ry='1.4' transform='rotate(22 104 4)' fill='%2322c55e'/%3E%3Ccircle cx='100' cy='3.6' r='1.45' fill='%23f87171'/%3E%3C/svg%3E") !important;
+}
+
+/* Light mode: dây thông xanh đậm cổ điển sắc nét trên nền kem #faf7f2 */
+html.light-mode #noel-section-divider .noel-divider-garland {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='13' viewBox='0 0 160 13'%3E%3Cpath d='M0,6.5 Q20,1.5 40,6.5 T80,6.5 T120,6.5 T160,6.5' fill='none' stroke='%2315803d' stroke-width='2.1' stroke-linecap='round'/%3E%3Cpath d='M0,6.5 Q20,1.5 40,6.5 T80,6.5 T120,6.5 T160,6.5' fill='none' stroke='%234ade80' stroke-width='0.7' stroke-dasharray='3 6' stroke-opacity='0.55'/%3E%3Cellipse cx='16' cy='4' rx='3.2' ry='1.4' transform='rotate(-22 16 4)' fill='%2322c55e'/%3E%3Cellipse cx='24' cy='4' rx='3.2' ry='1.4' transform='rotate(22 24 4)' fill='%2316a34a'/%3E%3Ccircle cx='20' cy='3.6' r='1.45' fill='%23ef4444'/%3E%3Cellipse cx='96' cy='4' rx='3.2' ry='1.4' transform='rotate(-22 96 4)' fill='%2322c55e'/%3E%3Cellipse cx='104' cy='4' rx='3.2' ry='1.4' transform='rotate(22 104 4)' fill='%2316a34a'/%3E%3Ccircle cx='100' cy='3.6' r='1.45' fill='%23ef4444'/%3E%3C/svg%3E") !important;
+}
+
+#noel-section-divider .noel-divider-charms {
+    position: relative !important;
+    z-index: 2 !important;
+    display: flex !important;
+    align-items: flex-start !important;
+    justify-content: space-around !important;
+    width: 100% !important;
+    height: 100% !important;
+    padding: 0 12px !important;
+    box-sizing: border-box !important;
+}
+
+#noel-section-divider .noel-charm {
+    position: relative !important;
+    display: inline-flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    padding-top: 7px !important;
+    transform-origin: 50% 6px !important;
+    animation: apNoelCharmSway 2s ease-in-out infinite !important;
+    cursor: default !important;
+}
+
+#noel-section-divider .noel-charm:nth-child(2n) {
+    animation-delay: -0.55s !important;
+    animation-duration: 2.25s !important;
+}
+
+#noel-section-divider .noel-charm:nth-child(3n) {
+    animation-delay: -1.15s !important;
+    animation-duration: 1.85s !important;
+}
+
+#noel-section-divider .noel-charm:nth-child(4n) {
+    animation-delay: -1.65s !important;
+}
+
+/* Sợi chỉ vàng ngắn treo icon từ dây thông */
+#noel-section-divider .noel-charm::before {
+    content: "" !important;
+    width: 1.5px !important;
+    height: 4px !important;
+    border-radius: 2px !important;
+    background: #eab308 !important;
+    margin-bottom: 1px !important;
+    flex-shrink: 0 !important;
+}
+
+#noel-section-divider .noel-charm svg {
+    width: 21px !important;
+    height: 21px !important;
+    display: block !important;
+    flex-shrink: 0 !important;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+#noel-section-divider .noel-charm:hover svg {
+    transform: scale(1.22) !important;
+}
+
+@keyframes apNoelCharmSway {
+    0%, 100% {
+        transform: rotate(-11deg);
+    }
+    50% {
+        transform: rotate(11deg);
+    }
+}
+
+/* Mobile: gọn khít & cân đối tuyệt đối khoảng cách trên/dưới sợi dây (cao 28px, icon 17px, hiện 6 icon thoáng mắt) */
+@media (max-width: 768px) {
+    #mobile3DShowcaseSection {
+        margin-bottom: 6px !important;
+        padding-bottom: 2px !important;
+    }
+    #noel-section-divider.noel-section-divider {
+        height: 28px !important;
+        margin: 0 !important;
+    }
+    #noel-section-divider + .home-cv-section {
+        margin-top: 0 !important;
+    }
+    #noel-section-divider + .home-cv-section > .section-header {
+        margin-top: 13px !important;
+    }
+    #noel-section-divider .noel-divider-garland {
+        height: 11px !important;
+        background-size: 132px 11px !important;
+    }
+    #noel-section-divider .noel-divider-charms {
+        padding: 0 4px !important;
+    }
+    #noel-section-divider .noel-charm {
+        padding-top: 7px !important;
+    }
+    #noel-section-divider .noel-charm::before {
+        height: 4px !important;
+    }
+    #noel-section-divider .noel-charm svg {
+        width: 17px !important;
+        height: 17px !important;
+    }
+    #noel-section-divider .noel-charm.noel-charm-hide-sm {
+        display: none !important;
+    }
+}
+
+/* 5. Nút Play tròn Hero trang chủ (Noel Deluxe): Dòng chảy sóng vàng nắng tươi đồng bộ nút Xem ngay /phim + Sừng tuần lộc */
+#desktopHeroShowcase #heroPlayBtn.hero-play-circle-btn {
+    position: relative !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+    width: 64px !important;
+    height: 64px !important;
+    border-radius: 50% !important;
+    background: #facc15 !important;
+    border: none !important;
+    box-shadow:
+        0 8px 20px -4px rgba(245, 158, 11, 0.48),
+        0 0 18px rgba(250, 204, 21, 0.42),
+        0 2px 6px rgba(0, 0, 0, 0.22) !important;
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, filter 0.25s ease !important;
+}
+
+#desktopHeroShowcase #heroPlayBtn.hero-play-circle-btn:hover {
+    transform: scale(1.07) !important;
+    background: #facc15 !important;
+    border: none !important;
+    filter: brightness(1.04) !important;
+    box-shadow:
+        0 12px 24px -4px rgba(245, 158, 11, 0.58),
+        0 0 24px rgba(253, 224, 71, 0.55),
+        0 4px 10px rgba(0, 0, 0, 0.26) !important;
+}
+
+/* Sừng hươu Noel + lá thông quả đỏ ôm khít đỉnh nút Play */
+#desktopHeroShowcase #heroPlayBtn.hero-play-circle-btn::after {
+    content: "" !important;
+    position: absolute !important;
+    top: -21.5px !important;
+    left: 50% !important;
+    width: 78px !important;
+    height: 32px !important;
+    transform: translateX(-50%) !important;
+    pointer-events: none !important;
+    z-index: 6 !important;
+    background-repeat: no-repeat !important;
+    background-position: center bottom !important;
+    background-size: contain !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='ant' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23f59e0b'/%3E%3Cstop offset='55%25' stop-color='%23b45309'/%3E%3Cstop offset='100%25' stop-color='%2378350f'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg stroke='%233b2219' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M29 35C24 28 17 20 14 11c-0.7-2.2 1.8-3.6 3.2-1.8 1.4 1.8 2.6 4.4 4.1 6.7 0.2-3.4 0.8-6.8 2.4-9.8 1-1.9 3.6-1 3.3 1.2-0.5 3.6-0.5 7.2 0.2 10.6 1.8-2.4 3.5-4.4 5.5-6.1 1.6-1.3 3.7 0.7 2.4 2.4-2.1 2.7-3.8 5.6-4.4 9.1 1.1 2.9 2.3 5.5 3.6 7.8z' fill='url(%23ant)'/%3E%3Cpath d='M67 35c5-7 12-15 15-24 0.7-2.2-1.8-3.6-3.2-1.8-1.4 1.8-2.6 4.4-4.1 6.7-0.2-3.4-0.8-6.8-2.4-9.8-1-1.9-3.6-1-3.3 1.2 0.5 3.6 0.5 7.2-0.2 10.6-1.8-2.4-3.5-4.4-5.5-6.1-1.6-1.3-3.7 0.7-2.4 2.4 2.1 2.7 3.8 5.6 4.4 9.1-1.1 2.9-2.3 5.5-3.6 7.8z' fill='url(%23ant)'/%3E%3C/g%3E%3Cpath d='M16.5 11.5c1.5 3.5 3.3 7 6 10.5M79.5 11.5c-1.5 3.5-3.3 7-6 10.5' stroke='%23fef3c7' stroke-width='1.1' stroke-linecap='round' stroke-opacity='0.65'/%3E%3Cellipse cx='42.2' cy='27.2' rx='5.2' ry='2.4' transform='rotate(-18 42.2 27.2)' fill='%2322c55e' stroke='%233b2219' stroke-width='1.5'/%3E%3Cellipse cx='53.8' cy='27.2' rx='5.2' ry='2.4' transform='rotate(18 53.8 27.2)' fill='%2316a34a' stroke='%233b2219' stroke-width='1.5'/%3E%3Ccircle cx='48' cy='27.4' r='2.9' fill='%23ef4444' stroke='%233b2219' stroke-width='1.5'/%3E%3Ccircle cx='47' cy='26.4' r='0.9' fill='%23ffffff' fill-opacity='0.85'/%3E%3C/svg%3E") !important;
+}
+
+/* Lớp cầu tròn chứa nền tuyết trắng tinh phía đỉnh & 2 lớp sóng dòng chảy vàng nắng tươi (#fde047 -> #facc15 -> #f5b922) */
+#desktopHeroShowcase #heroPlayBtn .noel-play-globe {
+    position: absolute !important;
+    inset: 0 !important;
+    border-radius: 50% !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+    z-index: 1 !important;
+    /* Đỉnh cầu tuyết trắng tinh khiết giống mái tuyết nút Xem ngay /phim để sóng dòng chảy nổi bật rõ nét */
+    background: linear-gradient(180deg, #ffffff 0%, #fffef9 34%, #fde047 62%, #f5b922 100%) !important;
+    contain: layout paint !important;
+}
+
+#desktopHeroShowcase #heroPlayBtn .noel-play-wave-wrap {
+    position: absolute !important;
+    inset: 0 !important;
+    transform: translate3d(0, 0, 0) !important;
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* Khi rê chuột vào nút Play, dòng chảy vàng dâng nhẹ tràn đầy sức sống */
+#desktopHeroShowcase #heroPlayBtn:hover .noel-play-wave-wrap {
+    transform: translate3d(0, -3px, 0) !important;
+}
+
+#desktopHeroShowcase #heroPlayBtn .noel-play-wave {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 200% !important;
+    height: 100% !important;
+    background-repeat: repeat-x !important;
+    background-position: 0 0 !important;
+    background-size: 50% 100% !important;
+}
+
+/* Sóng dòng chảy lớp sau: vàng chanh sáng trong mờ chạy ngược nhịp tạo chiều sâu lỏng mềm mượt */
+#desktopHeroShowcase #heroPlayBtn .noel-play-wave-back {
+    animation: apNoelWaveBack 3.6s linear infinite !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0,25 C17,14 33,14 50,25 C67,36 83,36 100,25 L100,100 L0,100 Z' fill='%23fef08a' fill-opacity='0.82'/%3E%3C/svg%3E") !important;
+}
+
+/* Sóng dòng chảy lớp trước: chuẩn hệ màu vàng tươi rực rỡ của nút Xem ngay trang /phim (#fde047 -> #facc15 -> #f5b922) */
+#desktopHeroShowcase #heroPlayBtn .noel-play-wave-front {
+    animation: apNoelWaveFront 2.4s linear infinite !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='gw' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23fde047'/%3E%3Cstop offset='56%25' stop-color='%23facc15'/%3E%3Cstop offset='100%25' stop-color='%23f5b922'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,24 C17,35 33,35 50,24 C67,13 83,13 100,24 L100,100 L0,100 Z' fill='url(%23gw)'/%3E%3Cpath d='M0,24 C17,35 33,35 50,24 C67,13 83,13 100,24' fill='none' stroke='%23ffffff' stroke-opacity='0.78' stroke-width='1.8'/%3E%3C/svg%3E") !important;
+}
+
+/* Độ nổi 3D mịn nhẹ đồng bộ nút Xem ngay /phim (không phủ tối cam đáy nút) */
+#desktopHeroShowcase #heroPlayBtn .noel-play-gloss {
+    position: absolute !important;
+    inset: 0 !important;
+    border-radius: 50% !important;
+    box-shadow:
+        inset 0 1.5px 3px rgba(255, 255, 255, 0.65),
+        inset 0 -3px 5px rgba(180, 83, 9, 0.16) !important;
+    pointer-events: none !important;
+    z-index: 3 !important;
+}
+
+/* Tam giác Play màu đen than đậm #0f172a đồng bộ Mobile, nổi sắc nét trên nền vàng mật ong */
+#desktopHeroShowcase #heroPlayBtn svg.noel-play-tri {
+    position: relative !important;
+    z-index: 5 !important;
+    width: 28px !important;
+    height: 28px !important;
+    fill: #0f172a !important;
+    color: #0f172a !important;
+    transform: translate3d(-2px, 1px, 0) !important;
+    filter: drop-shadow(0 1px 1px rgba(255, 255, 255, 0.35)) !important;
+}
+
+#desktopHeroShowcase #heroPlayBtn svg.noel-play-tri path {
+    fill: #0f172a !important;
+}
+
+@keyframes apNoelWaveFront {
+    0% {
+        transform: translate3d(0%, 0, 0);
+    }
+    100% {
+        transform: translate3d(-50%, 0, 0);
+    }
+}
+
+@keyframes apNoelWaveBack {
+    0% {
+        transform: translate3d(-50%, 0, 0);
+    }
+    100% {
+        transform: translate3d(0%, 0, 0);
+    }
+}
+
+/* 6. Nút "Xem phim" trên Mobile 3D Showcase (Noel Snow-Gold Pill: Viền trắng tuyết + Mái tuyết kem gợn sóng + Ánh sáng lướt GPU + Mũ ông già Noel góc trái) */
+html #showcase3DBtnWatch.btn-3d-watch,
+html #showcase3DBtnWatch.btn-3d-watch:link,
+html #showcase3DBtnWatch.btn-3d-watch:visited,
+html #showcase3DBtnWatch.btn-3d-watch:hover,
+html #showcase3DBtnWatch.btn-3d-watch:focus,
+html #showcase3DBtnWatch.btn-3d-watch:active,
+html.light-mode #showcase3DBtnWatch.btn-3d-watch,
+html.light-mode #showcase3DBtnWatch.btn-3d-watch:link,
+html.light-mode #showcase3DBtnWatch.btn-3d-watch:visited,
+html.light-mode #showcase3DBtnWatch.btn-3d-watch:hover,
+html.light-mode #showcase3DBtnWatch.btn-3d-watch:focus,
+html.light-mode #showcase3DBtnWatch.btn-3d-watch:active {
+    position: relative !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+    height: 44px !important;
+    border-radius: 9999px !important;
+    border: 2.2px solid #ffffff !important;
+    background: linear-gradient(180deg, #fffef7 0%, #fffef7 10%, #fde047 13%, #facc15 72%, #f5b922 100%) !important;
+    color: #0f172a !important;
+    -webkit-text-fill-color: #0f172a !important;
+    box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.22),
+        0 4px 16px rgba(250, 204, 21, 0.36),
+        0 2px 8px rgba(0, 0, 0, 0.42) !important;
+    gap: 6px !important;
+}
+
+/* Light Mode: thêm viền bóng vàng ấm mỏng bên ngoài để viền tuyết trắng nổi bật sắc nét trên nền kem */
+html.light-mode #showcase3DBtnWatch.btn-3d-watch,
+html.light-mode #showcase3DBtnWatch.btn-3d-watch:link,
+html.light-mode #showcase3DBtnWatch.btn-3d-watch:visited,
+html.light-mode #showcase3DBtnWatch.btn-3d-watch:hover,
+html.light-mode #showcase3DBtnWatch.btn-3d-watch:focus,
+html.light-mode #showcase3DBtnWatch.btn-3d-watch:active {
+    box-shadow:
+        0 0 0 1px rgba(217, 119, 6, 0.28),
+        0 4px 14px rgba(245, 158, 11, 0.28),
+        0 2px 5px rgba(78, 64, 45, 0.12) !important;
+}
+
+html #showcase3DBtnWatch.btn-3d-watch:active,
+html.light-mode #showcase3DBtnWatch.btn-3d-watch:active {
+    transform: scale(0.96) !important;
+}
+
+/* Mũ ông già Noel nhỏ xinh đội nghiêng ôm khít góc trên bên trái nút Xem phim */
+html #showcase3DBtnWatch.btn-3d-watch::after,
+html.light-mode #showcase3DBtnWatch.btn-3d-watch::after {
+    content: "" !important;
+    position: absolute !important;
+    top: -11px !important;
+    left: -5px !important;
+    width: 31px !important;
+    height: 22px !important;
+    pointer-events: none !important;
+    z-index: 6 !important;
+    background-repeat: no-repeat !important;
+    background-position: center center !important;
+    background-size: contain !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 28' fill='none'%3E%3Cpath d='M7 18.5C8 9.2 15.5 4.2 23.2 5.4c4.3 0.7 7.6 3.5 9.2 7.4L7 18.5z' fill='%23ef4444' stroke='%233b2219' stroke-width='2.1' stroke-linejoin='round'/%3E%3Cpath d='M11.2 13.8c1.6-4.2 5.4-6.4 9.6-6.2' stroke='%23fca5a5' stroke-width='1.5' stroke-linecap='round' stroke-opacity='0.65'/%3E%3Crect x='2.8' y='15.8' width='25.5' height='5.6' rx='2.8' transform='rotate(-14 15.5 18.6)' fill='%23ffffff' stroke='%233b2219' stroke-width='2.1'/%3E%3Ccircle cx='33.2' cy='13.2' r='3.6' fill='%23ffffff' stroke='%233b2219' stroke-width='2.1'/%3E%3C/svg%3E") !important;
+}
+
+/* Lớp nền bo tròn khớp viền trắng để chứa mái tuyết và luồng sáng lướt GPU */
+#showcase3DBtnWatch .noel-mob-watch-bg {
+    position: absolute !important;
+    inset: 0 !important;
+    border-radius: 9999px !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+    z-index: 1 !important;
+    contain: layout paint !important;
+}
+
+/* Mái tuyết kem uốn lượn nhẹ dọc viền trên của nút vàng */
+#showcase3DBtnWatch .noel-mob-snow-cap {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    background-repeat: no-repeat !important;
+    background-position: top center !important;
+    background-size: 100% 100% !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 44' preserveAspectRatio='none'%3E%3Cpath d='M0,0 L200,0 L200,9.5 C180,11.5 160,11.4 138,7.6 C122,4.8 104,11.2 84,11 C64,10.8 50,5.2 35,8.2 C22,10.8 10,10.5 0,9.5 Z' fill='%23fffdf5'/%3E%3C/svg%3E") !important;
+}
+
+/* Luồng ánh sáng kem lướt nhẹ qua thân nút vàng (thuần GPU transform, 60 FPS) */
+#showcase3DBtnWatch .noel-mob-shimmer {
+    position: absolute !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 34% !important;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 254, 240, 0.5) 45%, rgba(255, 255, 255, 0.58) 55%, rgba(255, 255, 255, 0) 100%) !important;
+    animation: apNoelGoldShimmer 3.6s ease-in-out infinite !important;
+    will-change: transform !important;
+}
+
+@keyframes apNoelGoldShimmer {
+    0%, 28% {
+        transform: translate3d(-130%, 0, 0);
+    }
+    72%, 100% {
+        transform: translate3d(340%, 0, 0);
+    }
+}
+
+/* Chữ "Xem phim" và icon Play xanh đen đậm nổi sắc nét, hạ nhẹ 1.5px để cân giữa phần nền vàng dưới lớp tuyết */
+html #showcase3DBtnWatch > svg,
+html.light-mode #showcase3DBtnWatch > svg {
+    position: relative !important;
+    z-index: 3 !important;
+    width: 17px !important;
+    height: 17px !important;
+    fill: #0f172a !important;
+    color: #0f172a !important;
+    transform: translateY(1.5px) !important;
+    flex-shrink: 0 !important;
+}
+
+html #showcase3DBtnWatch > svg path,
+html.light-mode #showcase3DBtnWatch > svg path {
+    fill: #0f172a !important;
+}
+
+html #showcase3DBtnWatch > .noel-mob-watch-label,
+html.light-mode #showcase3DBtnWatch > .noel-mob-watch-label {
+    position: relative !important;
+    z-index: 3 !important;
+    color: #0f172a !important;
+    -webkit-text-fill-color: #0f172a !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.2px !important;
+    transform: translateY(1.5px) !important;
+}
+
+/* 6b. Nút "Thông tin" kế bên trên Mobile 3D Showcase: Viên thuốc đồng bộ viền tuyết trắng + Mái sương tuyết nhẹ + Nhánh lá nhựa ruồi quả đỏ góc trên phải (đối xứng mũ Noel bên trái) */
+html #showcase3DBtnInfo.btn-3d-info,
+html #showcase3DBtnInfo.btn-3d-info:link,
+html #showcase3DBtnInfo.btn-3d-info:visited,
+html #showcase3DBtnInfo.btn-3d-info:hover,
+html #showcase3DBtnInfo.btn-3d-info:focus,
+html #showcase3DBtnInfo.btn-3d-info:active {
+    position: relative !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+    height: 44px !important;
+    border-radius: 9999px !important;
+    border: 2px solid rgba(255, 255, 255, 0.58) !important;
+    background-color: #1e293b !important;
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 44' preserveAspectRatio='none'%3E%3Cpath d='M0,0 L200,0 L200,9.5 C180,11.5 160,11.4 138,7.6 C122,4.8 104,11.2 84,11 C64,10.8 50,5.2 35,8.2 C22,10.8 10,10.5 0,9.5 Z' fill='%23ffffff' fill-opacity='0.18'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, rgba(51, 65, 85, 0.78) 0%, rgba(30, 41, 59, 0.88) 55%, rgba(15, 23, 42, 0.94) 100%) !important;
+    background-repeat: no-repeat !important;
+    background-size: 100% 100% !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    box-shadow:
+        0 4px 14px rgba(0, 0, 0, 0.36),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    gap: 6px !important;
+}
+
+/* Light Mode: viên thuốc tuyết ngà sang nhẹ, đồng bộ viền trắng tinh với nút Xem phim */
+html.light-mode #showcase3DBtnInfo.btn-3d-info,
+html.light-mode #showcase3DBtnInfo.btn-3d-info:link,
+html.light-mode #showcase3DBtnInfo.btn-3d-info:visited,
+html.light-mode #showcase3DBtnInfo.btn-3d-info:hover,
+html.light-mode #showcase3DBtnInfo.btn-3d-info:focus,
+html.light-mode #showcase3DBtnInfo.btn-3d-info:active {
+    border: 2.2px solid #ffffff !important;
+    background-color: #f3efe8 !important;
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 44' preserveAspectRatio='none'%3E%3Cpath d='M0,0 L200,0 L200,9.5 C180,11.5 160,11.4 138,7.6 C122,4.8 104,11.2 84,11 C64,10.8 50,5.2 35,8.2 C22,10.8 10,10.5 0,9.5 Z' fill='%23ffffff'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #faf7f2 0%, #f1ebe1 65%, #e6dfd2 100%) !important;
+    color: #1c1917 !important;
+    -webkit-text-fill-color: #1c1917 !important;
+    box-shadow:
+        0 0 0 1px rgba(180, 165, 145, 0.48),
+        0 4px 12px rgba(78, 64, 45, 0.1) !important;
+}
+
+html #showcase3DBtnInfo.btn-3d-info:active,
+html.light-mode #showcase3DBtnInfo.btn-3d-info:active {
+    transform: scale(0.96) !important;
+}
+
+/* Canh chữ & icon Thông tin ngang tầm hoàn hảo với chữ Xem phim */
+html #showcase3DBtnInfo.btn-3d-info > svg,
+html #showcase3DBtnInfo.btn-3d-info > span,
+html.light-mode #showcase3DBtnInfo.btn-3d-info > svg,
+html.light-mode #showcase3DBtnInfo.btn-3d-info > span {
+    position: relative !important;
+    z-index: 3 !important;
+    transform: translateY(1.5px) !important;
+}
+
+/* Nhánh lá thông nhựa ruồi & chùm quả đỏ Noel đậu tinh tế ở góc trên bên phải (đối xứng mũ ông già Noel bên trái) */
+html #showcase3DBtnInfo.btn-3d-info::after,
+html.light-mode #showcase3DBtnInfo.btn-3d-info::after {
+    content: "" !important;
+    position: absolute !important;
+    top: -10px !important;
+    right: -4px !important;
+    width: 30px !important;
+    height: 22px !important;
+    pointer-events: none !important;
+    z-index: 6 !important;
+    background-repeat: no-repeat !important;
+    background-position: center center !important;
+    background-size: contain !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 28' fill='none'%3E%3Cpath d='M21 15.5C15 11.2 9.2 10.2 5.2 12.2c2.4 2.4 2.8 4.8 1.5 6.8 4.2 1.2 9.5 0.5 14.3-3.5z' fill='%2322c55e' stroke='%233b2219' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M21 15.5c2.5-6.2 7.5-9.8 12.2-10.2-1 3.4 0 5.8 2.4 7.4-3.4 3.4-8.8 5-14.6 2.8z' fill='%2316a34a' stroke='%233b2219' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M10 15.2l9-0.5M23.5 13.2l7-4.2' stroke='%23bbf7d0' stroke-width='1.1' stroke-linecap='round' stroke-opacity='0.75'/%3E%3Ccircle cx='18.5' cy='16.8' r='3.1' fill='%23dc2626' stroke='%233b2219' stroke-width='1.8'/%3E%3Ccircle cx='24.5' cy='17.8' r='3.1' fill='%23ef4444' stroke='%233b2219' stroke-width='1.8'/%3E%3Ccircle cx='21.8' cy='13.5' r='3.3' fill='%23ef4444' stroke='%233b2219' stroke-width='1.8'/%3E%3Ccircle cx='20.8' cy='12.4' r='0.95' fill='%23ffffff'/%3E%3Ccircle cx='23.7' cy='16.8' r='0.85' fill='%23ffffff'/%3E%3C/svg%3E") !important;
+}
+
+/* 7. Nhãn trên Poster Phim phong cách Noel hòa trộn mượt mà, không viền vàng gắt, cụm PĐ/TM/LT dính sát đáy poster như bản gốc */
+
+/* 7a. Cụm nhãn chính giữa dính sát chân poster dọc (PHIM MỚI ĐỀ CỬ, trang danh sách, phim liên quan: PĐ / TM / LT / Full) — thon gọn tinh tế */
+body .card-bottom-pills-center {
+    bottom: 0 !important;
+    border-top-left-radius: 5px !important;
+    border-top-right-radius: 5px !important;
+    border-bottom-left-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+    border: none !important;
+    height: 17px !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    box-shadow: 0 -1.5px 6px rgba(0, 0, 0, 0.3) !important;
+    background: transparent !important;
+}
+
+body .card-bottom-pills-center .badge-seg-sub,
+body .card-bottom-pills-center .badge-seg-tm,
+body .card-bottom-pills-center .badge-seg-lt {
+    height: 100% !important;
+    line-height: 1 !important;
+    padding: 3px 7.5px 1px !important;
+    font-size: 9px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.1px !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    text-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.3) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
+    border: none !important;
+    background-repeat: no-repeat !important;
+    background-size: 100% 100% !important;
+}
+
+/* Nhãn PĐ / Full: Đỏ nhung Noel hòa trộn mái tuyết kem dịu mảnh ở mép trên */
+body .card-bottom-pills-center .badge-seg-sub {
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='sr' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.92'/%3E%3Cstop offset='100%25' stop-color='%23ffe4e6' stop-opacity='0.78'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L100,0 L100,17 Q75,27 50,12 Q25,27 0,17 Z' fill='url(%23sr)'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #f87171 0%, #ef4444 26%, #dc2626 68%, #b91c1c 100%) !important;
+}
+
+/* Nhãn TM (Thuyết minh): Xanh thông Noel hòa trộn tuyết nhẹ */
+body .card-bottom-pills-center .badge-seg-tm {
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='sg' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.92'/%3E%3Cstop offset='100%25' stop-color='%23dcfce7' stop-opacity='0.78'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L100,0 L100,17 Q75,27 50,12 Q25,27 0,17 Z' fill='url(%23sg)'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #4ade80 0%, #22c55e 26%, #16a34a 68%, #15803d 100%) !important;
+}
+
+/* Nhãn LT (Lồng tiếng): Xanh băng mùa đông hòa trộn tuyết nhẹ */
+body .card-bottom-pills-center .badge-seg-lt {
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='sb' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.92'/%3E%3Cstop offset='100%25' stop-color='%23e0f2fe' stop-opacity='0.78'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L100,0 L100,17 Q75,27 50,12 Q25,27 0,17 Z' fill='url(%23sb)'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #38bdf8 0%, #0ea5e9 26%, #0284c7 68%, #0369a1 100%) !important;
+}
+
+body .card-bottom-pills-center > span + span {
+    border-left: 1px solid rgba(255, 255, 255, 0.25) !important;
+}
+
+/* 7b. Các nhãn góc trên bên trái poster ngang (Tập X, Full, Vietsub, T.Minh, L.Tiếng, #Top) — thon gọn thanh thoát */
+body .ap-badge-gold,
+body .ap-badge-mint,
+body .ap-badge-cyan,
+body .ap-badge-rose,
+body .ap-badge-rank,
+body .cs-badge-episode,
+body .cs-badge-lang {
+    height: 18px !important;
+    min-height: 18px !important;
+    line-height: 1 !important;
+    padding: 3.5px 6.5px 1px !important;
+    font-size: 9px !important;
+    font-weight: 800 !important;
+    border-radius: 4.5px !important;
+    border: none !important;
+    box-sizing: border-box !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    text-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.3) !important;
+    background-repeat: no-repeat !important;
+    background-size: 100% 100% !important;
+    letter-spacing: 0.05px !important;
+}
+
+/* Tập X / Full / #Rank: Đỏ nhung Noel hòa trộn mái tuyết mềm */
+body .ap-badge-gold,
+body .ap-badge-rank,
+body .cs-badge-episode {
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='sr' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.92'/%3E%3Cstop offset='100%25' stop-color='%23ffe4e6' stop-opacity='0.78'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L100,0 L100,17 Q75,27 50,12 Q25,27 0,17 Z' fill='url(%23sr)'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #f87171 0%, #ef4444 26%, #dc2626 68%, #b91c1c 100%) !important;
+    box-shadow: 0 2px 6px rgba(185, 28, 28, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.36) !important;
+}
+
+/* Vietsub: Xanh thông Noel hòa trộn tuyết mềm */
+body .ap-badge-mint,
+body .cs-badge-lang {
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='sg' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.92'/%3E%3Cstop offset='100%25' stop-color='%23dcfce7' stop-opacity='0.78'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L100,0 L100,17 Q75,27 50,12 Q25,27 0,17 Z' fill='url(%23sg)'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #4ade80 0%, #22c55e 26%, #16a34a 68%, #15803d 100%) !important;
+    box-shadow: 0 2px 6px rgba(21, 128, 61, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.36) !important;
+}
+
+/* T.Minh: Xanh băng mùa đông hòa trộn tuyết mềm */
+body .ap-badge-cyan {
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='sb' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.92'/%3E%3Cstop offset='100%25' stop-color='%23e0f2fe' stop-opacity='0.78'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L100,0 L100,17 Q75,27 50,12 Q25,27 0,17 Z' fill='url(%23sb)'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #38bdf8 0%, #0ea5e9 26%, #0284c7 68%, #0369a1 100%) !important;
+    box-shadow: 0 2px 6px rgba(3, 105, 161, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.36) !important;
+}
+
+/* L.Tiếng: Đỏ dâu trầm hòa trộn tuyết mềm */
+body .ap-badge-rose {
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='sp' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.92'/%3E%3Cstop offset='100%25' stop-color='%23ffe4e6' stop-opacity='0.78'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L100,0 L100,17 Q75,27 50,12 Q25,27 0,17 Z' fill='url(%23sp)'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #fb7185 0%, #f43f5e 26%, #e11d48 68%, #be123c 100%) !important;
+    box-shadow: 0 2px 6px rgba(190, 18, 60, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.36) !important;
+}
+
+/* 7c. Nhãn Song Ngữ góc trên bên phải poster: thon gọn 18px, tím hòa trộn tuyết kem mềm mại */
+body .badge-song-ngu-pill,
+body .grid-badge-song-ngu-purple {
+    height: 18px !important;
+    min-height: 18px !important;
+    line-height: 1 !important;
+    padding: 3.5px 7px 1px !important;
+    border-radius: 4.5px !important;
+    border: none !important;
+    box-sizing: border-box !important;
+    font-size: 9px !important;
+    font-weight: 800 !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    text-shadow: 0 1px 1.5px rgba(46, 16, 101, 0.4) !important;
+    background-repeat: no-repeat !important;
+    background-size: 100% 100% !important;
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='sv' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.92'/%3E%3Cstop offset='100%25' stop-color='%23f3e8ff' stop-opacity='0.78'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L100,0 L100,17 Q75,27 50,12 Q25,27 0,17 Z' fill='url(%23sv)'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #c084fc 0%, #a855f7 26%, #9333ea 68%, #7e22ce 100%) !important;
+    box-shadow: 0 2px 7px rgba(126, 34, 206, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
+}
+
+body .badge-song-ngu-pill svg,
+body .grid-badge-song-ngu-purple svg {
+    width: 9.5px !important;
+    height: 9.5px !important;
+    color: #ffffff !important;
+    fill: #ffffff !important;
+}
+
+/* Mobile: siêu gọn thanh mảnh, PĐ/TM/LT dính sát đáy poster */
+@media (max-width: 639.98px) {
+    body .card-bottom-pills-center {
+        bottom: 0 !important;
+        height: 15px !important;
+        border-top-left-radius: 4px !important;
+        border-top-right-radius: 4px !important;
+        border-bottom-left-radius: 0 !important;
+        border-bottom-right-radius: 0 !important;
+    }
+    body .card-bottom-pills-center .badge-seg-sub,
+    body .card-bottom-pills-center .badge-seg-tm,
+    body .card-bottom-pills-center .badge-seg-lt {
+        font-size: 8px !important;
+        padding: 2.5px 6px 0.5px !important;
+    }
+    body .ap-badge-gold,
+    body .ap-badge-mint,
+    body .ap-badge-cyan,
+    body .ap-badge-rose,
+    body .ap-badge-rank,
+    body .cs-badge-episode,
+    body .cs-badge-lang,
+    body .badge-song-ngu-pill,
+    body .grid-badge-song-ngu-purple {
+        height: 15.5px !important;
+        min-height: 15.5px !important;
+        font-size: 8px !important;
+        padding: 3px 5px 0.5px !important;
+        border-radius: 4px !important;
+    }
+    body .badge-song-ngu-pill svg,
+    body .grid-badge-song-ngu-purple svg {
+        width: 8.5px !important;
+        height: 8.5px !important;
+    }
+}
+
+/* 7d. Nhãn "FULL HD" trên poster lớn trang chi tiết phim (/phim) & nhãn "Song Ngữ" poster trang xem phim (/xem-phim) — đồng bộ đỏ nhung / tím hòa trộn mái tuyết mềm, không viền vàng */
+body #posterQualityBadge.cinematic-gold-badge {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    height: 24px !important;
+    min-height: 24px !important;
+    line-height: 1 !important;
+    padding: 5.5px 10px 2px !important;
+    font-size: 11px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.7px !important;
+    border-radius: 6px !important;
+    border: none !important;
+    box-sizing: border-box !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32) !important;
+    background-repeat: no-repeat !important;
+    background-size: 100% 100% !important;
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='sr' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.93'/%3E%3Cstop offset='100%25' stop-color='%23ffe4e6' stop-opacity='0.8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L100,0 L100,19 Q75,30 50,14 Q25,30 0,19 Z' fill='url(%23sr)'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #f87171 0%, #ef4444 26%, #dc2626 68%, #b91c1c 100%) !important;
+    box-shadow: 0 3px 10px rgba(185, 28, 28, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.42) !important;
+}
+
+@media (max-width: 639.98px) {
+    body #posterQualityBadge.cinematic-gold-badge {
+        top: 10px !important;
+        left: 10px !important;
+        height: 21px !important;
+        min-height: 21px !important;
+        padding: 4.5px 8.5px 1.5px !important;
+        font-size: 9.5px !important;
+        border-radius: 5px !important;
+    }
+}
+
+body #sidebar-poster-badge {
+    border: none !important;
+    padding: 4px 6.5px 1.5px !important;
+    border-radius: 4.5px !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    text-shadow: 0 1px 1.5px rgba(46, 16, 101, 0.4) !important;
+    background-repeat: no-repeat !important;
+    background-size: 100% 100% !important;
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='sv' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.92'/%3E%3Cstop offset='100%25' stop-color='%23f3e8ff' stop-opacity='0.78'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L100,0 L100,18 Q75,28 50,13 Q25,28 0,18 Z' fill='url(%23sv)'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #c084fc 0%, #a855f7 26%, #9333ea 68%, #7e22ce 100%) !important;
+    box-shadow: 0 2px 7px rgba(126, 34, 206, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
+}
+
+/* 8. Ô Chọn Tập & Tập FULL phong cách Noel phủ tuyết gợn sóng (Đồng bộ cả /phim & /xem-phim, Dark Mode & Light Mode) */
+
+/* 8a. Trạng thái mặc định các ô tập (Tập 1, Tập 2, Tập 3...): Cân đối nhỏ gọn + Mái tuyết gợn 3 nhịp tinh tế */
+html body #episodes-desktop a,
+html body #episodes-mobile a,
+html body #episode-list button,
+html body #episode-list a,
+html body .ep-btn,
+html body .ep-grid-btn,
+html body a.server-episode-item {
+    position: relative !important;
+    overflow: hidden !important;
+    height: 33px !important;
+    min-height: 33px !important;
+    border-radius: 8px !important;
+    padding: 7px 9px 5px !important;
+    font-size: 12px !important;
+    line-height: 1.15 !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    background-color: #1f2436 !important;
+    background-repeat: no-repeat !important;
+    background-size: 100% 100% !important;
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M0,0 L200,0 L200,7 Q168,11.5 136,6 Q102,11.5 74,5 Q40,11.5 0,7 Z' fill='%23ffffff' fill-opacity='0.22'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #272d44 0%, #1f2436 55%, #181c2b 100%) !important;
+    color: #f1f5f9 !important;
+    -webkit-text-fill-color: #f1f5f9 !important;
+    font-weight: 700 !important;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2) !important;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease !important;
+}
+
+@media (max-width: 639px) {
+    html body #episodes-mobile a,
+    html body #episode-list button,
+    html body #episode-list a,
+    html body .ep-btn,
+    html body .ep-grid-btn {
+        height: 30px !important;
+        min-height: 30px !important;
+        font-size: 11.5px !important;
+        padding: 6px 8px 4px !important;
+        border-radius: 8px !important;
+    }
+}
+
+/* Light Mode — ô tập mặc định: nền kem sâm panh dịu + mái tuyết trắng tinh nổi rõ */
+html.light-mode body #episodes-desktop a,
+html.light-mode body #episodes-mobile a,
+html.light-mode body #episode-list button,
+html.light-mode body #episode-list button:not(.active),
+html.light-mode body #episode-list a,
+html.light-mode body .ep-btn,
+html.light-mode body .ep-grid-btn,
+html.light-mode body a.server-episode-item {
+    border: 1px solid #dfd3c0 !important;
+    background-color: #f4ece0 !important;
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M0,0 L200,0 L200,7 Q168,11.5 136,6 Q102,11.5 74,5 Q40,11.5 0,7 Z' fill='%23ffffff'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #ffffff 0%, #ffffff 10%, #f6efe3 13%, #eee4d4 68%, #e6dac6 100%) !important;
+    color: #1c1917 !important;
+    -webkit-text-fill-color: #1c1917 !important;
+    box-shadow: 0 1px 4px rgba(78, 64, 45, 0.07) !important;
+}
+
+/* 8b. Ô Tập đang chọn (.active), khi rê chuột (:hover) & Ô Tập FULL / Bản FULL: Đúng mẫu Vàng Hổ Phách phủ mái tuyết kem + chữ đen đậm */
+html body #episodes-desktop a:hover,
+html body #episodes-mobile a:hover,
+html body #episodes-desktop a.active,
+html body #episodes-mobile a.active,
+html body #episodes-desktop a[href*="/full"],
+html body #episodes-mobile a[href*="/full"],
+html body #episode-list button:hover,
+html body #episode-list button:not(.active):hover,
+html body #episode-list button.active,
+html body #episode-list a:hover,
+html body #episode-list a.active,
+html body .ep-btn:hover,
+html body .ep-btn.active,
+html body .ep-grid-btn:hover,
+html body .ep-grid-btn.active,
+html body a.server-episode-item:hover,
+html body a.server-episode-item.active,
+html.light-mode body #episodes-desktop a:hover,
+html.light-mode body #episodes-mobile a:hover,
+html.light-mode body #episodes-desktop a.active,
+html.light-mode body #episodes-mobile a.active,
+html.light-mode body #episodes-desktop a[href*="/full"],
+html.light-mode body #episodes-mobile a[href*="/full"],
+html.light-mode body #episode-list button:hover,
+html.light-mode body #episode-list button:not(.active):hover,
+html.light-mode body #episode-list button.active,
+html.light-mode body #episode-list a:hover,
+html.light-mode body #episode-list a.active,
+html.light-mode body .ep-btn:hover,
+html.light-mode body .ep-btn.active,
+html.light-mode body .ep-grid-btn:hover,
+html.light-mode body .ep-grid-btn.active,
+html.light-mode body a.server-episode-item:hover,
+html.light-mode body a.server-episode-item.active {
+    border: 1px solid #f59e0b !important;
+    background-color: #f59e0b !important;
+    background-repeat: no-repeat !important;
+    background-size: 100% 100% !important;
+    background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 40' preserveAspectRatio='none'%3E%3Cpath d='M0,0 L200,0 L200,7 Q168,11.5 136,6 Q102,11.5 74,5 Q40,11.5 0,7 Z' fill='%23fffbf2'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #fffbf2 0%, #fffbf2 10%, #fbbf24 13%, #f59e0b 68%, #ea9305 100%) !important;
+    color: #1c1917 !important;
+    -webkit-text-fill-color: #1c1917 !important;
+    font-weight: 800 !important;
+    box-shadow: 0 2px 8px rgba(245, 158, 11, 0.26) !important;
+}
+
+/* Đảm bảo icon Play và chữ trong ô tập vàng luôn đen sắc nét */
+html body #episodes-desktop a:hover svg,
+html body #episodes-mobile a:hover svg,
+html body #episodes-desktop a.active svg,
+html body #episodes-mobile a.active svg,
+html body #episodes-desktop a[href*="/full"] svg,
+html body #episodes-mobile a[href*="/full"] svg,
+html body #episode-list button.active svg,
+html.light-mode body #episodes-desktop a:hover svg,
+html.light-mode body #episodes-mobile a:hover svg,
+html.light-mode body #episodes-desktop a.active svg,
+html.light-mode body #episodes-mobile a.active svg,
+html.light-mode body #episodes-desktop a[href*="/full"] svg,
+html.light-mode body #episodes-mobile a[href*="/full"] svg,
+html.light-mode body #episode-list button.active svg,
+html.light-mode body #episodes-desktop a:hover svg path,
+html.light-mode body #episodes-mobile a:hover svg path,
+html.light-mode body #episodes-desktop a.active svg path,
+html.light-mode body #episodes-mobile a.active svg path,
+html.light-mode body #episodes-desktop a[href*="/full"] svg path,
+html.light-mode body #episodes-mobile a[href*="/full"] svg path {
+    fill: #1c1917 !important;
+    color: #1c1917 !important;
+}
+
+/* ============================================================================
+   9. DÂY ĐÈN NHÁY NOEL MINI TRÊN MÉP TRÊN THẺ "CÁC BẢN CHIẾU" (.ap-version-card)
+   - Dây bạc-xanh cong mềm ôm sát mép trên + bóng đèn mini Đỏ / Vàng / Xanh Lá / Xanh Dương
+   - Hiệu ứng nháy luân phiên 2 nhịp bằng pure GPU opacity (60 FPS, không biến dạng tỉ lệ bóng)
+   ============================================================================ */
+#versions-container .ap-version-card::before,
+#versions-container .ap-version-card::after {
+    content: "" !important;
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 11px !important;
+    pointer-events: none !important;
+    z-index: 12 !important;
+    background-repeat: repeat-x !important;
+    background-position: left top !important;
+    background-size: 200px 11px !important;
+    will-change: opacity;
+}
+
+/* Nhịp A: Dây đèn uốn cong thanh mảnh + bóng Đỏ & Xanh Lá tỏa sáng dịu */
+#versions-container .ap-version-card::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='11' viewBox='0 0 200 11'%3E%3Cdefs%3E%3CradialGradient id='gr' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ff5a5f' stop-opacity='0.85'/%3E%3Cstop offset='100%25' stop-color='%23ef4444' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='gg' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%2334d399' stop-opacity='0.85'/%3E%3Cstop offset='100%25' stop-color='%2322c55e' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M0,1.2 Q28,6.2 58,1.0 T124,1.0 T190,1.0 L200,1.6' fill='none' stroke='%239ec5fe' stroke-opacity='0.58' stroke-width='1.05'/%3E%3Cellipse cx='29' cy='4.3' rx='7' ry='4.2' fill='url(%23gr)'/%3E%3Cellipse cx='29' cy='4.1' rx='3.1' ry='2.0' fill='%23ef4444'/%3E%3Cellipse cx='28.3' cy='3.6' rx='1.0' ry='0.6' fill='%23fecaca'/%3E%3Cellipse cx='124' cy='4.3' rx='7' ry='4.2' fill='url(%23gg)'/%3E%3Cellipse cx='124' cy='4.1' rx='3.1' ry='2.0' fill='%2322c55e'/%3E%3Cellipse cx='123.3' cy='3.6' rx='1.0' ry='0.6' fill='%23bbf7d0'/%3E%3C/svg%3E") !important;
+    animation: noelMiniCardTwinkleA 2.4s ease-in-out infinite !important;
+}
+
+/* Nhịp B: Bóng Vàng & Xanh Dương nháy đối pha mượt mà */
+#versions-container .ap-version-card::after {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='11' viewBox='0 0 200 11'%3E%3Cdefs%3E%3CradialGradient id='gy' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23fde047' stop-opacity='0.85'/%3E%3Cstop offset='100%25' stop-color='%23eab308' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='gb' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%2360a5fa' stop-opacity='0.85'/%3E%3Cstop offset='100%25' stop-color='%233b82f6' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cellipse cx='76' cy='4.3' rx='7' ry='4.2' fill='url(%23gy)'/%3E%3Cellipse cx='76' cy='4.1' rx='3.1' ry='2.0' fill='%23f59e0b'/%3E%3Cellipse cx='75.3' cy='3.6' rx='1.0' ry='0.6' fill='%23fef08a'/%3E%3Cellipse cx='172' cy='4.3' rx='7' ry='4.2' fill='url(%23gb)'/%3E%3Cellipse cx='172' cy='4.1' rx='3.1' ry='2.0' fill='%233b82f6'/%3E%3Cellipse cx='171.3' cy='3.6' rx='1.0' ry='0.6' fill='%23bfdbfe'/%3E%3C/svg%3E") !important;
+    animation: noelMiniCardTwinkleB 2.4s ease-in-out infinite !important;
+}
+
+#versions-container .ap-version-card:nth-child(even)::before {
+    animation-delay: -1.2s !important;
+}
+#versions-container .ap-version-card:nth-child(even)::after {
+    animation-delay: -1.2s !important;
+}
+
+@keyframes noelMiniCardTwinkleA {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+}
+@keyframes noelMiniCardTwinkleB {
+    0%, 100% { opacity: 0.42; }
+    50% { opacity: 1; }
+}
+
+/* ============================================================================
+   10. TUYẾT PHỦ UỐN LƯỢN RÕ NÉT + TUYẾT BỤI CHẤM CHẤM NHƯ THẬT TRÊN THẺ "BẠN ĐANG QUAN TÂM GÌ?" (DESKTOP >= 1024px)
+   - 6 khuôn sóng tuyết & hạt tuyết RIÊNG BIỆT (:nth-child(6n+1..6)) — không thẻ nào trùng nhau
+   - Độ cong uốn lượn sâu mềm tự nhiên (nhấp nhô 3px -> 13px), vẫn gọn phía trên icon góc trái
+   ============================================================================ */
+@media (min-width: 1024px) {
+    html body #desktopHeroShowcase .interest-card::after,
+    html.light-mode body #desktopHeroShowcase .interest-card::after {
+        content: "" !important;
+        display: block !important;
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        height: 54px !important;
+        pointer-events: none !important;
+        z-index: 8 !important;
+        border-top-left-radius: inherit !important;
+        border-top-right-radius: inherit !important;
+        background-repeat: no-repeat, repeat-x !important;
+        background-position: top center, 0 0 !important;
+        background-size: 100% 18px, 220px 54px !important;
+        filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.28)) !important;
+        transition: opacity 0.25s ease !important;
+    }
+
+    /* Thẻ 1 (Phim Bộ): Mái tuyết lượn sóng mềm 2 đỉnh lệch phải & mép phải */
+    html body #desktopHeroShowcase .interest-card:nth-child(6n+1)::after,
+    html.light-mode body #desktopHeroShowcase .interest-card:nth-child(6n+1)::after {
+        background-position: top center, 0 0 !important;
+        background-image:
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 18' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='s1' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23eef6ff' stop-opacity='0.94'/%3E%3Cstop offset='100%25' stop-color='%23dbeafe' stop-opacity='0.65'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L240,0 L240,10.5 C224,14.5 204,13.5 186,6.8 C170,1.6 146,13.8 118,12.2 C92,10.8 76,3.2 52,5.8 C30,8.2 14,4.2 0,7.5 Z' fill='url(%23s1)'/%3E%3Cpath d='M0,0 L240,0 L240,7.8 C224,11.5 204,10.6 186,4.8 C170,0.8 146,10.8 118,9.4 C92,8.2 76,1.8 52,4.0 C30,6.0 14,2.8 0,5.2 Z' fill='%23ffffff' fill-opacity='0.96'/%3E%3C/svg%3E"),
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='54' viewBox='0 0 220 54'%3E%3Cdefs%3E%3CradialGradient id='g1' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.95'/%3E%3Cstop offset='55%25' stop-color='%23ffffff' stop-opacity='0.4'/%3E%3Cstop offset='100%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='14' cy='11' r='1.1' fill='%23fff' fill-opacity='0.88'/%3E%3Ccircle cx='34' cy='9' r='0.8' fill='%23fff' fill-opacity='0.7'/%3E%3Ccircle cx='56' cy='12' r='1.4' fill='%23fff' fill-opacity='0.9'/%3E%3Ccircle cx='78' cy='19' r='2.1' fill='url(%23g1)'/%3E%3Ccircle cx='96' cy='15' r='1.0' fill='%23fff' fill-opacity='0.82'/%3E%3Ccircle cx='116' cy='17' r='1.5' fill='%23fff' fill-opacity='0.88'/%3E%3Ccircle cx='134' cy='27' r='2.2' fill='url(%23g1)'/%3E%3Ccircle cx='152' cy='13' r='0.9' fill='%23fff' fill-opacity='0.78'/%3E%3Ccircle cx='174' cy='11' r='1.2' fill='%23fff' fill-opacity='0.86'/%3E%3Ccircle cx='192' cy='21' r='2.0' fill='url(%23g1)'/%3E%3Ccircle cx='208' cy='16' r='1.15' fill='%23fff' fill-opacity='0.85'/%3E%3Ccircle cx='44' cy='29' r='1.6' fill='url(%23g1)'/%3E%3Ccircle cx='108' cy='36' r='1.7' fill='url(%23g1)'/%3E%3Ccircle cx='168' cy='34' r='1.8' fill='url(%23g1)'/%3E%3Ccircle cx='202' cy='41' r='1.4' fill='url(%23g1)'/%3E%3C/svg%3E") !important;
+    }
+
+    /* Thẻ 2 (Phim Mới): Bờ tuyết dày uốn lượn giữa-trái, lượn võng thanh mảnh sang phải */
+    html body #desktopHeroShowcase .interest-card:nth-child(6n+2)::after,
+    html.light-mode body #desktopHeroShowcase .interest-card:nth-child(6n+2)::after {
+        background-position: top center, -18px 0 !important;
+        background-image:
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 18' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='s2' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23eef6ff' stop-opacity='0.94'/%3E%3Cstop offset='100%25' stop-color='%23dbeafe' stop-opacity='0.65'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L240,0 L240,6.2 C226,11.8 206,12.2 190,5.2 C172,2.4 156,7.4 134,5.4 C112,3.4 98,14.8 72,13.6 C48,12.4 40,4.0 20,4.6 C10,4.9 4,6.4 0,5.2 Z' fill='url(%23s2)'/%3E%3Cpath d='M0,0 L240,0 L240,4.4 C226,9.2 206,9.6 190,3.6 C172,1.2 156,5.2 134,3.8 C112,2.2 98,11.6 72,10.6 C48,9.6 40,2.6 20,3.2 C10,3.5 4,4.6 0,3.6 Z' fill='%23ffffff' fill-opacity='0.96'/%3E%3C/svg%3E"),
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='54' viewBox='0 0 220 54'%3E%3Cdefs%3E%3CradialGradient id='g2' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.95'/%3E%3Cstop offset='55%25' stop-color='%23ffffff' stop-opacity='0.4'/%3E%3Cstop offset='100%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='22' cy='10' r='0.95' fill='%23fff' fill-opacity='0.82'/%3E%3Ccircle cx='48' cy='15' r='1.35' fill='%23fff' fill-opacity='0.9'/%3E%3Ccircle cx='68' cy='18' r='1.1' fill='%23fff' fill-opacity='0.84'/%3E%3Ccircle cx='86' cy='21' r='2.0' fill='url(%23g2)'/%3E%3Ccircle cx='106' cy='13' r='0.85' fill='%23fff' fill-opacity='0.74'/%3E%3Ccircle cx='128' cy='11' r='1.2' fill='%23fff' fill-opacity='0.86'/%3E%3Ccircle cx='146' cy='24' r='2.2' fill='url(%23g2)'/%3E%3Ccircle cx='166' cy='12' r='1.0' fill='%23fff' fill-opacity='0.8'/%3E%3Ccircle cx='186' cy='17' r='1.4' fill='%23fff' fill-opacity='0.9'/%3E%3Ccircle cx='206' cy='14' r='0.9' fill='%23fff' fill-opacity='0.78'/%3E%3Ccircle cx='32' cy='31' r='1.5' fill='url(%23g2)'/%3E%3Ccircle cx='94' cy='38' r='1.9' fill='url(%23g2)'/%3E%3Ccircle cx='158' cy='37' r='1.5' fill='url(%23g2)'/%3E%3Ccircle cx='198' cy='29' r='1.8' fill='url(%23g2)'/%3E%3C/svg%3E") !important;
+    }
+
+    /* Thẻ 3 (Hành Động): 2 gò tuyết đôi rõ nét (32% & 74%) kèm thung lũng giữa */
+    html body #desktopHeroShowcase .interest-card:nth-child(6n+3)::after,
+    html.light-mode body #desktopHeroShowcase .interest-card:nth-child(6n+3)::after {
+        background-position: top center, -34px 0 !important;
+        background-image:
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 18' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='s3' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23eef6ff' stop-opacity='0.94'/%3E%3Cstop offset='100%25' stop-color='%23dbeafe' stop-opacity='0.65'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L240,0 L240,7.2 C226,4.2 214,3.4 198,11.6 C182,15.2 162,13.6 146,5.8 C132,1.8 112,2.4 98,11.8 C84,15.0 64,13.2 50,6.2 C38,2.6 20,4.2 0,6.8 Z' fill='url(%23s3)'/%3E%3Cpath d='M0,0 L240,0 L240,5.2 C226,2.8 214,2.2 198,9.0 C182,12.0 162,10.6 146,4.2 C132,1.0 112,1.4 98,9.2 C84,12.0 64,10.4 50,4.4 C38,1.8 20,2.8 0,4.8 Z' fill='%23ffffff' fill-opacity='0.96'/%3E%3C/svg%3E"),
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='54' viewBox='0 0 220 54'%3E%3Cdefs%3E%3CradialGradient id='g3' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.95'/%3E%3Cstop offset='55%25' stop-color='%23ffffff' stop-opacity='0.4'/%3E%3Cstop offset='100%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='18' cy='13' r='1.2' fill='%23fff' fill-opacity='0.85'/%3E%3Ccircle cx='42' cy='10' r='0.8' fill='%23fff' fill-opacity='0.72'/%3E%3Ccircle cx='66' cy='18' r='1.5' fill='%23fff' fill-opacity='0.92'/%3E%3Ccircle cx='88' cy='25' r='2.1' fill='url(%23g3)'/%3E%3Ccircle cx='112' cy='10' r='1.0' fill='%23fff' fill-opacity='0.8'/%3E%3Ccircle cx='134' cy='14' r='1.3' fill='%23fff' fill-opacity='0.88'/%3E%3Ccircle cx='158' cy='22' r='2.3' fill='url(%23g3)'/%3E%3Ccircle cx='180' cy='18' r='1.15' fill='%23fff' fill-opacity='0.86'/%3E%3Ccircle cx='204' cy='11' r='0.9' fill='%23fff' fill-opacity='0.76'/%3E%3Ccircle cx='54' cy='34' r='1.7' fill='url(%23g3)'/%3E%3Ccircle cx='122' cy='31' r='1.6' fill='url(%23g3)'/%3E%3Ccircle cx='190' cy='39' r='1.8' fill='url(%23g3)'/%3E%3C/svg%3E") !important;
+    }
+
+    /* Thẻ 4 (Tình Cảm): Đổ tuyết dày mềm về góc phải, lượn gợn mảnh nhẹ bên trái */
+    html body #desktopHeroShowcase .interest-card:nth-child(6n+4)::after,
+    html.light-mode body #desktopHeroShowcase .interest-card:nth-child(6n+4)::after {
+        background-position: top center, -52px 0 !important;
+        background-image:
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 18' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='s4' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23eef6ff' stop-opacity='0.94'/%3E%3Cstop offset='100%25' stop-color='%23dbeafe' stop-opacity='0.65'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L240,0 L240,12.8 C222,15.6 196,15.4 176,9.2 C160,4.2 142,2.2 124,7.4 C108,11.8 92,10.2 76,5.2 C62,1.6 42,6.4 24,5.4 C12,4.8 4,6.2 0,5.2 Z' fill='url(%23s4)'/%3E%3Cpath d='M0,0 L240,0 L240,9.8 C222,12.4 196,12.2 176,7.0 C160,2.8 142,1.4 124,5.4 C108,8.8 92,7.6 76,3.8 C62,1.0 42,4.6 24,3.8 C12,3.4 4,4.4 0,3.6 Z' fill='%23ffffff' fill-opacity='0.96'/%3E%3C/svg%3E"),
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='54' viewBox='0 0 220 54'%3E%3Cdefs%3E%3CradialGradient id='g4' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.95'/%3E%3Cstop offset='55%25' stop-color='%23ffffff' stop-opacity='0.4'/%3E%3Cstop offset='100%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='12' cy='12' r='0.9' fill='%23fff' fill-opacity='0.8'/%3E%3Ccircle cx='38' cy='14' r='1.3' fill='%23fff' fill-opacity='0.88'/%3E%3Ccircle cx='62' cy='9' r='0.85' fill='%23fff' fill-opacity='0.74'/%3E%3Ccircle cx='86' cy='16' r='1.4' fill='%23fff' fill-opacity='0.9'/%3E%3Ccircle cx='110' cy='22' r='2.1' fill='url(%23g4)'/%3E%3Ccircle cx='132' cy='12' r='1.1' fill='%23fff' fill-opacity='0.84'/%3E%3Ccircle cx='154' cy='19' r='1.9' fill='url(%23g4)'/%3E%3Ccircle cx='178' cy='15' r='1.3' fill='%23fff' fill-opacity='0.9'/%3E%3Ccircle cx='198' cy='24' r='2.2' fill='url(%23g4)'/%3E%3Ccircle cx='212' cy='18' r='1.1' fill='%23fff' fill-opacity='0.86'/%3E%3Ccircle cx='28' cy='32' r='1.6' fill='url(%23g4)'/%3E%3Ccircle cx='96' cy='37' r='1.5' fill='url(%23g4)'/%3E%3Ccircle cx='164' cy='35' r='1.8' fill='url(%23g4)'/%3E%3C/svg%3E") !important;
+    }
+
+    /* Thẻ 5 (Hài Hước): Sóng tuyết 3 nhịp nhấp nhô vui mắt kèm giọt tuyết nhỏ */
+    html body #desktopHeroShowcase .interest-card:nth-child(6n+5)::after,
+    html.light-mode body #desktopHeroShowcase .interest-card:nth-child(6n+5)::after {
+        background-position: top center, -70px 0 !important;
+        background-image:
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 18' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='s5' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23eef6ff' stop-opacity='0.94'/%3E%3Cstop offset='100%25' stop-color='%23dbeafe' stop-opacity='0.65'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L240,0 L240,8.2 C228,13.6 210,13.8 196,6.2 C184,1.6 168,1.8 156,10.8 C144,14.8 124,14.2 112,5.6 C100,1.6 82,2.2 70,11.2 C58,14.2 44,11.4 34,5.4 C24,2.0 10,4.6 0,7.2 Z' fill='url(%23s5)'/%3E%3Cpath d='M0,0 L240,0 L240,6.0 C228,10.6 210,10.8 196,4.4 C184,1.0 168,1.2 156,8.2 C144,11.8 124,11.2 112,4.0 C100,1.0 82,1.4 70,8.6 C58,11.2 44,8.8 34,3.8 C24,1.2 10,3.2 0,5.2 Z' fill='%23ffffff' fill-opacity='0.96'/%3E%3C/svg%3E"),
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='54' viewBox='0 0 220 54'%3E%3Cdefs%3E%3CradialGradient id='g5' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.95'/%3E%3Cstop offset='55%25' stop-color='%23ffffff' stop-opacity='0.4'/%3E%3Cstop offset='100%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='10' r='1.0' fill='%23fff' fill-opacity='0.82'/%3E%3Ccircle cx='44' cy='17' r='1.4' fill='%23fff' fill-opacity='0.9'/%3E%3Ccircle cx='68' cy='14' r='1.1' fill='%23fff' fill-opacity='0.84'/%3E%3Ccircle cx='92' cy='21' r='2.0' fill='url(%23g5)'/%3E%3Ccircle cx='116' cy='11' r='0.9' fill='%23fff' fill-opacity='0.78'/%3E%3Ccircle cx='140' cy='18' r='1.45' fill='%23fff' fill-opacity='0.92'/%3E%3Ccircle cx='162' cy='27' r='2.2' fill='url(%23g5)'/%3E%3Ccircle cx='186' cy='12' r='1.05' fill='%23fff' fill-opacity='0.84'/%3E%3Ccircle cx='208' cy='17' r='1.3' fill='%23fff' fill-opacity='0.88'/%3E%3Ccircle cx='36' cy='35' r='1.7' fill='url(%23g5)'/%3E%3Ccircle cx='106' cy='33' r='1.6' fill='url(%23g5)'/%3E%3Ccircle cx='182' cy='38' r='1.7' fill='url(%23g5)'/%3E%3C/svg%3E") !important;
+    }
+
+    /* Thẻ 6 (Hoạt Hình): Đỉnh tuyết bồng cao mềm ở giữa-trái, lượn võng dài sang phải */
+    html body #desktopHeroShowcase .interest-card:nth-child(6n+6)::after,
+    html.light-mode body #desktopHeroShowcase .interest-card:nth-child(6n+6)::after {
+        background-position: top center, -96px 0 !important;
+        background-image:
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 18' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='s6' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='72%25' stop-color='%23eef6ff' stop-opacity='0.94'/%3E%3Cstop offset='100%25' stop-color='%23dbeafe' stop-opacity='0.65'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,0 L240,0 L240,10.2 C228,13.4 212,6.2 194,4.2 C174,2.0 154,11.6 132,12.6 C108,13.6 92,4.6 74,11.4 C58,15.0 42,11.2 30,5.2 C18,2.2 8,5.6 0,6.4 Z' fill='url(%23s6)'/%3E%3Cpath d='M0,0 L240,0 L240,7.4 C228,10.2 212,4.4 194,2.8 C174,1.2 154,8.8 132,9.8 C108,10.6 92,3.2 74,8.6 C58,11.8 42,8.6 30,3.6 C18,1.4 8,3.8 0,4.6 Z' fill='%23ffffff' fill-opacity='0.96'/%3E%3C/svg%3E"),
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='54' viewBox='0 0 220 54'%3E%3Cdefs%3E%3CradialGradient id='g6' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.95'/%3E%3Cstop offset='55%25' stop-color='%23ffffff' stop-opacity='0.4'/%3E%3Cstop offset='100%25' stop-color='%23ffffff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='20' cy='11' r='1.1' fill='%23fff' fill-opacity='0.84'/%3E%3Ccircle cx='46' cy='16' r='1.35' fill='%23fff' fill-opacity='0.9'/%3E%3Ccircle cx='68' cy='21' r='2.1' fill='url(%23g6)'/%3E%3Ccircle cx='94' cy='13' r='0.9' fill='%23fff' fill-opacity='0.78'/%3E%3Ccircle cx='120' cy='18' r='1.4' fill='%23fff' fill-opacity='0.92'/%3E%3Ccircle cx='144' cy='25' r='2.0' fill='url(%23g6)'/%3E%3Ccircle cx='168' cy='12' r='1.0' fill='%23fff' fill-opacity='0.82'/%3E%3Ccircle cx='192' cy='15' r='1.3' fill='%23fff' fill-opacity='0.88'/%3E%3Ccircle cx='210' cy='22' r='1.9' fill='url(%23g6)'/%3E%3Ccircle cx='34' cy='34' r='1.5' fill='url(%23g6)'/%3E%3Ccircle cx='108' cy='38' r='1.8' fill='url(%23g6)'/%3E%3Ccircle cx='178' cy='33' r='1.6' fill='url(%23g6)'/%3E%3C/svg%3E") !important;
+    }
+}
+
+/* Mũ Noel + Dây đèn luôn chạy mượt bằng pure GPU opacity (kể cả khi Windows tắt hiệu ứng hệ thống) */
+
+/* ==========================================================================
+   8. ÔNG GIÀ NOEL NẰM VẮT NGANG TRÊN ĐỈNH THUMBNAIL Ô ĐẦU TIÊN (DESKTOP HERO)
+      Hai tay ôm mép khung & chân khẽ đung đưa mượt 60 FPS thuần GPU
+   ========================================================================== */
+.noel-thumb-santa {
+    display: none;
+}
+
+@media (min-width: 769px) {
+    /* Mở rộng khoảng không phía trên thanh thumbnail mà không làm lệch vị trí hàng thumbnail */
+    #desktopHeroShowcase .hero-thumbnails-right-col {
+        height: 82px !important;
+        margin-top: -18px !important;
+        overflow: visible !important;
+    }
+
+    #desktopHeroShowcase #heroThumbnails {
+        height: 82px !important;
+        align-items: flex-end !important;
+        padding: 30px 2px 12px !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Cho phép ô thumbnail đầu tiên hiển thị Ông già Noel vượt khỏi viền trên mà ảnh bên trong vẫn bo góc gọn */
+    #desktopHeroShowcase #heroThumbnails .hero-thumb-item:first-child {
+        overflow: visible !important;
+        z-index: 4;
+    }
+
+    #desktopHeroShowcase #heroThumbnails .hero-thumb-item:first-child > img {
+        border-radius: 5.5px !important;
+    }
+
+    #desktopHeroShowcase #heroThumbnails .hero-thumb-item:first-child .noel-thumb-santa {
+        display: block !important;
+        position: absolute !important;
+        top: -25.5px !important;
+        left: 5px !important;
+        width: 58px !important;
+        height: 30.5px !important;
+        pointer-events: none !important;
+        user-select: none !important;
+        z-index: 6 !important;
+        filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+    }
+
+    #desktopHeroShowcase .noel-thumb-santa-svg {
+        width: 100% !important;
+        height: 100% !important;
+        display: block !important;
+        overflow: visible !important;
+    }
+
+    #desktopHeroShowcase .noel-santa-leg {
+        transform-box: view-box;
+        transform-origin: 25px 31px;
+        will-change: transform;
+        animation: apNoelSantaLegKick 2.2s ease-in-out infinite !important;
+    }
+}
+
+@keyframes apNoelSantaLegKick {
+    0%, 100% { transform: rotate(0deg); }
+    30%      { transform: rotate(10deg); }
+    62%      { transform: rotate(-6deg); }
+}

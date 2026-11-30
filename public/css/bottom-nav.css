@@ -1,7 +1,7 @@
 /* ============================================================
-   A PHIM — Mobile Bottom Navigation Bar (Glassmorphism & Slender Side Icons)
-   5 Tabs: Bộ lọc — Lịch sử — [Trang chủ Floating Center] — Yêu thích — Tài khoản
-   Slender 1.35 stroke icons & 450 font-weight labels for elegant contrast
+   A PHIM — Mobile Bottom Navigation Bar
+   5 Tabs: Phim ngắn — Khám phá — [Trang chủ Medallion] — Lịch sử — Tài khoản
+   Concentric curved notch, clean borderless gold Home medallion, original slender side icons
    ============================================================ */
 
 @media (max-width: 1023px) {
@@ -11,9 +11,7 @@
     }
     body {
         max-width: 100vw !important;
-    }
-    body {
-        padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+        padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
     }
 }
 
@@ -27,7 +25,8 @@
     right: 0 !important;
     width: 100% !important;
     max-width: 100% !important;
-    height: 68px !important;
+    height: calc(62px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 0 !important;
     box-sizing: border-box !important;
     z-index: 9500 !important;
     background: transparent !important;
@@ -45,36 +44,125 @@
     }
 }
 
-/* Background SVG Curved Notch */
-.bn-bg-svg {
+/* ── Pixel-Exact Concentric Curved Notch SVG Surface (Static — Painted Once) ── */
+#bottom-nav-dock .bn-bg-svg {
     position: absolute;
-    bottom: 0;
+    top: 0;
     left: 0;
     width: 100% !important;
     max-width: 100% !important;
-    height: 68px;
+    height: 62px !important;
     pointer-events: none;
     z-index: 1;
-    filter: drop-shadow(0 -4px 12px rgba(0, 0, 0, 0.4)) drop-shadow(0 0 10px rgba(252, 213, 118, 0.15));
+    filter: drop-shadow(0 -8px 20px rgba(0, 0, 0, 0.52));
 }
 
-/* Five fixed columns keep every icon aligned with the centered notch. */
-.bn-tabs-container {
-    position: relative;
+/* ── Dedicated 0-Repaint GPU Overlay for 6 Noel Rim Fairy Lights ── */
+#bottom-nav-dock .bn-noel-lights-wrap {
+    position: absolute;
+    top: -8px;
+    left: 0;
+    width: 100%;
+    height: 18px;
+    pointer-events: none;
     z-index: 2;
+    contain: layout style paint;
+}
+
+#bottom-nav-dock .bn-noel-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+}
+
+#bottom-nav-dock .bn-noel-shell {
+    stroke: #334155;
+    fill-opacity: 0.86;
+}
+
+#bottom-nav-dock .bn-noel-shell-red   { fill: #4a1c1c; }
+#bottom-nav-dock .bn-noel-shell-green { fill: #143d25; }
+#bottom-nav-dock .bn-noel-shell-gold  { fill: #473314; }
+#bottom-nav-dock .bn-noel-shell-blue  { fill: #183452; }
+
+#bottom-nav-dock .bn-noel-lit-layer {
+    will-change: opacity;
+    transform: translateZ(0);
+}
+
+#bottom-nav-dock .bn-noel-lit-odd {
+    animation: bnNoelOddSeq 10s linear infinite !important;
+}
+
+#bottom-nav-dock .bn-noel-lit-even {
+    animation: bnNoelEvenSeq 10s linear infinite !important;
+}
+
+@keyframes bnNoelOddSeq {
+    0%, 11%      { opacity: 1; }
+    13%, 24.5%   { opacity: 0; }
+    26%, 36.5%   { opacity: 1; }
+    38.5%, 49.5% { opacity: 0; }
+    51%, 62%     { opacity: 1; }
+    64%, 78.2%   { opacity: 0; }
+    79%, 83.2%   { opacity: 1; }
+    84%, 86.2%   { opacity: 0; }
+    87%, 91.2%   { opacity: 1; }
+    92%, 94.2%   { opacity: 0; }
+    95%, 98.4%   { opacity: 1; }
+    99.2%, 99.7% { opacity: 0; }
+    100%         { opacity: 1; }
+}
+
+@keyframes bnNoelEvenSeq {
+    0%, 12.2%    { opacity: 0; }
+    13.5%, 24%   { opacity: 1; }
+    25.5%, 37.5% { opacity: 0; }
+    39%, 49%     { opacity: 1; }
+    50.5%, 63%   { opacity: 0; }
+    64.5%, 75.5% { opacity: 1; }
+    76.5%, 78.2% { opacity: 0; }
+    79%, 83.2%   { opacity: 1; }
+    84%, 86.2%   { opacity: 0; }
+    87%, 91.2%   { opacity: 1; }
+    92%, 94.2%   { opacity: 0; }
+    95%, 98.4%   { opacity: 1; }
+    99.2%, 99.7% { opacity: 0; }
+    100%         { opacity: 0; }
+}
+
+/* Seamless Safe-Area Bottom Apron (iOS / Gesture Navigation Bar) */
+#bottom-nav-dock .bn-safe-apron {
+    position: absolute;
+    top: 61px;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: #0d111b;
+}
+
+/* ── Five Symmetrical Grid Columns ── */
+#bottom-nav-dock .bn-tabs-container {
+    position: relative;
+    z-index: 3;
     display: grid !important;
-    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 82px minmax(0, 1fr) minmax(0, 1fr) !important;
     align-items: center;
     justify-items: center;
     width: 100% !important;
     max-width: 100% !important;
-    height: 68px;
+    height: 62px !important;
     box-sizing: border-box !important;
-    padding: 0 max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px)) !important;
+    padding: 0 max(6px, env(safe-area-inset-right, 0px)) 0 max(6px, env(safe-area-inset-left, 0px)) !important;
 }
 
-/* Individual Tab Items */
-.bn-tab {
+/* ── Individual Tab Items (Original Slender Outline Aesthetic) ── */
+#bottom-nav-dock .bn-tab {
     flex: none;
     min-width: 0 !important;
     width: 100% !important;
@@ -84,23 +172,24 @@
     align-items: center;
     justify-content: center;
     gap: 4px;
-    height: 100%;
+    height: 62px;
     cursor: pointer;
     background: none;
     border: none;
-    color: rgba(255, 255, 255, 0.92);
+    color: rgba(255, 255, 255, 0.88);
     text-decoration: none;
-    transition: color 0.18s ease, transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: color 0.18s ease, transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1);
     -webkit-tap-highlight-color: transparent;
     position: relative;
     outline: none;
     padding: 6px 0;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    text-shadow: none;
     box-sizing: border-box !important;
-    overflow: hidden !important;
+    overflow: visible !important;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
-/* 5th Tab (Account) guaranteed visible */
 #bn-tab-account {
     display: flex !important;
     visibility: visible !important;
@@ -108,19 +197,21 @@
     pointer-events: auto !important;
 }
 
-.bn-tab:active {
-    transform: scale(0.92);
+#bottom-nav-dock .bn-tab:active,
+#bottom-nav-dock .bn-tab.bn-pressing {
+    transform: scale(0.91);
 }
 
-.bn-tab-icon {
-    width: 24px;
-    height: 24px;
+#bottom-nav-dock .bn-tab-icon {
+    width: 24px !important;
+    height: 24px !important;
     display: block;
-    transition: transform 0.2s ease, stroke 0.18s ease;
+    transition: transform 0.2s ease, stroke 0.18s ease, color 0.18s ease;
     color: inherit;
+    flex-shrink: 0;
 }
 
-.bn-tab-label {
+#bottom-nav-dock .bn-tab-label {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -135,331 +226,34 @@
     letter-spacing: 0.1px;
 }
 
-/* Active State (Gold #fcd576 Accent) */
-.bn-tab.active {
+/* ── Active State — Dark Mode Main Cinema ── */
+#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active {
     color: #fcd576 !important;
-    text-shadow: 0 0 12px rgba(252, 213, 118, 0.5);
 }
 
-.bn-tab.active .bn-tab-label {
+#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active .bn-tab-label {
     color: #fcd576 !important;
-    font-weight: 600 !important;
+    font-weight: 650 !important;
 }
 
-.bn-tab.active .bn-tab-icon path,
-.bn-tab.active .bn-tab-icon circle,
-.bn-tab.active .bn-tab-icon rect {
+#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active .bn-tab-icon {
+    transform: translateY(-1px) scale(1.06);
+}
+
+#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon path,
+#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon circle,
+#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon rect,
+#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon polygon {
     stroke: #fcd576 !important;
-    stroke-width: 1.6 !important;
+    stroke-width: 1.65 !important;
 }
 
-#bn-tab-reels,
-#bn-tab-reels .bn-tab-label {
-    overflow: visible !important;
+#bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-kham-pha.active .bn-kham-pha-icon polygon {
+    fill: #fcd576 !important;
+    fill-opacity: 0.30 !important;
 }
 
-/* 🎬 REELS TAB WITH CRISP LIVE NEON DOT (NO BLUR BLEEDING, NO CLIPPING) */
-.bn-reels-label-wrap {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 3.5px !important;
-    overflow: visible !important;
-}
-
-.bn-reels-dot {
-    display: inline-block !important;
-    width: 5px !important;
-    height: 5px !important;
-    min-width: 5px !important;
-    min-height: 5px !important;
-    border-radius: 50% !important;
-    background: #ff2b54 !important;
-    box-shadow: 0 0 4px rgba(255, 43, 84, 0.8) !important;
-    flex-shrink: 0 !important;
-    margin-left: 1px !important;
-    animation: bnReelsDotPulse 2s infinite ease-in-out !important;
-}
-
-@keyframes bnReelsDotPulse {
-    0%, 100% {
-        transform: scale(1);
-        opacity: 0.85;
-        box-shadow: 0 0 3px rgba(255, 43, 84, 0.6);
-    }
-    50% {
-        transform: scale(1.2);
-        opacity: 1;
-        box-shadow: 0 0 5px rgba(255, 43, 84, 0.9);
-    }
-}
-
-#bn-tab-reels.active {
-    color: #ff3b68 !important;
-    text-shadow: 0 0 12px rgba(255, 59, 104, 0.6);
-}
-
-#bn-tab-reels.active .bn-tab-label {
-    color: #ff3b68 !important;
-    font-weight: 600 !important;
-}
-
-#bn-tab-reels.active .bn-tab-icon rect,
-#bn-tab-reels.active .bn-tab-icon path {
-    stroke: #ff3b68 !important;
-    stroke-width: 1.6 !important;
-}
-
-#bn-tab-reels.active .bn-tab-icon path:last-child {
-    fill: #ff3b68 !important;
-}
-
-/* Center Floating Home Button (Glowing Gold #fcd576) */
-.bn-tab-center {
-    flex: none;
-    min-width: 0;
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    height: 100%;
-    text-decoration: none;
-    -webkit-tap-highlight-color: transparent;
-}
-
-.bn-center-circle {
-    width: 56px;
-    height: 56px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, #fff3b0 0%, #fcd576 45%, #f59e0b 100%);
-    position: absolute;
-    top: -25px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 0 25px rgba(252, 213, 118, 0.85), 0 0 12px rgba(252, 213, 118, 0.6);
-    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
-    border: 2.5px solid rgba(255, 255, 255, 0.85);
-}
-
-.bn-tab-center:active .bn-center-circle {
-    transform: scale(0.90);
-    box-shadow: 0 0 16px rgba(252, 213, 118, 0.6);
-}
-
-.bn-center-icon {
-    width: 28px;
-    height: 28px;
-    display: block;
-}
-
-/* Desktop: hide mobile bottom nav */
-@media (min-width: 1024px) {
-    #bottom-nav-dock {
-        display: none !important;
-    }
-}
-
-/* 🎯 Proportional scaling for smaller mobile screens (< 400px) */
-@media (max-width: 390px) {
-    .bn-center-circle { width: 50px; height: 50px; top: -22px; }
-    .bn-center-icon { width: 25px; height: 25px; }
-    .bn-tab-icon { width: 22px; height: 22px; }
-    .bn-tab-label { font-size: 9.5px; }
-    .bn-tab { padding: 4px 0; gap: 3px; }
-    .bn-tabs-container { padding: 0 6px !important; }
-}
-
-@media (max-width: 360px) {
-    .bn-center-circle { width: 46px; height: 46px; top: -20px; }
-    .bn-center-icon { width: 23px; height: 23px; }
-    .bn-tab-icon { width: 20px; height: 20px; }
-    .bn-tab-label { font-size: 9px; }
-    .bn-tab { gap: 2px; }
-    .bn-tabs-container { padding: 0 4px !important; }
-}
-
-/* ── Light Mode Adaptations ── */
-html.light-mode #bottom-nav-dock .bn-tab {
-    color: #475569 !important;
-    text-shadow: none !important;
-}
-
-html.light-mode #bottom-nav-dock .bn-tab.active {
-    color: #d97706 !important;
-}
-
-html.light-mode #bottom-nav-dock .bn-bg-svg path {
-    fill: rgba(255, 255, 255, 0.95) !important;
-    stroke: rgba(203, 213, 225, 0.8) !important;
-}
-
-html.light-mode #bottom-nav-dock .bn-bg-svg {
-    filter: drop-shadow(0 -4px 14px rgba(0, 0, 0, 0.08)) drop-shadow(0 0 8px rgba(245, 158, 11, 0.15)) !important;
-}
-
-/* ============================================================
-   🎬 PHIM NGẮN BOTTOM NAV THEME (MÀU XANH LIME ĐẶC TRƯNG)
-   ============================================================ */
-#bottom-nav-dock.bn-phim-ngan-mode .bn-bg-svg {
-    filter: drop-shadow(0 -4px 12px rgba(0, 0, 0, 0.45)) drop-shadow(0 0 14px rgba(163, 230, 53, 0.28)) !important;
-}
-
-#bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active,
-#bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-label {
-    color: #a3e635 !important;
-    font-weight: 700 !important;
-    text-shadow: 0 0 12px rgba(163, 230, 53, 0.6) !important;
-}
-
-#bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-icon {
-    color: #a3e635 !important;
-    transform: scale(1.12) translateY(-2px);
-    filter: drop-shadow(0 2px 8px rgba(163, 230, 53, 0.45));
-}
-
-#bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg *,
-#bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-icon *,
-#bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-recommend.active svg *,
-#bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-search.active svg *,
-#bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-library.active svg *,
-#bottom-nav-dock.bn-phim-ngan-mode #bn-tab-main-site.active svg * {
-    stroke: #a3e635 !important;
-    stroke-width: 1.6 !important;
-    color: #a3e635 !important;
-}
-
-#bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg circle,
-#bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg polygon,
-#bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-search.active svg circle,
-#bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-recommend.active svg polygon {
-    fill: transparent !important;
-}
-
-/* Nút Trang chủ nổi bật màu XANH LIME chuẩn như nút Xem ngay (#a3e635) */
-#bottom-nav-dock.bn-phim-ngan-mode .bn-center-circle,
-.bn-center-circle-lime {
-    background: #a3e635 !important;
-    background: linear-gradient(145deg, #bbf45c 0%, #a3e635 55%, #92d926 100%) !important;
-    box-shadow: 0 4px 18px rgba(163, 230, 53, 0.55), 0 0 24px rgba(163, 230, 53, 0.35) !important;
-    border: 2.5px solid #ffffff !important;
-    transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.28s ease !important;
-}
-
-#bottom-nav-dock.bn-phim-ngan-mode .bn-tab-center.active .bn-center-circle,
-#bottom-nav-dock.bn-phim-ngan-mode .bn-tab-center.active .bn-center-circle-lime {
-    transform: scale(1.08) translateY(-2px);
-    box-shadow: 0 6px 24px rgba(163, 230, 53, 0.75), 0 0 32px rgba(163, 230, 53, 0.45) !important;
-}
-
-#bottom-nav-dock.bn-phim-ngan-mode .bn-tab-center:not(.active) .bn-center-circle,
-#bottom-nav-dock.bn-phim-ngan-mode .bn-tab-center:not(.active) .bn-center-circle-lime {
-    transform: scale(0.96);
-    filter: brightness(0.93);
-    box-shadow: 0 3px 14px rgba(163, 230, 53, 0.38) !important;
-}
-
-#bottom-nav-dock.bn-phim-ngan-mode .bn-center-icon path {
-    stroke: #14210a !important;
-}
-
-/* Nút Về Phim Chính ở góc trái */
-#bn-tab-main-site .bn-tab-icon {
-    transition: transform 0.2s ease, color 0.18s ease;
-}
-#bn-tab-main-site:hover .bn-tab-icon,
-#bn-tab-main-site:active .bn-tab-icon {
-    transform: translateX(-2.5px);
-    color: #a3e635 !important;
-}
-
-/* Light Mode cho Phim Ngắn - Đồng bộ 100% màu xanh lá chuẩn #4d7c0f cho cả icon và text (Không lẫn màu đen) */
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active) {
-    color: #64748b !important;
-}
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active) .bn-tab-label {
-    color: #64748b !important;
-    font-weight: 500 !important;
-}
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active) svg * {
-    stroke: #64748b !important;
-    fill: transparent !important;
-}
-
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-label,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-recommend.active,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-search.active,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-library.active,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-main-site.active {
-    color: #4d7c0f !important;
-    font-weight: 700 !important;
-    text-shadow: none !important;
-}
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-icon,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-recommend.active .bn-tab-icon,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-search.active .bn-tab-icon,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-library.active .bn-tab-icon,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-main-site.active .bn-tab-icon {
-    color: #4d7c0f !important;
-    stroke: #4d7c0f !important;
-    transform: scale(1.12) translateY(-2px);
-    filter: drop-shadow(0 2px 6px rgba(77, 124, 15, 0.35)) !important;
-}
-
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg *,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-icon *,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-recommend.active svg *,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-recommend.active svg polygon,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-search.active svg *,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-search.active svg circle,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-search.active svg line,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-library.active svg *,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-library.active svg path,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-library.active svg line,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-main-site.active svg * {
-    stroke: #4d7c0f !important;
-    stroke-width: 1.6 !important;
-    color: #4d7c0f !important;
-}
-
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg circle,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg polygon,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-search.active svg circle,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-recommend.active svg polygon {
-    fill: transparent !important;
-}
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-center-circle,
-html.light-mode .bn-center-circle-lime,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab-center.active .bn-center-circle,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab-center.active .bn-center-circle-lime,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab-center:not(.active) .bn-center-circle,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab-center:not(.active) .bn-center-circle-lime {
-    background: #a3e635 !important;
-    background: linear-gradient(145deg, #bbf45c 0%, #a3e635 55%, #92d926 100%) !important;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.06) !important;
-    border: 2.5px solid #ffffff !important;
-}
-
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-center-icon path {
-    stroke: #14210a !important;
-}
-
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-bg-svg {
-    filter: drop-shadow(0 -3px 8px rgba(78, 64, 45, 0.08)) !important;
-}
-
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-bg-svg path {
-    fill: #ffffff !important;
-    stroke: #e7e0d3 !important;
-    stroke-width: 1px !important;
-}
-
-/* ============================================================
-   🎬 PHIM NGẮN TAB ON MAIN SITE BOTTOM NAV (TAB 2)
-   ============================================================ */
+/* ── Tab 1: Phim Ngắn (Original Green Camcorder & Inline Live Dot) ── */
 #bn-tab-phim-ngan,
 #bn-tab-phim-ngan .bn-tab-label {
     overflow: visible !important;
@@ -491,23 +285,17 @@ html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-bg-svg path {
     0%, 100% {
         transform: scale(1);
         opacity: 0.85;
-        box-shadow: 0 0 3px rgba(132, 204, 22, 0.6);
     }
     50% {
         transform: scale(1.2);
         opacity: 1;
-        box-shadow: 0 0 6px rgba(132, 204, 22, 0.95);
     }
 }
 
 #bn-tab-phim-ngan .bn-phim-ngan-icon {
-    width: 24px !important;
-    height: 24px !important;
     color: #a3e635 !important;
-    transition: transform 0.2s ease, filter 0.2s ease;
 }
 
-/* Đảm bảo toàn bộ icon máy quay (thân máy, tam giác play, và ĐUÔI ỐNG KÍNH Ở CUỐI) đều xanh đồng bộ */
 #bn-tab-phim-ngan .bn-phim-ngan-icon path,
 #bn-tab-phim-ngan .bn-phim-ngan-icon rect {
     stroke: #a3e635 !important;
@@ -518,137 +306,371 @@ html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-bg-svg path {
     stroke: none !important;
 }
 
-#bn-tab-phim-ngan.active {
+#bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan.active,
+#bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan.active .bn-tab-label {
     color: #a3e635 !important;
-    text-shadow: 0 0 12px rgba(163, 230, 53, 0.6) !important;
+    font-weight: 650 !important;
 }
 
-#bn-tab-phim-ngan.active .bn-tab-label {
-    color: #a3e635 !important;
-    font-weight: 600 !important;
+/* ── Center Floating Home Medallion (Pure Borderless Sunny Honey-Gold + Filled Home Icon) ── */
+#bottom-nav-dock .bn-tab-center {
+    flex: none;
+    min-width: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    position: relative;
+    height: 62px;
+    padding-bottom: 7px;
+    box-sizing: border-box;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    overflow: visible !important;
 }
 
-#bn-tab-phim-ngan.active .bn-phim-ngan-icon {
-    transform: scale(1.12) translateY(-1px);
-    filter: drop-shadow(0 2px 8px rgba(163, 230, 53, 0.5));
+#bottom-nav-dock .bn-center-circle {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    box-sizing: border-box;
+    background: linear-gradient(150deg, #fef08a 0%, #facc15 48%, #f59e0b 100%);
+    position: absolute;
+    top: -22px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none !important;
+    box-shadow:
+        0 6px 20px rgba(250, 204, 21, 0.36),
+        0 2px 8px rgba(0, 0, 0, 0.38),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.55);
+    transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease;
 }
 
-#bn-tab-phim-ngan.active .bn-phim-ngan-icon path,
-#bn-tab-phim-ngan.active .bn-phim-ngan-icon rect {
-    stroke: #a3e635 !important;
+#bottom-nav-dock .bn-tab-center.active .bn-center-circle {
+    transform: translateX(-50%) scale(1.035);
+    box-shadow:
+        0 8px 24px rgba(250, 204, 21, 0.50),
+        0 0 16px rgba(250, 204, 21, 0.28),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.68);
 }
 
-#bn-tab-phim-ngan.active .bn-phim-ngan-icon polygon {
-    fill: #a3e635 !important;
+#bottom-nav-dock .bn-tab-center:active .bn-center-circle,
+#bottom-nav-dock .bn-tab-center.bn-pressing .bn-center-circle {
+    transform: translateX(-50%) scale(0.90) !important;
+    box-shadow:
+        0 3px 12px rgba(250, 204, 21, 0.40),
+        inset 0 1px 1px rgba(255, 255, 255, 0.45) !important;
+}
+
+#bottom-nav-dock .bn-center-icon {
+    width: 25px;
+    height: 25px;
+    display: block;
+    color: #0f172a;
+}
+
+/* Subtle Active Micro-Pill Beneath Center Notch Cradle */
+#bottom-nav-dock .bn-center-indicator {
+    width: 18px;
+    height: 3px;
+    border-radius: 99px;
+    background: linear-gradient(90deg, #fde047, #f59e0b);
+    box-shadow: 0 0 8px rgba(250, 204, 21, 0.55);
+    opacity: 0;
+    transform: scaleX(0.35);
+    transition: opacity 0.22s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    pointer-events: none;
+}
+
+#bottom-nav-dock .bn-tab-center.active .bn-center-indicator {
+    opacity: 1;
+    transform: scaleX(1);
+}
+
+/* ── Desktop Hide ── */
+@media (min-width: 1024px) {
+    #bottom-nav-dock {
+        display: none !important;
+    }
+}
+
+/* ── Responsive Compact Mobile Scaling (< 391px & < 361px) ── */
+@media (max-width: 390px) {
+    #bottom-nav-dock .bn-tabs-container {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 76px minmax(0, 1fr) minmax(0, 1fr) !important;
+        padding: 0 4px !important;
+    }
+    #bottom-nav-dock .bn-center-circle {
+        width: 50px;
+        height: 50px;
+        top: -20px;
+    }
+    #bottom-nav-dock .bn-center-icon {
+        width: 23px;
+        height: 23px;
+    }
+    #bottom-nav-dock .bn-tab-icon {
+        width: 22px !important;
+        height: 22px !important;
+    }
+    #bottom-nav-dock .bn-tab-label {
+        font-size: 9.8px;
+    }
+    #bottom-nav-dock .bn-tab {
+        padding: 4px 0;
+        gap: 3px;
+    }
+}
+
+@media (max-width: 360px) {
+    #bottom-nav-dock .bn-tabs-container {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 70px minmax(0, 1fr) minmax(0, 1fr) !important;
+        padding: 0 3px !important;
+    }
+    #bottom-nav-dock .bn-center-circle {
+        width: 46px;
+        height: 46px;
+        top: -18px;
+    }
+    #bottom-nav-dock .bn-center-icon {
+        width: 21px;
+        height: 21px;
+    }
+    #bottom-nav-dock .bn-tab-icon {
+        width: 20px !important;
+        height: 20px !important;
+    }
+    #bottom-nav-dock .bn-tab-label {
+        font-size: 9.2px;
+    }
+    #bottom-nav-dock .bn-tab {
+        gap: 2.5px;
+    }
+}
+
+/* ============================================================
+   ☀️ LIGHT MODE — WARM SILK-IVORY PORCELAIN (ZERO GHOST BLEED)
+   ============================================================ */
+html.light-mode #bottom-nav-dock .bn-bg-svg {
+    filter: drop-shadow(0 -5px 16px rgba(55, 42, 22, 0.08)) drop-shadow(0 -1px 3px rgba(55, 42, 22, 0.04)) !important;
+}
+
+html.light-mode #bottom-nav-dock .bn-bg-svg .bn-bg-fill {
+    fill: #fffdf9 !important;
     stroke: none !important;
 }
 
-/* Light mode for Phim Ngắn tab on main bottom nav */
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-phim-ngan-icon,
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-phim-ngan-icon path,
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-phim-ngan-icon rect,
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-tab-icon path,
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-tab-icon rect {
-    color: #65a30d !important;
+html.light-mode #bottom-nav-dock .bn-bg-svg .bn-bg-rim {
+    fill: none !important;
+    stroke: #7c899c !important;
+    stroke-width: 1.35px !important;
+}
+
+html.light-mode #bottom-nav-dock .bn-noel-shell {
+    stroke: #5b524a !important;
+    fill-opacity: 0.44 !important;
+}
+
+html.light-mode #bottom-nav-dock .bn-noel-shell-red   { fill: #8f3a3a !important; }
+html.light-mode #bottom-nav-dock .bn-noel-shell-green { fill: #286943 !important; }
+html.light-mode #bottom-nav-dock .bn-noel-shell-gold  { fill: #8c6b2a !important; }
+html.light-mode #bottom-nav-dock .bn-noel-shell-blue  { fill: #305c8c !important; }
+
+html.light-mode #bottom-nav-dock .bn-noel-halo {
+    opacity: 0.55;
+}
+
+html.light-mode #bottom-nav-dock .bn-safe-apron {
+    background: #fffdf9 !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab {
+    color: #57534e !important;
+    text-shadow: none !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab-label {
+    color: #57534e !important;
+    font-weight: 600 !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan) .bn-tab-icon path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan) .bn-tab-icon circle {
+    stroke: #57534e !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan),
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-label {
+    color: #d97706 !important;
+    font-weight: 700 !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon circle,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon polygon {
+    stroke: #d97706 !important;
+    stroke-width: 1.65 !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-kham-pha.active .bn-kham-pha-icon polygon {
+    fill: #d97706 !important;
+    fill-opacity: 0.22 !important;
+}
+
+/* Light Mode — Phim Ngắn tab original green icon + inline dot */
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-phim-ngan-icon path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-phim-ngan-icon rect {
     stroke: #65a30d !important;
 }
 
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-phim-ngan-icon polygon,
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-tab-icon polygon {
-    color: #65a30d !important;
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-phim-ngan-icon polygon {
     fill: #65a30d !important;
     stroke: none !important;
 }
 
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-pn-dot {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-pn-dot {
     background: #65a30d !important;
     box-shadow: 0 0 4px rgba(101, 163, 13, 0.8) !important;
-    animation: bnPnDotPulseLight 2s infinite ease-in-out !important;
 }
 
-@keyframes bnPnDotPulseLight {
-    0%, 100% {
-        transform: scale(1);
-        opacity: 0.85;
-        box-shadow: 0 0 3px rgba(101, 163, 13, 0.5);
-    }
-    50% {
-        transform: scale(1.2);
-        opacity: 1;
-        box-shadow: 0 0 6px rgba(101, 163, 13, 0.9);
-    }
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan.active,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan.active .bn-tab-label {
+    color: #4d7c0f !important;
+    font-weight: 700 !important;
 }
 
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan.active {
-    color: #65a30d !important;
+/* Light Mode — Pure Borderless Sunny Honey-Gold Center Orb */
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-center-circle {
+    background: linear-gradient(150deg, #fef08a 0%, #facc15 48%, #f59e0b 100%) !important;
+    border: none !important;
+    box-shadow:
+        0 6px 18px rgba(217, 119, 6, 0.34),
+        0 2px 6px rgba(146, 64, 14, 0.16),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.65) !important;
 }
 
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan.active .bn-tab-label {
-    color: #65a30d !important;
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab-center.active .bn-center-circle {
+    box-shadow:
+        0 8px 22px rgba(217, 119, 6, 0.44),
+        0 2px 8px rgba(180, 83, 9, 0.22),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.72) !important;
 }
 
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan.active .bn-phim-ngan-icon {
-    filter: drop-shadow(0 2px 6px rgba(101, 163, 13, 0.45)) !important;
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-center-icon {
+    color: #0f172a !important;
 }
 
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan.active .bn-phim-ngan-icon path,
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan.active .bn-phim-ngan-icon rect,
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan.active .bn-tab-icon path,
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan.active .bn-tab-icon rect {
-    stroke: #65a30d !important;
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-center-indicator {
+    background: linear-gradient(90deg, #f59e0b, #d97706) !important;
+    box-shadow: 0 1px 6px rgba(217, 119, 6, 0.35) !important;
 }
 
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan.active .bn-phim-ngan-icon polygon,
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan.active .bn-tab-icon polygon {
-    fill: #65a30d !important;
-    stroke: none !important;
+/* ============================================================
+   🎬 PHIM NGẮN BOTTOM NAV THEME (SIGNATURE LIME GREEN #a3e635)
+   ============================================================ */
+#bottom-nav-dock.bn-phim-ngan-mode .bn-bg-svg {
+    filter: drop-shadow(0 -8px 20px rgba(0, 0, 0, 0.55)) !important;
 }
 
-
-/* 🧭 KHÁM PHÁ TAB (Trỏ tới Phim Mới Cập Nhật) */
-#bn-tab-kham-pha .bn-kham-pha-icon {
-    width: 24px !important;
-    height: 24px !important;
-    transition: transform 0.2s ease, filter 0.2s ease;
+#bottom-nav-dock.bn-phim-ngan-mode .bn-safe-apron {
+    background: #0b110d;
 }
 
-#bn-tab-kham-pha.active {
-    color: #fcd576 !important;
-    text-shadow: 0 0 12px rgba(252, 213, 118, 0.6);
+#bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active,
+#bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-label {
+    color: #a3e635 !important;
+    font-weight: 700 !important;
+    text-shadow: 0 0 10px rgba(163, 230, 53, 0.45) !important;
 }
 
-#bn-tab-kham-pha.active .bn-tab-label {
-    color: #fcd576 !important;
-    font-weight: 600 !important;
+#bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-icon {
+    color: #a3e635 !important;
+    transform: scale(1.08) translateY(-1px);
 }
 
-#bn-tab-kham-pha.active .bn-kham-pha-icon {
-    transform: scale(1.12) translateY(-1px);
-    filter: drop-shadow(0 2px 8px rgba(252, 213, 118, 0.45));
-}
-
-#bn-tab-kham-pha.active .bn-kham-pha-icon circle {
-    stroke: #fcd576 !important;
+#bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg * {
+    stroke: #a3e635 !important;
     stroke-width: 1.6 !important;
 }
 
-#bn-tab-kham-pha.active .bn-kham-pha-icon polygon {
-    stroke: #fcd576 !important;
+/* Phim Ngắn Center Borderless Lime Medallion */
+#bottom-nav-dock.bn-phim-ngan-mode .bn-center-circle,
+#bottom-nav-dock.bn-phim-ngan-mode .bn-center-circle-lime {
+    background: linear-gradient(150deg, #d9f99d 0%, #a3e635 48%, #84cc16 100%) !important;
+    border: none !important;
+    box-shadow:
+        0 6px 20px rgba(163, 230, 53, 0.42),
+        0 2px 8px rgba(0, 0, 0, 0.40),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.58) !important;
+}
+
+#bottom-nav-dock.bn-phim-ngan-mode .bn-tab-center.active .bn-center-circle,
+#bottom-nav-dock.bn-phim-ngan-mode .bn-tab-center.active .bn-center-circle-lime {
+    transform: translateX(-50%) scale(1.035);
+    box-shadow:
+        0 8px 24px rgba(163, 230, 53, 0.56),
+        0 0 16px rgba(163, 230, 53, 0.30),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.72) !important;
+}
+
+#bottom-nav-dock.bn-phim-ngan-mode .bn-center-icon {
+    color: #0e1f06 !important;
+}
+
+#bottom-nav-dock.bn-phim-ngan-mode .bn-center-indicator {
+    background: linear-gradient(90deg, #bef264, #84cc16) !important;
+    box-shadow: 0 0 8px rgba(163, 230, 53, 0.55) !important;
+}
+
+#bn-tab-main-site:active .bn-tab-icon {
+    transform: translateX(-2px);
+}
+
+/* Light Mode — Phim Ngắn Mode */
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-safe-apron {
+    background: #fffdf9 !important;
+}
+
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active),
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active) .bn-tab-label {
+    color: #64748b !important;
+    font-weight: 500 !important;
+}
+
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active) svg * {
+    stroke: #64748b !important;
+}
+
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active,
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-label {
+    color: #4d7c0f !important;
+    font-weight: 700 !important;
+    text-shadow: none !important;
+}
+
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-icon,
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg * {
+    color: #4d7c0f !important;
+    stroke: #4d7c0f !important;
     stroke-width: 1.6 !important;
-    fill: #fcd576 !important;
-    fill-opacity: 0.35 !important;
 }
 
-html.light-mode #bottom-nav-dock #bn-tab-kham-pha.active {
-    color: #d97706 !important;
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-center-circle,
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-center-circle-lime {
+    background: linear-gradient(150deg, #d9f99d 0%, #a3e635 48%, #84cc16 100%) !important;
+    border: none !important;
+    box-shadow:
+        0 6px 18px rgba(101, 163, 13, 0.30),
+        0 2px 6px rgba(54, 83, 20, 0.14),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.65) !important;
 }
 
-html.light-mode #bottom-nav-dock #bn-tab-kham-pha.active .bn-kham-pha-icon circle {
-    stroke: #d97706 !important;
-}
-
-html.light-mode #bottom-nav-dock #bn-tab-kham-pha.active .bn-kham-pha-icon polygon {
-    stroke: #d97706 !important;
-    fill: #d97706 !important;
-    fill-opacity: 0.25 !important;
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-center-indicator {
+    background: linear-gradient(90deg, #84cc16, #4d7c0f) !important;
+    box-shadow: 0 1px 6px rgba(77, 124, 15, 0.35) !important;
 }

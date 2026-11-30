@@ -383,7 +383,19 @@ const handleUpdateProfile = async (req, res) => {
             }
         }
         const phone = body.phone || body.phoneNumber;
-        const avatar = body.avatar || body.avatar_url || body.avatarUrl;
+        const bio = typeof body.bio === 'string' ? body.bio.slice(0, 400) : undefined;
+        const birthday = typeof body.birthday === 'string' ? body.birthday.slice(0, 32) : undefined;
+        const gender = typeof body.gender === 'string' ? body.gender.slice(0, 24) : undefined;
+        const isPublic = typeof body.isPublic === 'boolean' ? body.isPublic : undefined;
+        const rawAvatar = body.avatar || body.avatar_url || body.avatarUrl;
+        const isSafeAvatar = (val) => {
+            if (val === '') return true;
+            if (typeof val !== 'string') return false;
+            const trimmed = val.trim();
+            if (/^data:image\/svg/i.test(trimmed) || /^javascript:/i.test(trimmed)) return false;
+            return /^https?:\/\//i.test(trimmed) || trimmed.startsWith('/') || /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(trimmed);
+        };
+        const avatar = (rawAvatar !== undefined && isSafeAvatar(rawAvatar)) ? rawAvatar : undefined;
         const equipped_frame = body.equipped_frame || body.equippedFrame;
         const equipped_frame_url = body.equipped_frame_url || body.equippedFrameUrl;
         const equipped_frame_class = body.equipped_frame_class || body.equippedFrameClass;
@@ -394,10 +406,16 @@ const handleUpdateProfile = async (req, res) => {
         const xu = body.xu ?? body.coins;
         const xp = body.xp;
         const level = body.level;
-        const favorites = body.favorites;
-        const watchHistory = body.watchHistory || body.watch_history;
-        const watchProgress = body.watchProgress || body.watch_progress;
-        const playlists = body.playlists;
+        const favorites = Array.isArray(body.favorites) ? body.favorites.slice(0, 200) : undefined;
+        const rawWatchHistory = body.watchHistory || body.watch_history;
+        const watchHistory = Array.isArray(rawWatchHistory) ? rawWatchHistory.slice(0, 100) : undefined;
+        const rawWatchProgress = body.watchProgress || body.watch_progress;
+        let watchProgress;
+        if (rawWatchProgress && typeof rawWatchProgress === 'object' && !Array.isArray(rawWatchProgress)) {
+            const entries = Object.entries(rawWatchProgress).slice(0, 200);
+            watchProgress = Object.fromEntries(entries);
+        }
+        const playlists = Array.isArray(body.playlists) ? body.playlists.slice(0, 50) : undefined;
         const inventory = body.inventory;
         const ownedFrames = body.ownedFrames || body.owned_frames;
         const ownedBanners = body.ownedBanners || body.owned_banners;
@@ -468,6 +486,13 @@ const handleUpdateProfile = async (req, res) => {
                 ...(equipped_badge ? { equippedBadge: equipped_badge, equipped_badge } : {}),
                 ...(profile_cover ? { profileCover: profile_cover, profile_cover } : {}),
                 ...(favorites !== undefined ? { favorites } : {}),
+                ...(watchHistory !== undefined ? { watchHistory, watch_history: watchHistory } : {}),
+                ...(watchProgress !== undefined ? { watchProgress, watch_progress: watchProgress } : {}),
+                ...(playlists !== undefined ? { playlists } : {}),
+                ...(bio !== undefined ? { bio } : {}),
+                ...(birthday !== undefined ? { birthday } : {}),
+                ...(gender !== undefined ? { gender } : {}),
+                ...(isPublic !== undefined ? { isPublic } : {}),
                 ...(inventory !== undefined ? { inventory } : {}),
                 ...(ownedFrames !== undefined ? { ownedFrames, owned_frames: ownedFrames } : {}),
                 ...(ownedBanners !== undefined ? { ownedBanners, owned_banners: ownedBanners } : {}),
@@ -504,16 +529,17 @@ const handleUpdateProfile = async (req, res) => {
             }
         }
 
-        // 4. Ghi nhận giao dịch vào bảng transactions nếu có transactionLog (mua vật phẩm, trừ xu)
-        if (body.transactionLog && body.transactionLog.amount) {
+        // 4. Chỉ cho phép ghi log trừ xu mua vật phẩm (chặn client tự tạo giao dịch cộng xu giả)
+        const txAmount = Number(body.transactionLog && body.transactionLog.amount);
+        if (Number.isFinite(txAmount) && txAmount < 0 && txAmount >= -500000) {
             try {
                 await supabaseAdmin.from('transactions').insert({
                     user_id: userId,
-                    type: 'admin_adjust',
+                    type: 'shop_purchase',
                     amount_vnd: 0,
-                    xu_amount: body.transactionLog.amount,
+                    xu_amount: Math.round(txAmount),
                     status: 'confirmed',
-                    transfer_content: body.transactionLog.title || 'Mua vật phẩm Cửa Hàng',
+                    transfer_content: String(body.transactionLog.title || 'Mua vật phẩm Cửa Hàng').slice(0, 120),
                     created_at: new Date().toISOString()
                 });
             } catch (tErr) {
@@ -554,13 +580,42 @@ const forgotLimiter = rateLimit({
     legacyHeaders: false
 });
 
+router.put('/updatepassword', requireAuth, forgotLimiter, async (req, res) => {
+    try {
+        const { currentPassword, newPassword } = req.body || {};
+        if (!currentPassword || !newPassword) {
+            return res.status(400).json({ success: false, message: 'Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.' });
+        }
+        if (String(newPassword).length < 6) {
+            return res.status(400).json({ success: false, message: 'Mật khẩu mới phải có ít nhất 6 ký tự.' });
+        }
+        const email = req.user && req.user.email;
+        if (!email) {
+            return res.status(400).json({ success: false, message: 'Không tìm thấy email tài khoản.' });
+        }
+        const { error: verifyErr } = await supabase.auth.signInWithPassword({ email, password: String(currentPassword) });
+        if (verifyErr) {
+            return res.status(400).json({ success: false, message: 'Mật khẩu hiện tại không đúng.' });
+        }
+        const { error: updateErr } = await supabaseAdmin.auth.admin.updateUserById(req.user.id, { password: String(newPassword) });
+        if (updateErr) {
+            return res.status(500).json({ success: false, message: 'Không thể cập nhật mật khẩu: ' + updateErr.message });
+        }
+        return res.json({ success: true, message: 'Đổi mật khẩu thành công!' });
+    } catch (err) {
+        console.error('[Auth] Update password error:', err.message);
+        return res.status(500).json({ success: false, message: 'Lỗi server khi đổi mật khẩu.' });
+    }
+});
+
 router.post('/forgot-password', forgotLimiter, async (req, res) => {
     try {
         const { email } = req.body;
         if (!email) return res.status(400).json({ success: false, message: 'Vui lòng nhập email.' });
 
-        const origin = req.get('origin') || req.get('referer') || process.env.SITE_URL || 'https://aphim.io.vn';
-        const cleanOrigin = origin.replace(/\/+$/, '');
+        const TRUSTED_RESET_ORIGINS = ['https://aphim.store', 'https://www.aphim.store', 'https://aphim.io.vn', 'https://www.aphim.io.vn', 'http://localhost:3005'];
+        const rawOrigin = String(req.get('origin') || process.env.SITE_URL || 'https://aphim.store').replace(/\/+$/, '');
+        const cleanOrigin = TRUSTED_RESET_ORIGINS.includes(rawOrigin) ? rawOrigin : (process.env.SITE_URL || 'https://aphim.store').replace(/\/+$/, '');
         const redirectTo = `${cleanOrigin}/reset-password`;
 
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
@@ -710,6 +765,10 @@ function buildUserResponse(authUser, profile, subscription = null) {
         email: authUser.email,
         name: profile?.name || meta.name || (authUser.email ? authUser.email.split('@')[0] : 'User'),
         phone: profile?.phone || meta.phone || '',
+        bio: meta.bio || '',
+        birthday: meta.birthday || '',
+        gender: meta.gender || 'Nam',
+        isPublic: meta.isPublic !== undefined ? meta.isPublic : true,
         avatar: avatar,
         avatar_url: avatar,
         role: profile?.role || meta.role || 'user',

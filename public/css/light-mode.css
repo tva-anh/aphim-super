@@ -1397,6 +1397,17 @@ html.light-mode .ap-user-dropdown-menu a:hover {
     background: #dfd7c6 !important;
 }
 
+html.light-mode .ap-user-dropdown-menu .ap-user-menu-close {
+    background: rgba(28, 25, 23, 0.06) !important;
+    border-color: rgba(28, 25, 23, 0.10) !important;
+    color: #57534e !important;
+}
+
+html.light-mode .ap-user-dropdown-menu .ap-user-menu-close:hover {
+    background: rgba(28, 25, 23, 0.12) !important;
+    color: #1c1917 !important;
+}
+
 /* ==========================================================================
    2. SECTION HEADERS & "XEM TẤT CẢ >" BUTTONS OVERRIDES
    ========================================================================== */
@@ -1849,43 +1860,43 @@ html.light-mode .movie-actions-container {
     color: #1c1917 !important;
 }
 
-/* Movie Action Buttons & Icons in Light Mode */
+/* Movie Action Buttons & Icons in Light Mode (Outlined modern stroke icons — không tô đặc) */
 html.light-mode .movie-actions-container button:not(#watchNowBtn):not(#headerRatingBtn),
-html.light-mode .movie-actions-container a:not(#watchNowBtn) {
-    background-color: #ffffff !important;
-    border: 1.5px solid #d6cebf !important;
-    color: #1c1917 !important;
+html.light-mode .movie-actions-container a:not(#watchNowBtn):not(#headerRatingBtn) {
+    background-color: rgba(255, 255, 255, 0.92) !important;
+    border: 1px solid rgba(190, 176, 154, 0.55) !important;
+    color: #292524 !important;
     font-weight: 700 !important;
-    box-shadow: 0 2px 8px rgba(78, 64, 45, 0.08) !important;
+    box-shadow: 0 2px 8px rgba(45, 35, 20, 0.08) !important;
 }
 
 html.light-mode .movie-actions-container button:not(#watchNowBtn):not(#headerRatingBtn) svg,
 html.light-mode .movie-actions-container button:not(#watchNowBtn):not(#headerRatingBtn) svg path,
-html.light-mode .movie-actions-container a:not(#watchNowBtn) svg,
-html.light-mode .movie-actions-container a:not(#watchNowBtn) svg path {
-    fill: #1c1917 !important;
-    color: #1c1917 !important;
+html.light-mode .movie-actions-container a:not(#watchNowBtn):not(#headerRatingBtn) svg,
+html.light-mode .movie-actions-container a:not(#watchNowBtn):not(#headerRatingBtn) svg path {
+    fill: none !important;
+    stroke: currentColor !important;
+    color: #292524 !important;
 }
 
 html.light-mode .movie-actions-container button:not(#watchNowBtn):not(#headerRatingBtn) span,
-html.light-mode .movie-actions-container a:not(#watchNowBtn) span {
-    color: #1c1917 !important;
+html.light-mode .movie-actions-container a:not(#watchNowBtn):not(#headerRatingBtn) span {
+    color: #292524 !important;
     font-weight: 700 !important;
 }
 
 html.light-mode .movie-actions-container button:not(#watchNowBtn):not(#headerRatingBtn):hover,
-html.light-mode .movie-actions-container a:not(#watchNowBtn):hover {
-    background-color: #fef8ee !important;
+html.light-mode .movie-actions-container a:not(#watchNowBtn):not(#headerRatingBtn):hover {
+    background-color: #fffbeb !important;
     border-color: #d97706 !important;
-    color: #d97706 !important;
+    color: #b45309 !important;
 }
 
 html.light-mode .movie-actions-container button:not(#watchNowBtn):not(#headerRatingBtn):hover svg,
 html.light-mode .movie-actions-container button:not(#watchNowBtn):not(#headerRatingBtn):hover svg path,
 html.light-mode .movie-actions-container button:not(#watchNowBtn):not(#headerRatingBtn):hover span,
-html.light-mode .movie-actions-container a:not(#watchNowBtn):hover span {
-    fill: #d97706 !important;
-    color: #d97706 !important;
+html.light-mode .movie-actions-container a:not(#watchNowBtn):not(#headerRatingBtn):hover span {
+    color: #b45309 !important;
 }
 
 /* Active Favorite Button in Light Mode */
@@ -2026,23 +2037,23 @@ html.light-mode a.server-episode-item.active svg path {
     color: #ffffff !important;
 }
 
-/* Server Selection Buttons (Vietsub, Lồng Tiếng, Nguồn 1, Nguồn 2) */
-html.light-mode #server-list-desktop button,
-html.light-mode #server-list-mobile button,
-html.light-mode #server-list button {
+/* Server Selection Buttons (legacy fallback — không ghi đè .ap-detail-srv-btn mới) */
+html.light-mode #server-list-desktop button:not(.ap-detail-srv-btn),
+html.light-mode #server-list-mobile button:not(.ap-detail-srv-btn),
+html.light-mode #server-list button:not(.server-tab-btn):not(.ap-detail-srv-btn) {
     background-color: #ffffff !important;
-    border: 1.5px solid #d6cebf !important;
-    color: #1c1917 !important;
+    border: 1px solid #e2d9c8 !important;
+    color: #292524 !important;
     font-weight: 700 !important;
     box-shadow: 0 2px 6px rgba(78, 64, 45, 0.05) !important;
 }
 
-html.light-mode #server-list-desktop button:hover,
-html.light-mode #server-list-mobile button:hover,
-html.light-mode #server-list button:hover {
-    background-color: #fef8ee !important;
+html.light-mode #server-list-desktop button:not(.ap-detail-srv-btn):hover,
+html.light-mode #server-list-mobile button:not(.ap-detail-srv-btn):hover,
+html.light-mode #server-list button:not(.server-tab-btn):not(.ap-detail-srv-btn):hover {
+    background-color: #fffbeb !important;
     border-color: #d97706 !important;
-    color: #d97706 !important;
+    color: #b45309 !important;
 }
 
 /* ── Server List & Versions Container: đồng bộ spacing light/dark ── */
@@ -2125,32 +2136,23 @@ body.page-phim-detail #versions-container .line-clamp-1 {
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95) !important;
 }
 
-/* Tag và icon của mỗi thẻ mang màu sắc đặc trưng riêng biệt */
+/* Đồng bộ 1 tông vàng kim điện ảnh sang trọng cho tất cả 4 thẻ Các bản chiếu */
 html.light-mode #versions-container .version-tag-1,
-html.light-mode #versions-container .version-tag-1 span {
+html.light-mode #versions-container .version-tag-1 span,
+html.light-mode #versions-container .version-tag-2,
+html.light-mode #versions-container .version-tag-2 span,
+html.light-mode #versions-container .version-tag-3,
+html.light-mode #versions-container .version-tag-3 span,
+html.light-mode #versions-container .version-tag-4,
+html.light-mode #versions-container .version-tag-4 span {
     color: #fcd576 !important;
     -webkit-text-fill-color: #fcd576 !important;
 }
-html.light-mode #versions-container .version-tag-1 svg {
+html.light-mode #versions-container .version-tag-1 svg,
+html.light-mode #versions-container .version-tag-2 svg,
+html.light-mode #versions-container .version-tag-3 svg,
+html.light-mode #versions-container .version-tag-4 svg {
     fill: #fcd576 !important;
-}
-
-html.light-mode #versions-container .version-tag-2,
-html.light-mode #versions-container .version-tag-2 span {
-    color: #34d399 !important;
-    -webkit-text-fill-color: #34d399 !important;
-}
-html.light-mode #versions-container .version-tag-2 svg {
-    fill: #34d399 !important;
-}
-
-html.light-mode #versions-container .version-tag-3,
-html.light-mode #versions-container .version-tag-3 span {
-    color: #38bdf8 !important;
-    -webkit-text-fill-color: #38bdf8 !important;
-}
-html.light-mode #versions-container .version-tag-3 svg {
-    fill: #38bdf8 !important;
 }
 
 /* Nút bấm giữ nền trắng chữ đen rõ nét trên cả light mode */
@@ -2415,12 +2417,13 @@ html.light-mode .server-buttons-wrap {
 
 html.light-mode .server-tab-btn,
 html.light-mode #server-list .server-tab-btn {
-    border-radius: 6px !important;
-    padding: 3.5px 8.5px !important;
+    border-radius: 8px !important;
+    height: 29px !important;
+    padding: 0 9.5px !important;
     display: inline-flex !important;
     align-items: center !important;
-    gap: 5px !important;
-    font-size: 12.5px !important;
+    gap: 5.5px !important;
+    font-size: 11.5px !important;
     transform: none !important;
     transition: all 0.2s ease !important;
 }
@@ -2428,16 +2431,17 @@ html.light-mode #server-list .server-tab-btn {
 html.light-mode .server-tab-badge,
 html.light-mode #server-list .server-tab-badge {
     border-radius: 9999px !important;
-    padding: 1px 6.5px !important;
+    padding: 1.5px 6px !important;
     display: inline-flex !important;
     align-items: center !important;
     gap: 3.5px !important;
-    font-size: 11px !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06) !important;
+    font-size: 10px !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
 }
 
 html.light-mode .server-tab-title {
-    font-size: 12.5px !important;
+    font-size: 11.5px !important;
+    line-height: 1.15 !important;
 }
 
 /* ========================================================================== */
@@ -2450,12 +2454,12 @@ html.light-mode .server-group-row {
     align-items: center !important;
     gap: 8px !important;
     flex-wrap: wrap !important;
-    margin-bottom: 8px !important;
+    margin: 0 !important;
 }
 
 html.light-mode .server-group-label {
-    min-width: 82px !important;
-    font-size: 13px !important;
+    min-width: 108px !important;
+    font-size: 11.5px !important;
     display: flex !important;
     align-items: center !important;
     gap: 6px !important;
@@ -2464,25 +2468,28 @@ html.light-mode .server-group-label {
 }
 
 html.light-mode .server-cat-tag {
-    font-size: 11px !important;
-    font-weight: 900 !important;
-    padding: 2px 6px !important;
+    min-width: 26px !important;
+    height: 20px !important;
+    font-size: 9.5px !important;
+    font-weight: 800 !important;
+    padding: 0 5px !important;
     border-radius: 5px !important;
-    letter-spacing: 0.5px !important;
+    letter-spacing: 0.3px !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    line-height: 1.2 !important;
+    line-height: 1 !important;
+    box-sizing: border-box !important;
 }
 
 html.light-mode .server-cat-tag-song-ngu {
     background: #f3e8ff !important;
-    border: 1px solid #d8b4fe !important;
+    border: 1px solid #e9d5ff !important;
     color: #7c3aed !important;
 }
 
 html.light-mode .server-group-label-song-ngu .server-group-name {
-    color: #581c87 !important;
+    color: #4c1d95 !important;
     font-weight: 800 !important;
 }
 
@@ -2493,83 +2500,85 @@ html.light-mode .server-cat-tag-vietsub {
 }
 
 html.light-mode .server-group-label-vietsub .server-group-name {
-    color: #451a03 !important;
+    color: #292524 !important;
     font-weight: 800 !important;
 }
 
 html.light-mode .server-cat-tag-thuyet-minh {
     background: #e0f2fe !important;
     border: 1px solid #bae6fd !important;
-    color: #0284c7 !important;
+    color: #0369a1 !important;
 }
 
 html.light-mode .server-group-label-thuyet-minh .server-group-name {
-    color: #082f49 !important;
+    color: #0c4a6e !important;
     font-weight: 800 !important;
 }
 
 html.light-mode .server-cat-tag-long-tieng {
     background: #dcfce7 !important;
     border: 1px solid #bbf7d0 !important;
-    color: #16a34a !important;
+    color: #047857 !important;
 }
 
 html.light-mode .server-group-label-long-tieng .server-group-name {
-    color: #052e16 !important;
+    color: #064e3b !important;
     font-weight: 800 !important;
 }
 
-/* 2. Base Server Tab Button trong Light Mode */
+/* 2. Base Server Tab Button trong Light Mode (Gọn thanh thoát, đồng bộ trang /phim) */
 html.light-mode .server-tab-btn,
 html.light-mode #server-list .server-tab-btn {
     border-radius: 8px !important;
-    padding: 4px 11px !important;
+    height: 29px !important;
+    padding: 0 9.5px !important;
     display: inline-flex !important;
     align-items: center !important;
-    gap: 6px !important;
-    font-size: 12.5px !important;
+    gap: 5.5px !important;
+    font-size: 11.5px !important;
     font-weight: 700 !important;
     cursor: pointer !important;
     user-select: none !important;
-    border-width: 1.5px !important;
+    border-width: 1px !important;
     border-style: solid !important;
-    line-height: 1.3 !important;
+    line-height: 1.15 !important;
     transform: none !important;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    box-sizing: border-box !important;
 }
 
 html.light-mode .server-tab-badge,
 html.light-mode #server-list .server-tab-badge {
     border-radius: 9999px !important;
-    padding: 1px 7px !important;
+    padding: 1.5px 6px !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    gap: 4px !important;
-    font-size: 11px !important;
-    font-weight: 800 !important;
+    gap: 3.5px !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    line-height: 1.15 !important;
 }
 
 html.light-mode .server-tab-dot,
 html.light-mode #server-list .server-tab-dot {
-    width: 6px !important;
-    height: 6px !important;
-    min-width: 6px !important;
-    min-height: 6px !important;
+    width: 4.5px !important;
+    height: 4.5px !important;
+    min-width: 4.5px !important;
+    min-height: 4.5px !important;
     border-radius: 50% !important;
     display: inline-block !important;
     flex-shrink: 0 !important;
 }
 
 /* 3. NHÃN SONG NGỮ (LIGHT MODE) */
-/* --- Khi ĐANG CHỌN (Active) --- */
 html.light-mode .server-tab-btn.server-cat-song-ngu.active,
 html.light-mode #server-list .server-tab-btn.server-cat-song-ngu.active {
-    background: linear-gradient(135deg, #a855f7 0%, #7c3aed 100%) !important;
-    border-color: #9333ea !important;
+    background: linear-gradient(135deg, #9333ea 0%, #6d28d9 100%) !important;
+    border-color: rgba(124, 58, 237, 0.55) !important;
     color: #ffffff !important;
     -webkit-text-fill-color: #ffffff !important;
-    box-shadow: 0 3px 12px rgba(124, 58, 237, 0.35) !important;
+    box-shadow: 0 4px 12px -2px rgba(124, 58, 237, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-song-ngu.active *,
@@ -2580,38 +2589,38 @@ html.light-mode #server-list .server-tab-btn.server-cat-song-ngu.active * {
 
 html.light-mode .server-tab-btn.server-cat-song-ngu.active .server-tab-badge,
 html.light-mode #server-list .server-tab-btn.server-cat-song-ngu.active .server-tab-badge {
-    background: #ffffff !important;
-    color: #6b21a8 !important;
-    -webkit-text-fill-color: #6b21a8 !important;
-    font-weight: 900 !important;
+    background: rgba(255, 255, 255, 0.22) !important;
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+    font-weight: 700 !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-song-ngu.active .server-tab-badge *,
 html.light-mode #server-list .server-tab-btn.server-cat-song-ngu.active .server-tab-badge * {
-    color: #6b21a8 !important;
-    -webkit-text-fill-color: #6b21a8 !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
 }
 
-/* --- Khi KHÔNG CHỌN (Inactive) - Tím Pastel thanh lịch, KHÔNG nền đen --- */
 html.light-mode .server-tab-btn.server-cat-song-ngu:not(.active),
 html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active) {
-    background: #faf5ff !important;
-    border-color: #d8b4fe !important;
-    color: #7c3aed !important;
-    -webkit-text-fill-color: #7c3aed !important;
-    box-shadow: 0 1px 3px rgba(124, 58, 237, 0.08) !important;
+    background: #ffffff !important;
+    border-color: #e2d9c8 !important;
+    color: #6d28d9 !important;
+    -webkit-text-fill-color: #6d28d9 !important;
+    box-shadow: 0 1px 3px rgba(68, 51, 34, 0.06) !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-song-ngu:not(.active) *,
 html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active) * {
-    color: #7c3aed !important;
-    -webkit-text-fill-color: #7c3aed !important;
-    font-weight: 700 !important;
+    color: #6d28d9 !important;
+    -webkit-text-fill-color: #6d28d9 !important;
+    font-weight: 600 !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-song-ngu:not(.active):hover,
 html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active):hover {
-    background: #f3e8ff !important;
+    background: #faf5ff !important;
     border-color: #a855f7 !important;
     color: #581c87 !important;
     -webkit-text-fill-color: #581c87 !important;
@@ -2619,27 +2628,26 @@ html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active):ho
 
 html.light-mode .server-tab-btn.server-cat-song-ngu:not(.active) .server-tab-badge,
 html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active) .server-tab-badge {
-    background: #ede9fe !important;
-    color: #6b21a8 !important;
-    -webkit-text-fill-color: #6b21a8 !important;
-    font-weight: 800 !important;
+    background: #f3e8ff !important;
+    color: #6d28d9 !important;
+    -webkit-text-fill-color: #6d28d9 !important;
+    font-weight: 700 !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-song-ngu:not(.active) .server-tab-badge *,
 html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active) .server-tab-badge * {
-    color: #6b21a8 !important;
-    -webkit-text-fill-color: #6b21a8 !important;
+    color: #6d28d9 !important;
+    -webkit-text-fill-color: #6d28d9 !important;
 }
 
-/* 4. NHÃN VIETSUB (LIGHT MODE) */
-/* --- Khi ĐANG CHỌN (Active) - Cam Vàng rực rỡ chữ trắng --- */
+/* 4. NHÃN VIETSUB (LIGHT MODE) - Vàng hổ phách mượt + Chip kính mờ tinh tế */
 html.light-mode .server-tab-btn.server-cat-vietsub.active,
 html.light-mode #server-list .server-tab-btn.server-cat-vietsub.active {
     background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
-    border-color: #b45309 !important;
+    border-color: rgba(217, 119, 6, 0.5) !important;
     color: #ffffff !important;
     -webkit-text-fill-color: #ffffff !important;
-    box-shadow: 0 3px 12px rgba(217, 119, 6, 0.3) !important;
+    box-shadow: 0 4px 12px -2px rgba(217, 119, 6, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-vietsub.active *,
@@ -2650,37 +2658,39 @@ html.light-mode #server-list .server-tab-btn.server-cat-vietsub.active * {
 
 html.light-mode .server-tab-btn.server-cat-vietsub.active .server-tab-badge,
 html.light-mode #server-list .server-tab-btn.server-cat-vietsub.active .server-tab-badge {
-    background: #ffffff !important;
-    color: #b45309 !important;
-    -webkit-text-fill-color: #b45309 !important;
+    background: rgba(255, 255, 255, 0.22) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-vietsub.active .server-tab-badge *,
 html.light-mode #server-list .server-tab-btn.server-cat-vietsub.active .server-tab-badge * {
-    color: #b45309 !important;
-    -webkit-text-fill-color: #b45309 !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-vietsub.active .server-tab-dot,
 html.light-mode #server-list .server-tab-btn.server-cat-vietsub.active .server-tab-dot {
-    background: #d97706 !important;
+    background: #fef08a !important;
+    box-shadow: 0 0 6px rgba(254, 240, 138, 0.85) !important;
 }
 
-/* --- Khi KHÔNG CHỌN (Inactive) - Trắng viền slate nhã nhặn, KHÔNG gây nhầm lẫn --- */
+/* --- Khi KHÔNG CHỌN (Inactive) - Trắng kem viền champagne ấm hòa nền --- */
 html.light-mode .server-tab-btn.server-cat-vietsub:not(.active),
 html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) {
     background: #ffffff !important;
-    border-color: #e2e8f0 !important;
-    color: #334155 !important;
-    -webkit-text-fill-color: #334155 !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+    border-color: #e2d9c8 !important;
+    color: #44403c !important;
+    -webkit-text-fill-color: #44403c !important;
+    box-shadow: 0 1px 3px rgba(68, 51, 34, 0.06) !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-vietsub:not(.active) *,
 html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) * {
-    color: #334155 !important;
-    -webkit-text-fill-color: #334155 !important;
-    font-weight: 700 !important;
+    color: #44403c !important;
+    -webkit-text-fill-color: #44403c !important;
+    font-weight: 600 !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-vietsub:not(.active):hover,
@@ -2699,20 +2709,20 @@ html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active):hov
 
 html.light-mode .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-badge,
 html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-badge {
-    background: #f1f5f9 !important;
-    color: #64748b !important;
-    -webkit-text-fill-color: #64748b !important;
+    background: #f5efe4 !important;
+    color: #78716c !important;
+    -webkit-text-fill-color: #78716c !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-badge *,
 html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-badge * {
-    color: #64748b !important;
-    -webkit-text-fill-color: #64748b !important;
+    color: #78716c !important;
+    -webkit-text-fill-color: #78716c !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-dot,
 html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-dot {
-    background: #94a3b8 !important;
+    background: #a8a29e !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-vietsub:not(.active):hover .server-tab-dot,
@@ -2723,11 +2733,11 @@ html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active):hov
 /* 5. NHÃN THUYẾT MINH (LIGHT MODE) */
 html.light-mode .server-tab-btn.server-cat-thuyet-minh.active,
 html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh.active {
-    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%) !important;
-    border-color: #0369a1 !important;
+    background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%) !important;
+    border-color: rgba(2, 132, 199, 0.5) !important;
     color: #ffffff !important;
     -webkit-text-fill-color: #ffffff !important;
-    box-shadow: 0 3px 12px rgba(2, 132, 199, 0.3) !important;
+    box-shadow: 0 4px 12px -2px rgba(2, 132, 199, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-thuyet-minh.active *,
@@ -2738,36 +2748,37 @@ html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh.active * {
 
 html.light-mode .server-tab-btn.server-cat-thuyet-minh.active .server-tab-badge,
 html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh.active .server-tab-badge {
-    background: #ffffff !important;
-    color: #0369a1 !important;
-    -webkit-text-fill-color: #0369a1 !important;
+    background: rgba(255, 255, 255, 0.22) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-thuyet-minh.active .server-tab-badge *,
 html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh.active .server-tab-badge * {
-    color: #0369a1 !important;
-    -webkit-text-fill-color: #0369a1 !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-thuyet-minh.active .server-tab-dot,
 html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh.active .server-tab-dot {
-    background: #0284c7 !important;
+    background: #e0f2fe !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-thuyet-minh:not(.active),
 html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) {
     background: #ffffff !important;
-    border-color: #e2e8f0 !important;
-    color: #0284c7 !important;
-    -webkit-text-fill-color: #0284c7 !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+    border-color: #e2d9c8 !important;
+    color: #0369a1 !important;
+    -webkit-text-fill-color: #0369a1 !important;
+    box-shadow: 0 1px 3px rgba(68, 51, 34, 0.06) !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-thuyet-minh:not(.active) *,
 html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) * {
-    color: #0284c7 !important;
-    -webkit-text-fill-color: #0284c7 !important;
-    font-weight: 700 !important;
+    color: #0369a1 !important;
+    -webkit-text-fill-color: #0369a1 !important;
+    font-weight: 600 !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-thuyet-minh:not(.active):hover,
@@ -2789,14 +2800,19 @@ html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active)
     -webkit-text-fill-color: #0369a1 !important;
 }
 
+html.light-mode .server-tab-btn.server-cat-thuyet-minh:not(.active) .server-tab-dot,
+html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) .server-tab-dot {
+    background: #0284c7 !important;
+}
+
 /* 6. NHÃN LỒNG TIẾNG (LIGHT MODE) */
 html.light-mode .server-tab-btn.server-cat-long-tieng.active,
 html.light-mode #server-list .server-tab-btn.server-cat-long-tieng.active {
-    background: linear-gradient(135deg, #16a34a 0%, #15803d 100%) !important;
-    border-color: #15803d !important;
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+    border-color: rgba(5, 150, 105, 0.5) !important;
     color: #ffffff !important;
     -webkit-text-fill-color: #ffffff !important;
-    box-shadow: 0 3px 12px rgba(22, 163, 74, 0.3) !important;
+    box-shadow: 0 4px 12px -2px rgba(5, 150, 105, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-long-tieng.active *,
@@ -2807,50 +2823,51 @@ html.light-mode #server-list .server-tab-btn.server-cat-long-tieng.active * {
 
 html.light-mode .server-tab-btn.server-cat-long-tieng.active .server-tab-badge,
 html.light-mode #server-list .server-tab-btn.server-cat-long-tieng.active .server-tab-badge {
-    background: #ffffff !important;
-    color: #15803d !important;
-    -webkit-text-fill-color: #15803d !important;
+    background: rgba(255, 255, 255, 0.22) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-long-tieng.active .server-tab-badge *,
 html.light-mode #server-list .server-tab-btn.server-cat-long-tieng.active .server-tab-badge * {
-    color: #15803d !important;
-    -webkit-text-fill-color: #15803d !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-long-tieng:not(.active),
 html.light-mode #server-list .server-tab-btn.server-cat-long-tieng:not(.active) {
     background: #ffffff !important;
-    border-color: #e2e8f0 !important;
-    color: #15803d !important;
-    -webkit-text-fill-color: #15803d !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+    border-color: #e2d9c8 !important;
+    color: #047857 !important;
+    -webkit-text-fill-color: #047857 !important;
+    box-shadow: 0 1px 3px rgba(68, 51, 34, 0.06) !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-long-tieng:not(.active) *,
 html.light-mode #server-list .server-tab-btn.server-cat-long-tieng:not(.active) * {
-    color: #15803d !important;
-    -webkit-text-fill-color: #15803d !important;
-    font-weight: 700 !important;
+    color: #047857 !important;
+    -webkit-text-fill-color: #047857 !important;
+    font-weight: 600 !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-long-tieng:not(.active):hover,
 html.light-mode #server-list .server-tab-btn.server-cat-long-tieng:not(.active):hover {
     background: #f0fdf4 !important;
-    border-color: #16a34a !important;
+    border-color: #10b981 !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-long-tieng:not(.active) .server-tab-badge,
 html.light-mode #server-list .server-tab-btn.server-cat-long-tieng:not(.active) .server-tab-badge {
     background: #dcfce7 !important;
-    color: #15803d !important;
-    -webkit-text-fill-color: #15803d !important;
+    color: #047857 !important;
+    -webkit-text-fill-color: #047857 !important;
 }
 
 html.light-mode .server-tab-btn.server-cat-long-tieng:not(.active) .server-tab-badge *,
 html.light-mode #server-list .server-tab-btn.server-cat-long-tieng:not(.active) .server-tab-badge * {
-    color: #15803d !important;
-    -webkit-text-fill-color: #15803d !important;
+    color: #047857 !important;
+    -webkit-text-fill-color: #047857 !important;
 }
 
 /* Episode List Grid Buttons in Light Mode */
@@ -3252,10 +3269,10 @@ html.light-mode .player-ctrl-bar-actions-row a svg,
     flex-shrink: 0 !important;
 }
 
-.player-ctrl-item svg path,
-.player-ctrl-item svg rect,
-.player-ctrl-item svg polygon,
-.player-ctrl-item svg circle,
+.player-ctrl-item svg path:not(.pctrl-duotone):not(.pctrl-solid-bar),
+.player-ctrl-item svg rect:not(.pctrl-duotone):not(.pctrl-solid-bar),
+.player-ctrl-item svg polygon:not(.pctrl-duotone):not(.pctrl-solid-bar),
+.player-ctrl-item svg circle:not(.pctrl-duotone):not(.pctrl-solid-dot),
 .player-ctrl-item svg line {
     fill: none !important;
 }
@@ -3391,46 +3408,48 @@ html.light-mode .ap-top-weekly-item:hover .ap-top-weekly-arrow {
     color: #d97706 !important;
 }
 
-/* Action Buttons in Movie Detail Hero (Lưu phim, Thêm vào, Chia sẻ, Bình luận - Bold Dark Text #1c1917) */
-html.light-mode .movie-actions-container button:not(.cinematic-gold-btn):not(#headerRatingBtn),
-html.light-mode .movie-actions-container a:not(.cinematic-gold-btn):not(#headerRatingBtn),
+/* Action Buttons in Movie Detail Hero (Lưu phim, Thêm vào, Chia sẻ, Bình luận - Clean Outlined Vector Icons) */
+html.light-mode .movie-actions-container button:not(.cinematic-gold-btn):not(#watchNowBtn):not(#headerRatingBtn),
+html.light-mode .movie-actions-container a:not(.cinematic-gold-btn):not(#watchNowBtn):not(#headerRatingBtn),
 html.light-mode .movie-actions-container #favoriteMovieBtn,
 html.light-mode .movie-actions-container #saveMovieBtn {
-    background: rgba(255, 255, 255, 0.45) !important;
-    backdrop-filter: blur(12px) !important;
-    -webkit-backdrop-filter: blur(12px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.6) !important;
-    color: #1c1917 !important;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08) !important;
+    background: rgba(255, 255, 255, 0.92) !important;
+    border: 1px solid rgba(190, 176, 154, 0.55) !important;
+    color: #292524 !important;
+    box-shadow: 0 2px 8px rgba(45, 35, 20, 0.08) !important;
 }
 
-html.light-mode .movie-actions-container button:not(.cinematic-gold-btn):not(#headerRatingBtn) span,
-html.light-mode .movie-actions-container a:not(.cinematic-gold-btn):not(#headerRatingBtn) span,
+html.light-mode .movie-actions-container button:not(.cinematic-gold-btn):not(#watchNowBtn):not(#headerRatingBtn) span,
+html.light-mode .movie-actions-container a:not(.cinematic-gold-btn):not(#watchNowBtn):not(#headerRatingBtn) span,
 html.light-mode .movie-actions-container #favoriteMovieBtn span,
 html.light-mode .movie-actions-container #saveMovieBtn span {
-    color: #1c1917 !important;
-    font-weight: 800 !important;
+    color: #292524 !important;
+    font-weight: 700 !important;
 }
 
-html.light-mode .movie-actions-container button:not(.cinematic-gold-btn):not(#headerRatingBtn) svg,
-html.light-mode .movie-actions-container a:not(.cinematic-gold-btn):not(#headerRatingBtn) svg,
+html.light-mode .movie-actions-container button:not(.cinematic-gold-btn):not(#watchNowBtn):not(#headerRatingBtn) svg,
+html.light-mode .movie-actions-container a:not(.cinematic-gold-btn):not(#watchNowBtn):not(#headerRatingBtn) svg,
 html.light-mode .movie-actions-container #favoriteMovieBtn svg,
 html.light-mode .movie-actions-container #saveMovieBtn svg {
-    fill: #1c1917 !important;
+    fill: none !important;
+    stroke: currentColor !important;
+    color: #292524 !important;
 }
 
-html.light-mode .movie-actions-container button:not(.cinematic-gold-btn):not(#headerRatingBtn):hover,
-html.light-mode .movie-actions-container a:not(.cinematic-gold-btn):not(#headerRatingBtn):hover {
-    background: rgba(255, 255, 255, 0.75) !important;
+html.light-mode .movie-actions-container button:not(.cinematic-gold-btn):not(#watchNowBtn):not(#headerRatingBtn):hover,
+html.light-mode .movie-actions-container a:not(.cinematic-gold-btn):not(#watchNowBtn):not(#headerRatingBtn):hover {
+    background: #fffbeb !important;
     border-color: #d97706 !important;
 }
 
-html.light-mode .movie-actions-container button:not(.cinematic-gold-btn):not(#headerRatingBtn):hover span {
-    color: #d97706 !important;
+html.light-mode .movie-actions-container button:not(.cinematic-gold-btn):not(#watchNowBtn):not(#headerRatingBtn):hover span {
+    color: #b45309 !important;
 }
 
-html.light-mode .movie-actions-container button:not(.cinematic-gold-btn):not(#headerRatingBtn):hover svg {
-    fill: #d97706 !important;
+html.light-mode .movie-actions-container button:not(.cinematic-gold-btn):not(#watchNowBtn):not(#headerRatingBtn):hover svg {
+    fill: none !important;
+    stroke: #b45309 !important;
+    color: #b45309 !important;
 }
 
 /* "XEM NGAY" Gold Button Text & Icon - Rich Amber Gold Gradient & Bold Dark Text (#0d0f1a) */
@@ -3724,17 +3743,17 @@ html.light-mode div.flex.items-center.mr-2 span {
     font-weight: 800 !important;
 }
 
-/* Chữ bên trong nút Server: ĐEN RÕ NÉT TRÊN NỀN SÁNG */
-html.light-mode #desktop-server-wrapper button,
-html.light-mode #server-list-desktop button,
-html.light-mode #server-list-mobile button,
-html.light-mode #server-list button,
-html.light-mode [id*="server-list"] button,
-html.light-mode #desktop-server-wrapper button span,
-html.light-mode #server-list-desktop button span,
-html.light-mode #server-list-mobile button span,
-html.light-mode #server-list button span,
-html.light-mode [id*="server-list"] button span {
+/* Chữ bên trong nút Server (legacy fallback — không ghi đè .ap-detail-srv-btn / .server-tab-btn) */
+html.light-mode #desktop-server-wrapper button:not(.ap-detail-srv-btn),
+html.light-mode #server-list-desktop button:not(.ap-detail-srv-btn),
+html.light-mode #server-list-mobile button:not(.ap-detail-srv-btn),
+html.light-mode #server-list button:not(.server-tab-btn):not(.ap-detail-srv-btn),
+html.light-mode [id*="server-list"] button:not(.server-tab-btn):not(.ap-detail-srv-btn),
+html.light-mode #desktop-server-wrapper button:not(.ap-detail-srv-btn) span,
+html.light-mode #server-list-desktop button:not(.ap-detail-srv-btn) span,
+html.light-mode #server-list-mobile button:not(.ap-detail-srv-btn) span,
+html.light-mode #server-list button:not(.server-tab-btn):not(.ap-detail-srv-btn) span,
+html.light-mode [id*="server-list"] button:not(.server-tab-btn):not(.ap-detail-srv-btn) span {
     color: #1c1917 !important;
     -webkit-text-fill-color: #1c1917 !important;
     text-shadow: none !important;
@@ -3753,13 +3772,13 @@ html.light-mode .ap-tab-panel h3 {
     font-weight: 800 !important;
 }
 
-html.light-mode .movie-section-heading svg,
-html.light-mode #movie-server-variants h3 svg,
-html.light-mode #movie-server-variants h2 svg,
-html.light-mode #movie-server-variants svg,
-html.light-mode #tab-panel-episodes h2 svg,
-html.light-mode .ap-tab-panel h2 svg,
-html.light-mode .ap-tab-panel h3 svg {
+html.light-mode .movie-section-heading svg:not(.ap-versions-noel-icon),
+html.light-mode #movie-server-variants h3 svg:not(.ap-versions-noel-icon),
+html.light-mode #movie-server-variants h2 svg:not(.ap-versions-noel-icon),
+html.light-mode #movie-server-variants svg:not(.ap-versions-noel-icon),
+html.light-mode #tab-panel-episodes h2 svg:not(.ap-versions-noel-icon),
+html.light-mode .ap-tab-panel h2 svg:not(.ap-versions-noel-icon),
+html.light-mode .ap-tab-panel h3 svg:not(.ap-versions-noel-icon) {
     fill: #ffffff !important;
     color: #ffffff !important;
     filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.8)) !important;
@@ -3777,12 +3796,12 @@ html.light-mode #server-list>div>div:first-child span[style*="background"] {
     color: #1c1917 !important;
 }
 
-html.light-mode #server-list-desktop button,
-html.light-mode #server-list-mobile button,
-html.light-mode [id*="server-list"] button {
+html.light-mode #server-list-desktop button:not(.ap-detail-srv-btn),
+html.light-mode #server-list-mobile button:not(.ap-detail-srv-btn),
+html.light-mode [id*="server-list"] button:not(.server-tab-btn):not(.ap-detail-srv-btn) {
     background-color: #ffffff !important;
     background: #ffffff !important;
-    border: 1.5px solid #d6cebf !important;
+    border: 1px solid #e2d9c8 !important;
     color: #1c1917 !important;
     box-shadow: 0 2px 8px rgba(78, 64, 45, 0.08) !important;
     text-shadow: none !important;
@@ -3807,10 +3826,10 @@ html.light-mode .ap-char-count {
     max-width: 100% !important;
     margin: 0 auto !important;
     box-sizing: border-box !important;
-    border: 1.5px dashed rgba(255, 255, 255, 0.15) !important;
-    border-radius: 16px !important;
-    background: rgba(24, 26, 36, 0.45) !important;
-    padding: 16px 18px !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-radius: 14px !important;
+    background: rgba(24, 26, 36, 0.42) !important;
+    padding: 18px 20px !important;
 }
 
 html.light-mode .ap-cmt-list {
@@ -3818,11 +3837,11 @@ html.light-mode .ap-cmt-list {
     max-width: 100% !important;
     margin: 0 auto !important;
     box-sizing: border-box !important;
-    border: 1.5px dashed #d6cebf !important;
-    border-radius: 16px !important;
-    background: rgba(255, 255, 255, 0.62) !important;
-    box-shadow: 0 2px 12px rgba(78, 64, 45, 0.03) !important;
-    padding: 16px 18px !important;
+    border: 1px solid #e6dfd3 !important;
+    border-radius: 14px !important;
+    background: rgba(255, 255, 255, 0.68) !important;
+    box-shadow: 0 2px 10px rgba(78, 64, 45, 0.03) !important;
+    padding: 18px 20px !important;
 }
 
 html.light-mode .ap-cmt-empty-msg,
@@ -3833,13 +3852,13 @@ html.light-mode .ap-cmt-empty-msg,
     flex-direction: column !important;
     align-items: center !important;
     justify-content: center !important;
-    padding: 12px 10px !important;
+    padding: 26px 16px !important;
     margin: 0 auto !important;
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
     color: #78716c !important;
-    font-weight: 600 !important;
+    font-weight: 500 !important;
 }
 
 /* Comment Section Outer Wrapper - Borderless & Clean (Match Hình 1) */
@@ -3917,14 +3936,40 @@ html.light-mode .ap-spoiler-label {
     font-weight: 600 !important;
 }
 
-html.light-mode .ap-btn-ava span,
-html.light-mode .ap-send-btn span {
+html.light-mode .ap-btn-ava span {
     color: #d97706 !important;
     font-weight: 700 !important;
 }
 
-html.light-mode .ap-send-btn svg {
-    fill: #d97706 !important;
+html.light-mode .ap-send-btn:not(:disabled) {
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(217, 119, 6, 0.28) !important;
+}
+
+html.light-mode .ap-send-btn:not(:disabled) span {
+    color: #ffffff !important;
+    font-weight: 800 !important;
+}
+
+html.light-mode .ap-send-btn:not(:disabled) svg {
+    fill: #ffffff !important;
+}
+
+html.light-mode .ap-send-btn:disabled {
+    background: #efe9de !important;
+    color: #9c958b !important;
+    box-shadow: none !important;
+    opacity: 1 !important;
+}
+
+html.light-mode .ap-send-btn:disabled span {
+    color: #9c958b !important;
+    font-weight: 700 !important;
+}
+
+html.light-mode .ap-send-btn:disabled svg {
+    fill: #9c958b !important;
 }
 
 /* Comment List & Header */
@@ -4321,6 +4366,7 @@ html.light-mode input#pageInput:focus {
 
 /* ==========================================================================
    MOBILE BOTTOM NAVIGATION BAR LIGHT MODE OVERRIDES
+   Warm silk-ivory porcelain surface, original slender side icons, pure borderless gold Home orb
    ========================================================================== */
 html.light-mode #bottom-nav-dock {
     background: transparent !important;
@@ -4328,18 +4374,39 @@ html.light-mode #bottom-nav-dock {
     -webkit-backdrop-filter: none !important;
 }
 
-/* Curved Background Dock SVG - Clean top shadow without dark bleed inside notch dip */
-html.light-mode .bn-bg-svg {
-    filter: drop-shadow(0 -3px 8px rgba(78, 64, 45, 0.08)) !important;
+html.light-mode #bottom-nav-dock .bn-bg-svg {
+    filter: drop-shadow(0 -5px 16px rgba(55, 42, 22, 0.08)) drop-shadow(0 -1px 3px rgba(55, 42, 22, 0.04)) !important;
 }
 
-html.light-mode .bn-bg-svg path {
-    fill: #faf7f2 !important;
-    stroke: #e7e0d3 !important;
-    stroke-width: 1px !important;
+html.light-mode #bottom-nav-dock .bn-bg-svg .bn-bg-fill {
+    fill: #fffdf9 !important;
+    stroke: none !important;
 }
 
-/* Tab Items (Labels & Side Icons for Main Cinema Site) */
+html.light-mode #bottom-nav-dock .bn-bg-svg .bn-bg-rim {
+    fill: none !important;
+    stroke: #7c899c !important;
+    stroke-width: 1.35px !important;
+}
+
+html.light-mode #bottom-nav-dock .bn-noel-shell {
+    stroke: #5b524a !important;
+    fill-opacity: 0.44 !important;
+}
+
+html.light-mode #bottom-nav-dock .bn-noel-shell-red   { fill: #8f3a3a !important; }
+html.light-mode #bottom-nav-dock .bn-noel-shell-green { fill: #286943 !important; }
+html.light-mode #bottom-nav-dock .bn-noel-shell-gold  { fill: #8c6b2a !important; }
+html.light-mode #bottom-nav-dock .bn-noel-shell-blue  { fill: #305c8c !important; }
+
+html.light-mode #bottom-nav-dock .bn-noel-halo {
+    opacity: 0.55;
+}
+
+html.light-mode #bottom-nav-dock .bn-safe-apron {
+    background: #fffdf9 !important;
+}
+
 html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab {
     color: #57534e !important;
     text-shadow: none !important;
@@ -4350,147 +4417,100 @@ html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab-label {
     font-weight: 600 !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-reels) .bn-tab-icon {
-    color: #57534e !important;
-}
-
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-reels) .bn-tab-icon path,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-reels) .bn-tab-icon circle {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan) .bn-tab-icon path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan) .bn-tab-icon circle {
     stroke: #57534e !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-reels) .bn-tab-icon circle {
-    fill: #faf7f2 !important;
-}
-
-/* 🎬 Tab Phim Ngắn trên Bottom Nav Mobile: Toàn bộ icon (kể cả đuôi ống kính path) màu xanh #65a30d */
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-phim-ngan-icon path,
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-phim-ngan-icon rect,
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-tab-icon path,
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-tab-icon rect {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-phim-ngan-icon path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-phim-ngan-icon rect {
     stroke: #65a30d !important;
 }
 
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-phim-ngan-icon polygon,
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-tab-icon polygon {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-phim-ngan-icon polygon {
     fill: #65a30d !important;
     stroke: none !important;
 }
 
-html.light-mode #bottom-nav-dock #bn-tab-phim-ngan .bn-pn-dot {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-pn-dot {
     background: #65a30d !important;
     box-shadow: 0 0 4px rgba(101, 163, 13, 0.8) !important;
-    animation: bnPnDotPulseLight 2s infinite ease-in-out !important;
 }
 
-@keyframes bnPnDotPulseLight {
-    0%, 100% {
-        transform: scale(1);
-        opacity: 0.85;
-        box-shadow: 0 0 3px rgba(101, 163, 13, 0.5);
-    }
-    50% {
-        transform: scale(1.2);
-        opacity: 1;
-        box-shadow: 0 0 6px rgba(101, 163, 13, 0.9);
-    }
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan.active,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan.active .bn-tab-label {
+    color: #4d7c0f !important;
+    font-weight: 700 !important;
 }
 
-/* Active Tab Accent (Amber Gold #d97706 for Main Cinema Site) */
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-reels),
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-reels) .bn-tab-label {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan),
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-label {
     color: #d97706 !important;
-    font-weight: 800 !important;
+    font-weight: 700 !important;
     text-shadow: none !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-reels) .bn-tab-icon {
-    color: #d97706 !important;
-}
-
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-reels) .bn-tab-icon path,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-reels) .bn-tab-icon circle {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon circle,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon polygon {
     stroke: #d97706 !important;
-    stroke-width: 1.8 !important;
+    stroke-width: 1.65 !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-reels) .bn-tab-icon circle {
-    fill: #fef8ee !important;
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-kham-pha.active .bn-kham-pha-icon polygon {
+    fill: #d97706 !important;
+    fill-opacity: 0.22 !important;
 }
 
-/* 🎬 ĐỒNG BỘ 100% MÀU XANH LÁ ĐẶC TRƯNG CHO MỌI TAB TRÊN BOTTOM NAV PHIM NGẮN (LIGHT MODE) */
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active) {
-    color: #64748b !important;
-}
+/* Phim Ngắn Light Mode Synchronization */
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active),
 html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active) .bn-tab-label {
     color: #64748b !important;
     font-weight: 500 !important;
 }
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active) .bn-tab-icon,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active) svg {
-    color: #64748b !important;
-}
+
 html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active) svg * {
     stroke: #64748b !important;
-    fill: transparent !important;
 }
 
 html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-label,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-recommend.active,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-search.active,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-library.active,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-main-site.active {
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-label {
     color: #4d7c0f !important;
     font-weight: 700 !important;
     text-shadow: none !important;
 }
 
 html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-icon,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-recommend.active .bn-tab-icon,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-search.active .bn-tab-icon,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-library.active .bn-tab-icon,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-main-site.active .bn-tab-icon {
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg * {
     color: #4d7c0f !important;
-    stroke: #4d7c0f !important;
-    transform: scale(1.12) translateY(-2px);
-    filter: drop-shadow(0 2px 6px rgba(77, 124, 15, 0.35)) !important;
-}
-
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg *,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-icon *,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-recommend.active svg *,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-recommend.active svg polygon,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-search.active svg *,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-search.active svg circle,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-search.active svg line,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-library.active svg *,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-library.active svg path,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-library.active svg line,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-main-site.active svg * {
     stroke: #4d7c0f !important;
     stroke-width: 1.6 !important;
-    color: #4d7c0f !important;
 }
 
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg circle,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg polygon,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-search.active svg circle,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode #bn-tab-pn-recommend.active svg polygon {
-    fill: transparent !important;
+/* Center Floating Home Medallion (Pure Borderless Sunny Honey-Gold) */
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-center-circle {
+    background: linear-gradient(150deg, #fef08a 0%, #facc15 48%, #f59e0b 100%) !important;
+    border: none !important;
+    box-shadow:
+        0 6px 18px rgba(217, 119, 6, 0.34),
+        0 2px 6px rgba(146, 64, 14, 0.16),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.65) !important;
 }
 
-/* Center Floating Home Circle (Warm Gold & Pure White Border - No dark bottom shadow bleed) */
-html.light-mode .bn-center-circle {
-    background: linear-gradient(135deg, #FFEFA6 0%, #FCD576 45%, #D69F3D 100%) !important;
-    border: 2.5px solid #ffffff !important;
-    box-shadow: 0 4px 16px rgba(217, 119, 6, 0.45) !important;
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab-center.active .bn-center-circle {
+    box-shadow:
+        0 8px 22px rgba(217, 119, 6, 0.44),
+        0 2px 8px rgba(180, 83, 9, 0.22),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.72) !important;
 }
 
-html.light-mode .bn-center-icon path {
-    stroke: #1c1917 !important;
-    stroke-width: 2.4 !important;
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-center-icon {
+    color: #0f172a !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-center-indicator {
+    background: linear-gradient(90deg, #f59e0b, #d97706) !important;
+    box-shadow: 0 1px 6px rgba(217, 119, 6, 0.35) !important;
 }
 
 html.light-mode #bn-tab-account {
@@ -4917,38 +4937,38 @@ html.light-mode .ap-cmt-header-wrap h3 {
 }
 
 html.light-mode .ap-cmt-header-wrap svg {
-    fill: #1c1917 !important;
-    color: #1c1917 !important;
+    fill: none !important;
+    stroke: currentColor !important;
 }
 
-/* Comment / Rating Tab Switcher Box - Elevated Luxury White Active Pill */
+/* Comment / Rating Modern Capsule Pill Switcher */
 html.light-mode .ap-cmt-tabs-wrap,
 html.light-mode .ap-cmt-header-wrap .inline-flex,
 html.light-mode .ap-cmt-header-wrap div[class*="inline-flex"],
 html.light-mode #comments-section .flex.gap-2 {
-    background: #e4ddd0 !important;
-    background-color: #e4ddd0 !important;
-    border: 1px solid #d6cebf !important;
-    border-radius: 10px !important;
+    background: #ece6dc !important;
+    background-color: #ece6dc !important;
+    border: 1px solid rgba(180, 165, 145, 0.35) !important;
+    border-radius: 9999px !important;
     padding: 3px !important;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.06) !important;
+    box-shadow: none !important;
 }
 
 html.light-mode .ap-cmt-tab-btn,
 html.light-mode #ap-tab-cmt,
 html.light-mode #ap-tab-rating {
-    border-radius: 7px !important;
-    padding: 5px 16px !important;
-    font-size: 13.5px !important;
+    border-radius: 9999px !important;
+    padding: 5px 13px !important;
+    font-size: 12.5px !important;
     font-weight: 600 !important;
     color: #57534e !important;
     -webkit-text-fill-color: #57534e !important;
     background: transparent !important;
     border: none !important;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
-/* Elevated Active Pill - Pure White Card with Soft Drop Shadow & Crisp Dark Text */
+/* Elevated Active Capsule Pill - Crisp Pure White with Subtle Warm Accent */
 html.light-mode .ap-cmt-tab-btn.active,
 html.light-mode #ap-tab-cmt.active,
 html.light-mode #ap-tab-rating.active,
@@ -4960,10 +4980,10 @@ html.light-mode #ap-tab-rating[class*="bg-white"] {
     background-color: #ffffff !important;
     color: #1c1917 !important;
     -webkit-text-fill-color: #1c1917 !important;
-    font-weight: 800 !important;
-    border: 1px solid #d6cebf !important;
-    box-shadow: 0 4px 14px rgba(78, 64, 45, 0.22), 0 1px 3px rgba(0, 0, 0, 0.08) !important;
-    transform: translateY(-0.5px) !important;
+    font-weight: 700 !important;
+    border: none !important;
+    box-shadow: 0 1px 5px rgba(28, 25, 23, 0.11) !important;
+    transform: none !important;
 }
 
 /* Comment Login Prompt Text & Link */
@@ -7039,13 +7059,12 @@ html.light-mode .sidebar-cover.ap-banner-banner_cinema {
     }
 }
 
-html.light-mode .sidebar-nav-item span:not(.sidebar-notif-pill) {
+html.light-mode .sidebar-nav-item:not(.active) span:not(.sidebar-notif-pill) {
     color: #334155 !important;
     font-weight: 600 !important;
 }
 
-html.light-mode .sidebar-nav-item:hover span:not(.sidebar-notif-pill),
-html.light-mode .sidebar-nav-item.active span:not(.sidebar-notif-pill) {
+html.light-mode .sidebar-nav-item:not(.active):hover span:not(.sidebar-notif-pill) {
     color: #0f172a !important;
     font-weight: 700 !important;
 }
@@ -7220,10 +7239,10 @@ html.light-mode .movie-subtitle {
 }
 
 html.light-mode .movie-card-remove-btn {
-    background: rgba(255, 255, 255, 0.85) !important;
-    color: #475569 !important;
-    border: 1px solid rgba(0, 0, 0, 0.12) !important;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1) !important;
+    background: rgba(15, 23, 42, 0.72) !important;
+    color: #f8fafc !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24) !important;
 }
 
 html.light-mode .movie-card-remove-btn:hover {
@@ -7682,8 +7701,8 @@ html.light-mode .ap-movie-tab-system div[class*="border-b"] {
 html.light-mode #episodes-desktop a,
 html.light-mode #episodes-mobile a,
 html.light-mode .ep-btn,
-html.light-mode #server-list-desktop button,
-html.light-mode #server-list-mobile button {
+html.light-mode #server-list-desktop button:not(.ap-detail-srv-btn),
+html.light-mode #server-list-mobile button:not(.ap-detail-srv-btn) {
     background: #ffffff !important;
     color: #1c1917 !important;
     border: 1px solid #e7e0d3 !important;
@@ -7702,8 +7721,8 @@ html.light-mode .ep-btn:hover {
 html.light-mode #episodes-desktop a.active,
 html.light-mode #episodes-mobile a.active,
 html.light-mode .ep-btn.active,
-html.light-mode #server-list-desktop button.active,
-html.light-mode #server-list-mobile button.active {
+html.light-mode #server-list-desktop button.active:not(.ap-detail-srv-btn),
+html.light-mode #server-list-mobile button.active:not(.ap-detail-srv-btn) {
     background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%) !important;
     color: #78350f !important;
     font-weight: 800 !important;
@@ -8367,40 +8386,16 @@ html.light-mode .phim18-pill.is-active {
 }
 
 /* ═══════════════════════════════════════════════════════════════════
-   POPOVER MÁY CHỦ • PING HTTP & MENU CÀI ĐẶT (LIGHT MODE CHUẨN KÍNH MỜ TRẮNG)
+   POPOVER MÁY CHỦ • PING HTTP (LIGHT MODE CHUẨN KÍNH MỜ)
    ═══════════════════════════════════════════════════════════════════ */
 #serverPingModalCard,
-#aphim-settings-menu,
-#aphim-audio-menu,
-html.light-mode #serverPingModalCard,
-html.light-mode #aphim-settings-menu,
-html.light-mode #aphim-audio-menu {
+html.light-mode #serverPingModalCard {
     background: linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.12) 100%), rgba(22, 28, 42, 0.45) !important;
     backdrop-filter: blur(28px) saturate(190%) !important;
     -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
     border: 1px solid rgba(255, 255, 255, 0.30) !important;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.45) !important;
     color: #ffffff !important;
-}
-
-#aphim-settings-menu .aphim-settings-header,
-#aphim-audio-menu .aphim-settings-header,
-html.light-mode #aphim-settings-menu .aphim-settings-header,
-html.light-mode #aphim-audio-menu .aphim-settings-header {
-    border: none !important;
-    border-bottom: none !important;
-    color: #ffffff !important;
-    -webkit-text-fill-color: #ffffff !important;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6) !important;
-}
-
-@media (min-width: 641px) {
-    #aphim-settings-menu,
-    #aphim-audio-menu,
-    html.light-mode #aphim-settings-menu,
-    html.light-mode #aphim-audio-menu {
-        bottom: calc(100% + 14px) !important;
-    }
 }
 
 #serverPingModalCard .border-b,
@@ -8475,6 +8470,8 @@ html.light-mode #serverPingModalCard button svg {
         -webkit-backdrop-filter: none !important;
         border-radius: 0 !important;
         padding: 4px 6px !important;
+        min-width: 82px !important;
+        text-align: center !important;
         color: rgba(255, 255, 255, 0.9) !important;
     }
 
@@ -8533,10 +8530,53 @@ html.light-mode #serverPingModalCard button svg {
         stroke: #ffffff !important;
     }
 
-    /* Giữ trái tim đỏ khi người dùng đã lưu phim */
-    html.light-mode body.page-phim-detail .movie-actions-container #favoriteMovieBtn.is-favorite-active svg path,
-    body.page-phim-detail .movie-actions-container #favoriteMovieBtn.is-favorite-active svg path {
+    /* Giữ trái tim đỏ nổi bật khi người dùng đã lưu phim (Specificity 3 IDs > 2 IDs của :not) */
+    html.light-mode body.page-phim-detail .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) svg,
+    html:not(.light-mode) body.page-phim-detail .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) svg,
+    body.page-phim-detail .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) svg {
+        color: #ef4444 !important;
         fill: #ef4444 !important;
         stroke: #ef4444 !important;
+        filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.55)) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7)) !important;
+    }
+
+    html.light-mode body.page-phim-detail .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) svg path,
+    html:not(.light-mode) body.page-phim-detail .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) svg path,
+    body.page-phim-detail .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) svg path {
+        fill: #ef4444 !important;
+        stroke: #ef4444 !important;
+    }
+
+    html.light-mode body.page-phim-detail .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) span,
+    html:not(.light-mode) body.page-phim-detail .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) span,
+    body.page-phim-detail .movie-actions-container button#favoriteMovieBtn.is-favorite-active:not(#watchNowBtn):not(#headerRatingBtn) span {
+        color: #fda4af !important;
+        -webkit-text-fill-color: #fda4af !important;
+        font-weight: 700 !important;
+    }
+
+    /* ✅ Giữ dấu tick xanh ngọc nổi bật khi phim đã nằm trong Danh sách phát (Desktop Sáng & Tối) */
+    html.light-mode body.page-phim-detail .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) svg,
+    html:not(.light-mode) body.page-phim-detail .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) svg,
+    body.page-phim-detail .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) svg {
+        color: #34d399 !important;
+        fill: none !important;
+        stroke: #34d399 !important;
+        filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.55)) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7)) !important;
+    }
+
+    html.light-mode body.page-phim-detail .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) svg path,
+    html:not(.light-mode) body.page-phim-detail .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) svg path,
+    body.page-phim-detail .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) svg path {
+        fill: none !important;
+        stroke: #34d399 !important;
+    }
+
+    html.light-mode body.page-phim-detail .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) span,
+    html:not(.light-mode) body.page-phim-detail .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) span,
+    body.page-phim-detail .movie-actions-container button#saveMovieBtn.is-playlist-active:not(#watchNowBtn):not(#headerRatingBtn) span {
+        color: #6ee7b7 !important;
+        -webkit-text-fill-color: #6ee7b7 !important;
+        font-weight: 700 !important;
     }
 }

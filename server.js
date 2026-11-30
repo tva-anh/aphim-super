@@ -3603,7 +3603,8 @@ async function getSsrListingMovies({ listType = '', category = '', country = '',
 
 // 2. Movie Detail Showcase Route: /phim/:slug
 app.get('/phim/:slug', checkBlockedSlug, async (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800, stale-while-revalidate=3600');
+    const isLocalHost = req.hostname === 'localhost' || req.hostname === '127.0.0.1' || /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(req.hostname || '');
+    res.setHeader('Cache-Control', isLocalHost ? 'no-store, no-cache, must-revalidate' : 'public, max-age=300, s-maxage=1800, stale-while-revalidate=3600');
     const slug = req.params.slug;
 
     // 🔀 SEO: 301 redirect nếu slug là alias ChoPhim → slug chuẩn (tránh Duplicate Content)
@@ -4530,10 +4531,18 @@ app.get(['/dien-vien', '/dang-chieu', '/lich-chieu', '/ghep-phim'], (req, res) =
 app.get('/phim-chieu', (req, res) => res.redirect(301, '/danh-sach?list=phim-chieu-rap'));
 
 // 3.5 Account & Profile Routes: /profile, /tai-khoan, /tai-khoan/:tab
+const ALLOWED_PROFILE_TABS = new Set(['account', 'shop', 'favorites', 'history', 'watchlist', 'cinema', 'achievements', 'settings', 'notifications', 'password', 'matkhau']);
 app.get(['/profile', '/tai-khoan', '/tai-khoan/:tab'], (req, res) => {
-    let tab = req.params.tab || req.query.tab || 'account';
-    if (tab === 'lich-su') tab = 'history';
-    if (tab === 'yeu-thich') tab = 'favorites';
+    let rawTab = String(req.params.tab || req.query.tab || 'account').trim().toLowerCase();
+    if (rawTab === 'lich-su') rawTab = 'history';
+    else if (rawTab === 'yeu-thich') rawTab = 'favorites';
+    else if (rawTab === 'cua-hang') rawTab = 'shop';
+    else if (rawTab === 'thong-bao') rawTab = 'notifications';
+    else if (rawTab === 'thanh-tuu') rawTab = 'achievements';
+    else if (rawTab === 'cai-dat') rawTab = 'settings';
+    else if (rawTab === 'rap-phim') rawTab = 'cinema';
+    else if (rawTab === 'xem-sau') rawTab = 'watchlist';
+    const tab = ALLOWED_PROFILE_TABS.has(rawTab) ? rawTab : 'account';
     res.render('profile', {
         title: formatSeoTitle('Quản Lý Tài Khoản - APhim', 65),
         metaDescription: 'Quản lý thông tin cá nhân, danh sách yêu thích, lịch sử xem phim tại APhim Super.',

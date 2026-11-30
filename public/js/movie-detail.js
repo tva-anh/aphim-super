@@ -803,48 +803,56 @@ function renderMovieDetail(movie) {
         }
     }
 
-    // Update info
+    // Update info — Cụm nhãn thông số tinh gọn, đồng bộ thẩm mỹ với trang xem phim (IMDb | Vietsub • Series • 2026 | FHD)
     const infoContainer = document.querySelector('.movie-info-container') || document.querySelector('.flex.flex-wrap.items-center.gap-4.mb-8');
     if (infoContainer) {
-        // Wrap on mobile so badges don't get hidden
         infoContainer.className = 'movie-info-container flex flex-col justify-center lg:justify-start items-center lg:items-start gap-2 mb-2 md:mb-3 text-[11px] sm:text-sm md:text-base w-full';
 
         const imdbVal = (movie.tmdb && movie.tmdb.vote_average) ? movie.tmdb.vote_average : (movie.imdb && movie.imdb.vote_average ? movie.imdb.vote_average : (movie.imdb_rating || ''));
         const imdbHtml = imdbVal ? `
-            <span style="background-color: #fef3c7; border: 1.5px solid #f59e0b; color: #9a3412; height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 6px; white-space: nowrap; gap: 4px; font-weight: 800; font-size: 12px; line-height: 1; flex-shrink: 0; box-shadow: 0 2px 6px rgba(245, 158, 11, 0.2);" class="shadow-sm">
-                <span style="color: #d97706; font-weight: 800;">IMDb</span> <span style="color: #7c2d12; font-weight: 900;">${imdbVal}</span>
+            <span class="ap-phim-imdb-pill">
+                <span class="ap-phim-imdb-label">IMDb</span>
+                <span class="ap-phim-imdb-score">${imdbVal}</span>
             </span>
         ` : '';
 
         const typeName = (movie.type === 'series') ? 'Series' : (movie.type === 'hoathinh' ? 'Hoạt hình' : (movie.type === 'tvshows' ? 'TV Shows' : 'Phim Lẻ'));
-        const typeHtml = `<span style="background-color: #dbeafe; border: 1.5px solid #93c5fd; color: #1e3a8a; height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 6px; white-space: nowrap; font-weight: 800; font-size: 12px; line-height: 1; flex-shrink: 0; box-shadow: 0 2px 6px rgba(59, 130, 246, 0.15);">${typeName}</span>`;
+        const langSeg = movie.lang ? `<span class="ap-phim-seg-lang">${movie.lang}</span>` : '';
+        const typeSeg = `<span class="ap-phim-seg-type">${typeName}</span>`;
+        const yearSeg = movie.year ? `<span class="ap-phim-seg-year">${movie.year}</span>` : '';
+        const capsuleHtml = `
+            <div class="ap-phim-meta-capsule">
+                ${langSeg}${typeSeg}${yearSeg}
+            </div>
+        `;
 
-        const yearHtml = movie.year ? `<span style="background-color: #f3e8ff; border: 1.5px solid #d8b4fe; color: #581c87; height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 6px; white-space: nowrap; font-weight: 800; font-size: 12px; line-height: 1; flex-shrink: 0; box-shadow: 0 2px 6px rgba(168, 85, 247, 0.15);">${movie.year}</span>` : '';
-
-        const langHtml = movie.lang ? `<span style="background-color: #d1fae5; border: 1.5px solid #a7f3d0; color: #064e3b; height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 6px; white-space: nowrap; font-weight: 800; font-size: 12px; line-height: 1; flex-shrink: 0; box-shadow: 0 2px 6px rgba(16, 185, 129, 0.15);">${movie.lang}</span>` : '';
-
-        const qualityHtml = movie.quality ? `<span style="background-color: #fee2e2; border: 1.5px solid #fca5a5; color: #991b1b; height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 6px; white-space: nowrap; font-weight: 800; font-size: 12px; line-height: 1; flex-shrink: 0; box-shadow: 0 2px 6px rgba(239, 68, 68, 0.15);">${movie.quality}</span>` : '';
+        const qualityHtml = movie.quality ? `<span class="ap-phim-quality-pill">${movie.quality}</span>` : '';
 
         infoContainer.innerHTML = `
-            <div class="flex flex-wrap items-center gap-2 w-full justify-center lg:justify-start">
+            <div class="ap-phim-meta-bar flex flex-wrap items-center gap-1.5 sm:gap-2 w-full justify-center lg:justify-start">
                 ${imdbHtml}
-                ${typeHtml}
-                ${yearHtml}
-                ${langHtml}
+                ${capsuleHtml}
                 ${qualityHtml}
             </div>
         `;
     }
 
-    // Update description
+    // Update description (chuẩn hóa dấu gạch dài — / – thành dấu gạch ngắn -)
+    const normalizeDashes = (str) => String(str || '')
+        .replace(/&mdash;|&ndash;|&#8212;|&#8211;/gi, '-')
+        .replace(/[\u2013\u2014\u2015]/g, '-');
+
     const descElement = document.getElementById('movie-content');
     if (descElement) {
-        descElement.innerHTML = movie.content || 'Chưa có mô tả';
+        descElement.innerHTML = normalizeDashes(movie.content) || 'Chưa có mô tả';
+        if (typeof window.syncMobileSynopsisToggle === 'function') {
+            requestAnimationFrame(() => window.syncMobileSynopsisToggle());
+        }
     } else {
         const oldDescElement = document.querySelector('.mb-10 p') || document.querySelector('.mb-10.max-w-4xl p');
         if (oldDescElement) {
             const tempDiv = document.createElement('div');
-            tempDiv.innerHTML = movie.content;
+            tempDiv.innerHTML = normalizeDashes(movie.content);
             oldDescElement.textContent = tempDiv.textContent || 'Chưa có mô tả';
         }
     }
@@ -1037,15 +1045,15 @@ function setupWatchButton(movie) {
 }
 window.setupWatchButton = setupWatchButton;
 
-// Cache lưu trữ 3 ảnh độc lập cho các bản chiếu (giảm tải tối đa, load tức thì)
+// Cache lưu trữ 4 ảnh độc lập cho các bản chiếu (giảm tải tối đa, load tức thì)
 window._movieStillsCache = window._movieStillsCache || {};
 
-// Tải 3 ảnh độc lập (ưu tiên ảnh trúng với từng tập phim, hoặc 3 ảnh cảnh phim backdrop khác nhau)
+// Tải 4 ảnh độc lập (ưu tiên ảnh trúng với từng tập phim 1..4, hoặc 4 ảnh cảnh phim backdrop khác nhau)
 async function loadVersionCardImages(movie, isEpisodic) {
     if (!movie || !movie.slug) return;
 
     // 1. Nếu đã có trong cache bộ nhớ thì áp dụng ngay
-    if (window._movieStillsCache[movie.slug] && Array.isArray(window._movieStillsCache[movie.slug])) {
+    if (window._movieStillsCache[movie.slug] && Array.isArray(window._movieStillsCache[movie.slug]) && window._movieStillsCache[movie.slug].length >= 4) {
         applyCardImages(window._movieStillsCache[movie.slug]);
         return;
     }
@@ -1053,7 +1061,7 @@ async function loadVersionCardImages(movie, isEpisodic) {
     let stillUrls = [];
     let isSpecific = false;
 
-    // 2. Nếu là phim bộ: thử lấy ảnh still_path chuẩn của Tập 1, 2, 3 từ TMDB
+    // 2. Nếu là phim bộ: thử lấy ảnh still_path chuẩn của Tập 1, 2, 3, 4 từ TMDB
     if (isEpisodic && movie.tmdb && movie.tmdb.id && (movie.tmdb.type === 'tv' || movie.type === 'series')) {
         try {
             const seasonNo = movie.tmdb.season || 1;
@@ -1061,13 +1069,13 @@ async function loadVersionCardImages(movie, isEpisodic) {
             if (res.ok) {
                 const sData = await res.json();
                 if (sData && Array.isArray(sData.episodes) && sData.episodes.length > 0) {
-                    const ep0 = sData.episodes[0]?.still_path;
-                    const ep1 = sData.episodes[1]?.still_path;
-                    const ep2 = sData.episodes[2]?.still_path;
-                    if (ep0) stillUrls[0] = `https://image.tmdb.org/t/p/w780${ep0}`;
-                    if (ep1) stillUrls[1] = `https://image.tmdb.org/t/p/w780${ep1}`;
-                    if (ep2) stillUrls[2] = `https://image.tmdb.org/t/p/w780${ep2}`;
-                    if (ep0 || ep1 || ep2) isSpecific = true;
+                    for (let i = 0; i < 4; i++) {
+                        const sp = sData.episodes[i]?.still_path;
+                        if (sp) {
+                            stillUrls[i] = `https://image.tmdb.org/t/p/w780${sp}`;
+                            isSpecific = true;
+                        }
+                    }
                 }
             }
         } catch (e) {
@@ -1075,8 +1083,8 @@ async function loadVersionCardImages(movie, isEpisodic) {
         }
     }
 
-    // 3. Nếu chưa đủ 3 ảnh (hoặc là phim lẻ): lấy từ danh sách ảnh cảnh phim (backdrops)
-    if (!stillUrls[0] || !stillUrls[1] || !stillUrls[2]) {
+    // 3. Nếu chưa đủ 4 ảnh (hoặc là phim lẻ): lấy từ danh sách ảnh cảnh phim (backdrops)
+    if (!stillUrls[0] || !stillUrls[1] || !stillUrls[2] || !stillUrls[3]) {
         try {
             const res = await fetch(`https://phimapi.com/v1/api/phim/${encodeURIComponent(movie.slug)}/images`);
             if (res.ok) {
@@ -1084,7 +1092,7 @@ async function loadVersionCardImages(movie, isEpisodic) {
                 if (imgData.success && imgData.data && Array.isArray(imgData.data.images)) {
                     const backdrops = imgData.data.images.filter(img => img.type === 'backdrop' || img.aspect_ratio > 1);
                     let bIdx = 0;
-                    for (let i = 0; i < 3; i++) {
+                    for (let i = 0; i < 4; i++) {
                         if (!stillUrls[i] && backdrops[bIdx]?.file_path) {
                             stillUrls[i] = `https://image.tmdb.org/t/p/w780${backdrops[bIdx].file_path}`;
                             bIdx++;
@@ -1102,6 +1110,7 @@ async function loadVersionCardImages(movie, isEpisodic) {
     if (!stillUrls[0]) stillUrls[0] = defaultThumb;
     if (!stillUrls[1]) stillUrls[1] = defaultPoster;
     if (!stillUrls[2]) stillUrls[2] = defaultThumb;
+    if (!stillUrls[3]) stillUrls[3] = defaultPoster;
 
     window._movieStillsCache[movie.slug] = stillUrls;
     if (isSpecific) window._movieStillsCache[movie.slug].isEpisodeSpecific = true;
@@ -1110,15 +1119,13 @@ async function loadVersionCardImages(movie, isEpisodic) {
 
 function applyCardImages(images) {
     if (!Array.isArray(images)) return;
-    const bg1 = document.getElementById('svap-bg-1');
-    const bg2 = document.getElementById('svap-bg-2');
-    const bg3 = document.getElementById('svap-bg-3');
-    if (bg1 && images[0]) bg1.style.backgroundImage = `url('${images[0]}')`;
-    if (bg2 && images[1]) bg2.style.backgroundImage = `url('${images[1]}')`;
-    if (bg3 && images[2]) bg3.style.backgroundImage = `url('${images[2]}')`;
+    for (let i = 0; i < 4; i++) {
+        const bg = document.getElementById(`svap-bg-${i + 1}`);
+        if (bg && images[i]) bg.style.backgroundImage = `url('${images[i]}')`;
+    }
 }
 
-// Render "Các bản chiếu" (3 tập demo 1, 2, 3 cho phim bộ hoặc 3 bản chuẩn cho phim full)
+// Render "Các bản chiếu" — Lưới 2x2 tinh gọn thẩm mỹ (2 mục/hàng, 2 hàng trên-dưới tiết kiệm >50% diện tích Mobile)
 function renderVersions(movie) {
     const actionsContainer = document.querySelector('.movie-actions-container');
     if (!actionsContainer) return;
@@ -1152,21 +1159,33 @@ function renderVersions(movie) {
     else if (sName.includes('lồng tiếng') || sName.includes('long tieng')) catSlug = '-long-tieng';
     const sParam = (currentServerIndexDetail > 0 && !catSlug) ? `?server=${currentServerIndexDetail}` : '';
 
+    const isAudioDub = sName.includes('thuyết minh') || sName.includes('thuyet minh') || sName.includes('lồng tiếng') || sName.includes('long tieng');
+    const unifiedGold = '#fcd576';
+    const unifiedIcon = isAudioDub
+        ? '<svg class="ap-version-tag-icon" width="13" height="13" style="width:13px;height:13px;flex-shrink:0;fill:#fcd576 !important;" viewBox="0 0 24 24"><path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg>'
+        : '<svg class="ap-version-tag-icon" width="13" height="13" style="width:13px;height:13px;flex-shrink:0;fill:#fcd576 !important;" viewBox="0 0 24 24"><path d="M19 4H5c-1.11 0-2 .9-2 2v12c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1c0 .55-.45 1-1 1H7c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1c0 .55-.45 1-1 1h-3c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1z"/></svg>';
+
     let cards = [];
 
     if (isEpisodic && serverData.length > 0) {
-        // Phim có tập: hiển thị đúng 3 tập demo đầu tiên 1, 2, 3
+        // Phim bộ: 4 thẻ cân xứng 2 hàng x 2 cột đồng bộ 1 tông vàng kim sang trọng
         const ep1 = serverData[0] || {};
         const ep2 = serverData[1] || serverData[0] || {};
         const ep3 = serverData[2] || serverData[1] || serverData[0] || {};
+        const hasEp4 = serverData.length >= 4;
+        const ep4 = hasEp4 ? serverData[3] : serverData[serverData.length - 1] || ep1;
 
         const clean1 = (ep1.slug || '1').replace(/^tap-/, '');
         const clean2 = (ep2.slug || '2').replace(/^tap-/, '');
         const clean3 = (ep3.slug || '3').replace(/^tap-/, '');
+        const clean4 = (ep4.slug || '4').replace(/^tap-/, '');
 
         const url1 = `/xem-phim/${movie.slug}/tap-${clean1}${catSlug}${sParam}`;
         const url2 = `/xem-phim/${movie.slug}/tap-${clean2}${catSlug}${sParam}`;
         const url3 = `/xem-phim/${movie.slug}/tap-${clean3}${catSlug}${sParam}`;
+        const url4 = hasEp4
+            ? `/xem-phim/${movie.slug}/tap-${clean4}${catSlug}${sParam}`
+            : (episodesList[1] ? `/xem-phim/${movie.slug}/tap-${clean1}${catSlug}?server=1` : `/xem-phim/${movie.slug}/tap-${clean4}${catSlug}${sParam}`);
 
         cards = [
             {
@@ -1175,10 +1194,9 @@ function renderVersions(movie) {
                 btnText: 'Xem Tập 1',
                 url: url1,
                 hasCrown: true,
-                bgColor: 'linear-gradient(135deg, #181b28 0%, #10121a 100%)',
-                color: '#fcd576',
+                color: unifiedGold,
                 tagClass: 'version-tag-1',
-                icon: '<svg class="w-4 h-4 flex-shrink-0" style="fill: #fcd576 !important;" viewBox="0 0 24 24"><path d="M19 4H5c-1.11 0-2 .9-2 2v12c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1c0 .55-.45 1-1 1H7c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1c0 .55-.45 1-1 1h-3c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1z"/></svg>'
+                icon: unifiedIcon
             },
             {
                 tag: `${displayLang} • Tập 2`,
@@ -1186,10 +1204,9 @@ function renderVersions(movie) {
                 btnText: 'Xem Tập 2',
                 url: url2,
                 hasCrown: false,
-                bgColor: 'linear-gradient(135deg, #181b28 0%, #10121a 100%)',
-                color: '#34d399',
+                color: unifiedGold,
                 tagClass: 'version-tag-2',
-                icon: '<svg class="w-4 h-4 flex-shrink-0" style="fill: #34d399 !important;" viewBox="0 0 24 24"><path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg>'
+                icon: unifiedIcon
             },
             {
                 tag: `${displayLang} • Tập 3`,
@@ -1197,88 +1214,98 @@ function renderVersions(movie) {
                 btnText: 'Xem Tập 3',
                 url: url3,
                 hasCrown: false,
-                bgColor: 'linear-gradient(135deg, #181b28 0%, #10121a 100%)',
-                color: '#38bdf8',
+                color: unifiedGold,
                 tagClass: 'version-tag-3',
-                icon: '<svg class="w-4 h-4 flex-shrink-0" style="fill: #38bdf8 !important;" viewBox="0 0 24 24"><path d="M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-8 12H9.5v-2h-2v2H6V9h1.5v2h2V9H11v6zm7-1c0 .55-.45 1-1 1h-4V9h4c.55 0 1 .45 1 1v4zm-1.5-3h-1.5v2h1.5v-2z"/></svg>'
+                icon: unifiedIcon
+            },
+            {
+                tag: hasEp4 ? `${displayLang} • Tập 4` : `${displayLang} • Bản VIP`,
+                title: hasEp4 ? `${movie.name} - Tập 4` : `${movie.name} (Dự phòng)`,
+                btnText: hasEp4 ? 'Xem Tập 4' : 'Xem Bản VIP',
+                url: url4,
+                hasCrown: false,
+                color: unifiedGold,
+                tagClass: 'version-tag-4',
+                icon: unifiedIcon
             }
         ];
     } else {
-        // Phim full / Phim lẻ: Giữ nguyên 3 ô với chữ hiển thị hợp lý cho phim full
-        const ep0 = serverData[0] || {};
-        const clean0 = (ep0.slug || 'full').replace(/^tap-/, '');
-        const ep1Server2 = episodesList[1]?.server_data?.[0];
-        const ep1Server3 = episodesList[2]?.server_data?.[0];
-
+        // Phim lẻ / Phim Full: 4 thẻ cân xứng 2 hàng x 2 cột đồng bộ 1 tông vàng kim sang trọng
         const url1 = `/xem-phim/${movie.slug}/full${catSlug}${sParam}`;
         const url2 = episodesList[1] ? `/xem-phim/${movie.slug}/full${catSlug}?server=1` : url1;
         const url3 = episodesList[2] ? `/xem-phim/${movie.slug}/full${catSlug}?server=2` : url1;
+        const url4 = episodesList[3] ? `/xem-phim/${movie.slug}/full${catSlug}?server=3` : url2;
 
         cards = [
             {
-                tag: `${displayLang} • Bản Full HD`,
-                title: `${movie.name} (Bản Chuẩn Full)`,
+                tag: `${displayLang} • Full HD`,
+                title: `${movie.name} (Bản Chuẩn)`,
                 btnText: 'Xem Bản Full',
                 url: url1,
                 hasCrown: true,
-                bgColor: 'linear-gradient(135deg, #181b28 0%, #10121a 100%)',
-                color: '#fcd576',
+                color: unifiedGold,
                 tagClass: 'version-tag-1',
-                icon: '<svg class="w-4 h-4 flex-shrink-0" style="fill: #fcd576 !important;" viewBox="0 0 24 24"><path d="M19 4H5c-1.11 0-2 .9-2 2v12c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1c0 .55-.45 1-1 1H7c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1c0 .55-.45 1-1 1h-3c-.55 0-1-.45-1-1v-4c0-.55.45-1 1-1h3c.55 0 1 .45 1 1v1z"/></svg>'
+                icon: unifiedIcon
             },
             {
-                tag: `${displayLang} • Server VIP 2`,
-                title: `${movie.name} (Server Dự Phòng 1)`,
+                tag: `${displayLang} • VIP 2`,
+                title: `${movie.name} (Dự Phòng 1)`,
                 btnText: 'Xem Bản Full',
                 url: url2,
                 hasCrown: false,
-                bgColor: 'linear-gradient(135deg, #181b28 0%, #10121a 100%)',
-                color: '#34d399',
+                color: unifiedGold,
                 tagClass: 'version-tag-2',
-                icon: '<svg class="w-4 h-4 flex-shrink-0" style="fill: #34d399 !important;" viewBox="0 0 24 24"><path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg>'
+                icon: unifiedIcon
             },
             {
-                tag: `${displayLang} • Server Tốc Độ Cao`,
-                title: `${movie.name} (Server Dự Phòng 2)`,
+                tag: `${displayLang} • Tốc Độ Cao`,
+                title: `${movie.name} (Dự Phòng 2)`,
                 btnText: 'Xem Bản Full',
                 url: url3,
                 hasCrown: false,
-                bgColor: 'linear-gradient(135deg, #181b28 0%, #10121a 100%)',
-                color: '#38bdf8',
+                color: unifiedGold,
                 tagClass: 'version-tag-3',
-                icon: '<svg class="w-4 h-4 fill-white flex-shrink-0" style="fill: #38bdf8 !important;" viewBox="0 0 24 24"><path d="M19 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-8 12H9.5v-2h-2v2H6V9h1.5v2h2V9H11v6zm7-1c0 .55-.45 1-1 1h-4V9h4c.55 0 1 .45 1 1v4zm-1.5-3h-1.5v2h1.5v-2z"/></svg>'
+                icon: unifiedIcon
+            },
+            {
+                tag: `${displayLang} • Dự Phòng HD`,
+                title: `${movie.name} (Ổn Định)`,
+                btnText: 'Xem Bản Full',
+                url: url4,
+                hasCrown: false,
+                color: unifiedGold,
+                tagClass: 'version-tag-4',
+                icon: unifiedIcon
             }
         ];
     }
 
-    const cachedImages = (window._movieStillsCache && window._movieStillsCache[movie.slug]) || [defaultThumb, defaultPoster, defaultThumb];
+    const cachedImages = (window._movieStillsCache && window._movieStillsCache[movie.slug]) || [defaultThumb, defaultPoster, defaultThumb, defaultPoster];
 
     const cardsHTML = cards.map((c, idx) => {
         const bgId = `svap-bg-${idx + 1}`;
-        const initialImg = cachedImages[idx] || (idx === 1 ? defaultPoster : defaultThumb);
+        const initialImg = cachedImages[idx] || (idx % 2 === 1 ? defaultPoster : defaultThumb);
         const crownHTML = c.hasCrown ? `
-            <!-- Crown VIP -->
-            <div style="position: absolute; top: -5px; right: -5px; z-index: 20; pointer-events: none; width: 60px; height: 60px; transform: rotate(10deg); filter: drop-shadow(0 0 10px rgba(252,213,118,0.75)); flex items-center justify-center">
-                <svg class="w-8 h-8 flex-shrink-0" style="fill: #fcd576 !important;" viewBox="0 0 24 24"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .55-.45 1-1 1H6c-.55 0-1-.45-1-1v-1h14v1z"/></svg>
-            </div>
+            <span class="ap-version-crown" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .55-.45 1-1 1H6c-.55 0-1-.45-1-1v-1h14v1z"/></svg>
+            </span>
         ` : '';
 
         return `
             <div onclick="if(typeof savePreloadedMovieData==='function'&&currentMovie)savePreloadedMovieData(currentMovie); window.location.href='${c.url}';"
-                style="flex: 1; min-width: 260px; background: ${c.bgColor}; border: none !important; outline: none !important; box-shadow: 0 4px 18px rgba(0,0,0,0.25);"
-                class="relative overflow-hidden rounded-xl p-4 text-left shadow-lg hover:-translate-y-1 transition-all flex flex-col gap-3 group cursor-pointer">
-                <!-- Hình ảnh cảnh phim trải dài toàn bộ thẻ 100%, không bị cắt đen cụt ngủn bên trái -->
-                <div id="${bgId}" style="position: absolute; inset: 0; width: 100%; height: 100%; background-image: url('${initialImg}'); background-size: cover; background-position: center right; pointer-events: none; z-index: 0; opacity: 1 !important; filter: none !important; -webkit-filter: none !important; transition: transform 0.4s ease;" class="group-hover:scale-105"></div>
-                <!-- Lớp phủ điện ảnh mềm mại chuyển dần từ trái qua phải, lộ rõ chi tiết cảnh phim, không bị mảng đen cứng -->
-                <div style="position: absolute; inset: 0; background: linear-gradient(90deg, rgba(12, 15, 24, 0.76) 0%, rgba(12, 15, 24, 0.42) 48%, rgba(12, 15, 24, 0.05) 80%, transparent 100%); pointer-events: none; z-index: 1;"></div>
+                class="ap-version-card relative overflow-hidden rounded-xl text-left flex flex-col justify-between group cursor-pointer">
+                <div id="${bgId}" class="ap-version-bg group-hover:scale-105" style="background-image: url('${initialImg}');"></div>
+                <div class="ap-version-scrim"></div>
                 ${crownHTML}
-                <div class="relative z-10 flex items-center gap-2 font-bold ${c.tagClass}" style="color: ${c.color} !important; -webkit-text-fill-color: ${c.color} !important; text-shadow: 0 1px 3px rgba(0,0,0,0.9);">
-                    ${c.icon}
-                    <span class="text-[13px] font-bold" style="color: ${c.color} !important; -webkit-text-fill-color: ${c.color} !important;">${c.tag}</span>
+                <div class="relative z-10 flex flex-col gap-1 min-w-0">
+                    <div class="flex items-center gap-1.5 font-bold min-w-0 ${c.tagClass}" style="color: ${c.color} !important; -webkit-text-fill-color: ${c.color} !important;">
+                        ${c.icon}
+                        <span class="ap-version-tag-text truncate" style="color: ${c.color} !important; -webkit-text-fill-color: ${c.color} !important;">${c.tag}</span>
+                    </div>
+                    <div class="ap-version-title line-clamp-1 version-card-title">${c.title}</div>
                 </div>
-                <div class="relative z-10 text-[15px] font-bold line-clamp-1 leading-snug version-card-title" style="color: #ffffff !important; -webkit-text-fill-color: #ffffff !important; text-shadow: 0 1px 4px rgba(0,0,0,0.95); font-weight: 700;">${c.title}</div>
-                <div style="align-self: flex-start; padding: 6px 14px; border-radius: 6px; z-index: 10; position: relative; color: #111827 !important; -webkit-text-fill-color: #111827 !important; text-shadow: none !important;" class="mt-1 bg-white text-black text-[13px] font-extrabold shadow-md group-hover:bg-gray-100 transition-colors">
-                    ${c.btnText}
+                <div class="ap-version-cta bg-white">
+                    <span>${c.btnText}</span>
                 </div>
             </div>
         `;
@@ -1286,11 +1313,16 @@ function renderVersions(movie) {
 
     const versionsHTML = `
         <div class="w-full mt-0 mb-0 pl-0 ml-0">
-            <h3 class="text-base sm:text-lg font-bold text-white mb-3 flex items-center gap-2 pl-0 ml-0 movie-section-heading">
-                <svg class="w-5 h-5 fill-current text-white flex-shrink-0" viewBox="0 0 24 24"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8 12.5v-9l7 4.5-7 4.5z"/></svg>
+            <h3 class="text-base sm:text-lg font-bold text-white mb-2.5 flex items-center gap-2 pl-0 ml-0 movie-section-heading">
+                <svg class="ap-versions-noel-icon flex-shrink-0" viewBox="0 0 28 28" aria-hidden="true">
+                    <rect class="ap-vni-box" x="5" y="7.5" width="18.5" height="18.5" rx="3.8" stroke-width="1.6" fill="none"/>
+                    <polygon class="ap-vni-play" points="11.8,12.4 11.8,21.1 18.8,16.75"/>
+                    <path class="ap-vni-hat-cap" d="M2.2 9.4 C2.5 3.6 6.8 1.5 10.9 3.3 C12.7 4.1 13.7 5.8 13.5 7.5 L2.2 9.4 Z" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round"/>
+                    <rect class="ap-vni-hat-brim" x="0.8" y="7.1" width="11.8" height="3.6" rx="1.8" transform="rotate(-17 6.7 8.9)" stroke-width="1.45"/>
+                </svg>
                 Các bản chiếu
             </h3>
-            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch;" class="w-full pl-0 ml-0">
+            <div class="ap-versions-grid w-full pl-0 ml-0">
                 ${cardsHTML}
             </div>
         </div>
@@ -1845,8 +1877,8 @@ function renderEpisodes(episodes) {
         });
 
         const labelHTML = `
-            <div class="flex items-center mr-2 flex-shrink-0 pl-0 ml-0">
-                <span class="server-label-title text-white font-bold uppercase text-[12px] tracking-wider" style="text-shadow: 0 1px 2px rgba(0,0,0,0.8);">MÁY CHỦ :</span>
+            <div class="flex items-center mr-1.5 flex-shrink-0 pl-0 ml-0">
+                <span class="ap-detail-srv-label server-label-title">MÁY CHỦ</span>
             </div>
         `;
 
@@ -1857,60 +1889,33 @@ function renderEpisodes(episodes) {
             const langTag = getLangTagDetail(server, currentMovie);
             const serverName = `${langTag} N${index + 1}`;
 
-            // Icon đứng trước nhãn ngôn ngữ (giống trang xem phim): 文A / phụ đề / mic / loa
-            const iconAttrs = 'width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"';
+            const iconAttrs = 'width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"';
             let langIconHTML;
+            let catCls = 'ap-srv-cat-vietsub';
             if (langTag === 'Song Ngữ') {
-                langIconHTML = '<span style="font-size:11px;font-weight:800;line-height:1;letter-spacing:-0.5px;">文A</span>';
+                catCls = 'ap-srv-cat-song-ngu';
+                langIconHTML = '<span style="font-size:10.5px;font-weight:800;line-height:1;letter-spacing:-0.4px;">文A</span>';
             } else if (langTag === 'Thuyết Minh') {
+                catCls = 'ap-srv-cat-thuyet-minh';
                 langIconHTML = `<svg ${iconAttrs}><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>`;
             } else if (langTag === 'Lồng Tiếng') {
+                catCls = 'ap-srv-cat-long-tieng';
                 langIconHTML = `<svg ${iconAttrs}><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
             } else {
                 langIconHTML = `<svg ${iconAttrs}><rect width="18" height="14" x="3" y="5" rx="2"/><path d="M7 13h4"/><path d="M15 13h2"/><path d="M7 16h2"/><path d="M13 16h4"/></svg>`;
             }
 
-            let borderColor = 'border-blue-500';
-            let activeBg = 'bg-blue-500/20';
-            let sepColor = 'text-blue-400';
-            let glowShadow = 'shadow-[0_0_12px_rgba(59,130,246,0.5)]';
-            let inactiveBg = 'bg-blue-500/10';
-
-            if (index === 0) { // Ngu?n 1: V�ng
-                borderColor = 'border-yellow-500';
-                activeBg = 'bg-yellow-500/20';
-                sepColor = 'text-yellow-400';
-                glowShadow = 'shadow-[0_0_12px_rgba(234,179,8,0.5)]';
-                inactiveBg = 'bg-yellow-500/10';
-            } else if (index === 1) { // Ngu?n 2: Xanh l�
-                borderColor = 'border-green-500';
-                activeBg = 'bg-green-500/20';
-                sepColor = 'text-green-400';
-                glowShadow = 'shadow-[0_0_12px_rgba(34,197,94,0.5)]';
-                inactiveBg = 'bg-green-500/10';
-            }
-
-            if (isActive) {
-                return `
-                    <button onclick="changeServerDetail(${index})"
-                        class="flex-shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all duration-200 border-2 ${borderColor} ${activeBg} text-white ${glowShadow} cursor-pointer hover:brightness-110">
-                        ${langIconHTML}
-                        <span class="text-white font-bold">${serverName}</span>
-                        <span class="${sepColor} font-bold">|</span>
-                        <span class="text-gray-200 font-medium">${epText}</span>
-                    </button>
-                `;
-            } else {
-                return `
-                    <button onclick="changeServerDetail(${index})"
-                        class="flex-shrink-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all duration-200 border border-white/10 bg-[#323447] hover:bg-white/20 text-gray-300 hover:text-white cursor-pointer">
-                        ${langIconHTML}
-                        <span>${serverName}</span>
-                        <span class="text-gray-500">|</span>
-                        <span class="text-gray-400">${epText}</span>
-                    </button>
-                `;
-            }
+            return `
+                <button type="button" onclick="changeServerDetail(${index})"
+                    class="ap-detail-srv-btn ${catCls} ${isActive ? 'active' : ''}">
+                    <span class="ap-detail-srv-ico">${langIconHTML}</span>
+                    <span class="ap-detail-srv-name">${serverName}</span>
+                    <span class="ap-detail-srv-badge">
+                        <span class="ap-detail-srv-dot"></span>
+                        <span>${epText}</span>
+                    </span>
+                </button>
+            `;
         }).join('');
 
         const serverHtml = labelHTML + buttonsHTML;
@@ -2073,22 +2078,29 @@ function setupFavoriteButton() {
 
     if (existingFavBtn && existingPlBtn) {
         // Just bind events and update state to existing buttons
+        const favSvg = existingFavBtn.querySelector('svg');
         const favSvgPath = existingFavBtn.querySelector('svg path');
         const favIcon = existingFavBtn.querySelector('.material-icons-round');
         const favText = existingFavBtn.querySelector('span:not(.material-icons-round)');
 
         const setFavState = (fav) => {
+            if (favSvg) {
+                favSvg.setAttribute('fill', fav ? '#ef4444' : 'none');
+                favSvg.setAttribute('stroke', fav ? '#ef4444' : 'currentColor');
+            }
             if (favSvgPath) {
-                favSvgPath.setAttribute('d', fav
-                    ? 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'
-                    : 'M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z');
+                favSvgPath.setAttribute('d', 'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z');
+                favSvgPath.setAttribute('fill', fav ? '#ef4444' : 'none');
+                favSvgPath.setAttribute('stroke', fav ? '#ef4444' : 'currentColor');
             }
             if (favIcon) favIcon.textContent = fav ? 'favorite' : 'favorite_border';
             if (favText) favText.textContent = fav ? 'Đã lưu' : 'Lưu phim';
             if (fav) {
                 existingFavBtn.classList.add('is-favorite-active');
+                existingFavBtn.setAttribute('title', 'Bỏ lưu phim');
             } else {
                 existingFavBtn.classList.remove('is-favorite-active');
+                existingFavBtn.setAttribute('title', 'Lưu phim');
             }
         };
 
@@ -2121,6 +2133,67 @@ function setupFavoriteButton() {
                 }
             }
         };
+
+                const plSvg = existingPlBtn.querySelector('svg');
+        const plSvgPath = existingPlBtn.querySelector('svg path');
+        const plText = existingPlBtn.querySelector('span:not(.material-icons-round)');
+
+        const getMoviePlaylistCount = (slug) => {
+            if (!slug) return 0;
+            const loggedIn = (typeof authService !== 'undefined' && authService && typeof authService.isLoggedIn === 'function') ? authService.isLoggedIn() : false;
+            if (!loggedIn) return 0;
+            let lists = [];
+            try {
+                if (typeof playlistService !== 'undefined' && typeof playlistService.getAll === 'function') {
+                    lists = playlistService.getAll();
+                } else {
+                    lists = JSON.parse(localStorage.getItem('cinestream_playlists') || '[]');
+                }
+            } catch (e) { lists = []; }
+            if (!Array.isArray(lists)) return 0;
+            return lists.filter(pl => Array.isArray(pl.movies) && pl.movies.some(m => m && (m.slug === slug || m.id === slug))).length;
+        };
+
+        const setPlaylistState = (count) => {
+            const inList = count > 0;
+            if (plSvg) {
+                plSvg.setAttribute('fill', 'none');
+                plSvg.setAttribute('stroke', inList ? '#34d399' : 'currentColor');
+                plSvg.setAttribute('stroke-width', inList ? '2.5' : '2');
+            }
+            if (plSvgPath) {
+                plSvgPath.setAttribute('d', inList ? 'M5 13l4 4L19 7' : 'M12 4v16m8-8H4');
+                plSvgPath.setAttribute('fill', 'none');
+                plSvgPath.setAttribute('stroke', inList ? '#34d399' : 'currentColor');
+            }
+            if (plText) plText.textContent = inList ? 'Đã thêm' : 'Thêm vào';
+            if (inList) {
+                existingPlBtn.classList.add('is-playlist-active');
+                existingPlBtn.setAttribute('title', `Đã thêm vào ${count} danh sách phát (Nhấn để chỉnh sửa)`);
+            } else {
+                existingPlBtn.classList.remove('is-playlist-active');
+                existingPlBtn.setAttribute('title', 'Thêm vào danh sách');
+            }
+        };
+
+        const syncPlaylistBtnState = () => {
+            const slug = currentMovie ? (currentMovie.slug || currentMovie.id) : '';
+            setPlaylistState(getMoviePlaylistCount(slug));
+        };
+        syncPlaylistBtnState();
+
+        if (!window._apPlaylistBtnSyncBound) {
+            window._apPlaylistBtnSyncBound = true;
+            const refreshActionButtons = () => {
+                if (typeof window._apSyncPlaylistBtnState === 'function') window._apSyncPlaylistBtnState();
+            };
+            window.addEventListener('ap:playlists-updated', refreshActionButtons);
+            window.addEventListener('auth:profileSynced', refreshActionButtons);
+            window.addEventListener('storage', (ev) => {
+                if (ev.key === 'cinestream_playlists' || ev.key === 'cinestream_user') refreshActionButtons();
+            });
+        }
+        window._apSyncPlaylistBtnState = syncPlaylistBtnState;
 
         existingPlBtn.onclick = (e) => {
             e.preventDefault();
@@ -2770,17 +2843,17 @@ async function populateMovieTabContents(movie) {
         }
     }
 
-    // 2. Diễn viên Tab (Không có khung viền bao quanh chữ bên dưới)
+    // 2. Diễn viên Tab (Thẻ chân dung bo góc điện ảnh, hiển thị đủ tên 2 dòng không cắt cụt)
     const castGrid = document.getElementById('tab-cast-grid');
     if (castGrid && castData.length > 0) {
         castGrid.innerHTML = castData.map(actor => `
-            <div class="flex flex-col group cursor-pointer transition-all duration-300 hover:-translate-y-1">
-                <div class="w-full aspect-[3/4] bg-[#0d0f1a] rounded-xl overflow-hidden shadow-lg border border-white/10 group-hover:border-[#fcd576]/60 transition-all relative flex items-center justify-center">
-                    <img src="${actor.photoUrl}" alt="${actor.name}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" loading="lazy" onerror="this.src='${actor.fallbackUrl}';" />
+            <div class="ap-cast-tab-card flex flex-col group cursor-pointer transition-all duration-300 hover:-translate-y-1">
+                <div class="w-full aspect-[3/4] bg-[#0d0f1a] rounded-xl overflow-hidden shadow-md border border-white/10 group-hover:border-[#fcd576]/60 transition-all relative flex items-center justify-center">
+                    <img src="${actor.photoUrl}" alt="${actor.name}" class="w-full h-full object-cover object-[center_18%] group-hover:scale-105 transition-transform duration-500" loading="lazy" onerror="this.src='${actor.fallbackUrl}';" />
                 </div>
-                <div class="pt-2 text-center flex flex-col justify-center">
-                    <h5 class="text-white font-bold text-xs sm:text-sm line-clamp-1 group-hover:text-[#fcd576] transition-colors" title="${actor.name}">${actor.name}</h5>
-                    ${actor.character ? `<p class="text-gray-400 text-[11px] font-normal line-clamp-1 mt-0.5" title="${actor.character}">${actor.character}</p>` : ''}
+                <div class="pt-2 text-center flex flex-col justify-center px-0.5">
+                    <h5 class="text-white font-semibold text-xs sm:text-[13px] line-clamp-2 leading-snug group-hover:text-[#fcd576] transition-colors" title="${actor.name}">${actor.name}</h5>
+                    ${actor.character ? `<p class="text-gray-400 text-[10.5px] font-normal line-clamp-1 mt-0.5" title="${actor.character}">${actor.character}</p>` : ''}
                 </div>
             </div>
         `).join('');
@@ -2850,17 +2923,18 @@ async function populateMovieTabContents(movie) {
         }
     }
 
-    // 4. Side Cast Grid (Match Hình 4 - Cột phải bên cạnh Nội dung phim)
+    // 4. Side Cast Grid (Thẻ chân dung bo góc điện ảnh thẩm mỹ, cân khuôn mặt & hiển thị tên 2 dòng rõ ràng)
     const sideCastGrid = document.getElementById('movie-cast-side-grid');
     const sideCastSection = document.getElementById('movie-cast-side-section');
     if (sideCastGrid && castData.length > 0) {
         if (sideCastSection) sideCastSection.classList.remove('hidden');
         sideCastGrid.innerHTML = castData.map(actor => `
-            <div class="flex flex-col items-center group cursor-pointer text-center w-20 sm:w-24 flex-shrink-0">
-                <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden bg-[#181b26] border-2 border-white/10 group-hover:border-[#fcd576] transition-all duration-300 shadow-lg mb-2 flex items-center justify-center flex-shrink-0">
-                    <img src="${actor.photoUrl}" alt="${actor.name}" class="w-full h-full object-cover" loading="lazy" onerror="this.src='${actor.fallbackUrl}';" />
+            <div class="ap-cast-card group cursor-pointer flex-shrink-0">
+                <div class="ap-cast-photo">
+                    <img src="${actor.photoUrl}" alt="${actor.name}" loading="lazy" onerror="this.src='${actor.fallbackUrl}';" />
                 </div>
-                <h5 class="text-white font-semibold text-xs sm:text-sm line-clamp-1 group-hover:text-[#fcd576] transition-colors max-w-full" title="${actor.name}">${actor.name}</h5>
+                <h5 class="ap-cast-name" title="${actor.name}">${actor.name}</h5>
+                ${actor.character && actor.character.trim().toLowerCase() !== 'diễn viên' ? `<p class="ap-cast-role" title="${actor.character}">${actor.character}</p>` : ''}
             </div>
         `).join('');
 
