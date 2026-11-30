@@ -80,6 +80,7 @@
             let rawBgImg1 = ssrHero1 ? (ssrHero1.rawImageUrl || ssrHero1.imageUrl || ssrHero1.thumb_url ||
             ssrHero1.thumbUrl || ssrHero1.poster_url || ssrHero1.posterUrl) : '';
             const ssrSlug1 = ssrHero1 ? (ssrHero1.movieSlug || ssrHero1.slug || '') : '';
+            const ssrTitle1 = ssrHero1 ? (ssrHero1.name || 'APhim Super') : '';
 
             const ssrLogo = ssrHero0 ? (ssrHero0.logoUrl || '') :
             'https://image.tmdb.org/t/p/w500/uyABqIMLGBYCrLkeIrt6k7WEaK2.png';
@@ -104,22 +105,25 @@
             const ssrDesc = ssrHero0 ? (ssrHero0.content || '"Người đàn ông sát phạt quyết đoán, thâm sâu mưu mô" Thẩm Nhuận và cô gái "thông minh tỉnh táo như bông sen đen" Tạ Thanh Viên trở thành lưỡi dao của nhau, cùng nhau bước trên con đường báo thù đan xen trong lý trí và tình cảm...') : '"Người đàn ông sát phạt quyết đoán, thâm sâu mưu mô" Thẩm Nhuận và cô gái "thông minh tỉnh táo như bông sen đen" Tạ Thanh Viên trở thành lưỡi dao của nhau, cùng nhau bước trên con đường báo thù đan xen trong lý trí và tình cảm...';
             %>
             <script>
-                window.__INITIAL_HERO_SLIDES__ = <%- JSON.stringify(ssrHeroList || null) %>;
-                window.__INITIAL_HERO_AUTOSLIDE__ = <%- JSON.stringify(typeof heroAutoSlide !== 'undefined' ? heroAutoSlide : null) %>;
-                window.__INITIAL_MOBILE_SHOWCASE__ = <%- JSON.stringify(_mobileList || null) %>;
+                window.__INITIAL_HERO_SLIDES__ = <%- JSON.stringify(ssrHeroList || null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
+                window.__INITIAL_HERO_AUTOSLIDE__ = <%- JSON.stringify(typeof heroAutoSlide !== 'undefined' ? heroAutoSlide : null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
+                window.__INITIAL_MOBILE_SHOWCASE__ = <%- JSON.stringify(_mobileList || null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
             </script>
+            <h1 class="sr-only"
+                style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;">
+                APhim Super - Xem Phim Online Miễn Phí Full HD Vietsub Song Ngữ Mới Nhất 2026</h1>
             <section id="desktopHeroShowcase" class="desktop-hero-showcase relative w-full select-none hidden lg:block">
                 <!-- Background Image & Clean Vignettes (Zero Foggy Overlay, Dual-Layer 60fps Cinema Transitions) -->
                 <div class="hero-bg-holder absolute inset-0 z-0 overflow-hidden">
                     <!-- Dual Layer Hero Images for Flawless Cinematic Crossfade & Slide Transitions -->
-                    <img id="heroImageLayerA" class="hero-bg-layer is-active" alt="<%= ssrTitle %>"
+                    <img id="heroImageLayerA" class="hero-bg-layer is-active" alt="Xem phim <%= String(ssrTitle).replace(/"/g, '&quot;') %> Vietsub Full HD"
                         src="<%= ssrBgImg %>" data-original-src="<%= rawBgImg %>" data-movie-slug="<%= ssrSlug %>"
                         loading="eager" fetchpriority="high" decoding="sync" />
-                    <img id="heroImageLayerB" class="hero-bg-layer" alt="" src="<%= rawBgImg1 %>"
+                    <img id="heroImageLayerB" class="hero-bg-layer" alt="Xem phim <%= String(ssrTitle1 || ssrTitle).replace(/"/g, '&quot;') %> Vietsub Full HD" src="<%= rawBgImg1 %>"
                         data-original-src="<%= rawBgImg1 %>" data-movie-slug="<%= ssrSlug1 %>"
                         style="opacity: 0; visibility: hidden;" loading="eager" decoding="async" />
                     <!-- Fallback element for compatibility -->
-                    <img id="heroImage" class="hidden" alt="<%= ssrTitle %>" data-src="<%= ssrBgImg %>" />
+                    <img id="heroImage" class="hidden" alt="Xem phim <%= String(ssrTitle).replace(/"/g, '&quot;') %> Vietsub Full HD" data-src="<%= ssrBgImg %>" />
 
                     <!-- Left Gradient Vignette: Natural shadow for crisp text readability without fogging the art -->
                     <div class="hero-left-blend pointer-events-none"></div>
@@ -289,7 +293,7 @@
                                         %>
                                         <div class="hero-thumb-item <%= idx === 0 ? 'hero-thumb-active active' : '' %>"
                                             onclick="switchHeroSlide(<%= idx %>)" data-slide-index="<%= idx %>"
-                                            title="<%= (m.name || '').replace(/" /g, '&quot;' ) %>">
+                                            title="Xem phim <%= String(m.name || '').replace(/"/g, '&quot;') %> Full HD Vietsub">
                                             <% if (idx === 0) { %>
                                             <span class="noel-thumb-santa" aria-hidden="true">
                                                 <svg class="noel-thumb-santa-svg" viewBox="0 0 88 46" fill="none">
@@ -320,7 +324,7 @@
                                                 </svg>
                                             </span>
                                             <% } %>
-                                            <img src="<%= thumbImg %>" alt="<%= m.name || '' %>"
+                                            <img src="<%= thumbImg %>" alt="Xem phim <%= String(m.name || 'APhim').replace(/"/g, '&quot;') %> Vietsub Full HD"
                                                 loading="lazy" decoding="async">
                                         </div>
                                         <% }) %>
@@ -504,11 +508,6 @@
             <!-- 1. Global Container Specification (1420px Max-Width & 24px Padding) -->
             <main class="app-container py-3">
 
-                <h1 class="sr-only"
-                    style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;">
-                    APhim Super - Website Xem Phim Online Miễn Phí Full HD Vietsub Mới Nhất 2026</h1>
-
-
                 <!-- ==============================================
              SECTION -0.5: MOBILE 3D COVERFLOW SHOWCASE (MOBILE ONLY)
              ============================================== -->
@@ -544,8 +543,8 @@
                                         cardClass += ' is-hidden';
                                     }
                             %>
-                            <div class="<%= cardClass %>" data-index="<%= idx %>" onclick="handle3DCardClick(<%= idx %>)" role="button" aria-label="<%= item.name || 'Phim' %>">
-                                <img src="<%= rawImg %>" data-original-src="<%= rawImg %>" data-fallback="<%= fallbackImg %>" alt="<%= item.name || 'Phim' %>" loading="<%= loadingMode %>" fetchpriority="<%= priority %>" decoding="<%= decodingMode %>" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
+                            <div class="<%= cardClass %>" data-index="<%= idx %>" onclick="handle3DCardClick(<%= idx %>)" role="button" aria-label="Xem phim <%= String(item.name || 'Phim Mới').replace(/"/g, '&quot;') %>">
+                                <img src="<%= rawImg %>" data-original-src="<%= rawImg %>" data-fallback="<%= fallbackImg %>" alt="Xem phim <%= String(item.name || 'Phim Mới').replace(/"/g, '&quot;') %> Vietsub Full HD" loading="<%= loadingMode %>" fetchpriority="<%= priority %>" decoding="<%= decodingMode %>" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
                             </div>
                             <% }); } %>
                         </div>
@@ -593,7 +592,7 @@
                     %>
                     <div class="showcase-3d-info-box" id="showcase3DInfoBox">
                         <div class="showcase-3d-title-wrap">
-                            <h3 class="showcase-3d-title" id="showcase3DTitle"><%= ssrMobTitle %></h3>
+                            <h2 class="showcase-3d-title" id="showcase3DTitle"><%= ssrMobTitle %></h2>
                             <div class="showcase-3d-origin-title" id="showcase3DOrigin"><%= ssrMobOrigin %></div>
                         </div>
 
@@ -1719,7 +1718,7 @@
                         <div class="section-header-left">
                             <h2 class="section-header-title">PHIM CHIẾU RẠP MỚI</h2>
                             <div class="section-header-tabs">
-                                <a href="#" class="section-header-tab active">Mới cập nhật</a>
+                                <a href="/danh-sach?list=phim-chieu-rap" class="section-header-tab active">Mới cập nhật</a>
                             </div>
                         </div>
                     </div>
@@ -1746,8 +1745,7 @@
                 <!-- ==============================================
              SECTION 6: TỪ KHÓA XU HƯỚNG (SEO TRENDING KEYWORDS)
              ============================================== -->
-                <% if (typeof seoTrendsList !== 'undefined' && Array.isArray(seoTrendsList) && seoTrendsList.length > 0) { %>
-                <section class="trending-keywords-section">
+                <section class="trending-keywords-section" aria-label="Từ khóa xu hướng và khám phá phim 2026">
                     <style>
                         .trending-keywords-section {
                             margin-top: 56px;
@@ -1805,6 +1803,12 @@
                             border-color: rgba(252,213,118,0.35);
                             background: rgba(252,213,118,0.06);
                         }
+                        .trending-kw-summary {
+                            margin-top: 12px;
+                            font-size: 12px;
+                            color: #9ca3af;
+                            line-height: 1.55;
+                        }
                         /* Mobile: grid canh đều 2 bên */
                         @media (max-width: 767px) {
                             .trending-kw-title { font-size: 13px; }
@@ -1829,6 +1833,7 @@
                         html.light-mode .trending-kw-divider { background: rgba(0,0,0,0.1); }
                         html.light-mode .trending-kw-tag { color: #4b5563; background: rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.1); }
                         html.light-mode .trending-kw-tag:hover { color: #92400e; border-color: rgba(217,119,6,0.4); background: rgba(217,119,6,0.06); }
+                        html.light-mode .trending-kw-summary { color: #4b5563; }
                     </style>
                     <div class="trending-kw-header">
                         <h2 class="trending-kw-title">TỪ KHÓA XU HƯỚNG</h2>
@@ -1836,30 +1841,66 @@
                         <span class="trending-kw-badge">Google Trends 24h • <time datetime="<%= typeof seoUpdatedIso !== 'undefined' && seoUpdatedIso ? seoUpdatedIso : new Date().toISOString() %>" itemprop="dateModified">Cập nhật liên tục</time></span>
                     </div>
                     <div class="trending-kw-grid">
-                        <% seoTrendsList.slice(0, 32).forEach(function(item, idx) {
-                            const targetSlug = item.movie_slug || item.slug || '';
-                            const label = item.name || item.movie_name || item.title || item.query || '';
-                            const targetUrl = targetSlug ? `/phim/${targetSlug}` : `/search?keyword=${encodeURIComponent(label)}`;
-                            const hideMobile = idx >= 10 ? 'kw-hide-mobile' : '';
+                        <% if (typeof seoTrendsList !== 'undefined' && Array.isArray(seoTrendsList) && seoTrendsList.length > 0) {
+                            seoTrendsList.slice(0, 32).forEach(function(item, idx) {
+                                const targetSlug = (item && (item.movie_slug || item.slug)) ? String(item.movie_slug || item.slug).trim() : '';
+                                let label = (item && (item.name || item.movie_name || item.title || item.query)) ? String(item.name || item.movie_name || item.title || item.query).trim() : '';
+                                label = label.replace(/Nữa Đêm/g, 'Nửa Đêm').replace(/\s{2,}/g, ' ').trim();
+                                if (!label || label.length < 2 || /^[\d\s\W%-]+$/.test(label)) return;
+                                const targetUrl = targetSlug ? `/phim/${targetSlug}` : `/search?keyword=${encodeURIComponent(label)}`;
+                                const hideMobile = idx >= 10 ? 'kw-hide-mobile' : '';
                         %>
                         <a href="<%= targetUrl %>" title="Xem phim <%= label %> Full HD Vietsub" class="trending-kw-tag <%= hideMobile %>"><%= label %></a>
-                        <% }); %>
-                        <a href="/danh-sach?list=phim-moi-cap-nhat" title="Phim mới cập nhật hôm nay" class="trending-kw-tag">Phim mới cập nhật</a>
-                        <a href="/danh-sach?list=phim-chieu-rap" title="Phim chiếu rạp Full HD" class="trending-kw-tag kw-hide-mobile">Phim chiếu rạp 2026</a>
-                        <a href="/danh-sach?list=phim-bo" title="Phim bộ trọn bộ hay" class="trending-kw-tag kw-hide-mobile">Phim bộ hot Vietsub</a>
-                        <a href="/danh-sach?list=phim-le" title="Phim lẻ hay mới nhất" class="trending-kw-tag kw-hide-mobile">Phim lẻ mới 2026</a>
-                        <a href="/danh-sach?list=hoat-hinh" title="Phim hoạt hình anime mới nhất" class="trending-kw-tag kw-hide-mobile">Hoạt hình Anime</a>
-                        <a href="/phim-song-ngu" title="Phim Song Ngữ Anh Việt" class="trending-kw-tag kw-hide-mobile">Phim Song Ngữ</a>
-                        <a href="/categories?category=hanh-dong" title="Phim hành động hay nhất" class="trending-kw-tag kw-hide-mobile">Phim Hành Động</a>
-                        <a href="/categories?category=tinh-cam" title="Phim tình cảm lãng mạn" class="trending-kw-tag kw-hide-mobile">Phim Tình Cảm</a>
-                        <a href="/categories?category=co-trang" title="Phim cổ trang kiếm hiệp" class="trending-kw-tag kw-hide-mobile">Phim Cổ Trang</a>
+                        <% }); } %>
+                        <a href="/danh-sach?list=phim-moi-cap-nhat" title="Phim mới cập nhật 2026 hôm nay" class="trending-kw-tag">Phim mới 2026</a>
+                        <a href="/danh-sach?list=phim-chieu-rap" title="Phim chiếu rạp Full HD 2026" class="trending-kw-tag kw-hide-mobile">Phim chiếu rạp 2026</a>
+                        <a href="/danh-sach?list=phim-bo" title="Phim bộ trọn bộ Vietsub Full HD" class="trending-kw-tag kw-hide-mobile">Phim bộ hot Vietsub</a>
+                        <a href="/danh-sach?list=phim-le" title="Phim lẻ hay mới nhất 2026" class="trending-kw-tag kw-hide-mobile">Phim lẻ mới 2026</a>
+                        <a href="/danh-sach?list=phim-thuyet-minh" title="Phim thuyết minh tiếng Việt Full HD" class="trending-kw-tag kw-hide-mobile">Phim Thuyết Minh</a>
+                        <a href="/danh-sach?list=hoat-hinh" title="Phim hoạt hình anime mới nhất 2026" class="trending-kw-tag kw-hide-mobile">Hoạt hình Anime</a>
+                        <a href="/phim-song-ngu" title="Phim Song Ngữ Anh Việt phụ đề kép Full HD" class="trending-kw-tag kw-hide-mobile">Phim Song Ngữ</a>
+                        <a href="/phim-ngan" title="Phim ngắn hay mới nhất 2026" class="trending-kw-tag kw-hide-mobile">Phim Ngắn Hot</a>
+                        <a href="/reels" title="Video review phim ngắn Reels APhim" class="trending-kw-tag kw-hide-mobile">Reels Review Phim</a>
+                        <a href="/categories?category=hanh-dong" title="Phim hành động hay nhất 2026" class="trending-kw-tag kw-hide-mobile">Phim Hành Động</a>
+                        <a href="/categories?category=tinh-cam" title="Phim tình cảm lãng mạn 2026" class="trending-kw-tag kw-hide-mobile">Phim Tình Cảm</a>
+                        <a href="/categories?category=co-trang" title="Phim cổ trang kiếm hiệp 2026" class="trending-kw-tag kw-hide-mobile">Phim Cổ Trang</a>
                         <a href="/categories?category=kinh-di" title="Phim kinh dị gay cấn" class="trending-kw-tag kw-hide-mobile">Phim Kinh Dị</a>
-                        <a href="/phim-theo-quoc-gia?country=han-quoc" title="Phim Hàn Quốc mới nhất" class="trending-kw-tag kw-hide-mobile">Phim Hàn Quốc</a>
-                        <a href="/phim-theo-quoc-gia?country=trung-quoc" title="Phim Trung Quốc mới nhất" class="trending-kw-tag kw-hide-mobile">Phim Trung Quốc</a>
-                        <a href="/phim-theo-quoc-gia?country=au-my" title="Phim Âu Mỹ chiếu rạp" class="trending-kw-tag kw-hide-mobile">Phim Âu Mỹ</a>
-                        <a href="/phim-theo-quoc-gia?country=viet-nam" title="Phim Việt Nam chiếu rạp" class="trending-kw-tag kw-hide-mobile">Phim Việt Nam</a>
+                        <a href="/phim-theo-quoc-gia?country=han-quoc" title="Phim Hàn Quốc mới nhất 2026" class="trending-kw-tag kw-hide-mobile">Phim Hàn Quốc</a>
+                        <a href="/phim-theo-quoc-gia?country=trung-quoc" title="Phim Trung Quốc mới nhất 2026" class="trending-kw-tag kw-hide-mobile">Phim Trung Quốc</a>
+                        <a href="/phim-theo-quoc-gia?country=au-my" title="Phim Âu Mỹ chiếu rạp Full HD" class="trending-kw-tag kw-hide-mobile">Phim Âu Mỹ</a>
+                        <a href="/phim-theo-quoc-gia?country=viet-nam" title="Phim Việt Nam chiếu rạp mới nhất" class="trending-kw-tag kw-hide-mobile">Phim Việt Nam</a>
                     </div>
+                    <p class="trending-kw-summary">
+                        APhim Super tổng hợp phim mới 2026 Vietsub Full HD, phim Thuyết Minh, phim Song Ngữ Anh - Việt - Hàn - Trung, phim Chiếu Rạp, Phim Bộ và Phim Lẻ cập nhật tốc độ cao mỗi ngày.
+                    </p>
                 </section>
+
+                <%
+                    const homeBreadcrumb = {
+                        "@context": "https://schema.org",
+                        "@type": "BreadcrumbList",
+                        "itemListElement": [
+                            { "@type": "ListItem", "position": 1, "name": "Trang Chủ APhim Super", "item": "https://aphim.store/" }
+                        ]
+                    };
+                %>
+                <script type="application/ld+json"><%- JSON.stringify(homeBreadcrumb).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026') %></script>
+                <% if (typeof schemaData === 'undefined' || !schemaData) {
+                    const homeHeroPool = (ssrHeroList && ssrHeroList.length > 0) ? ssrHeroList : (_mobileList || []);
+                    const homeItemListSchema = {
+                        "@context": "https://schema.org",
+                        "@type": "ItemList",
+                        "name": "Phim Mới Nổi Bật 2026 - APhim Super",
+                        "numberOfItems": homeHeroPool.length,
+                        "itemListElement": homeHeroPool.slice(0, 12).map((m, idx) => ({
+                            "@type": "ListItem",
+                            "position": idx + 1,
+                            "name": (m && (m.name || m.origin_name)) ? String(m.name || m.origin_name).trim() : 'Phim Mới 2026',
+                            "url": "https://aphim.store/phim/" + (m && (m.movieSlug || m.slug) ? (m.movieSlug || m.slug) : '')
+                        }))
+                    };
+                %>
+                <script type="application/ld+json"><%- JSON.stringify(homeItemListSchema).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026') %></script>
                 <% } %>
 
                 <!-- ==============================================
@@ -2315,7 +2356,7 @@
                         <div class="de-cu-poster-wrap">
                             ${badgesHeaderHTML}
 
-                            <img src="${primaryImg}" data-original-src="${primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="${movie.name}" loading="${idx < 4 ? 'eager' : 'lazy'}" ${idx < 2 ? 'fetchpriority="high"' : 'fetchpriority="auto"'} decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />
+                            <img src="${primaryImg}" data-original-src="${primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Full HD" loading="${idx < 4 ? 'eager' : 'lazy'}" ${idx < 2 ? 'fetchpriority="high"' : 'fetchpriority="auto"'} decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />
 
                             <div class="phimmoi-play-overlay">
                                 <div class="phimmoi-play-btn">
@@ -2342,11 +2383,11 @@
 
                             return `
                 <div class="featured-card-item">
-                    <a href="${watchUrl}" title="${movie.name}" class="block w-full h-full relative" style="text-decoration:none;">
+                    <a href="${watchUrl}" title="Xem phim ${(movie.name || '').replace(/"/g, '&quot;')} Vietsub Full HD" class="block w-full h-full relative" style="text-decoration:none;">
                         <div class="landscape-poster-wrap">
                             ${badgesHeaderHTML}
 
-                            <img src="${primaryImg}" data-original-src="${primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="${movie.name}" loading="lazy" fetchpriority="auto" decoding="async" referrerpolicy="no-referrer" class="single-feature-img" onerror="window.handleCardImgError(this)" />
+                            <img src="${primaryImg}" data-original-src="${primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Full HD" loading="lazy" fetchpriority="auto" decoding="async" referrerpolicy="no-referrer" class="single-feature-img" onerror="window.handleCardImgError(this)" />
 
                             <div class="phimmoi-play-overlay">
                                 <div class="phimmoi-play-btn">
@@ -2373,11 +2414,11 @@
 
                             return `
                 <div class="normal-card-item">
-                    <a href="${watchUrl}" title="${movie.name}" class="block" style="text-decoration:none;">
+                    <a href="${watchUrl}" title="Xem phim ${(movie.name || '').replace(/"/g, '&quot;')} Vietsub Full HD" class="block" style="text-decoration:none;">
                         <div class="landscape-poster-wrap">
                             ${badgesHeaderHTML}
 
-                            <img src="${primaryImg}" data-original-src="${primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="${movie.name}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />
+                            <img src="${primaryImg}" data-original-src="${primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Full HD" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />
 
                             <div class="phimmoi-play-overlay">
                                 <div class="phimmoi-play-btn">
@@ -2721,9 +2762,11 @@
                             const cachedDesc = rapDescMemory.has(movie.slug) ? (rapDescMemory.get(movie.slug) || '') : null;
                             // Dải poster nằm BÊN TRONG ô hero, mà innerHTML sẽ xóa sạch con → giữ lại rồi gắn lại sau
                             const strip = host.querySelector('#rapStrip');
+                            const safeRapName = String(movie.name || 'APhim').replace(/"/g, '&quot;');
+                            const safeRapOrigin = String(movie.origin_name || '').replace(/"/g, '&quot;');
                             hero.innerHTML =
-                                '<a class="rap-hero-media" href="/phim/' + movie.slug + '" title="' + String(movie.name || '').replace(/"/g, '&quot;') + '">' +
-                                    '<img src="' + img + '" data-original-src="' + img + '" data-fallback="' + fallback + '" data-slug="' + (movie.slug || '') + '" data-title="' + String(movie.name || '').replace(/"/g, '&quot;') + '" data-origin="' + String(movie.origin_name || '').replace(/"/g, '&quot;') + '" alt="' + movie.name + '" loading="eager" fetchpriority="' + (rapIndex === 0 ? 'high' : 'auto') + '" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />' +
+                                '<a class="rap-hero-media" href="/phim/' + movie.slug + '" title="Xem phim ' + safeRapName + ' Full HD Vietsub">' +
+                                    '<img src="' + img + '" data-original-src="' + img + '" data-fallback="' + fallback + '" data-slug="' + (movie.slug || '') + '" data-title="' + safeRapName + '" data-origin="' + safeRapOrigin + '" alt="Xem phim ' + safeRapName + ' Vietsub Full HD" loading="eager" fetchpriority="' + (rapIndex === 0 ? 'high' : 'auto') + '" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />' +
                                     '<span class="rap-hero-fade"></span>' +
                                     '<span class="rap-hero-grain"></span>' +
                                     '<span class="rap-hero-orbs">' + rapOrbsHTML() + '</span>' +
@@ -2746,8 +2789,9 @@
                             if (!strip) return;
                             strip.innerHTML = rapItems.map(function (m, i) {
                                 const poster = getImgUrl(m.poster_url || m.thumb_url);
-                                return '<div class="rap-thumb' + (i === rapIndex ? ' active' : '') + '" data-rap-idx="' + i + '" title="' + String(m.name || '').replace(/"/g, '&quot;') + '">' +
-                                    '<img src="' + poster + '" alt="' + m.name + '" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' +
+                                const safeStripName = String(m.name || 'APhim').replace(/"/g, '&quot;');
+                                return '<div class="rap-thumb' + (i === rapIndex ? ' active' : '') + '" data-rap-idx="' + i + '" title="Xem phim ' + safeStripName + ' Full HD Vietsub">' +
+                                    '<img src="' + poster + '" alt="Xem phim ' + safeStripName + ' Vietsub Full HD" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' +
                                 '</div>';
                             }).join('');
                         }
@@ -3126,7 +3170,7 @@
                                         }
 
                                         // Năm phát hành
-                                        const year = parseInt(movie.year || '2024', 10);
+                                        const year = parseInt(movie.year || '2026', 10);
                                         if (year >= 2026) score += 40;
                                         else if (year >= 2025) score += 30;
                                         else if (year >= 2024) score += 20;
@@ -3384,7 +3428,7 @@
                                     <a href="${watchUrl}" title="${movie.name}" style="text-decoration:none;" class="block group">
                                         <div class="cinema-hot-poster-wrap">
                                             <span class="cinema-hot-badge-age ${ageClass}">${age}</span>
-                                            <img src="${primaryPoster}" data-original-src="${movie.poster || ''}" data-fallback="${fallbackPoster}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="${movie.name}" loading="eager" ${idx < 8 ? 'fetchpriority="high"' : 'fetchpriority="auto"'} decoding="async" referrerpolicy="no-referrer" onerror="if(this.dataset.fallback && this.src !== this.dataset.fallback){ this.src = this.dataset.fallback; } else { window.handleCardImgError(this); }" />
+                                            <img src="${primaryPoster}" data-original-src="${movie.poster || ''}" data-fallback="${fallbackPoster}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Full HD" loading="eager" ${idx < 8 ? 'fetchpriority="high"' : 'fetchpriority="auto"'} decoding="async" referrerpolicy="no-referrer" onerror="if(this.dataset.fallback && this.src !== this.dataset.fallback){ this.src = this.dataset.fallback; } else { window.handleCardImgError(this); }" />
                                             ${rankHTML}
                                             <div class="phimmoi-play-overlay">
                                                 <div class="phimmoi-play-btn">
@@ -3766,7 +3810,7 @@
                         <div class="landscape-poster-wrap">
                             ${badgesHeaderHTML}
 
-                            <img src="${primaryImg}" data-original-src="${primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="${movie.name}" loading="${idx < 4 ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />
+                            <img src="${primaryImg}" data-original-src="${primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Song Ngữ Full HD" loading="${idx < 4 ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />
 
                             <div class="phimmoi-play-overlay">
                                 <div class="phimmoi-play-btn">
@@ -4101,7 +4145,7 @@
                                 <div class="home-card-user-row">
                                     <div class="home-card-avatar-wrap">
                                         <div class="home-card-avatar-circle">
-                                            <img src="${uAvatar}" alt="${uName}" loading="lazy" onerror="this.src='https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(uName)}';">
+                                            <img src="${uAvatar}" alt="Avatar ${(uName || 'Thành viên').replace(/"/g, '&quot;')}" loading="lazy" onerror="this.src='https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(uName)}';">
                                         </div>
                                         ${frameUrl ? `<img src="${frameUrl}" class="home-card-frame-img" alt="Khung Avatar" loading="lazy" onerror="this.style.display='none';">` : ''}
                                     </div>

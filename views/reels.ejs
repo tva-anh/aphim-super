@@ -6,10 +6,9 @@
     <% if (typeof initialReels !== 'undefined' && initialReels && initialReels.length > 0 && initialReels[0].poster) { %>
     <link rel="preload" as="image" href="<%= initialReels[0].poster %>" fetchpriority="high">
     <% } %>
-    <!-- 🎥 Social Video Meta: Twitter Player Card & OpenGraph Video (Discord, Telegram, X, Facebook, Google Video) -->
+    <!-- 🎥 Social Video Meta: OpenGraph Video & oEmbed (Twitter tags handled via partials/head to prevent duplicates) -->
     <% if (typeof initialReels !== 'undefined' && initialReels && initialReels.length > 0 && initialReels[0].yt) { 
         const primaryReel = initialReels[0];
-        const primaryThumb = primaryReel.poster || primaryReel.thumb || `https://i.ytimg.com/vi/${primaryReel.yt}/hqdefault.jpg`;
     %>
     <meta property="og:video" content="https://www.youtube.com/embed/<%= primaryReel.yt %>">
     <meta property="og:video:secure_url" content="https://www.youtube.com/embed/<%= primaryReel.yt %>">
@@ -18,12 +17,10 @@
     <meta property="og:video:height" content="720">
     <meta property="video:duration" content="<%= primaryReel.durationSeconds || 1200 %>">
     <meta property="video:release_date" content="<%= primaryReel.publishedAt || new Date().toISOString() %>">
-    <meta name="twitter:card" content="player">
     <meta name="twitter:player" content="https://www.youtube.com/embed/<%= primaryReel.yt %>">
     <meta name="twitter:player:width" content="1280">
     <meta name="twitter:player:height" content="720">
-    <meta name="twitter:image" content="<%= primaryThumb %>">
-    <link rel="alternate" type="application/json+oembed" href="https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=<%= primaryReel.yt %>&format=json" title="Video Review <%= primaryReel.movieTitle || primaryReel.title %>">
+    <link rel="alternate" type="application/json+oembed" href="https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=<%= encodeURIComponent(primaryReel.yt) %>&amp;format=json" title="Video Review <%= primaryReel.movieTitle || primaryReel.title %>">
     <% } %>
     <script>
         // Force Cinematic Deep Dark Mode
@@ -2420,35 +2417,18 @@
 </head>
 
 <body class="page-reels is-reels-page bg-[#06080f] text-gray-100 min-h-screen overflow-hidden w-full select-none">
-    <% if (typeof initialReels !== 'undefined' && initialReels && initialReels.length > 0 && initialReels[0].yt) { 
-        const primaryFeat = initialReels[0];
-        const primaryTitle = primaryFeat.movieTitle || primaryFeat.title || 'Review Phim';
-    %>
-    <noscript>
-        <div style="background:#0b0f19;color:#e2e8f0;padding:20px;border-radius:12px;margin:15px;max-width:850px;border:1px solid rgba(255,255,255,0.1);font-family:sans-serif;">
-            <h2 style="font-size:20px;color:#fff;margin-bottom:10px;">Xem Video Review Phim <%= primaryTitle %> (<%= primaryFeat.year || '2026' %>) - Tóm Tắt Trọn Bộ</h2>
-            <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:8px;margin-bottom:12px;">
-                <iframe src="https://www.youtube-nocookie.com/embed/<%= primaryFeat.yt %>" title="Review Phim <%= primaryTitle %>" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allowfullscreen></iframe>
-            </div>
-            <p style="font-size:14px;color:#94a3b8;line-height:1.6;"><%= primaryFeat.desc || `Tóm tắt nội dung phim ${primaryTitle}, phân tích tình tiết kịch tính và đánh giá chi tiết.` %></p>
-            <div style="margin-top:14px;">
-                <a href="/phim/<%= primaryFeat.slug || '' %>" style="display:inline-block;padding:8px 16px;background:#ff2b54;color:#fff;border-radius:6px;text-decoration:none;font-weight:700;">Xem Phim <%= primaryTitle %> Full HD Vietsub &rarr;</a>
-            </div>
-        </div>
-    </noscript>
-    <% } %>
-
     <article class="sr-only">
-        <h1><%= typeof title !== 'undefined' ? title : 'Reels & Review Phim APhim Super' %></h1>
-        <p><%= typeof metaDescription !== 'undefined' ? metaDescription : 'Xem video review phim ngắn và trích đoạn phim hot tại APhim Super.' %></p>
+        <h1><%= typeof title !== 'undefined' && title ? title : 'Reels & Review Phim Hay Mới Nhất 2026 - APhim Super' %></h1>
+        <p><%= typeof metaDescription !== 'undefined' && metaDescription ? metaDescription : 'Xem video review phim ngắn, tóm tắt phim hay và trích đoạn phim hot Vietsub Full HD tại APhim Super.' %></p>
         
         <% if (typeof initialReels !== 'undefined' && initialReels && initialReels.length > 0) { 
             const feat = initialReels[0];
-            const mTitle = feat.movieTitle || feat.title || 'Review Phim';
+            const mTitle = (feat.movieTitle || feat.title || 'Review Phim').trim();
+            const mYear = feat.year || '2026';
             const mSlug = feat.slug || '';
         %>
         <section>
-            <h2>Video Nổi Bật: Review Phim <%= mTitle %> (<%= feat.year || '2026' %>)</h2>
+            <h2>Video Nổi Bật: Review Phim <%= mTitle %> (<%= mYear %>)</h2>
             <p><%= feat.desc || feat.description || `Tóm tắt nội dung phim ${mTitle}, phân tích tình tiết kịch tính và đánh giá chi tiết.` %></p>
             <p>Đánh giá: <%= feat.rating10 || '9.5' %>/10 sao (<%= feat.likes || '4500' %> lượt thích, <%= feat.views || '120.000' %> lượt xem).</p>
             <% if (mSlug) { %>
@@ -2464,7 +2444,7 @@
             <h2>Hỏi đáp về phim <%= mTitle %></h2>
             <div>
                 <h3>Nội dung video review phim <%= mTitle %> có gì nổi bật?</h3>
-                <p>Video review tóm tắt ngắn gọn và chi tiết toàn bộ diễn biến, cao trào và đoạn kết của phim <%= mTitle %> (<%= feat.year || '2026' %>), giúp người xem nắm bắt cốt truyện nhanh chóng trước khi xem phim trọn bộ.</p>
+                <p>Video review tóm tắt ngắn gọn và chi tiết toàn bộ diễn biến, cao trào và đoạn kết của phim <%= mTitle %> (<%= mYear %>), giúp người xem nắm bắt cốt truyện nhanh chóng trước khi xem phim trọn bộ.</p>
             </div>
             <div>
                 <h3>Xem phim <%= mTitle %> trọn bộ Vietsub Thuyết minh Full HD ở đâu?</h3>
@@ -2482,7 +2462,7 @@
             <h2>Các video review phim được đề xuất</h2>
             <ul>
                 <% initialReels.slice(1, 10).forEach(function(r) { 
-                    const rTitle = r.movieTitle || r.title || 'Review Phim';
+                    const rTitle = (r.movieTitle || r.title || 'Review Phim').trim();
                     const rSlug = r.slug || r.yt;
                 %>
                 <li>
@@ -2510,6 +2490,24 @@
         </section>
         <% } %>
     </article>
+
+    <% if (typeof initialReels !== 'undefined' && initialReels && initialReels.length > 0 && initialReels[0].yt) { 
+        const primaryFeat = initialReels[0];
+        const primaryTitle = (primaryFeat.movieTitle || primaryFeat.title || 'Review Phim').trim();
+    %>
+    <noscript>
+        <div style="background:#0b0f19;color:#e2e8f0;padding:20px;border-radius:12px;margin:15px;max-width:850px;border:1px solid rgba(255,255,255,0.1);font-family:sans-serif;">
+            <h2 style="font-size:20px;color:#fff;margin-bottom:10px;">Xem Video Review Phim <%= primaryTitle %> (<%= primaryFeat.year || '2026' %>) - Tóm Tắt Trọn Bộ</h2>
+            <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:8px;margin-bottom:12px;">
+                <iframe src="https://www.youtube-nocookie.com/embed/<%= primaryFeat.yt %>" title="Review Phim <%= primaryTitle %>" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allowfullscreen></iframe>
+            </div>
+            <p style="font-size:14px;color:#94a3b8;line-height:1.6;"><%= primaryFeat.desc || `Tóm tắt nội dung phim ${primaryTitle}, phân tích tình tiết kịch tính và đánh giá chi tiết.` %></p>
+            <div style="margin-top:14px;">
+                <a href="/phim/<%= primaryFeat.slug || '' %>" style="display:inline-block;padding:8px 16px;background:#ff2b54;color:#fff;border-radius:6px;text-decoration:none;font-weight:700;">Xem Phim <%= primaryTitle %> Full HD Vietsub &rarr;</a>
+            </div>
+        </div>
+    </noscript>
+    <% } %>
 
     <div class="reels-page-wrapper">
 
@@ -2653,7 +2651,7 @@
 
                         <div class="sidebar-last-watched-card hidden" id="sidebar-last-watched-card" onclick="openReelsHistoryModal()" title="Xem tiếp phim đã xem">
                             <div class="slw-thumb-wrap">
-                                <img class="slw-thumb" id="slw-thumb-img" src="" alt="" onerror="this.src='/android-chrome-192x192.png'" />
+                                <img class="slw-thumb" id="slw-thumb-img" src="/android-chrome-192x192.png" alt="Ảnh phim review đã xem gần đây" onerror="this.src='/android-chrome-192x192.png'" />
                                 <div class="slw-play-overlay">
                                     <svg class="w-3 h-3 fill-white ml-px" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                                 </div>
@@ -3023,12 +3021,19 @@
                                 </div>
 
                                 <!-- Right Action Dock (TikTok / Reels Style - Pure White Crisp) -->
+                                <%
+                                    const safeReelIdJs = String(item.id || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                                    const safeReelSlugJs = String(item.slug || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                                    const safeReelMovieJs = String(item.movieTitle || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                                    const safeReelTitleJs = String(item.title || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                                    const safeReelMovieAttr = String(item.movieTitle || 'Review Phim').trim().replace(/"/g, '&quot;');
+                                %>
                                 <div class="reels-actions-bar">
-                                    <a href="<%= item.watchUrl %>" class="reel-action-btn reel-avatar-btn group" title="Xem phim <%= item.movieTitle %> ngay">
+                                    <a href="<%= item.watchUrl %>" class="reel-action-btn reel-avatar-btn group" title="Xem phim <%= safeReelMovieAttr %> ngay">
                                         <div class="reel-avatar-disc">
-                                            <img src="<%= item.poster %>" alt="<%= item.movieTitle %>" data-yt="<%= item.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
+                                            <img src="<%= item.poster %>" alt="Xem phim <%= safeReelMovieAttr %> Vietsub Full HD" data-yt="<%= item.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
                                         </div>
-                                        <div class="reel-avatar-plus-badge reel-avatar-watch-badge" title="Xem phim <%= item.movieTitle %> ngay">
+                                        <div class="reel-avatar-plus-badge reel-avatar-watch-badge" title="Xem phim <%= safeReelMovieAttr %> ngay">
                                             <svg class="w-3 h-3 text-white fill-white ml-0.5" viewBox="0 0 24 24">
                                                 <path fill="currentColor" d="M8 5v14l11-7z"/>
                                             </svg>
@@ -3036,7 +3041,7 @@
                                     </a>
 
                                     <!-- Like Heart Button (White -> Red Glowing on Like) -->
-                                    <button class="reel-action-btn btn-like" id="btn-like-<%= index %>" onclick="toggleLikeReel('<%= item.id %>', '<%= index %>')" title="Thích video này">
+                                    <button class="reel-action-btn btn-like" id="btn-like-<%= index %>" onclick="toggleLikeReel('<%= safeReelIdJs %>', '<%= index %>')" title="Thích video này">
                                         <div class="action-circle-icon">
                                             <svg class="w-7 h-7 like-icon" fill="currentColor" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
                                         </div>
@@ -3044,7 +3049,7 @@
                                     </button>
 
                                     <!-- Comments Button (Pure White) -->
-                                    <button class="reel-action-btn btn-comment" onclick="openReelsCommentsDrawer('<%= item.id %>', '<%= item.movieTitle %>')" title="Xem và gửi bình luận">
+                                    <button class="reel-action-btn btn-comment" onclick="openReelsCommentsDrawer('<%= safeReelIdJs %>', '<%= safeReelMovieJs %>')" title="Xem và gửi bình luận">
                                         <div class="action-circle-icon">
                                             <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
                                         </div>
@@ -3052,7 +3057,7 @@
                                     </button>
 
                                     <!-- Bookmark Button (Pure White) -->
-                                    <button class="reel-action-btn btn-bookmark" onclick="toggleBookmarkReel('<%= item.id %>', '<%= index %>')" title="Lưu lại xem sau">
+                                    <button class="reel-action-btn btn-bookmark" onclick="toggleBookmarkReel('<%= safeReelIdJs %>', '<%= index %>')" title="Lưu lại xem sau">
                                         <div class="action-circle-icon">
                                             <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
                                         </div>
@@ -3060,7 +3065,7 @@
                                     </button>
 
                                     <!-- Share Button (Pure White) -->
-                                    <button class="reel-action-btn btn-share" onclick="shareCurrentReel('<%= item.slug %>', '<%= item.title %>')" title="Chia sẻ video">
+                                    <button class="reel-action-btn btn-share" onclick="shareCurrentReel('<%= safeReelSlugJs %>', '<%= safeReelTitleJs %>')" title="Chia sẻ video">
                                         <div class="action-circle-icon">
                                             <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
                                         </div>
@@ -3077,9 +3082,9 @@
                                 </div>
 
                                 <div class="reel-bottom-info">
-                                    <a href="<%= item.watchUrl %>" class="reel-movie-glass-card" title="Xem phim <%= item.movieTitle %> ngay">
+                                    <a href="<%= item.watchUrl %>" class="reel-movie-glass-card" title="Xem phim <%= safeReelMovieAttr %> ngay">
                                         <div class="reel-card-thumb-wrap">
-                                            <img src="<%= item.poster %>" alt="<%= item.movieTitle %>" class="reel-card-thumb" data-yt="<%= item.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
+                                            <img src="<%= item.poster %>" alt="Xem phim <%= safeReelMovieAttr %> Vietsub Full HD" class="reel-card-thumb" data-yt="<%= item.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
                                             <div class="reel-card-thumb-play">
                                                 <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                                             </div>
@@ -3242,14 +3247,18 @@
             </div>
 
             <!-- 🖥️ DESKTOP FLOATING ACTION DOCK (LEFT SIDE - TIKTOK DESKTOP STYLE) -->
-            <% if (initialReels && initialReels[0]) { var first = initialReels[0]; %>
+            <% if (initialReels && initialReels[0]) { var first = initialReels[0];
+               var safeFirstMovieAttr = String(first.movieTitle || 'Review Phim').trim().replace(/"/g, '&quot;');
+               var safeFirstTitleAttr = String(first.title || '').trim().replace(/"/g, '&quot;');
+               var safeFirstAuthorAttr = String(first.author || 'APhim').trim().replace(/"/g, '&quot;');
+            %>
             <div class="reels-desktop-action-dock" id="reels-desktop-action-dock">
                 <!-- Avatar with '+' Watch Movie Badge -->
-                <a href="<%= first.watchUrl %>" class="desktop-dock-avatar-btn" id="desktop-dock-avatar-btn" title="Xem phim <%= first.movieTitle %> ngay">
+                <a href="<%= first.watchUrl %>" class="desktop-dock-avatar-btn" id="desktop-dock-avatar-btn" title="Xem phim <%= safeFirstMovieAttr %> ngay">
                     <div class="desktop-dock-avatar-disc">
-                        <img id="desktop-dock-avatar-img" src="<%= first.poster %>" alt="<%= first.movieTitle %>" onerror="this.src='/android-chrome-192x192.png';" />
+                        <img id="desktop-dock-avatar-img" src="<%= first.poster %>" alt="Xem phim <%= safeFirstMovieAttr %> Vietsub Full HD" onerror="this.src='/android-chrome-192x192.png';" />
                     </div>
-                    <div class="desktop-dock-plus-badge" title="Xem phim <%= first.movieTitle %> ngay">
+                    <div class="desktop-dock-plus-badge" title="Xem phim <%= safeFirstMovieAttr %> ngay">
                         <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
                         </svg>
@@ -3323,9 +3332,11 @@
              🖥️ DESKTOP RIGHT INFO PANEL (Visible >= 1280px)
              ========================================================= -->
         <aside class="reels-desktop-info-panel" id="reels-desktop-info-panel">
-            <% if (initialReels && initialReels[0]) { var first = initialReels[0]; %>
+            <% if (initialReels && initialReels[0]) { var first = initialReels[0];
+               var safePanelMovieAttr = String(first.movieTitle || 'Review Phim').trim().replace(/"/g, '&quot;');
+            %>
                 <div class="info-panel-poster-wrap">
-                    <img src="<%= first.poster %>" alt="<%= first.movieTitle %>" class="info-panel-poster-img" id="panel-hero-img" data-yt="<%= first.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-512x512.png'; }" />
+                    <img src="<%= first.poster %>" alt="Xem phim <%= safePanelMovieAttr %> Vietsub Full HD" class="info-panel-poster-img" id="panel-hero-img" data-yt="<%= first.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-512x512.png'; }" />
                     <div class="info-panel-badge-overlay">
                         <span class="info-panel-pill gold" id="panel-quality"><%= first.quality %></span>
                         <span class="info-panel-pill" id="panel-year"><%= first.year %></span>
@@ -3337,7 +3348,7 @@
                             <div class="info-panel-sub" id="panel-sub"><%= first.year %> • <%= Array.isArray(first.categories) ? first.categories.slice(0, 2).join(' • ') : first.categories %></div>
                         </div>
 
-                        <a href="<%= first.watchUrl %>" class="info-panel-circle-play-cta" id="panel-watch-btn" title="Xem phim ngay (Tập 1)" aria-label="Xem phim ngay">
+                        <a href="<%= first.watchUrl %>" class="info-panel-circle-play-cta" id="panel-watch-btn" title="Xem phim <%= safePanelMovieAttr %> ngay" aria-label="Xem phim <%= safePanelMovieAttr %> ngay">
                             <div class="circle-play-badge">
                                 <span class="circle-play-pulse"></span>
                                 <svg class="circle-play-triangle" viewBox="0 0 24 24">
@@ -3367,14 +3378,16 @@
                     <span>🎬 Review Tương Tự</span>
                 </div>
                 <div class="info-panel-related-list" id="panel-related-list">
-                    <% initialReels.slice(1, 6).forEach(function(rel, rIdx) { %>
+                    <% initialReels.slice(1, 6).forEach(function(rel, rIdx) {
+                        var safeRelAttr = String(rel.movieTitle || 'Review Phim').trim().replace(/"/g, '&quot;');
+                    %>
                         <div class="info-related-item" onclick="scrollToReelIndex('<%= rIdx + 1 %>')">
                             <div class="info-related-thumb-wrap">
-                                <img src="<%= rel.poster %>" alt="<%= rel.movieTitle %>" class="info-related-thumb" data-yt="<%= rel.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
+                                <img src="<%= rel.poster %>" alt="Xem phim <%= safeRelAttr %> Vietsub Full HD" class="info-related-thumb" data-yt="<%= rel.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
                                 <span class="info-thumb-hd-badge">HD</span>
                             </div>
                             <div class="info-related-text">
-                                <div class="info-related-title" title="<%= rel.movieTitle %>"><%= rel.movieTitle %></div>
+                                <div class="info-related-title" title="<%= safeRelAttr %>"><%= rel.movieTitle %></div>
                                 <div class="info-related-meta">
                                     <span class="info-related-author" title="@<%= rel.author %>">@<%= rel.author %></span>
                                     <span class="info-related-dot">•</span>
@@ -3396,10 +3409,12 @@
                     <span class="info-trending-badge">THỊNH HÀNH</span>
                 </div>
                 <div class="info-panel-related-list" id="panel-top-trending-list">
-                    <% (initialReels.length > 6 ? initialReels.slice(6, 11) : initialReels.slice(0, 5)).forEach(function(topRel, tIdx) { %>
+                    <% (initialReels.length > 6 ? initialReels.slice(6, 11) : initialReels.slice(0, 5)).forEach(function(topRel, tIdx) {
+                        var safeTopAttr = String(topRel.movieTitle || 'Review Phim').trim().replace(/"/g, '&quot;');
+                    %>
                         <div class="info-related-item" onclick="scrollToReelIndex('<%= (tIdx + 6) % initialReels.length %>')">
                             <div class="info-related-thumb-wrap relative flex-shrink-0">
-                                <img src="<%= topRel.poster %>" alt="<%= topRel.movieTitle %>" class="info-related-thumb" data-yt="<%= topRel.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
+                                <img src="<%= topRel.poster %>" alt="Xem phim <%= safeTopAttr %> Vietsub Full HD" class="info-related-thumb" data-yt="<%= topRel.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
                                 <span class="info-rank-badge rank-<%= tIdx + 1 %>">#<%= tIdx + 1 %></span>
                             </div>
                             <div class="info-related-text">
@@ -3596,10 +3611,13 @@
                 </div>
                 <div class="space-y-2.5" id="search-results-list">
                     <% if (initialReels && initialReels.length > 0) { %>
-                        <% initialReels.slice(0, 5).forEach(function(sItem, sIdx) { %>
-                            <div class="search-result-card" onclick="filterReelsByQuery('<%= sItem.movieTitle %>')">
+                        <% initialReels.slice(0, 5).forEach(function(sItem, sIdx) {
+                            const safeSearchJs = String(sItem.movieTitle || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                            const safeSearchAttr = String(sItem.movieTitle || 'Review Phim').trim().replace(/"/g, '&quot;');
+                        %>
+                            <div class="search-result-card" onclick="filterReelsByQuery('<%= safeSearchJs %>')">
                                 <div class="search-card-thumb-wrap">
-                                    <img src="<%= sItem.poster %>" class="search-card-thumb" alt="<%= sItem.movieTitle %>" onerror="this.src='/android-chrome-192x192.png';" />
+                                    <img src="<%= sItem.poster %>" class="search-card-thumb" alt="Xem phim <%= safeSearchAttr %> Vietsub Full HD" onerror="this.src='/android-chrome-192x192.png';" />
                                     <span class="search-card-rank-badge rank-<%= sIdx + 1 %>">#<%= sIdx + 1 %></span>
                                 </div>
                                 <div class="flex-1 min-w-0">
@@ -3618,14 +3636,14 @@
                             </div>
                         <% }); %>
                     <% } else { %>
-                        <div class="search-result-card" onclick="filterReelsByQuery('Mai')">
+                        <div class="search-result-card" onclick="filterReelsByQuery('Phim Mới 2026')">
                             <div class="search-card-thumb-wrap">
                                 <div class="search-card-thumb-placeholder">🎬</div>
                                 <span class="search-card-rank-badge rank-1">#1</span>
                             </div>
                             <div class="flex-1 min-w-0">
-                                <div class="search-card-title">Mai (Trấn Thành)</div>
-                                <div class="search-card-sub">2024 • <span class="search-card-quality">FHD</span> • ⭐ 9.8</div>
+                                <div class="search-card-title">Tuyển Tập Review Phim Hot 2026</div>
+                                <div class="search-card-sub">2026 • <span class="search-card-quality">FHD</span> • ⭐ 9.8</div>
                             </div>
                             <span class="search-card-play-arrow"><svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
                         </div>
@@ -3695,6 +3713,43 @@
          🚀 CLIENT CONTROLLER
          ========================================================= -->
     <script src="/js/reels.js?v=446"></script>
+    <% if (typeof schemaData === 'undefined' || !schemaData) {
+        const fbReelsList = (typeof initialReels !== 'undefined' && Array.isArray(initialReels)) ? initialReels : [];
+        const fbReelsCurrUrl = (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/reels';
+        const fbGraph = [
+            {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    { "@type": "ListItem", "position": 1, "name": "Trang Chủ", "item": "https://aphim.store/" },
+                    { "@type": "ListItem", "position": 2, "name": "Reels Review Phim", "item": fbReelsCurrUrl }
+                ]
+            },
+            {
+                "@type": "ItemList",
+                "name": "Video Review Phim Ngắn & Trích Đoạn Hot 2026",
+                "numberOfItems": fbReelsList.length,
+                "itemListElement": fbReelsList.slice(0, 10).map((r, i) => ({
+                    "@type": "ListItem",
+                    "position": i + 1,
+                    "name": (r && (r.movieTitle || r.title)) ? String(r.movieTitle || r.title).trim() : "Review Phim",
+                    "url": "https://aphim.store/reels/review/" + (r && (r.slug || r.yt) ? (r.slug || r.yt) : '')
+                }))
+            }
+        ];
+        if (fbReelsList[0] && fbReelsList[0].yt) {
+            const f0 = fbReelsList[0];
+            fbGraph.push({
+                "@type": "VideoObject",
+                "name": "Review Phim " + (f0.movieTitle || f0.title || 'Hot 2026'),
+                "description": f0.description || f0.desc || "Tóm tắt nội dung phim hay mới nhất 2026 tại APhim Super.",
+                "thumbnailUrl": f0.poster || ("https://i.ytimg.com/vi/" + f0.yt + "/hqdefault.jpg"),
+                "uploadDate": f0.publishedAt || "2026-01-01T00:00:00+07:00",
+                "embedUrl": "https://www.youtube.com/embed/" + f0.yt
+            });
+        }
+    %>
+    <script type="application/ld+json"><%- JSON.stringify({ "@context": "https://schema.org", "@graph": fbGraph }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %></script>
+    <% } %>
 </body>
 
 </html>

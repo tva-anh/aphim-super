@@ -19,13 +19,13 @@
 
                 <!-- Quick Pagination Right (Image 4 exact design: Trang 1 / 52 < >) -->
                 <div id="topQuickPageWrap" class="flex items-center gap-2 text-xs sm:text-sm text-gray-300 font-medium ml-auto flex-shrink-0">
-                    <span class="text-gray-300 text-xs sm:text-sm font-medium mr-1 whitespace-nowrap">Trang <span id="topCurrentPage" class="text-white font-bold">1</span> / <span id="topTotalPages" class="text-gray-300 font-bold">50</span></span>
-                    <button type="button" id="topPrevPageBtn" onclick="changePage(-1)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
+                    <span class="text-gray-300 text-xs sm:text-sm font-medium mr-1 whitespace-nowrap">Trang <span id="topCurrentPage" class="text-white font-bold">1</span> / <span id="topTotalPages" class="text-gray-300 font-bold">1</span></span>
+                    <button type="button" id="topPrevPageBtn" aria-label="Trang trước" onclick="changePage(-1)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
                         </svg>
                     </button>
-                    <button type="button" id="topNextPageBtn" onclick="changePage(1)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
+                    <button type="button" id="topNextPageBtn" aria-label="Trang sau" onclick="changePage(1)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                         </svg>
@@ -46,7 +46,8 @@
                 </button>
             </div>
 
-            <!-- Collapsible Filter Panel (Sofaflix Style with Gold Accent) -->
+            <h2 class="sr-only">Bộ lọc quốc gia và tuyển tập phim 2026</h2>
+            <!-- Collapsible Filter Panel (APhim Gold Accent) -->
             <%- include('partials/filter-panel') %>
         </div>
 
@@ -54,14 +55,15 @@
         <div id="movieGrid" class="grid-8-cols mt-6 sm:mt-8 min-h-[400px]">
             <% if (typeof ssrMovies !== 'undefined' && Array.isArray(ssrMovies) && ssrMovies.length > 0) { %>
                 <% ssrMovies.forEach(function(m) { %>
-                    <a href="/phim/<%= m.slug %>" title="Xem phim <%= m.name %> Full HD Vietsub" class="group block rounded-xl overflow-hidden bg-[#20222d] border border-white/5 hover:border-[#fcd576]/40 transition-all">
+                    <% const cardName = (m && (m.name || m.origin_name)) ? String(m.name || m.origin_name).trim() : 'Phim Mới 2026'; %>
+                    <a href="/phim/<%= m.slug %>" title="Xem phim <%= cardName %> Full HD Vietsub" class="group block rounded-xl overflow-hidden bg-[#20222d] border border-white/5 hover:border-[#fcd576]/40 transition-all">
                         <div class="relative aspect-[2/3] w-full overflow-hidden bg-[#181a23]">
                             <% if (m.poster_url) { %>
-                                <img src="<%= m.poster_url %>" alt="Phim <%= m.name %>" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                                <img src="<%= m.poster_url %>" alt="Xem phim <%= cardName %> Vietsub Full HD" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                             <% } %>
                         </div>
                         <div class="p-2">
-                            <h2 class="text-xs sm:text-sm font-bold text-white truncate"><%= m.name %></h2>
+                            <h2 class="text-xs sm:text-sm font-bold text-white truncate"><%= cardName %></h2>
                         </div>
                     </a>
                 <% }); %>
@@ -76,7 +78,7 @@
 
         <!-- Pagination Section (Refined: Spaced out circular arrow buttons with compact sleek icons) -->
         <div id="paginationWrap" class="hidden flex items-center justify-center gap-4 sm:gap-6 my-14 text-gray-300 font-medium text-sm">
-            <button id="prevPageBtn" onclick="changePage(-1)" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 flex-shrink-0">
+            <button id="prevPageBtn" aria-label="Trang trước" onclick="changePage(-1)" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 flex-shrink-0">
                 <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3.75 12m0 0l6.75-6.75M3.75 12h16.5" />
                 </svg>
@@ -85,17 +87,74 @@
             <!-- Pill Badge Container for Page Input (Exact Image 3 Design) -->
             <div class="flex items-center gap-2.5 px-5 sm:px-6 py-1.5 rounded-full bg-[#252836] border border-white/10 shadow-md">
                 <span class="text-gray-300 font-semibold text-sm">Trang</span>
-                <input type="number" id="pageInput" min="1" value="1" onchange="jumpToPage(this.value)" class="w-14 h-8 bg-[#1a1c24] text-white text-center font-bold text-sm rounded-md focus:outline-none focus:border-[#ff9900] transition-colors page-input-dark">
+                <input type="number" id="pageInput" aria-label="Số trang" min="1" value="1" onchange="jumpToPage(this.value)" class="w-14 h-8 bg-[#1a1c24] text-white text-center font-bold text-sm rounded-md focus:outline-none focus:border-[#ff9900] transition-colors page-input-dark">
                 <span class="text-gray-400 font-bold">/</span>
                 <span id="totalPagesText" class="font-bold text-gray-300">1</span>
             </div>
 
-            <button id="nextPageBtn" onclick="changePage(1)" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 flex-shrink-0">
+            <button id="nextPageBtn" aria-label="Trang sau" onclick="changePage(1)" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 flex-shrink-0">
                 <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L20.25 12m0 0l-6.75 6.75M20.25 12H3.75" />
                 </svg>
             </button>
         </div>
+
+        <!-- SSR SEO Summary & Country Cross-Links -->
+        <section aria-label="Khám phá phim theo quốc gia mới 2026" class="mt-8 rounded-2xl bg-[#20222d]/60 border border-white/5 p-4 sm:p-5">
+            <% const ctyHeadingSafe = typeof countryHeading !== 'undefined' && countryHeading ? String(countryHeading).trim() : 'Phim Theo Quốc Gia Mới Nhất 2026'; %>
+            <h2 class="text-sm sm:text-base font-bold text-[#fcd576] mb-2"><%= ctyHeadingSafe %> — Tuyển Tập Phim Vietsub &amp; Song Ngữ Full HD</h2>
+            <p class="text-xs sm:text-sm text-gray-300 leading-relaxed mb-3">
+                Xem <strong class="text-white"><%= ctyHeadingSafe.toLowerCase() %></strong> chọn lọc mới nhất 2026 từ điện ảnh Hàn Quốc, Trung Quốc, Âu Mỹ, Nhật Bản, Thái Lan và Việt Nam chất lượng Full HD mượt mà tại APhim Super.
+            </p>
+            <div class="flex flex-wrap gap-2 text-xs">
+                <a href="/phim-theo-quoc-gia?country=viet-nam" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Việt Nam</a>
+                <a href="/phim-theo-quoc-gia?country=han-quoc" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hàn Quốc</a>
+                <a href="/phim-theo-quoc-gia?country=trung-quoc" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Trung Quốc</a>
+                <a href="/phim-theo-quoc-gia?country=au-my" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Âu Mỹ</a>
+                <a href="/phim-theo-quoc-gia?country=nhat-ban" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Nhật Bản</a>
+                <a href="/phim-theo-quoc-gia?country=thai-lan" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Thái Lan</a>
+                <a href="/phim-theo-quoc-gia?country=dai-loan" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Đài Loan</a>
+                <a href="/phim-theo-quoc-gia?country=hong-kong" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hồng Kông</a>
+                <a href="/phim-theo-quoc-gia?country=an-do" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Ấn Độ</a>
+                <a href="/phim-song-ngu" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Song Ngữ</a>
+                <a href="/danh-sach?list=phim-chieu-rap" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Chiếu Rạp</a>
+                <a href="/categories?category=hanh-dong" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hành Động</a>
+            </div>
+        </section>
+
+        <%
+            const ctyCurrUrl = (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/phim-theo-quoc-gia';
+            const ctyBcItems = [
+                { "@type": "ListItem", "position": 1, "name": "Trang Chủ", "item": "https://aphim.store/" },
+                { "@type": "ListItem", "position": 2, "name": "Phim Theo Quốc Gia", "item": "https://aphim.store/phim-theo-quoc-gia" }
+            ];
+            if (ctyCurrUrl !== 'https://aphim.store/phim-theo-quoc-gia') {
+                ctyBcItems.push({ "@type": "ListItem", "position": 3, "name": ctyHeadingSafe, "item": ctyCurrUrl });
+            }
+            const ctyBreadcrumb = { "@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": ctyBcItems };
+        %>
+        <script type="application/ld+json"><%- JSON.stringify(ctyBreadcrumb).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026') %></script>
+        <% if (typeof schemaData === 'undefined' || !schemaData) {
+            const ctyItems = (typeof ssrMovies !== 'undefined' && Array.isArray(ssrMovies)) ? ssrMovies.slice(0, 24) : [];
+            const ctyCollection = {
+                "@context": "https://schema.org",
+                "@type": "CollectionPage",
+                "name": ctyHeadingSafe + " - APhim Super",
+                "url": ctyCurrUrl,
+                "mainEntity": {
+                    "@type": "ItemList",
+                    "numberOfItems": ctyItems.length,
+                    "itemListElement": ctyItems.map((m, idx) => ({
+                        "@type": "ListItem",
+                        "position": idx + 1,
+                        "name": m.name || ctyHeadingSafe,
+                        "url": "https://aphim.store/phim/" + (m.slug || '')
+                    }))
+                }
+            };
+        %>
+        <script type="application/ld+json"><%- JSON.stringify(ctyCollection).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026') %></script>
+        <% } %>
 
     </main>
 
@@ -105,33 +164,38 @@
     <script>
     (function() {
         const countryMap = {
-            'viet-nam': 'Quốc Gia Việt Nam',
-            'trung-quoc': 'Quốc Gia Trung Quốc',
-            'han-quoc': 'Quốc Gia Hàn Quốc',
-            'nhat-ban': 'Quốc Gia Nhật Bản',
-            'thai-lan': 'Quốc Gia Thái Lan',
-            'au-my': 'Quốc Gia Âu Mỹ',
-            'dai-loan': 'Quốc Gia Đài Loan',
-            'hong-kong': 'Quốc Gia Hồng Kông',
-            'an-do': 'Quốc Gia Ấn Độ',
-            'anh': 'Quốc Gia Anh',
-            'phap': 'Quốc Gia Pháp',
-            'canada': 'Quốc Gia Canada',
-            'duc': 'Quốc Gia Đức',
-            'tay-ban-nha': 'Quốc Gia Tây Ban Nha',
-            'tho-nhi-ky': 'Quốc Gia Thổ Nhĩ Kỳ',
-            'indonesia': 'Quốc Gia Indonesia'
+            'viet-nam': 'Phim Việt Nam Mới Nhất 2026',
+            'trung-quoc': 'Phim Trung Quốc Mới Nhất 2026',
+            'han-quoc': 'Phim Hàn Quốc Mới Nhất 2026',
+            'nhat-ban': 'Phim Nhật Bản Mới Nhất 2026',
+            'thai-lan': 'Phim Thái Lan Mới Nhất 2026',
+            'au-my': 'Phim Âu Mỹ Mới Nhất 2026',
+            'dai-loan': 'Phim Đài Loan Mới Nhất 2026',
+            'hong-kong': 'Phim Hồng Kông Mới Nhất 2026',
+            'an-do': 'Phim Ấn Độ Mới Nhất 2026',
+            'anh': 'Phim Anh Mới Nhất 2026',
+            'phap': 'Phim Pháp Mới Nhất 2026',
+            'canada': 'Phim Canada Mới Nhất 2026',
+            'duc': 'Phim Đức Mới Nhất 2026',
+            'tay-ban-nha': 'Phim Tây Ban Nha Mới Nhất 2026',
+            'tho-nhi-ky': 'Phim Thổ Nhĩ Kỳ Mới Nhất 2026',
+            'indonesia': 'Phim Indonesia Mới Nhất 2026',
+            'ha-lan': 'Phim Hà Lan Mới Nhất 2026',
+            'uc': 'Phim Úc Mới Nhất 2026',
+            'y': 'Phim Ý Mới Nhất 2026'
         };
 
         const urlParams = new URLSearchParams(window.location.search);
-        let country = urlParams.get('country') || 'viet-nam';
+        const ctyPathMatch = window.location.pathname.match(/^\/quoc-gia\/([^\/?#]+)/);
+        const explicitCountry = urlParams.get('country') || (ctyPathMatch ? decodeURIComponent(ctyPathMatch[1]) : '');
+        let country = explicitCountry || 'viet-nam';
         let currentPage = parseInt(urlParams.get('page')) || 1;
         let totalPages = 1;
 
         // Set Page Title
         const pageTitleEl = document.getElementById('pageTitle');
-        if (pageTitleEl) {
-            pageTitleEl.textContent = countryMap[country] || ('Quốc Gia ' + country.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()));
+        if (pageTitleEl && explicitCountry) {
+            pageTitleEl.textContent = countryMap[country] || ('Phim ' + country.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) + ' Mới Nhất 2026');
         }
 
         // Toggle Filter Panel
@@ -206,8 +270,8 @@
             try {
                 if (!res) throw new Error('No response');
                 totalPages = res.totalPages || 50;
-                if (res.titlePage && pageTitleEl) {
-                    pageTitleEl.textContent = 'Quốc Gia ' + res.titlePage.replace(/^(Phim|Quốc Gia)\s+/i, '');
+                if (res.titlePage && pageTitleEl && explicitCountry && !countryMap[country]) {
+                    pageTitleEl.textContent = 'Phim ' + res.titlePage.replace(/^(Phim|Quốc Gia)\s+/i, '') + ' Mới Nhất 2026';
                 }
 
                 if (!res.items || !res.items.length) {
@@ -255,6 +319,11 @@
             const newPage = currentPage + delta;
             if (newPage >= 1 && newPage <= totalPages) {
                 loadMovies(newPage);
+                try {
+                    const newUrl = new URL(window.location);
+                    newUrl.searchParams.set('page', newPage);
+                    history.pushState(null, '', newUrl.toString());
+                } catch (_) {}
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }
         };
@@ -264,6 +333,11 @@
             if (p < 1) p = 1;
             if (p > totalPages) p = totalPages;
             loadMovies(p);
+            try {
+                const newUrl = new URL(window.location);
+                newUrl.searchParams.set('page', p);
+                history.pushState(null, '', newUrl.toString());
+            } catch (_) {}
             window.scrollTo({ top: 0, behavior: 'smooth' });
         };
 

@@ -5744,7 +5744,7 @@
            - Khung video 9:16 chiếm trọn màn hình khả dụng (giữa header & bottom nav)
            - Overlay thông tin gọn đẹp góc dưới trái (Badges + Tên phim + Xem ngay + Chi tiết)
            - Floating action rail bên phải (Thích, Lưu, Bình luận, Tập, Chia sẻ, Cài đặt)
-           - Counter row nổi góc trên phải (↑ 04 / 498 ↓)
+           - Counter row nổi góc trên phải (↑ Tập hiện tại ↓)
            - Vuốt lên/xuống chuyển phim đề xuất tức thì không bị giật lag
            ======================================================= */
             @media (max-width: 1023px) {
@@ -6260,7 +6260,7 @@
 
 
 
-                /* 7. C�T C�NG C� D�C N�I B�N PH�I (SAO CH�P Y NGUY�N B� C�C & GI�N C�CH T� /phim-ngan/xem) */
+                /* 7. CỘT CÔNG CỤ DỌC NỔI BÊN PHẢI */
                 /* 7. CỘT CÔNG CỤ DỌC NỔI BÊN PHẢI (GỌN GÀNG, SÁT MÉP PHẢI 6px ĐỂ KHÔNG CHE NỘI DUNG/DIỄN VIÊN) */
                 .as-rec-actions {
                     position: absolute !important;
@@ -8218,7 +8218,7 @@
                 transition: all 0.25s ease;
             }
 
-            /* =� � C� D�CH: Ch�m chuy�n sang m�u xanh l� Vietsub */
+            /* ĐÃ CÓ DỊCH: Chấm chuyển sang màu xanh lá Vietsub */
             .as-modal-ep-btn.has-sub::after {
                 background: var(--as-lime, #a3e635);
                 box-shadow: 0 0 7px var(--as-lime, #a3e635);
@@ -13295,8 +13295,8 @@
 </head>
 
 <body
-    class="page-phim-ngan <%= (typeof pnView !== 'undefined' && pnView === 'recommend') ? 'page-recommend-mode' : '' %> <%= (typeof viewMode !== 'undefined' && viewMode === 'detail') ? 'page-detail-mode' : '' %> <%= (typeof viewMode !== 'undefined' && viewMode === 'player') ? 'page-player-mode' : '' %>"
-    <%- (typeof viewMode !=='undefined' && viewMode==='player' ) ? ' style="overflow:hidden;"' : '' %>>
+    class="<%= ['page-phim-ngan', (typeof pnView !== 'undefined' && pnView === 'recommend') ? 'page-recommend-mode' : '', (typeof viewMode !== 'undefined' && viewMode === 'detail') ? 'page-detail-mode' : '', (typeof viewMode !== 'undefined' && viewMode === 'player') ? 'page-player-mode' : ''].filter(Boolean).join(' ') %>"
+    <%- (typeof viewMode !== 'undefined' && viewMode === 'player') ? ' style="overflow:hidden;"' : '' %>>
     <script>
         /* Đồng bộ ẩn floating dock khi đang xem rạp chiếu / reels toàn màn hình */
         (function () {
@@ -13327,9 +13327,9 @@
             window._pnMongoLibrary = {
                 loaded: true,
                 loggedIn: true,
-                history: <%- JSON.stringify(initialDbLibrary.history || []) %>,
-                favorites: <%- JSON.stringify(initialDbLibrary.favorites || []) %>,
-                playlists: <%- JSON.stringify(initialDbLibrary.playlists || []) %>
+                history: <%- JSON.stringify(initialDbLibrary.history || []).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>,
+                favorites: <%- JSON.stringify(initialDbLibrary.favorites || []).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>,
+                playlists: <%- JSON.stringify(initialDbLibrary.playlists || []).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>
             };
         <% } else { %>
             window._pnMongoLibrary = null;
@@ -13345,10 +13345,10 @@
         </script>
         <% } %>
 
-            <!-- Main Header (Hidden on AllShorts via CSS) -->
+            <!-- Main Header (Hidden on APhim Shorts via CSS) -->
             <%- include('partials/header') %>
 
-                <!-- Dedicated AllShorts Header (Screenshot 1) -->
+                <!-- Dedicated APhim Shorts Header (Screenshot 1) -->
                 <header class="as-top-navbar">
                     <div class="as-nav-left">
                         <a href="/phim-ngan" class="as-brand-logo">
@@ -13357,7 +13357,7 @@
                                 <rect x="10" y="3" width="4" height="18" rx="2" fill="#a3e635" />
                                 <rect x="17" y="6" width="4" height="12" rx="2" fill="#bef264" />
                             </svg>
-                            <span class="as-brand-text">allshorts</span>
+                            <span class="as-brand-text">APhim Shorts</span>
                         </a>
                         <nav class="as-nav-links">
                             <a href="/phim-ngan"
@@ -13377,9 +13377,9 @@
 
                     <div class="as-nav-right">
                         <div class="as-nav-search-wrap">
-                            <input type="text" class="as-nav-search-input" placeholder="Tìm phim, thể loại..."
+                            <input type="text" class="as-nav-search-input" aria-label="Tìm kiếm phim ngắn" placeholder="Tìm phim, thể loại..."
                                 onkeyup="if(event.key==='Enter')document.getElementById('asNewReleasesList').scrollIntoView({behavior:'smooth'})">
-                            <button class="as-nav-search-btn">
+                            <button class="as-nav-search-btn" aria-label="Tìm kiếm">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                     stroke-width="2.5">
                                     <circle cx="11" cy="11" r="8" />
@@ -13389,7 +13389,7 @@
                         </div>
 
                         <button class="as-btn-install-app"
-                            onclick="alert('Ứng dụng AllShorts đã sẵn sàng trên Android & iOS!')">
+                            onclick="alert('Ứng dụng APhim đã sẵn sàng trên Android & iOS!')">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                 stroke-width="2.5">
                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -13422,11 +13422,33 @@
 
                         <div class="as-nav-avatar" title="Tài khoản cá nhân" onclick="alert('Tài khoản: Khách APhim')">
                             <img src="/images/avatar-default.png"
-                                onerror="this.src='https://api.dicebear.com/7.x/bottts/svg?seed=AllShorts'"
-                                alt="Avatar">
+                                onerror="this.src='https://api.dicebear.com/7.x/bottts/svg?seed=APhim'"
+                                alt="Ảnh đại diện tài khoản APhim">
                         </div>
                     </div>
                 </header>
+
+                <%
+                    const pnModeStr = (typeof pnView !== 'undefined' && pnView) ? String(pnView) : 'home';
+                    const pnDramaTitle = (typeof initialDrama !== 'undefined' && initialDrama && initialDrama.title) ? String(initialDrama.title).trim() : 'Phim Ngắn Chọn Lọc';
+                    let pnH1Text = (typeof pageTitle !== 'undefined' && pageTitle) ? String(pageTitle).trim() : '';
+                    if (pnModeStr === 'recommend') {
+                        pnH1Text = 'Đề Xuất & Bảng Xếp Hạng Phim Ngắn Hot Nhất 2026 | APhim Super';
+                    } else if (!pnH1Text) {
+                        if (pnModeStr === 'search') {
+                            pnH1Text = 'Tìm Kiếm Phim Ngắn Hay Mới Nhất 2026 Vietsub Full HD | APhim Super';
+                        } else if (pnModeStr === 'library') {
+                            pnH1Text = 'Thư Viện Phim Ngắn Yêu Thích & Lịch Sử Xem | APhim Super';
+                        } else if (pnModeStr === 'player' || pnModeStr === 'watch') {
+                            pnH1Text = 'Xem Phim Ngắn ' + pnDramaTitle + ' Vietsub Full HD | APhim Super';
+                        } else if (pnModeStr === 'detail') {
+                            pnH1Text = pnDramaTitle + ' - Phim Ngắn Vietsub Trọn Bộ | APhim Super';
+                        } else {
+                            pnH1Text = 'Phim Ngắn Hay Mới Nhất 2026 - Tuyển Tập Phim Ngắn Kịch Tính Vietsub Trọn Bộ | APhim Super';
+                        }
+                    }
+                %>
+                <h1 class="sr-only"><%= pnH1Text %></h1>
 
                 <main class="as-container" id="asMainHub"
                     style="<%= (typeof pnView !== 'undefined' && pnView && pnView !== 'home') ? 'display:none;' : '' %>">
@@ -13440,15 +13462,12 @@
                             <!-- Mobile Hero Full-Bleed Cover Backdrop (Only visible on mobile <= 991px) -->
                             <div class="as-hero-mobile-poster-wrap">
                                 <img id="asHeroMobileCover" src="<%= primaryHero.cover %>"
-                                    alt="<%= primaryHero.title %>">
+                                    alt="Xem phim <%= String(primaryHero.title || 'Phim Ngắn').replace(/"/g, '&quot;') %> Vietsub Full HD">
                                 <div class="as-hero-mobile-gradient"></div>
                             </div>
 
                             <!-- Left Info & Controls -->
                             <div class="as-hero-left">
-                                <% if (typeof pnView === 'undefined' || pnView === 'home' || pnView === 'search' || pnView === 'library') { %>
-                                    <h1 class="sr-only"><%= typeof pageTitle !== 'undefined' && pageTitle ? pageTitle : 'Phim Ngắn Hay Mới Nhất 2026 - Tuyển Tập Phim Ngắn Kịch Tính Vietsub Trọn Bộ | APhim' %></h1>
-                                <% } %>
                                 <span class="as-tag-spotlight">Nổi bật</span>
                                 <h2 class="as-hero-title" id="asHeroTitle">
                                     <%= primaryHero.title %>
@@ -13730,7 +13749,7 @@
                                                             </div>
                                                             <% if (g.cover) { %>
                                                                 <img class="as-genre-peek-img" src="<%= g.cover %>"
-                                                                    alt="Preview">
+                                                                    alt="Thể loại <%= g.title %> - Phim Ngắn APhim">
                                                                 <% } %>
                                                         </div>
                                                         <% }); %>
@@ -14318,32 +14337,30 @@
                 <section class="as-recommend-view" id="asRecommendView"
                     style="<%= (typeof pnView !== 'undefined' && pnView === 'recommend') ? 'display:flex;' : 'display:none;' %>">
                     <div class="as-rec-layout">
+                        <%
+                            const safeRecObj = (typeof recDrama !== 'undefined' && recDrama) ? recDrama : null;
+                            const safeRecTitle = safeRecObj && safeRecObj.title ? String(safeRecObj.title).trim() : 'Phim Ngắn Đề Xuất Hot 2026';
+                            const safeRecEpsLabel = (safeRecObj && safeRecObj.totalEpisodes) ? (safeRecObj.totalEpisodes + ' tập') : 'Trọn bộ';
+                            const safeRecGenre = (safeRecObj && safeRecObj.genre) ? safeRecObj.genre : 'Phim Ngắn · Vietsub Full HD';
+                            const safeRecIntro = (safeRecObj && safeRecObj.intro) ? safeRecObj.intro : 'Thưởng thức tuyển tập phim ngắn kịch tính Vietsub Full HD cập nhật mới nhất 2026 trên APhim Super.';
+                            const safeRecCounter = (safeRecObj && safeRecObj.totalEpisodes) ? ('1 / ' + safeRecObj.totalEpisodes) : '1 / 1';
+                        %>
                         <div class="as-rec-info">
                             <div class="as-rec-badges">
                                 <span class="as-rec-badge" id="asRecEpCount"
                                     onclick="if(window.innerWidth<=1023)openRecEpisodeDrawer()" style="cursor:pointer;">
-                                    <%= (typeof recDrama !=='undefined' && recDrama && recDrama.totalEpisodes) ?
-                                        recDrama.totalEpisodes + ' tập' : '68 tập' %>
+                                    <%= safeRecEpsLabel %>
                                 </span>
                                 <span class="as-rec-badge full">Full</span>
                             </div>
-                            <% if (typeof pnView !== 'undefined' && pnView === 'recommend') { %>
-                                <h1 class="as-rec-title" id="asRecTitle">
-                                    <%= (typeof recDrama !=='undefined' && recDrama && recDrama.title) ? recDrama.title : 'Bảng Xếp Hạng & Đề Xuất Phim Ngắn Hot Nhất 2026' %>
-                                </h1>
-                            <% } else { %>
-                                <h2 class="as-rec-title" id="asRecTitle">
-                                    <%= (typeof recDrama !=='undefined' && recDrama && recDrama.title) ? recDrama.title : 'Đề Xuất Phim Ngắn Hot' %>
-                                </h2>
-                            <% } %>
+                            <h2 class="as-rec-title" id="asRecTitle">
+                                <%= safeRecTitle %>
+                            </h2>
                             <p class="as-rec-genres" id="asRecGenres">
-                                <%= (typeof recDrama !=='undefined' && recDrama && recDrama.genre) ? recDrama.genre
-                                    : 'Ngọt sủng · Gia đình & Tình thân · Danh tính bí ẩn' %>
+                                <%= safeRecGenre %>
                             </p>
                             <p class="as-rec-desc" id="asRecDesc">
-                                <%= (typeof recDrama !=='undefined' && recDrama && recDrama.intro) ? recDrama.intro
-                                    : 'Ôn Trĩ, nữ phóng viên của đài truyền hình Bắc Kinh, trong lúc say rượu đã đến buổi xem mắt do bạn thân sắp xếp rồi tình cờ có quan hệ với một người đàn ông lạ mặt, để rồi khi tỉnh dậy lại chẳng biết...'
-                                    %>
+                                <%= safeRecIntro %>
                             </p>
                             <button class="as-rec-more" onclick="toggleRecDesc(this)">xem thêm</button>
 
@@ -14373,9 +14390,9 @@
                         <div class="as-rec-stage" id="asRecStage">
                             <div class="as-rec-video-frame" id="asRecVideoFrame" onclick="toggleRecPlayPause(event)">
                                 <img class="as-rec-video-poster" id="asRecVideoPoster"
-                                    src="<%= (typeof recDrama !== 'undefined' && recDrama && recDrama.cover) ? recDrama.cover : 'https://p6-novel.byteimg.com/novel-pic/5315b66c9f3286f3110a09b2ca75fa77~tplv-noop.image' %>"
-                                    alt="Poster phim"
-                                    onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=500&auto=format&fit=crop';">
+                                    src="<%= (safeRecObj && safeRecObj.cover) ? safeRecObj.cover : '/images/phim-ngan/nha-co-nam-con-gai.jpg' %>"
+                                    alt="Xem phim <%= safeRecTitle.replace(/"/g, '&quot;') %> Vietsub Full HD"
+                                    onerror="this.onerror=null; this.src='/images/phim-ngan/nha-co-nam-con-gai.jpg';">
                                 <video class="as-rec-video-element" id="asRecVideoElement" playsinline loop
                                     preload="auto"></video>
                                 <div class="as-rec-spinner" id="asRecSpinner">
@@ -14426,14 +14443,13 @@
                                                 <polyline points="6 9 12 15 18 9" />
                                             </svg>
                                         </button>
-                                        <span class="as-rec-counter">04 / 498</span>
+                                        <span class="as-rec-counter"><%= safeRecCounter %></span>
                                     </div>
                                 </div>
 
                                 <div class="as-rec-subtitles" id="asRecSubtitles">
-                                    <div class="as-rec-sub-cn" id="asRecSubCn">我都把我哥</div>
-                                    <div class="as-rec-sub-vi" id="asRecSubVi">Ôn Trĩ, tớ hiến cả anh trai tớ cho cậu
-                                        rồi đấy.</div>
+                                    <div class="as-rec-sub-cn" id="asRecSubCn"></div>
+                                    <div class="as-rec-sub-vi" id="asRecSubVi"></div>
                                 </div>
 
                                 <!-- Thanh tiến trình phát -->
@@ -14677,7 +14693,7 @@
                                         <polyline points="6 9 12 15 18 9" />
                                     </svg>
                                 </button>
-                                <span class="as-rec-counter" id="asRecCounter">04 / 498</span>
+                                <span class="as-rec-counter" id="asRecCounter"><%= safeRecCounter %></span>
                             </div>
 
                             <div class="as-rec-hotkeys">
@@ -14794,7 +14810,13 @@
                         <% 
                             // Pool phim để tìm kiếm: gộp tất cả nguồn, loại trùng
                             const SEARCH_POOL_MAP = new Map();
-                            [...(heroDramas || []), ...(latestDramas || []), ...(trendingDramas || []), ...(popularDramas || []), ...(top10Dramas || [])].forEach(d => {
+                            [
+                                ...(typeof heroDramas !== 'undefined' && Array.isArray(heroDramas) ? heroDramas : []),
+                                ...(typeof latestDramas !== 'undefined' && Array.isArray(latestDramas) ? latestDramas : []),
+                                ...(typeof trendingDramas !== 'undefined' && Array.isArray(trendingDramas) ? trendingDramas : []),
+                                ...(typeof popularDramas !== 'undefined' && Array.isArray(popularDramas) ? popularDramas : []),
+                                ...(typeof top10Dramas !== 'undefined' && Array.isArray(top10Dramas) ? top10Dramas : [])
+                            ].forEach(d => {
                                 if (d && d.id) SEARCH_POOL_MAP.set(String(d.id), d);
                             });
                             (shelves || []).forEach(s => (s.items || []).forEach(d => {
@@ -14987,19 +15009,16 @@
 
                     <!-- Hero Section (Screenshot 1) -->
                     <div class="as-detail-hero">
+                        <% const safeDetailName = (typeof initialDrama !== 'undefined' && initialDrama && initialDrama.title) ? String(initialDrama.title).trim() : 'Phim Ngắn Chọn Lọc'; %>
                         <div class="as-detail-poster-wrap">
                             <img id="asDetailPoster" class="as-detail-poster"
                                 src="<%= (typeof initialDrama !== 'undefined' && initialDrama && initialDrama.cover) ? initialDrama.cover : '' %>"
-                                alt="<%= (typeof initialDrama !== 'undefined' && initialDrama && initialDrama.title) ? initialDrama.title : 'Poster Phim Ngắn' %>"
+                                alt="Xem phim <%= safeDetailName.replace(/"/g, '&quot;') %> Vietsub Full HD"
                                 loading="eager">
                             <div class="as-detail-mobile-gradient"></div>
                         </div>
                         <div class="as-detail-info">
-                            <% if (typeof pnView !== 'undefined' && (pnView === 'detail' || pnView === 'watch')) { %>
-                                <h1 id="asDetailTitle" class="as-detail-title"><%= (typeof initialDrama !== 'undefined' && initialDrama && initialDrama.title) ? initialDrama.title : 'Phim Ngắn Chọn Lọc' %></h1>
-                            <% } else { %>
-                                <h2 id="asDetailTitle" class="as-detail-title"><%= (typeof initialDrama !== 'undefined' && initialDrama && initialDrama.title) ? initialDrama.title : 'Chi Tiết Phim Ngắn' %></h2>
-                            <% } %>
+                            <h2 id="asDetailTitle" class="as-detail-title"><%= safeDetailName %></h2>
                             <div id="asDetailGenres" class="as-detail-genres"><%= (typeof initialDrama !== 'undefined' && initialDrama && initialDrama.genre) ? initialDrama.genre : 'Thể loại phim' %></div>
                             <div id="asDetailMeta" class="as-detail-meta"><%= (typeof initialDrama !== 'undefined' && initialDrama) ? (((initialDrama.episodes ? initialDrama.episodes.length : (initialDrama.totalEpisodes || 0))) + ' tập • Hoàn thành • ' + (initialDrama.play_count || '1.2K') + ' lượt xem') : '0 tập • Hoàn thành • 0 lượt xem' %></div>
                             <div id="asDetailSynopsis" class="as-detail-synopsis"><%= (typeof initialDrama !== 'undefined' && initialDrama && initialDrama.intro) ? initialDrama.intro : 'Tóm tắt nội dung phim...' %></div>
@@ -16245,8 +16264,14 @@
                                 </div>
                             </div>
                             <div class="as-sidebar-header">
+                                <%
+                                    const sbDrama = (typeof initialDrama !== 'undefined' && initialDrama) ? initialDrama : null;
+                                    const sbTotal = (sbDrama && sbDrama.totalEpisodes) ? sbDrama.totalEpisodes : ((sbDrama && Array.isArray(sbDrama.episodes)) ? sbDrama.episodes.length : 0);
+                                    const sbTitle = (sbDrama && sbDrama.title) ? sbDrama.title : 'Phim Ngắn Chọn Lọc';
+                                    const sbDesc = (sbDrama && sbDrama.intro) ? sbDrama.intro : 'Thưởng thức phim ngắn Vietsub Full HD tốc độ cao tại APhim Super.';
+                                %>
                                 <div class="as-sidebar-ep-counter-row">
-                                    <span id="asSidebarEpCounter">Tập 1 / 51</span>
+                                    <span id="asSidebarEpCounter"><%= sbTotal > 0 ? ('Tập 1 / ' + sbTotal) : 'Tập 1' %></span>
                                     <button class="as-btn-sidebar-toggle" onclick="toggleCinemaSidebar()"
                                         title="Thu gọn sidebar">
                                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
@@ -16257,11 +16282,8 @@
                                         </svg>
                                     </button>
                                 </div>
-                                <div class="as-sidebar-drama-title" id="asSidebarTitle">Trò Chơi Kinh Dị: Cô Dâu Quỷ Của
-                                    Tôi</div>
-                                <div class="as-sidebar-drama-desc" id="asSidebarDesc">Arthur bị mắc kẹt trong trò chơi
-                                    hôn lễ chết chóc tại Trang viên Ravenhurst. Gắn với hệ thống thoát hiểm lãng mạn,
-                                    anh phải giành được tình cảm của Cô Dâu...</div>
+                                <div class="as-sidebar-drama-title" id="asSidebarTitle"><%= sbTitle %></div>
+                                <div class="as-sidebar-drama-desc" id="asSidebarDesc"><%= sbDesc %></div>
                                 <a class="as-sidebar-more-link" id="asSidebarMoreLink" onclick="toggleSidebarDesc()">xem
                                     thêm</a>
                             </div>
@@ -21270,7 +21292,7 @@
                             rBackdrop.style.display = 'none';
                         }
 
-                        // <� I�U H��NG QUAY V� �NG �CH BAN �U M� USER � �NG (chu�n y�u c�u)
+                        // ĐIỀU HƯỚNG QUAY VỀ ĐÚNG ĐÍCH BAN ĐẦU MÀ USER ĐÃ ĐỨNG
                         // Dừng và ngắt âm thanh triệt để mọi video nền (Đề xuất / Reels)
                         const recVideo = document.getElementById('asRecVideoElement');
                         if (recVideo) {
@@ -24501,6 +24523,56 @@
                 </script>
     <script src="/js/playlist-service.js?v=20261017"></script>
     <script src="/js/playlist-modal.js?v=20261017"></script>
+    <nav aria-label="Khám phá danh mục phim APhim" class="sr-only">
+        <a href="/phim-ngan">Trang Chủ Phim Ngắn 2026</a>
+        <a href="/phim-ngan/de-xuat">Đề Xuất &amp; Bảng Xếp Hạng Phim Ngắn</a>
+        <a href="/phim-ngan/tim-kiem">Tìm Kiếm Phim Ngắn Vietsub</a>
+        <a href="/danh-sach?list=phim-moi-cap-nhat">Phim Mới Cập Nhật 2026</a>
+        <a href="/phim-song-ngu">Phim Song Ngữ Full HD</a>
+        <a href="/reels">Reels Review Phim Hot</a>
+    </nav>
+    <% if (typeof schemaData === 'undefined' || !schemaData) {
+        const pnSchemaMode = (typeof pnView !== 'undefined' && pnView) ? String(pnView) : 'home';
+        const pnCurrUrl = (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/phim-ngan';
+        const pnBcList = [
+            { "@type": "ListItem", "position": 1, "name": "Trang Chủ", "item": "https://aphim.store/" },
+            { "@type": "ListItem", "position": 2, "name": "Phim Ngắn", "item": "https://aphim.store/phim-ngan" }
+        ];
+        if (pnSchemaMode === 'recommend') {
+            pnBcList.push({ "@type": "ListItem", "position": 3, "name": "Đề Xuất Phim Ngắn Hot", "item": pnCurrUrl });
+        } else if (pnSchemaMode === 'search') {
+            pnBcList.push({ "@type": "ListItem", "position": 3, "name": "Tìm Kiếm Phim Ngắn", "item": pnCurrUrl });
+        } else if (pnSchemaMode === 'library') {
+            pnBcList.push({ "@type": "ListItem", "position": 3, "name": "Thư Viện Phim Ngắn", "item": pnCurrUrl });
+        }
+        const pnRecPool = (typeof trendingDramas !== 'undefined' && Array.isArray(trendingDramas)) ? trendingDramas.slice(0, 12) : [];
+        const pnFallbackGraph = {
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "BreadcrumbList",
+                    "itemListElement": pnBcList
+                },
+                {
+                    "@type": "CollectionPage",
+                    "name": (typeof title !== 'undefined' && title) ? title : "Phim Ngắn Hot Mới Nhất 2026 - APhim Super",
+                    "url": pnCurrUrl,
+                    "mainEntity": {
+                        "@type": "ItemList",
+                        "numberOfItems": pnRecPool.length,
+                        "itemListElement": pnRecPool.map((d, idx) => ({
+                            "@type": "ListItem",
+                            "position": idx + 1,
+                            "name": (d && d.title) ? d.title : "Phim Ngắn",
+                            "url": "https://aphim.store/phim-ngan/thong-tin/" + (d && d.id ? d.id : '')
+                        }))
+                    }
+                }
+            ]
+        };
+    %>
+    <script type="application/ld+json"><%- JSON.stringify(pnFallbackGraph).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %></script>
+    <% } %>
 </body>
 
 </html>

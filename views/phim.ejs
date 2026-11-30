@@ -4,7 +4,6 @@
 <head>
     <%- include('partials/head') %>
         <script id="dotlottie-script" defer src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js" defer></script>
         <style>
             /* ─── FULL SEAMLESS ZERO-PADDING BODY ON /phim (BACKDROP AT TOP 0) ─── */
             body.page-phim-detail,
@@ -2213,7 +2212,7 @@
                     }
                 }
             %>
-            <img id="movieHeroBackdrop" alt="Background"
+            <img id="movieHeroBackdrop" alt="Xem phim <%= (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name).replace(/"/g, '&quot;') : 'APhim' %> Vietsub Full HD"
                 class="w-full h-full object-cover object-top transition-opacity duration-300 opacity-70 lg:opacity-40"
                 src="<%= ssrBackdropUrl %>"
                 data-fallback="<%= rawOriginBd %>"
@@ -2354,7 +2353,7 @@
                                     }
                                 }
                             %>
-                            <img id="movieDetailPoster" alt="Poster"
+                            <img id="movieDetailPoster" alt="Xem phim <%= (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name).replace(/"/g, '&quot;') : 'APhim' %> Vietsub Full HD"
                                 class="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-700"
                                 src="<%= ssrPosterUrl %>"
                                 data-fallback="<%= rawOriginPoster %>"
@@ -2366,9 +2365,9 @@
                         </div>
                         <!-- DESKTOP EPISODES (Hidden on mobile) -->
                         <div class="hidden lg:block w-full mt-2 sm:mt-3">
-                            <h2 class="text-xl font-bold text-white mb-4 flex items-center gap-3 movie-section-heading">
+                            <div role="heading" aria-level="2" class="text-xl font-bold text-white mb-4 flex items-center gap-3 movie-section-heading">
                                 Danh sách tập phim
-                            </h2>
+                            </div>
                             <!-- Thanh tìm kiếm tập phim (Desktop) -->
                             <div id="episode-search-desktop" class="flex items-center gap-2 mb-4 w-full"
                                 style="display: none;">
@@ -2519,18 +2518,21 @@
                                 font-weight: 800 !important;
                             }
                         </style>
+                        <%
+                            const h1Name = (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name).trim() : 'Xem Phim Online';
+                            const h1OriginRaw = (typeof movie !== 'undefined' && movie && movie.origin_name) ? String(movie.origin_name).trim() : '';
+                            const h1DistinctOrigin = (h1OriginRaw && h1OriginRaw.toLowerCase() !== h1Name.toLowerCase()) ? h1OriginRaw : '';
+                        %>
                         <h1 class="mb-2 lg:mb-4 text-center lg:text-left w-full">
-                            <span class="sr-only">Xem Phim <%= typeof movie !=='undefined' && movie && movie.name ?
-                                    movie.name : 'Đang tải...' %> Vietsub Thuyết Minh Full HD - <%= typeof movie
-                                        !=='undefined' && movie && movie.origin_name ? movie.origin_name : '' %></span>
-                            <span class="block text-2xl sm:text-4xl lg:text-5xl cinematic-gold-title"
-                                aria-hidden="true">
-                                <%= typeof movie !=='undefined' && movie && movie.name ? movie.name : 'Đang tải...' %>
+                            <span class="block text-2xl sm:text-4xl lg:text-5xl cinematic-gold-title">
+                                <%= h1Name %>
                             </span>
-                            <span class="text-sm sm:text-xl lg:text-2xl cinematic-sub-title" aria-hidden="true">
-                                <%= typeof movie !=='undefined' && movie && movie.origin_name ? movie.origin_name : ''
-                                    %>
+                            <% if (h1DistinctOrigin) { %>
+                            <span class="text-sm sm:text-xl lg:text-2xl cinematic-sub-title">
+                                <%= h1DistinctOrigin %>
                             </span>
+                            <% } %>
+                            <span class="sr-only"> — Xem Phim Vietsub Thuyết Minh Full HD</span>
                         </h1>
 
                         <div
@@ -3072,10 +3074,19 @@
                                 <div id="tab-recommend-grid"
                                     class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
                                     <% if (typeof relatedMovies !== 'undefined' && Array.isArray(relatedMovies)) { %>
-                                        <% relatedMovies.forEach(function(rel) { %>
-                                            <a href="/phim/<%= rel.slug %>" title="Xem phim <%= rel.name %> Full HD Vietsub" class="block rounded-xl overflow-hidden bg-[#181b26] border border-white/5 hover:border-[#fcd576]/40">
+                                        <% relatedMovies.forEach(function(rel) {
+                                            const relName = (rel && (rel.name || rel.origin_name)) ? String(rel.name || rel.origin_name).trim() : 'Phim Mới 2026';
+                                            let relImg = (rel && (rel.poster_url || rel.thumb_url)) ? String(rel.poster_url || rel.thumb_url).trim() : '/images/comment-mascot.webp';
+                                            if (relImg && !relImg.startsWith('http') && !relImg.startsWith('/')) {
+                                                relImg = 'https://phimimg.com/' + relImg.replace(/^\/+/, '');
+                                            }
+                                        %>
+                                            <a href="/phim/<%= rel.slug %>" title="Xem phim <%= relName.replace(/"/g, '&quot;') %> Full HD Vietsub" class="group block rounded-xl overflow-hidden bg-[#181b26] border border-white/5 hover:border-[#fcd576]/40">
+                                                <div class="relative aspect-[2/3] w-full overflow-hidden bg-[#141720]">
+                                                    <img src="<%= relImg %>" alt="Xem phim <%= relName.replace(/"/g, '&quot;') %> Vietsub Full HD" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                                                </div>
                                                 <div class="p-2">
-                                                    <span class="text-xs font-bold text-white truncate block"><%= rel.name %></span>
+                                                    <span class="text-xs font-bold text-white truncate block"><%= relName %></span>
                                                 </div>
                                             </a>
                                         <% }); %>
@@ -3187,6 +3198,79 @@
                             </div>
                         </div>
 
+                        <%
+                            const ssrMetaMovie = (typeof movie !== 'undefined' && movie) ? movie : null;
+                            const ssrMetaTitle = ssrMetaMovie && ssrMetaMovie.name ? String(ssrMetaMovie.name).trim() : 'Phim Mới 2026';
+                            const ssrMetaDirs = ssrMetaMovie && Array.isArray(ssrMetaMovie.director) ? ssrMetaMovie.director.filter(Boolean) : [];
+                            const ssrMetaActors = ssrMetaMovie && Array.isArray(ssrMetaMovie.actor) ? ssrMetaMovie.actor.filter(Boolean) : [];
+                            const ssrMetaCats = ssrMetaMovie && Array.isArray(ssrMetaMovie.category) ? ssrMetaMovie.category.filter(c => c && (typeof c === 'string' || c.name)) : [];
+                            const ssrMetaCtys = ssrMetaMovie && Array.isArray(ssrMetaMovie.country) ? ssrMetaMovie.country.filter(c => c && (typeof c === 'string' || c.name)) : [];
+                        %>
+                        <section aria-label="Thông tin chi tiết, Đạo diễn, Diễn viên và Liên kết phim" class="sr-only">
+                            <h2>Thông tin chi tiết phim <%= ssrMetaTitle %> Vietsub Thuyết Minh Full HD</h2>
+                            <% if (ssrMetaDirs.length > 0) { %><p>Đạo diễn: <%= ssrMetaDirs.join(', ') %></p><% } %>
+                            <% if (ssrMetaActors.length > 0) { %><p>Diễn viên: <%= ssrMetaActors.slice(0, 15).join(', ') %></p><% } %>
+                            <% if (ssrMetaMovie) { %>
+                            <p>Quốc gia: <%= ssrMetaCtys.map(c => typeof c === 'string' ? c : c.name).join(', ') || 'Đang cập nhật' %> • Năm phát hành: <%= ssrMetaMovie.year || '2026' %> • Chất lượng: <%= ssrMetaMovie.quality || 'Full HD' %> (<%= ssrMetaMovie.lang || 'Vietsub' %>)</p>
+                            <% } %>
+                            <nav aria-label="Liên kết thể loại, quốc gia và tập phim">
+                                <% ssrMetaCats.forEach(function(cat) {
+                                    const cName = typeof cat === 'string' ? cat : (cat.name || '');
+                                    const cSlug = typeof cat === 'object' && cat.slug ? cat.slug : '';
+                                    if (cSlug && cName) { %>
+                                    <a href="/categories?category=<%= encodeURIComponent(cSlug) %>">Phim <%= cName %></a>
+                                <% } }); %>
+                                <% ssrMetaCtys.forEach(function(cty) {
+                                    const cName = typeof cty === 'string' ? cty : (cty.name || '');
+                                    const cSlug = typeof cty === 'object' && cty.slug ? cty.slug : '';
+                                    if (cSlug && cName) { %>
+                                    <a href="/phim-theo-quoc-gia?country=<%= encodeURIComponent(cSlug) %>">Phim <%= cName %></a>
+                                <% } }); %>
+                                <% if (typeof episodes !== 'undefined' && Array.isArray(episodes) && episodes[0] && Array.isArray(episodes[0].server_data)) { %>
+                                    <% episodes[0].server_data.slice(0, 30).forEach(function(ep) {
+                                        const rawEpSlug = String(ep.slug || '1').replace(/^tap-0*/i, '');
+                                        const isSingleEp = (rawEpSlug.toLowerCase() === 'full' || (ssrMetaMovie && ssrMetaMovie.type === 'single'));
+                                        const epHref = isSingleEp ? `/xem-phim/${slug}/full` : `/xem-phim/${slug}/tap-${rawEpSlug}`;
+                                    %>
+                                        <a href="<%= epHref %>">Xem phim <%= ssrMetaTitle %> - Tập <%= ep.name || rawEpSlug %></a>
+                                    <% }); %>
+                                <% } %>
+                            </nav>
+                        </section>
+
+                        <% if (typeof schemaData === 'undefined' || !schemaData) {
+                            const fbMovieType = (ssrMetaMovie && ssrMetaMovie.type === 'single') ? 'Movie' : 'TVSeries';
+                            const fbSchema = {
+                                "@context": "https://schema.org",
+                                "@graph": [
+                                    {
+                                        "@type": fbMovieType,
+                                        "name": ssrMetaTitle,
+                                        "url": "https://aphim.store/phim/" + (typeof slug !== 'undefined' ? slug : ''),
+                                        "datePublished": String((ssrMetaMovie && ssrMetaMovie.year) ? ssrMetaMovie.year : 2026) + "-01-01",
+                                        "genre": ssrMetaCats.map(c => typeof c === 'string' ? c : c.name).filter(Boolean),
+                                        "director": ssrMetaDirs.map(d => ({ "@type": "Person", "name": d })),
+                                        "actor": ssrMetaActors.slice(0, 10).map(a => ({ "@type": "Person", "name": a })),
+                                        "aggregateRating": {
+                                            "@type": "AggregateRating",
+                                            "ratingValue": (typeof seoRating !== 'undefined' && seoRating && seoRating.ratingValue) ? Number(seoRating.ratingValue) : 9.4,
+                                            "bestRating": 10,
+                                            "worstRating": 1,
+                                            "ratingCount": (typeof seoRating !== 'undefined' && seoRating && seoRating.ratingCount) ? Number(seoRating.ratingCount) : 120
+                                        }
+                                    },
+                                    {
+                                        "@type": "BreadcrumbList",
+                                        "itemListElement": [
+                                            { "@type": "ListItem", "position": 1, "name": "Trang Chủ", "item": "https://aphim.store/" },
+                                            { "@type": "ListItem", "position": 2, "name": ssrMetaTitle, "item": "https://aphim.store/phim/" + (typeof slug !== 'undefined' ? slug : '') }
+                                        ]
+                                    }
+                                ]
+                            };
+                        %>
+                        <script type="application/ld+json"><%- JSON.stringify(fbSchema).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %></script>
+                        <% } %>
 
                         <!-- Bình luận (Mở rộng 100% chiều rộng toàn bộ Cột phải) -->
                         <div id="comments-section" class="w-full mt-6 mb-4 lg:mt-8 lg:mb-6">
@@ -3198,38 +3282,8 @@
 
         </main>
 
-        <!-- Footer -->
+        <!-- Footer (cung cấp #aphim-guide-overlay duy nhất trên toàn trang) -->
         <%- include('partials/footer') %>
-
-            <!-- App Guide Popup -->
-            <div id="aphim-guide-overlay" onclick="if(event.target===this)aphimCloseGuide()"
-                style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.88);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;">
-                <div
-                    style="position:relative;width:100%;max-width:460px;background:#0d0f1a;border:1px solid rgba(255,255,255,0.1);border-radius:16px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.8);">
-                    <div
-                        style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid rgba(255,255,255,0.07);background:rgba(0,0,0,0.25);">
-                        <span
-                            style="font-size:0.82rem;font-weight:800;color:#fff;text-transform:uppercase;letter-spacing:0.06em;">Hướng
-                            dẫn cài đặt A Phim</span>
-                        <button onclick="aphimCloseGuide()"
-                            style="width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,0.08);border:none;cursor:pointer;color:#aaa;font-size:1rem;display:flex;align-items:center;justify-content:center;"
-                            onmouseover="this.style.color='#fff'" onmouseout="this.style.color='#aaa'">✕</button>
-                    </div>
-                    <div style="padding:14px;overflow-y:auto;max-height:78vh;">
-                        <picture>
-                            <source srcset="/quangcao/HD_cai_app.webp" type="image/webp" />
-                            <img src="/quangcao/HD_cai_app.png" alt="Huong dan cai dat" width="920" height="1380"
-                                loading="lazy" decoding="async"
-                                style="width:100%;height:auto;border-radius:8px;display:block;" />
-                        </picture>
-                    </div>
-                </div>
-            </div>
-            <script>
-                function aphimOpenGuide() { var e = document.getElementById('aphim-guide-overlay'); if (e) { e.style.display = 'flex'; document.body.style.overflow = 'hidden'; } }
-                function aphimCloseGuide() { var e = document.getElementById('aphim-guide-overlay'); if (e) { e.style.display = 'none'; document.body.style.overflow = ''; } }
-                document.addEventListener('keydown', function (e) { if (e.key === 'Escape') aphimCloseGuide(); });
-            </script>
 
             <script src="/js/search-icon-enhance.js?v=99" defer></script>
             <script src="/js/image-optimization.js?v=200" defer></script>
@@ -3242,8 +3296,8 @@
             <script src="/js/playlist-service.js?v=215" defer></script>
             <script src="/js/playlist-modal.js?v=215" defer></script>
             <script>
-                window.initialMovie = <%- JSON.stringify(typeof movie !== 'undefined' && movie ? movie : null) %>;
-                window.initialEpisodes = <%- JSON.stringify(typeof episodes !== 'undefined' && episodes ? episodes : (typeof movie !== 'undefined' && movie && movie.episodes ? movie.episodes : [])) %>;
+                window.initialMovie = <%- JSON.stringify(typeof movie !== 'undefined' && movie ? movie : null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
+                window.initialEpisodes = <%- JSON.stringify(typeof episodes !== 'undefined' && episodes ? episodes : (typeof movie !== 'undefined' && movie && movie.episodes ? movie.episodes : [])).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
             </script>
             <script src="/js/movie-detail.js?v=20261130b" defer></script>
 

@@ -1379,7 +1379,8 @@
                                                 (Array.isArray(movie.episodes) && movie.episodes.some(e => (e.server_name || '').toLowerCase().includes('song ngữ')));
                                         }
                                     %>
-                                    <img id="sidebar-poster" src="<%= ssrWatchPoster %>" data-fallback="<%= rawOriginWatchP %>" onerror="if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}" alt="<%= (typeof movie !== 'undefined' && movie && movie.name) ? movie.name : 'Poster' %>" class="w-full h-full object-cover" />
+                                    <% const ssrWatchName = (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name).trim() : 'Xem Phim Online'; %>
+                                    <img id="sidebar-poster" src="<%= ssrWatchPoster %>" data-fallback="<%= rawOriginWatchP %>" onerror="if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}" alt="Xem phim <%= ssrWatchName.replace(/"/g, '&quot;') %> Vietsub Full HD" class="w-full h-full object-cover" />
                                     <span id="sidebar-poster-badge"
                                         style="<%= isBilingualWatchMovie ? 'background: linear-gradient(135deg, #a855f7 0%, #7c3aed 100%); color: #ffffff;' : 'display: none;' %>"
                                         class="absolute top-1 right-1 text-[9px] font-extrabold px-1.5 py-0.5 rounded shadow-md z-10 inline-flex items-center whitespace-nowrap leading-none select-none pointer-events-none">Song Ngữ</span>
@@ -1389,23 +1390,31 @@
                                     <div class="pr-0 lg:pr-16">
                                         <h3 id="sidebar-movie-name"
                                             class="text-white font-extrabold text-[15.5px] sm:text-[17px] leading-snug line-clamp-2">
-                                            <%= (typeof movie !== 'undefined' && movie && movie.name) ? movie.name : 'Đang tải...' %></h3>
+                                            <%= (typeof movie !== 'undefined' && movie && movie.name) ? movie.name : 'Xem Phim Full HD' %></h3>
                                         <p id="sidebar-movie-origin" style="color: #f59e0b; <%= (typeof movie !== 'undefined' && movie && movie.origin_name) ? '' : 'display: none;' %>"
                                             class="text-xs font-medium truncate mt-0.5"><%= (typeof movie !== 'undefined' && movie && movie.origin_name) ? movie.origin_name : '' %></p>
                                     </div>
 
                                     <!-- Hàng 1: IMDb + Cụm thông số gọn đồng chiều cao -->
                                     <div class="ap-watch-meta-row">
+                                        <%
+                                            const ssrWatchImdb = (typeof movie !== 'undefined' && movie && ((movie.tmdb && movie.tmdb.vote_average) || (movie.imdb && movie.imdb.vote_average))) ? Number((movie.tmdb && movie.tmdb.vote_average) || movie.imdb.vote_average).toFixed(1) : '9.2';
+                                            const ssrWatchLang = (typeof movie !== 'undefined' && movie && movie.lang) ? String(movie.lang).trim() : 'Vietsub';
+                                            const ssrWatchEpText = (movie && (movie.type === 'single' || (movie.category && movie.category.some(c => (typeof c === 'string' ? c : (c.name || '')).toLowerCase().includes('chiếu rạp') || (typeof c === 'string' ? c : (c.name || '')).toLowerCase().includes('phim lẻ'))) || (movie.episode_total && String(movie.episode_total) === '1') || (movie.episode_current && String(movie.episode_current).toLowerCase().includes('full')))) ? 'Full' : ((movie && movie.episode_total && !isNaN(movie.episode_total) && Number(movie.episode_total) > 1) ? (movie.episode_total + ' Tập') : ((movie && movie.episode_current) ? movie.episode_current : 'Full'));
+                                            const ssrWatchCats = (typeof movie !== 'undefined' && movie && Array.isArray(movie.category)) ? movie.category.filter(c => c && (typeof c === 'string' || c.name)) : [];
+                                            const ssrWatchSynRaw = (typeof movie !== 'undefined' && movie && movie.content) ? String(movie.content).replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').replace(/\s{2,}/g, ' ').trim() : '';
+                                            const ssrWatchSyn = ssrWatchSynRaw || ('Xem phim ' + ssrWatchName + ' bản Full HD Vietsub Thuyết minh tốc độ cao không giật lag tại APhim Super.');
+                                        %>
                                         <span class="ap-watch-imdb-pill">
                                             <span>IMDb</span>
-                                            <span id="sidebar-imdb-score">9.2</span>
+                                            <span id="sidebar-imdb-score"><%= ssrWatchImdb %></span>
                                         </span>
 
                                         <div class="ap-watch-meta-capsule">
                                             <span id="sidebar-lang-badge" class="ap-meta-seg-lang">
-                                                <span id="sidebar-lang-text">Vietsub</span>
+                                                <span id="sidebar-lang-text"><%= ssrWatchLang %></span>
                                             </span>
-                                            <span id="sidebar-ep-badge" class="ap-meta-seg-ep"><%= (movie && (movie.type === 'single' || (movie.category && movie.category.some(c => (typeof c === 'string' ? c : (c.name || '')).toLowerCase().includes('chiếu rạp') || (typeof c === 'string' ? c : (c.name || '')).toLowerCase().includes('phim lẻ'))) || (movie.episode_total && String(movie.episode_total) === '1') || (movie.episode_current && String(movie.episode_current).toLowerCase().includes('full')))) ? 'Full' : ((movie && movie.episode_total && !isNaN(movie.episode_total) && Number(movie.episode_total) > 1) ? (movie.episode_total + ' Tập') : ((movie && movie.episode_current) ? movie.episode_current : 'Full')) %></span>
+                                            <span id="sidebar-ep-badge" class="ap-meta-seg-ep"><%= ssrWatchEpText %></span>
                                             <span id="sidebar-year-badge" class="ap-meta-seg-year"><%= (movie && movie.year) ? movie.year : '2026' %></span>
                                         </div>
                                     </div>
@@ -1414,13 +1423,26 @@
                                     <div class="flex items-center">
                                         <span id="sidebar-aired-status-pill" class="ap-watch-status-pill">
                                             <span class="ap-watch-status-dot" aria-hidden="true"></span>
-                                            <span id="sidebar-aired-status-text">Đang chiếu: Full tập</span>
+                                            <span id="sidebar-aired-status-text"><%= (typeof movie !== 'undefined' && movie && movie.episode_current) ? ('Trạng thái: ' + movie.episode_current) : 'Đang chiếu: Full tập' %></span>
                                         </span>
                                     </div>
 
                                     <!-- Hàng 3: Thể loại đồng bộ trung tính tinh gọn -->
                                     <div id="sidebar-genres-row" class="ap-watch-genres-row">
-                                        <span class="ap-watch-genre-tag">Đang tải...</span>
+                                        <% if (ssrWatchCats.length > 0) { %>
+                                            <% ssrWatchCats.slice(0, 5).forEach(function(cat) {
+                                                const catName = typeof cat === 'string' ? cat : (cat.name || '');
+                                                const catSlug = typeof cat === 'object' && cat.slug ? cat.slug : '';
+                                            %>
+                                                <% if (catSlug) { %>
+                                                    <a href="/categories?category=<%= encodeURIComponent(catSlug) %>" class="ap-watch-genre-tag"><%= catName %></a>
+                                                <% } else { %>
+                                                    <span class="ap-watch-genre-tag"><%= catName %></span>
+                                                <% } %>
+                                            <% }); %>
+                                        <% } else { %>
+                                            <span class="ap-watch-genre-tag">Phim Vietsub Full HD</span>
+                                        <% } %>
                                     </div>
                                 </div>
                             </div>
@@ -1429,9 +1451,7 @@
                                 class="space-y-2 flex-1 flex flex-col justify-between min-h-0">
                                 <p id="sidebar-description-text"
                                     style="color: rgba(255, 255, 255, 0.75); font-size: 13px; line-height: 1.6; text-align: justify !important; text-justify: inter-word !important; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; margin-top: 0;"
-                                    class="line-clamp-4">
-                                    Tóm tắt nội dung phim đang được tải...
-                                </p>
+                                    class="line-clamp-4"><%= ssrWatchSyn %></p>
                                 <div class="flex items-center justify-between pt-0.5">
                                     <a id="sidebar-info-link" href="/phim/<%= movie ? movie.slug : '' %>"
                                         style="color: #f59e0b !important; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;"
@@ -1532,11 +1552,35 @@
 
             </div>
 
-            <% if ((typeof episodes !== 'undefined' && Array.isArray(episodes) && episodes.length > 0) || (typeof relatedMovies !== 'undefined' && Array.isArray(relatedMovies) && relatedMovies.length > 0)) { %>
-                <nav aria-label="Danh sách tập phim và Phim đề xuất liên quan" class="sr-only">
+            <%
+                const watchNavTitle = (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name).trim() : String(slug || 'Phim Mới').replace(/-/g, ' ');
+                const watchNavDirectors = (typeof movie !== 'undefined' && movie && Array.isArray(movie.director)) ? movie.director.filter(Boolean) : [];
+                const watchNavActors = (typeof movie !== 'undefined' && movie && Array.isArray(movie.actor)) ? movie.actor.filter(Boolean) : [];
+                const watchNavCountries = (typeof movie !== 'undefined' && movie && Array.isArray(movie.country)) ? movie.country.filter(c => c && (typeof c === 'string' || c.name)) : [];
+                const watchNavCategories = (typeof movie !== 'undefined' && movie && Array.isArray(movie.category)) ? movie.category.filter(c => c && (typeof c === 'string' || c.name)) : [];
+                const watchNavSynopsis = (typeof movie !== 'undefined' && movie && movie.content) ? String(movie.content).replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').replace(/\s{2,}/g, ' ').trim() : '';
+            %>
+            <section aria-label="Thông tin chi tiết, Danh sách tập phim và Phim đề xuất liên quan" class="sr-only">
+                <h2>Thông tin xem phim <%= watchNavTitle %> Full HD Vietsub</h2>
+                <% if (watchNavSynopsis) { %><p><%= watchNavSynopsis %></p><% } %>
+                <% if (watchNavDirectors.length > 0) { %><p>Đạo diễn: <%= watchNavDirectors.join(', ') %></p><% } %>
+                <% if (watchNavActors.length > 0) { %><p>Diễn viên: <%= watchNavActors.slice(0, 12).join(', ') %></p><% } %>
+                <nav aria-label="Liên kết tập phim và thể loại liên quan">
                     <% if (typeof movie !== 'undefined' && movie && movie.slug) { %>
-                        <a href="/phim/<%= movie.slug %>">Thông tin phim <%= movie.name %></a>
+                        <a href="/phim/<%= movie.slug %>">Thông tin chi tiết phim <%= watchNavTitle %></a>
                     <% } %>
+                    <% watchNavCategories.forEach(function(cat) {
+                        const cName = typeof cat === 'string' ? cat : (cat.name || '');
+                        const cSlug = typeof cat === 'object' && cat.slug ? cat.slug : '';
+                        if (cSlug && cName) { %>
+                        <a href="/categories?category=<%= encodeURIComponent(cSlug) %>">Phim <%= cName %></a>
+                    <% } }); %>
+                    <% watchNavCountries.forEach(function(cty) {
+                        const cName = typeof cty === 'string' ? cty : (cty.name || '');
+                        const cSlug = typeof cty === 'object' && cty.slug ? cty.slug : '';
+                        if (cSlug && cName) { %>
+                        <a href="/phim-theo-quoc-gia?country=<%= encodeURIComponent(cSlug) %>">Phim <%= cName %></a>
+                    <% } }); %>
                     <% if (typeof episodes !== 'undefined' && Array.isArray(episodes) && episodes[0] && Array.isArray(episodes[0].server_data)) { %>
                         <% episodes[0].server_data.slice(0, 60).forEach(function(ep) {
                             const rawEpSlug = String(ep.slug || '1').replace(/^tap-0*/i, '');
@@ -1544,15 +1588,43 @@
                                 ? `/xem-phim/${slug}/full`
                                 : `/xem-phim/${slug}/tap-${rawEpSlug}`;
                         %>
-                            <a href="<%= epHref %>">Xem phim <%= (typeof movie !== 'undefined' && movie && movie.name) ? movie.name : slug %> - Tập <%= ep.name || rawEpSlug %></a>
+                            <a href="<%= epHref %>">Xem phim <%= watchNavTitle %> - Tập <%= ep.name || rawEpSlug %></a>
                         <% }); %>
                     <% } %>
                     <% if (typeof relatedMovies !== 'undefined' && Array.isArray(relatedMovies)) { %>
-                        <% relatedMovies.forEach(function(rel) { %>
-                            <a href="/phim/<%= rel.slug %>">Phim <%= rel.name %> Full HD Vietsub</a>
+                        <% relatedMovies.forEach(function(rel) {
+                            const relName = (rel && (rel.name || rel.origin_name)) ? String(rel.name || rel.origin_name).trim() : 'Phim Mới 2026';
+                        %>
+                            <a href="/phim/<%= rel.slug %>">Xem phim <%= relName %> Vietsub Full HD</a>
                         <% }); %>
                     <% } %>
                 </nav>
+            </section>
+            <% if (typeof schemaData === 'undefined' || !schemaData) {
+                const fbWatchUrl = (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : ('https://aphim.store/xem-phim/' + (typeof slug !== 'undefined' ? slug : '') + '/full');
+                const fbWatchSchema = {
+                    "@context": "https://schema.org",
+                    "@graph": [
+                        {
+                            "@type": "VideoObject",
+                            "name": "Xem Phim " + watchNavTitle + " Vietsub Full HD",
+                            "description": watchNavSynopsis || ("Xem phim " + watchNavTitle + " Full HD Vietsub Thuyết minh tại APhim Super."),
+                            "thumbnailUrl": (typeof ogImage !== 'undefined' && ogImage) ? ogImage : "https://aphim.store/android-chrome-512x512.png",
+                            "uploadDate": String((typeof movie !== 'undefined' && movie && movie.year) ? movie.year : 2026) + "-01-01T00:00:00+07:00",
+                            "embedUrl": fbWatchUrl
+                        },
+                        {
+                            "@type": "BreadcrumbList",
+                            "itemListElement": [
+                                { "@type": "ListItem", "position": 1, "name": "Trang Chủ", "item": "https://aphim.store/" },
+                                { "@type": "ListItem", "position": 2, "name": watchNavTitle, "item": "https://aphim.store/phim/" + (typeof slug !== 'undefined' ? slug : '') },
+                                { "@type": "ListItem", "position": 3, "name": "Xem Phim", "item": fbWatchUrl }
+                            ]
+                        }
+                    ]
+                };
+            %>
+            <script type="application/ld+json"><%- JSON.stringify(fbWatchSchema).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %></script>
             <% } %>
             <div style="height: 8px; width: 100%; clear: both; display: block;" class="w-full"></div>
         </main>
@@ -1569,10 +1641,10 @@
                         }
                     } catch (e) { }
                 })();
-                window.initialMovie = <%- JSON.stringify(typeof movie !== 'undefined' && movie ? movie : null) %>;
-                window.initialEpisodes = <%- JSON.stringify(typeof episodes !== 'undefined' && episodes ? episodes : (typeof movie !== 'undefined' && movie && movie.episodes ? movie.episodes : [])) %>;
-                window.activeVariant = <%- JSON.stringify(typeof activeVariant !== 'undefined' ? activeVariant : null) %>;
-                window.requestedServerIndex = <%- JSON.stringify(typeof requestedServerIndex !== 'undefined' ? requestedServerIndex : null) %>;
+                window.initialMovie = <%- JSON.stringify(typeof movie !== 'undefined' && movie ? movie : null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
+                window.initialEpisodes = <%- JSON.stringify(typeof episodes !== 'undefined' && episodes ? episodes : (typeof movie !== 'undefined' && movie && movie.episodes ? movie.episodes : [])).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
+                window.activeVariant = <%- JSON.stringify(typeof activeVariant !== 'undefined' ? activeVariant : null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
+                window.requestedServerIndex = <%- JSON.stringify(typeof requestedServerIndex !== 'undefined' ? requestedServerIndex : null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
 
                 // ⚡ Kết nối sớm (Preconnect) ngay lập tức tới đúng Domain chứa luồng video của phim này
                 (function preconnectMovieOrigins() {
@@ -1866,7 +1938,7 @@
                             </svg>
                         </div>
                         <h4 id="reportSuccessTitle">Đã gửi báo lỗi thành công!</h4>
-                        <p id="reportSuccessDesc">Cảm ơn bạn đã thông báo. Đội ngũ A Phim sẽ kiểm tra và khắc phục ngay lập tức.</p>
+                        <p id="reportSuccessDesc">Cảm ơn bạn đã thông báo. Đội ngũ APhim sẽ kiểm tra và khắc phục ngay lập tức.</p>
                         <button type="button" onclick="closeReportModal()" class="report-btn-close rm-btn-done">Hoàn tất</button>
                     </div>
                 </div>
@@ -1874,11 +1946,11 @@
 
     <!-- Floating Restore Sidebar Dock Tab (Hiện khi ô bên phải bị thu gọn) -->
     <button type="button" id="aphim-restore-sidebar-dock" onclick="window.toggleSidebarCollapse()" 
-        class="aphim-restore-sidebar-dock hidden" title="Má»Ÿ láº¡i Ã´ thÃ´ng tin" style="display: none !important;">
+        class="aphim-restore-sidebar-dock hidden" title="Mở lại ô thông tin" style="display: none !important;">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="15 18 9 12 15 6"></polyline>
         </svg>
-        <span>ThÃ´ng tin</span>
+        <span>Thông tin</span>
     </button>
 
     <style>
