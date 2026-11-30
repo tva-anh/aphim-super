@@ -1,7 +1,39 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-    <%- include('partials/head') %>
+    <%
+      const _privacyTitle = (typeof title !== 'undefined' && title) ? title : 'Chính Sách Bảo Mật Thông Tin - APhim';
+      const _privacyDesc = (typeof metaDescription !== 'undefined' && metaDescription) ? metaDescription : 'Cam kết bảo mật thông tin cá nhân, cookie trình duyệt và quyền riêng tư của người dùng khi xem phim online tại APhim (aphim.store).';
+      const _privacyCanonical = (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/chinh-sach-bao-mat';
+      const _privacySchema = (typeof schemaData !== 'undefined' && schemaData) ? schemaData : {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebPage",
+            "@id": _privacyCanonical + "#webpage",
+            "url": _privacyCanonical,
+            "name": _privacyTitle,
+            "description": _privacyDesc,
+            "inLanguage": "vi-VN",
+            "isPartOf": { "@id": "https://aphim.store/#website" }
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Trang Chủ", "item": "https://aphim.store/" },
+              { "@type": "ListItem", "position": 2, "name": "Chính Sách Bảo Mật", "item": _privacyCanonical }
+            ]
+          }
+        ]
+      };
+    %>
+    <%- include('partials/head', {
+      title: _privacyTitle,
+      metaDescription: _privacyDesc,
+      metaKeywords: (typeof metaKeywords !== 'undefined' && metaKeywords) ? metaKeywords : 'chính sách bảo mật aphim, bảo vệ quyền riêng tư, xem phim an toàn ssl, aphim store',
+      canonicalUrl: _privacyCanonical,
+      schemaData: _privacySchema
+    }) %>
 </head>
 <body class="bg-[#1f2331] text-gray-200 min-h-screen pt-28 md:pt-32 flex flex-col font-sans">
     <%- include('partials/header') %>
@@ -18,7 +50,7 @@
                     CHÍNH SÁCH BẢO MẬT
                 </h1>
                 <p class="text-gray-300 text-sm md:text-base max-w-3xl mx-auto leading-relaxed font-medium static-page-desc">
-                    A Phim Super cam kết bảo vệ quyền riêng tư và an toàn thông tin tuyệt đối cho toàn bộ người dùng khi trải nghiệm xem phim tại hệ thống của chúng tôi.
+                    APhim (aphim.store) cam kết bảo vệ quyền riêng tư và an toàn thông tin tuyệt đối cho toàn bộ người dùng khi trải nghiệm xem phim tại hệ thống của chúng tôi.
                 </p>
             </div>
         </section>
@@ -33,14 +65,14 @@
                         1. Thu thập thông tin cá nhân
                     </h2>
                     <p class="text-gray-300 text-sm md:text-base leading-relaxed text-justify">
-                        A Phim Super là nền tảng xem phim trực tuyến <strong class="text-[#fcd576]">hoàn toàn miễn phí</strong> và <strong class="text-white">không bắt buộc đăng ký tài khoản</strong>. Chúng tôi không thu thập các thông tin định danh cá nhân nhạy cảm như Tên thật, Số điện thoại, Căn cước công dân hay Thông tin ngân hàng của bạn.
+                        APhim là nền tảng xem phim trực tuyến <strong class="text-[#fcd576]">hoàn toàn miễn phí</strong> và <strong class="text-white">không bắt buộc đăng ký tài khoản</strong>. Chúng tôi không thu thập các thông tin định danh cá nhân nhạy cảm như tên thật, số điện thoại, Căn cước công dân hay thông tin ngân hàng của bạn.
                     </p>
                 </div>
 
                 <!-- Card 2 -->
                 <div class="bg-[#1f212d] border border-white/10 rounded-2xl p-6 md:p-8 space-y-4 shadow-xl hover:border-[#fcd576]/30 transition-all static-card" style="margin-bottom: 24px !important;">
                     <h2 class="text-lg md:text-xl font-bold text-white tracking-wide static-card-title">
-                        2. Sử dụng Cookie & Bộ nhớ trình duyệt (LocalStorage)
+                        2. Sử dụng Cookie &amp; Bộ nhớ trình duyệt (LocalStorage)
                     </h2>
                     <p class="text-gray-300 text-sm md:text-base leading-relaxed text-justify">
                         Chúng tôi sử dụng Cookie và LocalStorage trên trình duyệt để ghi nhớ các tùy chỉnh tiện ích của người dùng nhằm nâng cao trải nghiệm xem phim:
@@ -58,10 +90,10 @@
                 <!-- Card 3 -->
                 <div class="bg-[#1f212d] border border-white/10 rounded-2xl p-6 md:p-8 space-y-4 shadow-xl hover:border-[#fcd576]/30 transition-all static-card" style="margin-bottom: 24px !important;">
                     <h2 class="text-lg md:text-xl font-bold text-white tracking-wide static-card-title">
-                        3. An toàn dữ liệu & Mã hóa kết nối
+                        3. An toàn dữ liệu &amp; Mã hóa kết nối
                     </h2>
                     <p class="text-gray-300 text-sm md:text-base leading-relaxed text-justify">
-                        Toàn bộ lưu lượng truy cập trên A Phim Super đều được mã hóa an toàn qua giao thức <strong class="text-[#fcd576]">HTTPS (SSL 256-bit)</strong>. Hệ thống máy chủ CDN được bảo vệ bởi tường lửa chống tấn công mạnh mẽ, cam kết mang lại môi trường xem phim an toàn, sạch sẽ và bảo vệ thiết bị của bạn.
+                        Toàn bộ lưu lượng truy cập trên APhim đều được mã hóa an toàn qua giao thức <strong class="text-[#fcd576]">HTTPS (SSL 256-bit)</strong>. Hệ thống máy chủ CDN được bảo vệ bởi tường lửa chống tấn công mạnh mẽ, cam kết mang lại môi trường xem phim an toàn, sạch sẽ và bảo vệ thiết bị của bạn.
                     </p>
                 </div>
 
@@ -71,17 +103,17 @@
                         4. Liên kết tới bên thứ ba
                     </h2>
                     <p class="text-gray-300 text-sm md:text-base leading-relaxed text-justify">
-                        Website có thể chứa các đường dẫn hoặc phát trình chơi video từ các dịch vụ lưu trữ bên thứ ba. A Phim Super không quản lý nội dung hay điều khoản quyền riêng tư trên các nền tảng độc lập này. Chúng tôi khuyến khích người dùng tham khảo chính sách của các trang web tương ứng khi chuyển hướng.
+                        Website có thể chứa các đường dẫn hoặc nhúng trình phát video từ các dịch vụ lưu trữ bên thứ ba. APhim không quản lý nội dung hay điều khoản quyền riêng tư trên các nền tảng độc lập này. Chúng tôi khuyến khích người dùng tham khảo chính sách của các trang web tương ứng khi chuyển hướng.
                     </p>
                 </div>
 
                 <!-- Card 5 -->
                 <div class="bg-[#1f212d] border border-white/10 rounded-2xl p-6 md:p-8 space-y-4 shadow-xl hover:border-[#fcd576]/30 transition-all static-card" style="margin-bottom: 24px !important;">
                     <h2 class="text-lg md:text-xl font-bold text-white tracking-wide static-card-title">
-                        5. Cập nhật chính sách
+                        5. Cập nhật chính sách (2026)
                     </h2>
                     <p class="text-gray-300 text-sm md:text-base leading-relaxed text-justify">
-                        Chính sách bảo mật này có thể được điều chỉnh và nâng cấp định kỳ để đảm bảo quyền lợi tối đa cho người sử dụng. Mọi thông tin cập nhật sẽ được công bố trực tiếp tại trang này.
+                        Chính sách bảo mật này có thể được điều chỉnh và nâng cấp định kỳ trong năm 2026 để đảm bảo quyền lợi tối đa cho người sử dụng. Mọi thông tin cập nhật sẽ được công bố trực tiếp tại trang này. Xem thêm <a href="/dieu-khoan-su-dung" class="text-[#fcd576] underline">Điều khoản sử dụng</a> hoặc <a href="/lien-he" class="text-[#fcd576] underline">Liên hệ hỗ trợ</a>.
                     </p>
                 </div>
 

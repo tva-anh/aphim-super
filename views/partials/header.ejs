@@ -3184,15 +3184,15 @@
     <div class="sofa-header-container">
         <div class="sofa-header-left-group">
             <div class="sofa-left-section">
-                <button type="button" onclick="toggleMobileHeaderMenu()" class="sofa-menu-btn" title="Danh mục"
-                    aria-label="Menu">
+                <button type="button" onclick="toggleMobileHeaderMenu()" class="sofa-menu-btn" title="Mở menu danh mục"
+                    aria-label="Mở menu danh mục">
                     <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"></path>
                     </svg>
                 </button>
 
                 <div class="sofa-logo-box" id="sofaLogoBox">
-                    <a href="<%= (typeof activePage !== 'undefined' && activePage === 'phim-ngan') ? '/phim-ngan' : '/' %>" class="sofa-logo-link" id="sofaLogoLink" onclick="handleSofaLogoClick(event)" aria-label="APhim Logo">
+                    <a href="<%= (typeof activePage !== 'undefined' && activePage === 'phim-ngan') ? '/phim-ngan' : '/' %>" class="sofa-logo-link" id="sofaLogoLink" onclick="handleSofaLogoClick(event)" aria-label="<%= (typeof activePage !== 'undefined' && activePage === 'phim-ngan') ? 'APhim Phim Ngắn - Trang chủ' : 'APhim - Trang chủ xem phim online' %>">
                         <div class="sofa-logo-stack">
                             <picture class="sofa-logo-pic sofa-logo-main">
                                 <source srcset="/logo-aphim1.webp" type="image/webp" />
@@ -3214,9 +3214,9 @@
                             <span class="sofa-logo-dd-subtitle">Chuyển chế độ xem</span>
                         </div>
                         <div class="sofa-logo-dd-items">
-                            <a href="/" class="sofa-logo-dd-item sofa-logo-dd-main" title="Về trang xem phim thông thường">
+                            <a href="/" class="sofa-logo-dd-item sofa-logo-dd-main" title="Về trang chủ xem phim APhim">
                                 <div class="sofa-logo-dd-icon-wrap sofa-dd-gold">
-                                    <img src="/logo-aphim1.webp" alt="APhim Cinema" class="sofa-logo-dd-thumb">
+                                    <img src="/logo-aphim1.webp" alt="APhim" width="44" height="20" class="sofa-logo-dd-thumb">
                                 </div>
                                 <div class="sofa-logo-dd-info">
                                     <div class="sofa-logo-dd-name">
@@ -3229,7 +3229,7 @@
 
                             <a href="/phim-ngan" class="sofa-logo-dd-item active sofa-logo-dd-current" onclick="return handleLogoPhimNganClick(event);" title="Về trang chủ Phim Ngắn">
                                 <div class="sofa-logo-dd-icon-wrap sofa-dd-green">
-                                    <img src="/logo-aphim2.webp" alt="APhim Phim Ngắn" class="sofa-logo-dd-thumb">
+                                    <img src="/logo-aphim2.webp" alt="APhim Phim Ngắn" width="44" height="20" class="sofa-logo-dd-thumb">
                                 </div>
                                 <div class="sofa-logo-dd-info">
                                     <div class="sofa-logo-dd-name">
@@ -3244,7 +3244,7 @@
                 </div>
             </div>
 
-            <nav class="sofa-nav-links hidden lg:flex <%= (typeof activePage !== 'undefined' && activePage === 'phim-ngan') ? 'as-pn-header-nav' : '' %>">
+            <nav aria-label="Điều hướng chính" class="sofa-nav-links hidden lg:flex <%= (typeof activePage !== 'undefined' && activePage === 'phim-ngan') ? 'as-pn-header-nav' : '' %>">
             <% if (typeof activePage !== 'undefined' && activePage === 'phim-ngan') { %>
                 <a href="/phim-ngan" class="sofa-nav-item as-pn-nav-link <%= (typeof pnView === 'undefined' || !pnView) ? 'active' : '' %>" title="Trang chủ Phim Ngắn" onclick="return typeof handlePhimNganTabClick === 'function' ? handlePhimNganTabClick(event, 'home') : true;">
                     <span>Trang chủ</span>
@@ -3278,7 +3278,7 @@
                             </svg>
                         </span>
                         <span>Về Phim Chính</span>
-                        <span class="as-pn-back-main-badge">Cinema</span>
+                        <span class="as-pn-back-main-badge">Phim Chính</span>
                         <svg class="as-pn-back-main-arrow" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
                     </a>
 
@@ -3287,22 +3287,22 @@
                         <div class="as-pn-popover-header">
                             <span class="as-pn-popover-pill">
                                 <span class="as-pn-live-dot"></span>
-                                APhim Cinema
+                                APhim
                             </span>
                             <span class="as-pn-popover-sub">Chuyển đổi giao diện</span>
                         </div>
 
-                        <a href="/" class="as-pn-popover-card-box" title="Nhấp để quay về APhim Cinema">
+                        <a href="/" class="as-pn-popover-card-box" title="Nhấp để quay về trang chủ APhim">
                             <div class="as-pn-popover-logo-wrap">
-                                <img src="/logo-aphim1.webp" alt="APhim Cinema Logo" class="as-pn-popover-logo-img" width="120" height="48" onerror="this.src='/logo-aphim1.png'">
+                                <img src="/logo-aphim1.webp" alt="APhim Logo" class="as-pn-popover-logo-img" width="120" height="48" onerror="this.src='/logo-aphim1.png'">
                             </div>
                             <div class="as-pn-popover-meta">
                                 <div class="as-pn-popover-title-row">
-                                    <span class="as-pn-popover-main-title">Về APhim Cinema</span>
+                                    <span class="as-pn-popover-main-title">Về Trang Chủ APhim</span>
                                     <svg class="as-pn-popover-action-arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
                                 </div>
                                 <p class="as-pn-popover-reminder-text">
-                                    Quay lại trang chính với hơn 10.000+ phim bộ, phim lẻ, anime & chiếu rạp 4K!
+                                    Quay lại trang chính với hơn 10.000+ phim bộ, phim lẻ, anime &amp; chiếu rạp 4K!
                                 </p>
                             </div>
                         </a>
@@ -3322,90 +3322,89 @@
                 </div>
             <% } else { %>
                 <div class="sofa-dropdown">
-                    <a href="/danh-sach?list=phim-bo" class="sofa-nav-item">
+                    <a href="/danh-sach?list=phim-bo" class="sofa-nav-item" title="Danh sách loại phim">
                         Loại Phim
                         <svg class="sofa-dropdown-arrow" viewBox="0 0 24 24">
                             <path d="M6 9l6 6 6-6z" />
                         </svg>
                     </a>
                     <div class="sofa-dropdown-menu grid-3">
-                        <a href="/danh-sach?list=phim-moi-cap-nhat" class="sofa-dropdown-link">Phim Mới</a>
-                        <a href="/danh-sach?list=phim-bo" class="sofa-dropdown-link">Phim Bộ</a>
-                        <a href="/danh-sach?list=phim-le" class="sofa-dropdown-link">Phim Lẻ</a>
-                        <a href="/danh-sach?list=tv-shows" class="sofa-dropdown-link">TV Shows</a>
-                        <a href="/danh-sach?list=hoat-hinh" class="sofa-dropdown-link">Hoạt Hình</a>
-                        <a href="/danh-sach?list=phim-vietsub" class="sofa-dropdown-link">Phim Vietsub</a>
-                        <a href="/danh-sach?list=phim-thuyet-minh" class="sofa-dropdown-link">Thuyết Minh</a>
-                        <a href="/danh-sach?list=phim-long-tieng" class="sofa-dropdown-link">Lồng Tiếng</a>
-                        <a href="/danh-sach?list=phim-bo-dang-chieu" class="sofa-dropdown-link">Phim Bộ Đang Chiếu</a>
-                        <a href="/danh-sach?list=phim-bo-da-xong" class="sofa-dropdown-link">Bộ Đã Xong</a>
-                        <a href="/danh-sach?list=phim-sap-chieu" class="sofa-dropdown-link">Sắp Chiếu</a>
-                        <a href="/danh-sach?list=subteam" class="sofa-dropdown-link">Subteam</a>
-                        <a href="/danh-sach?list=phim-chieu-rap" class="sofa-dropdown-link col-span-full">Phim Chiếu
-                            Rạp</a>
+                        <a href="/danh-sach?list=phim-moi-cap-nhat" class="sofa-dropdown-link" title="Phim mới cập nhật 2026">Phim Mới</a>
+                        <a href="/danh-sach?list=phim-bo" class="sofa-dropdown-link" title="Phim bộ trọn bộ Vietsub">Phim Bộ</a>
+                        <a href="/danh-sach?list=phim-le" class="sofa-dropdown-link" title="Phim lẻ hay Full HD">Phim Lẻ</a>
+                        <a href="/danh-sach?list=tv-shows" class="sofa-dropdown-link" title="TV Shows giải trí hấp dẫn">TV Shows</a>
+                        <a href="/danh-sach?list=hoat-hinh" class="sofa-dropdown-link" title="Phim hoạt hình Anime Vietsub">Hoạt Hình</a>
+                        <a href="/danh-sach?list=phim-vietsub" class="sofa-dropdown-link" title="Phim Vietsub chất lượng cao">Phim Vietsub</a>
+                        <a href="/danh-sach?list=phim-thuyet-minh" class="sofa-dropdown-link" title="Phim thuyết minh tiếng Việt">Thuyết Minh</a>
+                        <a href="/danh-sach?list=phim-long-tieng" class="sofa-dropdown-link" title="Phim lồng tiếng hay nhất">Lồng Tiếng</a>
+                        <a href="/danh-sach?list=phim-bo-dang-chieu" class="sofa-dropdown-link" title="Phim bộ đang chiếu mới nhất">Phim Bộ Đang Chiếu</a>
+                        <a href="/danh-sach?list=phim-bo-da-xong" class="sofa-dropdown-link" title="Phim bộ đã hoàn tất trọn bộ">Bộ Đã Xong</a>
+                        <a href="/danh-sach?list=phim-sap-chieu" class="sofa-dropdown-link" title="Phim sắp chiếu đáng mong chờ">Sắp Chiếu</a>
+                        <a href="/danh-sach?list=subteam" class="sofa-dropdown-link" title="Phim Subteam tuyển chọn">Subteam</a>
+                        <a href="/danh-sach?list=phim-chieu-rap" class="sofa-dropdown-link col-span-full" title="Phim chiếu rạp bom tấn 2026">Phim Chiếu Rạp</a>
                     </div>
                 </div>
 
                 <div class="sofa-dropdown">
-                    <a href="/categories" class="sofa-nav-item">
+                    <a href="/categories" class="sofa-nav-item" title="Khám phá thể loại phim">
                         Thể Loại
                         <svg class="sofa-dropdown-arrow" viewBox="0 0 24 24">
                             <path d="M6 9l6 6 6-6z" />
                         </svg>
                     </a>
                     <div class="sofa-dropdown-menu grid-4">
-                        <a href="/categories?category=hanh-dong" class="sofa-dropdown-link">Hành Động</a>
-                        <a href="/categories?category=tinh-cam" class="sofa-dropdown-link">Tình Cảm</a>
-                        <a href="/categories?category=hai-huoc" class="sofa-dropdown-link">Hài Hước</a>
-                        <a href="/categories?category=co-trang" class="sofa-dropdown-link">Cổ Trang</a>
-                        <a href="/categories?category=tam-ly" class="sofa-dropdown-link">Tâm Lý</a>
-                        <a href="/categories?category=hinh-su" class="sofa-dropdown-link">Hình Sự</a>
-                        <a href="/categories?category=chien-tranh" class="sofa-dropdown-link">Chiến Tranh</a>
-                        <a href="/categories?category=the-thao" class="sofa-dropdown-link">Thể Thao</a>
-                        <a href="/categories?category=vo-thuat" class="sofa-dropdown-link">Võ Thuật</a>
-                        <a href="/categories?category=vien-tuong" class="sofa-dropdown-link">Viễn Tưởng</a>
-                        <a href="/categories?category=phieu-luu" class="sofa-dropdown-link">Phiêu Lưu</a>
-                        <a href="/categories?category=khoa-hoc" class="sofa-dropdown-link">Khoa Học</a>
-                        <a href="/categories?category=kinh-di" class="sofa-dropdown-link">Kinh Dị</a>
-                        <a href="/categories?category=am-nhac" class="sofa-dropdown-link">Âm Nhạc</a>
-                        <a href="/categories?category=than-thoai" class="sofa-dropdown-link">Thần Thoại</a>
-                        <a href="/categories?category=tai-lieu" class="sofa-dropdown-link">Tài Liệu</a>
-                        <a href="/categories?category=gia-dinh" class="sofa-dropdown-link">Gia Đình</a>
-                        <a href="/categories?category=chinh-kich" class="sofa-dropdown-link">Chính Kịch</a>
-                        <a href="/categories?category=bi-an" class="sofa-dropdown-link">Bí Ẩn</a>
-                        <a href="/categories?category=hoc-duong" class="sofa-dropdown-link">Học Đường</a>
+                        <a href="/categories?category=hanh-dong" class="sofa-dropdown-link" title="Xem phim Hành Động Full HD">Hành Động</a>
+                        <a href="/categories?category=tinh-cam" class="sofa-dropdown-link" title="Xem phim Tình Cảm lãng mạn">Tình Cảm</a>
+                        <a href="/categories?category=hai-huoc" class="sofa-dropdown-link" title="Xem phim Hài Hước vui nhộn">Hài Hước</a>
+                        <a href="/categories?category=co-trang" class="sofa-dropdown-link" title="Xem phim Cổ Trang kiếm hiệp">Cổ Trang</a>
+                        <a href="/categories?category=tam-ly" class="sofa-dropdown-link" title="Xem phim Tâm Lý hay nhất">Tâm Lý</a>
+                        <a href="/categories?category=hinh-su" class="sofa-dropdown-link" title="Xem phim Hình Sự phá án">Hình Sự</a>
+                        <a href="/categories?category=chien-tranh" class="sofa-dropdown-link" title="Xem phim Chiến Tranh sử thi">Chiến Tranh</a>
+                        <a href="/categories?category=the-thao" class="sofa-dropdown-link" title="Xem phim Thể Thao truyền cảm hứng">Thể Thao</a>
+                        <a href="/categories?category=vo-thuat" class="sofa-dropdown-link" title="Xem phim Võ Thuật đỉnh cao">Võ Thuật</a>
+                        <a href="/categories?category=vien-tuong" class="sofa-dropdown-link" title="Xem phim Viễn Tưởng bom tấn">Viễn Tưởng</a>
+                        <a href="/categories?category=phieu-luu" class="sofa-dropdown-link" title="Xem phim Phiêu Lưu kỳ thú">Phiêu Lưu</a>
+                        <a href="/categories?category=khoa-hoc" class="sofa-dropdown-link" title="Xem phim Khoa Học hấp dẫn">Khoa Học</a>
+                        <a href="/categories?category=kinh-di" class="sofa-dropdown-link" title="Xem phim Kinh Dị rùng rợn">Kinh Dị</a>
+                        <a href="/categories?category=am-nhac" class="sofa-dropdown-link" title="Xem phim Âm Nhạc đặc sắc">Âm Nhạc</a>
+                        <a href="/categories?category=than-thoai" class="sofa-dropdown-link" title="Xem phim Thần Thoại huyền ảo">Thần Thoại</a>
+                        <a href="/categories?category=tai-lieu" class="sofa-dropdown-link" title="Xem phim Tài Liệu chọn lọc">Tài Liệu</a>
+                        <a href="/categories?category=gia-dinh" class="sofa-dropdown-link" title="Xem phim Gia Đình ấm áp">Gia Đình</a>
+                        <a href="/categories?category=chinh-kich" class="sofa-dropdown-link" title="Xem phim Chính Kịch sâu sắc">Chính Kịch</a>
+                        <a href="/categories?category=bi-an" class="sofa-dropdown-link" title="Xem phim Bí Ẩn trinh thám">Bí Ẩn</a>
+                        <a href="/categories?category=hoc-duong" class="sofa-dropdown-link" title="Xem phim Học Đường thanh xuân">Học Đường</a>
                     </div>
                 </div>
 
                 <div class="sofa-dropdown">
-                    <a href="/phim-theo-quoc-gia" class="sofa-nav-item">
+                    <a href="/phim-theo-quoc-gia" class="sofa-nav-item" title="Khám phá phim theo quốc gia">
                         Quốc Gia
                         <svg class="sofa-dropdown-arrow" viewBox="0 0 24 24">
                             <path d="M6 9l6 6 6-6z" />
                         </svg>
                     </a>
                     <div class="sofa-dropdown-menu grid-4">
-                        <a href="/phim-theo-quoc-gia?country=viet-nam" class="sofa-dropdown-link">Việt Nam</a>
-                        <a href="/phim-theo-quoc-gia?country=trung-quoc" class="sofa-dropdown-link">Trung Quốc</a>
-                        <a href="/phim-theo-quoc-gia?country=han-quoc" class="sofa-dropdown-link">Hàn Quốc</a>
-                        <a href="/phim-theo-quoc-gia?country=nhat-ban" class="sofa-dropdown-link">Nhật Bản</a>
-                        <a href="/phim-theo-quoc-gia?country=thai-lan" class="sofa-dropdown-link">Thái Lan</a>
-                        <a href="/phim-theo-quoc-gia?country=au-my" class="sofa-dropdown-link">Âu Mỹ</a>
-                        <a href="/phim-theo-quoc-gia?country=dai-loan" class="sofa-dropdown-link">Đài Loan</a>
-                        <a href="/phim-theo-quoc-gia?country=hong-kong" class="sofa-dropdown-link">Hồng Kông</a>
-                        <a href="/phim-theo-quoc-gia?country=an-do" class="sofa-dropdown-link">Ấn Độ</a>
-                        <a href="/phim-theo-quoc-gia?country=anh" class="sofa-dropdown-link">Anh</a>
-                        <a href="/phim-theo-quoc-gia?country=phap" class="sofa-dropdown-link">Pháp</a>
-                        <a href="/phim-theo-quoc-gia?country=canada" class="sofa-dropdown-link">Canada</a>
-                        <a href="/phim-theo-quoc-gia?country=duc" class="sofa-dropdown-link">Đức</a>
-                        <a href="/phim-theo-quoc-gia?country=tay-ban-nha" class="sofa-dropdown-link">Tây Ban Nha</a>
-                        <a href="/phim-theo-quoc-gia?country=tho-nhi-ky" class="sofa-dropdown-link">Thổ Nhĩ Kỳ</a>
-                        <a href="/phim-theo-quoc-gia?country=indonesia" class="sofa-dropdown-link">Indonesia</a>
+                        <a href="/phim-theo-quoc-gia?country=viet-nam" class="sofa-dropdown-link" title="Xem phim Việt Nam mới nhất">Việt Nam</a>
+                        <a href="/phim-theo-quoc-gia?country=trung-quoc" class="sofa-dropdown-link" title="Xem phim Trung Quốc Vietsub Thuyết minh">Trung Quốc</a>
+                        <a href="/phim-theo-quoc-gia?country=han-quoc" class="sofa-dropdown-link" title="Xem phim Hàn Quốc mới nhất 2026">Hàn Quốc</a>
+                        <a href="/phim-theo-quoc-gia?country=nhat-ban" class="sofa-dropdown-link" title="Xem phim Nhật Bản Anime hay nhất">Nhật Bản</a>
+                        <a href="/phim-theo-quoc-gia?country=thai-lan" class="sofa-dropdown-link" title="Xem phim Thái Lan đặc sắc">Thái Lan</a>
+                        <a href="/phim-theo-quoc-gia?country=au-my" class="sofa-dropdown-link" title="Xem phim Âu Mỹ bom tấn Hollywood">Âu Mỹ</a>
+                        <a href="/phim-theo-quoc-gia?country=dai-loan" class="sofa-dropdown-link" title="Xem phim Đài Loan hay nhất">Đài Loan</a>
+                        <a href="/phim-theo-quoc-gia?country=hong-kong" class="sofa-dropdown-link" title="Xem phim Hồng Kông TVB kinh điển">Hồng Kông</a>
+                        <a href="/phim-theo-quoc-gia?country=an-do" class="sofa-dropdown-link" title="Xem phim Ấn Độ chọn lọc">Ấn Độ</a>
+                        <a href="/phim-theo-quoc-gia?country=anh" class="sofa-dropdown-link" title="Xem phim Anh Quốc hấp dẫn">Anh</a>
+                        <a href="/phim-theo-quoc-gia?country=phap" class="sofa-dropdown-link" title="Xem phim Pháp đặc sắc">Pháp</a>
+                        <a href="/phim-theo-quoc-gia?country=canada" class="sofa-dropdown-link" title="Xem phim Canada mới nhất">Canada</a>
+                        <a href="/phim-theo-quoc-gia?country=duc" class="sofa-dropdown-link" title="Xem phim Đức chọn lọc">Đức</a>
+                        <a href="/phim-theo-quoc-gia?country=tay-ban-nha" class="sofa-dropdown-link" title="Xem phim Tây Ban Nha hay nhất">Tây Ban Nha</a>
+                        <a href="/phim-theo-quoc-gia?country=tho-nhi-ky" class="sofa-dropdown-link" title="Xem phim Thổ Nhĩ Kỳ đặc sắc">Thổ Nhĩ Kỳ</a>
+                        <a href="/phim-theo-quoc-gia?country=indonesia" class="sofa-dropdown-link" title="Xem phim Indonesia mới nhất">Indonesia</a>
                     </div>
                 </div>
 
                 <a href="/reels" class="sofa-nav-item reels-nav-pill" title="Xem video ngắn Reels & Review phim">
-                    <img src="/images/icons8-flames-96.png" class="reels-flame-icon" width="16" height="16" alt="🔥">
+                    <img src="/images/icons8-flames-96.png" class="reels-flame-icon" width="16" height="16" alt="Reels Hot">
                     <span class="reels-shimmer-text">
                         <span class="reels-char" style="--char-index:0">R</span><span class="reels-char"
                             style="--char-index:1">e</span><span class="reels-char" style="--char-index:2">e</span><span
@@ -3425,24 +3424,25 @@
                     </span>
                 </a>
 
-                <a href="#" class="sofa-nav-item">Cộng đồng</a>
+                <a href="/lien-he" class="sofa-nav-item" title="Cộng đồng & Hỗ trợ APhim">Cộng đồng</a>
 
-                <a href="/danh-sach?list=phim-bo" class="sofa-nav-item">Lịch chiếu</a>
+                <a href="/danh-sach?list=phim-bo" class="sofa-nav-item" title="Lịch chiếu phim bộ đang phát sóng">Lịch chiếu</a>
 
-                <a href="/phim-song-ngu" class="sofa-nav-item <%= (typeof activePage !== 'undefined' && activePage === 'phim-song-ngu') ? 'active' : '' %>" style="color: #f59e0b; font-weight: 700;">Song Ngữ</a>
+                <a href="/phim-song-ngu" class="sofa-nav-item <%= (typeof activePage !== 'undefined' && activePage === 'phim-song-ngu') ? 'active' : '' %>" style="color: #f59e0b; font-weight: 700;" title="Xem phim Song Ngữ Anh - Việt Full HD">Song Ngữ</a>
             <% } %>
             </nav>
         </div>
 
         <div class="sofa-right-section">
             <% const pnPage = (typeof activePage !== 'undefined' && activePage === 'phim-ngan'); %>
-            <form action="<%= pnPage ? '/phim-ngan/tim-kiem' : '/search' %>" method="GET" class="sofa-desktop-search-form"<%= pnPage ? ' data-pn-search="1"' : '' %>>
+            <form action="<%= pnPage ? '/phim-ngan/tim-kiem' : '/search' %>" method="GET" role="search" class="sofa-desktop-search-form"<%= pnPage ? ' data-pn-search="1"' : '' %>>
                 <svg class="sofa-desktop-search-icon" fill="none" stroke="currentColor" stroke-width="2"
                     viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round"
                         d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                 </svg>
                 <input type="text" name="<%= pnPage ? 'q' : 'keyword' %>" placeholder="<%= pnPage ? 'Tìm phim, thể loại...' : 'Tìm kiếm phim, diễn viên...' %>"
+                    aria-label="<%= pnPage ? 'Tìm kiếm phim ngắn' : 'Tìm kiếm phim, diễn viên' %>"
                     class="sofa-desktop-search-input" autocomplete="off" />
                 <a href="<%= pnPage ? '/phim-ngan/tim-kiem' : '/danh-sach' %>" class="sofa-inner-filter-btn"<%= pnPage ? ' data-pn-filter="1"' : '' %> title="<%= pnPage ? 'Bộ lọc phim ngắn' : 'Bộ lọc phim' %>">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -3463,7 +3463,7 @@
             </button>
 
             <div id="authContainer" style="display: inline-flex; align-items: center; gap: 10px;">
-                <a href="#" onclick="if(window.showAuthModal){ event.preventDefault(); showAuthModal('login'); }"
+                <a href="/profile?tab=notifications" onclick="if(window.showAuthModal){ event.preventDefault(); showAuthModal('login'); }"
                     class="sofa-icon-circle-btn" title="Thông báo" aria-label="Thông báo">
                     <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="1.8"
                         viewBox="0 0 24 24">
@@ -3491,6 +3491,7 @@
                                 if (container) {
                                     var userId = u._id || u.id || u.email;
                                     var displayName = u.displayName || u.name || u.fullName || 'Người dùng';
+                                    var safeDisplayName = String(displayName).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
                                     var initial = displayName.charAt(0).toUpperCase();
                                     var avatarKey = userId ? ('avatar_' + userId) : 'user_avatar';
                                     var savedAvatar = (u.avatar || u.avatar_url) || localStorage.getItem(avatarKey) || localStorage.getItem('user_avatar') || '';
@@ -3528,7 +3529,7 @@
                                     }
 
                                     var innerAvatar = savedAvatar
-                                        ? '<img src="' + savedAvatar + '" style="width:100%; height:100%; object-fit:cover; border-radius:50%; display:block;" onerror="this.outerHTML=\'<span style=\\\'color:#1a1100; font-weight:800; font-size:16px;\\\'>' + initial + '</span>\'"/>'
+                                        ? '<img src="' + savedAvatar + '" alt="' + safeDisplayName + '" style="width:100%; height:100%; object-fit:cover; border-radius:50%; display:block;" onerror="this.outerHTML=\'<span style=\\\'color:#1a1100; font-weight:800; font-size:16px;\\\'>' + initial + '</span>\'"/>'
                                         : '<span style="color:#1a1100; font-weight:800; font-size:16px;">' + initial + '</span>';
 
                                     var avatarHtml = '';
@@ -3665,10 +3666,10 @@
                                     var profileLink = '<div id="userNavProfile" class="flex items-center" style="position: relative; z-index: 50; gap: 8px;" data-user-id="' + userId + '">' +
                                         notifBell +
                                         '<div class="relative group nav-profile-dropdown" style="padding: 0; overflow: visible !important;">' +
-                                        '<div class="ap-user-bar-trigger flex items-center gap-2.5 px-2 py-1 rounded-full cursor-pointer transition-all duration-200" style="user-select: none;" title="' + displayName.replace(/"/g, '&quot;') + '" onclick="window.toggleUserNavDropdown(event)">' +
+                                        '<div class="ap-user-bar-trigger flex items-center gap-2.5 px-2 py-1 rounded-full cursor-pointer transition-all duration-200" style="user-select: none;" title="' + safeDisplayName + '" onclick="window.toggleUserNavDropdown(event)">' +
                                         avatarHtml +
-                                        '<span class="ap-user-name-text" title="' + displayName.replace(/"/g, '&quot;') + '" style="font-size: 14.5px !important; font-weight: 900 !important; font-family: \'Montserrat\', \'Oswald\', \'Be Vietnam Pro\', system-ui, sans-serif !important; letter-spacing: 0.03em !important; text-transform: none !important; white-space: nowrap !important; max-width: 130px !important; overflow: hidden !important; text-overflow: ellipsis !important; vertical-align: middle !important;">' +
-                                        displayName +
+                                        '<span class="ap-user-name-text" title="' + safeDisplayName + '" style="font-size: 14.5px !important; font-weight: 900 !important; font-family: \'Montserrat\', \'Oswald\', \'Be Vietnam Pro\', system-ui, sans-serif !important; letter-spacing: 0.03em !important; text-transform: none !important; white-space: nowrap !important; max-width: 130px !important; overflow: hidden !important; text-overflow: ellipsis !important; vertical-align: middle !important;">' +
+                                        safeDisplayName +
                                         '</span>' +
                                         '<svg class="ap-user-chevron-icon" style="width:14px; height:14px; flex-shrink:0; transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s ease; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">' +
                                         '<path d="m6 9 6 6 6-6"/>' +
@@ -3676,7 +3677,7 @@
                                         '</div>' +
                                         '<div class="ap-user-dropdown-menu" style="position:absolute; right:0; top:calc(100% + 12px); opacity:0; visibility:hidden; transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s; z-index:999999; transform: scale(0.95) translateY(-6px); transform-origin: top right; width:280px; background:#1e2235; border:1px solid rgba(255,255,255,0.12); border-radius:20px; box-shadow:0 20px 60px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.04); padding:20px 16px 16px 16px; backdrop-filter:blur(30px); -webkit-backdrop-filter:blur(30px);">' +
                                         '<div style="display:flex; align-items:center; gap:8px; padding:0 4px; margin-bottom:16px;">' +
-                                        '<span class="ap-dropdown-user-name" onclick="window.navigateToProfileTab(\'account\', event)" style="color:#ffffff; font-size:16.5px; font-weight:900; font-family:\'Montserrat\', \'Oswald\', \'Be Vietnam Pro\', system-ui, sans-serif !important; letter-spacing:0.03em !important; text-transform:none !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:180px; display:inline-block; cursor:pointer;" title="' + displayName.replace(/"/g, '&quot;') + '">' + displayName + '</span>' +
+                                        '<span class="ap-dropdown-user-name" onclick="window.navigateToProfileTab(\'account\', event)" style="color:#ffffff; font-size:16.5px; font-weight:900; font-family:\'Montserrat\', \'Oswald\', \'Be Vietnam Pro\', system-ui, sans-serif !important; letter-spacing:0.03em !important; text-transform:none !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:180px; display:inline-block; cursor:pointer;" title="' + safeDisplayName + '">' + safeDisplayName + '</span>' +
                                         '<span class="ap-vip-modern-badge" title="Thành viên VIP" style="display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">' +
                                         '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" style="display:block; filter:drop-shadow(0 2px 8px rgba(129,140,248,0.7));"><polygon points="12,1.5 9.5,9.5 12,12" fill="#a5b4fc"/><polygon points="12,1.5 14.5,9.5 12,12" fill="#818cf8"/><polygon points="22.5,12 14.5,9.5 12,12" fill="#c084fc"/><polygon points="22.5,12 14.5,14.5 12,12" fill="#f472b6"/><polygon points="12,22.5 14.5,14.5 12,12" fill="#ec4899"/><polygon points="12,22.5 9.5,14.5 12,12" fill="#7c3aed"/><polygon points="1.5,12 9.5,14.5 12,12" fill="#38bdf8"/><polygon points="1.5,12 9.5,9.5 12,12" fill="#67e8f9"/><polygon points="12,8.5 13.8,12 12,15.5 10.2,12" fill="#ffffff" opacity="0.9"/></svg>' +
                                         '</span>' +
@@ -3797,12 +3798,13 @@
 
 <div id="sofa-mobile-search-overlay" class="sofa-mobile-search-overlay">
     <% const pnPageMobile = (typeof activePage !== 'undefined' && activePage === 'phim-ngan'); %>
-    <form action="<%= pnPageMobile ? '/phim-ngan/tim-kiem' : '/search' %>" method="GET" class="sofa-mobile-search-inner-form"<%= pnPageMobile ? ' data-pn-search="1"' : '' %>>
+    <form action="<%= pnPageMobile ? '/phim-ngan/tim-kiem' : '/search' %>" method="GET" role="search" class="sofa-mobile-search-inner-form"<%= pnPageMobile ? ' data-pn-search="1"' : '' %>>
         <svg class="sofa-mobile-search-input-icon" fill="none" stroke="currentColor" stroke-width="2"
             viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
         </svg>
         <input type="text" name="<%= pnPageMobile ? 'q' : 'keyword' %>" placeholder="<%= pnPageMobile ? 'Tìm phim, thể loại...' : 'Tìm kiếm phim, diễn viên...' %>"
+            aria-label="<%= pnPageMobile ? 'Tìm kiếm phim ngắn' : 'Tìm kiếm phim, diễn viên' %>"
             class="sofa-mobile-search-input-field" autocomplete="off" />
         <button type="button" onclick="closeMobileSearchOverlay()" class="sofa-mobile-search-close-btn"
             aria-label="Đóng tìm kiếm">
@@ -3815,7 +3817,7 @@
 
 <div id="sofa-mobile-drawer" class="mobile-drawer" onclick="toggleMobileHeaderMenu()">
     <div class="mobile-drawer-content" onclick="event.stopPropagation()">
-        <button type="button" onclick="toggleMobileHeaderMenu()" class="drawer-close-btn">
+        <button type="button" onclick="toggleMobileHeaderMenu()" class="drawer-close-btn" aria-label="Đóng Menu">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path>
             </svg>
@@ -3823,9 +3825,9 @@
         </button>
 
         <% if (typeof activePage !== 'undefined' && activePage === 'phim-ngan') { %>
-        <a href="/" class="drawer-return-main-banner" title="Quay lại trang xem phim thông thường">
+        <a href="/" class="drawer-return-main-banner" title="Quay lại trang chủ xem phim APhim">
             <div class="drawer-return-banner-left">
-                <img src="/logo-aphim1.webp" alt="APhim Cinema" class="drawer-return-banner-logo">
+                <img src="/logo-aphim1.webp" alt="APhim" width="44" height="20" class="drawer-return-banner-logo">
                 <div class="drawer-return-banner-text">
                     <span class="drawer-return-title">Về Phim Thông Thường</span>
                     <span class="drawer-return-desc">Phim bộ, phim lẻ, chiếu rạp 4K</span>
@@ -3856,8 +3858,7 @@
                             style="color: #60a5fa !important;">Phim Bộ</a>
                         <a href="/danh-sach?list=hoat-hinh" class="drawer-sub-link"
                             style="color: #34d399 !important;">Hoạt Hình</a>
-                        <a href="/danh-sach?list=tv-shows" class="drawer-sub-link" style="color: #c084fc !important;">TV
-                            Shows</a>
+                        <a href="/danh-sach?list=tv-shows" class="drawer-sub-link" style="color: #c084fc !important;">TV Shows</a>
                         <a href="/danh-sach?list=phim-chieu-rap" class="drawer-sub-link"
                             style="color: #818cf8 !important;">Phim Chiếu Rạp</a>
                     </div>
@@ -3888,6 +3889,8 @@
                             style="color: #38bdf8 !important;">Phiêu Lưu</a>
                         <a href="/categories?category=hai-huoc" class="drawer-sub-link"
                             style="color: #f472b6 !important;">Hài Hước</a>
+                        <a href="/categories?category=kinh-di" class="drawer-sub-link"
+                            style="color: #f87171 !important;">Kinh Dị</a>
                         <a href="/categories?category=khoa-hoc" class="drawer-sub-link"
                             style="color: #c084fc !important;">Khoa Học</a>
                         <a href="/categories?category=vien-tuong" class="drawer-sub-link"
@@ -3909,7 +3912,9 @@
                         <a href="/categories?category=chien-tranh" class="drawer-sub-link"
                             style="color: #38bdf8 !important;">Chiến Tranh</a>
                         <a href="/categories?category=hoc-duong" class="drawer-sub-link"
-                            style="color: #38bdf8 !important;">Trẻ Em</a>
+                            style="color: #38bdf8 !important;">Học Đường</a>
+                        <a href="/categories?category=tre-em" class="drawer-sub-link"
+                            style="color: #34d399 !important;">Trẻ Em</a>
                     </div>
                 </div>
             </div>
@@ -3953,7 +3958,7 @@
                         <a href="/phim-theo-quoc-gia?country=uc" class="drawer-sub-link"
                             style="color: #38bdf8 !important;">Úc</a>
                         <a href="/phim-theo-quoc-gia?country=indonesia" class="drawer-sub-link"
-                            style="color: #fbbf24 !important;">Malaysia</a>
+                            style="color: #fbbf24 !important;">Indonesia</a>
                         <a href="/phim-theo-quoc-gia?country=canada" class="drawer-sub-link"
                             style="color: #a3e635 !important;">Canada</a>
                         <a href="/phim-theo-quoc-gia?country=an-do" class="drawer-sub-link"
@@ -3967,7 +3972,7 @@
 
         <div class="drawer-quick-pills">
             <a href="/reels" class="drawer-pill-btn reels-pill" title="Xem video ngắn Reels & Review phim">
-                <img src="/images/icons8-flames-96.png" class="reels-flame-icon" width="16" height="16" alt="🔥"
+                <img src="/images/icons8-flames-96.png" class="reels-flame-icon" width="16" height="16" alt="Reels Hot"
                     style="flex-shrink:0;">
                 <span class="reels-shimmer-text">
                     <span class="reels-char" style="--char-index:0">R</span><span class="reels-char"
@@ -3984,8 +3989,8 @@
                 </svg>
                 <span>Phim ngắn</span>
             </a>
-            <a href="#" class="drawer-pill-btn">Cộng Đồng</a>
-            <a href="/phim-song-ngu" class="drawer-pill-btn <%= (typeof activePage !== 'undefined' && activePage === 'phim-song-ngu') ? 'active' : '' %>" style="color: #f59e0b; font-weight: 700;">Song Ngữ</a>
+            <a href="/lien-he" class="drawer-pill-btn" title="Cộng đồng & Hỗ trợ APhim">Cộng Đồng</a>
+            <a href="/phim-song-ngu" class="drawer-pill-btn <%= (typeof activePage !== 'undefined' && activePage === 'phim-song-ngu') ? 'active' : '' %>" style="color: #f59e0b; font-weight: 700;" title="Phim Song Ngữ Anh Việt">Song Ngữ</a>
         </div>
     </div>
 </div>

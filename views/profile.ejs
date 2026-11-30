@@ -1,4 +1,17 @@
-<%- include('partials/head') %>
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<%- include('partials/head', {
+  noindex: true,
+  nofollow: true,
+  robotsContent: 'noindex, nofollow',
+  title: (typeof title !== 'undefined' && title) ? title : 'Quản Lý Tài Khoản & Hồ Sơ Cá Nhân - APhim',
+  metaDescription: (typeof metaDescription !== 'undefined' && metaDescription) ? metaDescription : 'Quản lý thông tin tài khoản, lịch sử xem phim, danh sách yêu thích và tiện ích cá nhân tại APhim.',
+  canonicalUrl: (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/profile'
+}) %>
+<link rel="stylesheet" href="/css/profile-page.css?v=20261130a">
+</head>
+<body class="bg-[#1f2331] text-white antialiased page-profile">
   <%- include('partials/header') %>
     <script>
       (function() {
@@ -88,7 +101,6 @@
         window.location.replace('/?login=true');
       })();
     </script>
-    <link rel="stylesheet" href="/css/profile-page.css?v=20261130a">
 
     <div class="profile-page-bg">
       <!-- 📱 Mobile Top Bar (Chỉ giữ duy nhất 1 icon Cài đặt ở góc phải theo yêu cầu) -->
@@ -124,7 +136,7 @@
                 <div class="sidebar-avatar-wrap" id="sidebarAvatarWrap">
                   <div id="sidebarAvatarEl" class="sidebar-avatar"
                     style="overflow:visible; position:relative; display:inline-flex; align-items:center; justify-content:center;">
-                    <img src="/android-chrome-512x512.png" id="sidebarAvatarImg"
+                    <img src="/android-chrome-512x512.png" id="sidebarAvatarImg" alt="Ảnh đại diện người dùng APhim"
                       style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;"
                       onerror="this.outerHTML='<span style=\'font-size:26px;font-weight:900;color:#1a1000;\'>A</span>'">
                   </div>
@@ -341,6 +353,7 @@
 
         <!-- ═══ MAIN CONTENT ═══ -->
         <main class="profile-content">
+          <h1 class="sr-only">Quản Lý Tài Khoản &amp; Hồ Sơ Cá Nhân - APhim</h1>
           <!-- Content Header -->
           <div class="content-header" id="contentHeader">
             <div class="content-header-left">
@@ -406,3 +419,5 @@
 
     <%- include('partials/footer') %>
     <script src="/js/profile-page.js?v=20261130a" defer></script>
+</body>
+</html>

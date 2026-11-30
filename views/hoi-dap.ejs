@@ -1,7 +1,39 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-    <%- include('partials/head') %>
+    <%
+      const _faqPageTitle = (typeof title !== 'undefined' && title) ? title : 'Hỏi Đáp & Hướng Dẫn Xem Phim Full HD - APhim';
+      const _faqPageDesc = (typeof metaDescription !== 'undefined' && metaDescription) ? metaDescription : 'Giải đáp các thắc mắc thường gặp và hướng dẫn xem phim online 4K Full HD Vietsub, Thuyết minh, Lồng tiếng mượt mà miễn phí tại APhim (aphim.store).';
+      const _faqCanonical = (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/hoi-dap';
+      const _faqPageSchema = (typeof schemaData !== 'undefined' && schemaData) ? schemaData : {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebPage",
+            "@id": _faqCanonical + "#webpage",
+            "url": _faqCanonical,
+            "name": _faqPageTitle,
+            "description": _faqPageDesc,
+            "inLanguage": "vi-VN",
+            "isPartOf": { "@id": "https://aphim.store/#website" }
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Trang Chủ", "item": "https://aphim.store/" },
+              { "@type": "ListItem", "position": 2, "name": "Hỏi - Đáp", "item": _faqCanonical }
+            ]
+          }
+        ]
+      };
+    %>
+    <%- include('partials/head', {
+      title: _faqPageTitle,
+      metaDescription: _faqPageDesc,
+      metaKeywords: (typeof metaKeywords !== 'undefined' && metaKeywords) ? metaKeywords : 'hỏi đáp aphim, hướng dẫn xem phim online, lỗi xem phim full hd, hỗ trợ aphim, xem phim smart tv',
+      canonicalUrl: _faqCanonical,
+      schemaData: _faqPageSchema
+    }) %>
 </head>
 <body class="bg-[#1f2331] text-gray-200 min-h-screen pt-28 md:pt-32 flex flex-col font-sans">
     <%- include('partials/header') %>
@@ -16,15 +48,15 @@
                     Trung Tâm Hỗ Trợ
                 </div>
                 <h1 class="text-2xl sm:text-3xl md:text-5xl font-black text-white tracking-tight mb-4 leading-tight static-page-title">
-                    HỎI - ĐÁP & HƯỚNG DẪN XEM PHIM
+                    HỎI - ĐÁP &amp; HƯỚNG DẪN XEM PHIM
                 </h1>
                 <p class="text-gray-300 text-sm md:text-base max-w-3xl mx-auto leading-relaxed font-medium static-page-desc">
-                    Giải đáp tất cả các thắc mắc thường gặp giúp bạn có trải nghiệm xem phim Vietsub, Thuyết minh mượt mà nhất tại A Phim Super.
+                    Giải đáp tất cả các thắc mắc thường gặp giúp bạn có trải nghiệm xem phim Vietsub, Thuyết minh, Lồng tiếng mượt mà nhất tại APhim.
                 </p>
 
                 <!-- Search Box -->
                 <div class="mt-8 max-w-2xl mx-auto relative">
-                    <input type="text" id="faqSearchInput" onkeyup="filterFaqItems()" placeholder="Nhập từ khóa tìm kiếm (vd: tua phim, chất lượng 4K, Smart TV...)..." 
+                    <input type="text" id="faqSearchInput" aria-label="Tìm kiếm câu hỏi thường gặp" onkeyup="filterFaqItems()" placeholder="Nhập từ khóa tìm kiếm (vd: tua phim, chất lượng 4K, Smart TV...)..." 
                            style="padding-left: 48px !important; padding-right: 20px !important;"
                            class="w-full text-white bg-[#20222d] border border-white/15 rounded-xl py-3.5 text-sm focus:outline-none focus:border-[#ff9900] transition-all shadow-xl placeholder-gray-400">
                     <svg class="w-5 h-5 fill-current text-gray-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24">
@@ -42,11 +74,11 @@
                 <!-- Still Have Questions Banner -->
                 <div class="mt-14 p-8 rounded-2xl bg-gradient-to-r from-[#20222d] to-[#1c1e29] border border-white/10 text-center md:text-left flex flex-col md:flex-row items-center justify-between gap-6 shadow-2xl static-banner-box">
                     <div class="space-y-1">
-                        <h3 class="text-xl font-bold text-white static-card-title">Vẫn chưa tìm thấy câu trả lời bạn cần?</h3>
-                        <p class="text-gray-300 text-sm static-item-sub">Đội ngũ hỗ trợ A Phim Super luôn sẵn sàng giải đáp và xử lý các sự cố xem phim 24/7.</p>
+                        <h2 class="text-xl font-bold text-white static-card-title">Vẫn chưa tìm thấy câu trả lời bạn cần?</h2>
+                        <p class="text-gray-300 text-sm static-item-sub">Đội ngũ hỗ trợ APhim luôn sẵn sàng giải đáp và xử lý các sự cố xem phim 24/7.</p>
                     </div>
                     <a href="/lien-he" class="px-6 py-3 bg-[#ff9900] text-black font-bold text-sm rounded-xl hover:bg-amber-400 transition-all flex-shrink-0 shadow-lg shadow-amber-500/10 flex items-center gap-2">
-                        <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
+                        <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.89 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
                         Liên Hệ Hỗ Trợ 24/7
                     </a>
                 </div>

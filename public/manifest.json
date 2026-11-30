@@ -1,12 +1,17 @@
 {
-  "name": "APhim Super - Xem Phim Full HD",
-  "short_name": "APhim Super",
-  "description": "Website xem phim online chất lượng cao Full HD Vietsub miễn phí, tốc độ cao không giật lag.",
+  "id": "/",
+  "name": "APhim - Xem Phim Online 4K Full HD Vietsub",
+  "short_name": "APhim",
+  "description": "APhim - Nền tảng xem phim online 4K Full HD Vietsub, Thuyết minh, Lồng tiếng miễn phí tốc độ cao, không giật lag.",
+  "lang": "vi",
+  "dir": "ltr",
+  "scope": "/",
   "start_url": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0b0e14",
   "theme_color": "#0b0c10",
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/favicon-16x16.png",
@@ -19,25 +24,64 @@
       "type": "image/png"
     },
     {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
       "src": "/android-chrome-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "/android-chrome-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
-      "src": "/apple-touch-icon.png",
-      "sizes": "180x180",
-      "type": "image/png"
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Phim Mới Cập Nhật 2026",
+      "short_name": "Phim Mới",
+      "url": "/danh-sach?list=phim-moi-cap-nhat",
+      "icons": [{ "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Phim Bộ Full HD",
+      "short_name": "Phim Bộ",
+      "url": "/danh-sach?list=phim-bo",
+      "icons": [{ "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Phim Chiếu Rạp",
+      "short_name": "Chiếu Rạp",
+      "url": "/danh-sach?list=phim-chieu-rap",
+      "icons": [{ "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Phim Ngắn Độc Quyền",
+      "short_name": "Phim Ngắn",
+      "url": "/phim-ngan",
+      "icons": [{ "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ],
   "categories": [
     "entertainment",
-    "movies"
+    "movies",
+    "video"
   ]
 }

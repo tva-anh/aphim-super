@@ -3,7 +3,7 @@
     
     <!-- Section 1: TIÊU CHÍ LỌC (Spacious 2 Equal Columns Grid matching Image #1 & #2) -->
     <div>
-        <h3 class="text-xs sm:text-sm font-extrabold text-gray-200 uppercase tracking-wider mb-4 sm:mb-5">TIÊU CHÍ LỌC</h3>
+        <h2 class="text-xs sm:text-sm font-extrabold text-gray-200 uppercase tracking-wider mb-4 sm:mb-5">TIÊU CHÍ LỌC</h2>
         <div class="filter-criteria-grid grid grid-cols-2 gap-2.5">
             
             <!-- 1. Chủ đề -->
@@ -16,7 +16,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
                         </svg>
                     </div>
-                    <select id="filterTopic" onchange="updateFilterLabel(this)" class="hidden">
+                    <select id="filterTopic" aria-label="Lọc theo chủ đề" onchange="updateFilterLabel(this)" class="hidden">
                         <option value="">Tất cả</option>
                         <option value="hot">Phim Hot</option>
                         <option value="dexuat">Đề Xuất</option>
@@ -105,7 +105,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
                         </svg>
                     </div>
-                    <select id="filterCountry" onchange="updateFilterLabel(this)" class="hidden">
+                    <select id="filterCountry" aria-label="Lọc theo quốc gia" onchange="updateFilterLabel(this)" class="hidden">
                         <option value="">Tất cả</option>
                         <option value="viet-nam">Việt Nam</option>
                         <option value="trung-quoc">Trung Quốc</option>
@@ -160,7 +160,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
                         </svg>
                     </div>
-                    <select id="filterStatus" onchange="updateFilterLabel(this)" class="hidden">
+                    <select id="filterStatus" aria-label="Lọc theo trạng thái" onchange="updateFilterLabel(this)" class="hidden">
                         <option value="">Tất cả</option>
                         <option value="completed">Đã xong</option>
                         <option value="ongoing">Đang chiếu</option>
@@ -185,7 +185,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
                         </svg>
                     </div>
-                    <select id="filterYear" onchange="updateFilterLabel(this)" class="hidden">
+                    <select id="filterYear" aria-label="Lọc theo năm phát hành" onchange="updateFilterLabel(this)" class="hidden">
                         <option value="">Tất cả</option>
                         <option value="2026">2026</option>
                         <option value="2025">2025</option>
@@ -240,7 +240,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
                         </svg>
                     </div>
-                    <select id="filterLang" onchange="updateFilterLabel(this)" class="hidden">
+                    <select id="filterLang" aria-label="Lọc theo ngôn ngữ" onchange="updateFilterLabel(this)" class="hidden">
                         <option value="">Tất cả</option>
                         <option value="vietsub">Vietsub</option>
                         <option value="thuyet-minh">Thuyết minh</option>
@@ -265,7 +265,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
                         </svg>
                     </div>
-                    <select id="filterSort" onchange="updateFilterLabel(this)" class="hidden">
+                    <select id="filterSort" aria-label="Sắp xếp phim" onchange="updateFilterLabel(this)" class="hidden">
                         <option value="year">Năm phát hành</option>
                         <option value="modified">Mới cập nhật</option>
                         <option value="view">Lượt xem</option>
@@ -290,7 +290,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
                         </svg>
                     </div>
-                    <select id="filterOrder" onchange="updateFilterLabel(this)" class="hidden">
+                    <select id="filterOrder" aria-label="Thứ tự sắp xếp" onchange="updateFilterLabel(this)" class="hidden">
                         <option value="desc">Giảm dần</option>
                         <option value="asc">Tăng dần</option>
                     </select>
@@ -311,7 +311,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
                         </svg>
                     </div>
-                    <select id="filterList" onchange="updateFilterLabel(this)" class="hidden">
+                    <select id="filterList" aria-label="Lọc theo loại phim" onchange="updateFilterLabel(this)" class="hidden">
                         <option value="">Tất cả</option>
                         <option value="phim-bo">Phim Bộ</option>
                         <option value="phim-le">Phim Lẻ</option>
@@ -335,7 +335,7 @@
 
     <!-- Section 2: DANH SÁCH A-Z (Exact 8 Columns Grid matching Image #1) -->
     <div class="mt-5 pt-1">
-        <h3 class="text-xs sm:text-sm font-extrabold text-gray-300 uppercase tracking-wider block" style="margin-bottom: 14px !important;">DANH SÁCH A-Z</h3>
+        <h2 class="text-xs sm:text-sm font-extrabold text-gray-300 uppercase tracking-wider block" style="margin-bottom: 14px !important;">DANH SÁCH A-Z</h2>
         <div id="azFilterWrap" class="az-filter-wrap">
             <button type="button" data-az="" onclick="selectAZFilter(this, '')" class="filter-az-btn active-filter-btn">All</button>
             <button type="button" data-az="#" onclick="selectAZFilter(this, '#')" class="filter-az-btn inactive-filter-btn">#</button>
@@ -348,7 +348,7 @@
 
     <!-- Section 3: THỂ LOẠI (Clean Equal Responsive Grid aligned straight on both left & right edges) -->
     <div class="mt-5 pt-1">
-        <h3 class="text-xs sm:text-sm font-extrabold text-gray-300 uppercase tracking-wider block" style="margin-bottom: 14px !important;">THỂ LOẠI</h3>
+        <h2 class="text-xs sm:text-sm font-extrabold text-gray-300 uppercase tracking-wider block" style="margin-bottom: 14px !important;">THỂ LOẠI</h2>
         <div id="catFilterWrap" class="cat-filter-wrap">
             <button type="button" data-cat="" onclick="selectCategoryFilter(this, '')" class="filter-cat-btn active-filter-btn">Tất cả</button>
             <% const catList = [
@@ -557,6 +557,7 @@
         border: 1px solid #e2e8f0 !important;
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06) !important;
     }
+    html.light-mode #filterPanel h2,
     html.light-mode #filterPanel h3 {
         color: #0f172a !important;
         font-weight: 800 !important;

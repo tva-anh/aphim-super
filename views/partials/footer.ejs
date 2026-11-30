@@ -51,6 +51,34 @@
         transform: translateY(-1px) !important;
     }
 
+    .footer-seo-links {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 6px 12px !important;
+        margin-bottom: 14px !important;
+    }
+
+    .footer-seo-links a {
+        color: #cbd5e1 !important;
+        font-size: 12.5px !important;
+        font-weight: 500 !important;
+        text-decoration: none !important;
+        transition: color 0.2s ease !important;
+    }
+
+    .footer-seo-links a:hover {
+        color: #fcd576 !important;
+        text-decoration: underline !important;
+    }
+
+    html.light-mode .footer-seo-links a {
+        color: #57534e !important;
+    }
+
+    html.light-mode .footer-seo-links a:hover {
+        color: #b45309 !important;
+    }
+
     .footer-grid {
         display: grid;
         grid-template-columns: 1fr 380px;
@@ -235,61 +263,61 @@
         <div class="footer-grid">
             <div class="footer-col-left">
                 <div class="footer-logo-row">
-                    <a href="<%= (typeof activePage !== 'undefined' && activePage === 'phim-ngan') ? '/phim-ngan' : '/' %>" class="footer-logo-link group">
+                    <a href="<%= (typeof activePage !== 'undefined' && activePage === 'phim-ngan') ? '/phim-ngan' : '/' %>" class="footer-logo-link group" aria-label="<%= (typeof activePage !== 'undefined' && activePage === 'phim-ngan') ? 'APhim Phim Ngắn' : 'APhim - Trang chủ' %>">
                         <picture>
                             <source srcset="<%= (typeof activePage !== 'undefined' && activePage === 'phim-ngan') ? '/logo-aphim2.webp' : '/logo-aphim1.webp' %>" type="image/webp" />
                             <img src="<%= (typeof activePage !== 'undefined' && activePage === 'phim-ngan') ? '/logo-aphim2.png' : '/logo-aphim1.png' %>" alt="APhim Logo"
                                 class="h-11 md:h-14 w-auto object-contain object-left group-hover:scale-105 transition-transform"
                                 width="240" height="100" loading="lazy" decoding="async" />
                         </picture>
-                        <span class="text-gray-400 text-xs md:text-sm mt-1 font-medium">Xem Phim Mới Nhất</span>
+                        <span class="text-gray-400 text-xs md:text-sm mt-1 font-medium">Xem Phim Online Full HD 2026</span>
                     </a>
 
                     <div class="hidden sm:block w-px h-8 bg-white/10 footer-divider"></div>
 
                     <div class="flex flex-wrap gap-2.5 items-center justify-start footer-social-icons">
-                        <a href="https://t.me/LostInavt" target="_blank" aria-label="Telegram">
+                        <a href="https://t.me/LostInavt" target="_blank" rel="noopener noreferrer nofollow" title="Telegram APhim" aria-label="Telegram APhim">
                             <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
                                 <path
                                     d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69.01-.03.01-.14-.07-.19-.08-.05-.19-.02-.27 0-.11.03-1.84 1.18-5.18 3.44-.49.34-.93.5-1.33.49-.44-.01-1.29-.25-1.92-.45-.73-.24-1.31-.36-1.26-.77.03-.21.32-.42.87-.64 3.41-1.48 5.68-2.46 6.83-2.94 3.25-1.36 3.93-1.59 4.37-1.59.1 0 .31.02.43.09.1.06.18.14.2.25.01.12.01.19.01.37z" />
                             </svg>
                         </a>
-                        <a href="https://t.me/LostInavt" target="_blank" aria-label="Discord">
+                        <a href="https://t.me/LostInavt" target="_blank" rel="noopener noreferrer nofollow" title="Discord APhim" aria-label="Discord APhim">
                             <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
                                 <path
                                     d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z" />
                             </svg>
                         </a>
-                        <a href="https://t.me/LostInavt" target="_blank" aria-label="X">
+                        <a href="https://t.me/LostInavt" target="_blank" rel="noopener noreferrer nofollow" title="X APhim" aria-label="X APhim">
                             <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 1200 1227"
                                 xmlns="http://www.w3.org/2000/svg">
                                 <path
                                     d="M714.163 519.284L1160.89 0H1055.03L667.137 450.887L357.328 0H0L468.492 681.821L0 1226.37H105.866L515.491 750.218L842.672 1226.37H1200L714.137 519.284H714.163ZM569.165 687.828L521.697 619.934L144.011 79.6944H306.615L611.412 515.685L658.88 583.579L1055.08 1150.3H892.476L569.165 687.854V687.828Z" />
                             </svg>
                         </a>
-                        <a href="https://t.me/LostInavt" target="_blank" aria-label="Facebook">
+                        <a href="https://t.me/LostInavt" target="_blank" rel="noopener noreferrer nofollow" title="Facebook APhim" aria-label="Facebook APhim">
                             <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
                                 <path
                                     d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z" />
                             </svg>
                         </a>
-                        <a href="https://t.me/LostInavt" target="_blank" aria-label="TikTok">
+                        <a href="https://t.me/LostInavt" target="_blank" rel="noopener noreferrer nofollow" title="TikTok APhim" aria-label="TikTok APhim">
                             <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 448 512">
                                 <path
                                     d="M448,209.91a210.06,210.06,0,0,1-122.77-39.25V349.38A162.55,162.55,0,1,1,185,188.31V278.2a74.62,74.62,0,1,0,52.23,71.18V0l88,0a121.18,121.18,0,0,0,1.86,22.17h0A122.18,122.18,0,0,0,381,102.39a121.43,121.43,0,0,0,67,20.14Z" />
                             </svg>
                         </a>
-                        <a href="https://t.me/LostInavt" target="_blank" aria-label="YouTube">
+                        <a href="https://t.me/LostInavt" target="_blank" rel="noopener noreferrer nofollow" title="YouTube APhim" aria-label="YouTube APhim">
                             <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
                                 <path
                                     d="M21.582 6.186a2.6 2.6 0 0 0-1.83-1.844C18.14 4 12 4 12 4s-6.14 0-7.752.342a2.6 2.6 0 0 0-1.83 1.844C2 7.82 2 12 2 12s0 4.18.418 5.814a2.6 2.6 0 0 0 1.83 1.844C5.86 20 12 20 12 20s6.14 0 7.752-.342a2.6 2.6 0 0 0 1.83 1.844C22 16.18 22 12 22 12s0-4.18-.418-5.814zM9.8 15.116V8.884L15.352 12 9.8 15.116z" />
                             </svg>
                         </a>
-                        <a href="https://t.me/LostInavt" target="_blank" aria-label="Threads"
+                        <a href="https://t.me/LostInavt" target="_blank" rel="noopener noreferrer nofollow" title="Threads APhim" aria-label="Threads APhim"
                             style="font-weight: bold; font-size: 15px !important; line-height: 1;">
                             @
                         </a>
-                        <a href="https://t.me/LostInavt" target="_blank" aria-label="Instagram">
+                        <a href="https://t.me/LostInavt" target="_blank" rel="noopener noreferrer nofollow" title="Instagram APhim" aria-label="Instagram APhim">
                             <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
                                 <path
                                     d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
@@ -300,73 +328,89 @@
 
                 <div class="az-container">
                     <div class="flex items-center gap-2.5 mb-3 flex-wrap">
-                        <h4 class="text-sm md:text-[15px] font-bold text-white tracking-wide uppercase">DANH SÁCH A-Z
-                        </h4>
+                        <h2 class="text-sm md:text-[15px] font-bold text-white tracking-wide uppercase">DANH SÁCH A-Z
+                        </h2>
                         <span class="text-gray-500 font-normal">|</span>
                         <span class="text-gray-300 text-xs md:text-sm">Tìm phim theo thứ tự chữ cái từ A đến Z.</span>
                     </div>
                     <div class="flex flex-wrap gap-1 items-center">
-                        <a href="/danh-sach" class="az-btn active">All</a>
-                        <a href="/search?keyword=%23" class="az-btn">#</a>
-                        <a href="/search?keyword=A" class="az-btn">A</a>
-                        <a href="/search?keyword=B" class="az-btn">B</a>
-                        <a href="/search?keyword=C" class="az-btn">C</a>
-                        <a href="/search?keyword=D" class="az-btn">D</a>
-                        <a href="/search?keyword=E" class="az-btn">E</a>
-                        <a href="/search?keyword=F" class="az-btn">F</a>
-                        <a href="/search?keyword=G" class="az-btn">G</a>
-                        <a href="/search?keyword=H" class="az-btn">H</a>
-                        <a href="/search?keyword=I" class="az-btn">I</a>
-                        <a href="/search?keyword=J" class="az-btn">J</a>
-                        <a href="/search?keyword=K" class="az-btn">K</a>
-                        <a href="/search?keyword=L" class="az-btn">L</a>
-                        <a href="/search?keyword=M" class="az-btn">M</a>
-                        <a href="/search?keyword=N" class="az-btn">N</a>
-                        <a href="/search?keyword=O" class="az-btn">O</a>
-                        <a href="/search?keyword=P" class="az-btn">P</a>
-                        <a href="/search?keyword=Q" class="az-btn">Q</a>
-                        <a href="/search?keyword=R" class="az-btn">R</a>
-                        <a href="/search?keyword=S" class="az-btn">S</a>
-                        <a href="/search?keyword=T" class="az-btn">T</a>
-                        <a href="/search?keyword=U" class="az-btn">U</a>
-                        <a href="/search?keyword=V" class="az-btn">V</a>
-                        <a href="/search?keyword=W" class="az-btn">W</a>
-                        <a href="/search?keyword=X" class="az-btn">X</a>
-                        <a href="/search?keyword=Y" class="az-btn">Y</a>
-                        <a href="/search?keyword=Z" class="az-btn">Z</a>
+                        <a href="/danh-sach" class="az-btn active" title="Tất cả phim mới cập nhật">All</a>
+                        <a href="/search?keyword=%23" class="az-btn" title="Tìm phim bắt đầu bằng số hoặc ký tự đặc biệt">#</a>
+                        <a href="/search?keyword=A" class="az-btn" title="Tìm phim bắt đầu bằng chữ A">A</a>
+                        <a href="/search?keyword=B" class="az-btn" title="Tìm phim bắt đầu bằng chữ B">B</a>
+                        <a href="/search?keyword=C" class="az-btn" title="Tìm phim bắt đầu bằng chữ C">C</a>
+                        <a href="/search?keyword=D" class="az-btn" title="Tìm phim bắt đầu bằng chữ D">D</a>
+                        <a href="/search?keyword=E" class="az-btn" title="Tìm phim bắt đầu bằng chữ E">E</a>
+                        <a href="/search?keyword=F" class="az-btn" title="Tìm phim bắt đầu bằng chữ F">F</a>
+                        <a href="/search?keyword=G" class="az-btn" title="Tìm phim bắt đầu bằng chữ G">G</a>
+                        <a href="/search?keyword=H" class="az-btn" title="Tìm phim bắt đầu bằng chữ H">H</a>
+                        <a href="/search?keyword=I" class="az-btn" title="Tìm phim bắt đầu bằng chữ I">I</a>
+                        <a href="/search?keyword=J" class="az-btn" title="Tìm phim bắt đầu bằng chữ J">J</a>
+                        <a href="/search?keyword=K" class="az-btn" title="Tìm phim bắt đầu bằng chữ K">K</a>
+                        <a href="/search?keyword=L" class="az-btn" title="Tìm phim bắt đầu bằng chữ L">L</a>
+                        <a href="/search?keyword=M" class="az-btn" title="Tìm phim bắt đầu bằng chữ M">M</a>
+                        <a href="/search?keyword=N" class="az-btn" title="Tìm phim bắt đầu bằng chữ N">N</a>
+                        <a href="/search?keyword=O" class="az-btn" title="Tìm phim bắt đầu bằng chữ O">O</a>
+                        <a href="/search?keyword=P" class="az-btn" title="Tìm phim bắt đầu bằng chữ P">P</a>
+                        <a href="/search?keyword=Q" class="az-btn" title="Tìm phim bắt đầu bằng chữ Q">Q</a>
+                        <a href="/search?keyword=R" class="az-btn" title="Tìm phim bắt đầu bằng chữ R">R</a>
+                        <a href="/search?keyword=S" class="az-btn" title="Tìm phim bắt đầu bằng chữ S">S</a>
+                        <a href="/search?keyword=T" class="az-btn" title="Tìm phim bắt đầu bằng chữ T">T</a>
+                        <a href="/search?keyword=U" class="az-btn" title="Tìm phim bắt đầu bằng chữ U">U</a>
+                        <a href="/search?keyword=V" class="az-btn" title="Tìm phim bắt đầu bằng chữ V">V</a>
+                        <a href="/search?keyword=W" class="az-btn" title="Tìm phim bắt đầu bằng chữ W">W</a>
+                        <a href="/search?keyword=X" class="az-btn" title="Tìm phim bắt đầu bằng chữ X">X</a>
+                        <a href="/search?keyword=Y" class="az-btn" title="Tìm phim bắt đầu bằng chữ Y">Y</a>
+                        <a href="/search?keyword=Z" class="az-btn" title="Tìm phim bắt đầu bằng chữ Z">Z</a>
                     </div>
                 </div>
 
 
                 <div class="mt-6">
-                    <div
+                    <nav aria-label="Chuyên mục phim phổ biến" class="footer-seo-links">
+                        <a href="/danh-sach?list=phim-moi-cap-nhat" title="Phim mới cập nhật 2026">Phim Mới 2026</a>
+                        <a href="/danh-sach?list=phim-chieu-rap" title="Phim chiếu rạp bom tấn Full HD">Phim Chiếu Rạp</a>
+                        <a href="/danh-sach?list=phim-bo" title="Phim bộ hay chọn lọc Vietsub">Phim Bộ Hot</a>
+                        <a href="/danh-sach?list=phim-le" title="Phim lẻ mới nhất Full HD">Phim Lẻ Hay</a>
+                        <a href="/danh-sach?list=hoat-hinh" title="Hoạt hình Anime Vietsub mới nhất">Hoạt Hình Anime</a>
+                        <a href="/phim-song-ngu" title="Phim Song Ngữ Anh Việt">Phim Song Ngữ</a>
+                        <a href="/phim-ngan" title="Phim Ngắn kịch tính trọn bộ">Phim Ngắn</a>
+                        <a href="/reels" title="Video Reels review phim">Reels Review</a>
+                        <a href="/categories?category=hanh-dong" title="Xem phim Hành Động Full HD">Phim Hành Động</a>
+                        <a href="/categories?category=tinh-cam" title="Xem phim Tình Cảm lãng mạn">Phim Tình Cảm</a>
+                        <a href="/categories?category=co-trang" title="Xem phim Cổ Trang kiếm hiệp">Phim Cổ Trang</a>
+                        <a href="/categories?category=kinh-di" title="Xem phim Kinh Dị rùng rợn">Phim Kinh Dị</a>
+                        <a href="/phim-theo-quoc-gia?country=han-quoc" title="Xem phim Hàn Quốc Vietsub">Phim Hàn Quốc</a>
+                        <a href="/phim-theo-quoc-gia?country=trung-quoc" title="Xem phim Trung Quốc Thuyết minh">Phim Trung Quốc</a>
+                        <a href="/phim-theo-quoc-gia?country=au-my" title="Xem phim Âu Mỹ Full HD">Phim Âu Mỹ</a>
+                        <a href="/phim-theo-quoc-gia?country=viet-nam" title="Xem phim Việt Nam chiếu rạp">Phim Việt Nam</a>
+                    </nav>
+
+                    <nav aria-label="Thông tin và chính sách APhim"
                         class="flex flex-wrap text-left justify-start gap-4 md:gap-6 mb-4 text-sm md:text-[14.5px] font-bold text-white tracking-wide">
-                        <a href="/hoi-dap" class="hover:text-[#fcd576] transition-colors">Hỏi-Đáp</a>
-                        <a href="/chinh-sach-bao-mat" class="hover:text-[#fcd576] transition-colors">Chính sách bảo
-                            mật</a>
-                        <a href="/dieu-khoan-su-dung" class="hover:text-[#fcd576] transition-colors">Điều khoản sử
-                            dụng</a>
-                        <a href="/gioi-thieu" class="hover:text-[#fcd576] transition-colors">Giới thiệu</a>
-                        <a href="/lien-he" class="hover:text-[#fcd576] transition-colors">Liên hệ</a>
-                    </div>
+                        <a href="/hoi-dap" title="Câu hỏi thường gặp về APhim" class="hover:text-[#fcd576] transition-colors">Hỏi-Đáp</a>
+                        <a href="/chinh-sach-bao-mat" title="Chính sách bảo mật APhim" class="hover:text-[#fcd576] transition-colors">Chính sách bảo mật</a>
+                        <a href="/dieu-khoan-su-dung" title="Điều khoản sử dụng APhim" class="hover:text-[#fcd576] transition-colors">Điều khoản sử dụng</a>
+                        <a href="/gioi-thieu" title="Giới thiệu về APhim" class="hover:text-[#fcd576] transition-colors">Giới thiệu</a>
+                        <a href="/lien-he" title="Liên hệ hỗ trợ APhim" class="hover:text-[#fcd576] transition-colors">Liên hệ</a>
+                    </nav>
 
                     <p class="text-sm text-gray-300 leading-relaxed max-w-4xl mb-4 text-left font-normal footer-desc-text"
                         style="font-size:13.5px; line-height:1.65; color:#a1a1aa;">
                         <a href="/"
-                            style="color:inherit !important; text-decoration:underline !important; background:transparent !important; border:none !important;">A
-                            Phim</a> x APhim - Trang <a href="/"
+                            style="color:inherit !important; text-decoration:underline !important; background:transparent !important; border:none !important;">APhim</a> (A Phim) - Trang <a href="/"
                             style="color:inherit !important; text-decoration:underline !important; background:transparent !important; border:none !important;">xem
-                            phim online</a> chất lượng cao miễn phí Vietsub, thuyết minh, lồng tiếng full HD. <a
+                            phim online</a> chất lượng cao miễn phí Vietsub, Thuyết minh, Lồng tiếng Full HD. <a
                             href="/danh-sach?list=phim-moi-cap-nhat"
                             style="color:inherit !important; text-decoration:underline !important; background:transparent !important; border:none !important; padding:0 !important; border-radius:0 !important;">Phim
-                            hay mới cập nhật</a> liên tục, phim chiếu rạp, phim bộ, phim lẻ từ nhiều quốc gia như Việt
+                            hay mới cập nhật</a> liên tục năm 2026: phim chiếu rạp, phim bộ, phim lẻ từ nhiều quốc gia như Việt
                         Nam, Hàn Quốc, Trung Quốc, Thái Lan, Nhật Bản, Âu Mỹ... đa dạng thể loại. Khám phá <a href="/"
                             style="color:inherit !important; text-decoration:underline !important; background:transparent !important; border:none !important;">kho
-                            phim trực tuyến</a> hay nhất chất lượng 4K!
+                            phim trực tuyến</a> sắc nét chất lượng 4K tại aphim.store!
                     </p>
 
                     <div class="text-xs md:text-sm text-gray-400 font-medium text-left">
-                        Copyright ©2026 A Phim
+                        Copyright © 2026 APhim (aphim.store)
                     </div>
                 </div>
             </div>
@@ -374,7 +418,7 @@
             <div class="footer-col-right">
                 <h3 style="font-size:clamp(0.95rem,1.6vw,1.18rem);font-weight:500;color:rgba(255,255,255,0.78);line-height:1.5;letter-spacing:0.03em;margin:0 0 16px 0;max-width:380px;"
                     class="text-center">
-                    THÊM A PHIM VÀO MÀN HÌNH CHÍNH<br class="hidden md:inline" /> ĐỂ TRẢI NGHIỆM MƯỢT MÀ HƠN
+                    THÊM APHIM VÀO MÀN HÌNH CHÍNH<br class="hidden md:inline" /> ĐỂ TRẢI NGHIỆM MƯỢT MÀ HƠN
                 </h3>
                 <div class="flex gap-2.5 flex-wrap justify-center w-full">
                     <button onclick="aphimOpenGuide()" class="app-btn" type="button">
@@ -415,14 +459,14 @@
             style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid rgba(255,255,255,0.07);background:rgba(0,0,0,0.25);">
             <span
                 style="font-size:0.82rem;font-weight:800;color:#fff;text-transform:uppercase;letter-spacing:0.06em;">Hướng
-                dẫn cài đặt A Phim</span>
-            <button type="button" onclick="aphimCloseGuide()"
+                dẫn cài đặt APhim</span>
+            <button type="button" onclick="aphimCloseGuide()" aria-label="Đóng hướng dẫn cài đặt" title="Đóng"
                 style="width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,0.08);border:none;cursor:pointer;color:#aaa;font-size:1rem;display:flex;align-items:center;justify-content:center;">✕</button>
         </div>
         <div style="padding:14px;overflow-y:auto;max-height:78vh;">
             <picture>
                 <source srcset="/quangcao/HD_cai_app.webp" type="image/webp" />
-                <img src="/quangcao/HD_cai_app.png" alt="Hướng dẫn cài đặt" width="920" height="1380" loading="lazy"
+                <img src="/quangcao/HD_cai_app.png" alt="Hướng dẫn cài đặt ứng dụng APhim" width="920" height="1380" loading="lazy"
                     decoding="async" style="width:100%;height:auto;border-radius:8px;display:block;" />
             </picture>
         </div>

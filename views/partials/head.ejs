@@ -1,25 +1,37 @@
 <meta charset="UTF-8">
-<meta name="viewport"
-    content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <link rel="preload" as="image" href="/logo-aphim1.webp" type="image/webp" fetchpriority="high">
 
-<!-- ⚡ Tối ưu mạng: DNS-Prefetch & Preconnect giữ sẵn kết nối tới các cụm CDN Video & Ảnh -->
+<!-- ⚡ Tối ưu mạng: Preconnect & DNS-Prefetch hợp nhất (không trùng lặp) tới CDN Video, Ảnh & Font -->
+<link rel="preconnect" href="https://a.kvp726.com" crossorigin>
+<link rel="preconnect" href="https://b.kvp726.com" crossorigin>
+<link rel="preconnect" href="https://vip.opstream16.com" crossorigin>
+<link rel="preconnect" href="https://phimimg.com" crossorigin>
+<link rel="preconnect" href="https://phimapi.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://image.tmdb.org" crossorigin>
+<link rel="preconnect" href="https://img.phimapi.com" crossorigin>
+<link rel="preconnect" href="https://img.ophimimg.com" crossorigin>
+<link rel="preconnect" href="https://img.ophim.live" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+
 <link rel="dns-prefetch" href="https://a.kvp726.com">
 <link rel="dns-prefetch" href="https://b.kvp726.com">
 <link rel="dns-prefetch" href="https://vip.opstream16.com">
 <link rel="dns-prefetch" href="https://opstream16.com">
 <link rel="dns-prefetch" href="https://s1.phim128.tv">
 <link rel="dns-prefetch" href="https://phimimg.com">
-<link rel="dns-prefetch" href="https://img.ophimimg.com">
 <link rel="dns-prefetch" href="https://phimapi.com">
 <link rel="dns-prefetch" href="https://wsrv.nl">
-
-<link rel="preconnect" href="https://a.kvp726.com" crossorigin>
-<link rel="preconnect" href="https://b.kvp726.com" crossorigin>
-<link rel="preconnect" href="https://vip.opstream16.com" crossorigin>
-<link rel="preconnect" href="https://phimimg.com" crossorigin>
-<link rel="preconnect" href="https://phimapi.com" crossorigin>
+<link rel="dns-prefetch" href="https://fonts.googleapis.com">
+<link rel="dns-prefetch" href="https://fonts.gstatic.com">
+<link rel="dns-prefetch" href="https://image.tmdb.org">
+<link rel="dns-prefetch" href="https://img.phimapi.com">
+<link rel="dns-prefetch" href="https://img.ophimimg.com">
+<link rel="dns-prefetch" href="https://img.ophim.live">
+<link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <script>
     (function () {
         try {
@@ -132,86 +144,173 @@
     })();
 </script>
 
-<!-- ⚡ Consolidated Turbo DNS Prefetch & Preconnect -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preconnect" href="https://image.tmdb.org" crossorigin>
-<link rel="preconnect" href="https://phimimg.com" crossorigin>
-<link rel="preconnect" href="https://img.phimapi.com" crossorigin>
-<link rel="preconnect" href="https://img.ophimimg.com" crossorigin>
-<link rel="preconnect" href="https://img.ophim.live" crossorigin>
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="dns-prefetch" href="https://fonts.googleapis.com">
-<link rel="dns-prefetch" href="https://fonts.gstatic.com">
-<link rel="dns-prefetch" href="https://image.tmdb.org">
-<link rel="dns-prefetch" href="https://phimimg.com">
-<link rel="dns-prefetch" href="https://img.phimapi.com">
-<link rel="dns-prefetch" href="https://img.ophimimg.com">
-<link rel="dns-prefetch" href="https://img.ophim.live">
-<link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+<%
+  const _seoTitle = (typeof title !== 'undefined' && title)
+    ? String(title).trim()
+    : 'APhim - Xem Phim Online Full HD Vietsub Mới Nhất 2026';
+  const _seoDesc = (typeof metaDescription !== 'undefined' && metaDescription)
+    ? String(metaDescription).trim()
+    : 'APhim - Xem phim online Full HD 4K Vietsub, Thuyết minh miễn phí mượt mà. Kho phim lẻ, phim bộ, phim chiếu rạp mới nhất 2026 cập nhật liên tục.';
+  const _seoKeywords = (typeof metaKeywords !== 'undefined' && metaKeywords)
+    ? String(metaKeywords).trim()
+    : 'aphim, xem phim online, phim mới 2026, phim vietsub, phim thuyết minh, phim lồng tiếng, phim full hd, phim 4k, phim chiếu rạp, phim bộ, phim lẻ';
+  const _seoCanonical = (typeof canonicalUrl !== 'undefined' && canonicalUrl)
+    ? String(canonicalUrl).trim()
+    : 'https://aphim.store/';
+  const _seoImage = (typeof ogImage !== 'undefined' && ogImage)
+    ? String(ogImage).trim()
+    : 'https://aphim.store/android-chrome-512x512.png';
+  const _seoOgType = (typeof ogType !== 'undefined' && ogType)
+    ? String(ogType).trim()
+    : 'website';
+  const _robotsOverride = (typeof robotsMeta !== 'undefined' && robotsMeta)
+    ? String(robotsMeta).trim()
+    : ((typeof robotsContent !== 'undefined' && robotsContent)
+      ? String(robotsContent).trim()
+      : ((typeof robots !== 'undefined' && robots) ? String(robots).trim() : ''));
+  const _isProfileFlag = (typeof isProfilePage !== 'undefined' && isProfilePage)
+    || (typeof activePage !== 'undefined' && activePage === 'profile');
+  const _isNoindex = Boolean((typeof noindex !== 'undefined' && noindex) || _isProfileFlag || (_robotsOverride && /noindex/i.test(_robotsOverride)));
+  const _isNofollow = Boolean((typeof nofollow !== 'undefined' && nofollow) || _isProfileFlag || (_robotsOverride && /nofollow/i.test(_robotsOverride)));
+  const _robotsMeta = _robotsOverride || (
+    _isNoindex
+      ? (_isNofollow ? 'noindex, nofollow' : 'noindex, follow')
+      : (_isNofollow ? 'index, nofollow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1')
+  );
+  const _seoUpdatedIso = (typeof seoUpdatedIso !== 'undefined' && seoUpdatedIso)
+    ? String(seoUpdatedIso).trim()
+    : new Date(Date.now() + 7 * 3600 * 1000).toISOString().replace(/\.\d{3}Z$/, '+07:00');
+  const _globalSchemaData = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://aphim.store/#organization",
+        "name": "APhim",
+        "alternateName": ["APhim Super", "APhim Store", "A Phim"],
+        "url": "https://aphim.store/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://aphim.store/android-chrome-512x512.png",
+          "width": 512,
+          "height": 512
+        },
+        "email": "aphim8386@gmail.com",
+        "sameAs": [
+          "https://t.me/LostInavt"
+        ]
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://aphim.store/#website",
+        "name": "APhim",
+        "alternateName": ["APhim Super", "APhim Store", "A Phim"],
+        "url": "https://aphim.store/",
+        "inLanguage": "vi-VN",
+        "publisher": { "@id": "https://aphim.store/#organization" },
+        "dateModified": _seoUpdatedIso,
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": {
+            "@type": "EntryPoint",
+            "urlTemplate": "https://aphim.store/search?keyword={search_term_string}"
+          },
+          "query-input": "required name=search_term_string"
+        }
+      },
+      {
+        "@type": "SiteNavigationElement",
+        "name": "Phim Mới Cập Nhật",
+        "url": "https://aphim.store/danh-sach?list=phim-moi-cap-nhat"
+      },
+      {
+        "@type": "SiteNavigationElement",
+        "name": "Phim Bộ",
+        "url": "https://aphim.store/danh-sach?list=phim-bo"
+      },
+      {
+        "@type": "SiteNavigationElement",
+        "name": "Phim Lẻ",
+        "url": "https://aphim.store/danh-sach?list=phim-le"
+      },
+      {
+        "@type": "SiteNavigationElement",
+        "name": "Phim Chiếu Rạp",
+        "url": "https://aphim.store/danh-sach?list=phim-chieu-rap"
+      },
+      {
+        "@type": "SiteNavigationElement",
+        "name": "Hoạt Hình Anime",
+        "url": "https://aphim.store/danh-sach?list=hoat-hinh"
+      },
+      {
+        "@type": "SiteNavigationElement",
+        "name": "Phim Song Ngữ",
+        "url": "https://aphim.store/phim-song-ngu"
+      },
+      {
+        "@type": "SiteNavigationElement",
+        "name": "Phim Ngắn",
+        "url": "https://aphim.store/phim-ngan"
+      },
+      {
+        "@type": "SiteNavigationElement",
+        "name": "Reels Review Phim",
+        "url": "https://aphim.store/reels"
+      },
+      {
+        "@type": "SiteNavigationElement",
+        "name": "Thể Loại Phim",
+        "url": "https://aphim.store/categories"
+      },
+      {
+        "@type": "SiteNavigationElement",
+        "name": "Phim Theo Quốc Gia",
+        "url": "https://aphim.store/phim-theo-quoc-gia"
+      }
+    ]
+  };
+%>
 
-<title>
-    <%= typeof title !=='undefined' ? title : 'APhim - Xem Phim Online Full HD Vietsub Mới Nhất 2026' %>
-</title>
-<meta name="description"
-    content="<%= typeof metaDescription !== 'undefined' ? metaDescription : 'APhim Super - Website xem phim online chất lượng cao, không giật lag. Kho phim lẻ, phim bộ mới nhất 2026, phim Vietsub Thuyết minh Full HD cập nhật liên tục.' %>" />
-<meta name="keywords"
-    content="<%= typeof metaKeywords !== 'undefined' ? metaKeywords : 'phim le moi, phim online net, phim vietsub, phim moi hay nhat, xem phim full hd, aphim, phim chieu rap, xem phim online' %>" />
-<meta name="robots" content="<%= (typeof noindex !== 'undefined' && noindex) ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1' %>" />
-<meta name="author" content="APhim Super" />
+<title><%= _seoTitle %></title>
+<meta name="description" content="<%= _seoDesc %>" />
+<meta name="keywords" content="<%= _seoKeywords %>" />
+<meta name="robots" content="<%= _robotsMeta %>" />
+<meta name="author" content="APhim" />
 
-<!-- Canonical & Open Graph (Facebook, Zalo, Telegram, Discord) -->
-<link rel="canonical" href="<%= typeof canonicalUrl !== 'undefined' ? canonicalUrl : 'https://aphim.store/' %>" />
-<meta property="og:title"
-    content="<%= typeof title !== 'undefined' ? title : 'APhim Super - Xem Phim Online Full HD' %>" />
-<meta property="og:description"
-    content="<%= typeof metaDescription !== 'undefined' ? metaDescription : 'Website xem phim online net mượt không giật lag. Kho phim mới cập nhật liên tục.' %>" />
-<meta property="og:image"
-    content="<%= typeof ogImage !== 'undefined' && ogImage ? ogImage : 'https://aphim.store/android-chrome-512x512.png' %>" />
-<meta property="og:image:alt" content="<%= typeof title !== 'undefined' ? title : 'APhim Super' %>" />
-<meta property="og:url" content="<%= typeof canonicalUrl !== 'undefined' ? canonicalUrl : 'https://aphim.store/' %>" />
-<meta property="og:type" content="<%= typeof ogType !== 'undefined' ? ogType : 'website' %>" />
-<meta property="og:site_name" content="APhim Super" />
+<!-- Canonical, Hreflang & Open Graph (Facebook, Zalo, Telegram, Discord) -->
+<link rel="canonical" href="<%= _seoCanonical %>" />
+<% if (!_isNoindex) { %>
+<link rel="alternate" hreflang="vi" href="<%= _seoCanonical %>" />
+<link rel="alternate" hreflang="x-default" href="<%= _seoCanonical %>" />
+<% } %>
+<meta property="og:title" content="<%= _seoTitle %>" />
+<meta property="og:description" content="<%= _seoDesc %>" />
+<meta property="og:image" content="<%= _seoImage %>" />
+<meta property="og:image:alt" content="<%= _seoTitle %>" />
+<meta property="og:url" content="<%= _seoCanonical %>" />
+<meta property="og:type" content="<%= _seoOgType %>" />
+<meta property="og:site_name" content="APhim" />
 <meta property="og:locale" content="vi_VN" />
-<% const _seoUpdatedIso = (typeof seoUpdatedIso !== 'undefined' && seoUpdatedIso) ? seoUpdatedIso : new Date(Date.now() + 7 * 3600 * 1000).toISOString().replace(/\.\d{3}Z$/, '+07:00'); %>
 <meta property="og:updated_time" content="<%= _seoUpdatedIso %>" />
+<% if (_seoOgType === 'article') { %>
 <meta property="article:modified_time" content="<%= _seoUpdatedIso %>" />
-<meta name="lastmod" content="<%= _seoUpdatedIso %>" />
+<% } %>
 
 <!-- Twitter Card Tags (X / Twitter) -->
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title"
-    content="<%= typeof title !== 'undefined' ? title : 'APhim Super - Xem Phim Online Full HD' %>" />
-<meta name="twitter:description"
-    content="<%= typeof metaDescription !== 'undefined' ? metaDescription : 'Website xem phim online net mượt không giật lag.' %>" />
-<meta name="twitter:image"
-    content="<%= typeof ogImage !== 'undefined' && ogImage ? ogImage : 'https://aphim.store/android-chrome-512x512.png' %>" />
+<meta name="twitter:title" content="<%= _seoTitle %>" />
+<meta name="twitter:description" content="<%= _seoDesc %>" />
+<meta name="twitter:image" content="<%= _seoImage %>" />
+<meta name="twitter:image:alt" content="<%= _seoTitle %>" />
 
-<!-- Schema.org JSON-LD: WebSite with SearchAction -->
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  "name": "APhim Super",
-  "url": "https://aphim.store/",
-  "dateModified": "<%= _seoUpdatedIso %>",
-  "potentialAction": {
-    "@type": "SearchAction",
-    "target": {
-      "@type": "EntryPoint",
-      "urlTemplate": "https://aphim.store/search?keyword={search_term_string}"
-    },
-    "query-input": "required name=search_term_string"
-  }
-}
-</script>
+<!-- Schema.org JSON-LD: Organization, WebSite & SiteNavigationElement -->
+<script id="aphim-global-schema" type="application/ld+json"><%- JSON.stringify(_globalSchemaData).replace(/</g, '\\u003c') %></script>
 
-<% if (typeof schemaData !=='undefined' && schemaData) { %>
-    <!-- Schema.org JSON-LD: Dynamic Movie / TVShow / Breadcrumbs Structured Data -->
-    <script type="application/ld+json">
-<%- JSON.stringify(schemaData) %>
-</script>
-    <% } %>
+<% if (typeof schemaData !== 'undefined' && schemaData) { %>
+<!-- Schema.org JSON-LD: Dynamic Page / Movie / TVSeries / BreadcrumbList -->
+<script id="aphim-ssr-schema" type="application/ld+json"><%- JSON.stringify(schemaData).replace(/</g, '\\u003c') %></script>
+<% } %>
 
         <!-- Favicon & PWA Manifest -->
         <link rel="manifest" href="/manifest.json">
@@ -532,7 +631,7 @@
         <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20272" media="print" data-defer-css="1">
         <script src="/js/config.js?v=100" defer></script>
         <script src="/js/toast-system.js?v=102" defer></script>
-        <script>window.__BILINGUAL_SLUGS__ = new Set(<%- JSON.stringify(typeof bilingualSlugs !== 'undefined' ? bilingualSlugs : []) %>);</script>
+        <script>window.__BILINGUAL_SLUGS__ = new Set(<%- JSON.stringify(typeof bilingualSlugs !== 'undefined' ? bilingualSlugs : []).replace(/</g, '\\u003c') %>);</script>
         <script src="/js/aphim-core-api.js?v=10029" defer></script>
         <script src="/js/nav-instant-suggest.js?v=10005" defer></script>
         <!-- ⚡ Next-Gen Speculation Rules API (Chrome / Android 0ms Instant Navigation) -->
@@ -572,7 +671,9 @@
                 "or": [
                   { "href_matches": "/danh-sach*" },
                   { "href_matches": "/categories*" },
-                  { "href_matches": "/phim-theo-quoc-gia*" }
+                  { "href_matches": "/phim-theo-quoc-gia*" },
+                  { "href_matches": "/phim-ngan*" },
+                  { "href_matches": "/reels*" }
                 ]
               },
               "eagerness": "moderate"

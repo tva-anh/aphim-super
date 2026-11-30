@@ -1,7 +1,39 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-    <%- include('partials/head') %>
+    <%
+      const _termsTitle = (typeof title !== 'undefined' && title) ? title : 'Điều Khoản Sử Dụng Dịch Vụ - APhim';
+      const _termsDesc = (typeof metaDescription !== 'undefined' && metaDescription) ? metaDescription : 'Quy định, thỏa thuận sử dụng dịch vụ xem phim trực tuyến và thông báo bản quyền DMCA tại APhim (aphim.store).';
+      const _termsCanonical = (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/dieu-khoan-su-dung';
+      const _termsSchema = (typeof schemaData !== 'undefined' && schemaData) ? schemaData : {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebPage",
+            "@id": _termsCanonical + "#webpage",
+            "url": _termsCanonical,
+            "name": _termsTitle,
+            "description": _termsDesc,
+            "inLanguage": "vi-VN",
+            "isPartOf": { "@id": "https://aphim.store/#website" }
+          },
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Trang Chủ", "item": "https://aphim.store/" },
+              { "@type": "ListItem", "position": 2, "name": "Điều Khoản Sử Dụng", "item": _termsCanonical }
+            ]
+          }
+        ]
+      };
+    %>
+    <%- include('partials/head', {
+      title: _termsTitle,
+      metaDescription: _termsDesc,
+      metaKeywords: (typeof metaKeywords !== 'undefined' && metaKeywords) ? metaKeywords : 'điều khoản sử dụng aphim, quy định xem phim, bản quyền dmca aphim, aphim8386@gmail.com',
+      canonicalUrl: _termsCanonical,
+      schemaData: _termsSchema
+    }) %>
 </head>
 <body class="bg-[#1f2331] text-gray-200 min-h-screen pt-28 md:pt-32 flex flex-col font-sans">
     <%- include('partials/header') %>
@@ -12,13 +44,13 @@
             <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-amber-500/10 via-transparent to-transparent opacity-60 pointer-events-none"></div>
             <div class="app-container relative z-10 text-center">
                 <div class="inline-flex items-center gap-2 px-3.5 py-1.5 bg-[#fcd576]/10 text-[#fcd576] border border-[#fcd576]/20 rounded-full text-xs font-bold uppercase tracking-wider mb-4 shadow-sm static-pill-badge">
-                    Quy Định & Thỏa Thuận
+                    Quy Định &amp; Thỏa Thuận
                 </div>
                 <h1 class="text-2xl sm:text-3xl md:text-5xl font-black text-white tracking-tight mb-4 leading-tight static-page-title">
                     ĐIỀU KHOẢN SỬ DỤNG
                 </h1>
                 <p class="text-gray-300 text-sm md:text-base max-w-3xl mx-auto leading-relaxed font-medium static-page-desc">
-                    Vui lòng đọc kỹ các điều khoản sử dụng dưới đây trước khi truy cập và trải nghiệm dịch vụ xem phim tại A Phim Super.
+                    Vui lòng đọc kỹ các điều khoản sử dụng dưới đây trước khi truy cập và trải nghiệm dịch vụ xem phim tại APhim (aphim.store).
                 </p>
             </div>
         </section>
@@ -33,17 +65,17 @@
                         1. Chấp nhận điều khoản
                     </h2>
                     <p class="text-gray-300 text-sm md:text-base leading-relaxed text-justify">
-                        Khi truy cập, xem phim hoặc sử dụng bất kỳ tính năng nào trên <strong class="text-[#fcd576]">A Phim Super</strong>, bạn mặc nhiên đồng ý tuân thủ tất cả các quy định và điều khoản dịch vụ được niêm yết công khai tại đây. Trường hợp không đồng ý với bất kỳ nội dung nào, vui lòng dừng sử dụng dịch vụ.
+                        Khi truy cập, xem phim hoặc sử dụng bất kỳ tính năng nào trên <strong class="text-[#fcd576]">APhim</strong>, bạn mặc nhiên đồng ý tuân thủ tất cả các quy định và điều khoản dịch vụ được niêm yết công khai tại đây. Trường hợp không đồng ý với bất kỳ nội dung nào, vui lòng dừng sử dụng dịch vụ.
                     </p>
                 </div>
 
                 <!-- Clause 2 -->
                 <div class="bg-[#1f212d] border border-white/10 rounded-2xl p-6 md:p-8 space-y-4 shadow-xl hover:border-[#fcd576]/30 transition-all static-card" style="margin-bottom: 24px !important;">
                     <h2 class="text-lg md:text-xl font-bold text-white tracking-wide static-card-title">
-                        2. Quyền sở hữu trí tuệ & Thông báo bản quyền (DMCA Notice)
+                        2. Quyền sở hữu trí tuệ &amp; Thông báo bản quyền (DMCA Notice)
                     </h2>
                     <p class="text-gray-300 text-sm md:text-base leading-relaxed text-justify">
-                        A Phim Super hoạt động như một công cụ tìm kiếm và tổng hợp các liên kết video công khai trên mạng Internet. Tất cả các nội dung phim ảnh được phát trên trình phát đều được lưu trữ trên các máy chủ đám mây của bên thứ ba. Chúng tôi không chủ động lưu trữ hay đăng tải các tệp video này trên hệ thống máy chủ riêng.
+                        APhim hoạt động như một công cụ tìm kiếm và tổng hợp các liên kết video công khai trên mạng Internet. Tất cả các nội dung phim ảnh được phát trên trình phát đều được lưu trữ trên các máy chủ đám mây của bên thứ ba. Chúng tôi không chủ động lưu trữ hay đăng tải các tệp video này trên hệ thống máy chủ riêng.
                     </p>
                     <div class="p-4 bg-[#181921] border border-white/10 rounded-xl space-y-2 mt-3 static-sub-box">
                         <div class="text-white font-bold text-sm static-card-title">Gửi khiếu nại bản quyền:</div>
@@ -65,18 +97,18 @@
                     </h2>
                     <ul class="list-disc pl-6 space-y-2.5 text-gray-300 text-sm md:text-base leading-relaxed">
                         <li>Sử dụng các phần mềm tự động, cào dữ liệu (bot, crawler, scraper) gây quá tải hạ tầng mạng của website.</li>
-                        <li>Thực hiện các hành vi tấn công từ chối dịch vụ (DDOS), phát tán vi-rút hoặc mã độc hại.</li>
-                        <li>Đăng tải bình luận chứa từ ngữ thù xách, vi phạm pháp luật hoặc quảng cáo rác (spam).</li>
+                        <li>Thực hiện các hành vi tấn công từ chối dịch vụ (DDoS), phát tán virus hoặc mã độc hại.</li>
+                        <li>Đăng tải bình luận chứa từ ngữ thù địch, xúc phạm, vi phạm pháp luật hoặc quảng cáo rác (spam).</li>
                     </ul>
                 </div>
 
                 <!-- Clause 4 -->
                 <div class="bg-[#1f212d] border border-white/10 rounded-2xl p-6 md:p-8 space-y-4 shadow-xl hover:border-[#fcd576]/30 transition-all static-card" style="margin-bottom: 24px !important;">
                     <h2 class="text-lg md:text-xl font-bold text-white tracking-wide static-card-title">
-                        4. Giới hạn trách nhiệm pháp lý
+                        4. Giới hạn trách nhiệm pháp lý (2026)
                     </h2>
                     <p class="text-gray-300 text-sm md:text-base leading-relaxed text-justify">
-                        Website được vận hành trên tinh thần chia sẻ giải trí phi lợi nhuận. A Phim Super không đảm bảo dịch vụ luôn diễn ra mà hoàn toàn không có trục trặc kỹ thuật do đường truyền Internet quốc tế. Chúng tôi không chịu trách nhiệm với những thiệt hại trực tiếp hay gián tiếp phát sinh ngoài ý muốn từ việc truy cập website.
+                        Website được vận hành trên tinh thần chia sẻ giải trí phi lợi nhuận. APhim không đảm bảo dịch vụ luôn vận hành liên tục mà hoàn toàn không có trục trặc kỹ thuật do đường truyền Internet quốc tế. Chúng tôi không chịu trách nhiệm với những thiệt hại trực tiếp hay gián tiếp phát sinh ngoài ý muốn từ việc truy cập website. Xem thêm <a href="/chinh-sach-bao-mat" class="text-[#fcd576] underline">Chính sách bảo mật</a> và <a href="/lien-he" class="text-[#fcd576] underline">Liên hệ</a>.
                     </p>
                 </div>
 
