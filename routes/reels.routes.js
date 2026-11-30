@@ -33,11 +33,15 @@ const GENRE_LABELS = {
     'vien-tuong': 'Viễn Tưởng',
     'tam-ly': 'Tâm Lý',
     'vo-thuat': 'Võ Thuật',
-    'hoat-hinh': 'Hoạt Hình & Anime',
+    'hoat-hinh': 'Hoạt Hình Anime',
     'chinh-kich': 'Chính Kịch',
     'hinh-su': 'Hình Sự',
     'tai-lieu': 'Tài Liệu',
-    'phieu-luu': 'Phiêu Lưu'
+    'phieu-luu': 'Phiêu Lưu',
+    'gia-dinh': 'Gia Đình',
+    'bi-an': 'Bí Ẩn',
+    'hoc-duong': 'Học Đường',
+    'than-thoai': 'Thần Thoại'
 };
 
 const COUNTRY_LABELS = {
@@ -48,8 +52,61 @@ const COUNTRY_LABELS = {
     'thai-lan': 'Thái Lan',
     'nhat-ban': 'Nhật Bản',
     'hong-kong': 'Hồng Kông',
-    'dai-loan': 'Đài Loan'
+    'dai-loan': 'Đài Loan',
+    'an-do': 'Ấn Độ',
+    'anh': 'Anh',
+    'phap': 'Pháp',
+    'duc': 'Đức',
+    'canada': 'Canada'
 };
+
+function cleanReelsSeoText(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#0*39;|&apos;/gi, "'")
+        .replace(/\.{2,}/g, '.')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function truncateReelsWords(text, maxLen, suffix = '...') {
+    const clean = cleanReelsSeoText(text);
+    if (!clean || clean.length <= maxLen) return clean;
+    const limit = Math.max(10, maxLen - suffix.length);
+    let cut = clean.slice(0, limit);
+    if (clean.charAt(limit) && !/[\s.,;:!?()\[\]]/.test(clean.charAt(limit))) {
+        const lastSpace = cut.lastIndexOf(' ');
+        if (lastSpace >= Math.floor(limit * 0.5)) cut = cut.slice(0, lastSpace);
+    }
+    cut = cut.replace(/[\s,;:\-|/(\[.]+$/g, '').trim();
+    return cut ? `${cut}${suffix}` : clean.slice(0, limit).trim();
+}
+
+function formatReelsTitle(rawTitle, maxLen = 65) {
+    const clean = cleanReelsSeoText(rawTitle);
+    if (!clean) return 'Review Phim Hay Mới Nhất 2026 - APhim';
+    if (clean.length <= maxLen) return clean;
+    const brand = ' - APhim';
+    const normalized = clean
+        .replace(/\s*\|\s*APhim\s+Super$/i, brand)
+        .replace(/\s*\|\s*APhim$/i, brand);
+    if (normalized.length <= maxLen) return normalized;
+    if (normalized.endsWith(brand)) {
+        const main = normalized.slice(0, normalized.length - brand.length).trim();
+        return `${truncateReelsWords(main, maxLen - brand.length, '...')}${brand}`;
+    }
+    return truncateReelsWords(normalized, maxLen, '...');
+}
+
+function formatReelsDesc(rawDesc, maxLen = 155) {
+    return truncateReelsWords(rawDesc, maxLen, '...');
+}
 
 // Helper: Xây dựng Schema.org JSON-LD VideoObject & ItemList & Breadcrumbs cho Google Rich Snippets chuẩn 5 sao
 function buildReelsSeoSchema({ title, description, canonicalUrl, featuredItem, items = [] }) {
@@ -245,41 +302,9 @@ function buildReelsSeoSchema({ title, description, canonicalUrl, featuredItem, i
         };
 
         schemas.push(videoSchema);
-
-        // 3. FAQPage Schema (Hiển thị Accordion hỏi đáp trực tiếp trên kết quả tìm kiếm Google)
-        schemas.push({
-            "@context": "https://schema.org",
-            "@type": "FAQPage",
-            "mainEntity": [
-                {
-                    "@type": "Question",
-                    "name": `Nội dung video review phim ${mTitle} có gì nổi bật?`,
-                    "acceptedAnswer": {
-                        "@type": "Answer",
-                        "text": `Video review tóm tắt ngắn gọn và chi tiết toàn bộ diễn biến, cao trào và đoạn kết của phim ${mTitle} (${year}). Giúp người xem nắm bắt cốt truyện nhanh chóng trước khi thưởng thức trọn bộ phim.`
-                    }
-                },
-                {
-                    "@type": "Question",
-                    "name": `Xem phim ${mTitle} trọn bộ Vietsub Thuyết minh Full HD ở đâu?`,
-                    "acceptedAnswer": {
-                        "@type": "Answer",
-                        "text": `Bạn có thể bấm trực tiếp vào nút 'Xem Phim Ngay' trên APhim Super để thưởng thức trọn bộ phim ${mTitle} với chất lượng Full HD, Vietsub và Thuyết minh tốc độ cao hoàn toàn miễn phí.`
-                    }
-                },
-                {
-                    "@type": "Question",
-                    "name": `Phim ${mTitle} được đánh giá bao nhiêu điểm?`,
-                    "acceptedAnswer": {
-                        "@type": "Answer",
-                        "text": `Phim ${mTitle} hiện đang nhận được đánh giá ${featuredItem.rating || '9.5'}/10 điểm từ cộng đồng người xem và chuyên trang phê bình điện ảnh.`
-                    }
-                }
-            ]
-        });
     }
 
-    // 4. ItemList Schema (Carousel Video liên quan trên Google Search)
+    // 3. ItemList Schema (Carousel Video liên quan trên Google Search)
     if (items && items.length > 0) {
         schemas.push({
             "@context": "https://schema.org",
@@ -331,13 +356,18 @@ router.get('/', async (req, res) => {
             initialItems = feedData.items;
         }
 
-        const pageTitle = tab === 'review' 
-            ? 'Review Phim Hay | Tóm Tắt & Phân Tích Phim Mới | APhim Super'
-            : 'Dành Cho Bạn | Reels Phim Ngắn & Trích Đoạn Hot | APhim Super';
-            
-        const metaDescription = 'Xem video Dành cho bạn và Review phim, tóm tắt trọn bộ phim chiếu rạp, anime vietsub cực cuốn theo phong cách lướt TikTok mượt mà tại APhim Super.';
+        const currentYear = Math.max(2026, new Date().getFullYear());
+        const pageTitle = formatReelsTitle(
+            tab === 'review'
+                ? `Review Phim Hay Mới Nhất ${currentYear} - Tóm Tắt Phim - APhim`
+                : `Reels Phim Ngắn & Trích Đoạn Hot ${currentYear} - APhim`,
+            65
+        );
+
+        const metaDescription = formatReelsDesc('Xem video Review phim hay, tóm tắt trọn bộ phim chiếu rạp, anime Vietsub Thuyết Minh Full HD theo phong cách lướt dọc mượt mà tại APhim.', 155);
         const canonicalUrl = `https://aphim.store/reels${rawTab === 'reel' || rawTab === 'for-you' ? '?tab=reel' : ''}`;
         const featuredItem = initialItems[0] || null;
+        const hasSearchFilter = Boolean(req.query.q);
 
         const seoSchema = buildReelsSeoSchema({
             title: pageTitle,
@@ -348,14 +378,20 @@ router.get('/', async (req, res) => {
         });
 
         res.set({
-            'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+            'Cache-Control': hasSearchFilter ? 'no-store, no-cache, must-revalidate' : 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
             'X-Response-Time-Optimization': 'Instant-Memory-Cache-v2'
         });
+        if (hasSearchFilter) {
+            res.setHeader('X-Robots-Tag', 'noindex, follow');
+        }
 
         res.render('reels', {
             title: pageTitle,
             metaDescription,
+            metaKeywords: `review phim hay ${currentYear}, tóm tắt phim, reels phim ngắn, review phim chiếu rạp, phim Vietsub Full HD, APhim`,
             canonicalUrl,
+            noindex: hasSearchFilter,
+            robotsMeta: hasSearchFilter ? 'noindex, follow' : undefined,
             ogImage: featuredItem?.poster || featuredItem?.thumb || 'https://aphim.store/android-chrome-512x512.png',
             ogType: 'video.other',
             schemaData: seoSchema,
@@ -464,13 +500,17 @@ router.get('/review/:slug', async (req, res) => {
             targetItem = pool[0];
         }
 
-        const movieTitle = targetItem?.movieTitle || targetItem?.title || rawSlug.replace(/-/g, ' ').toUpperCase();
-        const originTitle = targetItem?.originTitle || '';
-        const year = targetItem?.year || '2026';
-        
-        const pageTitle = `Review Phim ${movieTitle} (${year}) - Tóm Tắt Trọn Bộ Cực Cuốn | APhim Super`;
-        const metaDescription = `Xem video review phim ${movieTitle}${originTitle ? ` (${originTitle})` : ''} cực hay, tóm tắt trọn bộ, phân tích đoạn kết và các tình tiết đắt giá. Bấm xem trọn bộ phim Full HD Vietsub tốc độ cao tại APhim Super.`;
-        const metaKeywords = `review phim ${movieTitle}, tóm tắt phim ${movieTitle}, review ${movieTitle} ${year}, giải thích cái kết ${movieTitle}, xem review ${movieTitle}, xem phim ${movieTitle}, aphim reels`;
+        const movieTitle = cleanReelsSeoText(targetItem?.movieTitle || targetItem?.title || rawSlug.replace(/-/g, ' '));
+        const originTitle = cleanReelsSeoText(targetItem?.originTitle || '');
+        const year = String(targetItem?.year || Math.max(2026, new Date().getFullYear()));
+        const hasReviewPrefix = /^review\s+/i.test(movieTitle);
+        const hasYearSuffix = new RegExp(`\\b${year}\\b`).test(movieTitle);
+        const baseReviewLabel = `${hasReviewPrefix ? '' : 'Review Phim '}${movieTitle}${hasYearSuffix ? '' : ` (${year})`}`;
+        const originParen = (originTitle && originTitle.toLowerCase() !== movieTitle.toLowerCase()) ? ` (${originTitle})` : '';
+
+        const pageTitle = formatReelsTitle(`${baseReviewLabel} Vietsub - APhim`, 65);
+        const metaDescription = formatReelsDesc(`Xem video review phim ${movieTitle}${originParen} (${year}) tóm tắt trọn bộ, phân tích tình tiết đắt giá và xem phim Full HD Vietsub tại APhim.`, 155);
+        const metaKeywords = `review phim ${movieTitle}, tóm tắt phim ${movieTitle}, review ${movieTitle} ${year}, giải thích cái kết ${movieTitle}, xem phim ${movieTitle} Vietsub, APhim`;
         const canonicalUrl = `https://aphim.store/reels/review/${rawSlug}`;
 
         const seoSchema = buildReelsSeoSchema({
@@ -521,8 +561,9 @@ router.get('/chu-de/:genreSlug', async (req, res) => {
         const initialItems = feedData.items || [];
         const featuredItem = initialItems[0] || null;
 
-        const pageTitle = `Top Video Review Phim ${genreName} Hay Nhất 2026 - Tóm Tắt Cực Cuốn | APhim Super`;
-        const metaDescription = `Tuyển tập các video review phim ${genreName} chọn lọc hay nhất, tóm tắt kịch tính, phân tích sâu sắc. Lướt xem video và chuyển sang xem phim trọn bộ mượt mà tại APhim Super.`;
+        const currentYear = Math.max(2026, new Date().getFullYear());
+        const pageTitle = formatReelsTitle(`Review Phim ${genreName} Hay Nhất ${currentYear} - APhim`, 65);
+        const metaDescription = formatReelsDesc(`Tuyển tập video review phim ${genreName.toLowerCase()} chọn lọc hay nhất ${currentYear}, tóm tắt kịch tính và xem trọn bộ Full HD Vietsub tại APhim.`, 155);
         const canonicalUrl = `https://aphim.store/reels/chu-de/${genreSlug}`;
 
         const seoSchema = buildReelsSeoSchema({
@@ -572,8 +613,9 @@ router.get('/quoc-gia/:countrySlug', async (req, res) => {
         const initialItems = feedData.items || [];
         const featuredItem = initialItems[0] || null;
 
-        const pageTitle = `Top Video Review Phim ${countryName} Hay Nhất 2026 | APhim Super`;
-        const metaDescription = `Tổng hợp những video review phim ${countryName} đỉnh cao, tóm tắt trọn bộ vietsub/thuyết minh cực hay chuẩn phong cách TikTok lướt nhanh tại APhim Super.`;
+        const currentYear = Math.max(2026, new Date().getFullYear());
+        const pageTitle = formatReelsTitle(`Review Phim ${countryName} Hay Nhất ${currentYear} - APhim`, 65);
+        const metaDescription = formatReelsDesc(`Tổng hợp video review phim ${countryName} hay nhất ${currentYear}, tóm tắt trọn bộ Vietsub Thuyết Minh Full HD tại APhim.`, 155);
         const canonicalUrl = `https://aphim.store/reels/quoc-gia/${countrySlug}`;
 
         const seoSchema = buildReelsSeoSchema({

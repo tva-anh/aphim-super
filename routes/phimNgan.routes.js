@@ -28,13 +28,63 @@ const streamingAxios = axios.create({
 // 🚀 SEO STRATEGY SUITE: DYNAMIC METADATA & SCHEMA BUILDER
 // =======================================================
 const SITE_CANONICAL = 'https://aphim.store';
-const DEFAULT_SEO_KEYWORDS = 'phim ngan, phim ngan hay, phim ngan 2026, xem phim ngan, phim ngan vietsub, phim ngan thuyet minh, phim ngan trung quoc, phim ngan douyin, phim ngan tiktok, phim ngan tong tai, phim ngan bao thu, phim ngan nghich tap, phim ngan xuyen khong, aphim phim ngan';
+const DEFAULT_SEO_KEYWORDS = 'phim ngắn, phim ngắn hay 2026, xem phim ngắn Vietsub, phim ngắn Thuyết Minh, phim ngắn tổng tài, phim ngắn nghịch tập, phim ngắn báo thù, phim ngắn xuyên không, phim ngắn Full HD, APhim';
 const DEFAULT_OG_IMAGE = `${SITE_CANONICAL}/logo-aphim2.png`;
 
+function cleanPhimNganText(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#0*39;|&apos;/gi, "'")
+        .replace(/\.{2,}/g, '.')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function truncatePhimNganWords(text, maxLen, suffix = '...') {
+    const clean = cleanPhimNganText(text);
+    if (!clean || clean.length <= maxLen) return clean;
+    const limit = Math.max(10, maxLen - suffix.length);
+    let cut = clean.slice(0, limit);
+    if (clean.charAt(limit) && !/[\s.,;:!?()\[\]]/.test(clean.charAt(limit))) {
+        const lastSpace = cut.lastIndexOf(' ');
+        if (lastSpace >= Math.floor(limit * 0.5)) cut = cut.slice(0, lastSpace);
+    }
+    cut = cut.replace(/[\s,;:\-|/(\[.]+$/g, '').trim();
+    return cut ? `${cut}${suffix}` : clean.slice(0, limit).trim();
+}
+
+function formatPhimNganTitle(rawTitle, maxLen = 65) {
+    const clean = cleanPhimNganText(rawTitle);
+    if (!clean) return 'Phim Ngắn Hay Mới Nhất 2026 Vietsub - APhim';
+    if (clean.length <= maxLen) return clean;
+    const brand = ' - APhim';
+    const normalized = clean
+        .replace(/\s*\|\s*APhim\s+Phim\s+Ngắn$/i, brand)
+        .replace(/\s*\|\s*Phim\s+Ngắn\s+APhim$/i, brand)
+        .replace(/\s*\|\s*APhim$/i, brand);
+    if (normalized.length <= maxLen) return normalized;
+    if (normalized.endsWith(brand)) {
+        const main = normalized.slice(0, normalized.length - brand.length).trim();
+        return `${truncatePhimNganWords(main, maxLen - brand.length, '...')}${brand}`;
+    }
+    return truncatePhimNganWords(normalized, maxLen, '...');
+}
+
+function formatPhimNganDesc(rawDesc, maxLen = 155) {
+    return truncatePhimNganWords(rawDesc, maxLen, '...');
+}
+
 function buildPhimNganSEO(type, params = {}) {
+    const currentYear = Math.max(2026, new Date().getFullYear());
     if (type === 'home') {
-        const title = 'Phim Ngắn Hay Mới Nhất 2026 - Tuyển Tập Phim Ngắn Kịch Tính Vietsub Trọn Bộ | APhim';
-        const metaDescription = 'Xem kho phim ngắn hay mới nhất 2026 chất lượng cao Full HD Vietsub Thuyết minh. Tổng hợp tuyển tập phim ngắn tổng tài, nghịch tập, trọng sinh báo thù, tình cảm đô thị hấp dẫn, cập nhật tập mới nhanh nhất mỗi ngày tại APhim.';
+        const title = formatPhimNganTitle(`Phim Ngắn Hay Mới Nhất ${currentYear} Vietsub Full HD - APhim`, 65);
+        const metaDescription = formatPhimNganDesc(`Xem kho phim ngắn hay mới nhất ${currentYear} Full HD Vietsub, Thuyết Minh: tổng tài, nghịch tập, báo thù kịch tính cập nhật mỗi ngày tại APhim.`, 155);
         const canonicalUrl = `${SITE_CANONICAL}/phim-ngan`;
         const schemaData = {
             '@context': 'https://schema.org',
@@ -48,16 +98,16 @@ function buildPhimNganSEO(type, params = {}) {
                 },
                 {
                     '@type': 'CollectionPage',
-                    'name': 'Kho Phim Ngắn Hay Kịch Tính 2026 - APhim Super',
+                    'name': `Kho Phim Ngắn Hay Kịch Tính ${currentYear} - APhim`,
                     'description': metaDescription,
                     'url': canonicalUrl,
-                    'inLanguage': 'vi'
+                    'inLanguage': 'vi-VN'
                 }
             ]
         };
         return {
             title,
-            pageTitle: 'Kho Phim Ngắn - AllShorts APhim',
+            pageTitle: 'Kho Phim Ngắn APhim',
             metaDescription,
             metaKeywords: DEFAULT_SEO_KEYWORDS,
             canonicalUrl,
@@ -69,13 +119,14 @@ function buildPhimNganSEO(type, params = {}) {
 
     if (type === 'detail') {
         const drama = params.drama || {};
-        const titleText = drama.title || 'Phim Ngắn Chọn Lọc';
-        const totalEp = (drama.episodes && drama.episodes.length) ? drama.episodes.length : (drama.totalEpisodes || 'Nhiều');
-        const introText = (drama.intro || `Xem trọn bộ phim ngắn ${titleText} kịch tính, lôi cuốn`).slice(0, 160).trim();
-        const title = `${titleText} - Xem Trọn Bộ Full HD Vietsub | Phim Ngắn APhim`;
-        const metaDescription = `Xem trọn bộ phim ngắn ${titleText} (${totalEp} tập) Full HD Vietsub Thuyết minh hay nhất. ${introText}. Xem ngay miễn phí tại APhim Phim Ngắn.`;
-        const metaKeywords = `${titleText}, xem phim ${titleText}, ${titleText} vietsub, ${titleText} thuyet minh, ${titleText} tron bo, phim ngan ${titleText}, phim ngan vietsub, aphim phim ngan, xem phim online`;
-        const canonicalUrl = `${SITE_CANONICAL}/phim-ngan/thong-tin/${drama.id || ''}`;
+        const titleText = cleanPhimNganText(drama.title || 'Phim Ngắn Chọn Lọc');
+        const totalEp = (drama.episodes && drama.episodes.length) ? drama.episodes.length : (drama.totalEpisodes || 'nhiều');
+        const introText = drama.intro ? truncatePhimNganWords(drama.intro, 75, '...') : '';
+        const title = formatPhimNganTitle(`${titleText} - Phim Ngắn Full HD Vietsub - APhim`, 65);
+        const metaDescription = formatPhimNganDesc(`Xem trọn bộ phim ngắn ${titleText} (${totalEp} tập) Full HD Vietsub, Thuyết Minh hay nhất.${introText ? ' ' + introText : ''} Xem miễn phí tại APhim.`, 155);
+        const metaKeywords = `${titleText}, xem phim ngắn ${titleText}, ${titleText} Vietsub, ${titleText} Thuyết Minh, ${titleText} trọn bộ, phim ngắn Full HD, APhim`;
+        const canonicalId = params.dramaId || drama.id || '';
+        const canonicalUrl = `${SITE_CANONICAL}/phim-ngan/thong-tin/${canonicalId}`;
         const ogImage = drama.cover || drama.thumb_url || DEFAULT_OG_IMAGE;
         const schemaData = {
             '@context': 'https://schema.org',
@@ -91,11 +142,11 @@ function buildPhimNganSEO(type, params = {}) {
                 {
                     '@type': 'Movie',
                     'name': titleText,
-                    'description': drama.intro || metaDescription,
+                    'description': cleanPhimNganText(drama.intro) || metaDescription,
                     'image': ogImage,
                     'url': canonicalUrl,
                     'genre': (drama.tags && drama.tags.length) ? drama.tags : ['Phim Ngắn', 'Kịch Tính', 'Tình Cảm'],
-                    'inLanguage': 'vi',
+                    'inLanguage': 'vi-VN',
                     'aggregateRating': {
                         '@type': 'AggregateRating',
                         'ratingValue': String(drama.rating || '9.6'),
@@ -121,12 +172,14 @@ function buildPhimNganSEO(type, params = {}) {
     if (type === 'watch') {
         const drama = params.drama || {};
         const epNo = params.epNo || 1;
-        const titleText = drama.title || 'Phim Ngắn Chọn Lọc';
-        const totalEp = (drama.episodes && drama.episodes.length) ? drama.episodes.length : (drama.totalEpisodes || 'Nhiều');
-        const title = `Xem Phim ${titleText} Tập ${epNo} Full HD Vietsub | APhim Phim Ngắn`;
-        const metaDescription = `Xem phim ngắn ${titleText} tập ${epNo}/${totalEp} Full HD Vietsub Thuyết minh nhanh không giật lag. ${drama.intro ? drama.intro.slice(0, 130) : ''}. Xem trọn bộ phim ngắn tại APhim.`;
-        const metaKeywords = `${titleText} tap ${epNo}, xem phim ${titleText} tap ${epNo}, ${titleText} vietsub, phim ngan ${titleText}, xem phim ngan ${titleText}, aphim`;
-        const canonicalUrl = `${SITE_CANONICAL}/phim-ngan/xem/${drama.id || ''}${Number(epNo) > 1 ? '?ep=' + epNo : ''}`;
+        const canonicalId = params.dramaId || drama.id || '';
+        const titleText = cleanPhimNganText(drama.title || 'Phim Ngắn Chọn Lọc');
+        const totalEp = (drama.episodes && drama.episodes.length) ? drama.episodes.length : (drama.totalEpisodes || 'nhiều');
+        const introPart = drama.intro ? ` ${truncatePhimNganWords(drama.intro, 65, '...')}` : '';
+        const title = formatPhimNganTitle(`Xem ${titleText} Tập ${epNo} Full HD Vietsub - APhim`, 65);
+        const metaDescription = formatPhimNganDesc(`Xem phim ngắn ${titleText} tập ${epNo}/${totalEp} Full HD Vietsub, Thuyết Minh nhanh không giật lag.${introPart} Trọn bộ tại APhim.`, 155);
+        const metaKeywords = `${titleText} tập ${epNo}, xem phim ngắn ${titleText} tập ${epNo}, ${titleText} Vietsub, phim ngắn Thuyết Minh, APhim`;
+        const canonicalUrl = `${SITE_CANONICAL}/phim-ngan/xem/${canonicalId}${Number(epNo) > 1 ? '?ep=' + epNo : ''}`;
         const ogImage = drama.cover || drama.thumb_url || DEFAULT_OG_IMAGE;
         const schemaData = {
             '@context': 'https://schema.org',
@@ -136,7 +189,7 @@ function buildPhimNganSEO(type, params = {}) {
                     'itemListElement': [
                         { '@type': 'ListItem', 'position': 1, 'name': 'Trang Chủ', 'item': `${SITE_CANONICAL}/` },
                         { '@type': 'ListItem', 'position': 2, 'name': 'Phim Ngắn', 'item': `${SITE_CANONICAL}/phim-ngan` },
-                        { '@type': 'ListItem', 'position': 3, 'name': titleText, 'item': `${SITE_CANONICAL}/phim-ngan/thong-tin/${drama.id || ''}` },
+                        { '@type': 'ListItem', 'position': 3, 'name': titleText, 'item': `${SITE_CANONICAL}/phim-ngan/thong-tin/${canonicalId}` },
                         { '@type': 'ListItem', 'position': 4, 'name': `Tập ${epNo}`, 'item': canonicalUrl }
                     ]
                 },
@@ -147,11 +200,11 @@ function buildPhimNganSEO(type, params = {}) {
                     'description': metaDescription,
                     'image': ogImage,
                     'url': canonicalUrl,
-                    'inLanguage': 'vi',
+                    'inLanguage': 'vi-VN',
                     'partOfSeries': {
                         '@type': 'TVSeries',
                         'name': titleText,
-                        'url': `${SITE_CANONICAL}/phim-ngan/thong-tin/${drama.id || ''}`
+                        'url': `${SITE_CANONICAL}/phim-ngan/thong-tin/${canonicalId}`
                     }
                 }
             ]
@@ -169,9 +222,9 @@ function buildPhimNganSEO(type, params = {}) {
     }
 
     if (type === 'recommend') {
-        const title = 'Bảng Xếp Hạng & Đề Xuất Phim Ngắn Hot Nhất 2026 | APhim';
-        const metaDescription = 'Top phim ngắn được đề xuất nhiều nhất trên APhim: tổng tài, nghịch tập, trọng sinh báo thù, ngọt sủng hot Douyin TikTok triệu view. Tuyển chọn phim ngắn xem nhiều nhất cập nhật 2026.';
-        const metaKeywords = 'de xuat phim ngan, top phim ngan, bang xep hang phim ngan, phim ngan hot douyin, phim ngan tiktok trieu view, phim ngan hay nhat 2026';
+        const title = formatPhimNganTitle(`Đề Xuất Phim Ngắn Hot Nhất ${currentYear} Vietsub - APhim`, 65);
+        const metaDescription = formatPhimNganDesc(`Top phim ngắn đề xuất hot nhất ${currentYear}: tổng tài, nghịch tập, trọng sinh báo thù Full HD Vietsub Thuyết Minh cập nhật mỗi ngày tại APhim.`, 155);
+        const metaKeywords = `đề xuất phim ngắn, top phim ngắn, bảng xếp hạng phim ngắn, phim ngắn hot ${currentYear}, phim ngắn Vietsub, APhim`;
         const canonicalUrl = `${SITE_CANONICAL}/phim-ngan/de-xuat`;
         return {
             title,
@@ -180,14 +233,22 @@ function buildPhimNganSEO(type, params = {}) {
             metaKeywords,
             canonicalUrl,
             ogImage: DEFAULT_OG_IMAGE,
-            ogType: 'website'
+            ogType: 'website',
+            schemaData: {
+                '@context': 'https://schema.org',
+                '@type': 'CollectionPage',
+                'name': title,
+                'description': metaDescription,
+                'url': canonicalUrl,
+                'inLanguage': 'vi-VN'
+            }
         };
     }
 
     if (type === 'search') {
-        const title = 'Tìm Kiếm Phim Ngắn - Kho Phim Ngắn Vietsub Đầy Đủ Nhất | APhim';
-        const metaDescription = 'Tìm kiếm mọi bộ phim ngắn yêu thích theo tên, diễn viên, thể loại tổng tài, báo thù, xuyên không, gia đình, hài hước tại APhim Phim Ngắn.';
-        const metaKeywords = 'tim kiem phim ngan, tim phim ngan vietsub, phim ngan tong tai, phim ngan bao thu, xem phim ngan hay';
+        const title = formatPhimNganTitle('Tìm Kiếm Phim Ngắn Vietsub Full HD - APhim', 65);
+        const metaDescription = formatPhimNganDesc('Tìm kiếm phim ngắn tổng tài, báo thù, xuyên không, gia đình, hài hước Full HD Vietsub Thuyết Minh nhanh chóng tại APhim.', 155);
+        const metaKeywords = 'tìm kiếm phim ngắn, tìm phim ngắn Vietsub, phim ngắn tổng tài, phim ngắn báo thù, APhim';
         const canonicalUrl = `${SITE_CANONICAL}/phim-ngan/tim-kiem`;
         return {
             title,
@@ -195,6 +256,8 @@ function buildPhimNganSEO(type, params = {}) {
             metaDescription,
             metaKeywords,
             canonicalUrl,
+            noindex: true,
+            robotsMeta: 'noindex, follow',
             ogImage: DEFAULT_OG_IMAGE,
             ogType: 'website'
         };
@@ -202,27 +265,28 @@ function buildPhimNganSEO(type, params = {}) {
 
     if (type === 'library') {
         const sub = params.sub || '';
-        let title = 'Thư Viện Phim Ngắn Của Bạn - Lịch Sử & Yêu Thích | APhim';
-        let metaDescription = 'Thư viện phim ngắn cá nhân trên APhim: quản lý lịch sử xem gần đây, danh sách phim ngắn yêu thích và danh sách phát đã lưu tiện lợi.';
+        let title = 'Thư Viện Phim Ngắn Của Bạn - APhim';
+        let metaDescription = 'Thư viện phim ngắn cá nhân trên APhim: quản lý lịch sử xem gần đây, danh sách phim ngắn yêu thích và danh sách phát đã lưu.';
         if (sub === 'fav') {
-            title = 'Phim Ngắn Yêu Thích Của Bạn | APhim';
+            title = 'Phim Ngắn Yêu Thích Của Bạn - APhim';
             metaDescription = 'Danh sách các bộ phim ngắn bạn yêu thích nhất trên APhim. Xem lại dễ dàng mọi lúc mọi nơi.';
         } else if (sub === 'playlist') {
-            title = 'Danh Sách Phát Phim Ngắn Của Bạn | APhim';
+            title = 'Danh Sách Phát Phim Ngắn Của Bạn - APhim';
             metaDescription = 'Các danh sách phát phim ngắn bạn đã tạo và tuyển chọn trên APhim.';
         } else if (sub === 'recent') {
-            title = 'Lịch Sử Xem Phim Ngắn Gần Đây | APhim';
+            title = 'Lịch Sử Xem Phim Ngắn Gần Đây - APhim';
             metaDescription = 'Lịch sử các tập phim ngắn bạn đã xem gần đây trên APhim, tiếp tục xem dễ dàng chỉ với một chạm.';
         }
         const subRouteMap = { fav: 'yeu-thich', playlist: 'danh-sach-phat', recent: 'da-xem' };
         const subSlug = params.hasExplicitSubRoute ? (subRouteMap[sub] || '') : '';
         return {
-            title,
+            title: formatPhimNganTitle(title, 65),
             pageTitle: title,
-            metaDescription,
-            metaKeywords: 'thu vien phim ngan, phim ngan yeu thich, lich su xem phim ngan, danh sach phat phim ngan',
+            metaDescription: formatPhimNganDesc(metaDescription, 155),
+            metaKeywords: 'thư viện phim ngắn, phim ngắn yêu thích, lịch sử xem phim ngắn, danh sách phát phim ngắn',
             canonicalUrl: `${SITE_CANONICAL}/phim-ngan/thu-vien${subSlug ? '/' + subSlug : ''}`,
             noindex: true,
+            robotsMeta: 'noindex, nofollow',
             ogImage: DEFAULT_OG_IMAGE,
             ogType: 'website'
         };
@@ -310,6 +374,7 @@ router.get('/de-xuat', async (req, res) => {
 
 // 1c. Trang TÌM KIẾM (trang riêng)
 router.get('/tim-kiem', async (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, follow');
     try {
         const seo = buildPhimNganSEO('search');
         res.render('phim-ngan', Object.assign(await buildPhimNganHomeData(), seo, {
@@ -326,6 +391,8 @@ router.get('/tim-kiem', async (req, res) => {
 
 // 1d. Trang THƯ VIỆN & các mục con riêng biệt (/da-xem, /yeu-thich, /danh-sach-phat)
 router.get(['/thu-vien', '/thu-vien/da-xem', '/thu-vien/yeu-thich', '/thu-vien/danh-sach-phat'], optionalAuth, async (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
     try {
         const homeData = await buildPhimNganHomeData();
         let initialTab = 'recent';
@@ -407,8 +474,8 @@ router.get(['/xem/:dramaId', '/phim/:dramaId', '/thong-tin/:dramaId'], async (re
         ]);
 
         const seo = isDetailView
-            ? buildPhimNganSEO('detail', { drama: dramaDetail })
-            : buildPhimNganSEO('watch', { drama: dramaDetail, epNo: episodeNo });
+            ? buildPhimNganSEO('detail', { drama: dramaDetail, dramaId })
+            : buildPhimNganSEO('watch', { drama: dramaDetail, epNo: episodeNo, dramaId });
 
         res.render('phim-ngan', Object.assign({
             heroDramas: homeData.hero || [],
@@ -420,9 +487,8 @@ router.get(['/xem/:dramaId', '/phim/:dramaId', '/thong-tin/:dramaId'], async (re
             initialDrama: dramaDetail,
             initialEpisode: episodeNo,
             viewMode: isDetailView ? 'detail' : 'player',
-            /* pnView quyết định view nào được render sẵn (ẩn main hub ngay từ
-               server) để KHÔNG nháy màn hình trang chủ khi vào /xem/ hoặc /thong-tin/ */
-            pnView: isDetailView ? 'detail' : 'player',
+            /* pnView đồng bộ 'detail' / 'watch' với views/phim-ngan.ejs để render đúng 1 <h1> SSR */
+            pnView: isDetailView ? 'detail' : 'watch',
             activePage: 'phim-ngan'
         }, seo));
     } catch (err) {

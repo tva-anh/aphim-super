@@ -7,13 +7,14 @@
 const fs = require('fs');
 const path = require('path');
 const axios = require('axios');
-const { getBilingualSitemapEntries } = require('./lib/bilingual-sitemap');
+const { getBilingualSitemapEntries, normalizeSlug } = require('./lib/bilingual-sitemap');
+const { submitUrlsToIndexNow } = require('./lib/indexnow.service');
 
-const BASE_URL = process.env.BASE_URL || 'https://aphim.store';
+const BASE_URL = (process.env.BASE_URL || 'https://aphim.store').replace(/\/+$/, '');
 const TODAY = new Date().toISOString().split('T')[0];
 
-// Danh sách phim bị chặn (DMCA/Vi phạm) — tuyệt đối không đưa vào sitemap
-const BLOCKED_SLUGS = [
+// Danh sách phim bị chặn (DMCA/Vi phạm) — đồng bộ thêm với data/movies_control.json
+const STATIC_BLOCKED_SLUGS = [
     'trai-cam',
     'moi-thu-la-loi-co-ay',
     'michael',
@@ -21,7 +22,44 @@ const BLOCKED_SLUGS = [
     'xac-song-thanh-pho-chet-phan-2'
 ];
 
+function getBlockedSlugSet() {
+    const blocked = new Set(STATIC_BLOCKED_SLUGS);
+    try {
+        const moviesControl = require('./lib/moviesControl');
+        const all = moviesControl.getAll();
+        (all.dmca || []).forEach(s => blocked.add(String(s).toLowerCase().trim()));
+        (all.hidden || []).forEach(s => blocked.add(String(s).toLowerCase().trim()));
+    } catch (_) {}
+    return blocked;
+}
+
+const BLOCKED_SLUG_SET = getBlockedSlugSet();
+
+function decodeCommonEntities(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;|&apos;/gi, "'")
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
 function escapeXml(unsafe) {
+    if (!unsafe) return '';
+    return decodeCommonEntities(unsafe)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+}
+
+function escapeXmlRaw(unsafe) {
     if (!unsafe) return '';
     return String(unsafe)
         .replace(/&/g, '&amp;')
@@ -31,11 +69,46 @@ function escapeXml(unsafe) {
         .replace(/'/g, '&apos;');
 }
 
+function safeIsoDate(raw, fallback = TODAY) {
+    if (!raw) return fallback;
+    const str = String(raw).trim();
+    const ymd = str.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (ymd) {
+        const d = new Date(ymd[1]);
+        if (!isNaN(d.getTime()) && d.getFullYear() >= 2000 && d.getFullYear() <= 2100) {
+            return ymd[1];
+        }
+    }
+    const d = new Date(str);
+    if (!isNaN(d.getTime()) && d.getFullYear() >= 2000 && d.getFullYear() <= 2100) {
+        return d.toISOString().split('T')[0];
+    }
+    return fallback;
+}
+
 function getCleanImageUrl(rawUrl) {
     if (!rawUrl) return '';
-    if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) return rawUrl;
-    const cleanPath = rawUrl.startsWith('uploads/') ? rawUrl : 'uploads/movies/' + rawUrl.replace(/^\/+/, '');
-    return `https://phimimg.com/${cleanPath}`;
+    const trimmed = String(rawUrl).trim();
+    if (!trimmed) return '';
+    if (/^https?:\/\//i.test(trimmed)) {
+        return trimmed
+            .replace('phimimg.com/uploads/movies/upload/vod/', 'phimimg.com/upload/vod/')
+            .replace('phimimg.com/uploads/movies/img/', 'oncdn.vip/img/')
+            .replace('img.phimapi.com', 'phimimg.com')
+            .replace('img.ophimimg.com', 'phimimg.com');
+    }
+    const clean = trimmed.replace(/^\/+/, '');
+    if (clean.startsWith('img/')) return `https://oncdn.vip/${clean}`;
+    if (clean.startsWith('uploads/movies/upload/vod/')) {
+        return `https://phimimg.com/${clean.replace('uploads/movies/', '')}`;
+    }
+    if (clean.startsWith('uploads/') || clean.startsWith('upload/')) {
+        return `https://phimimg.com/${clean}`;
+    }
+    if (/^\d{8}-\d+\//.test(clean)) {
+        return `https://phimimg.com/upload/vod/${clean}`;
+    }
+    return `https://phimimg.com/uploads/movies/${clean}`;
 }
 
 async function fetchJsonWithRetry(url, retries = 2) {
@@ -82,14 +155,16 @@ function loadBaseCatalog(uniqueMoviesMap) {
             const list = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
             if (Array.isArray(list)) {
                 list.forEach(m => {
-                    const slug = (m?.slug || '').trim().toLowerCase();
-                    if (slug && !BLOCKED_SLUGS.includes(slug)) {
+                    const slug = normalizeSlug(m?.slug || '');
+                    if (slug && !BLOCKED_SLUG_SET.has(slug)) {
+                        const poster = getCleanImageUrl(m.poster_url || m.thumb_url || '');
+                        const thumb = getCleanImageUrl(m.thumb_url || m.poster_url || '');
                         const entry = {
                             slug,
-                            name: m.name || '',
-                            poster_url: m.poster_url || m.thumb_url || '',
-                            thumb_url: m.thumb_url || m.poster_url || '',
-                            updated_at: m.updated_at || TODAY
+                            name: decodeCommonEntities(m.name || ''),
+                            poster_url: poster,
+                            thumb_url: thumb,
+                            updated_at: safeIsoDate(m.updated_at, TODAY)
                         };
                         if (typeof m.isSingle === 'boolean') entry.isSingle = m.isSingle;
                         uniqueMoviesMap.set(slug, entry);
@@ -109,15 +184,23 @@ function saveBaseCatalog(uniqueMoviesMap) {
         const item = {
             slug: m.slug,
             name: m.name || '',
-            poster_url: m.poster_url || '',
-            thumb_url: m.thumb_url || '',
-            updated_at: m.updated_at || TODAY
+            poster_url: getCleanImageUrl(m.poster_url || ''),
+            thumb_url: getCleanImageUrl(m.thumb_url || ''),
+            updated_at: safeIsoDate(m.updated_at, TODAY)
         };
         if (typeof m.isSingle === 'boolean') item.isSingle = m.isSingle;
         return item;
     });
     fs.writeFileSync(catalogPath, JSON.stringify(arr), 'utf8');
     console.log(`💾 Đã lưu tích lũy vĩnh viễn ${arr.length} phim vào kho (data/sitemap-catalog.json).`);
+}
+
+function finishStream(stream) {
+    return new Promise((resolve, reject) => {
+        stream.on('finish', resolve);
+        stream.on('error', reject);
+        stream.end();
+    });
 }
 
 (async () => {
@@ -145,12 +228,14 @@ function saveBaseCatalog(uniqueMoviesMap) {
         }
     });
 
-    // 2. PhimAPI Categories & Countries
+    // 2. PhimAPI Categories & Countries (Đồng bộ đầy đủ với routes/seo.routes.js & header.ejs)
     const categories = [
-        'hanh-dong', 'tinh-cam', 'hai-huoc', 'kinh-di', 'phieu-luu',
-        'khoa-hoc-vien-tuong', 'tam-ly', 'hinh-su', 'chien-tranh', 'than-thoai',
-        'gia-dinh', 'hoat-hinh', 'tai-lieu', 'am-nhac', 'the-thao', 'vo-thuat',
-        'co-trang', 'chinh-kich', 'bi-an', 'hoc-duong'
+        'am-nhac', 'bi-an', 'chien-tranh', 'chinh-kich', 'co-trang', 'gay-can',
+        'gia-dinh', 'gia-tuong', 'hai-huoc', 'hanh-dong', 'hinh-su', 'hoat-hinh',
+        'hoc-duong', 'khoa-hoc', 'vien-tuong', 'khoa-hoc-vien-tuong', 'kinh-di',
+        'kinh-dien', 'lang-man', 'lich-su', 'mien-tay', 'phieu-luu', 'phim-hai',
+        'phim-ngan', 'phim-nhac', 'short-drama', 'tai-lieu', 'tam-ly',
+        'than-thoai', 'the-thao', 'tinh-cam', 'tre-em', 'tv-shows', 'vo-thuat'
     ];
     categories.forEach(cat => {
         for (let p = 1; p <= 150; p++) {
@@ -163,7 +248,9 @@ function saveBaseCatalog(uniqueMoviesMap) {
 
     const countries = [
         'viet-nam', 'han-quoc', 'trung-quoc', 'nhat-ban', 'thai-lan',
-        'au-my', 'hong-kong', 'dai-loan', 'an-do', 'anh', 'phap', 'canada'
+        'au-my', 'hong-kong', 'dai-loan', 'an-do', 'anh', 'phap', 'canada',
+        'duc', 'tay-ban-nha', 'tho-nhi-ky', 'indonesia', 'ba-lan', 'thuy-si',
+        'estonia', 'uc', 'nga'
     ];
     countries.forEach(c => {
         for (let p = 1; p <= 120; p++) {
@@ -195,23 +282,27 @@ function saveBaseCatalog(uniqueMoviesMap) {
                     const items = target.extractor(data);
                     if (Array.isArray(items)) {
                         items.forEach(m => {
-                            const slug = (m?.slug || '').trim().toLowerCase();
-                            if (slug && !BLOCKED_SLUGS.includes(slug)) {
+                            const slug = normalizeSlug(m?.slug || '');
+                            if (slug && !BLOCKED_SLUG_SET.has(slug)) {
                                 const detectedSingle = inferIsSingle(m, target.listType);
+                                const poster = getCleanImageUrl(m.poster_url || m.thumb_url || '');
+                                const thumb = getCleanImageUrl(m.thumb_url || m.poster_url || '');
+                                const modDate = safeIsoDate(m.modified?.time, TODAY);
                                 if (!uniqueMoviesMap.has(slug)) {
                                     const entry = {
-                                        slug: slug,
-                                        name: m.name || m.title || '',
-                                        poster_url: m.poster_url || m.thumb_url || '',
-                                        thumb_url: m.thumb_url || m.poster_url || '',
-                                        updated_at: m.modified?.time ? new Date(m.modified.time).toISOString().split('T')[0] : TODAY
+                                        slug,
+                                        name: decodeCommonEntities(m.name || m.title || ''),
+                                        poster_url: poster,
+                                        thumb_url: thumb,
+                                        updated_at: modDate
                                     };
                                     if (typeof detectedSingle === 'boolean') entry.isSingle = detectedSingle;
                                     uniqueMoviesMap.set(slug, entry);
                                 } else {
                                     const existing = uniqueMoviesMap.get(slug);
-                                    if (!existing.poster_url && m.poster_url) existing.poster_url = m.poster_url;
-                                    if (!existing.thumb_url && m.thumb_url) existing.thumb_url = m.thumb_url;
+                                    if (!existing.poster_url && poster) existing.poster_url = poster;
+                                    if (!existing.thumb_url && thumb) existing.thumb_url = thumb;
+                                    if (!existing.name && (m.name || m.title)) existing.name = decodeCommonEntities(m.name || m.title);
                                     if (typeof existing.isSingle !== 'boolean' && typeof detectedSingle === 'boolean') {
                                         existing.isSingle = detectedSingle;
                                     }
@@ -234,21 +325,22 @@ function saveBaseCatalog(uniqueMoviesMap) {
     // 4. HỢP NHẤT KHO PHIM SONG NGỮ (catalog cục bộ — không phụ thuộc PhimAPI/NguonC)
     const bilingualEntries = getBilingualSitemapEntries();
     for (const item of bilingualEntries) {
+        if (BLOCKED_SLUG_SET.has(item.slug)) continue;
         const existingMovie = uniqueMoviesMap.get(item.slug);
         if (existingMovie) {
             existingMovie.isBilingual = true;
             existingMovie.isSingle = item.isSingle;
             existingMovie.episodeCount = Math.max(existingMovie.episodeCount || 0, item.episodeCount || 0);
-            if (!existingMovie.name && item.name) existingMovie.name = item.name;
-            if (!existingMovie.poster_url && item.poster_url) existingMovie.poster_url = item.poster_url;
-            if (!existingMovie.thumb_url && item.thumb_url) existingMovie.thumb_url = item.thumb_url;
+            if (!existingMovie.name && item.name) existingMovie.name = decodeCommonEntities(item.name);
+            if (!existingMovie.poster_url && item.poster_url) existingMovie.poster_url = getCleanImageUrl(item.poster_url);
+            if (!existingMovie.thumb_url && item.thumb_url) existingMovie.thumb_url = getCleanImageUrl(item.thumb_url);
         } else {
             uniqueMoviesMap.set(item.slug, {
                 slug: item.slug,
-                name: item.name,
-                poster_url: item.poster_url,
-                thumb_url: item.thumb_url,
-                updated_at: item.updated_at || TODAY,
+                name: decodeCommonEntities(item.name),
+                poster_url: getCleanImageUrl(item.poster_url),
+                thumb_url: getCleanImageUrl(item.thumb_url),
+                updated_at: safeIsoDate(item.updated_at, TODAY),
                 isBilingual: true,
                 isSingle: item.isSingle,
                 episodeCount: item.episodeCount
@@ -260,23 +352,31 @@ function saveBaseCatalog(uniqueMoviesMap) {
     const movies = Array.from(uniqueMoviesMap.values());
     console.log(`\n🎉 HOÀN TẤT THU THẬP! Tổng cộng: ${movies.length} bộ phim độc nhất.`);
 
-    // --- STATIC PAGES CHUẨN CLEAN SEO ---
+    // --- STATIC PAGES CHUẨN CLEAN SEO (100% Indexable, không chứa trang noindex) ---
     const staticPages = [
         '/',
         '/danh-sach',
+        '/tat-ca',
+        '/phim-song-ngu',
+        '/phim-ngan',
+        '/phim-ngan/de-xuat',
+        '/reels',
         '/categories',
         '/phim-theo-quoc-gia',
         '/hoi-dap',
         '/gioi-thieu',
+        '/lien-he',
         '/chinh-sach-bao-mat',
         '/dieu-khoan-su-dung'
     ];
 
-    categories.forEach(cat => staticPages.push(`/categories?category=${cat}`));
-    countries.forEach(c => staticPages.push(`/phim-theo-quoc-gia?country=${c}`));
-    ['phim-moi', 'phim-bo', 'phim-le', 'tv-shows', 'hoat-hinh', 'phim-vietsub', 'phim-thuyet-minh', 'phim-chieu-rap'].forEach(l => {
-        staticPages.push(`/danh-sach?list=${l}`);
+    categories.forEach(cat => staticPages.push(`/categories?category=${encodeURIComponent(cat)}`));
+    countries.forEach(c => staticPages.push(`/phim-theo-quoc-gia?country=${encodeURIComponent(c)}`));
+    ['phim-moi-cap-nhat', 'phim-bo', 'phim-le', 'tv-shows', 'hoat-hinh', 'phim-vietsub', 'phim-thuyet-minh', 'phim-long-tieng', 'phim-chieu-rap', 'phim-hot'].forEach(l => {
+        staticPages.push(`/danh-sach?list=${encodeURIComponent(l)}`);
     });
+
+    const uniqueStaticPages = Array.from(new Set(staticPages));
 
     // Thư mục xuất file
     const publicDir = path.join(__dirname, 'public');
@@ -285,7 +385,6 @@ function saveBaseCatalog(uniqueMoviesMap) {
     }
 
     // 🛡️ GIỚI HẠN CỨNG GOOGLE XML SITEMAP: Tối đa 50.000 URL/file (Giữ mức an toàn <= 45.000 URL và 100% mã HTTP 200 OK)
-    // Tuyệt đối KHÔNG ghi URL trần /xem-phim/:slug vì sẽ bị 301 Redirect sang /full hoặc /tap-1 làm hao hụt Crawl Budget!
     const MAX_SAFE_URLS_PER_SITEMAP = 45000;
 
     const outFiles = [
@@ -299,17 +398,26 @@ function saveBaseCatalog(uniqueMoviesMap) {
         }
     ];
 
+    const streamPromises = [];
+
     outFiles.forEach(({ sitemapPath, imagesPath }) => {
         const sitemapStream = fs.createWriteStream(sitemapPath, { encoding: 'utf-8' });
         sitemapStream.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n');
 
         let writtenUrlCount = 0;
+        const writtenUrlsSet = new Set();
+
+        const writeUrl = (url, lastmod, changefreq, priority) => {
+            if (writtenUrlCount >= MAX_SAFE_URLS_PER_SITEMAP || writtenUrlsSet.has(url)) return false;
+            writtenUrlsSet.add(url);
+            sitemapStream.write(`    <url>\n        <loc>${escapeXmlRaw(url)}</loc>\n        <lastmod>${safeIsoDate(lastmod, TODAY)}</lastmod>\n        <changefreq>${changefreq}</changefreq>\n        <priority>${priority}</priority>\n    </url>\n`);
+            writtenUrlCount++;
+            return true;
+        };
 
         // Ghi các trang tĩnh (100% HTTP 200 OK)
-        staticPages.forEach(p => {
-            if (writtenUrlCount >= MAX_SAFE_URLS_PER_SITEMAP) return;
-            sitemapStream.write(`    <url>\n        <loc>${BASE_URL}${p}</loc>\n        <lastmod>${TODAY}</lastmod>\n        <changefreq>${p === '/' ? 'daily' : 'weekly'}</changefreq>\n        <priority>${p === '/' ? '1.0' : '0.8'}</priority>\n    </url>\n`);
-            writtenUrlCount++;
+        uniqueStaticPages.forEach(p => {
+            writeUrl(`${BASE_URL}${p}`, TODAY, p === '/' ? 'daily' : 'weekly', p === '/' ? '1.0' : '0.8');
         });
 
         const imagesStream = fs.createWriteStream(imagesPath, { encoding: 'utf-8' });
@@ -319,28 +427,26 @@ function saveBaseCatalog(uniqueMoviesMap) {
 
         // 1. Ưu tiên ghi toàn bộ URL trang thông tin phim /phim/:slug (100% HTTP 200 OK Canonical, không bao giờ 301)
         movies.forEach(movie => {
-            if (writtenUrlCount >= MAX_SAFE_URLS_PER_SITEMAP) return;
             const slug = movie.slug;
-            const name = escapeXml(movie.name);
-            const detailUrl = `${BASE_URL}/phim/${slug}`;
+            const name = escapeXml(movie.name || slug);
+            const detailUrl = `${BASE_URL}/phim/${encodeURIComponent(slug)}`;
 
-            sitemapStream.write(`    <url>\n        <loc>${detailUrl}</loc>\n        <lastmod>${movie.updated_at || TODAY}</lastmod>\n        <changefreq>daily</changefreq>\n        <priority>0.9</priority>\n    </url>\n`);
-            writtenUrlCount++;
+            writeUrl(detailUrl, movie.updated_at || TODAY, 'daily', '0.9');
 
             const thumb = getCleanImageUrl(movie.thumb_url);
             const poster = getCleanImageUrl(movie.poster_url);
 
             let imgs = '';
             if (thumb) {
-                imgs += `\n        <image:image><image:loc>${escapeXml(thumb)}</image:loc><image:title>${name}</image:title></image:image>`;
+                imgs += `\n        <image:image><image:loc>${escapeXmlRaw(thumb)}</image:loc><image:title>${name}</image:title></image:image>`;
             }
             if (poster && poster !== thumb) {
-                imgs += `\n        <image:image><image:loc>${escapeXml(poster)}</image:loc><image:title>${name} - Poster</image:title></image:image>`;
+                imgs += `\n        <image:image><image:loc>${escapeXmlRaw(poster)}</image:loc><image:title>${name} - Poster</image:title></image:image>`;
             }
 
             if (imgs && imageCount < MAX_SAFE_URLS_PER_SITEMAP) {
                 imageCount++;
-                imagesStream.write(`    <url>\n        <loc>${detailUrl}</loc>${imgs}\n    </url>\n`);
+                imagesStream.write(`    <url>\n        <loc>${escapeXmlRaw(detailUrl)}</loc>${imgs}\n    </url>\n`);
             }
         });
 
@@ -348,78 +454,68 @@ function saveBaseCatalog(uniqueMoviesMap) {
         movies.forEach(movie => {
             if (writtenUrlCount >= MAX_SAFE_URLS_PER_SITEMAP) return;
             const slug = movie.slug;
-            const lastmod = movie.updated_at || TODAY;
+            const encodedSlug = encodeURIComponent(slug);
+            const lastmod = safeIsoDate(movie.updated_at, TODAY);
 
-            if (typeof movie.isSingle === 'boolean' && writtenUrlCount < MAX_SAFE_URLS_PER_SITEMAP) {
+            if (typeof movie.isSingle === 'boolean') {
                 const canonicalWatchUrl = movie.isSingle
-                    ? `${BASE_URL}/xem-phim/${slug}/full`
-                    : `${BASE_URL}/xem-phim/${slug}/tap-1`;
-                sitemapStream.write(`    <url>\n        <loc>${canonicalWatchUrl}</loc>\n        <lastmod>${lastmod}</lastmod>\n        <changefreq>daily</changefreq>\n        <priority>0.85</priority>\n    </url>\n`);
-                writtenUrlCount++;
+                    ? `${BASE_URL}/xem-phim/${encodedSlug}/full`
+                    : `${BASE_URL}/xem-phim/${encodedSlug}/tap-1`;
+                writeUrl(canonicalWatchUrl, lastmod, 'daily', '0.85');
             }
 
-            // Biến thể Song Ngữ: phim lẻ dùng /full-song-ngu, phim bộ dùng /tap-N-song-ngu (100% HTTP 200 OK)
             if (movie.isBilingual) {
                 if (movie.isSingle) {
-                    if (writtenUrlCount < MAX_SAFE_URLS_PER_SITEMAP) {
-                        sitemapStream.write(`    <url>\n        <loc>${BASE_URL}/xem-phim/${slug}/full-song-ngu</loc>\n        <lastmod>${lastmod}</lastmod>\n        <changefreq>daily</changefreq>\n        <priority>0.85</priority>\n    </url>\n`);
-                        writtenUrlCount++;
-                    }
+                    writeUrl(`${BASE_URL}/xem-phim/${encodedSlug}/full-song-ngu`, lastmod, 'daily', '0.85');
                 } else {
                     const maxEp = Math.max(1, Math.min(movie.episodeCount || 1, 250));
                     for (let ep = 1; ep <= maxEp; ep++) {
                         if (writtenUrlCount >= MAX_SAFE_URLS_PER_SITEMAP) break;
-                        sitemapStream.write(`    <url>\n        <loc>${BASE_URL}/xem-phim/${slug}/tap-${ep}-song-ngu</loc>\n        <lastmod>${lastmod}</lastmod>\n        <changefreq>daily</changefreq>\n        <priority>${ep === 1 ? '0.85' : '0.75'}</priority>\n    </url>\n`);
-                        writtenUrlCount++;
+                        writeUrl(`${BASE_URL}/xem-phim/${encodedSlug}/tap-${ep}-song-ngu`, lastmod, 'daily', ep === 1 ? '0.85' : '0.75');
                     }
                 }
             }
         });
 
         sitemapStream.write('</urlset>');
-        sitemapStream.end();
-
         imagesStream.write('</urlset>');
-        imagesStream.end();
 
-        console.log(`📄 Đã tạo file: ${sitemapPath} (Tổng ${writtenUrlCount} URLs chuẩn HTTP 200 OK — dưới ngưỡng 50.000 của Google)`);
-        console.log(`🖼️ Đã tạo file: ${imagesPath} (Tổng ${imageCount} ảnh)`);
+        streamPromises.push(
+            finishStream(sitemapStream).then(() => {
+                console.log(`📄 Đã tạo file: ${sitemapPath} (Tổng ${writtenUrlCount} URLs chuẩn HTTP 200 OK — dưới ngưỡng 50.000 của Google)`);
+            }),
+            finishStream(imagesStream).then(() => {
+                console.log(`🖼️ Đã tạo file: ${imagesPath} (Tổng ${imageCount} ảnh)`);
+            })
+        );
     });
 
-    // 4. KÍCH HOẠT INDEXNOW PROTOCOL TRỰC TIẾP CHO TOP 500 PHIM MỚI NHẤT (Chỉ gửi URL 200 OK, không gửi link 301)
+    await Promise.all(streamPromises);
+
+    // 4. KÍCH HOẠT INDEXNOW PROTOCOL TRỰC TIẾP CHO TOP 500 PHIM MỚI NHẤT (Chỉ gửi URL trang 200 OK, không gửi URL .xml hay link 301)
     if (!isOfflineBuild) {
         try {
             const topMovies = movies.slice(0, 500);
             const indexNowUrls = [
                 `${BASE_URL}/`,
                 `${BASE_URL}/danh-sach`,
-                `${BASE_URL}/categories`,
+                `${BASE_URL}/phim-song-ngu`,
+                `${BASE_URL}/phim-ngan`,
                 `${BASE_URL}/reels`,
-                `${BASE_URL}/sitemap.xml`,
-                `${BASE_URL}/sitemap-index.xml`,
-                `${BASE_URL}/sitemap-images.xml`
+                `${BASE_URL}/categories`,
+                `${BASE_URL}/phim-theo-quoc-gia`
             ];
             topMovies.forEach(m => {
-                indexNowUrls.push(`${BASE_URL}/phim/${m.slug}`);
+                const enc = encodeURIComponent(m.slug);
+                indexNowUrls.push(`${BASE_URL}/phim/${enc}`);
                 if (typeof m.isSingle === 'boolean') {
-                    indexNowUrls.push(m.isSingle ? `${BASE_URL}/xem-phim/${m.slug}/full` : `${BASE_URL}/xem-phim/${m.slug}/tap-1`);
+                    indexNowUrls.push(m.isSingle ? `${BASE_URL}/xem-phim/${enc}/full` : `${BASE_URL}/xem-phim/${enc}/tap-1`);
                 }
             });
 
-        console.log(`\n⚡ Đang gửi ${indexNowUrls.length} URLs mới nhất tới IndexNow (Bing, Yandex, Seznam, Naver)...`);
-        const indexNowPayload = {
-            host: 'aphim.store',
-            key: 'e7b92f4c19a8451187491cf02b9365c1',
-            keyLocation: 'https://aphim.store/e7b92f4c19a8451187491cf02b9365c1.txt',
-            urlList: indexNowUrls
-        };
-
-        const inRes = await axios.post('https://api.indexnow.org/indexnow', indexNowPayload, {
-            headers: { 'Content-Type': 'application/json; charset=utf-8' },
-            timeout: 15000
-        }).catch(err => ({ status: err?.response?.status || 500 }));
-
-            console.log(`✅ IndexNow phản hồi: Status ${inRes.status || 200} (Đã thông báo bot cào tức thì)`);
+            console.log(`\n⚡ Đang gửi ${indexNowUrls.length} URLs mới nhất tới IndexNow (Bing, Yandex, Seznam, Naver)...`);
+            const inRes = await submitUrlsToIndexNow(indexNowUrls);
+            console.log(`✅ IndexNow phản hồi: ${inRes.message || 'OK'}`);
         } catch (inErr) {
             console.warn('IndexNow notice:', inErr.message);
         }
