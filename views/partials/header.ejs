@@ -183,18 +183,33 @@
         color: #b45309 !important;
     }
 
-    /* 📱 Mobile Drawer & Search Overlay trên nền kem */
+    /* 📱 Mobile Drawer & Unified Search Sheet trên nền kem (Light Mode) */
+    html.light-mode .sofa-mobile-search-backdrop {
+        background: rgba(34, 27, 19, 0.42) !important;
+    }
+
     html.light-mode .sofa-mobile-search-overlay,
     html.light-mode #sofa-mobile-search-overlay {
-        background: rgba(250, 247, 242, 0.98) !important;
-        backdrop-filter: blur(16px) !important;
-        -webkit-backdrop-filter: blur(16px) !important;
-        border-bottom: 1px solid #e7e0d3 !important;
+        background: #faf7f2 !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        border-bottom: 1px solid #e6dfd2 !important;
+        box-shadow: 0 22px 54px rgba(46, 36, 22, 0.22), 0 2px 10px rgba(46, 36, 22, 0.06) !important;
+    }
+
+    html.light-mode .sofa-mobile-search-head {
+        border-bottom-color: #ece5d8 !important;
     }
 
     html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-inner-form {
         background: #ffffff !important;
-        border: 1px solid #d6cebf !important;
+        border: 1px solid #dfd7c7 !important;
+        box-shadow: 0 1px 4px rgba(78, 64, 45, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+    }
+
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-inner-form:focus-within {
+        border-color: #c88a2b !important;
+        box-shadow: 0 0 0 2.5px rgba(200, 138, 43, 0.14), 0 2px 10px rgba(78, 64, 45, 0.07) !important;
     }
 
     html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-input-field {
@@ -202,16 +217,80 @@
     }
 
     html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-input-field::placeholder {
-        color: #78716c !important;
+        color: #9a9083 !important;
     }
 
     html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-input-icon {
-        color: #78716c !important;
+        color: #8f8577 !important;
+    }
+
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-inner-form:focus-within .sofa-mobile-search-input-icon {
+        color: #c88a2b !important;
+    }
+
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-clear-btn {
+        background: #ebe4d7 !important;
+        color: #57534e !important;
     }
 
     html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-close-btn {
-        background: #ece6da !important;
-        color: #44403c !important;
+        background: transparent !important;
+        border: none !important;
+        color: #57534e !important;
+    }
+
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-close-btn:active,
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-close-btn:hover {
+        color: #b45309 !important;
+        background: rgba(180, 83, 9, 0.07) !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-title {
+        color: #78716c !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-clear {
+        color: #9a9083 !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-clear:hover,
+    html.light-mode .sofa-mobile-recent-clear:active {
+        color: #b45309 !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-filter-btn {
+        background: #f2ece1 !important;
+        border-color: #e2d9c8 !important;
+        color: #57534e !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-row {
+        border-bottom-color: #efe9dd !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-row:active,
+    html.light-mode .sofa-mobile-recent-row:hover {
+        background: #f3ede2 !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-main {
+        color: #292524 !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-clock,
+    html.light-mode .sofa-mobile-recent-fill,
+    html.light-mode .sofa-mobile-recent-del {
+        color: #9a9083 !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-del:hover,
+    html.light-mode .sofa-mobile-recent-del:active {
+        background: #e8e0d1 !important;
+        color: #1c1917 !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-empty {
+        color: #8c8275 !important;
     }
 
     html.light-mode .mobile-drawer-content,
@@ -1522,62 +1601,102 @@
         }
     }
 
-    /* Mobile / Desktop Search Overlay Dropdown */
-    .sofa-mobile-search-overlay {
+    /* Mobile / Tablet Unified Search Sheet (Single Seamless Surface — Zero Double-Card Gap) */
+    .sofa-mobile-search-backdrop {
         position: fixed !important;
-        top: 64px !important;
-        left: 0 !important;
-        right: 0 !important;
-        z-index: 99998 !important;
-        background: rgba(19, 21, 31, 0.96) !important;
-        backdrop-filter: blur(20px) !important;
-        -webkit-backdrop-filter: blur(20px) !important;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
-        padding: 12px 16px !important;
-        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8) !important;
+        inset: 0 !important;
+        z-index: 100000 !important;
+        background: rgba(8, 10, 18, 0.64) !important;
+        backdrop-filter: blur(5px) !important;
+        -webkit-backdrop-filter: blur(5px) !important;
         display: none;
         opacity: 0;
-        transform: translateY(-8px);
-        transition: opacity 0.2s ease, transform 0.2s ease;
+        transition: opacity 0.18s ease !important;
+    }
+
+    .sofa-mobile-search-backdrop.open {
+        display: block !important;
+        opacity: 1 !important;
+    }
+
+    .sofa-mobile-search-overlay {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        z-index: 100001 !important;
+        background: #141724 !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.09) !important;
+        border-radius: 0 0 24px 24px !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+        box-shadow: 0 24px 56px rgba(0, 0, 0, 0.78) !important;
+        display: none;
+        flex-direction: column;
+        max-height: 82vh !important;
+        opacity: 0;
+        transform: translateY(-14px);
+        transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
 
     .sofa-mobile-search-overlay.open {
-        display: block !important;
+        display: flex !important;
         opacity: 1 !important;
         transform: translateY(0) !important;
+    }
+
+    .sofa-mobile-search-head {
+        flex-shrink: 0 !important;
+        padding: max(12px, env(safe-area-inset-top)) 14px 12px !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+    }
+
+    .sofa-mobile-search-top-row {
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        max-width: 640px !important;
+        margin: 0 auto !important;
+        width: 100% !important;
     }
 
     .sofa-mobile-search-inner-form {
         display: flex !important;
         align-items: center !important;
-        background: rgba(255, 255, 255, 0.08) !important;
-        border: 1px solid rgba(255, 255, 255, 0.15) !important;
-        border-radius: 12px !important;
+        flex: 1 !important;
+        min-width: 0 !important;
+        background: rgba(255, 255, 255, 0.07) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        border-radius: 9999px !important;
         padding: 0 8px 0 14px !important;
-        height: 44px !important;
-        max-width: 600px !important;
-        margin: 0 auto !important;
-        width: 100% !important;
+        height: 42px !important;
         box-sizing: border-box !important;
         outline: none !important;
+        transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease !important;
     }
 
     .sofa-mobile-search-inner-form:focus-within {
-        background: rgba(255, 255, 255, 0.12) !important;
-        border-color: #fcd576 !important;
-        box-shadow: 0 0 12px rgba(252, 213, 118, 0.3) !important;
+        background: rgba(255, 255, 255, 0.1) !important;
+        border-color: rgba(252, 213, 118, 0.72) !important;
+        box-shadow: 0 0 0 2.5px rgba(252, 213, 118, 0.14) !important;
     }
 
     .sofa-mobile-search-input-icon {
-        width: 18px !important;
-        height: 18px !important;
+        width: 17px !important;
+        height: 17px !important;
         color: rgba(255, 255, 255, 0.5) !important;
         flex-shrink: 0 !important;
-        margin-right: 8px !important;
+        margin-right: 9px !important;
+        transition: color 0.16s ease !important;
+    }
+
+    .sofa-mobile-search-inner-form:focus-within .sofa-mobile-search-input-icon {
+        color: #fcd576 !important;
     }
 
     .sofa-mobile-search-input-field {
         flex: 1 !important;
+        min-width: 0 !important;
         height: 100% !important;
         background: transparent !important;
         border: none !important;
@@ -1586,7 +1705,8 @@
         -webkit-appearance: none !important;
         appearance: none !important;
         color: #ffffff !important;
-        font-size: 14px !important;
+        font-size: 16px !important;
+        font-weight: 500 !important;
         font-family: inherit !important;
         box-shadow: none !important;
         touch-action: manipulation !important;
@@ -1596,27 +1716,244 @@
     }
 
     .sofa-mobile-search-input-field::placeholder {
-        color: rgba(255, 255, 255, 0.45) !important;
+        color: rgba(255, 255, 255, 0.42) !important;
+        font-size: 14.5px !important;
     }
 
-    .sofa-mobile-search-close-btn {
-        width: 30px !important;
-        height: 30px !important;
+    .sofa-mobile-search-clear-btn {
+        width: 24px !important;
+        height: 24px !important;
         border-radius: 50% !important;
-        background: rgba(255, 255, 255, 0.1) !important;
+        background: rgba(255, 255, 255, 0.14) !important;
         border: none !important;
-        color: #94a3b8 !important;
-        display: flex !important;
+        color: #cbd5e1 !important;
+        display: none !important;
         align-items: center !important;
         justify-content: center !important;
         cursor: pointer !important;
         flex-shrink: 0 !important;
-        transition: all 0.2s ease !important;
+        margin-left: 6px !important;
+        padding: 0 !important;
+        touch-action: manipulation !important;
     }
 
-    .sofa-mobile-search-close-btn:hover {
-        background: rgba(255, 255, 255, 0.2) !important;
+    .sofa-mobile-search-overlay.has-query .sofa-mobile-search-clear-btn {
+        display: inline-flex !important;
+    }
+
+    .sofa-mobile-search-close-btn {
+        height: 42px !important;
+        padding: 0 8px !important;
+        border-radius: 10px !important;
+        background: transparent !important;
+        border: none !important;
+        color: #cbd5e1 !important;
+        font-size: 14px !important;
+        font-weight: 600 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+        touch-action: manipulation !important;
+        transition: color 0.15s ease, background-color 0.15s ease !important;
+    }
+
+    .sofa-mobile-search-close-btn:hover,
+    .sofa-mobile-search-close-btn:active {
+        background: rgba(255, 255, 255, 0.08) !important;
+        color: #fcd576 !important;
+    }
+
+    /* Recent Searches List (Clean Native App History Rows inside Unified Sheet) */
+    .sofa-mobile-recent-section {
+        max-width: 640px !important;
+        width: 100% !important;
+        margin: 0 auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+        padding: 6px 0 8px !important;
+    }
+
+    .sofa-mobile-search-overlay.has-results .sofa-mobile-recent-section {
+        display: none !important;
+    }
+
+    .sofa-mobile-recent-head {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        padding: 6px 16px 6px !important;
+    }
+
+    .sofa-mobile-recent-title {
+        font-size: 12px !important;
+        font-weight: 700 !important;
+        color: #94a3b8 !important;
+        letter-spacing: 0.01em !important;
+    }
+
+    .sofa-mobile-recent-actions {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 10px !important;
+    }
+
+    .sofa-mobile-recent-clear {
+        background: transparent !important;
+        border: none !important;
+        color: #64748b !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        cursor: pointer !important;
+        padding: 2px 4px !important;
+        display: none;
+    }
+
+    .sofa-mobile-recent-clear.visible {
+        display: inline-block !important;
+    }
+
+    .sofa-mobile-recent-filter-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 4px !important;
+        padding: 4px 10px !important;
+        border-radius: 9999px !important;
+        background: rgba(255, 255, 255, 0.06) !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+        color: #cbd5e1 !important;
+        font-size: 11.5px !important;
+        font-weight: 600 !important;
+        text-decoration: none !important;
+        white-space: nowrap !important;
+    }
+
+    .sofa-mobile-recent-list {
+        display: flex !important;
+        flex-direction: column !important;
+        max-height: 300px !important;
+        overflow-y: auto !important;
+        scrollbar-width: none !important;
+    }
+
+    .sofa-mobile-recent-list::-webkit-scrollbar {
+        display: none !important;
+    }
+
+    .sofa-mobile-recent-row {
+        display: flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        padding: 0 10px 0 16px !important;
+        min-height: 44px !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+        transition: background-color 0.12s ease !important;
+    }
+
+    .sofa-mobile-recent-row:last-child {
+        border-bottom: none !important;
+    }
+
+    .sofa-mobile-recent-row:active,
+    .sofa-mobile-recent-row:hover {
+        background: rgba(255, 255, 255, 0.05) !important;
+    }
+
+    .sofa-mobile-recent-main {
+        flex: 1 !important;
+        min-width: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 11px !important;
+        background: transparent !important;
+        border: none !important;
+        padding: 10px 0 !important;
+        color: #f1f5f9 !important;
+        font-size: 14px !important;
+        font-weight: 500 !important;
+        text-align: left !important;
+        cursor: pointer !important;
+        touch-action: manipulation !important;
+    }
+
+    .sofa-mobile-recent-text {
+        flex: 1 !important;
+        min-width: 0 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+
+    .sofa-mobile-recent-clock {
+        color: #64748b !important;
+        flex-shrink: 0 !important;
+    }
+
+    .sofa-mobile-recent-fill {
+        width: 30px !important;
+        height: 30px !important;
+        border-radius: 50% !important;
+        background: transparent !important;
+        border: none !important;
+        color: #64748b !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        flex-shrink: 0 !important;
+        padding: 0 !important;
+    }
+
+    .sofa-mobile-recent-del {
+        width: 30px !important;
+        height: 30px !important;
+        border-radius: 50% !important;
+        background: transparent !important;
+        border: none !important;
+        color: #64748b !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        flex-shrink: 0 !important;
+        padding: 0 !important;
+        transition: background-color 0.12s ease, color 0.12s ease !important;
+    }
+
+    .sofa-mobile-recent-del:hover,
+    .sofa-mobile-recent-del:active {
+        background: rgba(255, 255, 255, 0.1) !important;
         color: #ffffff !important;
+    }
+
+    .sofa-mobile-recent-empty {
+        padding: 16px 16px 18px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 8px !important;
+        font-size: 13px !important;
+        color: #64748b !important;
+        font-weight: 500 !important;
+    }
+
+    /* Inline Instant-Suggest Results Mount (Seamless inside Unified Sheet) */
+    .sofa-mobile-search-results {
+        display: none;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: calc(82vh - 68px);
+        max-width: 640px;
+        width: 100%;
+        margin: 0 auto;
+    }
+
+    .sofa-mobile-search-overlay.has-results .sofa-mobile-search-results {
+        display: flex !important;
     }
 
     /* Mobile Drawer Sidebar Styling */
@@ -3798,23 +4135,48 @@
     </div>
 </header>
 
-<div id="sofa-mobile-search-overlay" class="sofa-mobile-search-overlay">
+<div id="sofa-mobile-search-backdrop" class="sofa-mobile-search-backdrop" onclick="closeMobileSearchOverlay()"></div>
+<div id="sofa-mobile-search-overlay" class="sofa-mobile-search-overlay" role="dialog" aria-label="Tìm kiếm phim">
     <% const pnPageMobile = (typeof activePage !== 'undefined' && activePage === 'phim-ngan'); %>
-    <form action="<%= pnPageMobile ? '/phim-ngan/tim-kiem' : '/search' %>" method="GET" role="search" class="sofa-mobile-search-inner-form"<%= pnPageMobile ? ' data-pn-search="1"' : '' %>>
-        <svg class="sofa-mobile-search-input-icon" fill="none" stroke="currentColor" stroke-width="2"
-            viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-        </svg>
-        <input type="text" name="<%= pnPageMobile ? 'q' : 'keyword' %>" placeholder="<%= pnPageMobile ? 'Tìm phim, thể loại...' : 'Tìm kiếm phim, diễn viên...' %>"
-            aria-label="<%= pnPageMobile ? 'Tìm kiếm phim ngắn' : 'Tìm kiếm phim, diễn viên' %>"
-            class="sofa-mobile-search-input-field" autocomplete="off" />
-        <button type="button" onclick="closeMobileSearchOverlay()" class="sofa-mobile-search-close-btn"
-            aria-label="Đóng tìm kiếm">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
-            </svg>
-        </button>
-    </form>
+    <div class="sofa-mobile-search-head">
+        <div class="sofa-mobile-search-top-row">
+            <form id="sofa-mobile-search-form" action="<%= pnPageMobile ? '/phim-ngan/tim-kiem' : '/search' %>" method="GET" role="search" class="sofa-mobile-search-inner-form"<%= pnPageMobile ? ' data-pn-search="1"' : '' %>>
+                <svg class="sofa-mobile-search-input-icon" fill="none" stroke="currentColor" stroke-width="2.2"
+                    viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                </svg>
+                <input type="search" enterkeyhint="search" name="<%= pnPageMobile ? 'q' : 'keyword' %>" placeholder="<%= pnPageMobile ? 'Tìm phim ngắn, thể loại...' : 'Tìm kiếm phim, diễn viên...' %>"
+                    aria-label="<%= pnPageMobile ? 'Tìm kiếm phim ngắn' : 'Tìm kiếm phim, diễn viên' %>"
+                    class="sofa-mobile-search-input-field" autocomplete="off" />
+                <button type="button" id="sofa-mobile-search-clear-btn" onclick="clearMobileSearchInput()" class="sofa-mobile-search-clear-btn"
+                    aria-label="Xóa từ khóa">
+                    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </form>
+            <button type="button" onclick="closeMobileSearchOverlay()" class="sofa-mobile-search-close-btn"
+                aria-label="Đóng tìm kiếm">Đóng</button>
+        </div>
+    </div>
+
+    <div id="sofa-mobile-recent-section" class="sofa-mobile-recent-section">
+        <div class="sofa-mobile-recent-head">
+            <span class="sofa-mobile-recent-title">Tìm kiếm gần đây</span>
+            <div class="sofa-mobile-recent-actions">
+                <button type="button" id="sofa-mobile-recent-clear" onclick="clearMobileRecentSearches()" class="sofa-mobile-recent-clear">Xóa tất cả</button>
+                <a href="<%= pnPageMobile ? '/phim-ngan/tim-kiem' : '/danh-sach' %>" class="sofa-mobile-recent-filter-btn">
+                    <svg width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path>
+                    </svg>
+                    <span>Bộ lọc</span>
+                </a>
+            </div>
+        </div>
+        <div id="sofa-mobile-recent-list" class="sofa-mobile-recent-list"></div>
+    </div>
+
+    <div id="sofa-mobile-search-results" class="sofa-mobile-search-results"></div>
 </div>
 
 <div id="sofa-mobile-drawer" class="mobile-drawer" onclick="toggleMobileHeaderMenu()">
@@ -4003,22 +4365,154 @@
         if (drawer) drawer.classList.toggle('open');
     }
 
+    function getMobileRecentSearches() {
+        let items = [];
+        try {
+            items = JSON.parse(localStorage.getItem('aphim_recent_searches') || '[]');
+            if (!Array.isArray(items)) items = [];
+        } catch (e) { items = []; }
+        return items.filter(k => typeof k === 'string' && k.trim().length > 0).slice(0, 6);
+    }
+
+    function renderMobileRecentSearches() {
+        const list = document.getElementById('sofa-mobile-recent-list');
+        const clearAllBtn = document.getElementById('sofa-mobile-recent-clear');
+        if (!list) return;
+        const items = getMobileRecentSearches();
+        if (clearAllBtn) clearAllBtn.classList.toggle('visible', items.length > 0);
+        if (!items.length) {
+            list.innerHTML = `<div class="sofa-mobile-recent-empty"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg><span>Nhập tên phim hoặc diễn viên để tìm kiếm</span></div>`;
+            return;
+        }
+        list.innerHTML = items.map(k => {
+            const safe = k.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+            return `<div class="sofa-mobile-recent-row">` +
+                `<button type="button" class="sofa-mobile-recent-main" data-kw="${safe}">` +
+                    `<svg class="sofa-mobile-recent-clock" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>` +
+                    `<span class="sofa-mobile-recent-text">${safe}</span>` +
+                `</button>` +
+                `<button type="button" class="sofa-mobile-recent-fill" data-kw="${safe}" aria-label="Điền lên thanh tìm kiếm" title="Đưa lên thanh tìm kiếm">` +
+                    `<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17L7 7M7 15V7h8"></path></svg>` +
+                `</button>` +
+                `<button type="button" class="sofa-mobile-recent-del" data-del-kw="${safe}" aria-label="Xóa khỏi lịch sử">` +
+                    `<svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path></svg>` +
+                `</button>` +
+            `</div>`;
+        }).join('');
+
+        const applyKw = (kw) => {
+            const overlay = document.getElementById('sofa-mobile-search-overlay');
+            const input = overlay && overlay.querySelector('.sofa-mobile-search-input-field');
+            if (!input) return;
+            input.value = kw;
+            syncMobileSearchQueryState(input);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.focus();
+        };
+
+        list.querySelectorAll('.sofa-mobile-recent-main, .sofa-mobile-recent-fill').forEach(btn => {
+            btn.addEventListener('click', () => applyKw(btn.getAttribute('data-kw') || ''));
+        });
+        list.querySelectorAll('.sofa-mobile-recent-del').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                removeMobileRecentSearch(btn.getAttribute('data-del-kw') || '');
+            });
+        });
+    }
+
+    function saveMobileRecentSearch(kw) {
+        const clean = String(kw || '').trim();
+        if (clean.length < 2) return;
+        try {
+            let items = getMobileRecentSearches();
+            items = [clean, ...items.filter(x => x.toLowerCase() !== clean.toLowerCase())].slice(0, 6);
+            localStorage.setItem('aphim_recent_searches', JSON.stringify(items));
+        } catch (e) {}
+    }
+
+    function removeMobileRecentSearch(kw) {
+        const clean = String(kw || '').trim().toLowerCase();
+        try {
+            const items = getMobileRecentSearches().filter(x => x.toLowerCase() !== clean);
+            localStorage.setItem('aphim_recent_searches', JSON.stringify(items));
+        } catch (e) {}
+        renderMobileRecentSearches();
+    }
+
+    function clearMobileRecentSearches() {
+        try { localStorage.removeItem('aphim_recent_searches'); } catch (e) {}
+        renderMobileRecentSearches();
+    }
+
+    function syncMobileSearchQueryState(input) {
+        const overlay = document.getElementById('sofa-mobile-search-overlay');
+        if (!overlay || !input) return;
+        const hasText = input.value.trim().length > 0;
+        overlay.classList.toggle('has-query', hasText);
+        if (!hasText) {
+            overlay.classList.remove('has-results');
+            renderMobileRecentSearches();
+        }
+    }
+
+    function clearMobileSearchInput() {
+        const overlay = document.getElementById('sofa-mobile-search-overlay');
+        const input = overlay && overlay.querySelector('.sofa-mobile-search-input-field');
+        if (!input) return;
+        input.value = '';
+        syncMobileSearchQueryState(input);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+    }
+
     function toggleMobileSearchOverlay() {
         const overlay = document.getElementById('sofa-mobile-search-overlay');
+        const backdrop = document.getElementById('sofa-mobile-search-backdrop');
         if (!overlay) return;
         if (overlay.classList.contains('open')) {
             closeMobileSearchOverlay();
         } else {
+            renderMobileRecentSearches();
             overlay.classList.add('open');
-            const input = overlay.querySelector('input[name="keyword"]');
-            if (input) setTimeout(() => input.focus(), 50);
+            if (backdrop) backdrop.classList.add('open');
+            const input = overlay.querySelector('.sofa-mobile-search-input-field');
+            if (input) {
+                syncMobileSearchQueryState(input);
+                if (!input.dataset.msBound) {
+                    input.dataset.msBound = '1';
+                    input.addEventListener('input', () => syncMobileSearchQueryState(input), { passive: true });
+                    const form = document.getElementById('sofa-mobile-search-form');
+                    if (form) form.addEventListener('submit', () => saveMobileRecentSearch(input.value));
+                }
+                setTimeout(() => input.focus(), 50);
+            }
         }
     }
 
     function closeMobileSearchOverlay() {
         const overlay = document.getElementById('sofa-mobile-search-overlay');
-        if (overlay) overlay.classList.remove('open');
+        const backdrop = document.getElementById('sofa-mobile-search-backdrop');
+        if (overlay) {
+            overlay.classList.remove('open');
+            const input = overlay.querySelector('.sofa-mobile-search-input-field');
+            if (input) input.blur();
+        }
+        if (backdrop) backdrop.classList.remove('open');
+        if (typeof window.__apHideAllSuggestPanels === 'function') {
+            window.__apHideAllSuggestPanels();
+        }
     }
+
+    window.__saveRecentSearch = saveMobileRecentSearch;
+    window.__renderRecentSearches = renderMobileRecentSearches;
+
+    // Tự lưu từ khóa nếu user đi thẳng vào /search?keyword=... hoặc /phim-ngan/tim-kiem?q=...
+    try {
+        var spInit = new URLSearchParams(window.location.search);
+        var qInit = spInit.get('keyword') || spInit.get('q') || '';
+        if (qInit && qInit.trim().length >= 2) saveMobileRecentSearch(qInit.trim());
+    } catch (e) {}
 
     function toggleDrawerAccordion(id) {
         const target = document.getElementById(id);

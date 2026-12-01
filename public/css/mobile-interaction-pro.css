@@ -73,9 +73,9 @@
     .cat-tab-container,
     .similar-movies-track,
     .mobile-thumb-wrapper,
-    .horizontal-scroll,
-    .overflow-x-auto,
-    .scrollbar-hide {
+    .horizontal-scroll:not(.hidden):not([hidden]),
+    .overflow-x-auto:not(.hidden):not([hidden]),
+    .scrollbar-hide:not(.hidden):not([hidden]) {
         display: flex !important;
         flex-wrap: nowrap !important;
         overflow-x: auto !important;

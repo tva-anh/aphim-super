@@ -582,37 +582,37 @@ html.light-mode .sofa-inner-filter-btn {
     border: 1px solid #d6cebf !important;
 }
 
-/* Mobile & Header Dropdown Search Overlay in Light Mode */
+/* Mobile & Header Unified Search Sheet in Light Mode */
 html.light-mode .sofa-mobile-search-overlay,
 html.light-mode #sofa-mobile-search-overlay {
-    background: rgba(250, 247, 242, 0.98) !important;
+    background: #faf7f2 !important;
     background-color: #faf7f2 !important;
-    backdrop-filter: blur(16px) !important;
-    -webkit-backdrop-filter: blur(16px) !important;
-    border-bottom: 1px solid #e7e0d3 !important;
-    box-shadow: 0 16px 40px rgba(78, 64, 45, 0.15) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-bottom: 1px solid #e6dfd2 !important;
+    box-shadow: 0 22px 54px rgba(46, 36, 22, 0.22), 0 2px 10px rgba(46, 36, 22, 0.06) !important;
 }
 
 html.light-mode .sofa-mobile-search-inner-form,
 html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-inner-form {
     background: #ffffff !important;
     background-color: #ffffff !important;
-    border: 1.5px solid #d6cebf !important;
+    border: 1px solid #dfd7c7 !important;
     border-radius: 9999px !important;
-    box-shadow: 0 2px 8px rgba(78, 64, 45, 0.08) !important;
+    box-shadow: 0 1px 4px rgba(78, 64, 45, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
 }
 
 html.light-mode .sofa-mobile-search-inner-form:focus-within,
 html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-inner-form:focus-within {
     background: #ffffff !important;
     background-color: #ffffff !important;
-    border-color: #d97706 !important;
-    box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.2) !important;
+    border-color: #c88a2b !important;
+    box-shadow: 0 0 0 2.5px rgba(200, 138, 43, 0.14), 0 2px 10px rgba(78, 64, 45, 0.07) !important;
 }
 
 html.light-mode .sofa-mobile-search-input-icon,
 html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-input-icon {
-    color: #78716c !important;
+    color: #8f8577 !important;
 }
 
 html.light-mode .sofa-mobile-search-input-field,
@@ -627,51 +627,61 @@ html.light-mode .sofa-mobile-search-inner-form input {
     appearance: none !important;
     color: #1c1917 !important;
     -webkit-text-fill-color: #1c1917 !important;
-    font-weight: 600 !important;
+    font-weight: 500 !important;
     box-shadow: none !important;
 }
 
 html.light-mode .sofa-mobile-search-input-field::placeholder,
 html.light-mode #sofa-mobile-search-overlay input.sofa-mobile-search-input-field::placeholder,
 html.light-mode .sofa-mobile-search-inner-form input::placeholder {
-    color: #78716c !important;
-    -webkit-text-fill-color: #78716c !important;
+    color: #9a9083 !important;
+    -webkit-text-fill-color: #9a9083 !important;
     opacity: 1 !important;
 }
 
 html.light-mode .sofa-mobile-search-close-btn,
 html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-close-btn {
-    background: #eae3d5 !important;
-    border: 1px solid #d6cebf !important;
-    color: #1c1917 !important;
+    background: transparent !important;
+    border: none !important;
+    color: #57534e !important;
 }
 
 html.light-mode .sofa-mobile-search-close-btn:hover,
 html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-close-btn:hover {
-    background: #dfd7c6 !important;
-    color: #d97706 !important;
+    background: rgba(180, 83, 9, 0.07) !important;
+    color: #b45309 !important;
 }
 
-/* Realtime Search Suggestion Dropdown Panel in Light Mode */
+/* Realtime Search Suggestion Dropdown & Unified Inline Sheet in Light Mode */
 html.light-mode .ap-suggest-panel {
+    background: #fffdf9 !important;
+    background-color: #fffdf9 !important;
+    border: 1px solid #e2d9c9 !important;
+    box-shadow: 0 20px 48px rgba(78, 64, 45, 0.18), 0 2px 8px rgba(78, 64, 45, 0.06) !important;
+}
+
+html.light-mode #sofa-mobile-search-results {
     background: #faf7f2 !important;
-    background-color: #faf7f2 !important;
-    border: 1.5px solid #d6cebf !important;
-    box-shadow: 0 16px 45px rgba(78, 64, 45, 0.2) !important;
 }
 
 html.light-mode .ap-suggest-row {
-    border-bottom: 1px solid #e7e0d3 !important;
+    border-bottom: 1px solid #efe9dd !important;
+}
+
+html.light-mode .ap-suggest-row:last-child {
+    border-bottom: none !important;
 }
 
 html.light-mode .ap-suggest-row:hover,
-html.light-mode .ap-suggest-row:focus {
-    background: #eae3d5 !important;
+html.light-mode .ap-suggest-row:focus,
+html.light-mode .ap-suggest-row:active {
+    background: #f3ede2 !important;
 }
 
 html.light-mode .ap-suggest-thumb-box {
-    background: #ffffff !important;
-    border: 1px solid #d6cebf !important;
+    background: linear-gradient(135deg, #ebe5d8 0%, #f5f0e6 100%) !important;
+    border: 1px solid #e2d9c9 !important;
+    box-shadow: 0 2px 6px rgba(78, 64, 45, 0.09) !important;
 }
 
 html.light-mode .ap-suggest-title {
@@ -683,19 +693,40 @@ html.light-mode .ap-suggest-row:hover .ap-suggest-title {
 }
 
 html.light-mode .ap-suggest-en,
-html.light-mode .ap-suggest-meta-row {
-    color: #57534e !important;
+html.light-mode .ap-suggest-meta-row,
+html.light-mode .ap-suggest-empty {
+    color: #6b6359 !important;
+}
+
+html.light-mode .ap-suggest-chevron {
+    color: #b5aa9a !important;
+}
+
+html.light-mode .ap-suggest-row:hover .ap-suggest-chevron {
+    color: #b45309 !important;
+}
+
+html.light-mode .ap-suggest-badge {
+    background: #fef3c7 !important;
+    color: #b45309 !important;
+    border-color: #f3d18d !important;
+}
+
+html.light-mode .ap-suggest-skel-thumb,
+html.light-mode .ap-suggest-skel-bar {
+    background: #ede6da !important;
 }
 
 html.light-mode .ap-suggest-footer {
-    background: #eae3d5 !important;
+    background: #f3ede2 !important;
     color: #b45309 !important;
-    border-top: 1px solid #d6cebf !important;
+    border-top: 1px solid #e8e0d1 !important;
 }
 
-html.light-mode .ap-suggest-footer:hover {
-    background: #dfd7c6 !important;
-    color: #d97706 !important;
+html.light-mode .ap-suggest-footer:hover,
+html.light-mode .ap-suggest-footer:active {
+    background: #eae2d2 !important;
+    color: #92400e !important;
 }
 
 /* Mobile Sidebar Drawer Menu in Light Mode */

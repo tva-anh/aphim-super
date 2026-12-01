@@ -40,6 +40,15 @@
                 scrollbar-width: none;
                 -ms-overflow-style: none;
             }
+            #phim18SubFilters.hidden {
+                display: none !important;
+            }
+            /* Giao diện mobile: ẩn hoàn toàn thanh pill quốc gia ở các trang danh mục */
+            @media (max-width: 767px), (hover: none) and (pointer: coarse) {
+                #phim18SubFilters {
+                    display: none !important;
+                }
+            }
             #phim18SubFilters::-webkit-scrollbar {
                 display: none;
             }
@@ -95,7 +104,7 @@
                 transform: translateY(-1px);
             }
             </style>
-            <div id="phim18SubFilters" class="hidden flex items-center gap-2.5 overflow-x-auto no-scrollbar py-2.5 mt-2">
+            <div id="phim18SubFilters" class="hidden items-center gap-2.5 overflow-x-auto no-scrollbar py-2.5 mt-2">
                 <a href="/categories?category=phim-18" data-country="" class="phim18-pill">🔥 Tất Cả</a>
                 <a href="/categories?category=phim-18&country=nhat-ban" data-country="nhat-ban" class="phim18-pill">🇯🇵 Nhật Bản</a>
                 <a href="/categories?category=phim-18&country=han-quoc" data-country="han-quoc" class="phim18-pill">🇰🇷 Hàn Quốc</a>
@@ -304,6 +313,7 @@
             const subWrap = document.getElementById('phim18SubFilters');
             if (subWrap) {
                 subWrap.classList.remove('hidden');
+                subWrap.classList.add('flex');
                 subWrap.querySelectorAll('.phim18-pill').forEach(pill => {
                     const pCountry = pill.getAttribute('data-country') || '';
                     if (pCountry === country) {
