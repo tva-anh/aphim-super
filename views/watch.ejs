@@ -3,7 +3,7 @@
 
 <head>
     <%- include('partials/head') %>
-        <link rel="stylesheet" href="/css/watch-page.css?v=20261129r" />
+        <link rel="stylesheet" href="/css/watch-page.css?v=20261201a" />
         <style>
             @media (max-width: 767px) {
                 #playerPlaceholder #playerMovieTitle {
@@ -304,13 +304,16 @@
                     margin-top: 10px !important;
                 }
                 #search-episode-input {
-                    height: 33px !important;
+                    height: 36px !important;
                     padding: 0 10px 0 30px !important;
-                    font-size: 12px !important;
+                    font-size: 16px !important;
                     border-radius: 9px !important;
                 }
+                #search-episode-input::placeholder {
+                    font-size: 13px !important;
+                }
                 #sort-episodes-btn {
-                    height: 33px !important;
+                    height: 36px !important;
                     padding: 0 12px !important;
                     font-size: 12px !important;
                     border-radius: 9px !important;
@@ -1271,7 +1274,7 @@
                                     class="focus-within:border-[#fcd576]/50">
                                     <textarea class="ap-cmt-textarea" id="ap-input-main" placeholder="Viết bình luận..."
                                         maxlength="1000" rows="4"
-                                        style="width: 100%; background: transparent; border: none; outline: none; color: #e2e8f0; font-size: 14.5px; resize: none; font-family: inherit; box-sizing: border-box; padding-right: 65px; min-height: 95px; line-height: 1.6;"></textarea>
+                                        style="width: 100%; background: transparent; border: none; outline: none; color: #e2e8f0; resize: none; font-family: inherit; box-sizing: border-box; padding-right: 65px; min-height: 95px; line-height: 1.6;"></textarea>
                                     <span class="ap-char-count" id="ap-count-main"
                                         style="position: absolute; top: 16px; right: 18px; font-size: 11px; color: #64748b; font-weight: 500; user-select: none;">0
                                         / 1000</span>
@@ -1705,7 +1708,7 @@
             <script src="/js/playlist-modal.js?v=215" defer></script>
             <script src="/js/top-weekly-sidebar.js?v=10016" defer></script>
             <script src="/js/watch.js?v=20261129h" defer></script>
-            <script src="/js/firebase-comments.js?v=20261130b" defer></script>
+            <script src="/js/firebase-comments.js?v=20261201e" defer></script>
             <script src="/js/watch-ui-init.js?v=221" defer></script>
             <script src="/js/watch-server-ping.js?v=20261125" defer></script>
 

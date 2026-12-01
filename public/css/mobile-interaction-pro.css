@@ -10,9 +10,9 @@
 
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {
 
-    /* ─── 1. TỐI ƯU LƯỚT DỌC MÀN HÌNH (SOFAFLIX NATIVE 120FPS SILK COMPOSITOR) ─── */
+    /* ─── 1. TỐI ƯU LƯỚT DỌC MÀN HÌNH (SOFAFLIX NATIVE 120FPS SILK COMPOSITOR + KHÓA DOUBLE-TAP ZOOM) ─── */
     html {
-        touch-action: pan-x pan-y !important;
+        touch-action: manipulation !important;
         -webkit-tap-highlight-color: transparent !important;
         -webkit-overflow-scrolling: touch !important;
         scroll-behavior: auto !important; /* Chuẩn hệ điều hành: iOS & Android physics */
@@ -23,7 +23,7 @@
         -webkit-overflow-scrolling: touch !important;
         -webkit-font-smoothing: antialiased !important;
         -moz-osx-font-smoothing: grayscale !important;
-        touch-action: pan-x pan-y !important;
+        touch-action: manipulation !important;
         overscroll-behavior-y: auto;
     }
 
@@ -81,7 +81,7 @@
         overflow-x: auto !important;
         overflow-y: hidden !important;
         -webkit-overflow-scrolling: touch !important;
-        touch-action: pan-x pan-y !important;
+        touch-action: manipulation !important;
         scroll-behavior: auto !important;
         overscroll-behavior-x: contain !important;
         overscroll-behavior-y: auto !important;

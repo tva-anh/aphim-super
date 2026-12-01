@@ -40,7 +40,7 @@
     padding: 0 0 0 3px !important;
     opacity: 0 !important;
     visibility: hidden !important;
-    transform: translateX(110%) !important;
+    transform: scale(0.85) !important;
     transition: all 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
     pointer-events: none !important;
     outline: none !important;

@@ -212,19 +212,22 @@
             #search-episode-input-mobile,
             html.light-mode #search-episode-input-mobile,
             html:not(.light-mode) #search-episode-input-mobile {
-                height: 33px !important;
+                height: 36px !important;
                 padding-top: 0 !important;
                 padding-bottom: 0 !important;
                 border-radius: 9px !important;
                 box-sizing: border-box !important;
-                font-size: 12px !important;
+                font-size: 16px !important;
+            }
+            #search-episode-input-mobile::placeholder {
+                font-size: 13px !important;
             }
 
             #sort-episodes-btn-mobile,
             html.light-mode #sort-episodes-btn-mobile,
             html:not(.light-mode) #sort-episodes-btn-mobile {
-                width: 33px !important;
-                height: 33px !important;
+                width: 36px !important;
+                height: 36px !important;
                 border-radius: 9px !important;
                 box-sizing: border-box !important;
             }
@@ -3313,7 +3316,7 @@
                         if (_prewarmed) return;
                         _prewarmed = true;
                         var assets = [
-                            { href: '/css/watch-page.css?v=20261129c', as: 'style' },
+                            { href: '/css/watch-page.css?v=20261201a', as: 'style' },
                             { href: '/js/watch.js?v=20261129', as: 'script' }
                         ];
                         assets.forEach(function (item) {
@@ -3370,7 +3373,7 @@
 
             <!-- ====== Sidebar & Comments ====== -->
             <script src="/js/top-weekly-sidebar.js?v=10016" defer></script>
-            <script src="/js/firebase-comments.js?v=20261130b" defer></script>
+            <script src="/js/firebase-comments.js?v=20261201e" defer></script>
 
             <script src="/js/nav-active-indicator.js?v=99" defer></script>
 

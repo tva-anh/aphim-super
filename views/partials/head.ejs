@@ -1,5 +1,5 @@
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <link rel="preload" as="image" href="/logo-aphim1.webp" type="image/webp" fetchpriority="high">
 
@@ -69,9 +69,20 @@
                 }
             });
 
-            // ⚡ Chống co nhỏ / biến dạng toàn trang khi vô tình chạm đa điểm trên Mobile
-            if (typeof window !== 'undefined') {
-                window.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });
+            // ⚡ Chống phóng to / thu nhỏ toàn trang (pinch-zoom + multi-touch) trên iOS Safari & Mobile WebView
+            if (typeof document !== 'undefined') {
+                var blockZoomGesture = function (e) { e.preventDefault(); };
+                document.addEventListener('gesturestart', blockZoomGesture, { passive: false });
+                document.addEventListener('gesturechange', blockZoomGesture, { passive: false });
+                document.addEventListener('gestureend', blockZoomGesture, { passive: false });
+                document.addEventListener('touchstart', function (e) {
+                    if (e.touches && e.touches.length > 1) {
+                        var t = e.target;
+                        if (!t || !t.closest || !t.closest('video, .art-video-player, .plyr')) {
+                            e.preventDefault();
+                        }
+                    }
+                }, { passive: false });
             }
         } catch (e) { }
     })();
@@ -370,6 +381,7 @@
                 -webkit-font-smoothing: antialiased;
                 -moz-osx-font-smoothing: grayscale;
                 overflow-x: hidden !important;
+                overflow-x: clip !important;
                 width: 100% !important;
                 max-width: 100vw !important;
             }
@@ -384,6 +396,7 @@
             body {
                 padding-top: 64px !important;
                 overflow-x: hidden !important;
+                overflow-x: clip !important;
                 width: 100% !important;
                 max-width: 100vw !important;
                 position: relative !important;
@@ -623,12 +636,51 @@
                 box-shadow: none !important;
                 -webkit-box-shadow: none !important;
             }
+
+            /* 📱 Chống tuyệt đối iOS Safari tự zoom khi chạm vào ô bình luận / ô nhập liệu & chống double-tap zoom mọi thành phần */
+            @media (max-width: 1023px), (hover: none) and (pointer: coarse) {
+                html, body {
+                    touch-action: manipulation !important;
+                    -webkit-text-size-adjust: 100% !important;
+                    overscroll-behavior-x: none !important;
+                }
+                body *:not(input[type="range"]):not(video):not(.plyr__progress):not(.plyr__progress *):not(.art-video-player):not(.art-video-player *):not(.cinema-hot-stage-mobile):not(.cinema-hot-stage-mobile *) {
+                    touch-action: manipulation;
+                }
+                #comments-section,
+                #comments-section *,
+                #ap-emoji-portal-sheet,
+                #ap-emoji-portal-sheet *,
+                #ap-emoji-mobile-backdrop,
+                #sofa-header,
+                #sofa-header *,
+                #bottom-nav-dock,
+                #bottom-nav-dock * {
+                    touch-action: manipulation !important;
+                }
+                #ap-emoji-mobile-backdrop {
+                    touch-action: none !important;
+                }
+                input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="hidden"]):not([type="file"]),
+                textarea,
+                select,
+                .ap-cmt-textarea,
+                textarea#ap-input-main,
+                textarea[id^="ap-input-"],
+                #commentInput,
+                #reportIssueDesc,
+                #search-episode-input,
+                #search-episode-input-mobile {
+                    font-size: 16px !important;
+                    touch-action: manipulation !important;
+                }
+            }
         </style>
         <link rel="stylesheet" href="/css/movie-cards-v2.css?v=10037">
         <link rel="stylesheet" href="/css/light-mode.css?v=20261201b">
         <link rel="stylesheet" href="/css/profile-banner-aura.css?v=4" media="print" data-defer-css="1">
         <link rel="stylesheet" href="/css/playlist-modal.css?v=20261017" media="print" data-defer-css="1">
-        <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20273" media="print" data-defer-css="1">
+        <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20274" media="print" data-defer-css="1">
         <script src="/js/config.js?v=100" defer></script>
         <script src="/js/toast-system.js?v=102" defer></script>
         <script>window.__BILINGUAL_SLUGS__ = new Set(<%- JSON.stringify(typeof bilingualSlugs !== 'undefined' ? bilingualSlugs : []).replace(/</g, '\\u003c') %>);</script>

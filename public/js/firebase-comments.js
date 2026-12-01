@@ -697,117 +697,227 @@
         html.light-mode .ap-send-hint { color: #a8a29e !important; }
         @media (max-width: 768px) { .ap-send-hint { display: none !important; } }
         
-        /* ── MODERN EMOJI & GIF SELECTOR (MATCHING USER REFERENCE) ── */
+        /* ── MODERN EMOJI & GIF PICKER (PORTALED FIXED SHEET ON MOBILE / VIEWPORT-CLAMPED POPOVER ON DESKTOP) ── */
         .ap-emoji-select { position: relative; display: inline-flex; align-items: center; }
         .ap-btn-emoji-trigger {
             display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 20px;
             background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12);
-            color: #fcd576; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.2s ease;
-            user-select: none;
+            color: #fcd576; font-size: 13px; font-weight: 700; cursor: pointer; transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+            user-select: none; -webkit-user-select: none; touch-action: manipulation !important; -webkit-tap-highlight-color: transparent;
         }
-        .ap-btn-emoji-trigger:hover {
-            background: rgba(252, 213, 118, 0.15); border-color: rgba(252, 213, 118, 0.4);
-            transform: translateY(-1px);
+        .ap-btn-emoji-trigger > *,
+        .ap-emoji-tab-btn > * {
+            pointer-events: none !important;
+            touch-action: manipulation !important;
         }
+        @media (hover: hover) {
+            .ap-btn-emoji-trigger:hover {
+                background: rgba(252, 213, 118, 0.15); border-color: rgba(252, 213, 118, 0.4);
+                transform: translateY(-1px);
+            }
+        }
+        .ap-btn-emoji-trigger:active { transform: scale(0.96); }
+
+        #ap-emoji-mobile-backdrop {
+            position: fixed !important; inset: 0 !important; z-index: 100024 !important;
+            background: rgba(8, 10, 18, 0.24);
+            opacity: 0; visibility: hidden; pointer-events: none;
+            transition: opacity 0.18s ease, visibility 0.18s ease;
+            touch-action: none !important;
+        }
+        #ap-emoji-mobile-backdrop.show {
+            opacity: 1 !important; visibility: visible !important; pointer-events: auto !important;
+        }
+        html.light-mode #ap-emoji-mobile-backdrop {
+            background: rgba(34, 27, 19, 0.14) !important;
+        }
+
         .ap-emoji-popover {
-            position: absolute; bottom: calc(100% + 10px); left: 0;
-            width: 320px !important; max-width: 92vw !important; background: #141724;
+            position: fixed !important;
+            z-index: 100025 !important;
+            width: 332px !important; max-width: calc(100vw - 24px) !important;
+            background: #141724;
             border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 18px;
-            padding: 14px 12px 12px 12px; box-shadow: 0 16px 45px rgba(0, 0, 0, 0.75), 0 0 20px rgba(0, 0, 0, 0.4);
-            opacity: 0; visibility: hidden; transform: translateY(12px) scale(0.96);
-            transform-origin: bottom left;
-            transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), visibility 0.18s ease;
-            z-index: 99999;
-            backdrop-filter: blur(14px); box-sizing: border-box;
+            padding: 12px 12px 12px 12px;
+            box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.04);
+            opacity: 0; visibility: hidden;
+            transform: translate3d(0, 8px, 0) scale(0.97);
+            transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.16s ease;
+            box-sizing: border-box !important;
             pointer-events: none;
+            overscroll-behavior: contain !important;
+            touch-action: manipulation !important;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none; -webkit-user-select: none;
+            font-family: 'Be Vietnam Pro', 'Inter', system-ui, -apple-system, sans-serif !important;
         }
-        .ap-emoji-popover.open-down {
-            bottom: auto !important;
-            top: calc(100% + 10px) !important;
-            transform: translateY(-10px) scale(0.96);
-            transform-origin: top left;
+        .ap-emoji-popover *,
+        .ap-emoji-popover .ap-emoji-body-stage,
+        .ap-emoji-popover .ap-emoji-grid,
+        .ap-emoji-popover .ap-gif-grid {
+            touch-action: manipulation !important;
+            -webkit-tap-highlight-color: transparent !important;
         }
         .ap-emoji-popover.show {
-            opacity: 1; visibility: visible; transform: translateY(0) scale(1); pointer-events: auto;
+            opacity: 1 !important; visibility: visible !important;
+            transform: translate3d(0, 0, 0) scale(1) !important;
+            pointer-events: auto !important;
         }
+
+        /* Mobile Bottom Sheet Mode: Locked rock-solid at bottom, zero drift, zero off-screen projection */
+        .ap-emoji-popover.is-mobile-sheet {
+            left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important;
+            width: 100% !important; max-width: 100vw !important;
+            border-radius: 22px 22px 0 0 !important;
+            border-left: none !important; border-right: none !important; border-bottom: none !important;
+            padding: 8px 14px calc(14px + env(safe-area-inset-bottom, 0px)) 14px !important;
+            box-shadow: 0 -12px 42px rgba(0, 0, 0, 0.55) !important;
+            transform: translate3d(0, 24px, 0);
+            transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.15s ease, visibility 0.15s ease;
+        }
+        .ap-emoji-popover.is-mobile-sheet.show {
+            transform: translate3d(0, 0, 0) !important;
+            opacity: 1 !important; visibility: visible !important;
+            pointer-events: auto !important;
+        }
+
+        .ap-emoji-sheet-handle {
+            display: none;
+            width: 36px; height: 4px; border-radius: 999px;
+            background: rgba(148, 163, 184, 0.35);
+            margin: 0 auto 10px auto;
+        }
+        .ap-emoji-popover.is-mobile-sheet .ap-emoji-sheet-handle { display: block; }
+
+        .ap-emoji-header-bar {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            margin-bottom: 10px; padding-bottom: 8px;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+        }
+        .ap-emoji-tabs {
+            display: inline-flex; align-items: center; gap: 6px;
+        }
+        .ap-emoji-tab-btn {
+            display: inline-flex; align-items: center; gap: 5px;
+            padding: 5px 11px; border-radius: 999px;
+            background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08);
+            color: #94a3b8; font-size: 12px; font-weight: 700; cursor: pointer;
+            touch-action: manipulation !important; -webkit-tap-highlight-color: transparent;
+            transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+        }
+        .ap-emoji-tab-btn.active {
+            background: rgba(252, 213, 118, 0.16); border-color: rgba(252, 213, 118, 0.42);
+            color: #fcd576;
+        }
+        .ap-emoji-close-btn {
+            padding: 5px 12px; border-radius: 999px;
+            background: rgba(255, 255, 255, 0.07); border: none;
+            color: #cbd5e1; font-size: 12px; font-weight: 700; cursor: pointer;
+            touch-action: manipulation !important; -webkit-tap-highlight-color: transparent;
+            transition: background-color 0.14s ease, color 0.14s ease;
+        }
+        .ap-emoji-close-btn:active { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+
+        /* Fixed-height body so switching Biểu cảm <-> GIF never changes sheet height */
+        .ap-emoji-body-stage {
+            height: 224px;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+        .ap-emoji-body-stage::-webkit-scrollbar { display: none !important; width: 0 !important; }
+
         .ap-emoji-grid {
             display: grid;
             grid-template-columns: repeat(7, 1fr);
             gap: 8px 4px;
-            margin-bottom: 12px;
             justify-items: center;
+            align-content: start;
         }
         .ap-emoji-item {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            width: 38px;
-            height: 38px;
-            border-radius: 10px;
-            cursor: pointer;
-            background: transparent !important;
-            border: none !important;
-            padding: 0 !important;
-            user-select: none;
-            transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.15s ease;
+            display: flex; align-items: center; justify-content: center;
+            width: 40px; height: 40px; border-radius: 12px;
+            cursor: pointer; background: transparent !important; border: none !important; padding: 0 !important;
+            user-select: none; -webkit-user-select: none;
+            touch-action: manipulation !important; -webkit-tap-highlight-color: transparent;
+            transition: transform 0.14s ease, background-color 0.12s ease;
         }
-        .ap-emoji-item:hover {
-            background: rgba(255, 255, 255, 0.12) !important;
-            transform: scale(1.28);
-            z-index: 5;
+        .ap-emoji-popover.is-mobile-sheet .ap-emoji-item {
+            width: 44px; height: 44px;
+        }
+        @media (hover: hover) {
+            .ap-emoji-item:hover {
+                background: rgba(255, 255, 255, 0.12) !important;
+                transform: scale(1.22);
+                z-index: 5;
+            }
         }
         .ap-emoji-item:active {
-            transform: scale(0.92);
+            transform: scale(0.88);
+            background: rgba(252, 213, 118, 0.18) !important;
         }
         .ap-emoji-item img {
-            width: 28px !important;
-            height: 28px !important;
-            object-fit: contain !important;
-            pointer-events: none;
-            display: block;
+            width: 28px !important; height: 28px !important;
+            object-fit: contain !important; pointer-events: none; display: block;
+        }
+        .ap-emoji-popover.is-mobile-sheet .ap-emoji-item img {
+            width: 30px !important; height: 30px !important;
         }
 
-        /* GIF Button & Panel */
-        .ap-gif-btn {
-            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-            padding: 8px 16px; border-radius: 10px; background: #1e2233;
-            border: 1px solid rgba(255, 255, 255, 0.12); color: #cbd5e1;
-            font-size: 13px; font-weight: 800; letter-spacing: 0.5px;
-            cursor: pointer; transition: all 0.2s ease; width: 100%; box-sizing: border-box;
-        }
-        .ap-gif-btn:hover {
-            background: #282e44; color: #ffffff; border-color: rgba(252, 213, 118, 0.5);
-            transform: translateY(-1px);
-        }
+        /* GIF Grid inside fixed stage */
         .ap-gif-grid {
             display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
-            max-height: 220px; overflow-y: auto; padding-right: 4px; margin-bottom: 8px;
+            padding-bottom: 4px;
         }
         .ap-gif-item {
             border-radius: 10px; overflow: hidden; cursor: pointer;
-            border: 1.5px solid rgba(255, 255, 255, 0.08); transition: all 0.2s ease;
+            border: 1.5px solid rgba(255, 255, 255, 0.08);
+            transition: border-color 0.15s ease, transform 0.14s ease;
             aspect-ratio: 16/10; background: #0f121d;
+            touch-action: manipulation !important; -webkit-tap-highlight-color: transparent;
         }
-        .ap-gif-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .ap-gif-item:hover { border-color: #fcd576; transform: scale(1.04); }
+        .ap-gif-item img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+        @media (hover: hover) {
+            .ap-gif-item:hover { border-color: #fcd576; transform: scale(1.03); }
+        }
+        .ap-gif-item:active { border-color: #fcd576; transform: scale(0.97); }
 
-        /* Light Mode Overrides for Emoji & GIF Popover */
+        /* Light Mode Overrides for Emoji & GIF Sheet/Popover */
         html.light-mode .ap-emoji-popover {
-            background: #ffffff !important; border-color: #e2e8f0 !important;
-            box-shadow: 0 16px 40px rgba(78, 64, 45, 0.2) !important;
+            background: #faf7f2 !important; border-color: #e4dccd !important;
+            box-shadow: 0 18px 46px rgba(46, 36, 22, 0.22) !important;
         }
-        html.light-mode .ap-emoji-item:hover { background: #f1f5f9 !important; }
-        html.light-mode .ap-gif-btn {
-            background: #f1f5f9 !important; border-color: #cbd5e1 !important; color: #334155 !important;
+        html.light-mode .ap-emoji-popover.is-mobile-sheet {
+            box-shadow: 0 -10px 36px rgba(46, 36, 22, 0.18) !important;
         }
-        html.light-mode .ap-gif-btn:hover {
-            background: #e2e8f0 !important; color: #0f172a !important; border-color: #d97706 !important;
+        html.light-mode .ap-emoji-sheet-handle { background: #d6cebf !important; }
+        html.light-mode .ap-emoji-header-bar { border-bottom-color: #eae2d5 !important; }
+        html.light-mode .ap-emoji-tab-btn {
+            background: #f1eadf !important; border-color: #e4dccd !important; color: #6b6359 !important;
         }
+        html.light-mode .ap-emoji-tab-btn.active {
+            background: #fef3c7 !important; border-color: #f3d18d !important; color: #b45309 !important;
+        }
+        html.light-mode .ap-emoji-close-btn {
+            background: #efe8dc !important; color: #57534e !important;
+        }
+        html.light-mode .ap-emoji-close-btn:active {
+            background: #e4dbcb !important; color: #1c1917 !important;
+        }
+        @media (hover: hover) {
+            html.light-mode .ap-emoji-item:hover { background: #efe8dc !important; }
+        }
+        html.light-mode .ap-emoji-item:active { background: #fde68a !important; }
+        html.light-mode .ap-gif-item { background: #ebe5d8 !important; border-color: #e2d9c9 !important; }
         html.light-mode .ap-btn-emoji-trigger {
             background: #f8fafc !important; border-color: #cbd5e1 !important; color: #d97706 !important;
         }
-        html.light-mode .ap-btn-emoji-trigger:hover {
-            background: #f1f5f9 !important; border-color: #d97706 !important;
+        @media (hover: hover) {
+            html.light-mode .ap-btn-emoji-trigger:hover {
+                background: #f1f5f9 !important; border-color: #d97706 !important;
+            }
         }
 
         /* Attached GIF Live Preview in Input Box */
@@ -883,6 +993,19 @@
             padding-right: 65px !important;
             font-size: 14.5px !important;
             line-height: 1.55 !important;
+        }
+        @media (max-width: 1023px), (hover: none) and (pointer: coarse) {
+            .ap-cmt-textarea,
+            .ap-reply-form-container .ap-cmt-textarea,
+            textarea#ap-input-main,
+            textarea[id^="ap-input-"] {
+                font-size: 16px !important;
+                line-height: 1.5 !important;
+                touch-action: manipulation !important;
+            }
+            .ap-cmt-textarea::placeholder {
+                font-size: 14.5px !important;
+            }
         }
         .ap-cmt-list { 
             display: flex; flex-direction: column; text-align: left; gap: 12px !important;
@@ -1979,9 +2102,11 @@
             }
 
             .ap-reply-form-container .ap-cmt-textarea {
-                font-size: 13.5px !important;
+                font-size: 16px !important;
+                line-height: 1.5 !important;
                 min-height: 60px !important;
                 padding-right: 60px !important;
+                touch-action: manipulation !important;
             }
 
             .ap-cmt-wrapper {
@@ -2151,7 +2276,8 @@
                 box-sizing: border-box !important;
             }
             .ap-form-footer { flex-wrap: wrap !important; gap: 6px !important; padding: 8px 12px !important; }
-            .ap-cmt-textarea { font-size: 14px !important; }
+            .ap-cmt-textarea { font-size: 16px !important; line-height: 1.5 !important; touch-action: manipulation !important; }
+            .ap-cmt-textarea::placeholder { font-size: 16px !important; }
             
             .ap-form-user-bar {
                 flex-wrap: nowrap !important;
@@ -2270,47 +2396,43 @@
 
     function renderEmojiPickerHtml(pid) {
         let emojisGrid = MODERN_COMMENT_EMOJIS.map(item => `
-            <button type="button" class="ap-emoji-item" title="${item.name}" onclick="window.insertCommentEmoji('${item.char}', '${pid}', event)">
+            <button type="button" class="ap-emoji-item" tabindex="-1" title="${item.name}" onmousedown="event.preventDefault()" onclick="window.insertCommentEmoji('${item.char}', '${pid}', event)">
                 <img src="${getAnimatedEmojiUrl(item.code)}" onerror="this.onerror=null;this.src='/images/emojis/${item.file}';" alt="${item.name}" width="30" height="30" loading="lazy">
             </button>
         `).join('');
 
         let gifsGrid = TRENDING_COMMENT_GIFS.map(g => `
-            <div class="ap-gif-item" title="${g.name}" onclick="window.insertCommentGif('${g.url}', '${pid}', event)">
+            <div class="ap-gif-item" title="${g.name}" onmousedown="event.preventDefault()" onclick="window.insertCommentGif('${g.url}', '${pid}', event)">
                 <img src="${g.url}" loading="lazy" alt="${g.name}">
             </div>
         `).join('');
 
         return `
         <div class="ap-emoji-inner-container">
-            <!-- Emoji View -->
-            <div id="ap-emoji-view-${pid}">
-                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; padding:0 4px 6px 4px; border-bottom:1px solid rgba(148,163,184,0.16);">
-                    <span style="font-size:12px; font-weight:800; color:#d97706; display:inline-flex; align-items:center; gap:5px;">
-                        <img src="${getAnimatedEmojiUrl('2728')}" onerror="this.onerror=null;this.src='/images/emojis/sparkles.webp';" width="16" height="16" style="width:16px;height:16px;object-fit:contain;">
-                        Biểu cảm 3D Động
-                    </span>
-                    <span style="font-size:11px; color:#94a3b8; font-weight:600;">Chạm để chèn</span>
-                </div>
-                <div class="ap-emoji-grid">
-                    ${emojisGrid}
-                </div>
-                <button type="button" class="ap-gif-btn" onclick="window.toggleGifView('${pid}', true, event)">
-                    <img src="${getAnimatedEmojiUrl('1f3ac')}" onerror="this.onerror=null;this.src='/images/emojis/cinema.webp';" width="18" height="18" style="width:18px;height:18px;object-fit:contain;margin-right:4px;">
-                    <span>Kho Ảnh Động GIF</span>
-                </button>
-            </div>
-
-            <!-- GIF View -->
-            <div id="ap-gif-view-${pid}" style="display:none;">
-                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid rgba(148,163,184,0.16);">
-                    <button type="button" style="background:none; border:none; color:#d97706; font-size:12px; font-weight:800; cursor:pointer; display:flex; align-items:center; gap:4px;" onclick="window.toggleGifView('${pid}', false, event)">
-                        <span>⬅ Biểu cảm 3D</span>
+            <div class="ap-emoji-sheet-handle" aria-hidden="true"></div>
+            <div class="ap-emoji-header-bar">
+                <div class="ap-emoji-tabs" role="tablist">
+                    <button type="button" id="ap-tab-emoji-${pid}" tabindex="-1" class="ap-emoji-tab-btn active" onmousedown="event.preventDefault()" onclick="window.toggleGifView('${pid}', false, event)">
+                        <img src="${getAnimatedEmojiUrl('2728')}" onerror="this.onerror=null;this.src='/images/emojis/sparkles.webp';" width="15" height="15" style="width:15px;height:15px;object-fit:contain;pointer-events:none;">
+                        <span>Biểu cảm 3D</span>
                     </button>
-                    <span style="font-size:11.5px; color:#94a3b8; font-weight:600;">GIF Xu hướng</span>
+                    <button type="button" id="ap-tab-gif-${pid}" tabindex="-1" class="ap-emoji-tab-btn" onmousedown="event.preventDefault()" onclick="window.toggleGifView('${pid}', true, event)">
+                        <img src="${getAnimatedEmojiUrl('1f3ac')}" onerror="this.onerror=null;this.src='/images/emojis/cinema.webp';" width="15" height="15" style="width:15px;height:15px;object-fit:contain;pointer-events:none;">
+                        <span>GIF</span>
+                    </button>
                 </div>
-                <div class="ap-gif-grid">
-                    ${gifsGrid}
+                <button type="button" class="ap-emoji-close-btn" tabindex="-1" onmousedown="event.preventDefault()" onclick="window.closeEmojiPopover(event)" aria-label="Đóng biểu cảm">Xong</button>
+            </div>
+            <div class="ap-emoji-body-stage">
+                <div id="ap-emoji-view-${pid}">
+                    <div class="ap-emoji-grid">
+                        ${emojisGrid}
+                    </div>
+                </div>
+                <div id="ap-gif-view-${pid}" style="display:none;">
+                    <div class="ap-gif-grid">
+                        ${gifsGrid}
+                    </div>
                 </div>
             </div>
         </div>
@@ -2414,7 +2536,7 @@
                           placeholder="${isReply ? 'Viết câu trả lời của bạn...' : 'Viết bình luận...'}" 
                           maxlength="1000" 
                           rows="3" 
-                          style="width: 100%; background: transparent; border: none; outline: none; color: #e2e8f0; font-size: 14px; resize: none; font-family: inherit; box-sizing: border-box; padding-right: 65px; min-height: 70px;"></textarea>
+                          style="width: 100%; background: transparent; border: none; outline: none; color: #e2e8f0; resize: none; font-family: inherit; box-sizing: border-box; padding-right: 65px; min-height: 70px;"></textarea>
                 <span class="ap-char-count" id="ap-count-${pid}" style="position: absolute; top: 14px; right: 24px; font-size: 11px; color: #64748b; font-weight: 500; user-select: none;">0 / 1000</span>
 
                 <!-- Attached GIF Live Preview Card -->
@@ -2437,13 +2559,12 @@
                             <span class="ap-spoiler-label">Tiết lộ?</span>
                         </label>
 
-                        <!-- Modern Emoji & GIF Button (3D Animated Icon - Lazy loaded on click for 0 idle traffic) -->
+                        <!-- Modern Emoji & GIF Button (3D Animated Icon - Portal sheet on document.body) -->
                         <div class="ap-emoji-select" id="ap-emoji-select-${pid}">
-                            <button type="button" class="ap-btn-emoji-trigger" onclick="window.toggleEmojiPopover('${pid}', event)">
+                            <button type="button" class="ap-btn-emoji-trigger" tabindex="-1" onmousedown="event.preventDefault()" onclick="window.toggleEmojiPopover('${pid}', event)">
                                 <img src="${getAnimatedEmojiUrl('1f929')}" onerror="this.onerror=null;this.src='/images/emojis/smile.webp';" width="20" height="20" alt="Biểu cảm" style="width:20px;height:20px;object-fit:contain;display:block;flex-shrink:0;">
                                 <span>Biểu cảm</span>
                             </button>
-                            <div class="ap-emoji-popover" id="ap-emoji-drop-${pid}"></div>
                         </div>
                     </div>
 
@@ -2927,6 +3048,7 @@
             if (target.closest('.ap-reply-form-container') ||
                 target.closest('.ap-action-reply-btn') ||
                 target.closest('.ap-emoji-popover') ||
+                target.closest('#ap-emoji-mobile-backdrop') ||
                 target.closest('.ap-btn-emoji-trigger') ||
                 target.closest('.fb-reaction-popover') ||
                 target.closest('.fb-react-btn')) {
@@ -2959,51 +3081,162 @@
         if (m) m.classList.toggle('show');
     };
 
-    window.toggleEmojiPopover = function(pid, event) {
-        if (event) { event.stopPropagation(); }
-        const pop = document.getElementById(`ap-emoji-drop-${pid}`);
-        if (!pop) return;
-        
-        // Close other open popovers
-        document.querySelectorAll('.ap-emoji-popover.show').forEach(p => {
-            if (p.id !== `ap-emoji-drop-${pid}`) p.classList.remove('show');
-        });
+    function isMobileEmojiMode() {
+        return window.innerWidth <= 768 || (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches && window.innerWidth <= 1024);
+    }
 
-        const willOpen = !pop.classList.contains('show');
-        if (willOpen) {
-            if (!pop.innerHTML.trim()) {
-                pop.innerHTML = renderEmojiPickerHtml(pid);
-            }
-            // Auto-flip downward if top area is tight (under sticky navbar/ad banner)
-            const anchor = pop.parentElement || pop;
-            const rect = anchor.getBoundingClientRect();
-            const spaceAbove = rect.top - 140;
-            const spaceBelow = window.innerHeight - rect.bottom - 16;
-            if (spaceAbove < 310 && spaceBelow >= 180) {
-                pop.classList.add('open-down');
-            } else {
-                pop.classList.remove('open-down');
-            }
-            // Prevent right-edge horizontal overflow on narrow mobile screens
-            const popWidth = Math.min(320, Math.floor(window.innerWidth * 0.92));
-            if (rect.left + popWidth > window.innerWidth - 12) {
-                const shiftLeft = Math.max(0, (rect.left + popWidth) - (window.innerWidth - 12));
-                pop.style.left = `-${shiftLeft}px`;
-            } else {
-                pop.style.left = '0px';
+    let _emojiPortalEl = null;
+    let _emojiBackdropEl = null;
+    let _emojiActivePid = null;
+    let _emojiAnchorBtn = null;
+    let _emojiOpenTimer = null;
+
+    function ensureEmojiPortal() {
+        if (!_emojiBackdropEl) {
+            _emojiBackdropEl = document.getElementById('ap-emoji-mobile-backdrop');
+            if (!_emojiBackdropEl) {
+                _emojiBackdropEl = document.createElement('div');
+                _emojiBackdropEl.id = 'ap-emoji-mobile-backdrop';
+                _emojiBackdropEl.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    window.closeEmojiPopover();
+                });
+                _emojiBackdropEl.addEventListener('touchmove', (e) => {
+                    e.preventDefault();
+                }, { passive: false });
+                document.body.appendChild(_emojiBackdropEl);
             }
         }
-        pop.classList.toggle('show', willOpen);
+        if (!_emojiPortalEl) {
+            _emojiPortalEl = document.getElementById('ap-emoji-portal-sheet');
+            if (!_emojiPortalEl) {
+                _emojiPortalEl = document.createElement('div');
+                _emojiPortalEl.id = 'ap-emoji-portal-sheet';
+                _emojiPortalEl.className = 'ap-emoji-popover';
+                _emojiPortalEl.setAttribute('role', 'dialog');
+                _emojiPortalEl.setAttribute('aria-label', 'Chọn biểu cảm hoặc GIF');
+                _emojiPortalEl.addEventListener('click', (e) => e.stopPropagation());
+                document.body.appendChild(_emojiPortalEl);
+            }
+        }
+        return { portal: _emojiPortalEl, backdrop: _emojiBackdropEl };
+    }
+
+    function positionDesktopEmojiPortal() {
+        if (!_emojiPortalEl || !_emojiPortalEl.classList.contains('show') || _emojiPortalEl.classList.contains('is-mobile-sheet')) return;
+        if (!_emojiAnchorBtn || !_emojiAnchorBtn.isConnected) {
+            window.closeEmojiPopover();
+            return;
+        }
+        const rect = _emojiAnchorBtn.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > window.innerHeight) {
+            window.closeEmojiPopover();
+            return;
+        }
+        const popW = Math.min(332, window.innerWidth - 24);
+        const popH = _emojiPortalEl.offsetHeight || 292;
+        const left = Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12));
+        const spaceAbove = rect.top - 12;
+        const spaceBelow = window.innerHeight - rect.bottom - 12;
+        let top;
+        if (spaceAbove >= popH + 8 || spaceAbove >= spaceBelow) {
+            top = Math.max(12, rect.top - popH - 10);
+        } else {
+            top = Math.min(window.innerHeight - popH - 12, rect.bottom + 10);
+        }
+        _emojiPortalEl.style.left = Math.round(left) + 'px';
+        _emojiPortalEl.style.top = Math.round(top) + 'px';
+        _emojiPortalEl.style.bottom = 'auto';
+        _emojiPortalEl.style.right = 'auto';
+    }
+
+    window.closeEmojiPopover = function(event) {
+        if (event) { event.stopPropagation(); }
+        if (_emojiOpenTimer) { clearTimeout(_emojiOpenTimer); _emojiOpenTimer = null; }
+        if (_emojiPortalEl) _emojiPortalEl.classList.remove('show');
+        if (_emojiBackdropEl) _emojiBackdropEl.classList.remove('show');
+        document.querySelectorAll('.ap-emoji-popover.show').forEach(p => p.classList.remove('show'));
+        _emojiActivePid = null;
+        _emojiAnchorBtn = null;
+    };
+
+    window.toggleEmojiPopover = function(pid, event) {
+        if (event) { event.stopPropagation(); }
+        if (_emojiOpenTimer) { clearTimeout(_emojiOpenTimer); _emojiOpenTimer = null; }
+        const { portal, backdrop } = ensureEmojiPortal();
+        const isSameOpen = portal.classList.contains('show') && _emojiActivePid === pid;
+        if (isSameOpen) {
+            window.closeEmojiPopover();
+            return;
+        }
+
+        const ta = document.getElementById(`ap-input-${pid}`);
+        const mobileMode = isMobileEmojiMode();
+        let wasTaFocused = false;
+        if (ta) {
+            const s = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
+            const e = ta.selectionEnd != null ? ta.selectionEnd : ta.value.length;
+            ta.dataset.selStart = String(s);
+            ta.dataset.selEnd = String(e);
+            wasTaFocused = mobileMode && document.activeElement === ta;
+            if (wasTaFocused) {
+                ta.blur();
+            }
+        }
+
+        _emojiActivePid = pid;
+        _emojiAnchorBtn = (event && event.currentTarget && event.currentTarget.closest)
+            ? (event.currentTarget.closest('.ap-btn-emoji-trigger') || event.currentTarget)
+            : document.querySelector(`#ap-emoji-select-${pid} .ap-btn-emoji-trigger`);
+
+        if (portal.dataset.renderedPid !== String(pid) || !portal.innerHTML.trim()) {
+            portal.innerHTML = renderEmojiPickerHtml(pid);
+            portal.dataset.renderedPid = String(pid);
+        } else {
+            window.toggleGifView(pid, false);
+        }
+
+        const showMobileSheet = () => {
+            if (_emojiActivePid !== pid) return;
+            portal.classList.add('is-mobile-sheet');
+            portal.style.left = '';
+            portal.style.top = '';
+            portal.style.right = '';
+            portal.style.bottom = '';
+            backdrop.classList.add('show');
+            portal.classList.add('show');
+            if (window.scrollX !== 0) {
+                try { window.scrollTo(0, window.scrollY); } catch (_) {}
+            }
+        };
+
+        if (mobileMode) {
+            // Nếu bàn phím iOS đang mở -> chờ 140ms cho bàn phím hạ hẳn rồi mới hiện sheet, tránh nhảy khung theo viewport resize
+            if (wasTaFocused) {
+                _emojiOpenTimer = setTimeout(showMobileSheet, 140);
+            } else {
+                showMobileSheet();
+            }
+        } else {
+            portal.classList.remove('is-mobile-sheet');
+            backdrop.classList.remove('show');
+            portal.classList.add('show');
+            positionDesktopEmojiPortal();
+        }
     };
 
     window.toggleGifView = function(pid, showGif, event) {
         if (event) { event.stopPropagation(); }
         const emojiView = document.getElementById(`ap-emoji-view-${pid}`);
         const gifView = document.getElementById(`ap-gif-view-${pid}`);
+        const tabEmoji = document.getElementById(`ap-tab-emoji-${pid}`);
+        const tabGif = document.getElementById(`ap-tab-gif-${pid}`);
         if (emojiView && gifView) {
             emojiView.style.display = showGif ? 'none' : 'block';
             gifView.style.display = showGif ? 'block' : 'none';
         }
+        if (tabEmoji) tabEmoji.classList.toggle('active', !showGif);
+        if (tabGif) tabGif.classList.toggle('active', !!showGif);
     };
 
     window.insertCommentEmoji = function(emoji, pid, event) {
@@ -3011,12 +3244,28 @@
         const ta = document.getElementById(`ap-input-${pid}`);
         if (!ta) return;
 
-        const start = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
-        const end = ta.selectionEnd != null ? ta.selectionEnd : ta.value.length;
+        const mobileMode = isMobileEmojiMode();
+        const isFocused = (document.activeElement === ta);
+        let start = isFocused && ta.selectionStart != null
+            ? ta.selectionStart
+            : (ta.dataset.selStart != null ? Math.min(Number(ta.dataset.selStart), ta.value.length) : ta.value.length);
+        let end = isFocused && ta.selectionEnd != null
+            ? ta.selectionEnd
+            : (ta.dataset.selEnd != null ? Math.min(Number(ta.dataset.selEnd), ta.value.length) : start);
+        if (isNaN(start) || start < 0) start = ta.value.length;
+        if (isNaN(end) || end < start) end = start;
+
         const val = ta.value;
         ta.value = val.substring(0, start) + emoji + val.substring(end);
-        ta.selectionStart = ta.selectionEnd = start + emoji.length;
-        ta.focus();
+        const nextPos = start + emoji.length;
+        ta.dataset.selStart = String(nextPos);
+        ta.dataset.selEnd = String(nextPos);
+
+        // Trên Desktop giữ focus mượt không cuộn trang; trên Mobile KHÔNG gọi ta.focus() để tránh bật bàn phím & giật/dịch trang
+        if (!mobileMode) {
+            try { ta.focus({ preventScroll: true }); } catch (_) { ta.focus(); }
+            try { ta.selectionStart = ta.selectionEnd = nextPos; } catch (_) {}
+        }
 
         ta.dispatchEvent(new Event('input', { bubbles: true }));
     };
@@ -3038,8 +3287,7 @@
             }
         }
 
-        const pop = document.getElementById(`ap-emoji-drop-${pid}`);
-        if (pop) pop.classList.remove('show');
+        window.closeEmojiPopover();
     };
 
     window.removeAttachedGif = function(pid, event) {
@@ -3060,12 +3308,34 @@
         }
     };
 
-    // Close emoji popovers on click outside
+    // Close emoji popovers on click outside / Escape; keep desktop popover anchored on scroll
     document.addEventListener('click', (e) => {
-        if (!e.target.closest('.ap-emoji-select')) {
-            document.querySelectorAll('.ap-emoji-popover.show').forEach(pop => pop.classList.remove('show'));
+        if (!e.target.closest('.ap-emoji-select') && !e.target.closest('.ap-emoji-popover')) {
+            window.closeEmojiPopover();
         }
     });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && _emojiPortalEl && _emojiPortalEl.classList.contains('show')) {
+            window.closeEmojiPopover();
+        }
+    });
+    window.addEventListener('scroll', () => {
+        if (_emojiPortalEl && _emojiPortalEl.classList.contains('show') && !_emojiPortalEl.classList.contains('is-mobile-sheet')) {
+            positionDesktopEmojiPortal();
+        }
+    }, { passive: true });
+    window.addEventListener('resize', () => {
+        if (_emojiPortalEl && _emojiPortalEl.classList.contains('show')) {
+            if (isMobileEmojiMode()) {
+                _emojiPortalEl.classList.add('is-mobile-sheet');
+                if (_emojiBackdropEl) _emojiBackdropEl.classList.add('show');
+            } else {
+                _emojiPortalEl.classList.remove('is-mobile-sheet');
+                if (_emojiBackdropEl) _emojiBackdropEl.classList.remove('show');
+                positionDesktopEmojiPortal();
+            }
+        }
+    }, { passive: true });
 
     window.selectAvatar = function(url, pid) {
         // Save with avatarService (per-user) OR fallback to legacy key
@@ -3290,8 +3560,7 @@
                     const spLabel = sc.closest('label')?.querySelector('.ap-spoiler-label');
                     if (spLabel) spLabel.classList.remove('active');
                 }
-                const pop = document.getElementById(`ap-emoji-drop-${pid}`);
-                if (pop) pop.classList.remove('show');
+                if (typeof window.closeEmojiPopover === 'function') window.closeEmojiPopover();
 
                 const preview = document.getElementById(`ap-gif-preview-${pid}`);
                 const previewImg = document.getElementById(`ap-gif-preview-img-${pid}`);
@@ -3339,9 +3608,16 @@
         const sb = document.getElementById(`ap-btn-${idSuffix}`);
         if (!ta || !c || !sb) return;
         const autoResize = () => {
+            const prevH = ta.offsetHeight || 76;
+            if (ta.scrollHeight <= prevH && prevH <= 84) return;
+            const savedX = window.scrollX;
+            const savedY = window.scrollY;
             ta.style.height = 'auto';
             const nextH = Math.min(180, Math.max(76, ta.scrollHeight));
             ta.style.height = nextH + 'px';
+            if (window.scrollX !== savedX || window.scrollY !== savedY) {
+                try { window.scrollTo(savedX, savedY); } catch (_) {}
+            }
         };
         const updateCount = (e) => {
             if (e && e.isComposing) return;
@@ -3362,8 +3638,7 @@
                 e.preventDefault();
                 if (!sb.disabled) sb.click();
             } else if (e.key === 'Escape') {
-                const pop = document.getElementById(`ap-emoji-drop-${idSuffix}`);
-                if (pop) pop.classList.remove('show');
+                if (typeof window.closeEmojiPopover === 'function') window.closeEmojiPopover();
             }
         });
     }

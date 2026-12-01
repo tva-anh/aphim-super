@@ -915,7 +915,7 @@
                                 contain: none !important;
                                 padding: 0 !important;
                                 margin: 0 auto !important;
-                                touch-action: pan-y pinch-zoom !important;
+                                touch-action: pan-y !important;
                                 user-select: none !important;
                                 -webkit-user-select: none !important;
                             }

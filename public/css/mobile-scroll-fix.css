@@ -20,7 +20,7 @@
     -webkit-overflow-scrolling: touch !important;
     overscroll-behavior-x: contain !important;
     scrollbar-width: none;
-    touch-action: pan-y pan-x !important;
+    touch-action: manipulation !important;
 }
 
 /* Ẩn scrollbar trên Webkit */
