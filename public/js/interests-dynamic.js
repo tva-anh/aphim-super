@@ -13,15 +13,21 @@
     const usedImages = new Set();
     let customBgs = {};
 
-    // 1. Tải cấu hình từ Backend Admin
+    // 1. Tải cấu hình từ Backend Admin (tận dụng request dùng chung từ config.js nếu có)
     try {
-        const apiUrl = typeof window.getBackendBaseURL === 'function' ? window.getBackendBaseURL() : '';
-        if (apiUrl) {
-            const res = await fetch(`${apiUrl}/api/settings/public`);
-            const data = await res.json();
-            if (data.success && data.data?.content?.categoryBackgrounds) {
-                customBgs = data.data.content.categoryBackgrounds;
+        let data = null;
+        if (window.__aphimPublicSettingsPromise) {
+            data = await window.__aphimPublicSettingsPromise.catch(() => null);
+        }
+        if (!data) {
+            const apiUrl = typeof window.getBackendBaseURL === 'function' ? window.getBackendBaseURL() : '';
+            if (apiUrl) {
+                const res = await fetch(`${apiUrl}/api/settings/public`);
+                data = await res.json();
             }
+        }
+        if (data?.success && data?.data?.content?.categoryBackgrounds) {
+            customBgs = data.data.content.categoryBackgrounds;
         }
     } catch (e) {
         console.warn('[Interests] Could not load custom category backgrounds from backend:', e);
@@ -59,7 +65,7 @@
      * Tạo URL ảnh đã được tối ưu
      */
     const buildFinalUrl = (thumbUrl) => {
-        if (!thumbUrl) return '';
+        if (!thumbUrl || /\/example\.(?:jpe?g|png|webp)(?:$|\?)/i.test(thumbUrl)) return '';
 
         const rawUrl = thumbUrl.startsWith('http')
             ? thumbUrl
@@ -69,13 +75,7 @@
             return imageOptimizer.optimizeImageUrl(thumbUrl, 400, 70);
         }
 
-        // Dùng wsrv.nl để resize + convert sang webp
-        try {
-            const encoded = encodeURIComponent(rawUrl);
-            return imgUrl;
-        } catch {
-            return rawUrl;
-        }
+        return rawUrl;
     };
 
     /**

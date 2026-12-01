@@ -468,12 +468,12 @@
                         return result;
                     }
 
-                    // 4xx khác không nên retry; 499/5xx có thể là lỗi tạm thời.
-                    if (response.status !== 499 && response.status < 500) break;
+                    // 4xx khác không nên retry; 429/499/5xx có thể phục hồi khi thử lại.
+                    if (response.status !== 499 && response.status !== 429 && response.status < 500) break;
                 } catch (err) {
                     lastError = err;
                 }
-                if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 350));
+                if (attempt === 0) await new Promise(resolve => setTimeout(resolve, lastStatus === 429 ? 750 : 350));
             }
         }
 

@@ -166,9 +166,94 @@ router.get('/overrides', requireAdmin, async (req, res) => {
     }
 });
 
-// ── GET /api/movies/phimapi-proxy — Server-side proxy an toàn tránh CORS & timeout ───
+// ── GET /api/movies/phimapi-proxy — Server-side proxy an toàn tránh CORS & 429 (Throttled Queue + SWR + Single-Flight) ───
 const apiProxyCache = new Map();
-const PROXY_CACHE_TTL = 3 * 60 * 1000; // 3 phút RAM cache
+const apiProxyInFlight = new Map();
+const PROXY_CACHE_TTL = 10 * 60 * 1000;    // 10 phút RAM cache tươi
+const PROXY_STALE_TTL = 12 * 60 * 60 * 1000; // 12 giờ phục vụ stale tức thì khi refresh nền
+
+const _upstreamQueue = [];
+let _upstreamActive = 0;
+let _lastUpstreamAt = 0;
+const MAX_UPSTREAM_CONCURRENT = 2;
+const MIN_UPSTREAM_GAP_MS = 180;
+
+function enqueuePhimApiFetch(taskFn) {
+    return new Promise((resolve, reject) => {
+        _upstreamQueue.push({ taskFn, resolve, reject });
+        drainUpstreamQueue();
+    });
+}
+
+function drainUpstreamQueue() {
+    while (_upstreamActive < MAX_UPSTREAM_CONCURRENT && _upstreamQueue.length > 0) {
+        const now = Date.now();
+        const waitMs = Math.max(0, (_lastUpstreamAt + MIN_UPSTREAM_GAP_MS) - now);
+        if (waitMs > 0) {
+            setTimeout(drainUpstreamQueue, waitMs);
+            return;
+        }
+        const job = _upstreamQueue.shift();
+        if (!job) return;
+        _upstreamActive++;
+        _lastUpstreamAt = Date.now();
+        Promise.resolve()
+            .then(job.taskFn)
+            .then(job.resolve, job.reject)
+            .finally(() => {
+                _upstreamActive--;
+                setTimeout(drainUpstreamQueue, 30);
+            });
+    }
+}
+
+async function refreshPhimApiProxy(cleanPath) {
+    if (apiProxyInFlight.has(cleanPath)) return apiProxyInFlight.get(cleanPath);
+    const p = enqueuePhimApiFetch(async () => {
+        const targetUrl = 'https://phimapi.com' + cleanPath;
+        let lastStatus = 502;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 8000);
+            try {
+                const response = await fetch(targetUrl, {
+                    signal: controller.signal,
+                    headers: {
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+                    }
+                });
+                clearTimeout(timeoutId);
+                lastStatus = response.status;
+                if (response.ok) {
+                    const data = await response.json();
+                    apiProxyCache.set(cleanPath, { data, time: Date.now() });
+                    if (apiProxyCache.size > 400) {
+                        const oldestKey = apiProxyCache.keys().next().value;
+                        apiProxyCache.delete(oldestKey);
+                    }
+                    return { data };
+                }
+                if (response.status === 429 && attempt < 2) {
+                    const retryAfter = parseInt(response.headers.get('retry-after') || '0', 10);
+                    const waitMs = Math.max(650 * (attempt + 1), (isNaN(retryAfter) ? 0 : retryAfter * 1000));
+                    await new Promise(r => setTimeout(r, Math.min(waitMs, 2500)));
+                    continue;
+                }
+                return { errorStatus: response.status };
+            } catch (err) {
+                clearTimeout(timeoutId);
+                if (attempt < 2) {
+                    await new Promise(r => setTimeout(r, 400));
+                    continue;
+                }
+                throw err;
+            }
+        }
+        return { errorStatus: lastStatus };
+    }).finally(() => { apiProxyInFlight.delete(cleanPath); });
+    apiProxyInFlight.set(cleanPath, p);
+    return p;
+}
 
 router.get('/phimapi-proxy', async (req, res) => {
     try {
@@ -194,39 +279,31 @@ router.get('/phimapi-proxy', async (req, res) => {
                     }
                 }
             };
+            res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300, stale-while-revalidate=600');
             return res.json(respData);
         }
 
         const cached = apiProxyCache.get(cleanPath);
-        if (cached && (Date.now() - cached.time < PROXY_CACHE_TTL)) {
+        const age = cached ? (Date.now() - cached.time) : Infinity;
+        if (cached && age < PROXY_CACHE_TTL) {
             res.setHeader('X-Proxy-Cache', 'HIT');
+            res.setHeader('Cache-Control', 'public, max-age=180, s-maxage=300, stale-while-revalidate=900');
+            return res.json(cached.data);
+        }
+        if (cached && age < PROXY_STALE_TTL) {
+            refreshPhimApiProxy(cleanPath).catch(() => {});
+            res.setHeader('X-Proxy-Cache', 'STALE');
+            res.setHeader('Cache-Control', 'public, max-age=180, s-maxage=300, stale-while-revalidate=900');
             return res.json(cached.data);
         }
 
-        const targetUrl = 'https://phimapi.com' + cleanPath;
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 8000);
-
-        const response = await fetch(targetUrl, {
-            signal: controller.signal,
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-            }
-        });
-        clearTimeout(timeoutId);
-
-        if (!response.ok) {
-            return res.status(response.status).json({ status: false, message: 'Nguồn phimapi trả về mã lỗi' });
+        const fresh = await refreshPhimApiProxy(cleanPath);
+        if (fresh && fresh.data) {
+            res.setHeader('X-Proxy-Cache', 'MISS');
+            res.setHeader('Cache-Control', 'public, max-age=180, s-maxage=300, stale-while-revalidate=900');
+            return res.json(fresh.data);
         }
-
-        const data = await response.json();
-        apiProxyCache.set(cleanPath, { data, time: Date.now() });
-        if (apiProxyCache.size > 200) {
-            const oldestKey = apiProxyCache.keys().next().value;
-            apiProxyCache.delete(oldestKey);
-        }
-        res.setHeader('Cache-Control', 'public, max-age=180');
-        return res.json(data);
+        return res.status(fresh?.errorStatus || 502).json({ status: false, message: 'Nguồn phimapi trả về mã lỗi' });
     } catch (err) {
         return res.status(502).json({ status: false, message: 'Proxy lỗi kết nối', error: err.message });
     }

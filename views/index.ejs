@@ -2022,9 +2022,31 @@
                                 }
                             }
 
+                            // BƯỚC 2.2: Thử lấy ảnh thật từ /api/movie-merged/:slug?meta=1 trước khi fallback TMDB
+                            if (!imgEl.dataset.triedMerged && slug) {
+                                imgEl.dataset.triedMerged = '1';
+                                const isLandscapeCard = Boolean(imgEl.closest('.landscape-poster-wrap'));
+                                fetch(`/api/movie-merged/${encodeURIComponent(slug)}?meta=1`)
+                                    .then(r => r.ok ? r.json() : null)
+                                    .then(data => {
+                                        const mv = data?.movie;
+                                        const candidate = isLandscapeCard
+                                            ? (mv?.thumb_url || mv?.poster_url)
+                                            : (mv?.poster_url || mv?.thumb_url);
+                                        if (candidate && imgEl.isConnected && !/\/example\.(?:jpe?g|png|webp)(?:$|\?)/i.test(candidate)) {
+                                            imgEl.src = candidate;
+                                        } else {
+                                            window.handleCardImgError(imgEl);
+                                        }
+                                    })
+                                    .catch(() => window.handleCardImgError(imgEl));
+                                return;
+                            }
+
                             // BƯỚC 2.5: Thử TMDB Fast CDN WebP Poster (30ms) nếu server nguồn bị đơ/chậm
                             if (!imgEl.dataset.triedTmdb && slug) {
                                 imgEl.dataset.triedTmdb = '1';
+                                const isLandscapeCard = Boolean(imgEl.closest('.landscape-poster-wrap'));
                                 try {
                                     const cached = sessionStorage.getItem('tmdb_card_poster_' + slug);
                                     if (cached && cached !== currentSrc) {
@@ -2037,9 +2059,11 @@
                                             .then(r => r.ok ? r.json() : null)
                                             .then(data => {
                                                 const match = data?.results?.[0];
-                                                const p = match?.poster_path || match?.backdrop_path;
+                                                const p = isLandscapeCard
+                                                    ? (match?.backdrop_path || match?.poster_path)
+                                                    : (match?.poster_path || match?.backdrop_path);
                                                 if (p && imgEl.isConnected) {
-                                                    const tmdbImg = `https://image.tmdb.org/t/p/w300${p}`;
+                                                    const tmdbImg = `https://image.tmdb.org/t/p/${isLandscapeCard ? 'w780' : 'w300'}${p}`;
                                                     try { sessionStorage.setItem('tmdb_card_poster_' + slug, tmdbImg); } catch (_) {}
                                                     imgEl.src = tmdbImg;
                                                 } else {
@@ -3802,11 +3826,17 @@
                             // Ảnh ngang TMDB: desktop thẻ đã to 268-324px (DPR 2 ~650px) nên lấy w780 cho nét,
                             // mobile thẻ 172px giữ w500 cho nhẹ. getImgUrl không đổi URL TMDB nên phải thay tay.
                             const snImg = function (u) {
+                                if (!u || /\/example\.(?:jpe?g|png|webp)(?:$|\?)/i.test(String(u))) {
+                                    return '';
+                                }
                                 const src = getImgUrl(u, null, 640, 85);
                                 return snIsNarrow() ? src : src.replace('/t/p/w500/', '/t/p/w780/');
                             };
-                            const primaryImg = snImg(movie.thumb_url || movie.poster_url);
-                            const fallbackImg = snImg(movie.poster_url || movie.thumb_url);
+                            const cleanThumb = snImg(movie.thumb_url);
+                            const cleanPoster = snImg(movie.poster_url);
+                            const fallbackImg = cleanPoster || cleanThumb;
+                            const imgInitialSrc = (cleanThumb || cleanPoster) || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+                            const needsAutoRepair = !(cleanThumb || cleanPoster);
                             const badgesHeaderHTML = renderCardBadgesHeader(movie);
 
                             return `
@@ -3815,7 +3845,7 @@
                         <div class="landscape-poster-wrap">
                             ${badgesHeaderHTML}
 
-                            <img src="${primaryImg}" data-original-src="${primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Song Ngữ Full HD" loading="${idx < 4 ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />
+                            <img src="${imgInitialSrc}" data-original-src="${imgInitialSrc}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Song Ngữ Full HD" loading="${idx < 4 ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer" ${needsAutoRepair ? 'onload="if(!this.dataset.repaired){this.dataset.repaired=\'1\';window.handleCardImgError(this);}"' : ''} onerror="window.handleCardImgError(this)" />
 
                             <div class="phimmoi-play-overlay">
                                 <div class="phimmoi-play-btn">
@@ -3840,12 +3870,13 @@
 
                             const narrow = snIsNarrow();
                             const showLimit = narrow ? 10 : (row.limit || 15);
-                            const cacheKey = 'aphim_sn_row_cache_v2_' + row.key + (narrow ? '_mob' : '_desk');
+                            const cacheKey = 'aphim_sn_row_cache_v3_' + row.key + (narrow ? '_mob' : '_desk');
 
-                            // ⚡ 0ms SWR Instant LocalStorage Cache: nạp tức thì trong 0ms, không đợi network
+                            // ⚡ 0ms SWR Instant LocalStorage Cache: nạp tức thì trong 0ms, bỏ qua cache cũ nếu chứa ảnh placeholder lỗi
                             try {
+                                localStorage.removeItem('aphim_sn_row_cache_v2_' + row.key + (narrow ? '_mob' : '_desk'));
                                 const cached = localStorage.getItem(cacheKey);
-                                if (cached && track.querySelector('.landscape-poster-wrap')) {
+                                if (cached && !cached.includes('/quangcao/no-cover.png') && !cached.includes('example.jpg') && track.querySelector('.landscape-poster-wrap')) {
                                     track.innerHTML = cached;
                                 }
                             } catch (_) {}
@@ -3873,7 +3904,7 @@
 
                                 const existingSlugs = Array.from(track.querySelectorAll('a[href^="/phim/"]')).map(a => a.getAttribute('href')).slice(0, 4).join(',');
                                 const newSlugs = items.slice(0, 4).map(m => '/phim/' + m.slug).join(',');
-                                const hasSkeleton = !track.children.length || !!track.querySelector('.sn-row-skeleton') || !!track.querySelector('.landscape-poster-wrap:not([style*="background"])');
+                                const hasSkeleton = !track.children.length || !!track.querySelector('.sn-row-skeleton') || !!track.querySelector('.landscape-poster-wrap:not([style*="background"])') || !!track.querySelector('img[src*="no-cover.png"], img[src^="data:image/"]');
 
                                 // ⚡ Tránh phá hủy DOM nếu danh sách phim Song Ngữ không đổi (giúp 1 chạm vào là ăn ngay)
                                 if (hasSkeleton || existingSlugs !== newSlugs) {

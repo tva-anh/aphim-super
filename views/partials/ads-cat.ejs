@@ -142,12 +142,14 @@
             </svg>
         </button>
 
-        <!-- 📺 Banner đáy: 3 Banner VSBet, ColaTV, ColaScore (Trì hoãn nạp sau Splash để giữ 60fps mượt) -->
+        <!-- 📺 Banner đáy: 3 Banner VSBet, ColaTV, ColaScore (Animated WebP nhẹ ~52% + fallback GIF, nạp sau Splash) -->
         <div class="aphim-catfish-grid">
             <a href="http://178.128.49.112/vsthethao.html" target="_blank" rel="noopener noreferrer nofollow" title="VSBet - Đăng ký nạp 1X thưởng 10X" class="aphim-catfish-link">
                 <img 
                     src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
-                    data-ad-src="/images/ads/vsbet.gif" 
+                    data-ad-src="/images/ads/vsbet.webp"
+                    data-ad-fallback="/images/ads/vsbet.gif"
+                    onerror="if(this.dataset.adFallback&&!this.dataset.fbd){this.dataset.fbd='1';this.src=this.dataset.adFallback;}"
                     alt="VSBet" 
                     class="aphim-catfish-img"
                     decoding="async"
@@ -157,7 +159,9 @@
             <a href="http://178.128.49.112/colatv.html" target="_blank" rel="noopener noreferrer nofollow" title="ColaTV - Trực tiếp bóng đá" class="aphim-catfish-link">
                 <img 
                     src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
-                    data-ad-src="/images/ads/colatv.gif" 
+                    data-ad-src="/images/ads/colatv.webp"
+                    data-ad-fallback="/images/ads/colatv.gif"
+                    onerror="if(this.dataset.adFallback&&!this.dataset.fbd){this.dataset.fbd='1';this.src=this.dataset.adFallback;}"
                     alt="ColaTV" 
                     class="aphim-catfish-img"
                     decoding="async"
@@ -167,7 +171,9 @@
             <a href="http://178.128.49.112/colaball.html" target="_blank" rel="noopener noreferrer nofollow" title="ColaScore - Tỷ số bóng đá trực tiếp" class="aphim-catfish-link">
                 <img 
                     src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
-                    data-ad-src="/images/ads/ColaScore.gif?v=4" 
+                    data-ad-src="/images/ads/ColaScore.webp?v=5"
+                    data-ad-fallback="/images/ads/ColaScore.gif?v=4"
+                    onerror="if(this.dataset.adFallback&&!this.dataset.fbd){this.dataset.fbd='1';this.src=this.dataset.adFallback;}"
                     alt="ColaScore" 
                     class="aphim-catfish-img"
                     decoding="async"
@@ -253,12 +259,20 @@
                 }
             }
         }
+        var scheduleCatfishAds = function () {
+            if (document.readyState === 'complete') {
+                setTimeout(hydrateCatfishAdImages, 60);
+            } else {
+                window.addEventListener('load', function () {
+                    setTimeout(hydrateCatfishAdImages, 60);
+                }, { once: true });
+                setTimeout(hydrateCatfishAdImages, 1500);
+            }
+        };
         if (typeof window.__afterAphimSplash === 'function') {
-            window.__afterAphimSplash(function () {
-                setTimeout(hydrateCatfishAdImages, 80);
-            });
+            window.__afterAphimSplash(scheduleCatfishAds);
         } else {
-            hydrateCatfishAdImages();
+            scheduleCatfishAds();
         }
 
         window.closeAphimCatfishAd = function(e) {

@@ -8,33 +8,112 @@ const { requireAdmin } = require('../middleware/adminAuth.middleware');
 const { supabaseAdmin } = require('../lib/supabase');
 const AdminLog = require('../models/AdminLog');
 
-// ── GET /api/settings/public — Không cần auth ────────────────────────────────
+// ── In-Memory SWR Cache cho các public settings endpoints (0ms RAM + single-flight) ──
+const SETTINGS_SWR_TTL = 5 * 60 * 1000;
+const _settingsCache = new Map();
+const _settingsInFlight = new Map();
+
+function withSettingsTimeout(promise, ms, fallbackValue) {
+    return Promise.race([
+        promise,
+        new Promise((resolve) => setTimeout(() => resolve(fallbackValue), ms))
+    ]);
+}
+
+async function getCachedSettingEntry(cacheKey, ttlMs, loaderFn, timeoutMs = 3500) {
+    const now = Date.now();
+    const cached = _settingsCache.get(cacheKey);
+    if (cached && (now - cached.ts < ttlMs)) {
+        return { value: cached.value, state: 'HIT' };
+    }
+
+    const triggerRefresh = () => {
+        if (_settingsInFlight.has(cacheKey)) return _settingsInFlight.get(cacheKey);
+        const p = Promise.resolve()
+            .then(() => withSettingsTimeout(loaderFn(), timeoutMs, null))
+            .then((fresh) => {
+                if (fresh !== null && fresh !== undefined) {
+                    _settingsCache.set(cacheKey, { value: fresh, ts: Date.now() });
+                }
+                return fresh;
+            })
+            .catch(() => null)
+            .finally(() => { _settingsInFlight.delete(cacheKey); });
+        _settingsInFlight.set(cacheKey, p);
+        return p;
+    };
+
+    if (cached) {
+        triggerRefresh();
+        return { value: cached.value, state: 'STALE' };
+    }
+
+    const fresh = await triggerRefresh();
+    if (fresh !== null && fresh !== undefined) {
+        return { value: fresh, state: 'MISS' };
+    }
+    return { value: null, state: 'FALLBACK' };
+}
+
+function invalidateSettingsCache(prefix = '') {
+    if (!prefix) {
+        _settingsCache.clear();
+        return;
+    }
+    for (const key of _settingsCache.keys()) {
+        if (key === prefix || key.startsWith(prefix)) {
+            _settingsCache.delete(key);
+        }
+    }
+}
+global.invalidateSettingsRouteCache = invalidateSettingsCache;
+
+async function fetchPublicSettingsData() {
+    const { data: rows, error } = await supabaseAdmin
+        .from('system_settings')
+        .select('key, value')
+        .in('key', ['site_name','maintenance_mode','allow_register','allow_comments','api_primary','api_secondary','enable_phim_x']);
+    if (error) return null;
+
+    const settings = {};
+    (rows || []).forEach(r => { settings[r.key] = r.value; });
+    return {
+        general: {
+            siteName:        settings.site_name        || 'APhim Super',
+            maintenanceMode: settings.maintenance_mode === true || settings.maintenance_mode === 'true',
+            allowRegister:   settings.allow_register   !== false && settings.allow_register !== 'false',
+            allowComments:   settings.allow_comments   !== false && settings.allow_comments !== 'false'
+        },
+        content: {
+            apiBase:            settings.api_primary   || 'https://ophim1.com/v1/api',
+            apiSecondary:       settings.api_secondary || 'https://phim.nguonc.com/api',
+            enablePhimX:        settings.enable_phim_x === true
+        }
+    };
+}
+
+// ── GET /api/settings/public — Không cần auth (SWR RAM + Edge Cache) ──────────
 router.get('/public', async (req, res) => {
     try {
-        const { data: rows } = await supabaseAdmin
-            .from('system_settings')
-            .select('key, value')
-            .in('key', ['site_name','maintenance_mode','allow_register','allow_comments','api_primary','api_secondary','enable_phim_x']);
-
-        const settings = {};
-        (rows || []).forEach(r => { settings[r.key] = r.value; });
-
-        return res.json({
-            success: true,
-            data: {
-                general: {
-                    siteName:        settings.site_name        || 'APhim Super',
-                    maintenanceMode: settings.maintenance_mode === true || settings.maintenance_mode === 'true',
-                    allowRegister:   settings.allow_register   !== false && settings.allow_register !== 'false',
-                    allowComments:   settings.allow_comments   !== false && settings.allow_comments !== 'false'
-                },
-                content: {
-                    apiBase:            settings.api_primary   || 'https://ophim1.com/v1/api',
-                    apiSecondary:       settings.api_secondary || 'https://phim.nguonc.com/api',
-                    enablePhimX:        settings.enable_phim_x === true
-                }
+        const result = await getCachedSettingEntry('public', SETTINGS_SWR_TTL, fetchPublicSettingsData);
+        const payload = result.value || {
+            general: {
+                siteName: 'APhim Super',
+                maintenanceMode: false,
+                allowRegister: true,
+                allowComments: true
+            },
+            content: {
+                apiBase: 'https://ophim1.com/v1/api',
+                apiSecondary: 'https://phim.nguonc.com/api',
+                enablePhimX: false
             }
-        });
+        };
+        res.setHeader('X-Settings-Cache', result.state);
+        if (result.state !== 'FALLBACK') {
+            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+        }
+        return res.json({ success: true, data: payload });
     } catch (err) {
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
     }
@@ -43,22 +122,34 @@ router.get('/public', async (req, res) => {
 // ── GET /api/settings/payment-public — Thông tin thanh toán public ───────────
 router.get('/payment-public', async (req, res) => {
     try {
-        const { data: rows } = await supabaseAdmin
-            .from('system_settings')
-            .select('key, value')
-            .in('key', ['bank_name','bank_account','bank_owner','price_premium','price_family']);
-
-        const s = {};
-        (rows || []).forEach(r => { s[r.key] = r.value; });
-
+        const result = await getCachedSettingEntry('payment-public', SETTINGS_SWR_TTL, async () => {
+            const { data: rows, error } = await supabaseAdmin
+                .from('system_settings')
+                .select('key, value')
+                .in('key', ['bank_name','bank_account','bank_owner','price_premium','price_family']);
+            if (error) return null;
+            const s = {};
+            (rows || []).forEach(r => { s[r.key] = r.value; });
+            return {
+                bankName:         s.bank_name     || 'MB Bank',
+                bankAccount:      s.bank_account  || '048889019999',
+                bankOwner:        s.bank_owner    || 'TRAN VAN ANH',
+                pricePremium:     s.price_premium || 69000,
+                pricePremiumYear: s.price_family  || 699000
+            };
+        });
+        res.setHeader('X-Settings-Cache', result.state);
+        if (result.state !== 'FALLBACK') {
+            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+        }
         return res.json({
             success: true,
-            data: {
-                bankName:        s.bank_name    || 'MB Bank',
-                bankAccount:     s.bank_account || '048889019999',
-                bankOwner:       s.bank_owner   || 'TRAN VAN ANH',
-                pricePremium:    s.price_premium || 69000,
-                pricePremiumYear:s.price_family  || 699000
+            data: result.value || {
+                bankName: 'MB Bank',
+                bankAccount: '048889019999',
+                bankOwner: 'TRAN VAN ANH',
+                pricePremium: 69000,
+                pricePremiumYear: 699000
             }
         });
     } catch (err) {
@@ -69,14 +160,19 @@ router.get('/payment-public', async (req, res) => {
 // ── GET /api/settings/mobile-3d-showcase — Public, phục vụ Mobile 3D Coverflow ────────
 router.get('/mobile-3d-showcase', async (req, res) => {
     try {
-        const { data: row } = await supabaseAdmin
-            .from('system_settings')
-            .select('value')
-            .eq('key', 'mobile_3d_showcase')
-            .maybeSingle();
-
-        if (row && Array.isArray(row.value) && row.value.length > 0) {
-            return res.json({ success: true, data: row.value });
+        const result = await getCachedSettingEntry('mobile-3d-showcase', SETTINGS_SWR_TTL, async () => {
+            const { data: row, error } = await supabaseAdmin
+                .from('system_settings')
+                .select('value')
+                .eq('key', 'mobile_3d_showcase')
+                .maybeSingle();
+            if (error) return null;
+            return (row && Array.isArray(row.value) && row.value.length > 0) ? row.value : [];
+        });
+        if (Array.isArray(result.value) && result.value.length > 0) {
+            res.setHeader('X-Settings-Cache', result.state);
+            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+            return res.json({ success: true, data: result.value });
         }
 
         // Fallback default list nếu Admin chưa cấu hình tùy chỉnh - Phim thật 100%
@@ -147,14 +243,20 @@ router.get('/mobile-3d-showcase', async (req, res) => {
 // ── GET /api/settings/desktop-hero-showcase — Public, 7 Phim Hero Desktop ────────
 router.get('/desktop-hero-showcase', async (req, res) => {
     try {
-        const { data: row } = await supabaseAdmin
-            .from('system_settings')
-            .select('value')
-            .eq('key', 'desktop_hero_showcase')
-            .maybeSingle();
+        const result = await getCachedSettingEntry('desktop-hero-showcase', SETTINGS_SWR_TTL, async () => {
+            const { data: row, error } = await supabaseAdmin
+                .from('system_settings')
+                .select('value')
+                .eq('key', 'desktop_hero_showcase')
+                .maybeSingle();
+            if (error) return null;
+            return (row && Array.isArray(row.value) && row.value.length > 0) ? row.value : [];
+        });
 
-        if (row && Array.isArray(row.value) && row.value.length > 0) {
-            return res.json({ success: true, data: row.value });
+        if (Array.isArray(result.value) && result.value.length > 0) {
+            res.setHeader('X-Settings-Cache', result.state);
+            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+            return res.json({ success: true, data: result.value });
         }
 
         const defaultHeroSlides = [
@@ -362,32 +464,35 @@ router.put('/desktop-hero-showcase', requireAdmin, async (req, res) => {
 // ── GET /api/settings/desktop-hero-autoslide — Public/Admin ──────────────────────
 router.get('/desktop-hero-autoslide', async (req, res) => {
     try {
-        const { data: row } = await supabaseAdmin
-            .from('system_settings')
-            .select('value')
-            .eq('key', 'desktop_hero_autoslide')
-            .maybeSingle();
-
         const defaultConfig = {
             enabled: true,
             interval: 6, // Giới hạn tối đa 10s theo cấu hình Admin
             pauseOnHover: true
         };
-
-        if (row && row.value && typeof row.value === 'object') {
-            const val = row.value;
-            const parsedInterval = parseInt(val.interval, 10);
-            return res.json({
-                success: true,
-                data: {
+        const result = await getCachedSettingEntry('desktop-hero-autoslide', SETTINGS_SWR_TTL, async () => {
+            const { data: row, error } = await supabaseAdmin
+                .from('system_settings')
+                .select('value')
+                .eq('key', 'desktop_hero_autoslide')
+                .maybeSingle();
+            if (error) return null;
+            if (row && row.value && typeof row.value === 'object') {
+                const val = row.value;
+                const parsedInterval = parseInt(val.interval, 10);
+                return {
                     enabled: typeof val.enabled === 'boolean' ? val.enabled : true,
                     interval: Math.min(10, Math.max(3, !isNaN(parsedInterval) ? parsedInterval : 6)),
                     pauseOnHover: typeof val.pauseOnHover === 'boolean' ? val.pauseOnHover : true
-                }
-            });
-        }
+                };
+            }
+            return defaultConfig;
+        });
 
-        return res.json({ success: true, data: defaultConfig });
+        res.setHeader('X-Settings-Cache', result.state);
+        if (result.state !== 'FALLBACK') {
+            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+        }
+        return res.json({ success: true, data: result.value || defaultConfig });
     } catch (e) {
         return res.json({ success: true, data: { enabled: true, interval: 6, pauseOnHover: true } });
     }
@@ -431,18 +536,26 @@ router.put('/desktop-hero-autoslide', requireAdmin, async (req, res) => {
 // ── GET /api/settings/desktop-interests — Public, Cụm "Bạn đang quan tâm gì?" ──
 router.get('/desktop-interests', async (req, res) => {
     try {
-        const { data: row } = await supabaseAdmin
-            .from('system_settings')
-            .select('value')
-            .eq('key', 'desktop_interests')
-            .maybeSingle();
+        const result = await getCachedSettingEntry('desktop-interests', SETTINGS_SWR_TTL, async () => {
+            const { data: row, error } = await supabaseAdmin
+                .from('system_settings')
+                .select('value')
+                .eq('key', 'desktop_interests')
+                .maybeSingle();
+            if (error) return null;
+            if (row && Array.isArray(row.value) && row.value.length > 0) {
+                return row.value.map(item => ({
+                    ...item,
+                    iconSvg: item.iconSvg ? item.iconSvg.replace(/14s1\.5\s*2\s*4\s*2\s*4-2(\s*4-2)?/g, '14c1.5 2 6.5 2 8 0') : item.iconSvg
+                }));
+            }
+            return [];
+        });
 
-        if (row && Array.isArray(row.value) && row.value.length > 0) {
-            const sanitized = row.value.map(item => ({
-                ...item,
-                iconSvg: item.iconSvg ? item.iconSvg.replace(/14s1\.5\s*2\s*4\s*2\s*4-2(\s*4-2)?/g, '14c1.5 2 6.5 2 8 0') : item.iconSvg
-            }));
-            return res.json({ success: true, data: sanitized });
+        if (Array.isArray(result.value) && result.value.length > 0) {
+            res.setHeader('X-Settings-Cache', result.state);
+            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+            return res.json({ success: true, data: result.value });
         }
 
         const defaultInterests = [
@@ -874,6 +987,9 @@ router.put('/', requireAdmin, async (req, res) => {
             }, { onConflict: 'key' });
         }
 
+        invalidateSettingsCache();
+        if (typeof global.invalidateHomepageCache === 'function') global.invalidateHomepageCache();
+
         await AdminLog.create({
             admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
             action: 'update_settings', target_type: 'setting',
@@ -890,15 +1006,23 @@ router.put('/', requireAdmin, async (req, res) => {
 // BANNER ROUTES
 // ══════════════════════════════════════════════════════════════
 
-// ── GET /api/banners — Public ─────────────────────────────────────────────────
+// ── GET /api/banners — Public (SWR RAM + Edge Cache) ──────────────────────────
 router.get('/banners', async (req, res) => {
     try {
         const { type } = req.query;
-        let query = supabaseAdmin.from('banners').select('*').eq('is_active', true).order('position');
-        if (type) query = query.eq('type', type);
-
-        const { data: banners } = await query;
-        return res.json({ success: true, data: banners || [] });
+        const cacheKey = `banners:${type || 'all'}`;
+        const result = await getCachedSettingEntry(cacheKey, 3 * 60 * 1000, async () => {
+            let query = supabaseAdmin.from('banners').select('*').eq('is_active', true).order('position');
+            if (type) query = query.eq('type', type);
+            const { data: banners, error } = await query;
+            if (error) return null;
+            return banners || [];
+        });
+        res.setHeader('X-Settings-Cache', result.state);
+        if (result.state !== 'FALLBACK') {
+            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=180, stale-while-revalidate=600');
+        }
+        return res.json({ success: true, data: result.value || [] });
     } catch (err) {
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
     }
@@ -925,6 +1049,7 @@ router.post('/banners', requireAdmin, async (req, res) => {
             .select().single();
 
         if (error) throw error;
+        invalidateSettingsCache('banners:');
         return res.status(201).json({ success: true, data: banner });
     } catch (err) {
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
@@ -947,6 +1072,7 @@ router.put('/banners/:id', requireAdmin, async (req, res) => {
         const { data: banner, error } = await supabaseAdmin
             .from('banners').update(updates).eq('id', id).select().single();
         if (error) throw error;
+        invalidateSettingsCache('banners:');
         return res.json({ success: true, data: banner });
     } catch (err) {
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
@@ -957,10 +1083,15 @@ router.put('/banners/:id', requireAdmin, async (req, res) => {
 router.delete('/banners/:id', requireAdmin, async (req, res) => {
     try {
         await supabaseAdmin.from('banners').delete().eq('id', req.params.id);
+        invalidateSettingsCache('banners:');
         return res.json({ success: true, message: 'Đã xóa banner.' });
     } catch (err) {
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
     }
 });
+
+global.prewarmPublicSettingsCache = function () {
+    getCachedSettingEntry('public', SETTINGS_SWR_TTL, fetchPublicSettingsData).catch(() => {});
+};
 
 module.exports = router;

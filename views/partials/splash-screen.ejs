@@ -63,7 +63,7 @@
         justify-content: center;
         pointer-events: none;
         contain: layout style paint;
-        animation: aphimBodyLoadEffect 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        animation: aphimBodyLoadEffect 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         will-change: opacity;
         transform: translate3d(0, 0, 0);
         -webkit-transform: translate3d(0, 0, 0);
@@ -92,7 +92,7 @@
         gap: 2rem;
         user-select: none;
         -webkit-user-select: none;
-        animation: aphimLogoLoad 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        animation: aphimLogoLoad 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         will-change: transform, opacity;
         transform: translate3d(0, 0, 0);
         -webkit-transform: translate3d(0, 0, 0);
@@ -238,12 +238,19 @@
             root.classList.remove('aphim-splash-active');
             flushAfterSplash();
         } else {
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', function () {
+                    setTimeout(activateDeferredCssBatch, 120);
+                }, { once: true });
+            } else {
+                setTimeout(activateDeferredCssBatch, 120);
+            }
             splash.addEventListener('animationend', function (e) {
                 if (e.target === splash) {
                     hideSplashCleanly();
                 }
             });
-            setTimeout(hideSplashCleanly, 750);
+            setTimeout(hideSplashCleanly, 450);
         }
 
         // Khi người dùng bấm nút Back hoặc khôi phục từ bfcache: tắt ngay 0ms

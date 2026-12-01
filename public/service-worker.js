@@ -4,18 +4,16 @@
  * Features: Static Assets Cache + Ultra-Fast Movie Poster & Image Caching (Cache-First 0ms)
  */
 
-const STATIC_CACHE = 'aphim-static-v74';
+const STATIC_CACHE = 'aphim-static-v75';
 const IMAGE_CACHE = 'aphim-images-v2';
-const MAX_IMAGE_ENTRIES = 60;
+const MAX_IMAGE_ENTRIES = 120;
 
 const STATIC_ASSETS = [
-  '/',
   '/favicon.ico',
   '/android-chrome-192x192.png',
   '/android-chrome-512x512.png',
   '/manifest.json',
-  '/css/movie-cards-v2.css?v=10014',
-  '/css/light-mode.css?v=20261031b'
+  '/logo-aphim1.webp'
 ];
 
 // Domains of movie image CDNs eligible for high-speed local caching
@@ -137,7 +135,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 🚀 PIPELINE 2: STATIC PAGES & LOCAL ASSETS (Network-First with Cache Fallback)
+  // 🚀 PIPELINE 2A: VERSIONED IMMUTABLE CSS/JS/FONTS (?v=...) -> Cache-First 0ms
+  const isVersionedAsset = /\.(?:css|js|woff2|woff|ttf)(?:\?.*)?$/i.test(url.pathname) && url.search.includes('v=');
+  if (isVersionedAsset) {
+    event.respondWith(
+      caches.open(STATIC_CACHE).then(async (cache) => {
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        const netRes = await fetch(req);
+        if (netRes && netRes.status === 200 && netRes.type === 'basic') {
+          cache.put(req, netRes.clone()).catch(() => {});
+        }
+        return netRes;
+      }).catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // 🚀 PIPELINE 2B: STATIC PAGES & UNVERSIONED LOCAL ASSETS (Network-First with Cache Fallback)
   event.respondWith(
     fetch(req)
       .then((networkResponse) => {

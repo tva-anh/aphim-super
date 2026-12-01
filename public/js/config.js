@@ -89,56 +89,77 @@ try {
     }
 } catch (e) { console.error('Cache config read error:', e); }
 
-// Fetch fresh config in background
-(async function syncServerConfig() {
+// Fetch fresh config in background (shared single-flight promise + 3-min freshness skip for zero main-thread/network contention)
+(function initSyncServerConfig() {
+    function runSync() {
+        if (window.__aphimPublicSettingsPromise) return window.__aphimPublicSettingsPromise;
+        window.__aphimPublicSettingsPromise = (async function () {
+            try {
+                const res = await fetch(`${API_CONFIG.BACKEND_URL}/settings/public`).catch(() => null);
+                if (!res || !res.ok) return null;
+                const data = await res.json();
+                try { localStorage.setItem('cinestream_public_settings_ts', String(Date.now())); } catch (_) {}
+                if (data && data.success && data.data) {
+                    const { content, general } = data.data;
+                    let configMap = {
+                        apiBase: (content?.apiBase && !content.apiBase.includes('_next/data')) ? content.apiBase : 'https://ophim1.com/v1/api',
+                        apiSecondary: (content?.apiSecondary && !content.apiSecondary.includes('_next/data') && !content.apiSecondary.includes('ophim17.cc')) ? content.apiSecondary : 'https://ophim1.com',
+                        enableMultipleSources: content?.enableMultipleSources,
+                        enableWatermark: content?.enableWatermark,
+                        watermarkUrl: content?.watermarkUrl,
+                        enablePhimX: content?.enablePhimX,
+                        autoplayDelay: content?.autoplayDelay,
+                        defaultServer: content?.defaultServer,
+                        logoUrl: general?.logoUrl,
+                        maintenanceMode: general?.maintenanceMode,
+                        allowRegister: general?.allowRegister,
+                        allowComments: general?.allowComments,
+                        siteName: general?.siteName,
+                        categoryBackgrounds: content?.categoryBackgrounds,
+                        heroThumbnails: content?.heroThumbnails
+                    };
+
+                    const oldStr = localStorage.getItem('cinestream_public_settings');
+                    const newStr = JSON.stringify(configMap);
+                    if (oldStr !== newStr) {
+                        localStorage.setItem('cinestream_public_settings', newStr);
+                        window.dispatchEvent(new CustomEvent('configSynced', { detail: configMap }));
+
+                        if (configMap.apiBase) API_CONFIG.OPHIM_URL = configMap.apiBase;
+                        if (configMap.apiSecondary && !configMap.apiSecondary.includes('_next/data')) API_CONFIG.OPHIM17_URL = configMap.apiSecondary;
+                        if (typeof configMap.enableMultipleSources === 'boolean') API_CONFIG.USE_MULTIPLE_SOURCES = configMap.enableMultipleSources;
+                        if (configMap.watermarkUrl) API_CONFIG.WATERMARK_URL = configMap.watermarkUrl;
+                        if (typeof configMap.enableWatermark === 'boolean') API_CONFIG.ENABLE_WATERMARK = configMap.enableWatermark;
+                        if (typeof configMap.enablePhimX === 'boolean') API_CONFIG.ENABLE_PHIM_X = configMap.enablePhimX;
+                        if (typeof configMap.maintenanceMode === 'boolean') API_CONFIG.MAINTENANCE_MODE = configMap.maintenanceMode;
+                        if (typeof configMap.allowRegister === 'boolean') API_CONFIG.ALLOW_REGISTER = configMap.allowRegister;
+                        if (typeof configMap.allowComments === 'boolean') API_CONFIG.ALLOW_COMMENTS = configMap.allowComments;
+                        if (configMap.categoryBackgrounds) API_CONFIG.CATEGORY_BACKGROUNDS = configMap.categoryBackgrounds;
+                        if (configMap.heroThumbnails) API_CONFIG.HERO_THUMBNAILS = configMap.heroThumbnails;
+                    }
+                    return data;
+                }
+            } catch (e) {}
+            return null;
+        })();
+        return window.__aphimPublicSettingsPromise;
+    }
+
+    let hasFreshLocal = false;
     try {
-        const res = await fetch(`${API_CONFIG.BACKEND_URL}/settings/public`).catch(() => null);
-        if (!res || !res.ok) return;
-        const data = await res.json();
-        if (data && data.success && data.data) {
-            const { content, general } = data.data;
-            let configMap = {
-                apiBase: (content?.apiBase && !content.apiBase.includes('_next/data')) ? content.apiBase : 'https://ophim1.com/v1/api',
-                apiSecondary: (content?.apiSecondary && !content.apiSecondary.includes('_next/data') && !content.apiSecondary.includes('ophim17.cc')) ? content.apiSecondary : 'https://ophim1.com',
-                enableMultipleSources: content?.enableMultipleSources,
-                enableWatermark: content?.enableWatermark,
-                watermarkUrl: content?.watermarkUrl,
-                enablePhimX: content?.enablePhimX,
-                autoplayDelay: content?.autoplayDelay,
-                defaultServer: content?.defaultServer,
-                logoUrl: general?.logoUrl,
-                maintenanceMode: general?.maintenanceMode,
-                allowRegister: general?.allowRegister,
-                allowComments: general?.allowComments,
-                siteName: general?.siteName,
-                categoryBackgrounds: content?.categoryBackgrounds,
-                heroThumbnails: content?.heroThumbnails
-            };
-            
-            // Check diff
-            const oldStr = localStorage.getItem('cinestream_public_settings');
-            const newStr = JSON.stringify(configMap);
-            
-            if (oldStr !== newStr) {
-                localStorage.setItem('cinestream_public_settings', newStr);
-                // Dispatch event — pages listen to update UI live
-                window.dispatchEvent(new CustomEvent('configSynced', { detail: configMap }));
-                
-                // Override runtime values
-                if (configMap.apiBase) API_CONFIG.OPHIM_URL = configMap.apiBase;
-                if (configMap.apiSecondary && !configMap.apiSecondary.includes('_next/data')) API_CONFIG.OPHIM17_URL = configMap.apiSecondary;
-                if (typeof configMap.enableMultipleSources === 'boolean') API_CONFIG.USE_MULTIPLE_SOURCES = configMap.enableMultipleSources;
-                if (configMap.watermarkUrl) API_CONFIG.WATERMARK_URL = configMap.watermarkUrl;
-                if (typeof configMap.enableWatermark === 'boolean') API_CONFIG.ENABLE_WATERMARK = configMap.enableWatermark;
-                if (typeof configMap.enablePhimX === 'boolean') API_CONFIG.ENABLE_PHIM_X = configMap.enablePhimX;
-                if (typeof configMap.maintenanceMode === 'boolean') API_CONFIG.MAINTENANCE_MODE = configMap.maintenanceMode;
-                if (typeof configMap.allowRegister === 'boolean') API_CONFIG.ALLOW_REGISTER = configMap.allowRegister;
-                if (typeof configMap.allowComments === 'boolean') API_CONFIG.ALLOW_COMMENTS = configMap.allowComments;
-                if (configMap.categoryBackgrounds) API_CONFIG.CATEGORY_BACKGROUNDS = configMap.categoryBackgrounds;
-                if (configMap.heroThumbnails) API_CONFIG.HERO_THUMBNAILS = configMap.heroThumbnails;
-            }
+        const lastTs = parseInt(localStorage.getItem('cinestream_public_settings_ts') || '0', 10);
+        hasFreshLocal = Boolean(localStorage.getItem('cinestream_public_settings')) && (Date.now() - lastTs < 180000);
+    } catch (_) {}
+
+    if (hasFreshLocal) {
+        if (typeof requestIdleCallback === 'function') {
+            requestIdleCallback(() => runSync(), { timeout: 2500 });
+        } else {
+            setTimeout(runSync, 1200);
         }
-    } catch (e) {}
+    } else {
+        runSync();
+    }
 })();
 
 // App Configuration

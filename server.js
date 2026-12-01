@@ -2514,141 +2514,204 @@ function normalizeTitleWithYear(name, year) {
     return `${cleanName} (${yStr})`;
 }
 
-// ── In-Memory Cache for Desktop Hero Showcase ────────
+// ── Shared Origin SSR Timeout + Single-Flight Helpers ────────
+function withSsrTimeout(promise, ms, fallbackValue) {
+    return Promise.race([
+        promise,
+        new Promise((resolve) => setTimeout(() => resolve(fallbackValue), ms))
+    ]);
+}
+
+function isValidShowcaseImgUrl(u) {
+    return Boolean(u && typeof u === 'string' && !/\/example\.(?:jpe?g|png|webp)(?:$|\?)/i.test(u));
+}
+
+// ── In-Memory Cache for Desktop Hero Showcase (SWR + Single-Flight) ────────
 let cachedHeroSlides = null;
 let cachedHeroSlidesTime = 0;
+let heroSlidesInFlight = null;
 
 global.invalidateHeroCache = function() {
     cachedHeroSlides = null;
     cachedHeroSlidesTime = 0;
     cachedHeroAutoSlide = null;
     cachedHeroAutoSlideTime = 0;
+    if (global.invalidateSettingsRouteCache) global.invalidateSettingsRouteCache();
     if (global.invalidateHomepageCache) global.invalidateHomepageCache();
 };
+
+function refreshHeroSlidesFromDb() {
+    if (heroSlidesInFlight) return heroSlidesInFlight;
+    heroSlidesInFlight = withSsrTimeout((async () => {
+        try {
+            const { data: row } = await supabaseAdmin
+                .from('system_settings')
+                .select('value')
+                .eq('key', 'desktop_hero_showcase')
+                .maybeSingle();
+
+            if (row && Array.isArray(row.value) && row.value.length > 0) {
+                const optTmdbThumb = (u, sz = 'w500') => {
+                    if (!isValidShowcaseImgUrl(u)) return '';
+                    return u.replace(/image\.tmdb\.org\/t\/p\/(original|w\d+)\//, `image.tmdb.org/t/p/${sz}/`);
+                };
+                cachedHeroSlides = row.value.map((s) => {
+                    const candidateImg = s.imageUrl || s.thumb_url || s.thumbUrl || s.bannerUrl || s.backdropUrl || '';
+                    const rawImg = isValidShowcaseImgUrl(candidateImg) ? candidateImg : '';
+                    return {
+                        ...s,
+                        rawImageUrl: rawImg,
+                        // ⚡ Giữ nguyên 100% chất lượng cũ gốc cho tất cả các slide desktop
+                        imageUrl: rawImg,
+                        thumb_url: optTmdbThumb(s.thumb_url || s.thumbUrl || rawImg, 'w500'),
+                        thumbUrl: optTmdbThumb(s.thumbUrl || s.thumb_url || rawImg, 'w500'),
+                        poster_url: optTmdbThumb(s.poster_url || s.posterUrl || rawImg, 'w500'),
+                        posterUrl: optTmdbThumb(s.posterUrl || s.poster_url || rawImg, 'w500'),
+                        logoUrl: isValidShowcaseImgUrl(s.logoUrl) ? s.logoUrl : ''
+                    };
+                });
+                cachedHeroSlidesTime = Date.now();
+                if (typeof global.warmMovieMetadataSlugs === 'function') {
+                    global.warmMovieMetadataSlugs(cachedHeroSlides.map(s => s.movieSlug || s.slug));
+                }
+                return cachedHeroSlides;
+            }
+        } catch (e) {}
+        return cachedHeroSlides;
+    })(), 3500, cachedHeroSlides).finally(() => { heroSlidesInFlight = null; });
+    return heroSlidesInFlight;
+}
 
 async function getDesktopHeroSlides() {
     if (cachedHeroSlides && (Date.now() - cachedHeroSlidesTime < 300000)) {
         return cachedHeroSlides;
     }
-    try {
-        const { data: row } = await supabaseAdmin
-            .from('system_settings')
-            .select('value')
-            .eq('key', 'desktop_hero_showcase')
-            .maybeSingle();
-
-        if (row && Array.isArray(row.value) && row.value.length > 0) {
-            const optTmdbThumb = (u, sz = 'w500') => {
-                if (!u || typeof u !== 'string') return u;
-                return u.replace(/image\.tmdb\.org\/t\/p\/(original|w\d+)\//, `image.tmdb.org/t/p/${sz}/`);
-            };
-            cachedHeroSlides = row.value.map((s) => {
-                const rawImg = s.imageUrl || s.thumb_url || s.thumbUrl || s.bannerUrl || s.backdropUrl || '';
-                return {
-                    ...s,
-                    rawImageUrl: rawImg,
-                    // ⚡ Giữ nguyên 100% chất lượng cũ gốc cho tất cả các slide desktop
-                    imageUrl: rawImg,
-                    thumb_url: optTmdbThumb(s.thumb_url || s.thumbUrl || rawImg, 'w500'),
-                    thumbUrl: optTmdbThumb(s.thumbUrl || s.thumb_url || rawImg, 'w500'),
-                    poster_url: optTmdbThumb(s.poster_url || s.posterUrl || rawImg, 'w500'),
-                    posterUrl: optTmdbThumb(s.posterUrl || s.poster_url || rawImg, 'w500'),
-                    logoUrl: s.logoUrl || ''
-                };
-            });
-            cachedHeroSlidesTime = Date.now();
-            if (typeof global.warmMovieMetadataSlugs === 'function') {
-                global.warmMovieMetadataSlugs(cachedHeroSlides.map(s => s.movieSlug || s.slug));
-            }
-            return cachedHeroSlides;
-        }
-    } catch (e) {}
-    return null;
+    if (cachedHeroSlides) {
+        refreshHeroSlidesFromDb().catch(() => {});
+        return cachedHeroSlides;
+    }
+    return refreshHeroSlidesFromDb();
 }
 
 let cachedHeroAutoSlide = null;
 let cachedHeroAutoSlideTime = 0;
+let heroAutoSlideInFlight = null;
+
+function refreshHeroAutoSlideFromDb() {
+    if (heroAutoSlideInFlight) return heroAutoSlideInFlight;
+    const fallbackAuto = { enabled: true, interval: 6, pauseOnHover: true };
+    heroAutoSlideInFlight = withSsrTimeout((async () => {
+        try {
+            const { data: row } = await supabaseAdmin
+                .from('system_settings')
+                .select('value')
+                .eq('key', 'desktop_hero_autoslide')
+                .maybeSingle();
+
+            if (row && row.value && typeof row.value === 'object') {
+                cachedHeroAutoSlide = {
+                    enabled: typeof row.value.enabled === 'boolean' ? row.value.enabled : true,
+                    interval: Math.min(10, Math.max(3, parseInt(row.value.interval, 10) || 6)),
+                    pauseOnHover: typeof row.value.pauseOnHover === 'boolean' ? row.value.pauseOnHover : true
+                };
+                cachedHeroAutoSlideTime = Date.now();
+                return cachedHeroAutoSlide;
+            }
+        } catch (e) {}
+        return cachedHeroAutoSlide || fallbackAuto;
+    })(), 3500, cachedHeroAutoSlide || fallbackAuto).finally(() => { heroAutoSlideInFlight = null; });
+    return heroAutoSlideInFlight;
+}
 
 async function getDesktopHeroAutoSlide() {
     if (cachedHeroAutoSlide && (Date.now() - cachedHeroAutoSlideTime < 300000)) {
         return cachedHeroAutoSlide;
     }
-    try {
-        const { data: row } = await supabaseAdmin
-            .from('system_settings')
-            .select('value')
-            .eq('key', 'desktop_hero_autoslide')
-            .maybeSingle();
-
-        if (row && row.value && typeof row.value === 'object') {
-            cachedHeroAutoSlide = {
-                enabled: typeof row.value.enabled === 'boolean' ? row.value.enabled : true,
-                interval: Math.min(10, Math.max(3, parseInt(row.value.interval, 10) || 6)),
-                pauseOnHover: typeof row.value.pauseOnHover === 'boolean' ? row.value.pauseOnHover : true
-            };
-            cachedHeroAutoSlideTime = Date.now();
-            return cachedHeroAutoSlide;
-        }
-    } catch (e) {}
-    return { enabled: true, interval: 6, pauseOnHover: true };
+    if (cachedHeroAutoSlide) {
+        refreshHeroAutoSlideFromDb().catch(() => {});
+        return cachedHeroAutoSlide;
+    }
+    return refreshHeroAutoSlideFromDb();
 }
 
 // ── In-Memory Cache for Desktop Interests ("Bạn đang quan tâm gì?") ──
 let cachedDesktopInterests = null;
 let cachedDesktopInterestsTime = 0;
+let desktopInterestsInFlight = null;
 
 let cachedHomepageHtml = null;
 let cachedHomepageTime = 0;
 let cachedHomepageLastModified = null;
-const HOMEPAGE_SSR_CACHE_TTL = 60 * 1000; // 1 phut SSR cache
+let homepageBuildInFlight = null;
+const HOMEPAGE_SSR_CACHE_TTL = 60 * 1000;          // 1 phut SSR cache tươi
+const HOMEPAGE_SSR_STALE_TTL = 24 * 60 * 60 * 1000; // 24 giờ phục vụ stale tức thì 0ms khi refresh nền
 
 global.invalidateHomepageCache = function() {
     cachedHomepageHtml = null;
     cachedHomepageTime = 0;
     cachedHomepageLastModified = null;
+    if (typeof refreshHomepageCacheBackground === 'function') {
+        refreshHomepageCacheBackground();
+    }
 };
 
 global.invalidateInterestsCache = function() {
     cachedDesktopInterests = null;
     cachedDesktopInterestsTime = 0;
+    if (global.invalidateSettingsRouteCache) global.invalidateSettingsRouteCache();
     if (global.invalidateHomepageCache) global.invalidateHomepageCache();
 };
+
+function refreshDesktopInterestsFromDb() {
+    if (desktopInterestsInFlight) return desktopInterestsInFlight;
+    desktopInterestsInFlight = withSsrTimeout((async () => {
+        try {
+            const { data: row } = await supabaseAdmin
+                .from('system_settings')
+                .select('value')
+                .eq('key', 'desktop_interests')
+                .maybeSingle();
+
+            if (row && Array.isArray(row.value) && row.value.length > 0) {
+                cachedDesktopInterests = row.value.map(item => ({
+                    ...item,
+                    imageUrl: isValidShowcaseImgUrl(item.imageUrl) ? item.imageUrl : '',
+                    iconSvg: item.iconSvg ? item.iconSvg.replace(/14s1\.5\s*2\s*4\s*2\s*4-2(\s*4-2)?/g, '14c1.5 2 6.5 2 8 0') : item.iconSvg
+                }));
+                cachedDesktopInterestsTime = Date.now();
+                return cachedDesktopInterests;
+            }
+        } catch (e) {}
+        return cachedDesktopInterests;
+    })(), 3500, cachedDesktopInterests).finally(() => { desktopInterestsInFlight = null; });
+    return desktopInterestsInFlight;
+}
 
 async function getDesktopInterests() {
     if (cachedDesktopInterests && (Date.now() - cachedDesktopInterestsTime < 300000)) {
         return cachedDesktopInterests;
     }
-    try {
-        const { data: row } = await supabaseAdmin
-            .from('system_settings')
-            .select('value')
-            .eq('key', 'desktop_interests')
-            .maybeSingle();
-
-        if (row && Array.isArray(row.value) && row.value.length > 0) {
-            cachedDesktopInterests = row.value.map(item => ({
-                ...item,
-                iconSvg: item.iconSvg ? item.iconSvg.replace(/14s1\.5\s*2\s*4\s*2\s*4-2(\s*4-2)?/g, '14c1.5 2 6.5 2 8 0') : item.iconSvg
-            }));
-            cachedDesktopInterestsTime = Date.now();
-            return cachedDesktopInterests;
-        }
-    } catch (e) {}
-    return null;
+    if (cachedDesktopInterests) {
+        refreshDesktopInterestsFromDb().catch(() => {});
+        return cachedDesktopInterests;
+    }
+    return refreshDesktopInterestsFromDb();
 }
 
-// ── In-Memory Cache for Mobile 3D Coverflow Showcase (Instant SSR) ──
+// ── In-Memory Cache for Mobile 3D Coverflow Showcase (Instant SSR + SWR) ──
 let cachedMobile3DShowcase = null;
 let cachedMobile3DShowcaseTime = 0;
+let mobile3DShowcaseInFlight = null;
 
 global.invalidateMobile3DShowcaseCache = function() {
     cachedMobile3DShowcase = null;
     cachedMobile3DShowcaseTime = 0;
+    if (global.invalidateSettingsRouteCache) global.invalidateSettingsRouteCache();
     if (global.invalidateHomepageCache) global.invalidateHomepageCache();
 };
 
 function formatMobileShowcaseImg(url) {
-    if (!url) return '';
+    if (!isValidShowcaseImgUrl(url)) return '';
     let u = String(url).trim();
     if (u.includes('image.tmdb.org')) {
         // ⚡ Chuẩn w780 cho Mobile 3D Showcase: Độ nét Retina 3.5x trên khung 220px, nhẹ hơn 8-10 lần so với bản original 3MB
@@ -2674,76 +2737,88 @@ function formatMobileShowcaseImg(url) {
     return 'https://phimimg.com/uploads/movies/' + clean;
 }
 
+const DEFAULT_MOBILE_3D_SHOWCASE = [
+    {
+        slug: 'doraemon-nobita-va-lau-dai-duoi-day-bien-phien-ban-moi',
+        name: 'Doraemon: Nobita và Lâu Đài Dưới Đáy Biển (Phiên Bản Mới)',
+        origin_name: 'Doraemon the Movie: New Nobita and the Castle of the Undersea Devil',
+        poster_url: 'https://phimimg.com/uploads/movies/20260829/doraemon-nobita-va-lau-dai-duoi-day-bien-phien-ban-moi-poster.webp',
+        thumb_url: 'https://phimimg.com/uploads/movies/20260829/doraemon-nobita-va-lau-dai-duoi-day-bien-phien-ban-moi-thumb.webp',
+        quality: 'FHD',
+        year: '2026',
+        lang: 'Vietsub + Lồng Tiếng',
+        content: '"Doraemon: Nobita và Lâu đài dưới đáy biển" là một trong những tác phẩm kinh điển thuộc loạt truyện dài Doraemon. Chuyến thám hiểm đáy đại dương kỳ vĩ và hấp dẫn của nhóm bạn Nobita.'
+    },
+    {
+        slug: 'quat-mo-trung-ma',
+        name: 'Quật Mộ Trùng Ma',
+        origin_name: 'Exhuma',
+        poster_url: 'https://phimimg.com/upload/vod/20250530-1/759df554cc21bf9d6805966dc3fe2b67.jpg',
+        thumb_url: 'https://phimimg.com/upload/vod/20250530-1/fdf11774cff47f0ffc9c2dbe2e02d0ca.jpg',
+        quality: 'FHD',
+        year: '2024',
+        lang: 'Vietsub Full',
+        content: 'Hai pháp sư, một thầy phong thuỷ và một chuyên gia khâm liệm cùng hợp lực khai quật ngôi mộ bí ẩn của một gia tộc giàu có, mở ra chuỗi sự kiện kinh dị tâm linh rùng rợn.'
+    },
+    {
+        slug: 'tham-tu-lung-danh-conan-ngoi-sao-5-canh-1-trieu-do',
+        name: 'Thám Tử Lừng Danh Conan: Ngôi Sao 5 Cánh 1 Triệu Đô',
+        origin_name: 'Detective Conan Movie 27: The Million Dollar Pentagram',
+        poster_url: 'https://phimimg.com/upload/vod/20241229-1/01a129f40195c588ebc3d00c225fa33c.jpg',
+        thumb_url: 'https://phimimg.com/upload/vod/20241229-1/309e1f1623755fa993140a83167f577b.jpg',
+        quality: 'FHD',
+        year: '2024',
+        lang: 'Vietsub + Lồng Tiếng',
+        content: 'Cuộc đối đầu kịch tính giữa Siêu trộm Kaito Kid, Thám tử miền Tây Hattori Heiji và Conan tại Hakodate xoay quanh thanh kiếm Nhật cổ chứa đựng bí mật lịch sử chấn động.'
+    }
+];
+
+function refreshMobile3DShowcaseFromDb() {
+    if (mobile3DShowcaseInFlight) return mobile3DShowcaseInFlight;
+    mobile3DShowcaseInFlight = withSsrTimeout((async () => {
+        try {
+            const { data: row } = await supabaseAdmin
+                .from('system_settings')
+                .select('value')
+                .eq('key', 'mobile_3d_showcase')
+                .maybeSingle();
+
+            const rawList = (row && Array.isArray(row.value) && row.value.length > 0)
+                ? row.value
+                : DEFAULT_MOBILE_3D_SHOWCASE;
+
+            cachedMobile3DShowcase = rawList.map(item => ({
+                ...item,
+                poster_url: formatMobileShowcaseImg(item.poster_url || item.thumb_url),
+                thumb_url: formatMobileShowcaseImg(item.thumb_url || item.poster_url)
+            }));
+            cachedMobile3DShowcaseTime = Date.now();
+            if (typeof global.warmMovieMetadataSlugs === 'function') {
+                global.warmMovieMetadataSlugs(cachedMobile3DShowcase.map(s => s.movieSlug || s.slug));
+            }
+            return cachedMobile3DShowcase;
+        } catch (e) {
+            console.warn('[getMobile3DShowcase Error]', e);
+        }
+        return cachedMobile3DShowcase;
+    })(), 3500, cachedMobile3DShowcase || DEFAULT_MOBILE_3D_SHOWCASE).finally(() => { mobile3DShowcaseInFlight = null; });
+    return mobile3DShowcaseInFlight;
+}
+
 async function getMobile3DShowcase() {
     if (cachedMobile3DShowcase && (Date.now() - cachedMobile3DShowcaseTime < 300000)) {
         return cachedMobile3DShowcase;
     }
-    try {
-        const { data: row } = await supabaseAdmin
-            .from('system_settings')
-            .select('value')
-            .eq('key', 'mobile_3d_showcase')
-            .maybeSingle();
-
-        const rawList = (row && Array.isArray(row.value) && row.value.length > 0)
-            ? row.value
-            : [
-                {
-                    slug: 'doraemon-nobita-va-lau-dai-duoi-day-bien-phien-ban-moi',
-                    name: 'Doraemon: Nobita và Lâu Đài Dưới Đáy Biển (Phiên Bản Mới)',
-                    origin_name: 'Doraemon the Movie: New Nobita and the Castle of the Undersea Devil',
-                    poster_url: 'https://phimimg.com/uploads/movies/20260829/doraemon-nobita-va-lau-dai-duoi-day-bien-phien-ban-moi-poster.webp',
-                    thumb_url: 'https://phimimg.com/uploads/movies/20260829/doraemon-nobita-va-lau-dai-duoi-day-bien-phien-ban-moi-thumb.webp',
-                    quality: 'FHD',
-                    year: '2026',
-                    lang: 'Vietsub + Lồng Tiếng',
-                    content: '"Doraemon: Nobita và Lâu đài dưới đáy biển" là một trong những tác phẩm kinh điển thuộc loạt truyện dài Doraemon. Chuyến thám hiểm đáy đại dương kỳ vĩ và hấp dẫn của nhóm bạn Nobita.'
-                },
-                {
-                    slug: 'quat-mo-trung-ma',
-                    name: 'Quật Mộ Trùng Ma',
-                    origin_name: 'Exhuma',
-                    poster_url: 'https://phimimg.com/upload/vod/20250530-1/759df554cc21bf9d6805966dc3fe2b67.jpg',
-                    thumb_url: 'https://phimimg.com/upload/vod/20250530-1/fdf11774cff47f0ffc9c2dbe2e02d0ca.jpg',
-                    quality: 'FHD',
-                    year: '2024',
-                    lang: 'Vietsub Full',
-                    content: 'Hai pháp sư, một thầy phong thuỷ và một chuyên gia khâm liệm cùng hợp lực khai quật ngôi mộ bí ẩn của một gia tộc giàu có, mở ra chuỗi sự kiện kinh dị tâm linh rùng rợn.'
-                },
-                {
-                    slug: 'tham-tu-lung-danh-conan-ngoi-sao-5-canh-1-trieu-do',
-                    name: 'Thám Tử Lừng Danh Conan: Ngôi Sao 5 Cánh 1 Triệu Đô',
-                    origin_name: 'Detective Conan Movie 27: The Million Dollar Pentagram',
-                    poster_url: 'https://phimimg.com/upload/vod/20241229-1/01a129f40195c588ebc3d00c225fa33c.jpg',
-                    thumb_url: 'https://phimimg.com/upload/vod/20241229-1/309e1f1623755fa993140a83167f577b.jpg',
-                    quality: 'FHD',
-                    year: '2024',
-                    lang: 'Vietsub + Lồng Tiếng',
-                    content: 'Cuộc đối đầu kịch tính giữa Siêu trộm Kaito Kid, Thám tử miền Tây Hattori Heiji và Conan tại Hakodate xoay quanh thanh kiếm Nhật cổ chứa đựng bí mật lịch sử chấn động.'
-                }
-            ];
-
-        cachedMobile3DShowcase = rawList.map(item => ({
-            ...item,
-            poster_url: formatMobileShowcaseImg(item.poster_url || item.thumb_url),
-            thumb_url: formatMobileShowcaseImg(item.thumb_url || item.poster_url)
-        }));
-        cachedMobile3DShowcaseTime = Date.now();
-        if (typeof global.warmMovieMetadataSlugs === 'function') {
-            global.warmMovieMetadataSlugs(cachedMobile3DShowcase.map(s => s.movieSlug || s.slug));
-        }
+    if (cachedMobile3DShowcase) {
+        refreshMobile3DShowcaseFromDb().catch(() => {});
         return cachedMobile3DShowcase;
-    } catch (e) {
-        console.warn('[getMobile3DShowcase Error]', e);
     }
-    return null;
+    return refreshMobile3DShowcaseFromDb();
 }
 
-// 1. Homepage Route (SSR Direct Injection for 0ms Instant First Paint + Google Freshness Date Signals)
-app.get('/', async (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+function getHomepageFreshnessData() {
     const now = Date.now();
-    const freshness = (typeof global.getLatestSeoFreshnessData === 'function')
+    return (typeof global.getLatestSeoFreshnessData === 'function')
         ? global.getLatestSeoFreshnessData()
         : {
             updatedAtMs: now,
@@ -2751,15 +2826,12 @@ app.get('/', async (req, res) => {
             updatedAtHttp: new Date(now).toUTCString(),
             latestMovies: []
         };
+}
 
-    res.setHeader('Last-Modified', cachedHomepageLastModified || freshness.updatedAtHttp);
-
-    if (cachedHomepageHtml && (now - cachedHomepageTime < HOMEPAGE_SSR_CACHE_TTL)) {
-        res.setHeader('X-SSR-Cache', 'HIT');
-        return res.send(cachedHomepageHtml);
-    }
-
-    try {
+async function buildAndCacheHomepageHtml() {
+    if (homepageBuildInFlight) return homepageBuildInFlight;
+    homepageBuildInFlight = (async () => {
+        const freshness = getHomepageFreshnessData();
         const [heroSlides, heroAutoSlide, desktopInterests, mobileShowcase] = await Promise.all([
             getDesktopHeroSlides(),
             getDesktopHeroAutoSlide(),
@@ -2828,33 +2900,71 @@ app.get('/', async (req, res) => {
             ]
         };
 
-        res.render('index', {
-            title: homeTitle,
-            metaDescription: homeDesc,
-            metaKeywords: homeKeywords,
-            canonicalUrl: 'https://aphim.store/',
-            seoUpdatedIso: freshness.updatedAtIso,
-            seoTrendsList: seoTrendsList,
-            schemaData: homeSchemaData,
-            heroSlides: heroSlides || null,
-            heroAutoSlide: heroAutoSlide || null,
-            desktopInterests: desktopInterests || null,
-            homeReels: homeReels || [],
-            mobileShowcase: mobileShowcase || null
-        }, (err, html) => {
-            if (err) {
-                console.error('[Homepage Render Error]', err);
-                return res.status(500).send('Lỗi máy chủ');
-            }
-            cachedHomepageHtml = html;
-            cachedHomepageTime = Date.now();
-            cachedHomepageLastModified = freshness.updatedAtHttp;
-            res.setHeader('X-SSR-Cache', 'MISS');
-            res.send(html);
+        const html = await new Promise((resolve, reject) => {
+            app.render('index', {
+                title: homeTitle,
+                metaDescription: homeDesc,
+                metaKeywords: homeKeywords,
+                canonicalUrl: 'https://aphim.store/',
+                seoUpdatedIso: freshness.updatedAtIso,
+                seoTrendsList: seoTrendsList,
+                schemaData: homeSchemaData,
+                heroSlides: heroSlides || null,
+                heroAutoSlide: heroAutoSlide || null,
+                desktopInterests: desktopInterests || null,
+                homeReels: homeReels || [],
+                mobileShowcase: mobileShowcase || null
+            }, (err, renderedHtml) => {
+                if (err) reject(err);
+                else resolve(renderedHtml);
+            });
         });
+
+        cachedHomepageHtml = html;
+        cachedHomepageTime = Date.now();
+        cachedHomepageLastModified = freshness.updatedAtHttp;
+        return { html, lastModified: freshness.updatedAtHttp };
+    })().finally(() => { homepageBuildInFlight = null; });
+    return homepageBuildInFlight;
+}
+
+function refreshHomepageCacheBackground() {
+    buildAndCacheHomepageHtml().catch((err) => {
+        console.warn('[Homepage SWR Refresh Warning]', err?.message || err);
+    });
+}
+
+// 1. Homepage Route (SSR Direct Injection + Stale-While-Revalidate 0ms First Paint)
+app.get('/', async (req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=600, stale-while-revalidate=1800');
+    const now = Date.now();
+    const freshness = getHomepageFreshnessData();
+    res.setHeader('Last-Modified', cachedHomepageLastModified || freshness.updatedAtHttp);
+
+    if (cachedHomepageHtml) {
+        const age = now - cachedHomepageTime;
+        if (age < HOMEPAGE_SSR_CACHE_TTL) {
+            res.setHeader('X-SSR-Cache', 'HIT');
+            return res.send(cachedHomepageHtml);
+        }
+        if (age < HOMEPAGE_SSR_STALE_TTL) {
+            res.setHeader('X-SSR-Cache', 'STALE');
+            refreshHomepageCacheBackground();
+            return res.send(cachedHomepageHtml);
+        }
+    }
+
+    try {
+        const built = await buildAndCacheHomepageHtml();
+        res.setHeader('X-SSR-Cache', 'MISS');
+        return res.send(built.html);
     } catch (e) {
         console.error('[Homepage Route Error]', e);
-        res.status(500).send('Lỗi tải trang');
+        if (cachedHomepageHtml) {
+            res.setHeader('X-SSR-Cache', 'STALE-ERR');
+            return res.send(cachedHomepageHtml);
+        }
+        return res.status(500).send('Lỗi tải trang');
     }
 });
 
@@ -5244,6 +5354,10 @@ app.post('/api/admin/cache/clear', requireAdmin, (req, res) => {
     if (typeof seoRoutes.clearSitemapCache === 'function') {
         seoRoutes.clearSitemapCache();
     }
+    if (typeof global.invalidateHeroCache === 'function') global.invalidateHeroCache();
+    if (typeof global.invalidateInterestsCache === 'function') global.invalidateInterestsCache();
+    if (typeof global.invalidateMobile3DShowcaseCache === 'function') global.invalidateMobile3DShowcaseCache();
+    if (typeof global.invalidateSettingsRouteCache === 'function') global.invalidateSettingsRouteCache();
     console.log('🧹 [ADMIN] Đã xóa cache hệ thống!');
     res.json({ success: true, message: 'Đã xóa cache thành công!' });
 });
@@ -5255,6 +5369,15 @@ server.listen(PORT, () => {
     console.log(`🟠 MongoDB : ${process.env.MONGODB_URI && !process.env.MONGODB_URI.includes('<YOUR_MONGODB_PASSWORD>') ? '✅ Đang kết nối...' : '❌ Chưa cấu hình password'}`);
     console.log(`🟢 Firebase: ✅ Client-side (aphim-super-new)`);
     console.log(`⚡ IndexNow: ✅ Tự động lập chỉ mục Bing & Yandex`);
+
+    // ⚡ Làm nóng ngay SSR HTML trang chủ + /api/settings/public sau 150ms khi khởi động server
+    // Bảo đảm khách đầu tiên từ Google Search bấm vào luôn gặp X-SSR-Cache: HIT (~0ms SSR)
+    setTimeout(() => {
+        if (typeof global.prewarmPublicSettingsCache === 'function') {
+            global.prewarmPublicSettingsCache();
+        }
+        refreshHomepageCacheBackground();
+    }, 150);
 
     // 🔄 TỰ ĐỘNG ĐỒNG BỘ DANH MỤC PHIM SONG NGỮ (tránh catalog bị lỗi thời)
     // Lần 1: sau 30 giây kể từ khi server khởi động (tránh làm nặng lúc start)

@@ -51,17 +51,20 @@
             excludePaths: ['/admin'],
             banners: [
                 {
-                    img: '/quangcao/sc88/400x400.gif',
+                    img: '/quangcao/sc88/400x400.webp',
+                    fallbackImg: '/quangcao/sc88/400x400.gif',
                     url: 'https://bit.ly/SC88phim105a',
                     label: 'SC88 — Tặng Thưởng Cực Khủng'
                 },
                 {
-                    img: '/quangcao/ok9/ok9-300x300.gif',
+                    img: '/quangcao/ok9/ok9-300x300.webp',
+                    fallbackImg: '/quangcao/ok9/ok9-300x300.gif',
                     url: 'https://ok999.me/aphim',
                     label: 'OK9 — Nhà Cái Uy Tín Hàng Đầu'
                 },
                 {
-                    img: '/quangcao/fly88/FLY88_banner_gif_300x300.gif',
+                    img: '/quangcao/fly88/FLY88_banner_gif_300x300.webp',
+                    fallbackImg: '/quangcao/fly88/FLY88_banner_gif_300x300.gif',
                     url: 'https://fly88a1.site/aphim',
                     label: 'FLY88 — Đỉnh Cao Giải Trí'
                 }
@@ -75,17 +78,20 @@
             excludePaths: ['/admin'],
             banners: [
                 {
-                    img: '/quangcao/sc88/728x90.gif',
+                    img: '/quangcao/sc88/728x90.webp',
+                    fallbackImg: '/quangcao/sc88/728x90.gif',
                     url: 'https://bit.ly/SC88phim105a',
                     label: 'SC88 — Cược Đỉnh Thắng Lớn'
                 },
                 {
-                    img: '/quangcao/ok9/ok9-728x90.gif',
+                    img: '/quangcao/ok9/ok9-728x90.webp',
+                    fallbackImg: '/quangcao/ok9/ok9-728x90.gif',
                     url: 'https://ok999.me/aphim',
                     label: 'OK9 — Uy Tín Hàng Đầu'
                 },
                 {
-                    img: '/quangcao/fly88/FLY88_banner_gif_728x90.gif',
+                    img: '/quangcao/fly88/FLY88_banner_gif_728x90.webp',
+                    fallbackImg: '/quangcao/fly88/FLY88_banner_gif_728x90.gif',
                     url: 'https://fly88a1.site/aphim',
                     label: 'FLY88 — Thưởng Nạp Siêu Khủng'
                 }
@@ -98,17 +104,20 @@
             intervalMs: 1000, // Chuyển banner mỗi 1s theo đúng yêu cầu
             banners: [
                 {
-                    img: '/quangcao/sc88/728x90.gif',
+                    img: '/quangcao/sc88/728x90.webp',
+                    fallbackImg: '/quangcao/sc88/728x90.gif',
                     url: 'https://bit.ly/SC88phim105a',
                     label: 'SC88 — Thể Thao & Casino'
                 },
                 {
-                    img: '/quangcao/ok9/ok9-728x90.gif',
+                    img: '/quangcao/ok9/ok9-728x90.webp',
+                    fallbackImg: '/quangcao/ok9/ok9-728x90.gif',
                     url: 'https://ok999.me/aphim',
                     label: 'OK9 — Cá Cược Đẳng Cấp'
                 },
                 {
-                    img: '/quangcao/fly88/FLY88_banner_gif_728x90.gif',
+                    img: '/quangcao/fly88/FLY88_banner_gif_728x90.webp',
+                    fallbackImg: '/quangcao/fly88/FLY88_banner_gif_728x90.gif',
                     url: 'https://fly88a1.site/aphim',
                     label: 'FLY88 — Khuyến Mãi Bùng Nổ'
                 }
@@ -116,10 +125,10 @@
         }
     };
 
-    // ⚡ Preload 3 ảnh GIF popup CHỈ chạy SAU KHI màn hình chờ kết thúc để không cướp băng thông & làm khựng Splash
+    // ⚡ Preload 3 ảnh popup CHỈ chạy khi popup thực sự sẽ hiển thị & SAU splash
     function preloadPopupBanners() {
         try {
-            if (CONFIG.popup && CONFIG.popup.enabled && !sessionStorage.getItem(CONFIG.popup.sessionKey)) {
+            if (shouldShowPopup()) {
                 var _pb = CONFIG.popup.banners || [];
                 for (var _pi = 0; _pi < _pb.length; _pi++) {
                     if (_pb[_pi] && _pb[_pi].img) {
@@ -141,7 +150,8 @@
         if (item.isVideo || (item.img && item.img.toLowerCase().indexOf('.mp4') !== -1)) {
             return '<video src="' + item.img + '" autoplay loop muted playsinline disablePictureInPicture' + cls + ' style="width:100%; height:100%; object-fit:fill; display:block; pointer-events:none;"></video>';
         }
-        return '<img src="' + item.img + '" alt="' + (item.label || '') + '"' + cls + ' loading="lazy" decoding="async">';
+        var fbAttr = item.fallbackImg ? ' data-fb="' + item.fallbackImg + '" onerror="if(this.dataset.fb&&!this.dataset.fbd){this.dataset.fbd=\'1\';this.src=this.dataset.fb;}"' : '';
+        return '<img src="' + item.img + '" alt="' + (item.label || '') + '"' + cls + fbAttr + ' loading="lazy" decoding="async">';
     }
 
     function getSession(key) {
@@ -517,22 +527,33 @@
     }
 
     /* ─────────────────────────────────────────────────────────
-       BOOTSTRAP (Đợi màn hình chờ 0.72s xong mới tải ~10.5MB GIF ads)
+       BOOTSTRAP (Đợi màn hình chờ & tải xong trang rồi mới nạp WebP ads để không chặn window.load)
     ───────────────────────────────────────────────────────── */
     function boot() {
+        var started = false;
         var startAds = function () {
+            if (started) return;
+            started = true;
             preloadPopupBanners();
             initCatfish();
             initCatfishTop();
             initPopup();
             initUnderAds();
         };
+        var scheduleAfterLoad = function () {
+            if (document.readyState === 'complete') {
+                setTimeout(startAds, 60);
+            } else {
+                window.addEventListener('load', function () {
+                    setTimeout(startAds, 60);
+                }, { once: true });
+                setTimeout(startAds, 1400);
+            }
+        };
         if (typeof window.__afterAphimSplash === 'function') {
-            window.__afterAphimSplash(function () {
-                setTimeout(startAds, 120);
-            });
+            window.__afterAphimSplash(scheduleAfterLoad);
         } else {
-            startAds();
+            scheduleAfterLoad();
         }
     }
 

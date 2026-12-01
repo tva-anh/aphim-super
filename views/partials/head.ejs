@@ -3,35 +3,18 @@
 <meta name="referrer" content="no-referrer">
 <link rel="preload" as="image" href="/logo-aphim1.webp" type="image/webp" fetchpriority="high">
 
-<!-- ⚡ Tối ưu mạng: Preconnect & DNS-Prefetch hợp nhất (không trùng lặp) tới CDN Video, Ảnh & Font -->
-<link rel="preconnect" href="https://a.kvp726.com" crossorigin>
-<link rel="preconnect" href="https://b.kvp726.com" crossorigin>
-<link rel="preconnect" href="https://vip.opstream16.com" crossorigin>
+<!-- ⚡ Tối ưu mạng: Preconnect tinh gọn cho CDN ảnh & Font chính; preconnect stream chỉ nạp ở trang xem phim -->
 <link rel="preconnect" href="https://phimimg.com" crossorigin>
-<link rel="preconnect" href="https://phimapi.com" crossorigin>
+<link rel="preconnect" href="https://image.tmdb.org" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preconnect" href="https://image.tmdb.org" crossorigin>
-<link rel="preconnect" href="https://img.phimapi.com" crossorigin>
-<link rel="preconnect" href="https://img.ophimimg.com" crossorigin>
-<link rel="preconnect" href="https://img.ophim.live" crossorigin>
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 
-<link rel="dns-prefetch" href="https://a.kvp726.com">
-<link rel="dns-prefetch" href="https://b.kvp726.com">
-<link rel="dns-prefetch" href="https://vip.opstream16.com">
-<link rel="dns-prefetch" href="https://opstream16.com">
-<link rel="dns-prefetch" href="https://s1.phim128.tv">
-<link rel="dns-prefetch" href="https://phimimg.com">
 <link rel="dns-prefetch" href="https://phimapi.com">
-<link rel="dns-prefetch" href="https://wsrv.nl">
-<link rel="dns-prefetch" href="https://fonts.googleapis.com">
-<link rel="dns-prefetch" href="https://fonts.gstatic.com">
-<link rel="dns-prefetch" href="https://image.tmdb.org">
 <link rel="dns-prefetch" href="https://img.phimapi.com">
 <link rel="dns-prefetch" href="https://img.ophimimg.com">
 <link rel="dns-prefetch" href="https://img.ophim.live">
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+<link rel="dns-prefetch" href="https://wsrv.nl">
 <script>
     (function () {
         try {
@@ -681,10 +664,10 @@
         <link rel="stylesheet" href="/css/profile-banner-aura.css?v=4" media="print" data-defer-css="1">
         <link rel="stylesheet" href="/css/playlist-modal.css?v=20261017" media="print" data-defer-css="1">
         <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20274" media="print" data-defer-css="1">
-        <script src="/js/config.js?v=100" defer></script>
+        <script src="/js/config.js?v=101" defer></script>
         <script src="/js/toast-system.js?v=102" defer></script>
         <script>window.__BILINGUAL_SLUGS__ = new Set(<%- JSON.stringify(typeof bilingualSlugs !== 'undefined' ? bilingualSlugs : []).replace(/</g, '\\u003c') %>);</script>
-        <script src="/js/aphim-core-api.js?v=10029" defer></script>
+        <script src="/js/aphim-core-api.js?v=10030" defer></script>
         <script src="/js/nav-instant-suggest.js?v=10007" defer></script>
         <!-- ⚡ Next-Gen Speculation Rules API (Chrome / Android 0ms Instant Navigation) -->
         <script type="speculationrules">
