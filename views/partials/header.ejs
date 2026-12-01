@@ -1,5 +1,5 @@
 <%- include('splash-screen') %>
-<link rel="stylesheet" href="/css/noel-theme.css?v=20261130b" />
+<link rel="stylesheet" href="/css/noel-theme.css?v=20261201a" />
 <style>
     /* Marker đo ngưỡng cuộn 24px cho IntersectionObserver trên cả Desktop & Mobile (0ms Main-Thread overhead) */
     .site-header-scroll-marker,
@@ -30,14 +30,13 @@
         box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6) !important;
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
-        will-change: background-color, box-shadow, border-bottom-color;
+        will-change: background-color, border-bottom-color;
         transform: translateZ(0);
         -webkit-transform: translateZ(0);
         backface-visibility: hidden;
         -webkit-backface-visibility: hidden;
-        transition: background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-                    border-bottom-color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-                    box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
+        transition: background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                    border-bottom-color 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
 
     /* Transparent Header on Movie Detail Page & Short Drama Home Hero (with full-bleed backdrop) */
@@ -850,7 +849,7 @@
         border: 1px solid rgba(163, 230, 53, 0.28) !important;
         cursor: pointer !important;
         text-decoration: none !important;
-        transition: all 0.2s ease !important;
+        transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease !important;
     }
 
     .sofa-logo-dd-item.active:hover,
@@ -1002,13 +1001,14 @@
         white-space: nowrap !important;
         height: 64px !important;
         line-height: 64px !important;
-        transition: color 0.18s ease !important;
+        transition: none !important;
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4) !important;
     }
 
     .sofa-nav-item:hover,
     .sofa-dropdown:hover .sofa-nav-item {
         color: #fcd576 !important;
+        transition: color 0.15s ease !important;
     }
 
     .sofa-dropdown-arrow {
@@ -1017,7 +1017,7 @@
         fill: #ffffff !important;
         opacity: 0.85 !important;
         filter: none !important;
-        transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), fill 0.18s ease, opacity 0.18s ease !important;
+        transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1) !important;
         transform-origin: center !important;
     }
 
@@ -1107,7 +1107,7 @@
         align-items: center !important;
         justify-content: center !important;
         cursor: pointer !important;
-        transition: background-color 0.2s ease, transform 0.15s ease !important;
+        transition: transform 0.15s ease !important;
         text-decoration: none !important;
         padding: 0 !important;
         flex-shrink: 0 !important;
@@ -1133,7 +1133,7 @@
         max-width: 300px !important;
         min-width: 180px !important;
         flex-shrink: 1 !important;
-        transition: width 0.25s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease !important;
+        transition: width 0.22s ease, border-color 0.15s ease !important;
         box-sizing: border-box !important;
         position: relative !important;
         overflow: hidden !important;
@@ -1155,7 +1155,6 @@
         color: rgba(255, 255, 255, 0.55) !important;
         flex-shrink: 0 !important;
         margin-right: 8px !important;
-        transition: color 0.2s ease !important;
     }
 
     .sofa-desktop-search-form:focus-within .sofa-desktop-search-icon {
@@ -1212,7 +1211,7 @@
         flex-shrink: 0 !important;
         margin-left: 4px !important;
         margin-right: 2px !important;
-        transition: all 0.2s ease !important;
+        transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.18s ease !important;
         box-sizing: border-box !important;
     }
 
@@ -1253,7 +1252,7 @@
         border: none !important;
         box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3) !important;
         text-shadow: none !important;
-        transition: all 0.2s ease !important;
+        transition: background-color 0.18s ease, transform 0.18s ease !important;
         flex-shrink: 0 !important;
     }
 
@@ -1305,7 +1304,7 @@
         box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25) !important;
         flex-shrink: 0 !important;
         white-space: nowrap !important;
-        transition: all 0.2s ease !important;
+        transition: background-color 0.18s ease, border-color 0.18s ease !important;
         user-select: none !important;
         cursor: pointer !important;
     }
@@ -1969,7 +1968,9 @@
         display: inline-block !important;
         color: #ff2b54 !important;
         transform: translateZ(0) !important;
-        will-change: transform, color !important;
+        will-change: transform, opacity !important;
+        backface-visibility: hidden !important;
+        -webkit-backface-visibility: hidden !important;
         animation: reelsSilkyWave 2s cubic-bezier(0.4, 0, 0.2, 1) infinite !important;
         animation-delay: calc(var(--char-index) * 0.12s) !important;
     }
@@ -1978,22 +1979,22 @@
 
         0%,
         100% {
-            color: #ff2b54;
+            opacity: 0.84;
             transform: translateY(0) translateZ(0);
         }
 
         25% {
-            color: #ff6b8b;
+            opacity: 1;
             transform: translateY(-1.5px) translateZ(0);
         }
 
         50% {
-            color: #ff2b54;
+            opacity: 0.84;
             transform: translateY(0) translateZ(0);
         }
     }
 
-    /* Flame icon: Silky smooth 60FPS GPU breathing */
+    /* Flame icon: Silky smooth 60FPS GPU breathing (no live filter invalidation) */
     .reels-flame-icon {
         width: 15px !important;
         height: 15px !important;
@@ -2001,9 +2002,10 @@
         vertical-align: middle !important;
         display: inline-block !important;
         flex-shrink: 0 !important;
-        filter: drop-shadow(0 1px 3px rgba(255, 43, 84, 0.3)) !important;
         transform-origin: bottom center !important;
         transform: translateZ(0) !important;
+        backface-visibility: hidden !important;
+        -webkit-backface-visibility: hidden !important;
         will-change: transform !important;
         animation: reelsFlameSilky 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate !important;
     }
@@ -2101,17 +2103,17 @@
 
         0%,
         100% {
-            color: #e11d48;
+            opacity: 0.85;
             transform: translateY(0) translateZ(0);
         }
 
         25% {
-            color: #ff3b65;
+            opacity: 1;
             transform: translateY(-1.5px) translateZ(0);
         }
 
         50% {
-            color: #e11d48;
+            opacity: 0.85;
             transform: translateY(0) translateZ(0);
         }
     }
@@ -4067,12 +4069,14 @@
                 return;
             }
 
+            const scrollY = window.pageYOffset || document.documentElement.scrollTop || window.scrollY || 0;
+            const realState = scrollY > 24 ? 'scrolled' : 'top';
             let nextState;
             if (typeof forcedState === 'string') {
-                nextState = forcedState;
+                // Không bao giờ cho phép IntersectionObserver áp .scrolled khi thực tế vẫn đang ở đỉnh trang (scrollY <= 24)
+                nextState = (forcedState === 'scrolled' && scrollY <= 24) ? 'top' : realState;
             } else {
-                const scrollY = window.pageYOffset || document.documentElement.scrollTop || window.scrollY || 0;
-                nextState = scrollY > 24 ? 'scrolled' : 'top';
+                nextState = realState;
             }
 
             // ⚡ Tối ưu triệt để: Nếu trạng thái không đổi thì KHÔNG ghi DOM/Style -> Loại bỏ 100% giật lag
@@ -4096,45 +4100,27 @@
             updateSofaHeaderScroll(true);
         }
 
-        // ⚡ SOFAFLIX PATTERN: IntersectionObserver chạy 100% trên C++ Compositor Thread
-        // Hoàn toàn giải phóng Main Thread của JavaScript khi người dùng cuộn vuốt màn hình
-        var marker = document.getElementById('site-header-scroll-marker');
-        var observerActive = false;
-        if (marker && 'IntersectionObserver' in window) {
-            try {
-                var headerObserver = new IntersectionObserver(function (entries) {
-                    var entry = entries[0];
-                    if (entry) {
-                        var isScrolled = !entry.isIntersecting;
-                        updateSofaHeaderScroll(false, isScrolled ? 'scrolled' : 'top');
-                    }
-                }, { threshold: 0 });
-                headerObserver.observe(marker);
-                observerActive = true;
-            } catch (e) {
-                observerActive = false;
-            }
+        // Gom các sự kiện scroll vào đúng 1 requestAnimationFrame trong cùng khung hình (0ms EventDispatch, không chạy trùng với IntersectionObserver)
+        // Chỉ ghi DOM đúng 1 lần duy nhất khi vượt ngưỡng 24px, 0 reflow khi cuộn bình thường.
+        var scrollRafId = 0;
+        function scheduleHeaderScrollSync() {
+            if (scrollRafId) return;
+            scrollRafId = requestAnimationFrame(function () {
+                scrollRafId = 0;
+                updateSofaHeaderScroll(false);
+            });
         }
+        window.addEventListener('scroll', scheduleHeaderScrollSync, { passive: true });
 
-        // Đồng bộ tức thì khi băng qua ngưỡng 24px (tránh trễ 1-2 frame của IntersectionObserver khi kéo lên đỉnh y=0)
-        // Chỉ ghi DOM đúng 1 lần khi trạng thái đổi, 0 reflow khi cuộn bình thường.
-        window.addEventListener('scroll', function () {
-            var y = window.scrollY || document.documentElement.scrollTop || 0;
-            var want = y > 24 ? 'scrolled' : 'top';
-            if (want !== lastAppliedHeaderState) {
-                updateSofaHeaderScroll(false, want);
-            }
-        }, { passive: true });
-
-        // Tránh Forced Synchronous Reflow tại DOMContentLoaded khi IntersectionObserver đã hoạt động
-        if (!observerActive) {
+        // Đồng bộ lại header đúng với scrollY qua requestAnimationFrame (tránh Forced Synchronous Reflow)
+        // kể cả khi IntersectionObserver vừa bật nhầm trong lúc splash/DOM đang tải chưa ổn định chiều cao.
+        requestAnimationFrame(forceHeaderTopState);
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function () { requestAnimationFrame(forceHeaderTopState); });
+        }
+        window.addEventListener('load', function () { requestAnimationFrame(forceHeaderTopState); }, { once: true });
+        window.addEventListener('pageshow', function () {
             requestAnimationFrame(forceHeaderTopState);
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', function () { requestAnimationFrame(forceHeaderTopState); });
-            }
-        }
-        window.addEventListener('pageshow', function (e) {
-            if (e && e.persisted) requestAnimationFrame(forceHeaderTopState);
         });
     })();
 </script>

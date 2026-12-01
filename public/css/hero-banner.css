@@ -29,15 +29,12 @@
         padding-top: 0 !important;
     }
 
+    body.has-desktop-hero #sofa-header:not(.scrolled),
+    body.has-desktop-hero header#sofa-header:not(.scrolled),
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled),
+    html.light-mode body.has-desktop-hero header#sofa-header:not(.scrolled),
     #sofa-header:not(.scrolled),
-    header#sofa-header:not(.scrolled),
-    header:not(.scrolled),
-    body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled),
-    body:has(#desktopHeroShowcase) header#sofa-header:not(.scrolled),
-    html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled),
-    html.light-mode #sofa-header:not(.scrolled),
-    html.light-mode header#sofa-header:not(.scrolled),
-    html.light-mode header:not(.scrolled) {
+    header#sofa-header:not(.scrolled) {
         background: transparent !important;
         background-color: transparent !important;
         backdrop-filter: none !important;
@@ -45,7 +42,7 @@
         border: none !important;
         border-bottom: none !important;
         box-shadow: none !important;
-        transition: background-color 0.2s ease, border-bottom-color 0.2s ease, box-shadow 0.2s ease !important;
+        transition: background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-bottom-color 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
 
     /* Đảm bảo toàn bộ menu nav links luôn màu trắng sáng khi header trong suốt (cả Dark và Light mode) - trừ Reels và Phim Ngắn */
@@ -53,8 +50,8 @@
     header#sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill),
     html.light-mode #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill),
     html.light-mode header#sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill),
-    body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill),
-    html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill) {
+    body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill),
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill) {
         color: #ffffff !important;
         text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9) !important;
         font-weight: 600 !important;
@@ -63,8 +60,8 @@
     #sofa-header:not(.scrolled) .sofa-dropdown-arrow,
     header#sofa-header:not(.scrolled) .sofa-dropdown-arrow,
     html.light-mode #sofa-header:not(.scrolled) .sofa-dropdown-arrow,
-    body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-dropdown-arrow,
-    html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-dropdown-arrow {
+    body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-dropdown-arrow,
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-dropdown-arrow {
         fill: #ffffff !important;
     }
 
@@ -72,8 +69,8 @@
     #sofa-header:not(.scrolled) .sofa-menu-btn svg,
     header#sofa-header:not(.scrolled) .sofa-menu-btn,
     header#sofa-header:not(.scrolled) .sofa-menu-btn svg,
-    body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-menu-btn,
-    body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-menu-btn svg {
+    body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-menu-btn,
+    body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-menu-btn svg {
         color: #ffffff !important;
         stroke: #ffffff !important;
     }
@@ -81,8 +78,8 @@
     @media (min-width: 1024px) {
         html.light-mode #sofa-header:not(.scrolled) .sofa-menu-btn,
         html.light-mode #sofa-header:not(.scrolled) .sofa-menu-btn svg,
-        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-menu-btn,
-        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-menu-btn svg {
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-menu-btn svg {
             color: #ffffff !important;
             stroke: #ffffff !important;
         }
@@ -92,52 +89,48 @@
     #sofa-header:not(.scrolled) .sofa-desktop-search-form,
     header#sofa-header:not(.scrolled) .sofa-desktop-search-form,
     html.light-mode #sofa-header:not(.scrolled) .sofa-desktop-search-form,
-    body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-desktop-search-form,
-    html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-desktop-search-form {
+    body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-desktop-search-form,
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-desktop-search-form {
         background: rgba(255, 255, 255, 0.16) !important;
         border: 1px solid rgba(255, 255, 255, 0.26) !important;
-        backdrop-filter: blur(12px) !important;
-        -webkit-backdrop-filter: blur(12px) !important;
+        backdrop-filter: blur(8px) !important;
+        -webkit-backdrop-filter: blur(8px) !important;
         box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25) !important;
     }
 
     #sofa-header:not(.scrolled) .sofa-desktop-search-input,
     html.light-mode #sofa-header:not(.scrolled) .sofa-desktop-search-input,
-    body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-desktop-search-input,
-    html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-desktop-search-input {
+    body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-desktop-search-input,
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-desktop-search-input {
         color: #ffffff !important;
     }
 
     #sofa-header:not(.scrolled) .sofa-desktop-search-input::placeholder,
     html.light-mode #sofa-header:not(.scrolled) .sofa-desktop-search-input::placeholder,
-    body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-desktop-search-input::placeholder,
-    html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-desktop-search-input::placeholder {
+    body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-desktop-search-input::placeholder,
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-desktop-search-input::placeholder {
         color: rgba(255, 255, 255, 0.75) !important;
     }
 
     #sofa-header:not(.scrolled) .sofa-desktop-search-icon,
     html.light-mode #sofa-header:not(.scrolled) .sofa-desktop-search-icon,
-    body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-desktop-search-icon,
-    html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-desktop-search-icon {
+    body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-desktop-search-icon,
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-desktop-search-icon {
         color: rgba(255, 255, 255, 0.9) !important;
     }
 
     #sofa-header:not(.scrolled) .sofa-inner-filter-btn,
     html.light-mode #sofa-header:not(.scrolled) .sofa-inner-filter-btn,
-    body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-inner-filter-btn,
-    html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-inner-filter-btn {
+    body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-inner-filter-btn,
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-inner-filter-btn {
         background: rgba(255, 255, 255, 0.2) !important;
         border-color: rgba(255, 255, 255, 0.3) !important;
         color: #ffffff !important;
     }
 
     @media (min-width: 1024px) {
-        body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-icon-circle-btn,
-        body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .nav-bell-trigger,
         body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-icon-circle-btn,
         body.has-desktop-hero #sofa-header:not(.scrolled) .nav-bell-trigger,
-        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-icon-circle-btn,
-        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .nav-bell-trigger,
         html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-icon-circle-btn,
         html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .nav-bell-trigger {
             background-color: rgba(255, 255, 255, 0.16) !important;
@@ -145,15 +138,9 @@
             color: #ffffff !important;
         }
 
-        body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-icon-circle-btn svg,
-        body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .nav-bell-trigger svg,
-        body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .nav-bell-icon,
         body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-icon-circle-btn svg,
         body.has-desktop-hero #sofa-header:not(.scrolled) .nav-bell-trigger svg,
         body.has-desktop-hero #sofa-header:not(.scrolled) .nav-bell-icon,
-        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-icon-circle-btn svg,
-        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .nav-bell-trigger svg,
-        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .nav-bell-icon,
         html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-icon-circle-btn svg,
         html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .nav-bell-trigger svg,
         html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .nav-bell-icon {

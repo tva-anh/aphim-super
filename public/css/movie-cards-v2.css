@@ -273,20 +273,19 @@ main > section:first-child .section-header {
 }
 
 .de-cu-skeleton-card .de-cu-poster-wrap {
-    background: linear-gradient(110deg, #181c26 8%, #252c3c 18%, #181c26 33%) !important;
-    background-size: 200% 100% !important;
-    animation: deCuCardShimmer 1.8s infinite linear !important;
+    background: linear-gradient(135deg, #181c26 0%, #252c3c 50%, #181c26 100%) !important;
+    will-change: opacity;
+    animation: deCuCardShimmer 1.5s infinite ease-in-out !important;
 }
 
 html.light-mode .de-cu-card .de-cu-poster-wrap {
-    background: linear-gradient(110deg, #e2e8f0 8%, #edf2f7 18%, #e2e8f0 33%) !important;
-    background-size: 200% 100% !important;
+    background: linear-gradient(135deg, #e2e8f0 0%, #edf2f7 50%, #e2e8f0 100%) !important;
     border-color: rgba(0, 0, 0, 0.08) !important;
 }
 
 @keyframes deCuCardShimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
+    0%, 100% { opacity: 0.72; }
+    50% { opacity: 1; }
 }
 
 /* Đồng bộ bo góc GPU siêu mượt, loại bỏ clip-path phần mềm gây nghẽn CPU */
@@ -638,27 +637,16 @@ html.light-mode .de-cu-card .de-cu-poster-wrap {
     overflow: hidden !important;
     backface-visibility: hidden !important;
     -webkit-backface-visibility: hidden !important;
-    background: linear-gradient(110deg, #131722 8%, #1f273b 18%, #131722 33%) !important;
-    background-size: 200% 100% !important;
-    animation: aphimPosterShimmer 1.5s ease-in-out infinite !important;
+    background: linear-gradient(135deg, #131722 0%, #1d2436 52%, #131722 100%) !important;
 }
 
 .grid-poster-wrap {
-    background: linear-gradient(110deg, #131722 8%, #1f273b 18%, #131722 33%) !important;
-    background-size: 200% 100% !important;
-    animation: aphimPosterShimmer 1.5s ease-in-out infinite !important;
+    background: linear-gradient(135deg, #131722 0%, #1d2436 52%, #131722 100%) !important;
 }
 
 html.light-mode .landscape-poster-wrap,
 html.light-mode .grid-poster-wrap {
-    background: linear-gradient(110deg, #e4ded3 8%, #f3eee6 18%, #e4ded3 33%) !important;
-    background-size: 200% 100% !important;
-    animation: aphimPosterShimmer 1.5s ease-in-out infinite !important;
-}
-
-@keyframes aphimPosterShimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
+    background: linear-gradient(135deg, #e4ded3 0%, #f1ece3 52%, #e4ded3 100%) !important;
 }
 
 .featured-card-item .landscape-poster-wrap {

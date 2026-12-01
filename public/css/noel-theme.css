@@ -284,6 +284,9 @@ html.light-mode #noel-section-divider .noel-divider-garland {
     align-items: center !important;
     padding-top: 7px !important;
     transform-origin: 50% 6px !important;
+    will-change: transform !important;
+    backface-visibility: hidden !important;
+    -webkit-backface-visibility: hidden !important;
     animation: apNoelCharmSway 2s ease-in-out infinite !important;
     cursor: default !important;
 }

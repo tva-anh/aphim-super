@@ -27,9 +27,9 @@
                 <link rel="preconnect" href="https://static-cgv.vncdn.vn" crossorigin>
                 <style>@media (min-width: 769px){#mobile3DShowcaseSection{display:none!important}} @media (max-width: 1023px){#desktopHeroShowcase{display:none!important}}</style>
                 <link rel="stylesheet" href="/css/mobile-3d-showcase.css?v=31" media="(max-width: 768px)">
-                <link rel="stylesheet" href="/css/hero-banner.css?v=196" media="(min-width: 1024px)">
+                <link rel="stylesheet" href="/css/hero-banner.css?v=198" media="(min-width: 1024px)">
                 <link rel="stylesheet" href="/css/interests-section.css?v=171">
-                <link rel="stylesheet" href="/css/home-layout.css?v=20261129">
+                <link rel="stylesheet" href="/css/home-layout.css?v=20261201a">
                 <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Playfair+Display:wght@600;700;800&display=swap"
                     rel="stylesheet" media="print" data-defer-css="1">
                 <noscript>
@@ -56,8 +56,13 @@
                         header.setAttribute('data-scrolled', 'true');
                     }
                 }
-                window.addEventListener('pageshow', function (e) {
-                    if (e && e.persisted) requestAnimationFrame(enforceDesktopHeroHeader);
+                requestAnimationFrame(enforceDesktopHeroHeader);
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', function () { requestAnimationFrame(enforceDesktopHeroHeader); });
+                }
+                window.addEventListener('load', function () { requestAnimationFrame(enforceDesktopHeroHeader); }, { once: true });
+                window.addEventListener('pageshow', function () {
+                    requestAnimationFrame(enforceDesktopHeroHeader);
                 });
             })();
         </script>

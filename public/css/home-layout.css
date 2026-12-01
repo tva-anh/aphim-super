@@ -2673,32 +2673,24 @@
    Mobile (<1024px) và cream theme không bị ảnh hưởng.
    ================================================================ */
 @media (min-width: 1024px) {
-    /* Không áp dụng content-visibility: auto cho .interests-section (nằm trong Hero trên nếp gấp) để kéo lên lại không bị chớp bật lại */
-    .home-cv-section,
-    #snCountrySection,
-    #cinemaHotSection,
+    /* Chỉ dùng content-visibility: auto cho cụm bình luận & từ khóa cuối trang;
+       tránh dồn 10+ ảnh carousel đang loading="eager" phải giải mã cùng lúc đúng lúc người dùng vừa cuộn tới. */
     #homeCommentsSection,
-    #top10Section,
-    .rap-showcase-section,
     .trending-keywords-section {
         content-visibility: auto;
-        contain-intrinsic-size: auto 600px;
-    }
-
-    #top10Section {
-        contain-intrinsic-size: auto 820px;
+        contain-intrinsic-size: auto 420px;
     }
 
     .trending-keywords-section {
         contain-intrinsic-size: auto 260px;
     }
+}
 
-    .landscape-poster-wrap.aphim-poster-loaded,
-    .grid-poster-wrap.aphim-poster-loaded,
-    .de-cu-poster-wrap.aphim-poster-loaded,
-    html.light-mode .landscape-poster-wrap.aphim-poster-loaded,
-    html.light-mode .grid-poster-wrap.aphim-poster-loaded,
-    html.light-mode .de-cu-poster-wrap.aphim-poster-loaded {
-        animation: none !important;
-    }
+.landscape-poster-wrap.aphim-poster-loaded,
+.grid-poster-wrap.aphim-poster-loaded,
+.de-cu-poster-wrap.aphim-poster-loaded,
+html.light-mode .landscape-poster-wrap.aphim-poster-loaded,
+html.light-mode .grid-poster-wrap.aphim-poster-loaded,
+html.light-mode .de-cu-poster-wrap.aphim-poster-loaded {
+    animation: none !important;
 }
