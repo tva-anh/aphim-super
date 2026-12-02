@@ -1814,9 +1814,20 @@
                             color: #9ca3af;
                             line-height: 1.55;
                         }
-                        /* Mobile: grid canh đều 2 bên */
+                        /* Mobile: grid canh đều 2 bên & giãn cách dọc gọn gàng */
                         @media (max-width: 767px) {
-                            .trending-kw-title { font-size: 13px; }
+                            .trending-keywords-section {
+                                margin-top: 24px;
+                                margin-bottom: 0;
+                            }
+                            .trending-kw-header {
+                                margin-bottom: 10px;
+                                gap: 8px;
+                                flex-wrap: nowrap;
+                            }
+                            .trending-kw-title { font-size: 12.5px; }
+                            .trending-kw-divider { min-width: 8px; }
+                            .trending-kw-badge { font-size: 10px; }
                             .trending-kw-grid {
                                 display: grid;
                                 grid-template-columns: repeat(3, 1fr);
@@ -1832,6 +1843,10 @@
                                 display: block;
                             }
                             .trending-kw-tag.kw-hide-mobile { display: none; }
+                            .trending-kw-summary {
+                                margin-top: 10px;
+                                margin-bottom: 0;
+                            }
                         }
                         /* Light mode */
                         html.light-mode .trending-kw-title { color: #1f2937; }
@@ -1858,7 +1873,7 @@
                         <a href="<%= targetUrl %>" title="Xem phim <%= label %> Full HD Vietsub" class="trending-kw-tag <%= hideMobile %>"><%= label %></a>
                         <% }); } %>
                         <a href="/danh-sach?list=phim-moi-cap-nhat" title="Phim mới cập nhật 2026 hôm nay" class="trending-kw-tag">Phim mới 2026</a>
-                        <a href="/danh-sach?list=phim-chieu-rap" title="Phim chiếu rạp Full HD 2026" class="trending-kw-tag kw-hide-mobile">Phim chiếu rạp 2026</a>
+                        <a href="/danh-sach?list=phim-chieu-rap" title="Phim chiếu rạp Full HD 2026" class="trending-kw-tag">Phim chiếu rạp 2026</a>
                         <a href="/danh-sach?list=phim-bo" title="Phim bộ trọn bộ Vietsub Full HD" class="trending-kw-tag kw-hide-mobile">Phim bộ hot Vietsub</a>
                         <a href="/danh-sach?list=phim-le" title="Phim lẻ hay mới nhất 2026" class="trending-kw-tag kw-hide-mobile">Phim lẻ mới 2026</a>
                         <a href="/danh-sach?list=phim-thuyet-minh" title="Phim thuyết minh tiếng Việt Full HD" class="trending-kw-tag kw-hide-mobile">Phim Thuyết Minh</a>
@@ -2764,8 +2779,9 @@
                                 '</div>';
                         }
 
-                        // 5 đốm sáng vàng lơ lửng trên nền hero (chỉ hiện ở desktop)
+                        // 5 đốm sáng vàng lơ lửng trên nền hero (chỉ tạo ở desktop ≥1024px để không tốn blur GPU trên mobile)
                         function rapOrbsHTML() {
+                            if (window.innerWidth < 1024) return '';
                             return '<i class="rap-hero-orb"></i><i class="rap-hero-orb"></i><i class="rap-hero-orb"></i>' +
                                 '<i class="rap-hero-orb"></i><i class="rap-hero-orb"></i>';
                         }
@@ -2816,6 +2832,18 @@
                         function rapRenderStrip() {
                             const strip = document.getElementById('rapStrip');
                             if (!strip) return;
+                            // Mobile (<1024px) dùng .rap-dots, không tạo 12 <img> ẩn trong DOM để giảm giải mã ảnh & RAM
+                            if (window.innerWidth < 1024) {
+                                strip.innerHTML = '';
+                                if (!strip.dataset.desktopResizeBound && window.matchMedia) {
+                                    strip.dataset.desktopResizeBound = '1';
+                                    const mq = window.matchMedia('(min-width: 1024px)');
+                                    const onWide = function (e) { if (e.matches && rapItems.length && !strip.children.length) rapRenderStrip(); };
+                                    if (mq.addEventListener) mq.addEventListener('change', onWide);
+                                    else if (mq.addListener) mq.addListener(onWide);
+                                }
+                                return;
+                            }
                             strip.innerHTML = rapItems.map(function (m, i) {
                                 const poster = getImgUrl(m.poster_url || m.thumb_url);
                                 const safeStripName = String(m.name || 'APhim').replace(/"/g, '&quot;');
@@ -4213,6 +4241,18 @@
                                 console.warn('Lỗi hiển thị bình luận:', renderErr);
                             }
                         }
+
+                        // Tạm dừng animation chạy nền ở tên user khi mục Bình luận cuộn khuất khỏi khung nhìn (tiết kiệm CPU/pin Mobile)
+                        (function bindHomeCommentsOffscreenPause() {
+                            const sec = document.getElementById('homeCommentsSection');
+                            if (!sec || !('IntersectionObserver' in window)) return;
+                            const io = new IntersectionObserver(function (entries) {
+                                entries.forEach(function (en) {
+                                    sec.classList.toggle('is-offscreen', !en.isIntersecting);
+                                });
+                            }, { rootMargin: '80px 0px' });
+                            io.observe(sec);
+                        })();
 
                         async function loadHomeCommentsShowcase() {
                             // Render tức thì nếu đã có cache

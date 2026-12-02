@@ -68,14 +68,76 @@ const _faqSchema = {
     }))
 };
 %>
-<section class="faq-section faq-collapsed" style="margin-top: 70px; margin-bottom: 40px; width: 100%;">
+<section class="faq-section faq-collapsed">
     <style>
-        /* Mobile FAQ See More Toggle */
+        .faq-section {
+            margin-top: 70px;
+            margin-bottom: 40px;
+            width: 100%;
+        }
+
+        .faq-header-wrap {
+            margin-bottom: 24px;
+        }
+
+        .faq-header-title {
+            font-size: 22px;
+            font-weight: 900;
+            color: #ffffff;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin: 0 0 6px 0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .faq-header-sub {
+            font-size: 13px;
+            color: #9ca3af;
+            margin: 0;
+            font-weight: 500;
+        }
+
+        /* Mobile FAQ Spacing & See More Toggle */
         @media (max-width: 767px) {
+            .faq-section {
+                margin-top: 26px !important;
+                margin-bottom: 14px !important;
+            }
+
+            .faq-header-wrap {
+                margin-bottom: 14px !important;
+            }
+
+            .faq-header-title {
+                font-size: 17px !important;
+                margin-bottom: 4px !important;
+            }
+
+            .faq-header-sub {
+                font-size: 12.5px !important;
+                line-height: 1.45 !important;
+            }
+
+            .faq-section .faq-btn {
+                padding: 12px 14px !important;
+            }
+
+            .faq-section .faq-mobile-col {
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .faq-section .faq-mobile-col > :not([hidden]) ~ :not([hidden]) {
+                margin-top: 0 !important;
+            }
+
             .faq-toggle-mobile-wrap {
                 display: flex !important;
                 justify-content: flex-end !important;
-                margin-top: 14px !important;
+                margin-top: 12px !important;
             }
             
             /* Hide Column 2 (items 6-10) on mobile when collapsed */
@@ -153,21 +215,21 @@ const _faqSchema = {
         }
     </style>
 
-    <!-- Header Aligned with Sections & Large Top Spacing -->
-    <div style="margin-bottom: 24px;">
-        <h2 style="font-size: 22px; font-weight: 900; color: #ffffff; text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 6px 0; display: flex; align-items: center; gap: 8px;">
+    <!-- Header Aligned with Sections -->
+    <div class="faq-header-wrap">
+        <h2 class="faq-header-title">
             CÂU HỎI THƯỜNG GẶP (FAQ)
         </h2>
-        <p style="font-size: 13px; color: #9ca3af; margin: 0; font-weight: 500;">
+        <p class="faq-header-sub">
             Giải đáp các thắc mắc phổ biến khi trải nghiệm xem phim online 4K Full HD tại APhim
         </p>
     </div>
 
     <!-- FAQ Grid: 2 Columns on Desktop, 1 Column on Mobile -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 md:gap-4">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 md:gap-4">
 
         <!-- Column 1 (Items 1-5) -->
-        <div class="space-y-3.5 md:space-y-4">
+        <div class="space-y-3.5 md:space-y-4 faq-mobile-col">
             <% _faqItems.slice(0, 5).forEach(function(item) { %>
             <div class="faq-card" style="background: #181926; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; overflow: hidden; transition: all 0.2s ease;">
                 <h3 style="margin: 0; padding: 0; font-size: inherit; line-height: inherit; font-weight: inherit;">
@@ -190,7 +252,7 @@ const _faqSchema = {
         </div>
 
         <!-- Column 2 (Items 6-10, hidden on mobile by default) -->
-        <div class="space-y-3.5 md:space-y-4" id="faqMobileExtraCol">
+        <div class="space-y-3.5 md:space-y-4 faq-mobile-col" id="faqMobileExtraCol">
             <% _faqItems.slice(5).forEach(function(item) { %>
             <div class="faq-card" style="background: #181926; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; overflow: hidden; transition: all 0.2s ease;">
                 <h3 style="margin: 0; padding: 0; font-size: inherit; line-height: inherit; font-weight: inherit;">

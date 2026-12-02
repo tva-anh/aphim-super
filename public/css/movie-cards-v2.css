@@ -1440,6 +1440,14 @@ input#pageInput::-webkit-inner-spin-button {
 }
 
 /* Mobile adjustments for new pill badges */
+@media (max-width: 767.98px) {
+    .ap-badge-score {
+        background: rgba(11, 13, 19, 0.84) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+}
+
 @media (max-width: 639.98px) {
     .card-pills-left { gap: 2px !important; }
     .ap-badge-gold, .ap-badge-mint, .ap-badge-cyan, .ap-badge-rose,

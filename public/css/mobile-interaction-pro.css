@@ -59,6 +59,33 @@
         contain-intrinsic-size: auto 340px;
     }
 
+    /* Chiều cao dự giữ sát thực tế để tránh giật thanh cuộn (+1200px jump) ở nửa dưới trang */
+    .app-container > #top10Section { contain-intrinsic-size: auto 700px !important; }
+    .app-container > .rap-showcase-section { contain-intrinsic-size: auto 580px !important; }
+    .app-container > .trending-keywords-section { contain-intrinsic-size: auto 240px !important; }
+    .app-container > .faq-section { contain-intrinsic-size: auto 470px !important; }
+
+    /* Giảm tải GPU trên Mobile cho Top 10 (bỏ 21 lớp filter/backdrop-blur trên ảnh & dropdown) */
+    #top10Section img {
+        filter: none !important;
+    }
+    #top10Section .top10-region-menu {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+    #top10Section .ap-badge-score {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: rgba(11, 13, 19, 0.84) !important;
+    }
+
+    /* Tạm dừng animation chạy nền trên tên user khi mục Bình luận đã cuộn khuất khỏi màn hình */
+    #homeCommentsSection.is-offscreen .home-card-username,
+    #homeCommentsSection.is-offscreen .home-card-username::before,
+    #homeCommentsSection.is-offscreen .home-card-username::after {
+        animation-play-state: paused !important;
+    }
+
     /* ─── 2. TỐI ƯU LƯỚT NGANG CÁC DANH SÁCH PHIM (FLUID 120FPS NATIVE GLIDE) ─── */
     /* Trình duyệt di động sử dụng 100% C++ Compositor Thread mượt mà như Native App */
     .de-cu-slider,
