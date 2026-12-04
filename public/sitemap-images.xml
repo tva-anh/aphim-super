@@ -112280,6 +112280,485 @@
         <image:image><image:loc>https://phimimg.com/upload/vod/20240416-1/8b1229f3d300173199d38671971f108f.jpg</image:loc><image:title>Ripley - Poster</image:title></image:image>
     </url>
     <url>
+        <loc>https://aphim.store/phim/trinity</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261204/trinity-thumb.webp</image:loc><image:title>Trinity</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261204/trinity-poster.webp</image:loc><image:title>Trinity - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/tho-phan-2</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20251101-1/2662ca40f8efb01af4fb1ad2d27935cc.jpg</image:loc><image:title>Thở (Phần 2)</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20251101-1/3cb63892ee5ea5d9ef7492caf161431b.jpg</image:loc><image:title>Thở (Phần 2) - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/tho-phan-1</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20251101-1/63666af9193b7b93b406408ac3359a76.jpg</image:loc><image:title>Thở (Phần 1)</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20251101-1/1c9cc38c87f312ee87bb159da0b8ba6d.jpg</image:loc><image:title>Thở (Phần 1) - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/hon-kiem</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20251024-1/748e303816258e1d3dfdeaf8c5e54f24.jpg</image:loc><image:title>Hồn Kiếm</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20251024-1/1c1a04297284073e250c6156e4a5c837.jpg</image:loc><image:title>Hồn Kiếm - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/ngan-ho-ve-dem</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20251023-1/43507e3513bda974fb14fa03a96b8428.jpg</image:loc><image:title>Ngân Hồ Về Đêm</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20251023-1/b640c71d5efcfc2c390844e47e82d5e8.jpg</image:loc><image:title>Ngân Hồ Về Đêm - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/canh-sat</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20251023-1/2ec589aeadb85184d8ff3d525900f0e4.jpg</image:loc><image:title>Cảnh Sát (Học cảnh hùng tâm)</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20251023-1/b0645a31bbec068892e65fd122d2be04.jpg</image:loc><image:title>Cảnh Sát (Học cảnh hùng tâm) - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/vu-cong-trong-bong-toi</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/b571435e59f853eaa8e365d5b7d0f36a.jpg</image:loc><image:title>Vũ Công Trong Bóng Tối</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/2f82dbd4a4bedd28115b884418c610ab.jpg</image:loc><image:title>Vũ Công Trong Bóng Tối - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/sat-thu-nha-ben-2</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/edd2a7551a93970e3536ed4c47cdf9a6.jpg</image:loc><image:title>Sát Thủ Nhà Bên 2</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/61168871e7975116690627375bc5f384.jpg</image:loc><image:title>Sát Thủ Nhà Bên 2 - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nhiem-vu-nguy-hiem</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/856cf9d8b5c765039fc364bd534e1b62.jpg</image:loc><image:title>Nhiệm Vụ Nguy Hiểm</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/040375eedcb35b38211a3a9cbac36325.jpg</image:loc><image:title>Nhiệm Vụ Nguy Hiểm - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/chien-binh-bi-an</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/97e9457e9eb6cdcf5ee83cd4e1c32904.jpg</image:loc><image:title>Chiến Binh Bí Ẩn</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/14f81f3eae8c3596447f78849324a34e.jpg</image:loc><image:title>Chiến Binh Bí Ẩn - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/vuot-qua-ranh-gioi</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/d9072517db1748da93ce89b1909fa883.jpg</image:loc><image:title>Vượt Qua Ranh Giới</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/6bb6a00fd08850d511dd6880761139a8.jpg</image:loc><image:title>Vượt Qua Ranh Giới - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/cau-chuyen-ve-thelma-va-louise</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231110-1/ecdb2381506e07f4729b60477b219904.jpg</image:loc><image:title>Câu Chuyện Về Thelma Và Louise</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231110-1/7fb8c66ad5c6c0249f330f64a183a0d8.jpg</image:loc><image:title>Câu Chuyện Về Thelma Và Louise - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/chien-tranh-ma-ca-rong</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20250116-1/5da3a070c2898ef9c16a4bca594803b2.jpg</image:loc><image:title>Chiến tranh ma cà rồng</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20250116-1/44a8534cf15dc3c9e11be876ccf70136.jpg</image:loc><image:title>Chiến tranh ma cà rồng - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/castlevania-da-khuc-phan-2</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20250118-1/0bb0bc23c930a0b524856b390ea89753.jpg</image:loc><image:title>Castlevania: Dạ Khúc (Phần 2)</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20250118-1/2b729ba4952723ff9d2a23364f52d10c.jpg</image:loc><image:title>Castlevania: Dạ Khúc (Phần 2) - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/tram-khong-gian-quoc-te</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20250112-1/d8a0ec57736e62440cb550298b7a0c91.jpg</image:loc><image:title>Trạm Không Gian Quốc Tế</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20250112-1/21bf6f13da32f0dd333e6f783def7720.jpg</image:loc><image:title>Trạm Không Gian Quốc Tế - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nuoi-day-dion-phan-1</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20250116-1/ce3662c12442a0458636951159672fb0.jpg</image:loc><image:title>Nuôi dạy Dion (Phần 1)</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20250116-1/2a1bd2d237e293c295249a911b1cca56.jpg</image:loc><image:title>Nuôi dạy Dion (Phần 1) - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nguoi-da-den-phep-thuat</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240624-1/443eabbb396cda1534136a6c0fe6ff7d.jpg</image:loc><image:title>Người Da Đen Phép Thuật</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240624-1/7e341b027b63c2fc762df142c5b1b6e3.jpg</image:loc><image:title>Người Da Đen Phép Thuật - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/phan-kim-lien-tien-the-kim-sinh</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231010-1/044e5ed6793872a59b9313d33f748770.jpg</image:loc><image:title>Phan Kim Liên: Tiền Thế Kim Sinh</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231010-1/c8df847c87138491ed3de44009aa727c.jpg</image:loc><image:title>Phan Kim Liên: Tiền Thế Kim Sinh - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/ms-marvel</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240520-1/1ead92c8c0144f57c6b28b7a77f65619.jpg</image:loc><image:title>Ms. Marvel</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240520-1/c36becf878e2b25b53448e5b6087592b.jpg</image:loc><image:title>Ms. Marvel - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/sieu-giac-quan-phan-2</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20241228-1/75d3cfd23b597cdfa8c791c477575b2b.jpg</image:loc><image:title>Siêu Giác Quan (Phần 2)</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20241228-1/0eeb38caf8dd1cd1a01186c56e4a1031.jpg</image:loc><image:title>Siêu Giác Quan (Phần 2) - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/sieu-giac-quan-phan-1</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20241228-1/09e173bde1a591fc04a645db2d096fb2.jpg</image:loc><image:title>Siêu Giác Quan (Phần 1)</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20241228-1/3232ecfeab4e8c2defe248264e94fa9b.jpg</image:loc><image:title>Siêu Giác Quan (Phần 1) - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/hieu-trieu-tich</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240616-1/ff895c6b938bbe99f9074b8db6bc5ec3.jpg</image:loc><image:title>Hiểu Triều Tịch</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240616-1/4e3196397f63242e3ce5b73108f2351f.jpg</image:loc><image:title>Hiểu Triều Tịch - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/dom-dom</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240827-1/ed49336ed4429f4e449eefe22ffae7dd.jpg</image:loc><image:title>Đom Đóm</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240827-1/97f185803e51852fc797474d229aefa7.jpg</image:loc><image:title>Đom Đóm - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/ngu-hiep-khach-hoang-da</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240913-1/d94c23d63d777b0b6cb84ef288f43221.jpg</image:loc><image:title>Ngũ Hiệp Khách Hoang Dã</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240913-1/191b1391f088e1a1fd32b9bda7bb67b9.jpg</image:loc><image:title>Ngũ Hiệp Khách Hoang Dã - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/cai-chet-cua-stalin</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231110-1/d17ae344ebca7f3d49f319cea644865b.jpg</image:loc><image:title>Cái Chết Của Stalin</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231110-1/46558d6e55922c9513bcd466158c1d39.jpg</image:loc><image:title>Cái Chết Của Stalin - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/silence</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231109-1/ab5e40250b49b262f00f341b871eaae6.jpg</image:loc><image:title>Silence</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231109-1/8448091c36daf74c060ff9cbf8eb1318.jpg</image:loc><image:title>Silence - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/cu-dam-dau-tien-cua-nha-duong</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231110-1/d5926ebfc853f47cdbd5e8eaa8808ace.jpg</image:loc><image:title>Cú đâm đầu tiên của nhà Đường</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231110-1/bb30f87fee410006b2185b641d2d601a.jpg</image:loc><image:title>Cú đâm đầu tiên của nhà Đường - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nu-hoang-cleopatra</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231109-1/b0d780fb0eb956bd33f3df5da9617009.jpg</image:loc><image:title>Nữ hoàng Cleopatra</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231109-1/24e21617bbb865a31ed80636f99f6fe0.jpg</image:loc><image:title>Nữ hoàng Cleopatra - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/hoang-de-cuoi-cung</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231109-1/3d2303089e835525ace091dad89b64a9.jpg</image:loc><image:title>Hoàng Đế Cuối Cùng</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231109-1/d90b76338e5f7ed5973a0d0d710412dc.jpg</image:loc><image:title>Hoàng Đế Cuối Cùng - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/tu-xuan-dao-2-chien-truong-tu-la</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231108-1/3ca7be2eaa41a87a52d5cfa48ec89ffe.jpg</image:loc><image:title>Tú Xuân Đao 2: Chiến Trường Tu La</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231108-1/e84f3df8affa15f84f6a823fc6901532.jpg</image:loc><image:title>Tú Xuân Đao 2: Chiến Trường Tu La - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/doi-mat-cua-tammy-faye</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231101-1/76d7b041b00f1156fa6419950f06def0.jpg</image:loc><image:title>Đôi Mắt Của Tammy Faye</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231101-1/9c0bf7ee14ea34e60fd308433c12e65c.jpg</image:loc><image:title>Đôi Mắt Của Tammy Faye - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/loi-cau-nguyen-cho-bobby</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231101-1/ffe636fa59cefe9a04acf215eb41af62.jpg</image:loc><image:title>Lời Cầu Nguyện Cho Bobby</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231101-1/8fe986c7b8b0fca1877b5f464a04e838.jpg</image:loc><image:title>Lời Cầu Nguyện Cho Bobby - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nguoi-cha-vi-dai-2021</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231030-1/5ca65316effc84416ce62f5f03aa829d.jpg</image:loc><image:title>Người Cha Vĩ Đại</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231030-1/197a6f25f3fcf478bf09275a515de0bb.jpg</image:loc><image:title>Người Cha Vĩ Đại - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/bang-dang-new-york</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231026-1/a0b9357349784c95860398add1884fea.jpg</image:loc><image:title>Băng Đảng New York</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231026-1/11074ff34b3bcc6bd98941915ce5bb9a.jpg</image:loc><image:title>Băng Đảng New York - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/su-thi-ve-benhur</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231024-1/fb5b597138939b6028958979b17c9694.jpg</image:loc><image:title>Sử Thi Về Ben-Hur</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231024-1/e4f7829fcdf4b77451091f062a90b7e2.jpg</image:loc><image:title>Sử Thi Về Ben-Hur - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/huan-luyen-vien-carter</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231023-1/c8fefa633b7505668e789c859ef22a31.jpg</image:loc><image:title>Huấn Luyện Viên Carter</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231023-1/97ef2658f18afe7c78813cc70898e4de.jpg</image:loc><image:title>Huấn Luyện Viên Carter - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nguoi-dan-ong-ireland</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231023-1/dd501fa6ead2bd3d32c2b2fc11817e77.jpg</image:loc><image:title>Người Đàn Ông Ireland</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231023-1/a5fda2d3abd916131671b40633ce4449.jpg</image:loc><image:title>Người Đàn Ông Ireland - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/muoi-dieu-ran-cua-chua</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231020-1/5e98c724616ffd94a8c1f12d593f7d29.jpg</image:loc><image:title>Mười Điều Răn của Chúa</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231020-1/13cd6863fb577bb6313dc6ced12ce472.jpg</image:loc><image:title>Mười Điều Răn của Chúa - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/bo-ba-uu-viet</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231020-1/22ff874ab567a0d39a94139742ddf4f3.jpg</image:loc><image:title>Bộ Ba Ưu Việt</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231020-1/490276d8c25392f9b51cb8e7864a88f0.jpg</image:loc><image:title>Bộ Ba Ưu Việt - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/cuoc-dua-lich-su</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231019-1/785c2c81701b80aae215edd3199d4611.jpg</image:loc><image:title>Cuộc Đua Lịch Sử</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231019-1/b90eac7d97a158f823498336429893b5.jpg</image:loc><image:title>Cuộc Đua Lịch Sử - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/chien-binh-thu-13</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231016-1/22c6e69df9b509e590021324c2e8f5be.jpg</image:loc><image:title>Chiến Binh Thứ 13</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231016-1/102e45b918ddb9078992025a17881766.jpg</image:loc><image:title>Chiến Binh Thứ 13 - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/bao-chua-caligula</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231018-1/fb2d1dbab92e66a4b4619ba7e819d6df.jpg</image:loc><image:title>Bạo Chúa Caligula</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231018-1/5816ecf5b249eebda94167da839a26fd.jpg</image:loc><image:title>Bạo Chúa Caligula - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/khong-the-mua-chuoc</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231016-1/48f678762780dbd911c8855d1a905bab.jpg</image:loc><image:title>Không Thể Mua Chuộc</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231016-1/429ede23079663dcbf5348570a276c0b.jpg</image:loc><image:title>Không Thể Mua Chuộc - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/theo-duoi-mot-huyen-thoai</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20230908-1/0214b970cd4e5d142aaae39459ab0847.jpg</image:loc><image:title>Theo Đuổi Một Huyền Thoại</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/she-said</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231123-1/c5100e33b4961156742f76415f0ae909.jpg</image:loc><image:title>She Said</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231123-1/e9905e70a032de1675fb43ed3a715e90.jpg</image:loc><image:title>She Said - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/truyen-thuyet-vua-su-tu-2-noi-day</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231203-1/25a2a4648f38e1f3ce60123bdf6df184.jpg</image:loc><image:title>Truyền Thuyết Vua Sư Tử 2: Nổi Dậy</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231203-1/2dd4e9417874762c06545e5c6e3140d6.jpg</image:loc><image:title>Truyền Thuyết Vua Sư Tử 2: Nổi Dậy - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/30-sau-nua-dem</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231123-1/01c9501624798704947915dbf16aac49.jpg</image:loc><image:title>30&apos; Sau Nửa Đêm</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231123-1/b0354eec39176c24eeb55aeac9722ee6.jpg</image:loc><image:title>30&apos; Sau Nửa Đêm - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/tham-hoa-pompeii</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231123-1/63a03698766e4fe7c6829b5caf88a8af.jpg</image:loc><image:title>Thảm Họa Pompeii</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231123-1/83f3edd0b1ccab8bea10a653ba84107e.jpg</image:loc><image:title>Thảm Họa Pompeii - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/dung-choc-gian-su-huynh-ta</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231108-1/97d26c80383747157b0d30ed6c7c5b16.jpg</image:loc><image:title>Đừng Chọc Giận Sư Huynh Ta</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231108-1/049aeca00b09e892abe20b719ea5e5a6.jpg</image:loc><image:title>Đừng Chọc Giận Sư Huynh Ta - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/trieu-thi-co-nhi</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231108-1/e6d01453e6825b3b3ad841d8ed8fb249.jpg</image:loc><image:title>Triệu Thị Cô Nhi</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231108-1/ccd8048acc274b367d16be48e1b1e5b1.jpg</image:loc><image:title>Triệu Thị Cô Nhi - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/chien-dich-cuoi-cung</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231107-1/b4559254faec3e792ea11a8e97363642.jpg</image:loc><image:title>Chiến Dịch Cuối Cùng</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231107-1/b51bab51f0338e7211c89f9afeca3d96.jpg</image:loc><image:title>Chiến Dịch Cuối Cùng - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/buoi-khieu-vu-41</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231103-1/c90a64a078f27f18d49edb22f9e93de3.jpg</image:loc><image:title>Buổi Khiêu Vũ 41</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231103-1/1dc183c34c32b4c82641ad49e5f9cf58.jpg</image:loc><image:title>Buổi Khiêu Vũ 41 - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/co-giao-anna-va-nha-vua</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231103-1/6e89317206e0f540aadcfd643047cdc0.jpg</image:loc><image:title>Cô Giáo Anna Và Nhà Vua</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231103-1/c7fde69ed69182306f2f7db4af93dc03.jpg</image:loc><image:title>Cô Giáo Anna Và Nhà Vua - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/bay-sat-thu</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231109-1/20afa16ec09fa8aaf4c18e55ba4e89ba.jpg</image:loc><image:title>Bảy Sát Thủ</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231109-1/6458dc868a4ead2a6d4b307b5c9b5356.jpg</image:loc><image:title>Bảy Sát Thủ - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/jobs-huyen-thoai-tao</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231101-1/af05e5065ace6de016bbd3d651e9d53a.jpg</image:loc><image:title>Jobs: Huyền Thoại Táo</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231101-1/bd404c8f9ce52ee8a2029ebddc7fa8a5.jpg</image:loc><image:title>Jobs: Huyền Thoại Táo - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/elvis-va-nixon</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/43f66c8172d2cff4ea95889e53759399.jpg</image:loc><image:title>Elvis và Nixon</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/5240bfa257bee96e69b7282b4cdbc57c.jpg</image:loc><image:title>Elvis và Nixon - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/bi-an-mat-trang</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/4c0a00e1d05f7403f2b1928e34a8ee64.jpg</image:loc><image:title>Bí Ẩn Mặt Trăng</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/6d8c458099f9e09dec3360628f4b37a9.jpg</image:loc><image:title>Bí Ẩn Mặt Trăng - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nu-cong-tuoc</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231113-1/a26558daaaf07c1973f452d4b602aa50.jpg</image:loc><image:title>Nữ Công Tước</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231113-1/61c458fa64eba6d0509e15218c7b8b4f.jpg</image:loc><image:title>Nữ Công Tước - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/truyen-ky-luc-to-hue-nang</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231123-1/03f9d4147d2ae9c7b43fc5968fc07411.jpg</image:loc><image:title>Truyền Kỳ Lục Tổ Huệ Năng</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231123-1/d8b48d667cab42ecddfa49a47045d0b7.jpg</image:loc><image:title>Truyền Kỳ Lục Tổ Huệ Năng - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nguoi-thu-nghiem</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/73a7744c81d9923d2ff67e6265d5187c.jpg</image:loc><image:title>Người Thử Nghiệm</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231111-1/fb1e933298594fc2ccc9b6873118bee4.jpg</image:loc><image:title>Người Thử Nghiệm - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nhung-ngay-cuoi-cung-2005</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231110-1/9471ac24a692a91bbbce70450c383fa4.jpg</image:loc><image:title>Những Ngày Cuối Cùng</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231110-1/9398d48873ec88a94ab5cf87b1c1b957.jpg</image:loc><image:title>Những Ngày Cuối Cùng - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/goyo-vi-tuong-tre-tuoi</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231110-1/a1a60e379a98155026c45afb0c68f21b.jpg</image:loc><image:title>Goyo: Vị tướng trẻ tuổi</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231110-1/c855c0e61b72330e51a129037466fd0f.jpg</image:loc><image:title>Goyo: Vị tướng trẻ tuổi - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/tham-hoa-tau-con-thoi</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231120-1/956ec4fb688472bd86073e4e37932ec6.jpg</image:loc><image:title>Thảm Họa Tàu Con Thoi</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231120-1/63884f0c14843504d26891934c29c4f4.jpg</image:loc><image:title>Thảm Họa Tàu Con Thoi - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/san-phu-thuy</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231118-1/500f93c8d6c8400613344d837c6eaf84.jpg</image:loc><image:title>Săn Phù Thủy</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231118-1/a755b0903779ffd3043fb8125a0fa1de.jpg</image:loc><image:title>Săn Phù Thủy - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/tham-kich</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231116-1/246cf1672bbb8fb232ba832f47a50aa8.jpg</image:loc><image:title>Thảm kịch</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231116-1/b32191ef3b70ee9b470fea02ce91d2c6.jpg</image:loc><image:title>Thảm kịch - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/hoang-tu-benhur</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231116-1/1eaf5eeda45f4f783cb66df2a1e894a3.jpg</image:loc><image:title>Hoàng Tử Ben-Hur</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231116-1/a67e733a15e3b8c023f0f9f8ccc486bd.jpg</image:loc><image:title>Hoàng Tử Ben-Hur - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/rudy</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231116-1/4a3cb8b79bdfa9edd3820a395856a71b.jpg</image:loc><image:title>Rudy</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231116-1/ebbfab04fafb432f43bc5ea024319a5e.jpg</image:loc><image:title>Rudy - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/the-pride-and-the-passion</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231117-1/e7b3cc3119127c01bb77125e56085da5.jpg</image:loc><image:title>The Pride and the Passion</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231117-1/98c0bc249fa6cedfb4e0ccca7c79ea21.jpg</image:loc><image:title>The Pride and the Passion - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/ranh-gioi-tinh-yeu</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231117-1/822db60cba2b5f95533d97b6fd27ee84.jpg</image:loc><image:title>Ranh Giới Tình Yêu</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231117-1/ba89ce4a4b53a64a5c80281585020d26.jpg</image:loc><image:title>Ranh Giới Tình Yêu - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/being-the-ricardos</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231113-1/f2bdd03dd2e0d8aa45a5b8bad86ea297.jpg</image:loc><image:title>Being the Ricardos</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231113-1/8687f3919486df6d61b0448a7a677577.jpg</image:loc><image:title>Being the Ricardos - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nguoi-sang-lap</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231128-1/42fc621dcd2a42d8e3f10f19f55042cd.jpg</image:loc><image:title>Người Sáng Lập</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231128-1/b0d6c0569d3da402f53d31ecd776918f.jpg</image:loc><image:title>Người Sáng Lập - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/huyet-yen</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231127-1/da756613b54b63d9c4e0e55f2a426033.jpg</image:loc><image:title>Huyết Yến</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231127-1/f98996984a079d2dbf3341593367a4e7.jpg</image:loc><image:title>Huyết Yến - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/doi-bong-dang-nguyen-rua</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231129-1/4d7a4cc5d0a7632d7932236ff791f6fe.jpg</image:loc><image:title>Đội Bóng Đáng Nguyền Rủa</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231129-1/e4dd4ec563dc1c615a4b1eb3c19e51a2.jpg</image:loc><image:title>Đội Bóng Đáng Nguyền Rủa - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/bach-nhan</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231129-1/72f40d4f5f7e2c024e6a2e16e882d762.jpg</image:loc><image:title>Bách Nhãn</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231129-1/8d984ca650b27f4553152e8e4a6bcfde.jpg</image:loc><image:title>Bách Nhãn - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/cuoc-cach-mang-cua-chua</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231125-1/ac4504c75605c9960f86853b9f14718c.jpg</image:loc><image:title>Cuộc Cách Mạng Của Chúa</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231125-1/56e41e391f80514069da1252a3424d51.jpg</image:loc><image:title>Cuộc Cách Mạng Của Chúa - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/xa-mai-phi-chau</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231125-1/bba697b983cae896fd2647c79c66a207.jpg</image:loc><image:title>Xa Mãi Phi châu</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231125-1/d7f89d4c575b7c14da74faf7d68f3a17.jpg</image:loc><image:title>Xa Mãi Phi châu - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/bon-be-bang-gia</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231125-1/6bc6b5c64b7688ec0bfd73c280261462.jpg</image:loc><image:title>Bốn Bề Băng Giá</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231125-1/0241d2b5e9c49ddeacdeb32c1493df28.jpg</image:loc><image:title>Bốn Bề Băng Giá - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/tong-do-peter-va-bua-an-cuoi-cung</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231125-1/4e2478902bbaf19e90eafda8f06ec238.jpg</image:loc><image:title>Tông Đồ Peter Và Bữa Ăn Cuối Cùng</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231125-1/48a52a27d3a8fd7a0a3c097623239901.jpg</image:loc><image:title>Tông Đồ Peter Và Bữa Ăn Cuối Cùng - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/sweetwater</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231124-1/af2a59ba50c1be500e8870b5200b0a0a.jpg</image:loc><image:title>Sweetwater</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231124-1/37b6848bc4c38fdbca024c0c7e790c7c.jpg</image:loc><image:title>Sweetwater - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/sao-bang-2023</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20241219-1/e31dbc2fe2a0f95365f635799d7ab610.jpg</image:loc><image:title>Sao Băng</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20241219-1/1539642b06b985d8ade2b845cb2a232b.jpg</image:loc><image:title>Sao Băng - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nguoi-hoc-viec</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20241129-1/8bac1b3655bcf71bbbd8960912d198aa.jpg</image:loc><image:title>Người Học Việc</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20241129-1/89f8687c07e3ad6bd8d0bd704c81db6f.jpg</image:loc><image:title>Người Học Việc - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/bao-chua-caligula-2023</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20241019-1/4899403314e1793020aec1c1fd5fb0fa.jpg</image:loc><image:title>Bạo Chúa Caligula</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20241019-1/be96186bdcf260e7f722b9d964cd8489.jpg</image:loc><image:title>Bạo Chúa Caligula - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/trai-tim-nhan-ai</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20241017-1/5747fe5c869eb6ee24d36111a683f60b.jpg</image:loc><image:title>Trái Tim Nhân Ái</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20241017-1/585779ac718d46fa0332c48f91259d93.jpg</image:loc><image:title>Trái Tim Nhân Ái - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/tham-hoa-thap-doi</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231130-1/72f55e3afd7a8cd504b968edd884fdff.jpg</image:loc><image:title>Thảm Họa Tháp Đôi</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231130-1/b5a7f4cf23061ca658fa7030e353d997.jpg</image:loc><image:title>Thảm Họa Tháp Đôi - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/phi-vu-dao-tau</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231130-1/4cdf5d87fca6c8688a7d9817309d35c2.jpg</image:loc><image:title>Phi Vụ Đào Tẩu</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231130-1/9684f8fad6a1de8e992992a273dad306.jpg</image:loc><image:title>Phi Vụ Đào Tẩu - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/mark-felt-ke-danh-bai-nha-trang</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231130-1/7072afbf573bd21753c2660ef70ae692.jpg</image:loc><image:title>Mark Felt: Kẻ Đánh Bại Nhà Trắng</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231130-1/d4c7d9286dce31cee317bc5f38b6cd80.jpg</image:loc><image:title>Mark Felt: Kẻ Đánh Bại Nhà Trắng - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nguoi-thay-thuoc</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231129-1/3a490ab203ced9993928b109b24a2ca0.jpg</image:loc><image:title>Người Thầy Thuốc</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231129-1/771ba9d12db13024e42d0128eaf2f0c1.jpg</image:loc><image:title>Người Thầy Thuốc - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/cuoc-doi-gandhi</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231129-1/398683fec0de9c9ec864f3faceb97499.jpg</image:loc><image:title>Cuộc Đời Gandhi</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231129-1/9c0ae5bcc25e48516e3fe40891049927.jpg</image:loc><image:title>Cuộc Đời Gandhi - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/argentina-1985</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231130-1/1e035496e93611d5b83acd19754af043.jpg</image:loc><image:title>Argentina, 1985</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231130-1/246b141862a6e75ed39c7cdfce55cb79.jpg</image:loc><image:title>Argentina, 1985 - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/hoi-uc-cua-mot-nguoi-thay</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20241009-1/adbd77c59bbf31c0d82be3fad0c7f2e5.jpg</image:loc><image:title>Hồi Ức Của Một Người Thầy</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20241009-1/674043d879ab6fdabe079edf1106a2f3.jpg</image:loc><image:title>Hồi Ức Của Một Người Thầy - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/thien-tai-bi-lang-quen</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231202-1/86aaa4732d37ca08f75d3be0bde077d2.jpg</image:loc><image:title>Thiên Tài Bị Lãng Quên</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231202-1/6d23733f61a317ee05cd773fdc077310.jpg</image:loc><image:title>Thiên Tài Bị Lãng Quên - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/shirley</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240323-1/095c37fed7a5e7b9838a3cf8787fd447.jpg</image:loc><image:title>Shirley</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240323-1/9579d7b0d0a6945b11500d6a551ff897.jpg</image:loc><image:title>Shirley - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/cong-dong-trong-tuyet</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240312-1/88c1ad794c2c26e0ec9d24596d13e46a.jpg</image:loc><image:title>Cộng Đồng Trong Tuyết</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240312-1/f2b0155dbd12d6e5422df27c5ff134d8.jpg</image:loc><image:title>Cộng Đồng Trong Tuyết - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nhung-chang-trai-tren-thuyen</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240311-1/9df322d09d21cd3f509cec96c3349403.jpg</image:loc><image:title>Những Chàng Trai Trên Thuyền</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240311-1/1955829131bc3c3ed265b3533b83c9cf.jpg</image:loc><image:title>Những Chàng Trai Trên Thuyền - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/suc-manh-tien-le</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231023-1/caaa3dd696b30344791afded6889092a.jpg</image:loc><image:title>Sức Mạnh Tiền Lẻ</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231023-1/f0f79fbc4e405f30297508bfc6eb4cd6.jpg</image:loc><image:title>Sức Mạnh Tiền Lẻ - Poster</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/quyen-im-lang</loc>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240305-1/65a112b9fc181e24ac6b96f615ba4a75.jpg</image:loc><image:title>Quyền Im Lặng</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20240305-1/3ee5232144adee5d782468e2d2739025.jpg</image:loc><image:title>Quyền Im Lặng - Poster</image:title></image:image>
+    </url>
+    <url>
         <loc>https://aphim.store/phim/100-ngay-doi-tra</loc>
         <image:image><image:loc>https://oncdn.vip/img/f18ee744639447bebd138309a8c6f4a7.jpg</image:loc><image:title>100 Ngày Lừa Dối</image:title></image:image>
         <image:image><image:loc>https://oncdn.vip/img/d7a41277151a4e71aee1d67eef7f6e68.jpg</image:loc><image:title>100 Ngày Lừa Dối - Poster</image:title></image:image>
