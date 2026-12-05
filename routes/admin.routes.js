@@ -7,6 +7,7 @@ const router  = express.Router();
 const axios   = require('axios');
 const { requireAdmin, signAdminSessionToken } = require('../middleware/adminAuth.middleware');
 const { supabase, supabaseAdmin } = require('../lib/supabase');
+const { isBase64ImageDataUrl, uploadAvatarIfBase64 } = require('../lib/avatarStorage');
 const Gamification = require('../models/Gamification');
 const AdminLog     = require('../models/AdminLog');
 const framesMap    = require('../public/js/admin/frames-map.json');
@@ -1168,11 +1169,23 @@ router.put('/users/:id/full-profile', requireAdmin, async (req, res) => {
         const { data: profile } = await supabaseAdmin.from('profiles').select('*').eq('id', id).single();
         if (!profile) return res.status(404).json({ success: false, message: 'Không tìm thấy user.' });
 
+        let resolvedAvatarUrl = avatar_url;
+        if (resolvedAvatarUrl && isBase64ImageDataUrl(resolvedAvatarUrl)) {
+            try {
+                const uploaded = await uploadAvatarIfBase64(id, resolvedAvatarUrl);
+                if (uploaded && uploaded.uploaded && uploaded.url) {
+                    resolvedAvatarUrl = uploaded.url;
+                }
+            } catch (upErr) {
+                console.warn('[Admin] Avatar cloud upload warning:', upErr.message);
+            }
+        }
+
         const updateData = {};
         if (name !== undefined) updateData.name = name;
         if (phone !== undefined) updateData.phone = phone;
         if (role !== undefined) updateData.role = role;
-        if (avatar_url !== undefined) updateData.avatar_url = avatar_url;
+        if (resolvedAvatarUrl !== undefined) updateData.avatar_url = resolvedAvatarUrl;
         if (profile_cover !== undefined) updateData.profile_cover = profile_cover;
         if (equipped_frame !== undefined) updateData.equipped_frame = equipped_frame;
         if (equipped_banner !== undefined) updateData.equipped_banner = equipped_banner;
@@ -1211,7 +1224,7 @@ router.put('/users/:id/full-profile', requireAdmin, async (req, res) => {
                 userId: id, xu: numXu, coins: numXu, 
                 level: level || profile.level, xp: xp || profile.xp, 
                 role: role || profile.role, name: name || profile.name, 
-                avatar: avatar_url || profile.avatar_url, 
+                avatar: resolvedAvatarUrl || profile.avatar_url, 
                 equippedFrame: equipped_frame || profile.equipped_frame, 
                 equippedBanner: equipped_banner || profile.equipped_banner, 
                 is_blocked: is_blocked !== undefined ? !!is_blocked : profile.is_blocked 

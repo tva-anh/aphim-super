@@ -5997,14 +5997,30 @@
           }
         } catch (e) { }
 
-        // 6. Đồng bộ vĩnh viễn vào Database Backend & Cloud Supabase
+        // 6. Đồng bộ vĩnh viễn vào Database Backend & Cloud R2 CDN (trả về URL CDN ngắn thay cho Base64)
         try {
           if (typeof authService !== 'undefined' && typeof authService.updateProfile === 'function') {
             authService.updateProfile({ avatar: avatarUrl, avatar_url: avatarUrl }).then(res => {
-              console.log('[AvatarSync] ✅ Avatar synced to cloud profile:', res);
-            }).catch(e => console.warn('[AuthService] update error:', e));
-          }
-          if (typeof avatarService !== 'undefined' && uid) {
+              const cloudUrl = (res && res.user && (res.user.avatar_url || res.user.avatar))
+                || (res && res.data && (res.data.avatar_url || res.data.avatar))
+                || avatarUrl;
+              if (cloudUrl && cloudUrl !== avatarUrl && /^https?:\/\//i.test(cloudUrl)) {
+                try {
+                  if (uid) localStorage.setItem('ap_avatar_' + uid, cloudUrl);
+                  localStorage.setItem('ap_chosen_avatar', cloudUrl);
+                } catch (_) { }
+              }
+              if (typeof avatarService !== 'undefined' && uid) {
+                avatarService.saveAvatar(uid, cloudUrl).catch(e => console.warn('[AvatarService] save error:', e));
+              }
+              console.log('[AvatarSync] ✅ Avatar synced to cloud profile:', cloudUrl);
+            }).catch(e => {
+              console.warn('[AuthService] update error:', e);
+              if (typeof avatarService !== 'undefined' && uid) {
+                avatarService.saveAvatar(uid, avatarUrl).catch(err => console.warn('[AvatarService] save error:', err));
+              }
+            });
+          } else if (typeof avatarService !== 'undefined' && uid) {
             avatarService.saveAvatar(uid, avatarUrl).catch(e => console.warn('[AvatarService] save error:', e));
           }
         } catch (e) { }

@@ -1415,14 +1415,20 @@ window.saveEditProfile = async function() {
         }
         
         if (Object.keys(updateData).length > 0) {
+            let syncRes = null;
             if (authService.updateProfile) {
-                await authService.updateProfile(updateData);
+                syncRes = await authService.updateProfile(updateData);
             }
             
-            // Đồng bộ cache local cho Avatar nếu có thay đổi trong tab tùy chỉnh
+            // Đồng bộ cache local cho Avatar bằng URL CDN ngắn từ server (nếu có)
             if (updateData.avatar) {
+                const finalAvatar = (syncRes && syncRes.user && (syncRes.user.avatar_url || syncRes.user.avatar))
+                    || (syncRes && syncRes.data && (syncRes.data.avatar_url || syncRes.data.avatar))
+                    || updateData.avatar;
                 const avatarKey = userId ? `avatar_${userId}` : 'user_avatar';
-                localStorage.setItem(avatarKey, updateData.avatar);
+                localStorage.setItem(avatarKey, finalAvatar);
+                if (userId) localStorage.setItem(`ap_avatar_${userId}`, finalAvatar);
+                localStorage.setItem('ap_chosen_avatar', finalAvatar);
             }
             
             if (typeof updateUserUI === 'function') updateUserUI();

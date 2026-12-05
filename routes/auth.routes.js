@@ -5,6 +5,7 @@
 const express = require('express');
 const router = express.Router();
 const { supabase, supabaseAdmin } = require('../lib/supabase');
+const { isBase64ImageDataUrl, uploadAvatarIfBase64, stripBase64FromMetadata } = require('../lib/avatarStorage');
 const { requireAuth } = require('../middleware/auth.middleware');
 const rateLimit = require('express-rate-limit');
 const logger = require('../lib/logger');
@@ -395,7 +396,18 @@ const handleUpdateProfile = async (req, res) => {
             if (/^data:image\/svg/i.test(trimmed) || /^javascript:/i.test(trimmed)) return false;
             return /^https?:\/\//i.test(trimmed) || trimmed.startsWith('/') || /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(trimmed);
         };
-        const avatar = (rawAvatar !== undefined && isSafeAvatar(rawAvatar)) ? rawAvatar : undefined;
+        let avatar = (rawAvatar !== undefined && isSafeAvatar(rawAvatar)) ? rawAvatar : undefined;
+        // Đẩy ảnh Base64 lên Cloudflare R2 (WebP 320x320) và chỉ lưu URL CDN ngắn vào Supabase DB
+        if (avatar && isBase64ImageDataUrl(avatar)) {
+            try {
+                const uploaded = await uploadAvatarIfBase64(userId, avatar);
+                if (uploaded && uploaded.uploaded && uploaded.url) {
+                    avatar = uploaded.url;
+                }
+            } catch (upErr) {
+                console.warn('[Auth] Avatar cloud upload warning:', upErr.message);
+            }
+        }
         const equipped_frame = body.equipped_frame || body.equippedFrame;
         const equipped_frame_url = body.equipped_frame_url || body.equippedFrameUrl;
         const equipped_frame_class = body.equipped_frame_class || body.equippedFrameClass;
@@ -470,21 +482,27 @@ const handleUpdateProfile = async (req, res) => {
             profile = fallbackRes.data || profile;
         }
 
-        // 2. Đồng bộ user_metadata trên Supabase Auth để đảm bảo luôn lưu 100% dữ liệu tùy chỉnh lên cloud
+        // 2. Đồng bộ user_metadata trên Supabase Auth (chặn tuyệt đối Base64 để JWT luôn gọn nhẹ, tránh lỗi 431)
         let authUser = req.user;
         try {
-            const metaPayload = {
+            const safeMetaAvatar = (avatar !== undefined && !isBase64ImageDataUrl(avatar)) ? avatar : undefined;
+            const safeMetaCover = (profile_cover !== undefined && !isBase64ImageDataUrl(profile_cover)) ? profile_cover : undefined;
+            const metaUpdates = { ...updates };
+            if (isBase64ImageDataUrl(metaUpdates.avatar_url)) delete metaUpdates.avatar_url;
+            if (isBase64ImageDataUrl(metaUpdates.profile_cover)) delete metaUpdates.profile_cover;
+
+            const metaPayload = stripBase64FromMetadata({
                 ...(req.user.user_metadata || {}),
-                ...updates,
+                ...metaUpdates,
                 ...(name ? { displayName: name, fullName: name } : {}),
-                ...(avatar ? { avatar: avatar, avatar_url: avatar } : {}),
+                ...(safeMetaAvatar !== undefined ? { avatar_url: safeMetaAvatar } : {}),
                 ...(equipped_frame ? { equippedFrame: equipped_frame, equipped_frame } : {}),
                 ...(equipped_frame_url !== undefined ? { equippedFrameUrl: equipped_frame_url, equipped_frame_url } : {}),
                 ...(equipped_frame_class !== undefined ? { equippedFrameClass: equipped_frame_class, equipped_frame_class } : {}),
                 ...(equipped_banner ? { equippedBanner: equipped_banner, equipped_banner } : {}),
                 ...(equipped_color ? { equippedColor: equipped_color, equipped_color } : {}),
                 ...(equipped_badge ? { equippedBadge: equipped_badge, equipped_badge } : {}),
-                ...(profile_cover ? { profileCover: profile_cover, profile_cover } : {}),
+                ...(safeMetaCover !== undefined ? { profile_cover: safeMetaCover } : {}),
                 ...(favorites !== undefined ? { favorites } : {}),
                 ...(watchHistory !== undefined ? { watchHistory, watch_history: watchHistory } : {}),
                 ...(watchProgress !== undefined ? { watchProgress, watch_progress: watchProgress } : {}),
@@ -500,7 +518,10 @@ const handleUpdateProfile = async (req, res) => {
                 ...(streakData !== undefined ? { streakData, streak_data: streakData } : {}),
                 ...(missionsData !== undefined ? { missionsData, missions_data: missionsData } : {}),
                 ...(settings !== undefined ? { settings } : {})
-            };
+            });
+            // Ghi đè null lên key trùng lặp avatar/profileCover để Supabase Auth thực sự xóa Base64 cũ (tránh merge giữ lại)
+            if (safeMetaAvatar !== undefined) metaPayload.avatar = null;
+            if (safeMetaCover !== undefined) metaPayload.profileCover = null;
 
             const updateMetaRes = await supabaseAdmin.auth.admin.updateUserById(userId, {
                 user_metadata: metaPayload
