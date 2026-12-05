@@ -1,0 +1,3608 @@
+    /* Marker đo ngưỡng cuộn 24px cho IntersectionObserver trên cả Desktop & Mobile (0ms Main-Thread overhead) */
+    .site-header-scroll-marker,
+    #site-header-scroll-marker {
+        position: absolute !important;
+        top: 24px !important;
+        left: 0 !important;
+        width: 1px !important;
+        height: 1px !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        z-index: -1 !important;
+    }
+
+    /* Single Bar - Uniform 64px Height & Smooth 60/120FPS GPU Transition between Top & Scrolled */
+    #sofa-header,
+    header#sofa-header,
+    header {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        height: 64px !important;
+        z-index: 9999 !important;
+        font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+        background-color: #1f2331 !important;
+        border-bottom: 1px solid transparent !important;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        will-change: background-color, border-bottom-color;
+        transform: translateZ(0);
+        -webkit-transform: translateZ(0);
+        backface-visibility: hidden;
+        -webkit-backface-visibility: hidden;
+        transition: background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                    border-bottom-color 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+
+    /* Transparent Header on Movie Detail Page & Short Drama Home Hero (with full-bleed backdrop) */
+    body.page-phim-detail #sofa-header:not(.scrolled),
+    body.page-phim-detail header#sofa-header:not(.scrolled),
+    body:has(#asMainHub:not([style*="display:none"])):has(#asHeroSection) #sofa-header:not(.scrolled),
+    body:has(#asMainHub:not([style*="display:none"])):has(#asHeroSection) header#sofa-header:not(.scrolled),
+    body:has(#asDramaDetailView:not([style*="display:none"])) #sofa-header:not(.scrolled),
+    body:has(#asDramaDetailView:not([style*="display:none"])) header#sofa-header:not(.scrolled),
+    body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled),
+    body:has(.movie-hero-backdrop-wrap) header#sofa-header:not(.scrolled),
+    body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled),
+    body:has(#movieHeroBackdrop) header#sofa-header:not(.scrolled) {
+        background-color: transparent !important;
+        background-image: none !important;
+        border-bottom-color: transparent !important;
+        box-shadow: none !important;
+    }
+
+    /* Scrolled Header in Dark Mode (Solid Wrapping Bar on Scroll - No heavy backdrop-filter allocation spike) */
+    html:not(.light-mode) body.page-phim-ngan #sofa-header.scrolled,
+    html:not(.light-mode) body.page-phim-ngan header#sofa-header.scrolled,
+    html:not(.light-mode) body.page-phim-ngan header.scrolled,
+    html:not(.light-mode) body:has(#asDramaDetailView) #sofa-header.scrolled,
+    html:not(.light-mode) body:has(#asDramaDetailView) header#sofa-header.scrolled,
+    html:not(.light-mode) body:has(#asHeroSection) #sofa-header.scrolled,
+    html:not(.light-mode) body:has(#asHeroSection) header#sofa-header.scrolled {
+        background-color: #11141a !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    /* ==========================================================
+       🌟 UNIFIED LIGHT / CREAM MODE HEADER (#sofa-header)
+       Mặc định trên TẤT CẢ các trang (kể cả Phim Ngắn) ở chế độ nền kem (Light Mode)
+       Đảm bảo đồng bộ tuyệt đối trên CẢ 2 MÀN HÌNH (Desktop & Mobile)
+       ========================================================== */
+    html.light-mode #sofa-header,
+    html.light-mode header#sofa-header,
+    html.light-mode header,
+    html.light-mode #sofa-header.scrolled,
+    html.light-mode header#sofa-header.scrolled,
+    html.light-mode header.scrolled,
+    html.light-mode body.page-phim-ngan #sofa-header.scrolled,
+    html.light-mode body.page-phim-ngan header#sofa-header.scrolled,
+    html.light-mode body.page-phim-ngan header.scrolled,
+    html.light-mode body:has(#asDramaDetailView) #sofa-header.scrolled,
+    html.light-mode body:has(#asDramaDetailView) header#sofa-header.scrolled,
+    html.light-mode body:has(#asHeroSection) #sofa-header.scrolled,
+    html.light-mode body:has(#asHeroSection) header#sofa-header.scrolled {
+        background-color: #faf7f2 !important;
+        border-bottom: 1px solid #e7e0d3 !important;
+        box-shadow: 0 4px 20px rgba(78, 64, 45, 0.08) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    /* 🏷️ Màu chữ và Dropdown Links trên thanh Header chế độ nền kem */
+    html.light-mode #sofa-header .sofa-nav-item:not(.reels-nav-pill),
+    html.light-mode #sofa-header .nav-link-text,
+    html.light-mode #sofa-header .nav-text {
+        color: #292524 !important;
+        text-shadow: none !important;
+        font-weight: 600 !important;
+    }
+
+    html.light-mode #sofa-header .sofa-nav-item:not(.reels-nav-pill):hover,
+    html.light-mode #sofa-header .sofa-dropdown:hover .sofa-nav-item:not(.reels-nav-pill) {
+        color: #d97706 !important;
+    }
+
+    html.light-mode #sofa-header .sofa-dropdown-arrow {
+        fill: #292524 !important;
+    }
+
+    html.light-mode #sofa-header .sofa-nav-item:hover .sofa-dropdown-arrow,
+    html.light-mode #sofa-header .sofa-dropdown:hover .sofa-dropdown-arrow {
+        fill: #d97706 !important;
+    }
+
+    html.light-mode #sofa-header .ap-user-chevron-icon {
+        stroke: #292524 !important;
+        color: #292524 !important;
+    }
+
+    /* 🔍 Ô tìm kiếm Desktop trên nền kem */
+    html.light-mode #sofa-header .sofa-desktop-search-form {
+        background: #ffffff !important;
+        border: 1px solid #e7e0d3 !important;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+    }
+
+    html.light-mode #sofa-header .sofa-desktop-search-form:focus-within {
+        background: #ffffff !important;
+        border-color: #d97706 !important;
+        box-shadow: 0 0 14px rgba(217, 119, 6, 0.25) !important;
+    }
+
+    html.light-mode #sofa-header .sofa-desktop-search-input,
+    html.light-mode #sofa-header input.sofa-desktop-search-input,
+    html.light-mode .sofa-mobile-search-input-field,
+    html.light-mode input.sofa-mobile-search-input-field {
+        background: transparent !important;
+        background-color: transparent !important;
+        border: none !important;
+        outline: none !important;
+        box-shadow: none !important;
+        color: #1c1917 !important;
+    }
+
+    html.light-mode #sofa-header .sofa-desktop-search-input::placeholder {
+        color: #78716c !important;
+    }
+
+    html.light-mode #sofa-header .sofa-desktop-search-icon {
+        color: #78716c !important;
+    }
+
+    html.light-mode #sofa-header .sofa-desktop-search-form:focus-within .sofa-desktop-search-icon {
+        color: #d97706 !important;
+    }
+
+    html.light-mode #sofa-header .sofa-inner-filter-btn {
+        background: #e2dbcd !important;
+        color: #44403c !important;
+        border: 1px solid #d6cebf !important;
+    }
+
+    /* 📂 Menu Dropdown Thể loại, Quốc gia, Loại phim trên nền kem */
+    html.light-mode #sofa-header .sofa-dropdown-menu {
+        background-color: #faf7f2 !important;
+        border: 1px solid #e7e0d3 !important;
+        box-shadow: 0 16px 40px rgba(78, 64, 45, 0.15) !important;
+    }
+
+    html.light-mode #sofa-header .sofa-dropdown-link {
+        color: #44403c !important;
+    }
+
+    html.light-mode #sofa-header .sofa-dropdown-link:hover {
+        background-color: #eae3d5 !important;
+        color: #b45309 !important;
+    }
+
+    /* 📱 Mobile Drawer & Unified Search Sheet trên nền kem (Light Mode) */
+    html.light-mode .sofa-mobile-search-backdrop {
+        background: rgba(34, 27, 19, 0.42) !important;
+    }
+
+    html.light-mode .sofa-mobile-search-overlay,
+    html.light-mode #sofa-mobile-search-overlay {
+        background: #faf7f2 !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        border-bottom: 1px solid #e6dfd2 !important;
+        box-shadow: 0 22px 54px rgba(46, 36, 22, 0.22), 0 2px 10px rgba(46, 36, 22, 0.06) !important;
+    }
+
+    html.light-mode .sofa-mobile-search-head {
+        border-bottom-color: #ece5d8 !important;
+    }
+
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-inner-form {
+        background: #ffffff !important;
+        border: 1px solid #dfd7c7 !important;
+        box-shadow: 0 1px 4px rgba(78, 64, 45, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+    }
+
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-inner-form:focus-within {
+        border-color: #c88a2b !important;
+        box-shadow: 0 0 0 2.5px rgba(200, 138, 43, 0.14), 0 2px 10px rgba(78, 64, 45, 0.07) !important;
+    }
+
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-input-field {
+        color: #1c1917 !important;
+    }
+
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-input-field::placeholder {
+        color: #9a9083 !important;
+    }
+
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-input-icon {
+        color: #8f8577 !important;
+    }
+
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-inner-form:focus-within .sofa-mobile-search-input-icon {
+        color: #c88a2b !important;
+    }
+
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-clear-btn {
+        background: #ebe4d7 !important;
+        color: #57534e !important;
+    }
+
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-close-btn {
+        background: transparent !important;
+        border: none !important;
+        color: #57534e !important;
+    }
+
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-close-btn:active,
+    html.light-mode #sofa-mobile-search-overlay .sofa-mobile-search-close-btn:hover {
+        color: #b45309 !important;
+        background: rgba(180, 83, 9, 0.07) !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-title {
+        color: #78716c !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-clear {
+        color: #9a9083 !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-clear:hover,
+    html.light-mode .sofa-mobile-recent-clear:active {
+        color: #b45309 !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-filter-btn {
+        background: #f2ece1 !important;
+        border-color: #e2d9c8 !important;
+        color: #57534e !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-row {
+        border-bottom-color: #efe9dd !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-row:active,
+    html.light-mode .sofa-mobile-recent-row:hover {
+        background: #f3ede2 !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-main {
+        color: #292524 !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-clock,
+    html.light-mode .sofa-mobile-recent-fill,
+    html.light-mode .sofa-mobile-recent-del {
+        color: #9a9083 !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-del:hover,
+    html.light-mode .sofa-mobile-recent-del:active {
+        background: #e8e0d1 !important;
+        color: #1c1917 !important;
+    }
+
+    html.light-mode .sofa-mobile-recent-empty {
+        color: #8c8275 !important;
+    }
+
+    html.light-mode .mobile-drawer-content,
+    html.light-mode #sofa-mobile-drawer .mobile-drawer-content {
+        background: #faf7f2 !important;
+        border-right: 1px solid #e7e0d3 !important;
+        box-shadow: 10px 0 40px rgba(78, 64, 45, 0.15) !important;
+    }
+
+    html.light-mode .drawer-close-btn,
+    html.light-mode #sofa-mobile-drawer .drawer-close-btn {
+        background: #ece6da !important;
+        color: #1c1917 !important;
+    }
+
+    html.light-mode .drawer-sub-link,
+    html.light-mode #sofa-mobile-drawer .drawer-sub-link {
+        background: transparent !important;
+        transition: opacity 0.15s ease, filter 0.15s ease !important;
+    }
+
+    html.light-mode .drawer-sub-link:hover,
+    html.light-mode #sofa-mobile-drawer .drawer-sub-link:hover {
+        background: transparent !important;
+        filter: none !important;
+        opacity: 0.8 !important;
+        transform: none !important;
+        text-decoration: none !important;
+    }
+
+    html.light-mode .drawer-accordion-header,
+    html.light-mode #sofa-mobile-drawer .drawer-accordion-header {
+        color: #1c1917 !important;
+    }
+
+    html.light-mode .drawer-accordion-icon,
+    html.light-mode #sofa-mobile-drawer .drawer-accordion-icon {
+        stroke: #1c1917 !important;
+    }
+
+    html.light-mode .drawer-pill-btn:not(.reels-pill):not(.phim-ngan-pill),
+    html.light-mode #sofa-mobile-drawer .drawer-pill-btn:not(.reels-pill):not(.phim-ngan-pill) {
+        background: #ece6da !important;
+        color: #1c1917 !important;
+        border: 1px solid #d6cebf !important;
+    }
+
+    html.light-mode .drawer-return-main-banner,
+    html.light-mode #sofa-mobile-drawer .drawer-return-main-banner {
+        background: linear-gradient(135deg, rgba(252, 213, 118, 0.25), rgba(217, 119, 6, 0.15)) !important;
+        border: 1px solid rgba(217, 119, 6, 0.35) !important;
+        color: #1c1917 !important;
+    }
+
+    html.light-mode .drawer-return-main-banner .drawer-return-title,
+    html.light-mode #sofa-mobile-drawer .drawer-return-main-banner .drawer-return-title {
+        color: #78350f !important;
+    }
+
+    html.light-mode .drawer-return-main-banner .drawer-return-sub,
+    html.light-mode #sofa-mobile-drawer .drawer-return-main-banner .drawer-return-sub {
+        color: #92400e !important;
+    }
+
+    html.light-mode .drawer-return-main-banner svg,
+    html.light-mode #sofa-mobile-drawer .drawer-return-main-banner svg {
+        color: #b45309 !important;
+    }
+
+    /* 🌟 NGOẠI LỆ: Header trong suốt (Transparent) CHỈ khi ở đỉnh trang có Backdrop Hero tối màu */
+    @media (min-width: 1024px) {
+        body.has-desktop-hero #sofa-header:not(.scrolled),
+        body.has-desktop-hero header#sofa-header:not(.scrolled),
+        body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled),
+        body:has(#desktopHeroShowcase) header#sofa-header:not(.scrolled),
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled),
+        html.light-mode body.has-desktop-hero header#sofa-header:not(.scrolled),
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled),
+        html.light-mode body:has(#desktopHeroShowcase) header#sofa-header:not(.scrolled),
+        html.light-mode body:has(.desktop-hero-showcase) #sofa-header:not(.scrolled) {
+            background-color: transparent !important;
+            background-image: none !important;
+            border-bottom-color: transparent !important;
+            box-shadow: none !important;
+        }
+    }
+
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled),
+    html.light-mode body.page-phim-detail header#sofa-header:not(.scrolled),
+    html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled),
+    html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled),
+    html.light-mode body.page-watch #sofa-header:not(.scrolled),
+    html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) #sofa-header:not(.scrolled),
+    html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) header#sofa-header:not(.scrolled),
+    html.light-mode body.page-detail-mode #sofa-header:not(.scrolled),
+    html.light-mode body.page-detail-mode header#sofa-header:not(.scrolled),
+    html.light-mode body:has(#asHeroSection) #sofa-header:not(.scrolled),
+    html.light-mode body:has(#asDramaDetailView) #sofa-header:not(.scrolled),
+    body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) #sofa-header:not(.scrolled),
+    body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) header#sofa-header:not(.scrolled),
+    body.page-detail-mode #sofa-header:not(.scrolled),
+    body.page-detail-mode header#sofa-header:not(.scrolled),
+    body:has(#asHeroSection) #sofa-header:not(.scrolled),
+    body:has(#asDramaDetailView) #sofa-header:not(.scrolled) {
+        background-color: transparent !important;
+        background-image: none !important;
+        border-bottom-color: transparent !important;
+        box-shadow: none !important;
+    }
+
+    /* 🔔 DARK MODE: Translucent white circular buttons */
+    html:not(.light-mode) #sofa-header .nav-bell-trigger,
+    html:not(.light-mode) #sofa-header .sofa-icon-circle-btn,
+    html:not(.light-mode) header#sofa-header .nav-bell-trigger,
+    html:not(.light-mode) header#sofa-header .sofa-icon-circle-btn {
+        background: rgba(255, 255, 255, 0.12) !important;
+        border: 1px solid rgba(255, 255, 255, 0.22) !important;
+        color: #ffffff !important;
+    }
+
+    html:not(.light-mode) #sofa-header .nav-bell-icon,
+    html:not(.light-mode) #sofa-header .nav-bell-trigger svg,
+    html:not(.light-mode) #sofa-header .sofa-icon-circle-btn svg,
+    html:not(.light-mode) header#sofa-header .nav-bell-icon,
+    html:not(.light-mode) header#sofa-header .nav-bell-trigger svg,
+    html:not(.light-mode) header#sofa-header .sofa-icon-circle-btn svg {
+        stroke: #ffffff !important;
+        color: #ffffff !important;
+        fill: none !important;
+    }
+
+    /* 🔔 LIGHT MODE DEFAULT (Solid Light Header: Watch page, Mobile, Search, Categories, Scrolled): Crisp dark icons */
+    html.light-mode #sofa-header .nav-bell-trigger,
+    html.light-mode #sofa-header .sofa-icon-circle-btn,
+    html.light-mode #sofa-header .sofa-mobile-search-btn,
+    html.light-mode header#sofa-header .nav-bell-trigger,
+    html.light-mode header#sofa-header .sofa-icon-circle-btn,
+    html.light-mode header#sofa-header .sofa-mobile-search-btn,
+    html.light-mode #sofa-header.scrolled .nav-bell-trigger,
+    html.light-mode #sofa-header.scrolled .sofa-icon-circle-btn {
+        background: #ece6da !important;
+        border: 1px solid #d6cebf !important;
+        color: #1c1917 !important;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04) !important;
+    }
+
+    html.light-mode #sofa-header .nav-bell-icon,
+    html.light-mode #sofa-header .nav-bell-trigger svg,
+    html.light-mode #sofa-header .sofa-icon-circle-btn svg,
+    html.light-mode #sofa-header .sofa-mobile-search-btn svg,
+    html.light-mode header#sofa-header .nav-bell-icon,
+    html.light-mode header#sofa-header .nav-bell-trigger svg,
+    html.light-mode header#sofa-header .sofa-icon-circle-btn svg,
+    html.light-mode header#sofa-header .sofa-mobile-search-btn svg,
+    html.light-mode #sofa-header.scrolled .nav-bell-icon,
+    html.light-mode #sofa-header.scrolled .nav-bell-trigger svg,
+    html.light-mode #sofa-header.scrolled .sofa-icon-circle-btn svg,
+    html.light-mode #sofa-header.scrolled .sofa-mobile-search-btn svg {
+        stroke: #1c1917 !important;
+        color: #1c1917 !important;
+        fill: none !important;
+    }
+
+    html.light-mode #sofa-header .sofa-menu-btn,
+    html.light-mode #sofa-header .sofa-menu-btn svg,
+    html.light-mode header#sofa-header .sofa-menu-btn,
+    html.light-mode header#sofa-header .sofa-menu-btn svg {
+        color: #1c1917 !important;
+        stroke: #1c1917 !important;
+    }
+
+    /* 🌟 LIGHT MODE: OVER TRANSPARENT BACKDROP ONLY (Desktop Hero & Movie Detail Backdrop) */
+    @media (min-width: 1024px) {
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .nav-bell-trigger,
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-icon-circle-btn,
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .nav-bell-trigger,
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-icon-circle-btn {
+            background: rgba(255, 255, 255, 0.22) !important;
+            border: 1px solid rgba(255, 255, 255, 0.35) !important;
+            color: #ffffff !important;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25) !important;
+        }
+
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .nav-bell-icon,
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .nav-bell-trigger svg,
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-icon-circle-btn svg,
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .nav-bell-icon,
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .nav-bell-trigger svg,
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-icon-circle-btn svg {
+            stroke: #ffffff !important;
+            color: #ffffff !important;
+            fill: none !important;
+        }
+
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-menu-btn svg {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+        }
+
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill),
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill) {
+            color: #ffffff !important;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6) !important;
+        }
+
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-dropdown-arrow {
+            fill: #ffffff !important;
+            opacity: 0.95 !important;
+        }
+
+        /* 🖥️ Riêng Desktop: Dấu 3 gạch của /phim-ngan (trang chủ) và /phim-ngan/thong-tin luôn là MÀU ĐEN #1c1917 trên nền kem */
+        html.light-mode body.page-phim-ngan #sofa-header .sofa-menu-btn,
+        html.light-mode body.page-phim-ngan #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body.page-detail-mode #sofa-header .sofa-menu-btn,
+        html.light-mode body.page-detail-mode #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body:has(#asHeroSection) #sofa-header .sofa-menu-btn,
+        html.light-mode body:has(#asDramaDetailView) #sofa-header .sofa-menu-btn,
+        html.light-mode header#sofa-header.is-phim-ngan .sofa-menu-btn {
+            color: #1c1917 !important;
+            stroke: #1c1917 !important;
+        }
+
+        html.light-mode body.page-phim-ngan #sofa-header .sofa-menu-btn svg,
+        html.light-mode body.page-phim-ngan #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body.page-detail-mode #sofa-header .sofa-menu-btn svg,
+        html.light-mode body.page-detail-mode #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(#asHeroSection) #sofa-header .sofa-menu-btn svg,
+        html.light-mode body:has(#asDramaDetailView) #sofa-header .sofa-menu-btn svg,
+        html.light-mode header#sofa-header.is-phim-ngan .sofa-menu-btn svg {
+            color: #1c1917 !important;
+            stroke: #1c1917 !important;
+            fill: none !important;
+        }
+
+        html.light-mode body.page-phim-ngan #sofa-header .sofa-menu-btn svg path,
+        html.light-mode body.page-phim-ngan #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body.page-detail-mode #sofa-header .sofa-menu-btn svg path,
+        html.light-mode body.page-detail-mode #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(#asHeroSection) #sofa-header .sofa-menu-btn svg path,
+        html.light-mode body:has(#asDramaDetailView) #sofa-header .sofa-menu-btn svg path,
+        html.light-mode header#sofa-header.is-phim-ngan .sofa-menu-btn svg path {
+            color: #1c1917 !important;
+            stroke: #1c1917 !important;
+            fill: none !important;
+            filter: none !important;
+        }
+    }
+
+    /* Movie Detail Backdrop Header in Light Mode */
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .nav-bell-trigger,
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-icon-circle-btn {
+        background: rgba(255, 255, 255, 0.22) !important;
+        border: 1px solid rgba(255, 255, 255, 0.35) !important;
+        color: #ffffff !important;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25) !important;
+    }
+
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .nav-bell-icon,
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .nav-bell-trigger svg,
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-icon-circle-btn svg {
+        stroke: #ffffff !important;
+        color: #ffffff !important;
+        fill: none !important;
+    }
+
+    /* 🌟 Mobile Light Mode (< 1024px) trên /phim khi ở ĐẦU TRANG: dấu 3 gạch trần màu TRẮNG trên ảnh ngang; khi cuộn (.scrolled) trên nền kem là màu ĐEN #1c1917 */
+    @media (max-width: 1023.98px) {
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn {
+            background: transparent !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            border: none !important;
+            box-shadow: none !important;
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+        }
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg path {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+            fill: none !important;
+            filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55)) !important;
+        }
+    }
+
+    /* 🌟 Desktop + Dark Mode: Dấu 3 gạch trên /phim khi ở ĐẦU TRANG là MÀU TRẮNG */
+    html:not(.light-mode) body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn,
+    html:not(.light-mode) body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn,
+    html:not(.light-mode) body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+    }
+
+    html:not(.light-mode) body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+    html:not(.light-mode) body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+    html:not(.light-mode) body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+        fill: none !important;
+    }
+
+    html:not(.light-mode) body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+    html:not(.light-mode) body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+    html:not(.light-mode) body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg path {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+        fill: none !important;
+        filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65)) !important;
+    }
+
+    @media (min-width: 1024px) {
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+        }
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+            fill: none !important;
+        }
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg path {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+            fill: none !important;
+            filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65)) !important;
+        }
+    }
+
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill) {
+        color: #ffffff !important;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6) !important;
+    }
+
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-dropdown-arrow {
+        fill: #ffffff !important;
+        opacity: 0.95 !important;
+    }
+
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .ap-user-chevron-icon,
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .ap-user-chevron-icon,
+    html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .ap-user-chevron-icon,
+    html:not(.light-mode) .ap-user-chevron-icon {
+        stroke: #ffffff !important;
+        color: #ffffff !important;
+    }
+
+    body.is-scrolling iframe {
+        pointer-events: none !important;
+    }
+
+    .sofa-header-container {
+        max-width: 1540px !important;
+        margin: 0 auto !important;
+        height: 100% !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 20px !important;
+        box-sizing: border-box !important;
+        padding-left: 20px !important;
+        padding-right: 20px !important;
+    }
+
+    @media (min-width: 1024px) {
+
+        body.has-desktop-hero .sofa-header-container,
+        body:has(#desktopHeroShowcase) .sofa-header-container {
+            max-width: 1540px !important;
+            margin: 0 auto !important;
+            padding-left: 24px !important;
+            padding-right: 24px !important;
+        }
+    }
+
+    @media (max-width: 1023px) {
+        .sofa-header-container {
+            padding: 0 16px !important;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .sofa-header-container {
+            padding: 0 12px !important;
+        }
+    }
+
+    /* Left Group: Hamburger & Logo & Nav Links */
+    .sofa-header-left-group {
+        display: flex !important;
+        align-items: center !important;
+        gap: 12px !important;
+        flex-shrink: 0 !important;
+        overflow: visible !important;
+    }
+
+    .sofa-left-section {
+        display: flex !important;
+        align-items: center !important;
+        gap: 10px !important;
+        flex-shrink: 0 !important;
+    }
+
+    .sofa-menu-btn {
+        background: transparent !important;
+        border: none !important;
+        color: #ffffff !important;
+        cursor: pointer !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        padding: 4px !important;
+        transition: opacity 0.2s ease, transform 0.2s ease !important;
+    }
+
+    .sofa-menu-btn svg {
+        width: 28px !important;
+        height: 28px !important;
+        stroke-width: 2.5 !important;
+    }
+
+    .sofa-menu-btn:hover {
+        opacity: 0.85 !important;
+        transform: scale(1.05) !important;
+    }
+
+    /* Logo Image (APhim Logo) & Smooth Phim Ngắn Transition */
+    .sofa-logo-link {
+        display: flex !important;
+        align-items: center !important;
+        text-decoration: none !important;
+        position: relative !important;
+    }
+
+    .sofa-logo-stack {
+        position: relative !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        height: 38px !important;
+    }
+
+    .sofa-logo-pic {
+        display: inline-flex !important;
+        align-items: center !important;
+        transition: opacity 0.45s cubic-bezier(0.4, 0, 0.2, 1), transform 0.45s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        will-change: opacity, transform;
+    }
+
+    .sofa-logo-pic.sofa-logo-main {
+        position: relative !important;
+        opacity: 1 !important;
+        transform: scale(1) !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+    }
+
+    .sofa-logo-pic.sofa-logo-pn {
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        opacity: 0 !important;
+        transform: scale(0.95) !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+    }
+
+    /* Khi ở trang Phim Ngắn: Logo gốc ẩn mượt mà, Logo xanh hiện lên mượt mà */
+    body.page-phim-ngan .sofa-logo-pic.sofa-logo-main,
+    body[data-page="phim-ngan"] .sofa-logo-pic.sofa-logo-main,
+    #sofa-header.is-phim-ngan .sofa-logo-pic.sofa-logo-main,
+    .sofa-header-container.is-phim-ngan .sofa-logo-pic.sofa-logo-main {
+        opacity: 0 !important;
+        transform: scale(0.95) !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+    }
+
+    body.page-phim-ngan .sofa-logo-pic.sofa-logo-pn,
+    body[data-page="phim-ngan"] .sofa-logo-pic.sofa-logo-pn,
+    #sofa-header.is-phim-ngan .sofa-logo-pic.sofa-logo-pn,
+    .sofa-header-container.is-phim-ngan .sofa-logo-pic.sofa-logo-pn {
+        opacity: 1 !important;
+        transform: scale(1) !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+    }
+
+    .sofa-logo-img {
+        height: 38px !important;
+        width: auto !important;
+        object-fit: contain !important;
+        display: block !important;
+    }
+
+    /* Logo Wrapper & Switcher Dropdown */
+    .sofa-logo-box {
+        position: relative !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+
+    .sofa-logo-dropdown {
+        position: absolute !important;
+        top: calc(100% + 12px) !important;
+        left: 0 !important;
+        min-width: 290px !important;
+        background: rgba(22, 27, 38, 0.96) !important;
+        backdrop-filter: blur(18px) !important;
+        -webkit-backdrop-filter: blur(18px) !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        border-radius: 14px !important;
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+        padding: 10px !important;
+        z-index: 10001 !important;
+        opacity: 0 !important;
+        visibility: hidden !important;
+        transform: translateY(8px) scale(0.97) !important;
+        transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.22s ease !important;
+        pointer-events: none !important;
+    }
+
+    .sofa-logo-dropdown::before {
+        content: '' !important;
+        position: absolute !important;
+        top: -14px !important;
+        left: 0 !important;
+        right: 0 !important;
+        height: 14px !important;
+    }
+
+    .sofa-logo-dd-arrow {
+        position: absolute !important;
+        top: -6px !important;
+        left: 36px !important;
+        width: 12px !important;
+        height: 12px !important;
+        background: #161b26 !important;
+        border-left: 1px solid rgba(255, 255, 255, 0.14) !important;
+        border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
+        transform: rotate(45deg) !important;
+    }
+
+    /* Chỉ mở dropdown khi ở trang Phim Ngắn (Hover trên Desktop HOẶC Click/Touch trên Mobile) */
+    #sofa-header.is-phim-ngan .sofa-logo-box.is-open .sofa-logo-dropdown,
+    #sofa-header.is-phim-ngan .sofa-logo-box:hover .sofa-logo-dropdown,
+    #sofa-header.is-phim-ngan .sofa-logo-box:focus-within .sofa-logo-dropdown,
+    body.page-phim-ngan .sofa-logo-box.is-open .sofa-logo-dropdown,
+    body.page-phim-ngan .sofa-logo-box:hover .sofa-logo-dropdown {
+        opacity: 1 !important;
+        visibility: visible !important;
+        transform: translateY(0) scale(1) !important;
+        pointer-events: auto !important;
+    }
+
+    @media (max-width: 640px) {
+        .sofa-logo-dropdown {
+            left: -8px !important;
+            top: calc(100% + 8px) !important;
+            width: 290px !important;
+            min-width: unset !important;
+            max-width: calc(100vw - 20px) !important;
+        }
+        .sofa-logo-dd-arrow {
+            left: 36px !important;
+        }
+    }
+
+    .sofa-logo-dd-header {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        padding: 4px 6px 8px 6px !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+        margin-bottom: 8px !important;
+    }
+
+    .sofa-logo-dd-badge {
+        font-size: 0.72rem !important;
+        font-weight: 700 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.5px !important;
+        color: #fcd576 !important;
+    }
+
+    .sofa-logo-dd-subtitle {
+        font-size: 0.74rem !important;
+        color: rgba(255, 255, 255, 0.5) !important;
+    }
+
+    .sofa-logo-dd-items {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 6px !important;
+    }
+
+    .sofa-logo-dd-item {
+        display: flex !important;
+        align-items: center !important;
+        gap: 12px !important;
+        padding: 8px 10px !important;
+        border-radius: 10px !important;
+        text-decoration: none !important;
+        color: #ffffff !important;
+        transition: background 0.18s ease, transform 0.18s ease !important;
+        position: relative !important;
+    }
+
+    .sofa-logo-dd-item.sofa-logo-dd-main {
+        background: rgba(252, 213, 118, 0.06) !important;
+        border: 1px solid rgba(252, 213, 118, 0.22) !important;
+    }
+
+    .sofa-logo-dd-item.sofa-logo-dd-main:hover {
+        background: rgba(252, 213, 118, 0.16) !important;
+        border-color: #fcd576 !important;
+        transform: translateX(2px) !important;
+    }
+
+    .sofa-logo-dd-item.active {
+        background: rgba(163, 230, 53, 0.08) !important;
+        border: 1px solid rgba(163, 230, 53, 0.28) !important;
+        cursor: pointer !important;
+        text-decoration: none !important;
+        transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease !important;
+    }
+
+    .sofa-logo-dd-item.active:hover,
+    .sofa-logo-dd-item.active:active {
+        background: rgba(163, 230, 53, 0.16) !important;
+        border-color: #a3e635 !important;
+        transform: translateX(2px) !important;
+    }
+
+    .sofa-logo-dd-icon-wrap {
+        width: 48px !important;
+        height: 28px !important;
+        border-radius: 6px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background: rgba(0, 0, 0, 0.3) !important;
+        padding: 2px 4px !important;
+        flex-shrink: 0 !important;
+    }
+
+    .sofa-logo-dd-thumb {
+        height: 20px !important;
+        width: auto !important;
+        object-fit: contain !important;
+    }
+
+    .sofa-logo-dd-info {
+        flex: 1 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 2px !important;
+    }
+
+    .sofa-logo-dd-name {
+        font-size: 0.86rem !important;
+        font-weight: 700 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        color: #ffffff !important;
+    }
+
+    .sofa-dd-arrow-icon {
+        color: #fcd576 !important;
+        transition: transform 0.2s ease !important;
+    }
+
+    .sofa-logo-dd-main:hover .sofa-dd-arrow-icon {
+        transform: translateX(3px) !important;
+    }
+
+    .sofa-dd-active-chip {
+        font-size: 0.68rem !important;
+        padding: 2px 7px !important;
+        border-radius: 999px !important;
+        background: #15803d !important;
+        color: #ffffff !important;
+        font-weight: 700 !important;
+    }
+
+    .sofa-logo-dd-desc {
+        font-size: 0.72rem !important;
+        color: rgba(255, 255, 255, 0.55) !important;
+    }
+
+    /* Light Mode cho Logo Dropdown */
+    html.light-mode .sofa-logo-dropdown {
+        background: rgba(255, 255, 255, 0.98) !important;
+        border: 1px solid #e2d9cc !important;
+        box-shadow: 0 16px 36px rgba(78, 64, 45, 0.18), 0 2px 8px rgba(0, 0, 0, 0.05) !important;
+    }
+
+    html.light-mode .sofa-logo-dd-arrow {
+        background: #ffffff !important;
+        border-color: #e2d9cc !important;
+    }
+
+    html.light-mode .sofa-logo-dd-header {
+        border-bottom-color: rgba(0, 0, 0, 0.08) !important;
+    }
+
+    html.light-mode .sofa-logo-dd-badge {
+        color: #b45309 !important;
+    }
+
+    html.light-mode .sofa-logo-dd-subtitle {
+        color: #78716c !important;
+    }
+
+    html.light-mode .sofa-logo-dd-item {
+        color: #1c1917 !important;
+    }
+
+    html.light-mode .sofa-logo-dd-item.sofa-logo-dd-main {
+        background: rgba(217, 119, 6, 0.06) !important;
+        border-color: rgba(217, 119, 6, 0.25) !important;
+    }
+
+    html.light-mode .sofa-logo-dd-item.sofa-logo-dd-main:hover {
+        background: rgba(217, 119, 6, 0.14) !important;
+        border-color: #d97706 !important;
+    }
+
+    html.light-mode .sofa-logo-dd-item.active {
+        background: rgba(22, 163, 74, 0.08) !important;
+        border-color: rgba(22, 163, 74, 0.28) !important;
+        cursor: pointer !important;
+    }
+
+    html.light-mode .sofa-logo-dd-item.active:hover,
+    html.light-mode .sofa-logo-dd-item.active:active {
+        background: rgba(22, 163, 74, 0.15) !important;
+        border-color: #16a34a !important;
+    }
+
+    html.light-mode .sofa-logo-dd-name {
+        color: #1c1917 !important;
+    }
+
+    html.light-mode .sofa-dd-arrow-icon {
+        color: #d97706 !important;
+    }
+
+    html.light-mode .sofa-logo-dd-desc {
+        color: #78716c !important;
+    }
+
+
+    /* Desktop Navigation Links */
+    .sofa-nav-links {
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        margin-left: 2px !important;
+        flex-shrink: 0 !important;
+    }
+
+    .sofa-nav-item {
+        color: #ffffff !important;
+        font-family: 'Inter', system-ui, sans-serif !important;
+        font-size: 13.5px !important;
+        font-weight: 500 !important;
+        text-decoration: none !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 3px !important;
+        padding: 0 3px !important;
+        white-space: nowrap !important;
+        height: 64px !important;
+        line-height: 64px !important;
+        transition: none !important;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4) !important;
+    }
+
+    .sofa-nav-item:hover,
+    .sofa-dropdown:hover .sofa-nav-item {
+        color: #fcd576 !important;
+        transition: color 0.15s ease !important;
+    }
+
+    .sofa-dropdown-arrow {
+        width: 18px !important;
+        height: 18px !important;
+        fill: #ffffff !important;
+        opacity: 0.85 !important;
+        filter: none !important;
+        transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        transform-origin: center !important;
+    }
+
+    .sofa-nav-item:hover .sofa-dropdown-arrow,
+    .sofa-dropdown:hover .sofa-dropdown-arrow {
+        fill: #fcd576 !important;
+        opacity: 1 !important;
+        filter: none !important;
+        transform: rotate(180deg) !important;
+    }
+
+    .sofa-dropdown {
+        position: relative !important;
+        height: 64px !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+
+    .sofa-dropdown-menu {
+        position: absolute !important;
+        top: calc(100% - 4px) !important;
+        left: 0 !important;
+        transform: translateY(8px) !important;
+        display: none !important;
+        opacity: 0 !important;
+        background-color: #1a1d26 !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+        border-radius: 12px !important;
+        padding: 16px 20px !important;
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7) !important;
+        z-index: 1000 !important;
+        transition: opacity 0.2s ease, transform 0.2s ease !important;
+    }
+
+    .sofa-dropdown:hover .sofa-dropdown-menu {
+        display: grid !important;
+        opacity: 1 !important;
+        transform: translateY(0) !important;
+    }
+
+    .sofa-dropdown-menu.grid-4 {
+        grid-template-columns: repeat(4, 1fr) !important;
+        gap: 10px 20px !important;
+        width: 720px !important;
+    }
+
+    .sofa-dropdown-menu.grid-3 {
+        grid-template-columns: repeat(3, 1fr) !important;
+        gap: 10px 20px !important;
+        width: 560px !important;
+    }
+
+    .sofa-dropdown-link {
+        color: #cbd5e1 !important;
+        font-size: 14px !important;
+        font-weight: 600 !important;
+        text-decoration: none !important;
+        padding: 6px 10px !important;
+        border-radius: 6px !important;
+        white-space: nowrap !important;
+    }
+
+    .sofa-dropdown-link:hover {
+        background-color: #2a2f3d !important;
+        color: #ffb74d !important;
+    }
+
+    /* Right Section: 3 Elements (Search Icon Button + Bell Icon Button + Login Button) */
+    .sofa-right-section {
+        display: flex !important;
+        align-items: center !important;
+        gap: 10px !important;
+        flex-shrink: 1 !important;
+        min-width: 0 !important;
+        height: 100% !important;
+    }
+
+    /* Dark Circular Icon Buttons (Search & Bell - Matched 40px Height) */
+    .sofa-icon-circle-btn {
+        width: 40px !important;
+        height: 40px !important;
+        border-radius: 50% !important;
+        background-color: rgba(255, 255, 255, 0.08) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        color: #ffffff !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        transition: transform 0.15s ease !important;
+        text-decoration: none !important;
+        padding: 0 !important;
+        flex-shrink: 0 !important;
+    }
+
+    .sofa-icon-circle-btn:hover {
+        background-color: rgba(255, 255, 255, 0.18) !important;
+        transform: scale(1.05) !important;
+    }
+
+    /* Single Desktop Search Form with Embedded Inner Filter Button */
+    .sofa-desktop-search-form {
+        display: flex !important;
+        align-items: center !important;
+        align-self: center !important;
+        margin: 0 !important;
+        background: rgba(255, 255, 255, 0.08) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        border-radius: 20px !important;
+        padding: 0 4px 0 14px !important;
+        height: 40px !important;
+        width: 280px !important;
+        max-width: 300px !important;
+        min-width: 180px !important;
+        flex-shrink: 1 !important;
+        transition: width 0.22s ease, border-color 0.15s ease !important;
+        box-sizing: border-box !important;
+        position: relative !important;
+        overflow: hidden !important;
+        cursor: text !important;
+        outline: none !important;
+    }
+
+    .sofa-desktop-search-form:focus-within {
+        width: 320px !important;
+        max-width: 340px !important;
+        background: rgba(255, 255, 255, 0.12) !important;
+        border-color: #fcd576 !important;
+        box-shadow: 0 0 14px rgba(252, 213, 118, 0.25) !important;
+    }
+
+    .sofa-desktop-search-icon {
+        width: 18px !important;
+        height: 18px !important;
+        color: rgba(255, 255, 255, 0.55) !important;
+        flex-shrink: 0 !important;
+        margin-right: 8px !important;
+    }
+
+    .sofa-desktop-search-form:focus-within .sofa-desktop-search-icon {
+        color: #fcd576 !important;
+    }
+
+    .sofa-desktop-search-input,
+    .sofa-desktop-search-input:focus,
+    .sofa-desktop-search-input:focus-visible,
+    .sofa-desktop-search-input:active {
+        flex: 1 !important;
+        height: 100% !important;
+        background: transparent !important;
+        background-color: transparent !important;
+        border: none !important;
+        border-left: none !important;
+        border-right: none !important;
+        outline: none !important;
+        outline-offset: 0 !important;
+        -webkit-appearance: none !important;
+        appearance: none !important;
+        color: #ffffff !important;
+        font-size: 13.5px !important;
+        font-family: inherit !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        min-width: 50px !important;
+        touch-action: manipulation !important;
+        -webkit-tap-highlight-color: transparent !important;
+        transform: translateZ(0) !important;
+        text-rendering: optimizeSpeed !important;
+    }
+
+    .sofa-desktop-search-input::placeholder {
+        color: rgba(255, 255, 255, 0.45) !important;
+    }
+
+    /* Inner Filter Button (Compact Pill Match INSIDE Search Bar) */
+    .sofa-inner-filter-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 3px !important;
+        height: 26px !important;
+        padding: 0 9px !important;
+        background: rgba(255, 255, 255, 0.12) !important;
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        border-radius: 13px !important;
+        color: rgba(255, 255, 255, 0.92) !important;
+        font-size: 11px !important;
+        font-weight: 500 !important;
+        text-decoration: none !important;
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+        margin-left: 4px !important;
+        margin-right: 2px !important;
+        transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.18s ease !important;
+        box-sizing: border-box !important;
+    }
+
+    .sofa-inner-filter-btn:hover {
+        background: #fcd576 !important;
+        color: #0d0f1a !important;
+        border-color: #fcd576 !important;
+        transform: translateY(-0.5px) !important;
+    }
+
+    .sofa-inner-filter-btn svg {
+        transition: color 0.2s ease !important;
+    }
+
+    .sofa-inner-filter-btn:hover svg {
+        color: #0d0f1a !important;
+    }
+
+    .sofa-mobile-search-btn {
+        display: none !important;
+    }
+
+    /* Rounded Rectangle Login Button (Matching Image 2: border-radius 8px, height 40px) */
+    .sofa-login-rect-btn {
+        background: #fcd576 !important;
+        color: #0d0f1a !important;
+        -webkit-text-fill-color: #0d0f1a !important;
+        font-size: 14px !important;
+        font-weight: 700 !important;
+        height: 40px !important;
+        padding: 0 20px !important;
+        border-radius: 8px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        text-decoration: none !important;
+        white-space: nowrap !important;
+        border: none !important;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3) !important;
+        text-shadow: none !important;
+        transition: background-color 0.18s ease, transform 0.18s ease !important;
+        flex-shrink: 0 !important;
+    }
+
+    .sofa-login-rect-btn:hover {
+        background: #fce08b !important;
+        color: #000000 !important;
+        -webkit-text-fill-color: #000000 !important;
+        transform: translateY(-1px) !important;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4) !important;
+    }
+
+    /* ── Triệt tiêu hoàn toàn hiện tượng FOUC / Chớp nháy Auth khi chuyển trang ── */
+    html.user-logged-in #authContainer>.sofa-login-rect-btn,
+    html.user-logged-in #authContainer>a[href="/profile"].sofa-login-rect-btn,
+    html.user-logged-in #authContainer>.sofa-icon-circle-btn {
+        display: none !important;
+    }
+
+    #authContainer {
+        display: inline-flex !important;
+        align-items: center !important;
+        flex-shrink: 0 !important;
+        min-width: max-content !important;
+    }
+
+    #userNavProfile {
+        display: inline-flex !important;
+        align-items: center !important;
+        flex-shrink: 0 !important;
+        min-width: max-content !important;
+        gap: 8px !important;
+    }
+
+    .nav-profile-dropdown {
+        position: relative !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    .ap-user-bar-trigger {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 8px !important;
+        padding: 3px 10px 3px 4px !important;
+        border-radius: 9999px !important;
+        background: rgba(255, 255, 255, 0.08) !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25) !important;
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+        transition: background-color 0.18s ease, border-color 0.18s ease !important;
+        user-select: none !important;
+        cursor: pointer !important;
+    }
+
+    html.light-mode .ap-user-bar-trigger {
+        background: transparent !important;
+        border: 1px solid #d6cebf !important;
+        box-shadow: none !important;
+    }
+
+    .ap-user-bar-trigger:hover,
+    .nav-profile-dropdown.is-open .ap-user-bar-trigger {
+        background: rgba(255, 255, 255, 0.14) !important;
+        border-color: rgba(255, 255, 255, 0.25) !important;
+    }
+
+    html.light-mode .ap-user-bar-trigger:hover,
+    html.light-mode .nav-profile-dropdown.is-open .ap-user-bar-trigger {
+        background: rgba(0, 0, 0, 0.04) !important;
+        border-color: #c4bba9 !important;
+    }
+
+    .ap-user-name-text {
+        color: #ffffff !important;
+        font-size: 14.5px !important;
+        font-weight: 900 !important;
+        font-family: 'Montserrat', 'Oswald', 'Be Vietnam Pro', system-ui, sans-serif !important;
+        letter-spacing: 0.03em !important;
+        text-transform: none !important;
+        white-space: nowrap !important;
+        max-width: 130px !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        line-height: 1 !important;
+        vertical-align: middle !important;
+        margin-top: 0 !important;
+        margin-bottom: 0 !important;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+        flex-shrink: 1 !important;
+        cursor: pointer !important;
+    }
+
+    html.light-mode .ap-user-name-text {
+        display: inline-flex !important;
+        align-items: center !important;
+        line-height: 1 !important;
+        margin-top: 0 !important;
+        margin-bottom: 0 !important;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+    }
+
+    html.light-mode .ap-user-name-text:not(.has-custom-name-color) {
+        color: #1c1917 !important;
+        -webkit-text-fill-color: #1c1917 !important;
+    }
+
+    .ap-user-chevron-icon {
+        width: 14px !important;
+        height: 14px !important;
+        flex-shrink: 0 !important;
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+        fill: none !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        vertical-align: middle !important;
+        transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s ease, stroke 0.2s ease !important;
+    }
+
+    html.light-mode .ap-user-chevron-icon {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+    }
+
+    /* Trạng thái mở menu dropdown */
+    .nav-profile-dropdown.is-open .ap-user-chevron-icon {
+        transform: rotate(180deg) !important;
+        color: #fcd576 !important;
+        stroke: #fcd576 !important;
+    }
+
+    .nav-profile-dropdown.is-open .ap-user-dropdown-menu {
+        opacity: 1 !important;
+        visibility: visible !important;
+        transform: scale(1) translateY(0) !important;
+        pointer-events: auto !important;
+        transition: opacity 0.18s ease 0s, transform 0.18s ease 0s, visibility 0s linear 0s !important;
+    }
+
+    /* Khi đóng: ép ẩn; có delay 150ms nhẹ khi rời chuột tự nhiên để không tắt đột ngột khi rê chéo */
+    .nav-profile-dropdown:not(.is-open) .ap-user-dropdown-menu {
+        opacity: 0 !important;
+        visibility: hidden !important;
+        transform: scale(0.95) translateY(-6px) !important;
+        pointer-events: none !important;
+        transition: opacity 0.18s ease 0.14s, transform 0.18s ease 0.14s, visibility 0s linear 0.32s !important;
+    }
+
+    /* Khi bấm đóng chủ động (.is-closing): đóng ngay lập tức 0ms */
+    .nav-profile-dropdown.is-closing .ap-user-dropdown-menu {
+        opacity: 0 !important;
+        visibility: hidden !important;
+        transform: scale(0.95) translateY(-6px) !important;
+        pointer-events: none !important;
+        transition: opacity 0.14s ease 0s, transform 0.14s ease 0s, visibility 0s linear 0.14s !important;
+    }
+
+    .nav-profile-dropdown:not(.is-open) .ap-user-chevron-icon,
+    .nav-profile-dropdown.is-closing .ap-user-chevron-icon {
+        transform: rotate(0deg) !important;
+    }
+
+    /* Cầu nối vô hình phủ kín khe hở 12px giữa nút tài khoản và khung menu để rê chuột xuống không bị rớt hover */
+    .ap-user-dropdown-menu::before {
+        content: '';
+        position: absolute;
+        top: -22px;
+        left: -12px;
+        right: -12px;
+        height: 24px;
+        background: transparent;
+        pointer-events: inherit;
+    }
+
+    /* Trên desktop có chuột thật: hỗ trợ hover mở nhanh, nhưng click đóng vẫn ưu tiên */
+    @media (min-width: 1025px) and (hover: hover) and (pointer: fine) {
+        .nav-profile-dropdown:not(.is-closing):hover::after {
+            content: '';
+            position: absolute;
+            top: 100%;
+            left: -28px;
+            right: -8px;
+            height: 22px;
+            background: transparent;
+            z-index: 999998;
+        }
+
+        .nav-profile-dropdown:not(.is-closing):hover .ap-user-chevron-icon {
+            transform: rotate(180deg) !important;
+            color: #fcd576 !important;
+            stroke: #fcd576 !important;
+        }
+
+        .nav-profile-dropdown:not(.is-closing):hover .ap-user-dropdown-menu {
+            opacity: 1 !important;
+            visibility: visible !important;
+            transform: scale(1) translateY(0) !important;
+            pointer-events: auto !important;
+            transition: opacity 0.18s ease 0s, transform 0.18s ease 0s, visibility 0s linear 0s !important;
+        }
+    }
+
+    .ap-user-dropdown-menu {
+        pointer-events: none;
+    }
+
+    @media (max-width: 1280px) {
+        .ap-user-name-text {
+            max-width: 100px !important;
+        }
+    }
+
+    @media (max-width: 1024px) {
+        .ap-user-name-text {
+            max-width: 80px !important;
+        }
+    }
+
+    @media (max-width: 768px) {
+        #userNavProfile {
+            gap: 8px !important;
+        }
+
+        .ap-user-bar-trigger .ap-user-name-text,
+        span.ap-user-name-text {
+            display: none !important;
+        }
+
+        .ap-user-bar-trigger .ap-user-chevron-icon,
+        .ap-user-chevron-icon {
+            display: block !important;
+            width: 14px !important;
+            height: 14px !important;
+            margin-left: 1px !important;
+            margin-right: 2px !important;
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+            flex-shrink: 0 !important;
+        }
+
+        html.light-mode .ap-user-bar-trigger .ap-user-chevron-icon,
+        html.light-mode .ap-user-chevron-icon {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+        }
+
+        .ap-user-bar-trigger {
+            display: inline-flex !important;
+            align-items: center !important;
+            padding: 2px 6px 2px 2px !important;
+            gap: 4px !important;
+            background: rgba(255, 255, 255, 0.06) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            border-radius: 9999px !important;
+        }
+
+        html.light-mode .ap-user-bar-trigger {
+            background: rgba(0, 0, 0, 0.04) !important;
+            border: 1px solid rgba(0, 0, 0, 0.08) !important;
+        }
+    }
+
+    /* Mobile / Tablet Unified Search Sheet (Single Seamless Surface — Zero Double-Card Gap) */
+    .sofa-mobile-search-backdrop {
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 100000 !important;
+        background: rgba(8, 10, 18, 0.64) !important;
+        backdrop-filter: blur(5px) !important;
+        -webkit-backdrop-filter: blur(5px) !important;
+        display: none;
+        opacity: 0;
+        transition: opacity 0.18s ease !important;
+    }
+
+    .sofa-mobile-search-backdrop.open {
+        display: block !important;
+        opacity: 1 !important;
+    }
+
+    .sofa-mobile-search-overlay {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        z-index: 100001 !important;
+        background: #141724 !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.09) !important;
+        border-radius: 0 0 24px 24px !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+        box-shadow: 0 24px 56px rgba(0, 0, 0, 0.78) !important;
+        display: none;
+        flex-direction: column;
+        max-height: 82vh !important;
+        opacity: 0;
+        transform: translateY(-14px);
+        transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+
+    .sofa-mobile-search-overlay.open {
+        display: flex !important;
+        opacity: 1 !important;
+        transform: translateY(0) !important;
+    }
+
+    .sofa-mobile-search-head {
+        flex-shrink: 0 !important;
+        padding: max(12px, env(safe-area-inset-top)) 14px 12px !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+    }
+
+    .sofa-mobile-search-top-row {
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        max-width: 640px !important;
+        margin: 0 auto !important;
+        width: 100% !important;
+    }
+
+    .sofa-mobile-search-inner-form {
+        display: flex !important;
+        align-items: center !important;
+        flex: 1 !important;
+        min-width: 0 !important;
+        background: rgba(255, 255, 255, 0.07) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        border-radius: 9999px !important;
+        padding: 0 8px 0 14px !important;
+        height: 42px !important;
+        box-sizing: border-box !important;
+        outline: none !important;
+        transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease !important;
+    }
+
+    .sofa-mobile-search-inner-form:focus-within {
+        background: rgba(255, 255, 255, 0.1) !important;
+        border-color: rgba(252, 213, 118, 0.72) !important;
+        box-shadow: 0 0 0 2.5px rgba(252, 213, 118, 0.14) !important;
+    }
+
+    .sofa-mobile-search-input-icon {
+        width: 17px !important;
+        height: 17px !important;
+        color: rgba(255, 255, 255, 0.5) !important;
+        flex-shrink: 0 !important;
+        margin-right: 9px !important;
+        transition: color 0.16s ease !important;
+    }
+
+    .sofa-mobile-search-inner-form:focus-within .sofa-mobile-search-input-icon {
+        color: #fcd576 !important;
+    }
+
+    .sofa-mobile-search-input-field {
+        flex: 1 !important;
+        min-width: 0 !important;
+        height: 100% !important;
+        background: transparent !important;
+        border: none !important;
+        outline: none !important;
+        outline-offset: 0 !important;
+        -webkit-appearance: none !important;
+        appearance: none !important;
+        color: #ffffff !important;
+        font-size: 16px !important;
+        font-weight: 500 !important;
+        font-family: inherit !important;
+        box-shadow: none !important;
+        touch-action: manipulation !important;
+        -webkit-tap-highlight-color: transparent !important;
+        transform: translateZ(0) !important;
+        text-rendering: optimizeSpeed !important;
+    }
+
+    .sofa-mobile-search-input-field::placeholder {
+        color: rgba(255, 255, 255, 0.42) !important;
+        font-size: 14.5px !important;
+    }
+
+    .sofa-mobile-search-clear-btn {
+        width: 24px !important;
+        height: 24px !important;
+        border-radius: 50% !important;
+        background: rgba(255, 255, 255, 0.14) !important;
+        border: none !important;
+        color: #cbd5e1 !important;
+        display: none !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        flex-shrink: 0 !important;
+        margin-left: 6px !important;
+        padding: 0 !important;
+        touch-action: manipulation !important;
+    }
+
+    .sofa-mobile-search-overlay.has-query .sofa-mobile-search-clear-btn {
+        display: inline-flex !important;
+    }
+
+    .sofa-mobile-search-close-btn {
+        height: 42px !important;
+        padding: 0 8px !important;
+        border-radius: 10px !important;
+        background: transparent !important;
+        border: none !important;
+        color: #cbd5e1 !important;
+        font-size: 14px !important;
+        font-weight: 600 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+        touch-action: manipulation !important;
+        transition: color 0.15s ease, background-color 0.15s ease !important;
+    }
+
+    .sofa-mobile-search-close-btn:hover,
+    .sofa-mobile-search-close-btn:active {
+        background: rgba(255, 255, 255, 0.08) !important;
+        color: #fcd576 !important;
+    }
+
+    /* Recent Searches List (Clean Native App History Rows inside Unified Sheet) */
+    .sofa-mobile-recent-section {
+        max-width: 640px !important;
+        width: 100% !important;
+        margin: 0 auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+        padding: 6px 0 8px !important;
+    }
+
+    .sofa-mobile-search-overlay.has-results .sofa-mobile-recent-section {
+        display: none !important;
+    }
+
+    .sofa-mobile-recent-head {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        padding: 6px 16px 6px !important;
+    }
+
+    .sofa-mobile-recent-title {
+        font-size: 12px !important;
+        font-weight: 700 !important;
+        color: #94a3b8 !important;
+        letter-spacing: 0.01em !important;
+    }
+
+    .sofa-mobile-recent-actions {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 10px !important;
+    }
+
+    .sofa-mobile-recent-clear {
+        background: transparent !important;
+        border: none !important;
+        color: #64748b !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        cursor: pointer !important;
+        padding: 2px 4px !important;
+        display: none;
+    }
+
+    .sofa-mobile-recent-clear.visible {
+        display: inline-block !important;
+    }
+
+    .sofa-mobile-recent-filter-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 4px !important;
+        padding: 4px 10px !important;
+        border-radius: 9999px !important;
+        background: rgba(255, 255, 255, 0.06) !important;
+        border: 1px solid rgba(255, 255, 255, 0.1) !important;
+        color: #cbd5e1 !important;
+        font-size: 11.5px !important;
+        font-weight: 600 !important;
+        text-decoration: none !important;
+        white-space: nowrap !important;
+    }
+
+    .sofa-mobile-recent-list {
+        display: flex !important;
+        flex-direction: column !important;
+        max-height: 300px !important;
+        overflow-y: auto !important;
+        scrollbar-width: none !important;
+    }
+
+    .sofa-mobile-recent-list::-webkit-scrollbar {
+        display: none !important;
+    }
+
+    .sofa-mobile-recent-row {
+        display: flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        padding: 0 10px 0 16px !important;
+        min-height: 44px !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+        transition: background-color 0.12s ease !important;
+    }
+
+    .sofa-mobile-recent-row:last-child {
+        border-bottom: none !important;
+    }
+
+    .sofa-mobile-recent-row:active,
+    .sofa-mobile-recent-row:hover {
+        background: rgba(255, 255, 255, 0.05) !important;
+    }
+
+    .sofa-mobile-recent-main {
+        flex: 1 !important;
+        min-width: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 11px !important;
+        background: transparent !important;
+        border: none !important;
+        padding: 10px 0 !important;
+        color: #f1f5f9 !important;
+        font-size: 14px !important;
+        font-weight: 500 !important;
+        text-align: left !important;
+        cursor: pointer !important;
+        touch-action: manipulation !important;
+    }
+
+    .sofa-mobile-recent-text {
+        flex: 1 !important;
+        min-width: 0 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+    }
+
+    .sofa-mobile-recent-clock {
+        color: #64748b !important;
+        flex-shrink: 0 !important;
+    }
+
+    .sofa-mobile-recent-fill {
+        width: 30px !important;
+        height: 30px !important;
+        border-radius: 50% !important;
+        background: transparent !important;
+        border: none !important;
+        color: #64748b !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        flex-shrink: 0 !important;
+        padding: 0 !important;
+    }
+
+    .sofa-mobile-recent-del {
+        width: 30px !important;
+        height: 30px !important;
+        border-radius: 50% !important;
+        background: transparent !important;
+        border: none !important;
+        color: #64748b !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        cursor: pointer !important;
+        flex-shrink: 0 !important;
+        padding: 0 !important;
+        transition: background-color 0.12s ease, color 0.12s ease !important;
+    }
+
+    .sofa-mobile-recent-del:hover,
+    .sofa-mobile-recent-del:active {
+        background: rgba(255, 255, 255, 0.1) !important;
+        color: #ffffff !important;
+    }
+
+    .sofa-mobile-recent-empty {
+        padding: 16px 16px 18px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 8px !important;
+        font-size: 13px !important;
+        color: #64748b !important;
+        font-weight: 500 !important;
+    }
+
+    /* Inline Instant-Suggest Results Mount (Seamless inside Unified Sheet) */
+    .sofa-mobile-search-results {
+        display: none;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: calc(82vh - 68px);
+        max-width: 640px;
+        width: 100%;
+        margin: 0 auto;
+    }
+
+    .sofa-mobile-search-overlay.has-results .sofa-mobile-search-results {
+        display: flex !important;
+    }
+
+    /* Mobile Drawer Sidebar Styling */
+    .mobile-drawer {
+        position: fixed !important;
+        inset: 0 !important;
+        background: rgba(0, 0, 0, 0.4) !important;
+        backdrop-filter: blur(8px) !important;
+        -webkit-backdrop-filter: blur(8px) !important;
+        z-index: 100000 !important;
+        display: none !important;
+        opacity: 0 !important;
+        transition: opacity 0.25s ease !important;
+    }
+
+    .mobile-drawer.open {
+        display: block !important;
+        opacity: 1 !important;
+    }
+
+    .mobile-drawer-content {
+        width: 320px !important;
+        max-width: 85vw !important;
+        height: 100% !important;
+        background: rgba(22, 24, 33, 0.95) !important;
+        backdrop-filter: blur(24px) !important;
+        -webkit-backdrop-filter: blur(24px) !important;
+        border-right: 1px solid rgba(255, 255, 255, 0.1) !important;
+        padding: 24px 18px !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 16px !important;
+        box-shadow: 10px 0 40px rgba(0, 0, 0, 0.5) !important;
+        box-sizing: border-box !important;
+    }
+
+    .drawer-close-btn {
+        background: rgba(255, 255, 255, 0.12) !important;
+        color: #ffffff !important;
+        border: none !important;
+        border-radius: 999px !important;
+        padding: 8px 18px !important;
+        font-size: 13px !important;
+        font-weight: 500 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        cursor: pointer !important;
+        align-self: flex-start !important;
+    }
+
+    /* Mobile Drawer: Return to Main Movies Banner */
+    .drawer-return-main-banner {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        padding: 10px 14px !important;
+        background: linear-gradient(135deg, rgba(252, 213, 118, 0.12), rgba(217, 119, 6, 0.08)) !important;
+        border: 1px solid rgba(252, 213, 118, 0.35) !important;
+        border-radius: 12px !important;
+        text-decoration: none !important;
+        color: #ffffff !important;
+        margin: 10px 0 6px 0 !important;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25) !important;
+        transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease !important;
+    }
+
+    .drawer-return-main-banner:active {
+        transform: scale(0.98) !important;
+        background: linear-gradient(135deg, rgba(252, 213, 118, 0.2), rgba(217, 119, 6, 0.15)) !important;
+    }
+
+    .drawer-return-banner-left {
+        display: flex !important;
+        align-items: center !important;
+        gap: 12px !important;
+    }
+
+    .drawer-return-banner-logo {
+        height: 28px !important;
+        width: auto !important;
+        object-fit: contain !important;
+        filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4)) !important;
+    }
+
+    .drawer-return-banner-text {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 2px !important;
+    }
+
+    .drawer-return-title {
+        font-size: 13.5px !important;
+        font-weight: 700 !important;
+        color: #fcd576 !important;
+        line-height: 1.2 !important;
+    }
+
+    .drawer-return-desc {
+        font-size: 11.5px !important;
+        color: rgba(255, 255, 255, 0.65) !important;
+        line-height: 1.2 !important;
+    }
+
+    html.light-mode .drawer-return-main-banner {
+        background: linear-gradient(135deg, rgba(254, 243, 199, 0.95), rgba(253, 230, 138, 0.7)) !important;
+        border: 1px solid rgba(217, 119, 6, 0.4) !important;
+        color: #1c1917 !important;
+        box-shadow: 0 4px 14px rgba(217, 119, 6, 0.12) !important;
+    }
+
+    html.light-mode .drawer-return-title {
+        color: #92400e !important;
+    }
+
+    html.light-mode .drawer-return-desc {
+        color: #78716c !important;
+    }
+
+    .drawer-accordion-group {
+        display: flex !important;
+        flex-direction: column !important;
+        border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+    }
+
+    .drawer-accordion-item {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+    }
+
+    .drawer-accordion-header {
+        width: 100% !important;
+        padding: 15px 4px !important;
+        background: transparent !important;
+        border: none !important;
+        color: #ffffff !important;
+        font-size: 14px !important;
+        font-weight: 500 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        cursor: pointer !important;
+    }
+
+    .drawer-accordion-item.active .drawer-accordion-header {
+        color: #818cf8 !important;
+    }
+
+    .drawer-accordion-icon {
+        width: 16px !important;
+        height: 16px !important;
+        fill: currentColor !important;
+        transition: transform 0.3s ease !important;
+    }
+
+    .drawer-accordion-item.active .drawer-accordion-icon {
+        transform: rotate(180deg) !important;
+    }
+
+    .drawer-accordion-body {
+        display: none !important;
+        padding: 6px 4px 16px 16px !important;
+        overflow-x: hidden !important;
+    }
+
+    .drawer-accordion-item.active .drawer-accordion-body {
+        display: block !important;
+    }
+
+    .drawer-grid-2 {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr !important;
+        gap: 14px 20px !important;
+        max-height: 320px !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        scrollbar-width: none !important;
+        -ms-overflow-style: none !important;
+    }
+
+    .drawer-grid-2::-webkit-scrollbar {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+    }
+
+    .drawer-sub-link {
+        font-size: 13px !important;
+        font-weight: 500 !important;
+        text-decoration: none !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        background: transparent !important;
+        transition: opacity 0.15s ease, filter 0.15s ease !important;
+    }
+
+    .drawer-sub-link:hover {
+        background: transparent !important;
+        filter: none !important;
+        opacity: 0.8 !important;
+        transform: none !important;
+        text-decoration: none !important;
+    }
+
+    .drawer-quick-pills {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr !important;
+        gap: 12px !important;
+        margin-top: 10px !important;
+    }
+
+    .drawer-pill-btn {
+        background: rgba(255, 255, 255, 0.08) !important;
+        color: #ffffff !important;
+        text-decoration: none !important;
+        font-size: 13px !important;
+        font-weight: 500 !important;
+        padding: 12px 10px !important;
+        border-radius: 10px !important;
+        text-align: center !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        white-space: nowrap !important;
+        min-height: 48px !important;
+        height: 48px !important;
+        box-sizing: border-box !important;
+        overflow: hidden !important;
+        gap: 5px !important;
+    }
+
+    /* ========================================================
+       🎬 PREMIUM REELS NAVBAR PILL & SILKY 60FPS GPU WAVE
+       ======================================================== */
+    .sofa-nav-item.reels-nav-pill,
+    .reels-nav-pill {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 5px !important;
+        height: 30px !important;
+        max-height: 30px !important;
+        line-height: 1 !important;
+        padding: 0 5px !important;
+        border-radius: 9999px !important;
+        border: 1.5px solid transparent !important;
+        background: transparent !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        position: relative !important;
+        text-decoration: none !important;
+        margin: auto 4px !important;
+        flex-shrink: 0 !important;
+        align-self: center !important;
+        cursor: pointer !important;
+        box-sizing: border-box !important;
+        transform: translateZ(0) !important;
+        will-change: transform, background, border-color, box-shadow !important;
+        transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, padding 0.25s ease !important;
+    }
+
+    /* Khi ở đầu trang (chưa cuộn): Bỏ bọc nền và viền, hiển thị chữ + icon tự nhiên */
+    #sofa-header:not(.scrolled) .sofa-nav-item.reels-nav-pill,
+    #sofa-header:not(.scrolled) .reels-nav-pill,
+    header#sofa-header:not(.scrolled) .sofa-nav-item.reels-nav-pill,
+    header#sofa-header:not(.scrolled) .reels-nav-pill,
+    header:not(.scrolled) .sofa-nav-item.reels-nav-pill,
+    header:not(.scrolled) .reels-nav-pill,
+    html.light-mode #sofa-header:not(.scrolled) .sofa-nav-item.reels-nav-pill,
+    html.light-mode #sofa-header:not(.scrolled) .reels-nav-pill,
+    html.light-mode header:not(.scrolled) .sofa-nav-item.reels-nav-pill,
+    html.light-mode header:not(.scrolled) .reels-nav-pill,
+    .light-mode #sofa-header:not(.scrolled) .sofa-nav-item.reels-nav-pill,
+    .light-mode #sofa-header:not(.scrolled) .reels-nav-pill,
+    body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-nav-item.reels-nav-pill,
+    html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-nav-item.reels-nav-pill {
+        background: transparent !important;
+        background-color: transparent !important;
+        border: 1.5px solid transparent !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
+        padding: 0 5px !important;
+    }
+
+    /* Khi cuộn xuống: KHÔNG bọc viền và nền ô Reels (Dark mode) */
+    #sofa-header.scrolled .sofa-nav-item.reels-nav-pill,
+    #sofa-header.scrolled .reels-nav-pill,
+    header#sofa-header.scrolled .sofa-nav-item.reels-nav-pill,
+    header.scrolled .sofa-nav-item.reels-nav-pill,
+    header.scrolled .reels-nav-pill {
+        border: none !important;
+        border-color: transparent !important;
+        background: transparent !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        padding: 0 5px !important;
+    }
+
+    #sofa-header:not(.scrolled) .sofa-nav-item.reels-nav-pill:hover,
+    #sofa-header:not(.scrolled) .reels-nav-pill:hover,
+    header#sofa-header:not(.scrolled) .sofa-nav-item.reels-nav-pill:hover,
+    header#sofa-header:not(.scrolled) .reels-nav-pill:hover,
+    header:not(.scrolled) .sofa-nav-item.reels-nav-pill:hover,
+    header:not(.scrolled) .reels-nav-pill:hover {
+        background: rgba(255, 43, 84, 0.15) !important;
+        border: 1.5px solid rgba(255, 43, 84, 0.35) !important;
+        box-shadow: 0 2px 8px rgba(255, 43, 84, 0.25) !important;
+        border-radius: 9999px !important;
+        padding: 0 9px !important;
+    }
+
+    html.light-mode #sofa-header:not(.scrolled) .sofa-nav-item.reels-nav-pill:hover,
+    html.light-mode #sofa-header:not(.scrolled) .reels-nav-pill:hover,
+    .light-mode #sofa-header:not(.scrolled) .sofa-nav-item.reels-nav-pill:hover,
+    .light-mode #sofa-header:not(.scrolled) .reels-nav-pill:hover {
+        background: rgba(245, 158, 11, 0.14) !important;
+        border: 1.5px solid rgba(245, 158, 11, 0.35) !important;
+        box-shadow: 0 2px 8px rgba(245, 158, 11, 0.2) !important;
+        border-radius: 9999px !important;
+        padding: 0 9px !important;
+    }
+
+    #sofa-header.scrolled .sofa-nav-item.reels-nav-pill:hover,
+    #sofa-header.scrolled .reels-nav-pill:hover,
+    .sofa-nav-item.reels-nav-pill:hover,
+    .reels-nav-pill:hover {
+        background: transparent !important;
+        border: none !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
+        transform: translateY(-1px) scale(1.04) translateZ(0) !important;
+    }
+
+    /* ✨ Silky Smooth 60FPS Letter Wave (Pure GPU translation, No Text Scale Jitter) */
+    .reels-shimmer-text {
+        display: inline-flex !important;
+        align-items: center !important;
+        font-weight: 850 !important;
+        font-size: 13.5px !important;
+        letter-spacing: 0.02em !important;
+        line-height: 1 !important;
+        user-select: none !important;
+    }
+
+    .reels-shimmer-text .reels-char {
+        display: inline-block !important;
+        color: #ff2b54 !important;
+        transform: translateZ(0) !important;
+        will-change: transform, opacity !important;
+        backface-visibility: hidden !important;
+        -webkit-backface-visibility: hidden !important;
+        animation: reelsSilkyWave 2s cubic-bezier(0.4, 0, 0.2, 1) infinite !important;
+        animation-delay: calc(var(--char-index) * 0.12s) !important;
+    }
+
+    @keyframes reelsSilkyWave {
+
+        0%,
+        100% {
+            opacity: 0.84;
+            transform: translateY(0) translateZ(0);
+        }
+
+        25% {
+            opacity: 1;
+            transform: translateY(-1.5px) translateZ(0);
+        }
+
+        50% {
+            opacity: 0.84;
+            transform: translateY(0) translateZ(0);
+        }
+    }
+
+    /* Flame icon: Silky smooth 60FPS GPU breathing (no live filter invalidation) */
+    .reels-flame-icon {
+        width: 15px !important;
+        height: 15px !important;
+        min-width: 15px !important;
+        vertical-align: middle !important;
+        display: inline-block !important;
+        flex-shrink: 0 !important;
+        transform-origin: bottom center !important;
+        transform: translateZ(0) !important;
+        backface-visibility: hidden !important;
+        -webkit-backface-visibility: hidden !important;
+        will-change: transform !important;
+        animation: reelsFlameSilky 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate !important;
+    }
+
+    @keyframes reelsFlameSilky {
+        0% {
+            transform: scale(0.95) rotate(-3deg) translateZ(0);
+        }
+
+        100% {
+            transform: scale(1.08) rotate(3deg) translateZ(0);
+        }
+    }
+
+    /* Drawer Reels Pill override for mobile */
+    .drawer-pill-btn.reels-pill {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 6px !important;
+        height: 48px !important;
+        min-height: 48px !important;
+        background: rgba(255, 43, 84, 0.12) !important;
+        border: 1.5px solid rgba(255, 43, 84, 0.45) !important;
+        border-radius: 10px !important;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12) !important;
+        transform: translateZ(0) !important;
+        transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease, border-color 0.2s ease !important;
+    }
+
+    /* ☀️ LIGHT / CREAM MODE ADAPTATION: KHÔNG bọc viền khi cuộn xuống */
+    html.light-mode #sofa-header.scrolled .sofa-nav-item.reels-nav-pill,
+    html.light-mode header.scrolled .sofa-nav-item.reels-nav-pill,
+    html.light-mode #sofa-header.scrolled .reels-nav-pill,
+    html.light-mode header.scrolled .reels-nav-pill,
+    .light-mode #sofa-header.scrolled .sofa-nav-item.reels-nav-pill,
+    .light-mode header.scrolled .sofa-nav-item.reels-nav-pill,
+    .light-mode #sofa-header.scrolled .reels-nav-pill {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background: transparent !important;
+        background-color: transparent !important;
+        border: none !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
+        height: 30px !important;
+        padding: 0 5px !important;
+        color: #e11d48 !important;
+        -webkit-text-fill-color: #e11d48 !important;
+    }
+
+    html.light-mode #sofa-mobile-drawer .drawer-pill-btn.reels-pill,
+    html.light-mode .drawer-pill-btn.reels-pill,
+    .light-mode #sofa-mobile-drawer .drawer-pill-btn.reels-pill,
+    .light-mode .drawer-pill-btn.reels-pill {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background: #fffbeb !important;
+        background-color: #fffbeb !important;
+        border: 1.5px solid #f59e0b !important;
+        border-color: #f59e0b !important;
+        box-shadow: 0 2px 8px rgba(245, 158, 11, 0.25) !important;
+        border-radius: 10px !important;
+        height: 48px !important;
+        min-height: 48px !important;
+        color: #e11d48 !important;
+        -webkit-text-fill-color: #e11d48 !important;
+        font-weight: 800 !important;
+    }
+
+    html.light-mode #sofa-header.scrolled .reels-nav-pill:hover,
+    html.light-mode header.scrolled .reels-nav-pill:hover,
+    .light-mode #sofa-header.scrolled .reels-nav-pill:hover,
+    .light-mode header.scrolled .reels-nav-pill:hover {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        transform: translateY(-1px) scale(1.04) !important;
+    }
+
+    html.light-mode .reels-char,
+    .light-mode .reels-char {
+        color: #e11d48 !important;
+        text-shadow: none !important;
+    }
+
+    html.light-mode .reels-shimmer-text .reels-char {
+        animation: reelsSilkyWaveLight 2s cubic-bezier(0.4, 0, 0.2, 1) infinite !important;
+        animation-delay: calc(var(--char-index) * 0.12s) !important;
+    }
+
+    @keyframes reelsSilkyWaveLight {
+
+        0%,
+        100% {
+            opacity: 0.85;
+            transform: translateY(0) translateZ(0);
+        }
+
+        25% {
+            opacity: 1;
+            transform: translateY(-1.5px) translateZ(0);
+        }
+
+        50% {
+            opacity: 0.85;
+            transform: translateY(0) translateZ(0);
+        }
+    }
+
+    /* ⚡ INSTANT RECOGNITION & ACTIVE TOUCH STATES FOR REELS BUTTONS (0ms latency feedback) */
+    .reels-nav-pill,
+    .drawer-pill-btn.reels-pill {
+        touch-action: manipulation !important;
+        -webkit-tap-highlight-color: transparent !important;
+        cursor: pointer !important;
+        user-select: none !important;
+        -webkit-user-select: none !important;
+    }
+
+    .reels-nav-pill:active,
+    .reels-nav-pill.is-pressed,
+    .drawer-pill-btn.reels-pill:active,
+    .drawer-pill-btn.reels-pill.is-pressed {
+        transform: scale(0.95) translateY(1px) !important;
+        background: rgba(244, 63, 94, 0.22) !important;
+        border-color: #ff2b54 !important;
+        box-shadow: 0 1px 4px rgba(255, 43, 84, 0.25) !important;
+        transition: transform 0.04s ease, background 0.04s ease !important;
+    }
+
+    .reels-nav-pill.is-navigating,
+    .drawer-pill-btn.reels-pill.is-navigating {
+        opacity: 0.85 !important;
+        pointer-events: none !important;
+    }
+
+    .reels-nav-pill.is-navigating .reels-flame-icon,
+    .drawer-pill-btn.reels-pill.is-navigating .reels-flame-icon {
+        animation: flameSpinPulse 0.35s ease-in-out infinite alternate !important;
+    }
+
+    @keyframes flameSpinPulse {
+        0% {
+            transform: scale(1) rotate(0deg);
+            opacity: 0.9;
+        }
+
+        100% {
+            transform: scale(1.2) rotate(-8deg);
+            opacity: 1;
+        }
+    }
+
+    /* ==========================================================
+       🎬 PHIM NGẮN NAV PILL & DRAWER BUTTON (SIGNATURE LIME GREEN THEME)
+       ========================================================== */
+    .sofa-nav-item.phim-ngan-nav-pill,
+    .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text,
+    .sofa-nav-item.phim-ngan-nav-pill span,
+    #sofa-header .sofa-nav-item.phim-ngan-nav-pill,
+    #sofa-header .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text,
+    #sofa-header:not(.scrolled) .sofa-nav-item.phim-ngan-nav-pill,
+    #sofa-header:not(.scrolled) .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text,
+    #sofa-header.scrolled .sofa-nav-item.phim-ngan-nav-pill,
+    #sofa-header.scrolled .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text,
+    body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item.phim-ngan-nav-pill,
+    body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text,
+    body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-nav-item.phim-ngan-nav-pill,
+    body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text,
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item.phim-ngan-nav-pill,
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text,
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-nav-item.phim-ngan-nav-pill,
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text {
+        color: #a3e635 !important;
+        font-weight: 600 !important;
+        transition: color 0.18s ease, transform 0.18s ease, text-shadow 0.18s ease !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+    }
+
+    .sofa-nav-item.phim-ngan-nav-pill .pn-nav-icon {
+        color: #a3e635 !important;
+        filter: drop-shadow(0 0 5px rgba(163, 230, 53, 0.65)) !important;
+        transition: transform 0.2s ease, filter 0.2s ease !important;
+    }
+
+    .sofa-nav-item.phim-ngan-nav-pill:hover,
+    .sofa-nav-item.phim-ngan-nav-pill:hover .pn-nav-text,
+    #sofa-header .sofa-nav-item.phim-ngan-nav-pill:hover,
+    #sofa-header .sofa-nav-item.phim-ngan-nav-pill:hover .pn-nav-text {
+        color: #bef264 !important;
+        text-shadow: 0 0 8px rgba(163, 230, 53, 0.75) !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .sofa-nav-item.phim-ngan-nav-pill:hover .pn-nav-icon {
+        color: #bef264 !important;
+        filter: drop-shadow(0 0 8px rgba(190, 242, 100, 0.85)) !important;
+        transform: scale(1.1) !important;
+    }
+
+    /* Light Mode Header Navigation for Phim Ngắn (Cream header when scrolled or without dark hero) */
+    html.light-mode body:not(.has-desktop-hero):not(.page-phim-detail) #sofa-header .sofa-nav-item.phim-ngan-nav-pill,
+    html.light-mode body:not(.has-desktop-hero):not(.page-phim-detail) #sofa-header .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text,
+    html.light-mode #sofa-header.scrolled .sofa-nav-item.phim-ngan-nav-pill,
+    html.light-mode #sofa-header.scrolled .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text,
+    .light-mode #sofa-header.scrolled .sofa-nav-item.phim-ngan-nav-pill,
+    .light-mode #sofa-header.scrolled .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text {
+        color: #4d7c0f !important;
+        font-weight: 700 !important;
+    }
+
+    html.light-mode body:not(.has-desktop-hero):not(.page-phim-detail) #sofa-header .sofa-nav-item.phim-ngan-nav-pill .pn-nav-icon,
+    html.light-mode #sofa-header.scrolled .sofa-nav-item.phim-ngan-nav-pill .pn-nav-icon {
+        color: #65a30d !important;
+        filter: drop-shadow(0 0 4px rgba(101, 163, 13, 0.45)) !important;
+    }
+
+    html.light-mode body:not(.has-desktop-hero):not(.page-phim-detail) #sofa-header .sofa-nav-item.phim-ngan-nav-pill:hover,
+    html.light-mode body:not(.has-desktop-hero):not(.page-phim-detail) #sofa-header .sofa-nav-item.phim-ngan-nav-pill:hover .pn-nav-text,
+    html.light-mode #sofa-header.scrolled .sofa-nav-item.phim-ngan-nav-pill:hover,
+    html.light-mode #sofa-header.scrolled .sofa-nav-item.phim-ngan-nav-pill:hover .pn-nav-text {
+        color: #65a30d !important;
+    }
+
+    html.light-mode body:not(.has-desktop-hero):not(.page-phim-detail) #sofa-header .sofa-nav-item.phim-ngan-nav-pill:hover .pn-nav-icon,
+    html.light-mode #sofa-header.scrolled .sofa-nav-item.phim-ngan-nav-pill:hover .pn-nav-icon {
+        color: #84cc16 !important;
+        filter: drop-shadow(0 0 6px rgba(132, 204, 22, 0.7)) !important;
+    }
+
+    /* Mobile Drawer: Phim Ngắn Pill (Ảnh 2 - Xanh viền & chữ in đậm như Reels) */
+    .drawer-pill-btn.phim-ngan-pill {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background: rgba(163, 230, 53, 0.12) !important;
+        background-color: rgba(163, 230, 53, 0.12) !important;
+        border: 1.5px solid #a3e635 !important;
+        border-color: #a3e635 !important;
+        border-radius: 10px !important;
+        color: #a3e635 !important;
+        -webkit-text-fill-color: #a3e635 !important;
+        font-weight: 800 !important;
+        box-shadow: 0 2px 10px rgba(163, 230, 53, 0.28) !important;
+        gap: 6px !important;
+        height: 48px !important;
+        min-height: 48px !important;
+        transition: all 0.2s ease !important;
+    }
+
+    .drawer-pill-btn.phim-ngan-pill span {
+        color: #a3e635 !important;
+        -webkit-text-fill-color: #a3e635 !important;
+        font-weight: 800 !important;
+    }
+
+    .drawer-pill-btn.phim-ngan-pill .pn-drawer-icon {
+        color: #a3e635 !important;
+        filter: drop-shadow(0 0 5px rgba(163, 230, 53, 0.6)) !important;
+    }
+
+    .drawer-pill-btn.phim-ngan-pill:hover,
+    .drawer-pill-btn.phim-ngan-pill:active {
+        background: rgba(163, 230, 53, 0.22) !important;
+        border-color: #bef264 !important;
+        color: #bef264 !important;
+        -webkit-text-fill-color: #bef264 !important;
+        box-shadow: 0 4px 16px rgba(163, 230, 53, 0.45) !important;
+        transform: translateY(-1px) scale(1.02) !important;
+    }
+
+    /* Light Mode: Mobile Drawer Phim Ngắn Pill (Khung Menu: Chữ xanh + Viền xanh + In đậm chuẩn như Reels) */
+    html.light-mode #sofa-mobile-drawer .drawer-pill-btn.phim-ngan-pill,
+    html.light-mode .drawer-pill-btn.phim-ngan-pill,
+    .light-mode #sofa-mobile-drawer .drawer-pill-btn.phim-ngan-pill,
+    .light-mode .drawer-pill-btn.phim-ngan-pill {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background: #f7fee7 !important;
+        background-color: #f7fee7 !important;
+        border: 1.5px solid #65a30d !important;
+        border-color: #65a30d !important;
+        border-radius: 10px !important;
+        color: #15803d !important;
+        -webkit-text-fill-color: #15803d !important;
+        font-weight: 800 !important;
+        box-shadow: 0 2px 8px rgba(101, 163, 13, 0.22) !important;
+        gap: 6px !important;
+        height: 48px !important;
+        min-height: 48px !important;
+    }
+
+    html.light-mode #sofa-mobile-drawer .drawer-pill-btn.phim-ngan-pill span,
+    html.light-mode .drawer-pill-btn.phim-ngan-pill span,
+    .light-mode #sofa-mobile-drawer .drawer-pill-btn.phim-ngan-pill span,
+    .light-mode .drawer-pill-btn.phim-ngan-pill span {
+        color: #15803d !important;
+        -webkit-text-fill-color: #15803d !important;
+        font-weight: 800 !important;
+    }
+
+    html.light-mode #sofa-mobile-drawer .drawer-pill-btn.phim-ngan-pill .pn-drawer-icon,
+    html.light-mode .drawer-pill-btn.phim-ngan-pill .pn-drawer-icon,
+    .light-mode #sofa-mobile-drawer .drawer-pill-btn.phim-ngan-pill .pn-drawer-icon,
+    .light-mode .drawer-pill-btn.phim-ngan-pill .pn-drawer-icon {
+        color: #16a34a !important;
+        filter: drop-shadow(0 0 3px rgba(22, 163, 74, 0.45)) !important;
+    }
+
+    html.light-mode #sofa-mobile-drawer .drawer-pill-btn.phim-ngan-pill:hover,
+    html.light-mode .drawer-pill-btn.phim-ngan-pill:hover,
+    .light-mode #sofa-mobile-drawer .drawer-pill-btn.phim-ngan-pill:hover,
+    .light-mode .drawer-pill-btn.phim-ngan-pill:hover {
+        background: #ecfccb !important;
+        background-color: #ecfccb !important;
+        border-color: #4d7c0f !important;
+        color: #14532d !important;
+        -webkit-text-fill-color: #14532d !important;
+        box-shadow: 0 4px 14px rgba(101, 163, 13, 0.35) !important;
+        transform: translateY(-1px) scale(1.02) !important;
+    }
+
+    /* 🚀 YouTube-style Global Top Progress Bar */
+    #aphim-nav-progress {
+        position: fixed;
+        top: 0;
+        left: 0;
+        height: 3.5px;
+        width: 0%;
+        background: linear-gradient(90deg, #ff244d, #ff6b8b, #ff244d);
+        box-shadow: 0 0 12px rgba(255, 36, 77, 0.9), 0 0 24px rgba(255, 36, 77, 0.6);
+        z-index: 9999999;
+        transition: width 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
+        pointer-events: none;
+        display: none;
+    }
+
+
+    /* ── RESPONSIVE COMPACT MEDIA QUERIES FOR 110% ZOOM & MEDIUM SCREENS (1380px - 1536px) ── */
+    @media (max-width: 1536px) {
+        .sofa-header-left-group {
+            gap: 10px !important;
+        }
+
+        .sofa-nav-links {
+            gap: 6px !important;
+            margin-left: 0 !important;
+        }
+
+        .sofa-nav-item {
+            font-size: 13px !important;
+            padding: 0 2px !important;
+        }
+
+        .sofa-desktop-search-form {
+            width: 240px !important;
+            max-width: 260px !important;
+            padding: 0 3px 0 10px !important;
+        }
+    }
+
+    @media (max-width: 1440px) {
+        .sofa-header-left-group {
+            gap: 8px !important;
+        }
+
+        .sofa-nav-links {
+            gap: 4px !important;
+        }
+
+        .sofa-nav-item {
+            font-size: 12.5px !important;
+            padding: 0 1px !important;
+        }
+
+        .sofa-desktop-search-form {
+            width: 200px !important;
+            max-width: 220px !important;
+            padding: 0 3px 0 10px !important;
+        }
+
+        .sofa-desktop-search-input {
+            font-size: 12px !important;
+        }
+
+        .sofa-inner-filter-btn {
+            padding: 0 5px !important;
+            font-size: 10.5px !important;
+            border-radius: 12px !important;
+            margin-right: 1px !important;
+        }
+    }
+
+    /* ── Điều hướng riêng cho trang Phim Ngắn (chuẩn Ảnh mẫu & đồng bộ font Header cũ) ── */
+    .sofa-nav-links.as-pn-header-nav {
+        gap: 32px !important;
+        margin-left: 32px !important;
+        align-items: center !important;
+    }
+
+    .as-pn-nav-link {
+        font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+        font-size: 13.5px !important;
+        font-weight: 500 !important;
+        color: #ffffff !important;
+        position: relative !important;
+        padding: 0 2px !important;
+        height: 64px !important;
+        line-height: 64px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        text-decoration: none !important;
+        white-space: nowrap !important;
+        letter-spacing: 0.01em !important;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4) !important;
+        transition: color 0.18s ease, transform 0.18s ease !important;
+    }
+
+    .as-pn-nav-link:hover {
+        color: #fcd576 !important;
+    }
+
+    .as-pn-nav-link.active {
+        color: #ffffff !important;
+        font-weight: 700 !important;
+    }
+
+    .as-pn-dot {
+        position: absolute;
+        bottom: 15px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--as-lime, #a3e635) !important;
+        box-shadow: 0 0 8px rgba(163, 230, 53, 0.95), 0 0 2px #a3e635 !important;
+        pointer-events: none;
+    }
+
+    /* Khi ở giao diện nền kem / light-mode: chữ màu tối sắc nét dễ đọc, tương phản hoàn hảo trên nền kem */
+    html.light-mode .as-pn-nav-link,
+    html.light-mode #sofa-header .as-pn-nav-link {
+        color: #292524 !important;
+        text-shadow: none !important;
+        font-weight: 600 !important;
+    }
+
+    html.light-mode .as-pn-nav-link:hover,
+    html.light-mode #sofa-header .as-pn-nav-link:hover {
+        color: #65a30d !important;
+    }
+
+    html.light-mode .as-pn-nav-link.active,
+    html.light-mode #sofa-header .as-pn-nav-link.active {
+        color: #1c1917 !important;
+        font-weight: 700 !important;
+    }
+
+    /* Khi ở giao diện nền kem / light-mode: chuyển sang màu xanh lá đặc trưng tương phản sắc nét */
+    html.light-mode .as-pn-dot,
+    .light-mode .as-pn-dot,
+    #sofa-header.light-mode .as-pn-dot,
+    body.page-recommend-mode .as-pn-dot,
+    body:has(#asMainHub.light-mode) .as-pn-dot {
+        background: #65a30d !important;
+        background-color: #65a30d !important;
+        box-shadow: 0 0 6px rgba(101, 163, 13, 0.65), 0 0 1px #4d7c0f !important;
+    }
+
+    /* Wrapper cho nút "Về Phim Chính" có Popover nhắc nhở + Logo khi di chuột trên Desktop */
+    .as-pn-back-main-wrap {
+        position: relative !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        height: 64px !important;
+        margin-left: 8px !important;
+    }
+
+    .as-pn-back-main-link {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 7px !important;
+        padding: 6px 14px !important;
+        height: 36px !important;
+        line-height: 1 !important;
+        border-radius: 999px !important;
+        background: rgba(255, 255, 255, 0.08) !important;
+        border: 1px solid rgba(255, 255, 255, 0.18) !important;
+        color: #ffffff !important;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+        font-size: 13px !important;
+        font-weight: 600 !important;
+        text-decoration: none !important;
+        transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        cursor: pointer !important;
+        white-space: nowrap !important;
+    }
+
+    .as-pn-back-main-wrap:hover .as-pn-back-main-link {
+        background: rgba(217, 119, 6, 0.22) !important;
+        border-color: rgba(245, 158, 11, 0.65) !important;
+        color: #fef08a !important;
+        transform: translateY(-1px) !important;
+        box-shadow: 0 4px 14px rgba(217, 119, 6, 0.28) !important;
+    }
+
+    .as-pn-back-main-icon {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        color: #f59e0b !important;
+        transition: transform 0.22s ease !important;
+    }
+
+    .as-pn-back-main-wrap:hover .as-pn-back-main-icon {
+        transform: scale(1.15) !important;
+    }
+
+    .as-pn-back-main-badge {
+        display: inline-block !important;
+        font-size: 9.5px !important;
+        font-weight: 700 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.05em !important;
+        padding: 2.5px 6.5px !important;
+        border-radius: 4px !important;
+        background: linear-gradient(135deg, #d97706, #b45309) !important;
+        color: #ffffff !important;
+        line-height: 1 !important;
+        box-shadow: 0 2px 6px rgba(217, 119, 6, 0.35) !important;
+    }
+
+    .as-pn-back-main-arrow {
+        color: rgba(255, 255, 255, 0.6) !important;
+        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s ease !important;
+    }
+
+    .as-pn-back-main-wrap:hover .as-pn-back-main-arrow {
+        transform: rotate(180deg) !important;
+        color: #fef08a !important;
+    }
+
+    /* Popover Tooltip khi di chuột */
+    .as-pn-back-main-popover {
+        position: absolute !important;
+        top: calc(100% - 6px) !important;
+        left: 50% !important;
+        transform: translateX(-50%) translateY(8px) scale(0.97) !important;
+        width: 350px !important;
+        background: rgba(18, 22, 31, 0.98) !important;
+        backdrop-filter: blur(20px) !important;
+        -webkit-backdrop-filter: blur(20px) !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        border-radius: 16px !important;
+        box-shadow: 0 22px 50px -10px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.08) !important;
+        padding: 16px !important;
+        z-index: 10002 !important;
+        opacity: 0 !important;
+        visibility: hidden !important;
+        transition: opacity 0.22s cubic-bezier(0.16, 1, 0.3, 1), transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.22s ease !important;
+        pointer-events: none !important;
+        text-align: left !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Invisible hover bridge để không bị rớt hover */
+    .as-pn-back-main-popover::before {
+        content: '' !important;
+        position: absolute !important;
+        top: -16px !important;
+        left: 0 !important;
+        right: 0 !important;
+        height: 16px !important;
+    }
+
+    /* Caret pointer hướng lên */
+    .as-pn-popover-caret {
+        position: absolute !important;
+        top: -6px !important;
+        left: 50% !important;
+        margin-left: -6px !important;
+        width: 12px !important;
+        height: 12px !important;
+        background: #12161f !important;
+        border-left: 1px solid rgba(255, 255, 255, 0.14) !important;
+        border-top: 1px solid rgba(255, 255, 255, 0.14) !important;
+        transform: rotate(45deg) !important;
+    }
+
+    /* Hover trigger mở popover */
+    .as-pn-back-main-wrap:hover .as-pn-back-main-popover,
+    .as-pn-back-main-wrap:focus-within .as-pn-back-main-popover {
+        opacity: 1 !important;
+        visibility: visible !important;
+        transform: translateX(-50%) translateY(0) scale(1) !important;
+        pointer-events: auto !important;
+    }
+
+    .as-pn-popover-header {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        padding-bottom: 11px !important;
+        margin-bottom: 12px !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+    }
+
+    .as-pn-popover-pill {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.04em !important;
+        color: #f59e0b !important;
+    }
+
+    .as-pn-live-dot {
+        width: 7px !important;
+        height: 7px !important;
+        border-radius: 50% !important;
+        background: #10b981 !important;
+        box-shadow: 0 0 8px #10b981 !important;
+        animation: asLivePulse 2s infinite !important;
+    }
+
+    @keyframes asLivePulse {
+        0%, 100% { transform: scale(1); opacity: 1; }
+        50% { transform: scale(1.3); opacity: 0.7; }
+    }
+
+    .as-pn-popover-sub {
+        font-size: 11.5px !important;
+        color: #94a3b8 !important;
+        font-weight: 500 !important;
+    }
+
+    .as-pn-popover-card-box {
+        display: flex !important;
+        align-items: center !important;
+        gap: 12px !important;
+        padding: 12px 14px !important;
+        border-radius: 12px !important;
+        background: rgba(255, 255, 255, 0.04) !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        text-decoration: none !important;
+        transition: all 0.2s ease !important;
+        cursor: pointer !important;
+        box-sizing: border-box !important;
+    }
+
+    .as-pn-popover-card-box:hover {
+        background: rgba(217, 119, 6, 0.12) !important;
+        border-color: rgba(245, 158, 11, 0.35) !important;
+        transform: translateY(-1px) !important;
+    }
+
+    .as-pn-popover-logo-wrap {
+        flex-shrink: 0 !important;
+        width: 88px !important;
+        height: 52px !important;
+        border-radius: 10px !important;
+        background: #0b0e14 !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        padding: 5px 6px !important;
+        overflow: hidden !important;
+    }
+
+    .as-pn-popover-logo-img {
+        max-width: 100% !important;
+        max-height: 100% !important;
+        object-fit: contain !important;
+        filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)) !important;
+    }
+
+    .as-pn-popover-meta {
+        flex: 1 !important;
+        min-width: 0 !important;
+    }
+
+    .as-pn-popover-title-row {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 6px !important;
+    }
+
+    .as-pn-popover-main-title {
+        font-size: 14px !important;
+        font-weight: 700 !important;
+        color: #f8fafc !important;
+        line-height: 1.25 !important;
+    }
+
+    .as-pn-popover-action-arrow {
+        color: #f59e0b !important;
+        transition: transform 0.2s ease !important;
+        flex-shrink: 0 !important;
+    }
+
+    .as-pn-popover-card-box:hover .as-pn-popover-action-arrow {
+        transform: translateX(3px) !important;
+    }
+
+    .as-pn-popover-reminder-text {
+        font-size: 11.5px !important;
+        line-height: 1.45 !important;
+        color: #cbd5e1 !important;
+        margin-top: 4px !important;
+        margin-bottom: 0 !important;
+        display: -webkit-box !important;
+        -webkit-line-clamp: 2 !important;
+        -webkit-box-orient: vertical !important;
+        overflow: hidden !important;
+    }
+
+    /* Lưới các mục tính năng: Phân bổ cân đối 2 cột x 2 hàng đối xứng */
+    .as-pn-popover-tags {
+        display: grid !important;
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 8px !important;
+        margin-top: 12px !important;
+        margin-bottom: 14px !important;
+    }
+
+    .as-pn-popover-tag {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 6px !important;
+        font-size: 11.5px !important;
+        font-weight: 600 !important;
+        padding: 8px 10px !important;
+        border-radius: 8px !important;
+        background: rgba(255, 255, 255, 0.05) !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        color: #94a3b8 !important;
+        text-align: center !important;
+        white-space: nowrap !important;
+        box-sizing: border-box !important;
+        transition: all 0.2s ease !important;
+    }
+
+    .as-pn-popover-tag:hover {
+        background: rgba(245, 158, 11, 0.12) !important;
+        border-color: rgba(245, 158, 11, 0.3) !important;
+        color: #f59e0b !important;
+    }
+
+    .as-pn-popover-cta-btn {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 8px !important;
+        width: 100% !important;
+        height: 42px !important;
+        padding: 0 16px !important;
+        border-radius: 11px !important;
+        background: linear-gradient(135deg, #d97706, #ea580c) !important;
+        color: #ffffff !important;
+        font-size: 13px !important;
+        font-weight: 700 !important;
+        text-decoration: none !important;
+        box-shadow: 0 4px 14px rgba(217, 119, 6, 0.35) !important;
+        transition: all 0.22s ease !important;
+        box-sizing: border-box !important;
+        border: none !important;
+    }
+
+    .as-pn-popover-cta-btn:hover {
+        background: linear-gradient(135deg, #f59e0b, #ea580c) !important;
+        box-shadow: 0 6px 18px rgba(217, 119, 6, 0.45) !important;
+        transform: translateY(-1px) !important;
+        color: #ffffff !important;
+    }
+
+    .as-pn-popover-cta-btn svg {
+        transition: transform 0.2s ease !important;
+    }
+
+    .as-pn-popover-cta-btn:hover svg {
+        transform: translateX(4px) !important;
+    }
+
+    /* Light Mode styling cho Về Phim Chính & Popover */
+    html.light-mode .as-pn-back-main-link,
+    html.light-mode #sofa-header .as-pn-back-main-link {
+        background: rgba(217, 119, 6, 0.08) !important;
+        border: 1px solid rgba(217, 119, 6, 0.28) !important;
+        color: #b45309 !important;
+        text-shadow: none !important;
+    }
+
+    html.light-mode .as-pn-back-main-wrap:hover .as-pn-back-main-link,
+    html.light-mode #sofa-header .as-pn-back-main-wrap:hover .as-pn-back-main-link {
+        background: rgba(217, 119, 6, 0.16) !important;
+        border-color: #d97706 !important;
+        color: #92400e !important;
+        box-shadow: 0 4px 12px rgba(217, 119, 6, 0.15) !important;
+    }
+
+    html.light-mode .as-pn-back-main-arrow {
+        color: #b45309 !important;
+    }
+
+    html.light-mode .as-pn-back-main-popover {
+        background: rgba(255, 255, 255, 0.98) !important;
+        border: 1px solid #e7decb !important;
+        box-shadow: 0 18px 40px rgba(78, 64, 45, 0.16), 0 2px 10px rgba(0, 0, 0, 0.04) !important;
+    }
+
+    html.light-mode .as-pn-popover-caret {
+        background: #ffffff !important;
+        border-left: 1px solid #e7decb !important;
+        border-top: 1px solid #e7decb !important;
+    }
+
+    html.light-mode .as-pn-popover-header {
+        border-bottom-color: rgba(0, 0, 0, 0.08) !important;
+    }
+
+    html.light-mode .as-pn-popover-pill {
+        color: #b45309 !important;
+    }
+
+    html.light-mode .as-pn-popover-sub {
+        color: #78716c !important;
+    }
+
+    html.light-mode .as-pn-popover-card-box {
+        background: #faf7f2 !important;
+        border-color: #e7decb !important;
+    }
+
+    html.light-mode .as-pn-popover-card-box:hover {
+        background: rgba(217, 119, 6, 0.08) !important;
+        border-color: rgba(217, 119, 6, 0.35) !important;
+    }
+
+    html.light-mode .as-pn-popover-logo-wrap {
+        background: #ffffff !important;
+        border: 1px solid #e7decb !important;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+    }
+
+    html.light-mode .as-pn-popover-main-title {
+        color: #1c1917 !important;
+    }
+
+    html.light-mode .as-pn-popover-reminder-text {
+        color: #57534e !important;
+    }
+
+    html.light-mode .as-pn-popover-tag {
+        background: #f5f0e6 !important;
+        border: 1px solid #e7decb !important;
+        color: #57534e !important;
+    }
+
+    html.light-mode .as-pn-popover-tag:hover {
+        background: rgba(217, 119, 6, 0.1) !important;
+        border-color: rgba(217, 119, 6, 0.3) !important;
+        color: #92400e !important;
+    }
+
+    html.light-mode .as-pn-popover-cta-btn,
+    html.light-mode #sofa-header .as-pn-popover-cta-btn,
+    html.light-mode header .as-pn-popover-cta-btn {
+        background: linear-gradient(135deg, #d97706, #ea580c) !important;
+        background-color: #d97706 !important;
+        color: #ffffff !important;
+        box-shadow: 0 4px 14px rgba(217, 119, 6, 0.3) !important;
+        border: none !important;
+        display: flex !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+    }
+
+    html.light-mode .as-pn-popover-cta-btn span,
+    html.light-mode #sofa-header .as-pn-popover-cta-btn span,
+    .as-pn-popover-cta-btn span {
+        color: #ffffff !important;
+        display: inline-block !important;
+        font-weight: 700 !important;
+    }
+
+    html.light-mode .as-pn-popover-cta-btn svg,
+    html.light-mode #sofa-header .as-pn-popover-cta-btn svg,
+    .as-pn-popover-cta-btn svg {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+        display: inline-block !important;
+    }
+
+    html.light-mode .as-pn-popover-cta-btn:hover,
+    html.light-mode #sofa-header .as-pn-popover-cta-btn:hover,
+    html.light-mode header .as-pn-popover-cta-btn:hover {
+        background: linear-gradient(135deg, #f59e0b, #ea580c) !important;
+        background-color: #f59e0b !important;
+        box-shadow: 0 6px 18px rgba(217, 119, 6, 0.42) !important;
+        color: #ffffff !important;
+    }
+
+    @media (max-width: 1536px) {
+        .sofa-nav-links.as-pn-header-nav {
+            gap: 22px !important;
+            margin-left: 20px !important;
+        }
+        .as-pn-nav-link {
+            font-size: 13px !important;
+        }
+    }
+
+    @media (max-width: 1440px) {
+        .sofa-nav-links.as-pn-header-nav {
+            gap: 18px !important;
+            margin-left: 14px !important;
+        }
+        .as-pn-nav-link {
+            font-size: 12.5px !important;
+        }
+    }
+
+    @media (max-width: 1380px) {
+        .sofa-header-container {
+            padding-left: 16px !important;
+            padding-right: 16px !important;
+            height: 60px !important;
+            box-sizing: border-box !important;
+        }
+
+        .sofa-header-left-group {
+            flex: none !important;
+            gap: 8px !important;
+        }
+
+        .sofa-nav-links {
+            display: none !important;
+        }
+
+        .sofa-logo-img {
+            height: 38px !important;
+        }
+
+        .sofa-right-section {
+            margin-left: auto !important;
+            margin-right: 0 !important;
+            padding-right: 0 !important;
+            gap: 8px !important;
+        }
+
+        .sofa-icon-circle-btn {
+            width: 38px !important;
+            height: 38px !important;
+        }
+
+        .sofa-desktop-search-form,
+        .sofa-filter-btn {
+            display: none !important;
+        }
+
+        .sofa-mobile-search-btn {
+            display: flex !important;
+        }
+
+        /* Mobile Login Button: Restore original Pill shape (9999px) & Flush right alignment */
+        .sofa-login-rect-btn {
+            height: 36px !important;
+            padding: 0 16px !important;
+            font-size: 13px !important;
+            border-radius: 9999px !important;
+            margin-right: 0 !important;
+            box-sizing: border-box !important;
+        }
+    }
+
+    @media (max-width: 480px) {
+        .sofa-header-container {
+            padding-left: 12px !important;
+            padding-right: 12px !important;
+        }
+    }
+
+    /* 📱 Dấu 3 gạch menu ở nền kem trên Mobile (< 1024px) luôn luôn màu đen #1c1917, không để màu trắng */
+    @media (max-width: 1023px) {
+        html.light-mode .sofa-menu-btn,
+        html.light-mode #sofa-header .sofa-menu-btn,
+        html.light-mode header#sofa-header .sofa-menu-btn,
+        html.light-mode body .sofa-menu-btn,
+        html.light-mode body.page-phim-detail #sofa-header.scrolled .sofa-menu-btn,
+        html.light-mode body.has-desktop-hero #sofa-header .sofa-menu-btn,
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header .sofa-menu-btn,
+        html.light-mode body:has(.desktop-hero-showcase) #sofa-header .sofa-menu-btn,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header.scrolled .sofa-menu-btn,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header.scrolled .sofa-menu-btn,
+        .light-mode .sofa-menu-btn {
+            color: #1c1917 !important;
+            stroke: #1c1917 !important;
+        }
+
+        html.light-mode .sofa-menu-btn svg,
+        html.light-mode #sofa-header .sofa-menu-btn svg,
+        html.light-mode header#sofa-header .sofa-menu-btn svg,
+        html.light-mode body .sofa-menu-btn svg,
+        html.light-mode body.page-phim-detail #sofa-header.scrolled .sofa-menu-btn svg,
+        html.light-mode body.has-desktop-hero #sofa-header .sofa-menu-btn svg,
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header .sofa-menu-btn svg,
+        html.light-mode body:has(.desktop-hero-showcase) #sofa-header .sofa-menu-btn svg,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header.scrolled .sofa-menu-btn svg,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header.scrolled .sofa-menu-btn svg,
+        .light-mode .sofa-menu-btn svg,
+        html.light-mode .sofa-menu-btn svg path,
+        .light-mode .sofa-menu-btn svg path {
+            color: #1c1917 !important;
+            stroke: #1c1917 !important;
+            fill: none !important;
+        }
+
+        /* 🌟 Dấu 3 gạch trên mobile khi ở ĐẦU TRANG (chưa cuộn) của /phim, /phim-ngan và /phim-ngan/thong-tin trong DARK MODE là MÀU TRẮNG */
+        html:not(.light-mode) body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html:not(.light-mode) body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html:not(.light-mode) body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html:not(.light-mode) body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html:not(.light-mode) body.page-detail-mode #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html:not(.light-mode) body:has(#asHeroSection) #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html:not(.light-mode) body:has(#asDramaDetailView) #sofa-header:not(.scrolled) .sofa-menu-btn {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+        }
+
+        html:not(.light-mode) body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html:not(.light-mode) body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html:not(.light-mode) body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html:not(.light-mode) body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html:not(.light-mode) body.page-detail-mode #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html:not(.light-mode) body:has(#asHeroSection) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html:not(.light-mode) body:has(#asDramaDetailView) #sofa-header:not(.scrolled) .sofa-menu-btn svg {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+        }
+
+        html:not(.light-mode) body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html:not(.light-mode) body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html:not(.light-mode) body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html:not(.light-mode) body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html:not(.light-mode) body.page-detail-mode #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html:not(.light-mode) body:has(#asHeroSection) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html:not(.light-mode) body:has(#asDramaDetailView) #sofa-header:not(.scrolled) .sofa-menu-btn svg path {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+            fill: none !important;
+            filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65)) !important;
+        }
+
+        /* 📱 Light Mode: Khắc phục triệt để trên Mobile & mọi trang - luôn giữ dấu 3 gạch đen sắc nét trên thanh cuộn nền kem */
+        html.light-mode .sofa-menu-btn,
+        html.light-mode #sofa-header .sofa-menu-btn,
+        html.light-mode header#sofa-header .sofa-menu-btn,
+        html.light-mode #sofa-header.scrolled .sofa-menu-btn,
+        html.light-mode body .sofa-menu-btn,
+        html.light-mode body.page-phim-detail #sofa-header.scrolled .sofa-menu-btn,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header.scrolled .sofa-menu-btn,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header.scrolled .sofa-menu-btn,
+        html.light-mode body.page-phim-ngan #sofa-header.scrolled .sofa-menu-btn,
+        html.light-mode body.page-detail-mode #sofa-header.scrolled .sofa-menu-btn {
+            color: #1c1917 !important;
+            stroke: #1c1917 !important;
+        }
+
+        html.light-mode .sofa-menu-btn svg,
+        html.light-mode #sofa-header .sofa-menu-btn svg,
+        html.light-mode header#sofa-header .sofa-menu-btn svg,
+        html.light-mode #sofa-header.scrolled .sofa-menu-btn svg,
+        html.light-mode body .sofa-menu-btn svg,
+        html.light-mode body.page-phim-detail #sofa-header.scrolled .sofa-menu-btn svg,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header.scrolled .sofa-menu-btn svg,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header.scrolled .sofa-menu-btn svg,
+        html.light-mode body.page-phim-ngan #sofa-header.scrolled .sofa-menu-btn svg,
+        html.light-mode body.page-detail-mode #sofa-header.scrolled .sofa-menu-btn svg {
+            color: #1c1917 !important;
+            stroke: #1c1917 !important;
+            fill: none !important;
+        }
+
+        html.light-mode .sofa-menu-btn svg path,
+        html.light-mode #sofa-header .sofa-menu-btn svg path,
+        html.light-mode header#sofa-header .sofa-menu-btn svg path,
+        html.light-mode #sofa-header.scrolled .sofa-menu-btn svg path,
+        html.light-mode body .sofa-menu-btn svg path,
+        html.light-mode body.page-phim-detail #sofa-header.scrolled .sofa-menu-btn svg path,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header.scrolled .sofa-menu-btn svg path,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header.scrolled .sofa-menu-btn svg path,
+        html.light-mode body.page-phim-ngan #sofa-header.scrolled .sofa-menu-btn svg path,
+        html.light-mode body.page-detail-mode #sofa-header.scrolled .sofa-menu-btn svg path {
+            color: #1c1917 !important;
+            stroke: #1c1917 !important;
+            fill: none !important;
+            filter: none !important;
+        }
+
+        /* 🌟 MOBILE LIGHT MODE trên /phim khi ở ĐẦU TRANG (:not(.scrolled)): Dấu 3 gạch trần màu TRẮNG trên ảnh ngang; cuộn xuống (.scrolled) tự chuyển ĐEN #1c1917 trên nền kem */
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn {
+            background: transparent !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            border: none !important;
+            box-shadow: none !important;
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+        }
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+            fill: none !important;
+            filter: none !important;
+        }
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-menu-btn svg path {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+            fill: none !important;
+            filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55)) !important;
+        }
+
+        /* 🌟 RIÊNG /phim-ngan (TRANG CHỦ) VÀ /phim-ngan/thong-tin: KHI Ở ĐẦU TRANG (:not(.scrolled)): DẤU 3 GẠCH MÀU TRẮNG */
+        html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode):not(.page-recommend-mode) #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body.page-detail-mode #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body:has(#asHeroSection) #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode body:has(#asDramaDetailView) #sofa-header:not(.scrolled) .sofa-menu-btn,
+        html.light-mode header#sofa-header.is-phim-ngan:not(.scrolled) .sofa-menu-btn {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+        }
+
+        html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode):not(.page-recommend-mode) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body.page-detail-mode #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(#asHeroSection) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode body:has(#asDramaDetailView) #sofa-header:not(.scrolled) .sofa-menu-btn svg,
+        html.light-mode header#sofa-header.is-phim-ngan:not(.scrolled) .sofa-menu-btn svg {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+            fill: none !important;
+        }
+
+        html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode):not(.page-recommend-mode) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body.page-detail-mode #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(#asHeroSection) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode body:has(#asDramaDetailView) #sofa-header:not(.scrolled) .sofa-menu-btn svg path,
+        html.light-mode header#sofa-header.is-phim-ngan:not(.scrolled) .sofa-menu-btn svg path {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+            fill: none !important;
+            filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.65)) !important;
+        }
+    }
+
+/* Symmetric Mobile, Tablet & Desktop SEO Discovery Card (12 links: 3x4 Mobile, 4x3 Tablet, 6x2 Desktop) */
+.seo-discovery-box {
+    text-align: center;
+    padding: 16px 12px;
+}
+
+.seo-discovery-box h2 {
+    text-wrap: balance;
+    line-height: 1.4;
+    margin-bottom: 6px;
+}
+
+.seo-discovery-box p {
+    text-align: justify;
+    text-align-last: center;
+    text-justify: inter-word;
+    max-width: none;
+    margin-left: auto;
+    margin-right: auto;
+    margin-bottom: 14px;
+}
+
+.seo-discovery-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.seo-discovery-pill {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-height: 32px;
+    padding: 5px 6px;
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 374px) {
+    .seo-discovery-pill {
+        font-size: 10.5px;
+        padding: 5px 4px;
+    }
+}
+
+@media (min-width: 640px) {
+    .seo-discovery-box {
+        padding: 20px 20px;
+    }
+
+    .seo-discovery-box p {
+        max-width: none;
+        margin-bottom: 16px;
+    }
+
+    .seo-discovery-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .seo-discovery-pill {
+        min-height: 34px;
+        padding: 6px 10px;
+        font-size: 12.5px;
+    }
+}
+
+@media (min-width: 1024px) {
+    .seo-discovery-box {
+        padding: 22px 28px;
+    }
+
+    .seo-discovery-box p {
+        max-width: none;
+        margin-bottom: 18px;
+    }
+
+    .seo-discovery-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .seo-discovery-pill {
+        min-height: 36px;
+        padding: 6px 12px;
+        font-size: 13px;
+    }
+}

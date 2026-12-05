@@ -2193,7 +2193,29 @@
     <div class="movie-hero-backdrop-wrap absolute top-0 left-0 right-0 w-full h-[620px] sm:h-[680px] lg:h-[980px] xl:h-[1040px] 2xl:h-[1100px] z-0 overflow-hidden pointer-events-none">
         <div class="relative w-full h-full bg-transparent">
             <%
+                function __aphimSsrThumbUrl(rawUrl, width, quality) {
+                    if (!rawUrl || typeof rawUrl !== 'string') return '';
+                    const u = rawUrl.trim();
+                    if (!u || u.startsWith('/') || u.startsWith('data:') || u.includes('i0.wp.com/') || u.includes('wsrv.nl/')) return u;
+                    if (u.indexOf('image.tmdb.org/t/p/') !== -1) {
+                        const tmdbSize = width >= 480 ? 'w500' : (width >= 300 ? 'w342' : 'w185');
+                        return u.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/' + tmdbSize + '/');
+                    }
+                    try {
+                        const parsed = new URL(u);
+                        const host = parsed.hostname.toLowerCase();
+                        if (host.includes('phimimg.com') || host.includes('oncdn.vip') || host.startsWith('img.ophim')) {
+                            return 'https://i0.wp.com/' + parsed.host + parsed.pathname + parsed.search + (parsed.search ? '&' : '?') + 'w=' + width + '&quality=' + quality + '&ssl=1';
+                        }
+                        if (host.includes('ibyteimg.com') || host.includes('img.nguonc.com')) {
+                            return 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=' + width + '&q=' + quality + '&output=webp&we';
+                        }
+                    } catch (_) {}
+                    return u;
+                }
+
                 let ssrBackdropUrl = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+                let ssrBackdropSrcset = '';
                 let rawOriginBd = '';
                 if (typeof movie !== 'undefined' && movie) {
                     if (movie.backdrop_url) {
@@ -2204,7 +2226,9 @@
                         if (rawBd) {
                             rawBd = rawBd.replace(/(?:https?:\/\/[^\/]+)?\/?(?:uploads\/movies\/)+(upload\/vod\/)/, '$1');
                             if (rawBd.startsWith('http://') || rawBd.startsWith('https://')) {
-                                rawOriginBd = rawBd;
+                                rawOriginBd = rawBd.includes('phimimg.com/uploads/movies/img/')
+                                    ? rawBd.replace('phimimg.com/uploads/movies/img/', 'oncdn.vip/img/')
+                                    : rawBd;
                             } else {
                                 let cleanBd = rawBd.replace(/^\//, '');
                                 if (cleanBd.startsWith('img/')) {
@@ -2218,13 +2242,21 @@
                             ssrBackdropUrl = rawOriginBd;
                         }
                     }
+                    if (rawOriginBd && rawOriginBd.indexOf('image.tmdb.org/t/p/') !== -1) {
+                        const bdOrig = rawOriginBd.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/original/');
+                        const bd780 = rawOriginBd.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/w780/');
+                        ssrBackdropUrl = bdOrig;
+                        ssrBackdropSrcset = bd780 + ' 780w, ' + bdOrig + ' 1920w';
+                    }
                 }
             %>
             <img id="movieHeroBackdrop" alt="Xem phim <%= (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name) : 'APhim' %> Vietsub Full HD"
                 class="w-full h-full object-cover object-top transition-opacity duration-300 opacity-70 lg:opacity-40"
                 src="<%= ssrBackdropUrl %>"
+                <% if (ssrBackdropSrcset) { %>srcset="<%= ssrBackdropSrcset %>" sizes="(max-width: 767px) 390px, 100vw"<% } %>
                 data-fallback="<%= rawOriginBd %>"
-                onerror="if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}"
+                onerror="this.removeAttribute('srcset');if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}"
+                decoding="async"
                 fetchpriority="high" />
 
             <!-- ⚡ Zero-Latency Hydration: Nếu đã có ảnh sắc nét trong cache thì nạp tức thì 0ms không phải chờ -->
@@ -2236,15 +2268,31 @@
                         try {
                             localStorage.removeItem('tmdb_hero_v4_' + slug);
                             localStorage.removeItem('tmdb_hero_v5_' + slug);
+                            localStorage.removeItem('tmdb_hero_v6_' + slug);
                             sessionStorage.removeItem('tmdb_hero_v4_' + slug);
                             sessionStorage.removeItem('tmdb_hero_v5_' + slug);
+                            sessionStorage.removeItem('tmdb_hero_v6_' + slug);
                         } catch (_) {}
                         if (el && el.src && el.src.indexOf('image.tmdb.org') !== -1) return;
-                        var c = sessionStorage.getItem('tmdb_hero_v6_' + slug) || localStorage.getItem('tmdb_hero_v6_' + slug);
+                        var c = sessionStorage.getItem('tmdb_hero_v7_' + slug) || localStorage.getItem('tmdb_hero_v7_' + slug);
                         if (c) {
                             var d = JSON.parse(c);
                             if (d && d.backdrop && el) {
-                                el.src = d.backdrop;
+                                var bd = String(d.backdrop);
+                                if (bd.indexOf('image.tmdb.org/t/p/') !== -1) {
+                                    var bOrig = bd.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/original/');
+                                    var b780 = (d.backdrop780 && String(d.backdrop780).indexOf('image.tmdb.org/t/p/') !== -1)
+                                        ? d.backdrop780
+                                        : bd.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/w780/');
+                                    el.dataset.fallback = bOrig;
+                                    el.setAttribute('srcset', b780 + ' 780w, ' + bOrig + ' 1920w');
+                                    el.setAttribute('sizes', '(max-width: 767px) 390px, 100vw');
+                                    el.src = bOrig;
+                                } else {
+                                    el.removeAttribute('srcset');
+                                    el.dataset.fallback = bd;
+                                    el.src = bd;
+                                }
                             }
                         }
                     } catch(e) {}
@@ -2357,7 +2405,7 @@
                                                 rawOriginPoster = 'https://phimimg.com/uploads/movies/' + cleanP;
                                             }
                                         }
-                                        ssrPosterUrl = rawOriginPoster;
+                                        ssrPosterUrl = __aphimSsrThumbUrl(rawOriginPoster, 480, 85) || rawOriginPoster;
                                     }
                                 }
                             %>
@@ -2365,7 +2413,8 @@
                                 class="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-700"
                                 src="<%= ssrPosterUrl %>"
                                 data-fallback="<%= rawOriginPoster %>"
-                                onerror="if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}"
+                                onerror="this.removeAttribute('srcset');if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}"
+                                decoding="async"
                                 fetchpriority="high" />
                             <div id="posterQualityBadge"
                                 class="absolute top-4 left-4 text-xs font-bold px-3 py-1 rounded shadow-lg uppercase tracking-wider cinematic-gold-badge">
@@ -2938,6 +2987,12 @@
                                     margin-top: 4px !important;
                                 }
                             }
+                            @media (min-width: 1024px) {
+                                /* Dự giữ chiều cao khung Tab/Server/Bản chiếu trên Desktop để tránh đẩy nội dung gây CLS (+0.118) khi JS render */
+                                body.page-phim-detail .ap-movie-tab-system {
+                                    min-height: 270px;
+                                }
+                            }
                         </style>
 
                         <!-- HỆ THỐNG TAB THÔNG TIN PHIM -->
@@ -3084,14 +3139,21 @@
                                     <% if (typeof relatedMovies !== 'undefined' && Array.isArray(relatedMovies)) { %>
                                         <% relatedMovies.forEach(function(rel) {
                                             const relName = (rel && (rel.name || rel.origin_name)) ? String(rel.name || rel.origin_name).trim() : 'Phim Mới 2026';
-                                            let relImg = (rel && (rel.poster_url || rel.thumb_url)) ? String(rel.poster_url || rel.thumb_url).trim() : '/images/comment-mascot.webp';
-                                            if (relImg && !relImg.startsWith('http') && !relImg.startsWith('/')) {
-                                                relImg = 'https://phimimg.com/' + relImg.replace(/^\/+/, '');
+                                            let rawRelImg = (rel && (rel.poster_url || rel.thumb_url)) ? String(rel.poster_url || rel.thumb_url).trim() : '/images/comment-mascot.webp';
+                                            if (rawRelImg && !rawRelImg.startsWith('http') && !rawRelImg.startsWith('/')) {
+                                                const cleanRel = rawRelImg.replace(/^\/+/, '');
+                                                rawRelImg = cleanRel.startsWith('img/')
+                                                    ? 'https://oncdn.vip/' + cleanRel
+                                                    : (cleanRel.startsWith('upload/') || cleanRel.startsWith('uploads/') ? 'https://phimimg.com/' + cleanRel : 'https://phimimg.com/uploads/movies/' + cleanRel);
                                             }
+                                            if (rawRelImg && rawRelImg.includes('phimimg.com/uploads/movies/img/')) {
+                                                rawRelImg = rawRelImg.replace('phimimg.com/uploads/movies/img/', 'oncdn.vip/img/');
+                                            }
+                                            const optRelImg = (typeof __aphimSsrThumbUrl === 'function') ? (__aphimSsrThumbUrl(rawRelImg, 360, 82) || rawRelImg) : rawRelImg;
                                         %>
                                             <a href="/phim/<%= rel.slug %>" title="Xem phim <%= relName %> Full HD Vietsub" class="group block rounded-xl overflow-hidden bg-[#181b26] border border-white/5 hover:border-[#fcd576]/40">
                                                 <div class="relative aspect-[2/3] w-full overflow-hidden bg-[#141720]">
-                                                    <img src="<%= relImg %>" alt="Xem phim <%= relName %> Vietsub Full HD" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                                                    <img src="<%= optRelImg %>" data-fallback="<%= rawRelImg %>" onerror="if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}else{this.onerror=null;this.src='/images/comment-mascot.webp';}" alt="Xem phim <%= relName %> Vietsub Full HD" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                                                 </div>
                                                 <div class="p-2">
                                                     <span class="text-xs font-bold text-white truncate block"><%= relName %></span>
@@ -3124,6 +3186,10 @@
                                     targetBtn.classList.remove('text-white/85', 'text-gray-400', 'border-transparent');
                                     targetBtn.classList.add('text-[#fcd576]', 'border-[#fcd576]', 'font-bold', 'active');
                                 }
+
+                                try {
+                                    document.dispatchEvent(new CustomEvent('aphim:tabchange', { detail: { tab: tabName } }));
+                                } catch (_) {}
                             }
                         </script>
 
@@ -3300,14 +3366,27 @@
             <script src="/js/premium-ad-blocker.js?v=99" defer></script>
             <script src="/js/user.js?v=99" defer></script>
             <script src="/js/rating.js?v=99" defer></script>
-            <script src="/js/tmdb-api.js?v=102" defer></script>
+            <script src="/js/tmdb-api.js?v=20261205b" defer></script>
             <script src="/js/playlist-service.js?v=215" defer></script>
             <script src="/js/playlist-modal.js?v=215" defer></script>
             <script>
                 window.initialMovie = <%- JSON.stringify(typeof movie !== 'undefined' && movie ? movie : null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
                 window.initialEpisodes = <%- JSON.stringify(typeof episodes !== 'undefined' && episodes ? episodes : (typeof movie !== 'undefined' && movie && movie.episodes ? movie.episodes : [])).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
+                <%
+                    const ssrDetailEps = (typeof episodes !== 'undefined' && Array.isArray(episodes)) ? episodes : ((typeof movie !== 'undefined' && movie && Array.isArray(movie.episodes)) ? movie.episodes : []);
+                    const ssrDetailHasBilingualServer = ssrDetailEps.some(function (s) {
+                        const sn = String((s && s.server_name) || '').toLowerCase();
+                        return sn.includes('song ngữ') || sn.includes('song ngu');
+                    });
+                    const ssrDetailSlugCheck = (typeof slug !== 'undefined' && slug) ? String(slug) : '';
+                    const ssrDetailInBilingualCatalog = typeof bilingualSlugs !== 'undefined' && bilingualSlugs && (
+                        (typeof bilingualSlugs.has === 'function' && bilingualSlugs.has(ssrDetailSlugCheck)) ||
+                        (Array.isArray(bilingualSlugs) && bilingualSlugs.includes(ssrDetailSlugCheck))
+                    );
+                %>
+                window.__SSR_IS_BILINGUAL__ = <%- JSON.stringify(Boolean(ssrDetailHasBilingualServer || ssrDetailInBilingualCatalog)) %>;
             </script>
-            <script src="/js/movie-detail.js?v=20261201a" defer></script>
+            <script src="/js/movie-detail.js?v=20261205b" defer></script>
 
             <script>
                 (function () {
@@ -3317,7 +3396,7 @@
                         _prewarmed = true;
                         var assets = [
                             { href: '/css/watch-page.css?v=20261201a', as: 'style' },
-                            { href: '/js/watch.js?v=20261129', as: 'script' }
+                            { href: '/js/watch.js?v=20261205', as: 'script' }
                         ];
                         assets.forEach(function (item) {
                             try {
@@ -3371,9 +3450,76 @@
             <script src="/js/dropdown-hover-fix.js?v=99" defer></script>
             <script src="/js/sticky-nav.js?v=99" defer></script>
 
-            <!-- ====== Sidebar & Comments ====== -->
-            <script src="/js/top-weekly-sidebar.js?v=10016" defer></script>
-            <script src="/js/firebase-comments.js?v=20261201e" defer></script>
+            <!-- ====== Sidebar & Comments (Deferred off critical path) ====== -->
+            <script>
+                (function () {
+                    var sidebarLoaded = false;
+                    var commentsLoaded = false;
+                    function injectScript(src) {
+                        var s = document.createElement('script');
+                        s.src = src;
+                        s.defer = true;
+                        document.body.appendChild(s);
+                    }
+                    function loadSidebar() {
+                        if (sidebarLoaded) return;
+                        if (window.innerWidth < 1024) return;
+                        sidebarLoaded = true;
+                        injectScript('/js/top-weekly-sidebar.js?v=10016');
+                    }
+                    function loadComments() {
+                        if (commentsLoaded) return;
+                        commentsLoaded = true;
+                        injectScript('/js/firebase-comments.js?v=20261201e');
+                    }
+                    function setupDeferredWidgets() {
+                        var sidebarEl = document.getElementById('top-weekly-sidebar');
+                        if (sidebarEl) {
+                            var scheduleSidebar = function () {
+                                if (window.innerWidth < 1024) return;
+                                if ('requestIdleCallback' in window) {
+                                    requestIdleCallback(loadSidebar, { timeout: 1200 });
+                                } else {
+                                    setTimeout(loadSidebar, 600);
+                                }
+                            };
+                            if (document.readyState === 'complete') scheduleSidebar();
+                            else window.addEventListener('load', scheduleSidebar, { once: true });
+                            window.addEventListener('resize', loadSidebar, { passive: true });
+                        }
+
+                        var cmtEl = document.getElementById('comments-section');
+                        if (cmtEl) {
+                            if ('IntersectionObserver' in window) {
+                                var io = new IntersectionObserver(function (entries) {
+                                    if (entries.some(function (e) { return e.isIntersecting; })) {
+                                        io.disconnect();
+                                        loadComments();
+                                    }
+                                }, { rootMargin: '450px 0px' });
+                                io.observe(cmtEl);
+                            }
+                            ['pointerdown', 'focusin', 'touchstart'].forEach(function (ev) {
+                                cmtEl.addEventListener(ev, loadComments, { passive: true, once: true });
+                            });
+                            var fallbackComments = function () {
+                                if ('requestIdleCallback' in window) {
+                                    requestIdleCallback(loadComments, { timeout: 2500 });
+                                } else {
+                                    setTimeout(loadComments, 2000);
+                                }
+                            };
+                            if (document.readyState === 'complete') fallbackComments();
+                            else window.addEventListener('load', fallbackComments, { once: true });
+                        }
+                    }
+                    if (document.readyState === 'loading') {
+                        document.addEventListener('DOMContentLoaded', setupDeferredWidgets);
+                    } else {
+                        setupDeferredWidgets();
+                    }
+                })();
+            </script>
 
             <script src="/js/nav-active-indicator.js?v=99" defer></script>
 

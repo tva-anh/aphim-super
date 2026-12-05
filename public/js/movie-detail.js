@@ -19,6 +19,86 @@ if (!document.getElementById('anti-fouc-style') && !window.initialMovie) {
     document.head.appendChild(style);
 }
 
+// Host-aware small image resizer (#55): i0.wp.com for phimimg/oncdn/ophim, wsrv.nl for ibyteimg/nguonc, native w500/w185 for TMDB
+function _aphimRawOriginUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    let u = rawUrl.trim();
+    if (!u) return '';
+    try {
+        if (u.includes('i0.wp.com/')) {
+            const m = u.match(/^https?:\/\/i0\.wp\.com\/([^?]+)(?:\?(.*))?$/i);
+            if (m) return 'https://' + m[1];
+        }
+        if (u.includes('wsrv.nl/')) {
+            const parsed = new URL(u);
+            const inner = parsed.searchParams.get('url');
+            if (inner) u = inner;
+        }
+    } catch (_) {}
+    u = u.replace(/(?:https?:\/\/[^\/]+)?\/?(?:uploads\/movies\/)+(upload\/vod\/)/, '$1');
+    if (u.startsWith('http://') || u.startsWith('https://')) {
+        return u.includes('phimimg.com/uploads/movies/img/')
+            ? u.replace('phimimg.com/uploads/movies/img/', 'oncdn.vip/img/')
+            : u;
+    }
+    if (u.startsWith('/')) return u;
+    const clean = u.replace(/^\/+/, '');
+    if (clean.startsWith('img/')) return 'https://oncdn.vip/' + clean;
+    if (clean.startsWith('upload/') || clean.startsWith('uploads/')) return 'https://phimimg.com/' + clean;
+    return 'https://phimimg.com/uploads/movies/' + clean;
+}
+
+function _aphimDetailThumbUrl(rawUrl, width = 360, quality = 82) {
+    const direct = _aphimRawOriginUrl(rawUrl);
+    if (!direct || direct.startsWith('/') || direct.startsWith('data:')) return direct;
+    if (direct.includes('image.tmdb.org/t/p/')) {
+        const size = width >= 480 ? 'w500' : (width >= 260 ? 'w342' : 'w185');
+        return direct.replace(/\/t\/p\/(original|w\d+)\//, `/t/p/${size}/`);
+    }
+    try {
+        const parsed = new URL(direct);
+        const host = parsed.hostname.toLowerCase();
+        if (host.includes('phimimg.com') || host.includes('oncdn.vip') || host.startsWith('img.ophim')) {
+            const sep = parsed.search ? '&' : '?';
+            return `https://i0.wp.com/${parsed.host}${parsed.pathname}${parsed.search}${sep}w=${width}&quality=${quality}&ssl=1`;
+        }
+        if (host.includes('ibyteimg.com') || host.includes('img.nguonc.com')) {
+            return `https://wsrv.nl/?url=${encodeURIComponent(direct)}&w=${width}&q=${quality}&output=webp&we`;
+        }
+    } catch (_) {}
+    return direct;
+}
+
+function _aphimApplyHeroSrc(imgEl, url, wrapEl) {
+    if (!imgEl || !url) return;
+    if (wrapEl) wrapEl.classList.remove('is-vertical-bg');
+    if (url.includes('image.tmdb.org/t/p/')) {
+        const bOrig = url.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/original/');
+        const b780 = url.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/w780/');
+        imgEl.dataset.fallback = bOrig;
+        imgEl.setAttribute('srcset', `${b780} 780w, ${bOrig} 1920w`);
+        imgEl.setAttribute('sizes', '(max-width: 767px) 390px, 100vw');
+        imgEl.src = bOrig;
+    } else {
+        imgEl.removeAttribute('srcset');
+        imgEl.dataset.fallback = url;
+        imgEl.src = url;
+    }
+}
+
+window.__aphimTmdbImagesCache = window.__aphimTmdbImagesCache || new Map();
+function _aphimFetchTmdbImagesOnce(tmdbType, tmdbId) {
+    if (!tmdbId) return Promise.resolve([]);
+    const key = `${tmdbType}:${tmdbId}`;
+    if (window.__aphimTmdbImagesCache.has(key)) return window.__aphimTmdbImagesCache.get(key);
+    const p = fetch(`/api/tmdb/${tmdbType}/${tmdbId}/images`)
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => (data && Array.isArray(data.backdrops) ? data.backdrops : []))
+        .catch(() => []);
+    window.__aphimTmdbImagesCache.set(key, p);
+    return p;
+}
+
 if (typeof window.openLightbox === 'undefined') {
     window.openLightbox = function (images, index) {
         if (!images || images.length === 0) return;
@@ -275,73 +355,83 @@ async function loadMovieDetail(slug) {
 
         ophimOk = true;
 
-        // Fetch secondary servers in background: UPSERT — giữ nguyên server SSR (đặc biệt Song Ngữ ở đầu),
-        // cập nhật tập cho server trùng tên (bên nào nhiều tập hơn thì lấy bên đó), nối thêm server mới.
-        movieAPI.getMovieDetail(slug).then(fullData => {
-            const fetchedItem = fullData?.data?.item || fullData?.movie || fullData?.data?.movie;
-            const fetchedEps = fetchedItem?.episodes || fullData?.episodes;
-            if (fetchedEps && Array.isArray(fetchedEps) && fetchedEps.length > 0) {
-                const currentEps = Array.isArray(currentMovie.episodes) ? currentMovie.episodes : [];
-                // Fallback an toàn khi original_server_name bị undefined
-                const getServerKey = (s) => ((s && (s.original_server_name || s.server_name)) || '').trim().toLowerCase();
+        // Fetch secondary servers in background: defer until idle when SSR already hydrated episodes cleanly
+        const runBackgroundEpisodeUpsert = () => {
+            movieAPI.getMovieDetail(slug).then(fullData => {
+                const fetchedItem = fullData?.data?.item || fullData?.movie || fullData?.data?.movie;
+                const fetchedEps = fetchedItem?.episodes || fullData?.episodes;
+                if (fetchedEps && Array.isArray(fetchedEps) && fetchedEps.length > 0) {
+                    const currentEps = Array.isArray(currentMovie.episodes) ? currentMovie.episodes : [];
+                    // Fallback an toàn khi original_server_name bị undefined
+                    const getServerKey = (s) => ((s && (s.original_server_name || s.server_name)) || '').trim().toLowerCase();
 
-                // Map khóa -> server nhiều tập nhất trong fetchedEps
-                const keyToFetched = new Map();
-                for (const s of fetchedEps) {
-                    const key = getServerKey(s);
-                    if (!key) continue;
-                    const prev = keyToFetched.get(key);
-                    const prevCount = prev ? (prev.server_data || []).length : -1;
-                    const newCount = (s.server_data || []).length;
-                    if (newCount > prevCount) keyToFetched.set(key, s);
-                }
+                    // Map khóa -> server nhiều tập nhất trong fetchedEps
+                    const keyToFetched = new Map();
+                    for (const s of fetchedEps) {
+                        const key = getServerKey(s);
+                        if (!key) continue;
+                        const prev = keyToFetched.get(key);
+                        const prevCount = prev ? (prev.server_data || []).length : -1;
+                        const newCount = (s.server_data || []).length;
+                        if (newCount > prevCount) keyToFetched.set(key, s);
+                    }
 
-                // 1. Giữ nguyên thứ tự SSR; nếu fetched có server trùng khóa và nhiều tập hơn thì lấy bản fetched
-                const merged = [];
-                const usedKeys = new Set();
-                for (const s of currentEps) {
-                    const key = getServerKey(s);
-                    const better = key ? keyToFetched.get(key) : null;
-                    if (better && (better.server_data || []).length > (s.server_data || []).length) {
-                        merged.push(better);
-                    } else {
+                    // 1. Giữ nguyên thứ tự SSR; nếu fetched có server trùng khóa và nhiều tập hơn thì lấy bản fetched
+                    const merged = [];
+                    const usedKeys = new Set();
+                    for (const s of currentEps) {
+                        const key = getServerKey(s);
+                        const better = key ? keyToFetched.get(key) : null;
+                        if (better && (better.server_data || []).length > (s.server_data || []).length) {
+                            merged.push(better);
+                        } else {
+                            merged.push(s);
+                        }
+                        if (key) usedKeys.add(key);
+                    }
+
+                    // 2. Nối thêm các server chỉ có trong fetchedEps (không trùng khóa với SSR)
+                    for (const s of fetchedEps) {
+                        const key = getServerKey(s);
+                        if (key && usedKeys.has(key)) continue;
+                        if (key) usedKeys.add(key);
                         merged.push(s);
                     }
-                    if (key) usedKeys.add(key);
-                }
 
-                // 2. Nối thêm các server chỉ có trong fetchedEps (không trùng khóa với SSR)
-                for (const s of fetchedEps) {
-                    const key = getServerKey(s);
-                    if (key && usedKeys.has(key)) continue;
-                    if (key) usedKeys.add(key);
-                    merged.push(s);
-                }
+                    const currentEpCount = currentEps.reduce((acc, s) => acc + (s.server_data?.length || 0), 0);
+                    const mergedEpCount = merged.reduce((acc, s) => acc + (s.server_data?.length || 0), 0);
 
-                const currentEpCount = currentEps.reduce((acc, s) => acc + (s.server_data?.length || 0), 0);
-                const mergedEpCount = merged.reduce((acc, s) => acc + (s.server_data?.length || 0), 0);
+                    if (mergedEpCount > currentEpCount || merged.length > currentEps.length || currentEps.length === 0) {
+                        currentMovie.episodes = merged;
 
-                if (mergedEpCount > currentEpCount || merged.length > currentEps.length || currentEps.length === 0) {
-                    currentMovie.episodes = merged;
+                        // Cập nhật lại nội dung nếu trước đó là text giữ chỗ chiếu rạp
+                        if (fetchedItem.content && (!currentMovie.content || currentMovie.content.includes('công chiếu tại các cụm rạp'))) {
+                            currentMovie.content = fetchedItem.content;
+                            const descEl = document.querySelector('.movie-description') || document.querySelector('#movieDescription');
+                            if (descEl) descEl.innerHTML = currentMovie.content;
+                        }
 
-                    // Cập nhật lại nội dung nếu trước đó là text giữ chỗ chiếu rạp
-                    if (fetchedItem.content && (!currentMovie.content || currentMovie.content.includes('công chiếu tại các cụm rạp'))) {
-                        currentMovie.content = fetchedItem.content;
-                        const descEl = document.querySelector('.movie-description') || document.querySelector('#movieDescription');
-                        if (descEl) descEl.innerHTML = currentMovie.content;
+                        renderEpisodes(currentMovie.episodes);
+                        if (typeof renderVersions === 'function') renderVersions(currentMovie);
+                        if (typeof setupWatchButton === 'function') setupWatchButton(currentMovie);
+                        savePreloadedMovieData(currentMovie);
+
+                        // Đóng popup rạp nếu đang mở
+                        const openModal = document.getElementById('cinemaNoticeModal');
+                        if (openModal) openModal.remove();
                     }
-
-                    renderEpisodes(currentMovie.episodes);
-                    if (typeof renderVersions === 'function') renderVersions(currentMovie);
-                    if (typeof setupWatchButton === 'function') setupWatchButton(currentMovie);
-                    savePreloadedMovieData(currentMovie);
-
-                    // Đóng popup rạp nếu đang mở
-                    const openModal = document.getElementById('cinemaNoticeModal');
-                    if (openModal) openModal.remove();
                 }
-            }
-        }).catch(() => {});
+            }).catch(() => {});
+        };
+
+        const hasSsrEps = Array.isArray(currentMovie.episodes) && currentMovie.episodes.some(s => (s.server_data || []).length > 0);
+        if (!hasSsrEps || currentMovie.is_cinema || currentMovie.chieu_rap) {
+            runBackgroundEpisodeUpsert();
+        } else if ('requestIdleCallback' in window) {
+            requestIdleCallback(runBackgroundEpisodeUpsert, { timeout: 2000 });
+        } else {
+            setTimeout(runBackgroundEpisodeUpsert, 1200);
+        }
         return;
     }
 
@@ -563,23 +653,29 @@ function renderMovieDetail(movie) {
         document.title = `Thông Tin Phim ${movie.name} Full HD | APhim Super`;
     }
 
-    // Update poster
+    // Update poster (host-aware w=480 with direct origin fallback)
     const posterImg = document.getElementById('movieDetailPoster') || document.querySelector('.aspect-\\[2\\/3\\] img');
     if (posterImg) {
         posterImg.style.opacity = '1';
-        const rawPosterUrl = movie.poster_url || movie.thumb_url;
-        const targetPosterUrl = movieAPI.getImageURL(rawPosterUrl, 600, 85, true);
+        const rawPosterUrl = movie.poster_url || movie.thumb_url || '';
+        const directPosterUrl = _aphimRawOriginUrl(rawPosterUrl);
+        const targetPosterUrl = _aphimDetailThumbUrl(rawPosterUrl, 480, 85);
         const currentPosterSrc = posterImg.getAttribute('src') || '';
         const isPlaceholder = !currentPosterSrc || currentPosterSrc.startsWith('data:image/gif');
-        const hasValidMoviePoster = currentPosterSrc && (
-            (movie.poster_url && currentPosterSrc.includes(movie.poster_url)) ||
-            (movie.thumb_url && currentPosterSrc.includes(movie.thumb_url)) ||
-            currentPosterSrc === targetPosterUrl
+        const currentDirectPoster = _aphimRawOriginUrl(currentPosterSrc);
+        const hasValidMoviePoster = !isPlaceholder && Boolean(
+            (directPosterUrl && currentDirectPoster === directPosterUrl) ||
+            (targetPosterUrl && currentPosterSrc === targetPosterUrl) ||
+            (posterImg.complete && posterImg.naturalWidth > 0 && currentPosterSrc.includes(movie.slug))
         );
 
-        // Bắt lỗi ảnh poster: chỉ khi ảnh 1 lỗi hoặc 404 mới fallback sang TMDB hoặc thumb_url
         posterImg.onerror = () => {
-            console.warn('⚠️ [Detail] Poster gốc bị lỗi hoặc 404, kích hoạt fallback TMDB/nguồn phụ...');
+            posterImg.removeAttribute('srcset');
+            if (!posterImg.dataset.directFallbackTried && directPosterUrl && posterImg.src !== directPosterUrl) {
+                posterImg.dataset.directFallbackTried = '1';
+                posterImg.src = directPosterUrl;
+                return;
+            }
             posterImg.onerror = null;
             posterImg.style.opacity = '1';
             if (movie.tmdb && movie.tmdb.id && typeof imageOptimizer !== 'undefined') {
@@ -595,22 +691,22 @@ function renderMovieDetail(movie) {
                     }
                 }).then(url => {
                     if (url) {
-                        posterImg.src = url;
+                        posterImg.src = _aphimDetailThumbUrl(url, 480, 85);
                     } else if (movie.thumb_url) {
-                        posterImg.src = movieAPI.getImageURL(movie.thumb_url, 600, 85, true);
+                        posterImg.src = _aphimDetailThumbUrl(movie.thumb_url, 480, 85);
                     }
                     posterImg.style.opacity = '1';
                 }).catch(() => {
                     posterImg.style.opacity = '1';
                 });
             } else if (movie.thumb_url) {
-                posterImg.src = movieAPI.getImageURL(movie.thumb_url, 600, 85, true);
+                posterImg.src = _aphimDetailThumbUrl(movie.thumb_url, 480, 85);
                 posterImg.style.opacity = '1';
             }
         };
 
-        // Chỉ cập nhật src khi là placeholder hoặc poster chưa đúng với phim này
-        if (isPlaceholder || (!hasValidMoviePoster && targetPosterUrl)) {
+        if ((isPlaceholder || !hasValidMoviePoster) && targetPosterUrl) {
+            posterImg.dataset.fallback = directPosterUrl;
             posterImg.onload = () => {
                 posterImg.style.opacity = '1';
             };
@@ -619,46 +715,19 @@ function renderMovieDetail(movie) {
             posterImg.style.opacity = '1';
         }
         posterImg.alt = `Xem Phim ${movie.name} (${movie.year}) Full HD Vietsub tại APhim`;
-
-        // ⚡ Anti-Stall Watchdog: Nếu máy chủ phimimg.com bị nghẽn (>1s chưa nạp xong), chủ động bám sang TMDB siêu tốc
-        if (movie.tmdb && movie.tmdb.id && typeof imageOptimizer !== 'undefined') {
-            setTimeout(() => {
-                if (!posterImg.complete || posterImg.naturalWidth === 0) {
-                    console.warn('⚡ [Detail] Ảnh poster từ nguồn chính phản hồi lâu (>1s), kích hoạt tăng tốc TMDB...');
-                    imageOptimizer.getTMDBImageUrl({
-                        dataset: {
-                            tmdbSlug: movie.slug,
-                            tmdbId: movie.tmdb.id,
-                            tmdbName: movie.name,
-                            tmdbOriginName: movie.origin_name || '',
-                            tmdbYear: movie.year,
-                            tmdbType: 'poster',
-                            tmdbMediaType: movie.tmdb.type || (movie.type === 'series' ? 'tv' : 'movie')
-                        }
-                    }).then(url => {
-                        if (url && (!posterImg.complete || posterImg.naturalWidth === 0)) {
-                            posterImg.src = url;
-                            posterImg.style.opacity = '1';
-                        }
-                    }).catch(() => {});
-                }
-            }, 1000);
-        }
     }
 
-    // Update hero background image (Full bleed backdrop image)
+    // Update hero background image (Full bleed sharp w1280/w780 backdrop image)
     const bgImg = document.getElementById('movieHeroBackdrop') || document.querySelector('.absolute.top-0 img');
     if (bgImg) {
         const wrap = document.querySelector('.movie-hero-backdrop-wrap');
         const handleBgAspectRatio = (imgElement) => {
             if (!wrap || !imgElement.naturalWidth || !imgElement.naturalHeight) return;
             if (imgElement.naturalHeight >= imgElement.naturalWidth) {
-                // Vertical image (poster): stretch & heavy blur to act as frosted glass
                 imgElement.classList.add('blur-xl', 'lg:blur-2xl');
                 imgElement.classList.remove('blur-none', 'lg:blur-none');
                 wrap.classList.add('is-vertical-bg');
             } else {
-                // Horizontal image (backdrop): crisp & clear
                 imgElement.classList.remove('blur-xl', 'blur-2xl', 'lg:blur-2xl', 'lg:blur-3xl');
                 wrap.classList.remove('is-vertical-bg');
             }
@@ -666,14 +735,19 @@ function renderMovieDetail(movie) {
 
         const currentBgSrc = (bgImg.getAttribute('src') || '').trim();
         const hasValidSrc = currentBgSrc && !currentBgSrc.startsWith('data:image/gif') && !currentBgSrc.includes('placeholder');
-        const isTmdbImage = currentBgSrc.includes('image.tmdb.org');
 
-        // Bắt lỗi ảnh nền: chỉ khi ảnh 1 lỗi hoặc 404 mới fallback sang poster
         bgImg.onerror = () => {
+            bgImg.removeAttribute('srcset');
+            const fbDirect = bgImg.dataset.fallback;
+            if (!bgImg.dataset.tried && fbDirect && bgImg.src !== fbDirect) {
+                bgImg.dataset.tried = '1';
+                bgImg.src = fbDirect;
+                return;
+            }
             bgImg.onerror = null;
             if (movie.poster_url) {
-                const fallbackUrl = movieAPI.getImageURL(movie.poster_url, 1200, 90, true);
-                if (bgImg.src !== fallbackUrl) {
+                const fallbackUrl = _aphimRawOriginUrl(movie.poster_url);
+                if (fallbackUrl && bgImg.src !== fallbackUrl) {
                     bgImg.src = fallbackUrl;
                 }
             }
@@ -685,11 +759,11 @@ function renderMovieDetail(movie) {
             bgImg.addEventListener('load', () => handleBgAspectRatio(bgImg), { once: true });
         }
 
-        // 🛡️ CHỈ gán defaultBgUrl nếu trên trang HOÀN TOÀN chưa có ảnh nền hợp lệ (tránh chớp / giật / load lại đè lên TMDB)
         if (!hasValidSrc) {
-            const backdropUrl = movie.thumb_url || movie.poster_url;
-            if (backdropUrl) {
-                bgImg.src = movieAPI.getImageURL(backdropUrl, 1200, 90, true);
+            const rawBackdrop = movie.backdrop_url || movie.thumb_url || movie.poster_url;
+            const resolvedBd = _aphimRawOriginUrl(rawBackdrop);
+            if (resolvedBd) {
+                _aphimApplyHeroSrc(bgImg, resolvedBd, wrap);
             }
         }
     }
@@ -860,13 +934,17 @@ function renderMovieDetail(movie) {
     // Update categories and actors
     addMovieMetadata(movie);
 
-    // Populate tab system (Gallery, Cast, Recommendations, OST)
+    // Populate tab system (Synchronous initials cast immediately; TMDB/avatar/hidden tabs deferred)
     if (typeof populateMovieTabContents === 'function') {
         populateMovieTabContents(movie);
     }
 
-    // Load movie gallery
-    loadMovieGallery(movie);
+    // Defer optional movie gallery (only if container exists & movie has tmdb.id)
+    if (movie.tmdb && movie.tmdb.id && document.getElementById('movie-gallery-container')) {
+        const runGallery = () => loadMovieGallery(movie);
+        if ('requestIdleCallback' in window) requestIdleCallback(runGallery, { timeout: 2200 });
+        else setTimeout(runGallery, 900);
+    }
 
     // Update watch button
     setupWatchButton(movie);
@@ -891,44 +969,55 @@ function renderMovieDetail(movie) {
     // Tích hợp Các bản chiếu
     renderVersions(movie);
 
-    // 🖼️ Ảnh nền hero sắc nét từ TMDB: Chuyển đổi êm dịu (Smooth Fade-transition), tuyệt đối không giật cục
-    if (typeof getHeroImagesFromTMDB === 'function') {
+    // 🖼️ Ảnh nền hero sắc nét từ TMDB: skip nếu đã có ảnh TMDB hợp lệ hoặc phim tự up/backdrop custom
+    const heroElNow = document.getElementById('movieHeroBackdrop');
+    const heroSrcNow = (heroElNow && (heroElNow.getAttribute('src') || heroElNow.src)) || '';
+    const alreadyHasTmdbHero = heroSrcNow.includes('image.tmdb.org/t/p/');
+    if (alreadyHasTmdbHero && heroElNow) {
+        _aphimApplyHeroSrc(heroElNow, heroSrcNow, document.querySelector('.movie-hero-backdrop-wrap'));
+    } else if (typeof getHeroImagesFromTMDB === 'function' && !movie.is_custom && !movie.backdrop_url) {
         getHeroImagesFromTMDB(movie).then(function (result) {
             if (!result || !result.backdrop) return;
             var heroBackdrop = document.getElementById('movieHeroBackdrop');
             if (!heroBackdrop) return;
 
-            // Kiểm tra nếu ảnh hiện tại đã là ảnh TMDB sắc nét này rồi thì dừng ngay (0ms, không reload, không giật)
             var currentSrc = heroBackdrop.getAttribute('src') || heroBackdrop.src || '';
             var currentFile = currentSrc.split('?')[0].split('/').pop();
             var newFile = (result.backdrop || '').split('?')[0].split('/').pop();
             if (currentFile && newFile && currentFile === newFile) {
                 try {
-                    localStorage.setItem('tmdb_hero_v6_' + movie.slug, JSON.stringify(result));
+                    localStorage.setItem('tmdb_hero_v7_' + movie.slug, JSON.stringify(result));
                 } catch(e) {}
                 return;
             }
 
             var probe = new Image();
+            probe.decoding = 'async';
             probe.onload = function () {
                 if (!heroBackdrop) return;
-                const wrap = document.querySelector('.movie-hero-backdrop-wrap');
-                if (probe.naturalHeight >= probe.naturalWidth) {
-                    heroBackdrop.classList.add('blur-xl', 'lg:blur-2xl');
-                    if (wrap) wrap.classList.add('is-vertical-bg');
+                const applyReady = () => {
+                    const wrap = document.querySelector('.movie-hero-backdrop-wrap');
+                    if (probe.naturalHeight >= probe.naturalWidth) {
+                        heroBackdrop.classList.add('blur-xl', 'lg:blur-2xl');
+                        if (wrap) wrap.classList.add('is-vertical-bg');
+                    } else {
+                        heroBackdrop.classList.remove('blur-xl', 'blur-2xl', 'lg:blur-2xl', 'lg:blur-3xl');
+                        if (wrap) wrap.classList.remove('is-vertical-bg');
+                    }
+
+                    _aphimApplyHeroSrc(heroBackdrop, result.backdrop, wrap);
+
+                    try {
+                        localStorage.setItem('tmdb_hero_v7_' + movie.slug, JSON.stringify(result));
+                    } catch(e) {}
+                };
+                if (typeof probe.decode === 'function') {
+                    probe.decode().then(applyReady, applyReady);
                 } else {
-                    heroBackdrop.classList.remove('blur-xl', 'blur-2xl', 'lg:blur-2xl', 'lg:blur-3xl');
-                    if (wrap) wrap.classList.remove('is-vertical-bg');
+                    applyReady();
                 }
-
-                // Ảnh mới đã nạp sẵn 100% vào bộ nhớ RAM trình duyệt thông qua probe -> đổi src tức thì 0ms, không nhấp nháy
-                heroBackdrop.src = result.backdrop;
-
-                try {
-                    localStorage.setItem('tmdb_hero_v6_' + movie.slug, JSON.stringify(result));
-                } catch(e) {}
             };
-            probe.src = result.backdrop;
+            probe.src = (window.innerWidth < 768 && result.backdrop780) ? result.backdrop780 : result.backdrop;
         }).catch(function () {});
     }
 }
@@ -1083,29 +1172,26 @@ async function loadVersionCardImages(movie, isEpisodic) {
         }
     }
 
-    // 3. Nếu chưa đủ 4 ảnh (hoặc là phim lẻ): lấy từ danh sách ảnh cảnh phim (backdrops)
-    if (!stillUrls[0] || !stillUrls[1] || !stillUrls[2] || !stillUrls[3]) {
+    // 3. Nếu chưa đủ 4 ảnh (hoặc là phim lẻ): dùng /api/tmdb/:type/:id/images khi có tmdb.id (tránh gọi phimapi.com/.../images hay bị 404)
+    if ((!stillUrls[0] || !stillUrls[1] || !stillUrls[2] || !stillUrls[3]) && movie.tmdb && movie.tmdb.id) {
         try {
-            const res = await fetch(`https://phimapi.com/v1/api/phim/${encodeURIComponent(movie.slug)}/images`);
-            if (res.ok) {
-                const imgData = await res.json();
-                if (imgData.success && imgData.data && Array.isArray(imgData.data.images)) {
-                    const backdrops = imgData.data.images.filter(img => img.type === 'backdrop' || img.aspect_ratio > 1);
-                    let bIdx = 0;
-                    for (let i = 0; i < 4; i++) {
-                        if (!stillUrls[i] && backdrops[bIdx]?.file_path) {
-                            stillUrls[i] = `https://image.tmdb.org/t/p/w780${backdrops[bIdx].file_path}`;
-                            bIdx++;
-                        }
+            const tmdbType = (movie.tmdb.type === 'tv' || movie.type === 'series') ? 'tv' : 'movie';
+            const backdrops = await _aphimFetchTmdbImagesOnce(tmdbType, movie.tmdb.id);
+            if (Array.isArray(backdrops) && backdrops.length > 0) {
+                let bIdx = 0;
+                for (let i = 0; i < 4; i++) {
+                    if (!stillUrls[i] && backdrops[bIdx]?.file_path) {
+                        stillUrls[i] = `https://image.tmdb.org/t/p/w500${backdrops[bIdx].file_path}`;
+                        bIdx++;
                     }
                 }
             }
-        } catch (e) { }
+        } catch (e) {}
     }
 
-    // 4. Dự phòng mặc định từ poster / thumb nếu thiếu
-    const defaultThumb = typeof movieAPI !== 'undefined' ? movieAPI.getImageURL(movie.thumb_url || movie.poster_url, 400, 80, true) : 'https://phimimg.com/' + (movie.thumb_url || movie.poster_url);
-    const defaultPoster = typeof movieAPI !== 'undefined' ? movieAPI.getImageURL(movie.poster_url || movie.thumb_url, 400, 80, true) : 'https://phimimg.com/' + (movie.poster_url || movie.thumb_url);
+    // 4. Dự phòng mặc định từ poster / thumb qua proxy tối ưu w=420
+    const defaultThumb = _aphimDetailThumbUrl(movie.thumb_url || movie.poster_url, 420, 82);
+    const defaultPoster = _aphimDetailThumbUrl(movie.poster_url || movie.thumb_url, 420, 82);
 
     if (!stillUrls[0]) stillUrls[0] = defaultThumb;
     if (!stillUrls[1]) stillUrls[1] = defaultPoster;
@@ -1150,9 +1236,9 @@ function renderVersions(movie) {
     // Kiểm tra xem là phim bộ (có nhiều tập) hay phim lẻ (phim full 1 tập)
     const isEpisodic = serverData.length > 1 || (movie.type === 'series' && serverData.length > 0) || (movie.episode_total && parseInt(movie.episode_total, 10) > 1);
 
-    // Hình ảnh ban đầu dự phòng
-    const defaultThumb = typeof movieAPI !== 'undefined' ? movieAPI.getImageURL(movie.thumb_url || movie.poster_url, 400, 80, true) : 'https://phimimg.com/' + (movie.thumb_url || movie.poster_url);
-    const defaultPoster = typeof movieAPI !== 'undefined' ? movieAPI.getImageURL(movie.poster_url || movie.thumb_url, 400, 80, true) : 'https://phimimg.com/' + (movie.poster_url || movie.thumb_url);
+    // Hình ảnh ban đầu dự phòng (resized w=420)
+    const defaultThumb = _aphimDetailThumbUrl(movie.thumb_url || movie.poster_url, 420, 82);
+    const defaultPoster = _aphimDetailThumbUrl(movie.poster_url || movie.thumb_url, 420, 82);
 
     let catSlug = '';
     if (sName.includes('thuyết minh') || sName.includes('thuyet minh')) catSlug = '-thuyet-minh';
@@ -1465,74 +1551,67 @@ window.changeVersion = function (domain) {
     window.location.href = newUrl;
 };
 
-// Load movie gallery from API
+// Load movie gallery from cached TMDB proxy (never call phimapi.com/.../images which 404s on custom movies)
 async function loadMovieGallery(movie) {
     const galleryContainer = document.getElementById('movie-gallery-container');
     const scrollContainer = document.getElementById('movie-gallery-scroll');
     const galleryCount = document.getElementById('movie-gallery-count');
     if (!galleryContainer || !scrollContainer) return;
+    if (!movie || !movie.tmdb || !movie.tmdb.id) return;
 
     try {
-        const json = await movieAPI.getMovieImages(movie.slug);
-        if (!json) return;
+        const tmdbType = (movie.tmdb.type === 'tv' || movie.type === 'series') ? 'tv' : 'movie';
+        const backdrops = await _aphimFetchTmdbImagesOnce(tmdbType, movie.tmdb.id);
 
-        if (json.success && json.data && json.data.images && json.data.images.length > 0) {
-            const backdrops = json.data.images.filter(img => img.type === 'backdrop' || img.aspect_ratio > 1);
+        if (Array.isArray(backdrops) && backdrops.length > 0) {
+            window.movieGalleryImageUrls = backdrops.map(img => `https://image.tmdb.org/t/p/w1280${img.file_path}`);
+            galleryContainer.classList.remove('hidden');
+            galleryCount.textContent = `(${backdrops.length} ảnh)`;
 
-            if (backdrops.length > 0) {
-                window.movieGalleryImageUrls = backdrops.map(img => `https://image.tmdb.org/t/p/w1280${img.file_path}`);
-                galleryContainer.classList.remove('hidden');
-                galleryCount.textContent = `(${backdrops.length} ảnh)`;
+            scrollContainer.innerHTML = backdrops.map((img, index) => `
+                <div style="flex-shrink: 0; width: 280px; aspect-ratio: 16/9; max-width: 80vw;" class="rounded-xl overflow-hidden shadow-lg border border-white/10 group-hover:border-white/30 transition-colors relative cursor-pointer" onclick="openLightbox(window.movieGalleryImageUrls, ${index})">
+                    <img src="https://image.tmdb.org/t/p/w500${img.file_path}" alt="Cảnh phim ${movie.name}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover;" class="transform transition-transform duration-500 hover:scale-110">
+                </div>
+            `).join('');
 
-                scrollContainer.innerHTML = backdrops.map((img, index) => `
-                    <div style="flex-shrink: 0; width: 280px; aspect-ratio: 16/9; max-width: 80vw;" class="rounded-xl overflow-hidden shadow-lg border border-white/10 group-hover:border-white/30 transition-colors relative cursor-pointer" onclick="openLightbox(window.movieGalleryImageUrls, ${index})">
-                        <img src="https://image.tmdb.org/t/p/w780${img.file_path}" alt="Cảnh phim ${movie.name}" loading="lazy" style="width: 100%; height: 100%; object-fit: cover;" class="transform transition-transform duration-500 hover:scale-110">
-                    </div>
-                `).join('');
+            setupGalleryScroll();
 
-                setupGalleryScroll();
+            const versionsContainer = document.getElementById('versions-container');
+            const mobileEpisodesWrapper = document.getElementById('episodes-mobile')?.parentElement;
 
-                // Di chuyển phần hình ảnh xuống bên dưới mục "Các bản chiếu" (nếu có), hoặc dưới danh sách tập
-                const versionsContainer = document.getElementById('versions-container');
-                const mobileEpisodesWrapper = document.getElementById('episodes-mobile')?.parentElement;
-
-                if (window.innerWidth < 1024) {
-                    if (versionsContainer) {
-                        versionsContainer.after(galleryContainer);
-                        console.log('✅ Gallery container moved below versions-container (Mobile)');
-                    } else if (mobileEpisodesWrapper) {
-                        mobileEpisodesWrapper.after(galleryContainer);
-                        console.log('✅ Gallery container moved below mobile episodes list (Mobile)');
-                    }
-                } else {
-                    const descSection = document.querySelector('.mb-10.max-w-4xl') || document.querySelector('#movie-content-section') || document.querySelector('.mb-10.w-full.text-left');
-                    if (descSection) {
-                        descSection.before(galleryContainer);
-                        console.log('✅ Gallery container positioned above movie description on Desktop');
-                    }
+            if (window.innerWidth < 1024) {
+                if (versionsContainer) {
+                    versionsContainer.after(galleryContainer);
+                } else if (mobileEpisodesWrapper) {
+                    mobileEpisodesWrapper.after(galleryContainer);
                 }
+            } else {
+                const descSection = document.querySelector('.mb-10.max-w-4xl') || document.querySelector('#movie-content-section') || document.querySelector('.mb-10.w-full.text-left');
+                if (descSection) {
+                    descSection.before(galleryContainer);
+                }
+            }
 
-                // Update SVAP backgrounds with gallery images dynamically
-                const svapBg1 = document.getElementById('svap-bg-1');
-                const svapBg2 = document.getElementById('svap-bg-2');
-                const svapBg3 = document.getElementById('svap-bg-3');
+            // Update SVAP backgrounds with resized w500 gallery images
+            const svapBg1 = document.getElementById('svap-bg-1');
+            const svapBg2 = document.getElementById('svap-bg-2');
+            const svapBg3 = document.getElementById('svap-bg-3');
 
-                if (svapBg1 && svapBg2 && svapBg3) {
-                    const hasCustomStills = window._movieStillsCache && window._movieStillsCache[movie.slug] && window._movieStillsCache[movie.slug].isEpisodeSpecific;
-                    const img1 = backdrops[0]?.file_path;
-                    const img2 = backdrops[1]?.file_path || img1;
-                    const img3 = backdrops[2]?.file_path || img2;
+            if (svapBg1 && svapBg2 && svapBg3) {
+                const hasCustomStills = window._movieStillsCache && window._movieStillsCache[movie.slug] && window._movieStillsCache[movie.slug].isEpisodeSpecific;
+                const img1 = backdrops[0]?.file_path;
+                const img2 = backdrops[1]?.file_path || img1;
+                const img3 = backdrops[2]?.file_path || img2;
 
-                    if (!hasCustomStills) {
-                        if (img1) svapBg1.style.backgroundImage = `url('https://image.tmdb.org/t/p/w780${img1}')`;
-                        if (img2) svapBg2.style.backgroundImage = `url('https://image.tmdb.org/t/p/w780${img2}')`;
-                        if (img3) svapBg3.style.backgroundImage = `url('https://image.tmdb.org/t/p/w780${img3}')`;
-                    }
-                    if (img1) {
-                        const topBgImg = document.querySelector('.absolute.top-0 img');
-                        if (topBgImg && (!currentMovie || !currentMovie.thumb_url)) {
-                            topBgImg.src = `https://image.tmdb.org/t/p/w1280${img1}`;
-                        }
+                if (!hasCustomStills) {
+                    if (img1) svapBg1.style.backgroundImage = `url('https://image.tmdb.org/t/p/w500${img1}')`;
+                    if (img2) svapBg2.style.backgroundImage = `url('https://image.tmdb.org/t/p/w500${img2}')`;
+                    if (img3) svapBg3.style.backgroundImage = `url('https://image.tmdb.org/t/p/w500${img3}')`;
+                }
+                if (img1) {
+                    const topBgImg = document.getElementById('movieHeroBackdrop') || document.querySelector('.absolute.top-0 img');
+                    if (topBgImg && (!currentMovie || !currentMovie.thumb_url)) {
+                        _aphimApplyHeroSrc(topBgImg, `https://image.tmdb.org/t/p/original${img1}`, document.querySelector('.movie-hero-backdrop-wrap'));
                     }
                 }
             }
@@ -2643,305 +2722,363 @@ function cleanActorTitle(name) {
     return name.replace(/^(NSƯT|NSND|Nghệ sĩ|Đạo diễn|MC|Diễn viên)\s+/i, '').trim();
 }
 
-// Helper to fetch complete cast data with photos & fallbacks
+// Helper to fetch complete cast data with photos & fallbacks (deduped + throttled concurrency)
+window.__aphimCastDataPromises = window.__aphimCastDataPromises || new Map();
+
 async function fetchCastDataForMovie(movie) {
-    let tmdbCast = [];
-    let actorList = (movie.actor || []).filter(a => a && a.trim() !== '' && a !== 'Đang cập nhật');
-
-    // 1. Try existing tmdb.id
-    try {
-        if (movie.tmdb && movie.tmdb.id) {
-            const tmdbType = movie.tmdb.type === 'tv' ? 'tv' : 'movie';
-            const res = await fetch(`/api/tmdb/${tmdbType}/${movie.tmdb.id}/credits`);
-            if (res.ok) {
-                const cData = await res.json();
-                tmdbCast = cData.cast || [];
-            }
-        }
-    } catch (e) { }
-
-    // 2. Fallback TMDB multi search if tmdbCast is empty
-    if (tmdbCast.length === 0 && (movie.origin_name || movie.name)) {
-        try {
-            const queryName = movie.origin_name || movie.name;
-            const searchRes = await fetch(`/api/tmdb/search/multi?query=${encodeURIComponent(queryName)}`);
-            if (searchRes.ok) {
-                const sData = await searchRes.json();
-                if (sData.results && sData.results.length > 0) {
-                    const match = sData.results[0];
-                    const tmdbType = match.media_type === 'tv' ? 'tv' : 'movie';
-                    const credRes = await fetch(`/api/tmdb/${tmdbType}/${match.id}/credits`);
-                    if (credRes.ok) {
-                        const cData = await credRes.json();
-                        const candidateCast = cData.cast || [];
-                        
-                        // Strict validation: if actorList is provided, TMDB credits MUST have at least one matching actor.
-                        // Otherwise, it matched a completely unrelated film with the same generic title (e.g. Hamlet).
-                        if (actorList.length > 0) {
-                            const hasMatch = candidateCast.some(c => {
-                                if (!c || !c.name) return false;
-                                const cNorm = removeVietnameseAccents(c.name);
-                                const cOrig = removeVietnameseAccents(c.original_name || '');
-                                return actorList.some(a => {
-                                    const aNorm = removeVietnameseAccents(cleanActorTitle(a));
-                                    if (!aNorm || aNorm.length < 2) return false;
-                                    if (cNorm && cNorm === aNorm) return true;
-                                    if (cOrig && cOrig === aNorm) return true;
-                                    if (cNorm && cNorm.length >= 4 && aNorm.length >= 4 && (cNorm.includes(aNorm) || aNorm.includes(cNorm))) return true;
-                                    if (cOrig && cOrig.length >= 4 && aNorm.length >= 4 && (cOrig.includes(aNorm) || aNorm.includes(cOrig))) return true;
-                                    return false;
-                                });
-                            });
-                            if (hasMatch) {
-                                tmdbCast = candidateCast;
-                                movie._verifiedTmdb = { id: match.id, type: tmdbType };
-                            }
-                        } else {
-                            tmdbCast = candidateCast;
-                            movie._verifiedTmdb = { id: match.id, type: tmdbType };
-                        }
-                    }
-                }
-            }
-        } catch (e) { }
+    if (!movie) return [];
+    const slugKey = String(movie.slug || movie.name || '');
+    if (slugKey && window.__aphimCastDataPromises.has(slugKey)) {
+        return window.__aphimCastDataPromises.get(slugKey);
     }
 
-    // 3. Populate actorList if empty
-    if (actorList.length === 0 && tmdbCast.length > 0) {
-        actorList = tmdbCast.slice(0, 12).map(c => c.name);
-        const sidebarActorsEl = document.getElementById('sidebar-actors-text');
-        if (sidebarActorsEl) {
-            sidebarActorsEl.textContent = actorList.join(', ');
-        }
-    }
+    const work = (async () => {
+        let tmdbCast = [];
+        let actorList = (movie.actor || []).filter(a => a && a.trim() !== '' && a !== 'Đang cập nhật');
 
-    // 4. Map final cast with high quality photos & fallback avatars (Zero duplicate photo guarantee)
-    const targetActors = actorList.slice(0, 15);
-    const assignedCastIds = new Set();
-    const assignedPhotoUrls = new Set();
-
-    const result = [];
-    for (const actorName of targetActors) {
-        const cleanedName = cleanActorTitle(actorName);
-        const aNorm = removeVietnameseAccents(cleanedName);
-
-        // Strict name match only: Guard against empty/short strings to prevent false matching non-Latin names
-        let matched = null;
-        if (aNorm && aNorm.length >= 2) {
-            matched = tmdbCast.find(c => {
-                if (!c || !c.name || (c.id && assignedCastIds.has(c.id))) return false;
-                const cNorm = removeVietnameseAccents(c.name);
-                const cOrig = removeVietnameseAccents(c.original_name || '');
-                if (cNorm && cNorm === aNorm) return true;
-                if (cOrig && cOrig === aNorm) return true;
-                if (cNorm && cNorm.length >= 4 && aNorm.length >= 4 && (cNorm.includes(aNorm) || aNorm.includes(cNorm))) return true;
-                if (cOrig && cOrig.length >= 4 && aNorm.length >= 4 && (cOrig.includes(aNorm) || aNorm.includes(cOrig))) return true;
-                return false;
-            });
-        }
-
-        if (matched && matched.id) {
-            assignedCastIds.add(matched.id);
-        }
-
-        let profileUrl = matched && matched.profile_path ? `https://image.tmdb.org/t/p/w300${matched.profile_path}` : '';
-        const charName = matched && matched.character ? matched.character : 'Diễn viên';
-        const fallbackUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanedName || actorName)}&background=1e2130&color=fcd576&size=200&bold=true`;
-
-        // If no TMDB movie cast photo, fetch from cached actor avatar resolver (strict individual search)
-        if (!profileUrl) {
-            try {
-                if (typeof window.getActorAvatarClient === 'function') {
-                    const cachedAvatar = await window.getActorAvatarClient(cleanedName);
-                    if (cachedAvatar) profileUrl = cachedAvatar;
-                } else {
-                    const avatarRes = await fetch(`/api/actor-avatar?name=${encodeURIComponent(cleanedName)}`);
-                    if (avatarRes.ok) {
-                        const aData = await avatarRes.json();
-                        if (aData && aData.success && aData.url) {
-                            profileUrl = aData.url;
-                        }
-                    }
-                }
-            } catch (e) { }
-        }
-
-        // Anti-duplicate protection: If this photo URL has already been assigned to another actor, fallback to distinct initials avatar
-        if (profileUrl && assignedPhotoUrls.has(profileUrl)) {
-            profileUrl = '';
-        }
-        if (profileUrl) {
-            assignedPhotoUrls.add(profileUrl);
-        }
-
-        result.push({
-            name: actorName,
-            character: charName,
-            photoUrl: profileUrl || fallbackUrl,
-            fallbackUrl: fallbackUrl
-        });
-    }
-
-    return result;
-}
-
-// POPULATE MOVIE TABS CONTENT (Gallery, Diễn viên, Đề xuất, OST - Match Hình 1-5)
-async function populateMovieTabContents(movie) {
-    if (!movie) return;
-
-    // Fetch complete cast data once
-    const castData = await fetchCastDataForMovie(movie);
-
-    // 1. Gallery Tab (Images with Lightbox View)
-    const galleryGrid = document.getElementById('tab-gallery-images');
-    if (galleryGrid) {
-        let backdrops = [];
+        // 1. Try existing tmdb.id
         try {
             if (movie.tmdb && movie.tmdb.id) {
                 const tmdbType = movie.tmdb.type === 'tv' ? 'tv' : 'movie';
-                const res = await fetch(`/api/tmdb/${tmdbType}/${movie.tmdb.id}/images`);
+                const res = await fetch(`/api/tmdb/${tmdbType}/${movie.tmdb.id}/credits`);
                 if (res.ok) {
-                    const imgData = await res.json();
-                    backdrops = imgData.backdrops || [];
+                    const cData = await res.json();
+                    tmdbCast = cData.cast || [];
                 }
             }
-        } catch (e) { }
+        } catch (e) {}
 
-        // Fallback TMDB backdrops ONLY if TMDB search was verified to match this movie
-        if (backdrops.length === 0 && movie._verifiedTmdb) {
+        // 2. Fallback TMDB multi search ONLY when tmdbCast is empty (skip if custom movie without tmdb/actor hints)
+        if (tmdbCast.length === 0 && (movie.origin_name || movie.name) && !movie.is_custom) {
             try {
-                const imgRes = await fetch(`/api/tmdb/${movie._verifiedTmdb.type}/${movie._verifiedTmdb.id}/images`);
-                if (imgRes.ok) {
-                    const imgData = await imgRes.json();
-                    backdrops = imgData.backdrops || [];
+                const queryName = movie.origin_name || movie.name;
+                const searchRes = await fetch(`/api/tmdb/search/multi?query=${encodeURIComponent(queryName)}`);
+                if (searchRes.ok) {
+                    const sData = await searchRes.json();
+                    if (sData.results && sData.results.length > 0) {
+                        const match = sData.results[0];
+                        const tmdbType = match.media_type === 'tv' ? 'tv' : 'movie';
+                        const credRes = await fetch(`/api/tmdb/${tmdbType}/${match.id}/credits`);
+                        if (credRes.ok) {
+                            const cData = await credRes.json();
+                            const candidateCast = cData.cast || [];
+                            if (actorList.length > 0) {
+                                const hasMatch = candidateCast.some(c => {
+                                    if (!c || !c.name) return false;
+                                    const cNorm = typeof removeVietnameseAccents === 'function' ? removeVietnameseAccents(c.name) : c.name.toLowerCase();
+                                    const cOrig = typeof removeVietnameseAccents === 'function' ? removeVietnameseAccents(c.original_name || '') : (c.original_name || '').toLowerCase();
+                                    return actorList.some(a => {
+                                        const cleanedA = typeof cleanActorTitle === 'function' ? cleanActorTitle(a) : a;
+                                        const aNorm = typeof removeVietnameseAccents === 'function' ? removeVietnameseAccents(cleanedA) : cleanedA.toLowerCase();
+                                        if (!aNorm || aNorm.length < 2) return false;
+                                        if (cNorm && cNorm === aNorm) return true;
+                                        if (cOrig && cOrig === aNorm) return true;
+                                        if (cNorm && cNorm.length >= 4 && aNorm.length >= 4 && (cNorm.includes(aNorm) || aNorm.includes(cNorm))) return true;
+                                        if (cOrig && cOrig.length >= 4 && aNorm.length >= 4 && (cOrig.includes(aNorm) || aNorm.includes(cOrig))) return true;
+                                        return false;
+                                    });
+                                });
+                                if (hasMatch) {
+                                    tmdbCast = candidateCast;
+                                    movie._verifiedTmdb = { id: match.id, type: tmdbType };
+                                }
+                            } else {
+                                tmdbCast = candidateCast;
+                                movie._verifiedTmdb = { id: match.id, type: tmdbType };
+                            }
+                        }
+                    }
                 }
-            } catch (e) { }
+            } catch (e) {}
         }
 
-        if (backdrops.length > 0) {
-            window.tabGalleryImageUrls = backdrops.slice(0, 12).map((img) => `https://image.tmdb.org/t/p/w1280${img.file_path}`);
-            galleryGrid.innerHTML = backdrops.slice(0, 12).map((img, idx) => `
-                <div onclick="if(window.openLightbox) window.openLightbox(window.tabGalleryImageUrls, ${idx})" class="aspect-video rounded-xl overflow-hidden bg-gray-900 border border-white/10 hover:border-white/40 transition-all cursor-pointer shadow-lg group">
-                    <img src="https://image.tmdb.org/t/p/w780${img.file_path}" alt="Gallery Image" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" />
-                </div>
-            `).join('');
-        } else {
-            const fallbackImgs = [movie.poster_url, movie.thumb_url].filter(Boolean);
-            if (fallbackImgs.length > 0) {
-                window.tabGalleryImageUrls = fallbackImgs.map(url => url.startsWith('http') ? url : 'https://phimimg.com/' + url.replace(/^\//, ''));
-                galleryGrid.innerHTML = fallbackImgs.map((url, idx) => {
-                    const fullUrl = url.startsWith('http') ? url : 'https://phimimg.com/' + url.replace(/^\//, '');
-                    return `
-                        <div onclick="if(window.openLightbox) window.openLightbox(window.tabGalleryImageUrls, ${idx})" class="aspect-video rounded-xl overflow-hidden bg-gray-900 border border-white/10 hover:border-white/40 transition-all cursor-pointer shadow-lg group">
-                            <img src="${fullUrl}" alt="Gallery" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-                        </div>
-                    `;
-                }).join('');
-            } else {
-                galleryGrid.innerHTML = `<p class="text-gray-400 text-sm col-span-full">Đang cập nhật...</p>`;
+        // 3. Populate actorList if empty
+        if (actorList.length === 0 && tmdbCast.length > 0) {
+            actorList = tmdbCast.slice(0, 12).map(c => c.name);
+            const sidebarActorsEl = document.getElementById('sidebar-actors-text');
+            if (sidebarActorsEl) {
+                sidebarActorsEl.textContent = actorList.join(', ');
             }
         }
-    }
 
-    // 2. Diễn viên Tab (Thẻ chân dung bo góc điện ảnh, hiển thị đủ tên 2 dòng không cắt cụt)
+        // 4. Map cast & resolve missing photos using throttled getActorAvatarClient (capped max 10 avatar fallbacks)
+        const targetActors = actorList.slice(0, 12);
+        const assignedCastIds = new Set();
+        const assignedPhotoUrls = new Set();
+
+        const result = targetActors.map((actorName) => {
+            const cleanedName = typeof cleanActorTitle === 'function' ? cleanActorTitle(actorName) : String(actorName).trim();
+            const aNorm = typeof removeVietnameseAccents === 'function' ? removeVietnameseAccents(cleanedName) : cleanedName.toLowerCase();
+
+            let matched = null;
+            if (aNorm && aNorm.length >= 2) {
+                matched = tmdbCast.find(c => {
+                    if (!c || !c.name || (c.id && assignedCastIds.has(c.id))) return false;
+                    const cNorm = typeof removeVietnameseAccents === 'function' ? removeVietnameseAccents(c.name) : c.name.toLowerCase();
+                    const cOrig = typeof removeVietnameseAccents === 'function' ? removeVietnameseAccents(c.original_name || '') : (c.original_name || '').toLowerCase();
+                    if (cNorm && cNorm === aNorm) return true;
+                    if (cOrig && cOrig === aNorm) return true;
+                    if (cNorm && cNorm.length >= 4 && aNorm.length >= 4 && (cNorm.includes(aNorm) || aNorm.includes(cNorm))) return true;
+                    if (cOrig && cOrig.length >= 4 && aNorm.length >= 4 && (cOrig.includes(aNorm) || aNorm.includes(cOrig))) return true;
+                    return false;
+                });
+            }
+
+            if (matched && matched.id) {
+                assignedCastIds.add(matched.id);
+            }
+
+            let profileUrl = matched && matched.profile_path ? `https://image.tmdb.org/t/p/w185${matched.profile_path}` : '';
+            if (profileUrl && assignedPhotoUrls.has(profileUrl)) {
+                profileUrl = '';
+            }
+            if (profileUrl) {
+                assignedPhotoUrls.add(profileUrl);
+            }
+
+            const charName = matched && matched.character ? matched.character : 'Diễn viên';
+            const fallbackUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanedName || actorName)}&background=1e2130&color=fcd576&size=185&bold=true`;
+
+            return {
+                name: actorName,
+                cleanedName,
+                character: charName,
+                photoUrl: profileUrl,
+                fallbackUrl
+            };
+        });
+
+        // Resolve missing avatars through concurrency-limited window.getActorAvatarClient (max 2 concurrent)
+        const missingItems = result.filter(item => !item.photoUrl).slice(0, 10);
+        if (missingItems.length > 0 && typeof window.getActorAvatarClient === 'function') {
+            await Promise.all(missingItems.map(async (item) => {
+                try {
+                    const cachedAvatar = await window.getActorAvatarClient(item.cleanedName);
+                    if (cachedAvatar && !assignedPhotoUrls.has(cachedAvatar)) {
+                        assignedPhotoUrls.add(cachedAvatar);
+                        item.photoUrl = _aphimDetailThumbUrl(cachedAvatar, 185, 80);
+                        item.directPhotoUrl = cachedAvatar;
+                    }
+                } catch (_) {}
+            }));
+        }
+
+        result.forEach(item => {
+            if (!item.photoUrl) item.photoUrl = item.fallbackUrl;
+        });
+
+        return result;
+    })();
+
+    if (slugKey) window.__aphimCastDataPromises.set(slugKey, work);
+    return work;
+}
+
+function renderCastMarkup(castData) {
     const castGrid = document.getElementById('tab-cast-grid');
     if (castGrid && castData.length > 0) {
-        castGrid.innerHTML = castData.map(actor => `
-            <div class="ap-cast-tab-card flex flex-col group cursor-pointer transition-all duration-300 hover:-translate-y-1">
-                <div class="w-full aspect-[3/4] bg-[#0d0f1a] rounded-xl overflow-hidden shadow-md border border-white/10 group-hover:border-[#fcd576]/60 transition-all relative flex items-center justify-center">
-                    <img src="${actor.photoUrl}" alt="${actor.name}" class="w-full h-full object-cover object-[center_18%] group-hover:scale-105 transition-transform duration-500" loading="lazy" onerror="this.src='${actor.fallbackUrl}';" />
+        castGrid.innerHTML = castData.map(actor => {
+            const safeFb = ((actor.directPhotoUrl && actor.directPhotoUrl !== actor.photoUrl) ? actor.directPhotoUrl : actor.fallbackUrl).replace(/"/g, '&quot;');
+            const initialsFb = String(actor.fallbackUrl || '').replace(/"/g, '&quot;');
+            const safeName = String(actor.name || '').replace(/"/g, '&quot;');
+            const safeChar = String(actor.character || '').replace(/"/g, '&quot;');
+            return `
+                <div class="ap-cast-tab-card flex flex-col group cursor-pointer transition-all duration-300 hover:-translate-y-1">
+                    <div class="w-full aspect-[3/4] bg-[#0d0f1a] rounded-xl overflow-hidden shadow-md border border-white/10 group-hover:border-[#fcd576]/60 transition-all relative flex items-center justify-center">
+                        <img src="${actor.photoUrl}" data-safe-fb="${safeFb}" data-fallback="${initialsFb}" alt="${safeName}" class="w-full h-full object-cover object-[center_18%] group-hover:scale-105 transition-transform duration-500" loading="lazy" decoding="async" onerror="if(!this.dataset.tried && this.dataset.safeFb && this.src!==this.dataset.safeFb){this.dataset.tried='1';this.src=this.dataset.safeFb;}else{this.onerror=null;this.src=this.dataset.fallback;}" />
+                    </div>
+                    <div class="pt-2 text-center flex flex-col justify-center px-0.5">
+                        <h3 class="text-white font-semibold text-xs sm:text-[13px] line-clamp-2 leading-snug group-hover:text-[#fcd576] transition-colors" title="${safeName}">${actor.name}</h3>
+                        ${actor.character ? `<p class="text-gray-400 text-[10.5px] font-normal line-clamp-1 mt-0.5" title="${safeChar}">${actor.character}</p>` : ''}
+                    </div>
                 </div>
-                <div class="pt-2 text-center flex flex-col justify-center px-0.5">
-                    <h3 class="text-white font-semibold text-xs sm:text-[13px] line-clamp-2 leading-snug group-hover:text-[#fcd576] transition-colors" title="${actor.name}">${actor.name}</h3>
-                    ${actor.character ? `<p class="text-gray-400 text-[10.5px] font-normal line-clamp-1 mt-0.5" title="${actor.character}">${actor.character}</p>` : ''}
-                </div>
-            </div>
-        `).join('');
+            `;
+        }).join('');
     }
 
-    // 3. Đề xuất Tab (Match Hình 5)
-    const recGrid = document.getElementById('tab-recommend-grid');
-    if (recGrid) {
-        try {
-            let recItems = [];
-            if (typeof movieAPI !== 'undefined' && movieAPI.fetchWithFallback) {
-                const res = await movieAPI.fetchWithFallback('/danh-sach/phim-moi-cap-nhat?page=1&limit=12');
-                const rawData = await res.json();
-                const data = movieAPI.normalizeResponse ? movieAPI.normalizeResponse(rawData) : rawData;
-                recItems = (data?.data?.items || data?.items || []).filter(m => m && m.slug !== movie.slug).slice(0, 12);
-            }
-            if (!recItems || recItems.length === 0) {
-                const res = await fetch('https://phimapi.com/danh-sach/phim-moi-cap-nhat?page=1');
-                const data = await res.json();
-                recItems = (data?.items || []).filter(m => m && m.slug !== movie.slug).slice(0, 12);
-            }
-
-            if (recItems && recItems.length > 0) {
-                const isNodeSSR = (typeof window !== 'undefined' && window.__IS_NODE_SERVER__ === true);
-                recGrid.innerHTML = recItems.map(item => {
-                    const title = (item.name || item.title || '').replace(/"/g, '&quot;');
-                    const origin = (item.origin_name || '').replace(/"/g, '&quot;');
-                    const rawImg = item.poster_url || item.thumb_url || '';
-                    let imgUrl = rawImg;
-                    if (imgUrl && !imgUrl.startsWith('http')) {
-                        imgUrl = 'https://phimimg.com/' + imgUrl.replace(/^\//, '');
-                    }
-                    const detailUrl = `/phim/${item.slug}`;
-                    const epText = item.episode_current || 'Full';
-
-                    // Parse badges màu sắc (Match Hình 2)
-                    const langStr = (item.lang || '').toLowerCase();
-                    const isSub = langStr.includes('vietsub') || langStr.includes('phụ đề') || true;
-                    const isDub = langStr.includes('thuyết minh') || langStr.includes('lồng tiếng');
-                    const quality = (item.quality || 'FHD').toUpperCase();
-
-                    return `
-                        <a href="${detailUrl}" class="group flex flex-col rounded-2xl overflow-hidden bg-[#181b26] border border-white/5 hover:border-white/20 transition-all duration-300 hover:-translate-y-1 shadow-xl text-left">
-                            <div class="relative w-full aspect-[2/3] overflow-hidden bg-black/40 rounded-xl">
-                                <!-- Top-left Colored Badges (Match Hình 2) -->
-                                <div class="absolute top-2 left-2 flex items-center gap-1 z-10 flex-wrap max-w-[85%]">
-                                    ${isSub ? `<span class="bg-[#86efac] text-black font-extrabold text-[10px] px-1.5 py-0.5 rounded-md shadow-md leading-none">P.Đề</span>` : ''}
-                                    ${isDub ? `<span class="bg-[#86efac] text-black font-extrabold text-[10px] px-1.5 py-0.5 rounded-md shadow-md leading-none">T.Minh</span>` : ''}
-                                    <span class="bg-[#fcd576] text-black font-extrabold text-[10px] px-1.5 py-0.5 rounded-md shadow-md leading-none">${quality}</span>
-                                </div>
-
-                                <img src="${imgUrl}" alt="${title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" />
-
-                                <!-- Bottom-right Episode Badge -->
-                                <span class="absolute bottom-2 right-2 bg-black/60 backdrop-blur-md text-gray-300 font-bold text-[10px] px-1.5 py-0.5 rounded border border-white/10 shadow-md leading-none">${epText}</span>
-                            </div>
-                            <div class="p-3 flex flex-col gap-1 text-left">
-                                <h4 class="text-white font-bold text-xs sm:text-sm line-clamp-1 group-hover:text-[#fcd576] transition-colors text-left leading-snug" title="${title}">${title}</h4>
-                                ${origin ? `<p class="text-gray-400 text-[11px] line-clamp-1 font-normal text-left" title="${origin}">${origin}</p>` : ''}
-                            </div>
-                        </a>
-                    `;
-                }).join('');
-            }
-        } catch (e) {
-            console.warn('[MovieTab] Error populating recommendations:', e);
-        }
-    }
-
-    // 4. Side Cast Grid (Thẻ chân dung bo góc điện ảnh thẩm mỹ, cân khuôn mặt & hiển thị tên 2 dòng rõ ràng)
     const sideCastGrid = document.getElementById('movie-cast-side-grid');
     const sideCastSection = document.getElementById('movie-cast-side-section');
     if (sideCastGrid && castData.length > 0) {
         if (sideCastSection) sideCastSection.classList.remove('hidden');
-        sideCastGrid.innerHTML = castData.map(actor => `
-            <div class="ap-cast-card group cursor-pointer flex-shrink-0">
-                <div class="ap-cast-photo">
-                    <img src="${actor.photoUrl}" alt="${actor.name}" loading="lazy" onerror="this.src='${actor.fallbackUrl}';" />
+        sideCastGrid.innerHTML = castData.map(actor => {
+            const safeFb = ((actor.directPhotoUrl && actor.directPhotoUrl !== actor.photoUrl) ? actor.directPhotoUrl : actor.fallbackUrl).replace(/"/g, '&quot;');
+            const initialsFb = String(actor.fallbackUrl || '').replace(/"/g, '&quot;');
+            const safeName = String(actor.name || '').replace(/"/g, '&quot;');
+            const safeChar = String(actor.character || '').replace(/"/g, '&quot;');
+            return `
+                <div class="ap-cast-card group cursor-pointer flex-shrink-0">
+                    <div class="ap-cast-photo">
+                        <img src="${actor.photoUrl}" data-safe-fb="${safeFb}" data-fallback="${initialsFb}" alt="${safeName}" loading="lazy" decoding="async" onerror="if(!this.dataset.tried && this.dataset.safeFb && this.src!==this.dataset.safeFb){this.dataset.tried='1';this.src=this.dataset.safeFb;}else{this.onerror=null;this.src=this.dataset.fallback;}" />
+                    </div>
+                    <h3 class="ap-cast-name" title="${safeName}">${actor.name}</h3>
+                    ${actor.character && actor.character.trim().toLowerCase() !== 'diễn viên' ? `<p class="ap-cast-role" title="${safeChar}">${actor.character}</p>` : ''}
                 </div>
-                <h3 class="ap-cast-name" title="${actor.name}">${actor.name}</h3>
-                ${actor.character && actor.character.trim().toLowerCase() !== 'diễn viên' ? `<p class="ap-cast-role" title="${actor.character}">${actor.character}</p>` : ''}
-            </div>
-        `).join('');
+            `;
+        }).join('');
 
         if (window.alignTopWeeklyWithCast) {
             window.alignTopWeeklyWithCast();
             setTimeout(window.alignTopWeeklyWithCast, 300);
         }
+    }
+}
+
+async function populateGalleryTab(movie) {
+    const galleryGrid = document.getElementById('tab-gallery-images');
+    if (!galleryGrid || galleryGrid.dataset.loadedSlug === movie.slug) return;
+    galleryGrid.dataset.loadedSlug = movie.slug;
+
+    let backdrops = [];
+    try {
+        if (movie.tmdb && movie.tmdb.id) {
+            const tmdbType = movie.tmdb.type === 'tv' ? 'tv' : 'movie';
+            backdrops = await _aphimFetchTmdbImagesOnce(tmdbType, movie.tmdb.id);
+        }
+        if (backdrops.length === 0 && movie._verifiedTmdb) {
+            backdrops = await _aphimFetchTmdbImagesOnce(movie._verifiedTmdb.type, movie._verifiedTmdb.id);
+        }
+    } catch (e) {}
+
+    if (backdrops.length > 0) {
+        window.tabGalleryImageUrls = backdrops.slice(0, 12).map((img) => `https://image.tmdb.org/t/p/w1280${img.file_path}`);
+        galleryGrid.innerHTML = backdrops.slice(0, 12).map((img, idx) => `
+            <div onclick="if(window.openLightbox) window.openLightbox(window.tabGalleryImageUrls, ${idx})" class="aspect-video rounded-xl overflow-hidden bg-gray-900 border border-white/10 hover:border-white/40 transition-all cursor-pointer shadow-lg group">
+                <img src="https://image.tmdb.org/t/p/w500${img.file_path}" alt="Gallery Image" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async" />
+            </div>
+        `).join('');
+    } else {
+        const fallbackImgs = [movie.poster_url, movie.thumb_url].filter(Boolean);
+        if (fallbackImgs.length > 0) {
+            window.tabGalleryImageUrls = fallbackImgs.map(url => _aphimRawOriginUrl(url));
+            galleryGrid.innerHTML = fallbackImgs.map((url, idx) => {
+                const directUrl = _aphimRawOriginUrl(url);
+                const thumbUrl = _aphimDetailThumbUrl(url, 480, 82);
+                return `
+                    <div onclick="if(window.openLightbox) window.openLightbox(window.tabGalleryImageUrls, ${idx})" class="aspect-video rounded-xl overflow-hidden bg-gray-900 border border-white/10 hover:border-white/40 transition-all cursor-pointer shadow-lg group">
+                        <img src="${thumbUrl}" data-fallback="${directUrl}" onerror="if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}" alt="Gallery" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async" />
+                    </div>
+                `;
+            }).join('');
+        } else {
+            galleryGrid.innerHTML = `<p class="text-gray-400 text-sm col-span-full">Đang cập nhật...</p>`;
+        }
+    }
+}
+
+async function populateRecommendTab(movie) {
+    const recGrid = document.getElementById('tab-recommend-grid');
+    if (!recGrid) return;
+    // Keep SSR-rendered recommendations intact unless the grid is empty
+    if (recGrid.dataset.loadedSlug === movie.slug || recGrid.querySelectorAll('a').length > 0) return;
+    recGrid.dataset.loadedSlug = movie.slug;
+
+    try {
+        let recItems = [];
+        if (typeof movieAPI !== 'undefined' && movieAPI.fetchWithFallback) {
+            const res = await movieAPI.fetchWithFallback('/danh-sach/phim-moi-cap-nhat?page=1&limit=12');
+            const rawData = await res.json();
+            const data = movieAPI.normalizeResponse ? movieAPI.normalizeResponse(rawData) : rawData;
+            recItems = (data?.data?.items || data?.items || []).filter(m => m && m.slug !== movie.slug).slice(0, 12);
+        }
+        if (!recItems || recItems.length === 0) {
+            const res = await fetch('https://phimapi.com/danh-sach/phim-moi-cap-nhat?page=1');
+            const data = await res.json();
+            recItems = (data?.items || []).filter(m => m && m.slug !== movie.slug).slice(0, 12);
+        }
+
+        if (recItems && recItems.length > 0) {
+            recGrid.innerHTML = recItems.map(item => {
+                const title = (item.name || item.title || '').replace(/"/g, '&quot;');
+                const origin = (item.origin_name || '').replace(/"/g, '&quot;');
+                const rawImg = item.poster_url || item.thumb_url || '';
+                const directUrl = _aphimRawOriginUrl(rawImg);
+                const imgUrl = _aphimDetailThumbUrl(rawImg, 360, 82) || '/images/comment-mascot.webp';
+                const detailUrl = `/phim/${item.slug}`;
+                const epText = item.episode_current || 'Full';
+
+                const langStr = (item.lang || '').toLowerCase();
+                const isSub = langStr.includes('vietsub') || langStr.includes('phụ đề') || true;
+                const isDub = langStr.includes('thuyết minh') || langStr.includes('lồng tiếng');
+                const quality = (item.quality || 'FHD').toUpperCase();
+
+                return `
+                    <a href="${detailUrl}" class="group flex flex-col rounded-2xl overflow-hidden bg-[#181b26] border border-white/5 hover:border-white/20 transition-all duration-300 hover:-translate-y-1 shadow-xl text-left">
+                        <div class="relative w-full aspect-[2/3] overflow-hidden bg-black/40 rounded-xl">
+                            <div class="absolute top-2 left-2 flex items-center gap-1 z-10 flex-wrap max-w-[85%]">
+                                ${isSub ? `<span class="bg-[#86efac] text-black font-extrabold text-[10px] px-1.5 py-0.5 rounded-md shadow-md leading-none">P.Đề</span>` : ''}
+                                ${isDub ? `<span class="bg-[#86efac] text-black font-extrabold text-[10px] px-1.5 py-0.5 rounded-md shadow-md leading-none">T.Minh</span>` : ''}
+                                <span class="bg-[#fcd576] text-black font-extrabold text-[10px] px-1.5 py-0.5 rounded-md shadow-md leading-none">${quality}</span>
+                            </div>
+
+                            <img src="${imgUrl}" data-fallback="${directUrl}" onerror="if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}else{this.onerror=null;this.src='/images/comment-mascot.webp';}" alt="${title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" loading="lazy" decoding="async" />
+
+                            <span class="absolute bottom-2 right-2 bg-black/60 backdrop-blur-md text-gray-300 font-bold text-[10px] px-1.5 py-0.5 rounded border border-white/10 shadow-md leading-none">${epText}</span>
+                        </div>
+                        <div class="p-3 flex flex-col gap-1 text-left">
+                            <h4 class="text-white font-bold text-xs sm:text-sm line-clamp-1 group-hover:text-[#fcd576] transition-colors text-left leading-snug" title="${title}">${title}</h4>
+                            ${origin ? `<p class="text-gray-400 text-[11px] line-clamp-1 font-normal text-left" title="${origin}">${origin}</p>` : ''}
+                        </div>
+                    </a>
+                `;
+            }).join('');
+        }
+    } catch (e) {
+        console.warn('[MovieTab] Error populating recommendations:', e);
+    }
+}
+
+// POPULATE MOVIE TABS CONTENT (Initials cast instant; defer /api/actor-avatar & hidden tabs until viewport/click/idle)
+async function populateMovieTabContents(movie) {
+    if (!movie) return;
+
+    // 1. Render initial-letter cast placeholders synchronously (0 network calls, 0 layout shift)
+    const rawActors = (movie.actor || []).filter(a => a && a.trim() !== '' && a !== 'Đang cập nhật').slice(0, 12);
+    if (rawActors.length > 0) {
+        const placeholderCast = rawActors.map(actorName => {
+            const cleanedName = typeof cleanActorTitle === 'function' ? cleanActorTitle(actorName) : String(actorName).trim();
+            const fallbackUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanedName || actorName)}&background=1e2130&color=fcd576&size=185&bold=true`;
+            return { name: actorName, character: 'Diễn viên', photoUrl: fallbackUrl, fallbackUrl };
+        });
+        renderCastMarkup(placeholderCast);
+    }
+
+    // 2. Defer actor avatar API lookups until #movie-cast-side-section is near viewport, Cast tab clicked, or post-load idle
+    let castHydrated = false;
+    const triggerCastHydration = () => {
+        if (castHydrated) return;
+        castHydrated = true;
+        fetchCastDataForMovie(movie).then(castData => {
+            if (castData && castData.length > 0) renderCastMarkup(castData);
+        }).catch(() => {});
+    };
+
+    const sideCastSection = document.getElementById('movie-cast-side-section');
+    if (sideCastSection && 'IntersectionObserver' in window) {
+        const io = new IntersectionObserver((entries) => {
+            if (entries.some(e => e.isIntersecting)) {
+                io.disconnect();
+                triggerCastHydration();
+            }
+        }, { rootMargin: '250px 0px' });
+        io.observe(sideCastSection);
+    }
+
+    const scheduleIdleCast = () => {
+        if ('requestIdleCallback' in window) requestIdleCallback(triggerCastHydration, { timeout: 2600 });
+        else setTimeout(triggerCastHydration, 1800);
+    };
+    if (document.readyState === 'complete') scheduleIdleCast();
+    else window.addEventListener('load', scheduleIdleCast, { once: true });
+
+    // 3. Lazy-populate hidden tabs (Gallery & Recommend) strictly when activated
+    if (window._aphimTabChangeMovieSlug !== movie.slug) {
+        window._aphimTabChangeMovieSlug = movie.slug;
+        document.addEventListener('aphim:tabchange', (ev) => {
+            const tab = ev && ev.detail ? ev.detail.tab : '';
+            if (tab === 'cast') triggerCastHydration();
+            else if (tab === 'gallery') populateGalleryTab(movie);
+            else if (tab === 'recommend') populateRecommendTab(movie);
+        });
     }
 }
 window.populateMovieTabContents = populateMovieTabContents;

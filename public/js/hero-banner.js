@@ -210,14 +210,24 @@ async function loadHeroBanner() {
             layerA.src = firstBg;
         }
 
-        // ⚡ Nạp sẵn Layer B với slide 1 (chất lượng cũ gốc) để chuyển cảnh tiếp theo đạt 0ms
+        // ⚡ Hoãn nạp Layer B (Slide 1) sau window.load + decode() để Slide 0 (/original/) ăn trọn 100% băng thông ban đầu
         const layerB = document.getElementById('heroImageLayerB');
         if (layerB && heroSlides.length > 1) {
             const nextBg = heroSlides[1].rawImageUrl || heroSlides[1].imageUrl || getHeroImageUrl(heroSlides[1]);
-            if (nextBg && (!layerB.getAttribute('src') || layerB.getAttribute('src') !== nextBg)) {
-                layerB.src = nextBg;
-                layerB.setAttribute('data-movie-slug', heroSlides[1].slug || heroSlides[1].name || '');
-                layerB.setAttribute('data-original-src', nextBg);
+            const warmNextLayer = () => {
+                if (window.innerWidth < 1024 || currentSlideIndex !== 0) return;
+                if (nextBg && (!layerB.getAttribute('src') || layerB.getAttribute('src') !== nextBg)) {
+                    layerB.decoding = 'async';
+                    layerB.src = nextBg;
+                    layerB.setAttribute('data-movie-slug', heroSlides[1].slug || heroSlides[1].name || '');
+                    layerB.setAttribute('data-original-src', nextBg);
+                    if (typeof layerB.decode === 'function') layerB.decode().catch(() => {});
+                }
+            };
+            if (document.readyState === 'complete') {
+                setTimeout(warmNextLayer, 800);
+            } else {
+                window.addEventListener('load', () => setTimeout(warmNextLayer, 800), { once: true });
             }
         }
 
@@ -816,14 +826,22 @@ function switchHeroSlide(newIndex, explicitDirection, isAutoReturn) {
     updateHeroButtons(movie);
     setupHeroActions(movie);
 
-    // Chuẩn bị lớp ảnh nền tiếp theo (Lướt từ bên phải vào với 100% chất lượng gốc)
+    // Chuẩn bị lớp ảnh nền tiếp theo (Lướt từ bên phải vào với 100% chất lượng gốc + decode bất đồng bộ tránh khựng frame)
+    const transitionSeq = (window.__aphimHeroTransitionSeq = (window.__aphimHeroTransitionSeq || 0) + 1);
+    let decodeWait = Promise.resolve();
     if (nextLayer && currentLayer) {
         const targetSlug = movie.slug || movie.name || '';
         nextLayer.setAttribute('data-movie-slug', targetSlug);
         nextLayer.setAttribute('data-original-src', targetUrl);
-        nextLayer.decoding = 'sync';
+        nextLayer.decoding = 'async';
         if (nextLayer.getAttribute('src') !== targetUrl) {
             nextLayer.src = targetUrl;
+        }
+        if (typeof nextLayer.decode === 'function') {
+            decodeWait = Promise.race([
+                nextLayer.decode().catch(() => {}),
+                new Promise(r => setTimeout(r, 180))
+            ]);
         }
         nextLayer.style.willChange = 'opacity, transform';
         currentLayer.style.willChange = 'opacity, transform';
@@ -845,37 +863,50 @@ function switchHeroSlide(newIndex, explicitDirection, isAutoReturn) {
         heroInfoCol.style.transform = `translateZ(0) translateX(${-direction * 45}px)`;
     }
 
-    // 4. PHASE 2: Kích hoạt đồng thời hiệu ứng lướt êm ái cho CẢ 2 BÊN (Cùng 0.68s, cùng gia tốc chuẩn điện ảnh)
-    // Dùng double requestAnimationFrame chuẩn GPU để tránh hoàn toàn Forced Reflow (Layout Thrashing)
-    requestAnimationFrame(() => {
+    // 4. PHASE 2: Sau khi ảnh 2K/4K đã decode xong trong RAM (tối đa 180ms), kích hoạt hiệu ứng lướt GPU 60/120fps
+    decodeWait.then(() => {
+        if (window.__aphimHeroTransitionSeq !== transitionSeq) return;
         requestAnimationFrame(() => {
-            // Ảnh lớn lướt từ phải vào giữa
-            if (nextLayer && currentLayer) {
-                nextLayer.style.transition = 'opacity 0.68s cubic-bezier(0.25, 1, 0.5, 1), transform 0.78s cubic-bezier(0.16, 1, 0.3, 1)';
-                nextLayer.style.opacity = '1';
-                nextLayer.style.transform = 'translateZ(0) translateX(0) scale(1)';
+            requestAnimationFrame(() => {
+                if (window.__aphimHeroTransitionSeq !== transitionSeq) return;
+                // Ảnh lớn lướt từ phải vào giữa
+                if (nextLayer && currentLayer) {
+                    nextLayer.style.transition = 'opacity 0.68s cubic-bezier(0.25, 1, 0.5, 1), transform 0.78s cubic-bezier(0.16, 1, 0.3, 1)';
+                    nextLayer.style.opacity = '1';
+                    nextLayer.style.transform = 'translateZ(0) translateX(0) scale(1)';
 
-                currentLayer.style.transition = 'opacity 0.68s cubic-bezier(0.25, 1, 0.5, 1), transform 0.78s cubic-bezier(0.16, 1, 0.3, 1)';
-                currentLayer.style.opacity = '0';
-                currentLayer.style.transform = `translateZ(0) translateX(${-direction * 45}px) scale(1.02)`;
-            }
+                    currentLayer.style.transition = 'opacity 0.68s cubic-bezier(0.25, 1, 0.5, 1), transform 0.78s cubic-bezier(0.16, 1, 0.3, 1)';
+                    currentLayer.style.opacity = '0';
+                    currentLayer.style.transform = `translateZ(0) translateX(${-direction * 45}px) scale(1.02)`;
+                }
 
-            // Khung chữ / nội dung lướt nhẹ nhàng từ trái vào giữa (Đồng bộ 100% với ảnh nền)
-            if (heroInfoCol) {
-                heroInfoCol.style.transition = 'opacity 0.68s cubic-bezier(0.25, 1, 0.5, 1), transform 0.78s cubic-bezier(0.16, 1, 0.3, 1)';
-                heroInfoCol.style.opacity = '1';
-                heroInfoCol.style.transform = 'translateZ(0) translateX(0)';
-            }
+                // Khung chữ / nội dung lướt nhẹ nhàng từ trái vào giữa (Đồng bộ 100% với ảnh nền)
+                if (heroInfoCol) {
+                    heroInfoCol.style.transition = 'opacity 0.68s cubic-bezier(0.25, 1, 0.5, 1), transform 0.78s cubic-bezier(0.16, 1, 0.3, 1)';
+                    heroInfoCol.style.opacity = '1';
+                    heroInfoCol.style.transform = 'translateZ(0) translateX(0)';
+                }
+            });
         });
     });
 
-    // 5. PHASE 3: Hoàn tất chu kỳ chuyển cảnh & mở khóa thao tác nhanh
+    // 5. PHASE 3: Hoàn tất chu kỳ chuyển cảnh & mở khóa thao tác nhanh + giải mã sẵn slide kế tiếp trong RAM
     transitionTimer = setTimeout(() => {
         currentLayerName = currentLayerName === 'A' ? 'B' : 'A';
         isTransitioning = false;
         transitionTimer = null;
         startAutoSlideTimer();
-    }, 350);
+        if (Array.isArray(heroSlides) && heroSlides.length > 1) {
+            const upcoming = heroSlides[(newIndex + 1) % heroSlides.length];
+            const upcomingUrl = upcoming && (upcoming.rawImageUrl || upcoming.imageUrl || getHeroImageUrl(upcoming));
+            if (upcomingUrl) {
+                const pre = new Image();
+                pre.decoding = 'async';
+                pre.src = upcomingUrl;
+                if (typeof pre.decode === 'function') pre.decode().catch(() => {});
+            }
+        }
+    }, 380);
 
     // Giải phóng will-change & ẩn layer phụ sau khi animation 0.78s kết thúc để tiết kiệm VRAM GPU khi cuộn trang
     layerCleanupTimer = setTimeout(() => {
@@ -1299,6 +1330,7 @@ function preloadSlideImages(movies) {
         const img = new Image();
         img.decoding = 'async';
         img.src = targetUrl;
+        if (typeof img.decode === 'function') img.decode().catch(() => {});
     };
     setTimeout(doPreload, 3000);
 }

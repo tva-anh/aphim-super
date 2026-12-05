@@ -50,20 +50,16 @@
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45) !important;
     }
 
-    /* ─── CONTENT-VISIBILITY CHO SECTIONS NGOÀI KHUNG NHÌN (SOFAFLIX / NETFLIX STANDARD) ─── */
-    /* Loại trừ #mobile3DShowcaseSection và 2 section đầu tiên (above-the-fold) để tránh sập chiều cao 1 frame gây CLS */
-    .app-container > section:not(#mobile3DShowcaseSection):not(:first-of-type):not(:nth-of-type(2)),
+    /* ─── TỐI ƯU HIỂN THỊ SECTIONS DƯỚI NẾP GẤP TRÊN MOBILE (KHÔNG GÂY CLS KHI CUỘN) ─── */
+    /* Tắt content-visibility: auto trên mobile vì lệch contain-intrinsic-size gây CLS (+0.17) khi cuộn qua Song Ngữ / Footer; ảnh bên dưới đã loading="lazy" decoding="async" */
+    .app-container > section,
     .sn-country-row,
-    .phimmoi-section-wrapper {
-        content-visibility: auto;
-        contain-intrinsic-size: auto 340px;
+    .phimmoi-section-wrapper,
+    footer,
+    #sofaFooter {
+        content-visibility: visible !important;
+        contain-intrinsic-size: auto !important;
     }
-
-    /* Chiều cao dự giữ sát thực tế để tránh giật thanh cuộn (+1200px jump) ở nửa dưới trang */
-    .app-container > #top10Section { contain-intrinsic-size: auto 700px !important; }
-    .app-container > .rap-showcase-section { contain-intrinsic-size: auto 580px !important; }
-    .app-container > .trending-keywords-section { contain-intrinsic-size: auto 240px !important; }
-    .app-container > .faq-section { contain-intrinsic-size: auto 470px !important; }
 
     /* Giảm tải GPU trên Mobile cho Top 10 (bỏ 21 lớp filter/backdrop-blur trên ảnh & dropdown) */
     #top10Section img {
@@ -361,10 +357,7 @@ a, button, [role="button"], .normal-card-item, .sn-row-card, .de-cu-card, .featu
     transition: transform 0.06s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* ⚡ Hỗ trợ View Transitions API chuyển cảnh siêu mượt giữa /phim và /xem-phim */
-@view-transition {
-    navigation: auto;
-}
+/* Cross-document ViewTransition navigation opt-in disabled: deferred media="print" loading caused asymmetric opt-in (InvalidStateError); smooth entry handled uniformly by #aphim-page-enter-css in head.ejs */
 
 
 /* ==========================================================================

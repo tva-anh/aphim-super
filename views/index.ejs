@@ -3,38 +3,111 @@
 
 <head>
     <%- include('partials/head') %>
-        <% const _hero0Img=(typeof heroSlides !=='undefined' && Array.isArray(heroSlides) && heroSlides[0]) ?
-            (heroSlides[0].rawImageUrl || heroSlides[0].imageUrl) : null; if (_hero0Img) { %>
+        <%
+           const _TRANSPARENT_1PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+           const _optDesktopHeroUrl = (u) => {
+               if (!u || typeof u !== 'string') return '';
+               // Giữ nguyên 100% ảnh gốc (/original/ trên TMDB tự trả WebP 2K/4K siêu nét)
+               return u.trim();
+           };
+           const _optMobileHeroUrl = (u) => {
+               if (!u || typeof u !== 'string') return '';
+               const s = u.trim();
+               if (s.includes('image.tmdb.org/t/p/')) {
+                   return s.replace(/image\.tmdb\.org\/t\/p\/(?:original|w\d+)\//, 'image.tmdb.org/t/p/w780/');
+               }
+               return s;
+           };
+           const _optSmallThumbSsr = (u) => {
+               if (!u || typeof u !== 'string') return '';
+               let s = u.trim();
+               if (s.includes('image.tmdb.org/t/p/')) {
+                   return s.replace(/image\.tmdb\.org\/t\/p\/(?:original|w\d+)\//, 'image.tmdb.org/t/p/w500/');
+               }
+               try {
+                   const parsed = new URL(s);
+                   if (/(?:^|\.)(?:phimimg\.com|oncdn\.vip|ophim[a-z0-9.-]*)$/i.test(parsed.hostname)) {
+                       return 'https://i0.wp.com/' + parsed.host + parsed.pathname + '?w=240&quality=80&ssl=1';
+                   }
+                   if (/(?:^|\.)(?:ibyteimg\.com|nguonc\.com)$/i.test(parsed.hostname)) {
+                       return 'https://wsrv.nl/?url=' + encodeURIComponent(s) + '&w=240&q=80&output=webp&we';
+                   }
+               } catch (_) {}
+               return s;
+           };
+           const _normHeroSlides = (typeof heroSlides !== 'undefined' && Array.isArray(heroSlides) && heroSlides.length > 0)
+               ? heroSlides.map((h) => {
+                   if (!h || typeof h !== 'object') return h;
+                   const crispBg = _optDesktopHeroUrl(h.rawImageUrl || h.imageUrl || h.thumb_url || h.thumbUrl || h.poster_url || h.posterUrl || '');
+                   return {
+                       ...h,
+                       rawImageUrl: crispBg || h.rawImageUrl,
+                       imageUrl: crispBg || h.imageUrl
+                   };
+               })
+               : null;
+           const _hero0Img = (_normHeroSlides && _normHeroSlides[0]) ? (_normHeroSlides[0].rawImageUrl || _normHeroSlides[0].imageUrl) : null;
+           if (_hero0Img) { %>
             <link rel="preload" as="image" href="<%= _hero0Img %>" media="(min-width: 1024px)" fetchpriority="high">
-            <% } %>
-        <% const _hero1Img=(typeof heroSlides !=='undefined' && Array.isArray(heroSlides) && heroSlides[1]) ?
-            (heroSlides[1].rawImageUrl || heroSlides[1].imageUrl || heroSlides[1].thumb_url) : null; if (_hero1Img) { %>
-            <link rel="prefetch" as="image" href="<%= _hero1Img %>" media="(min-width: 1024px)">
-            <% } %>
-        <% const _mobileList=(typeof mobileShowcase !=='undefined' && Array.isArray(mobileShowcase) && mobileShowcase.length > 0) ? mobileShowcase : null;
+        <% } %>
+        <% const _mobileList = (typeof mobileShowcase !== 'undefined' && Array.isArray(mobileShowcase) && mobileShowcase.length > 0)
+               ? mobileShowcase.map((m) => {
+                   if (!m || typeof m !== 'object') return m;
+                   return {
+                       ...m,
+                       poster_url: _optMobileHeroUrl(m.poster_url || m.thumb_url || ''),
+                       thumb_url: _optMobileHeroUrl(m.thumb_url || m.poster_url || '')
+                   };
+               })
+               : null;
            const _mob0Poster = _mobileList ? (_mobileList[0].poster_url || _mobileList[0].thumb_url) : null;
            const _mob1Poster = (_mobileList && _mobileList[1]) ? (_mobileList[1].poster_url || _mobileList[1].thumb_url) : null;
            const _mobLastPoster = (_mobileList && _mobileList.length > 2) ? (_mobileList[_mobileList.length - 1].poster_url || _mobileList[_mobileList.length - 1].thumb_url) : null;
            if (_mob0Poster) { %>
-            <link rel="preload" as="image" href="<%= _mob0Poster %>" media="(max-width: 1023px)" fetchpriority="high">
-            <% } %>
+            <link rel="preload" as="image" href="<%= _mob0Poster %>" media="(max-width: 768px)" fetchpriority="high">
+        <% } %>
         <% if (_mob1Poster) { %>
-            <link rel="preload" as="image" href="<%= _mob1Poster %>" media="(max-width: 1023px)">
-            <% } %>
+            <link rel="preload" as="image" href="<%= _mob1Poster %>" media="(max-width: 768px)" fetchpriority="low">
+        <% } %>
         <% if (_mobLastPoster) { %>
-            <link rel="preload" as="image" href="<%= _mobLastPoster %>" media="(max-width: 1023px)">
-            <% } %>
+            <link rel="preload" as="image" href="<%= _mobLastPoster %>" media="(max-width: 768px)" fetchpriority="low">
+        <% } %>
+                <link rel="preconnect" href="https://i0.wp.com" crossorigin>
                 <link rel="preconnect" href="https://static-cgv.vncdn.vn" crossorigin>
                 <style>@media (min-width: 769px){#mobile3DShowcaseSection{display:none!important}} @media (max-width: 1023px){#desktopHeroShowcase{display:none!important}}</style>
                 <link rel="stylesheet" href="/css/mobile-3d-showcase.css?v=31" media="(max-width: 768px)">
                 <link rel="stylesheet" href="/css/hero-banner.css?v=198" media="(min-width: 1024px)">
                 <link rel="stylesheet" href="/css/interests-section.css?v=171">
                 <link rel="stylesheet" href="/css/home-layout.css?v=20261201a">
-                <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Playfair+Display:wght@600;700;800&display=swap"
-                    rel="stylesheet" media="print" data-defer-css="1">
-                <noscript>
-                    <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
-                </noscript>
+                <style id="home-cls-perf-stabilizer">
+                    /* Prevent post-scroll CLS across lazy sections & comment avatar frames */
+                    #slider-de-cu { min-height: 298px; }
+                    @media (min-width: 640px) { #slider-de-cu { min-height: 368px; } }
+                    @media (max-width: 639px) {
+                        #slider-cinema-hot { min-height: 362px !important; }
+                        .rap-hero-skeleton .rap-hero-body { min-height: 196px; }
+                    }
+                    @media (max-width: 1023px) {
+                        #homeCommentsSection,
+                        .home-comments-section,
+                        #top10Section,
+                        .top10-container {
+                            content-visibility: visible !important;
+                            contain-intrinsic-size: auto !important;
+                        }
+                    }
+                    @media (min-width: 1024px) {
+                        #homeCommentsSection, .home-comments-section { contain-intrinsic-size: auto 248px !important; }
+                        #top10Section, .top10-container { contain-intrinsic-size: auto 420px !important; }
+                    }
+                    #homeCommentsTrack { min-height: 157px; }
+                    @media (min-width: 640px) { #homeCommentsTrack { min-height: 165px; } }
+                    .home-card-avatar-wrap { width: 44px; height: 44px; flex: 0 0 44px; aspect-ratio: 1 / 1; }
+                    .home-card-avatar-circle { width: 35px; height: 35px; aspect-ratio: 1 / 1; }
+                    .home-card-frame-img { width: 49px; height: 49px; aspect-ratio: 1 / 1; }
+                    .home-card-gif-preview { width: 100px; height: 56px; aspect-ratio: 100 / 56; }
+                    .home-comment-mascot-img { aspect-ratio: 180 / 220; }
+                </style>
 </head>
 
 <body class="bg-[#1f2331] text-white antialiased has-desktop-hero">
@@ -71,19 +144,20 @@
          SECTION -0.2: DESKTOP HERO CINEMATIC SHOWCASE (STRICTLY DESKTOP ONLY: min-width: 1024px)
          Photo #1 + Photo #2 Replica - Seamless Top-to-Bottom 100vh Full Bleed
          ============================================== -->
-        <% const ssrHeroList=(typeof heroSlides !=='undefined' && Array.isArray(heroSlides) && heroSlides.length> 0) ?
-            heroSlides : null;
+        <% const ssrHeroList = _normHeroSlides;
             const ssrHero0 = (ssrHeroList && ssrHeroList.length > 0) ? ssrHeroList[0] : null;
             let rawBgImg = ssrHero0 ? (ssrHero0.rawImageUrl || ssrHero0.imageUrl || ssrHero0.thumb_url ||
             ssrHero0.thumbUrl || ssrHero0.poster_url || ssrHero0.posterUrl) :
             'https://phimimg.com/upload/vod/20260620-1/00083387b890aaac69f0490b3fda8c13.jpg';
-            // ⚡ Ảnh đầu tiên (Slide 0): Ưu tiên 100% chất lượng gốc nguyên bản cao nhất
+            rawBgImg = _optDesktopHeroUrl(rawBgImg);
+            // ⚡ Ảnh đầu tiên (Slide 0): Ưu tiên 100% chất lượng gốc / w1280 sắc nét trên Desktop
             const ssrBgImg = rawBgImg;
 
-            // ⚡ Ảnh kế tiếp (Slide 1): Nạp sẵn chất lượng cũ gốc ngay vào Layer B để chuyển cảnh tức thì 0ms
+            // ⚡ Ảnh kế tiếp (Slide 1): Nạp sẵn trên Desktop qua media hydration (tránh mobile tải ảnh nền ẩn)
             const ssrHero1 = (ssrHeroList && ssrHeroList.length > 1) ? ssrHeroList[1] : null;
             let rawBgImg1 = ssrHero1 ? (ssrHero1.rawImageUrl || ssrHero1.imageUrl || ssrHero1.thumb_url ||
             ssrHero1.thumbUrl || ssrHero1.poster_url || ssrHero1.posterUrl) : '';
+            rawBgImg1 = _optDesktopHeroUrl(rawBgImg1);
             const ssrSlug1 = ssrHero1 ? (ssrHero1.movieSlug || ssrHero1.slug || '') : '';
             const ssrTitle1 = ssrHero1 ? (ssrHero1.name || 'APhim Super') : '';
 
@@ -120,13 +194,68 @@
             <section id="desktopHeroShowcase" class="desktop-hero-showcase relative w-full select-none hidden lg:block">
                 <!-- Background Image & Clean Vignettes (Zero Foggy Overlay, Dual-Layer 60fps Cinema Transitions) -->
                 <div class="hero-bg-holder absolute inset-0 z-0 overflow-hidden">
-                    <!-- Dual Layer Hero Images for Flawless Cinematic Crossfade & Slide Transitions -->
+                    <!-- Dual Layer Hero Images for Flawless Cinematic Crossfade & Slide Transitions (lazy-hydrated on mobile <1024px so mobile never downloads desktop hero) -->
                     <img id="heroImageLayerA" class="hero-bg-layer is-active" alt="Xem phim <%= String(ssrTitle) %> Vietsub Full HD"
-                        src="<%= ssrBgImg %>" data-original-src="<%= rawBgImg %>" data-movie-slug="<%= ssrSlug %>"
+                        src="<%= _TRANSPARENT_1PX %>" data-desktop-src="<%= ssrBgImg %>" data-original-src="<%= rawBgImg %>" data-movie-slug="<%= ssrSlug %>"
                         loading="eager" fetchpriority="high" decoding="sync" />
-                    <img id="heroImageLayerB" class="hero-bg-layer" alt="Xem phim <%= String(ssrTitle1 || ssrTitle) %> Vietsub Full HD" src="<%= rawBgImg1 %>"
-                        data-original-src="<%= rawBgImg1 %>" data-movie-slug="<%= ssrSlug1 %>"
-                        style="opacity: 0; visibility: hidden;" loading="eager" decoding="async" />
+                    <img id="heroImageLayerB" class="hero-bg-layer" alt="Xem phim <%= String(ssrTitle1 || ssrTitle) %> Vietsub Full HD" src="<%= _TRANSPARENT_1PX %>"
+                        data-desktop-src="<%= rawBgImg1 %>" data-original-src="<%= rawBgImg1 %>" data-movie-slug="<%= ssrSlug1 %>"
+                        style="opacity: 0; visibility: hidden;" loading="lazy" decoding="async" />
+                    <script>
+                        (function hydrateDesktopHeroImages(){
+                            function applyDesktopHero(){
+                                if (window.innerWidth < 1024) return;
+                                var layerA = document.getElementById('heroImageLayerA');
+                                if (layerA && layerA.dataset.desktopSrc && layerA.getAttribute('src') !== layerA.dataset.desktopSrc) {
+                                    layerA.src = layerA.dataset.desktopSrc;
+                                }
+                                var layerB = document.getElementById('heroImageLayerB');
+                                if (layerB && layerB.dataset.desktopSrc && !layerB.dataset.deferredBound) {
+                                    layerB.dataset.deferredBound = '1';
+                                    var warmLayerB = function() {
+                                        if (window.innerWidth < 1024) return;
+                                        if (layerB.getAttribute('src') !== layerB.dataset.desktopSrc) {
+                                            layerB.decoding = 'async';
+                                            layerB.src = layerB.dataset.desktopSrc;
+                                            if (typeof layerB.decode === 'function') layerB.decode().catch(function(){});
+                                        }
+                                    };
+                                    if (document.readyState === 'complete') {
+                                        setTimeout(warmLayerB, 600);
+                                    } else {
+                                        window.addEventListener('load', function() { setTimeout(warmLayerB, 600); }, { once: true });
+                                    }
+                                }
+                                var logoImg = document.getElementById('heroTitleImg');
+                                if (logoImg && logoImg.dataset.desktopSrc && logoImg.getAttribute('src') !== logoImg.dataset.desktopSrc) {
+                                    logoImg.src = logoImg.dataset.desktopSrc;
+                                }
+                                var thumbs = document.querySelectorAll('#heroThumbnails img[data-desktop-src]');
+                                for (var i = 0; i < thumbs.length; i++) {
+                                    var tImg = thumbs[i];
+                                    if (tImg.getAttribute('src') !== tImg.dataset.desktopSrc) {
+                                        tImg.src = tImg.dataset.desktopSrc;
+                                    }
+                                }
+                                var interestBgs = document.querySelectorAll('.interest-bg-img[data-desktop-bg]');
+                                for (var j = 0; j < interestBgs.length; j++) {
+                                    var bgEl = interestBgs[j];
+                                    if (!bgEl.dataset.bgApplied) {
+                                        bgEl.dataset.bgApplied = '1';
+                                        bgEl.style.backgroundImage = "url('" + bgEl.dataset.desktopBg + "')";
+                                    }
+                                }
+                            }
+                            window.__applyDesktopHeroMedia = applyDesktopHero;
+                            applyDesktopHero();
+                            if (!window.__aphimDesktopHeroHydrateBound && window.matchMedia) {
+                                window.__aphimDesktopHeroHydrateBound = true;
+                                var mq = window.matchMedia('(min-width: 1024px)');
+                                if (mq.addEventListener) mq.addEventListener('change', function(e){ if (e.matches) applyDesktopHero(); });
+                                else if (mq.addListener) mq.addListener(function(e){ if (e.matches) applyDesktopHero(); });
+                            }
+                        })();
+                    </script>
                     <!-- Fallback element for compatibility -->
                     <img id="heroImage" class="hidden" alt="Xem phim <%= String(ssrTitle) %> Vietsub Full HD" data-src="<%= ssrBgImg %>" />
 
@@ -148,7 +277,7 @@
                             <!-- Title & Origin Subtitle -->
                             <div class="hero-title-box">
                                 <% if (ssrLogo) { %>
-                                    <img id="heroTitleImg" src="<%= ssrLogo %>" alt="<%= ssrTitle %>"
+                                    <img id="heroTitleImg" src="<%= _TRANSPARENT_1PX %>" data-desktop-src="<%= ssrLogo %>" alt="<%= ssrTitle %>"
                                         class="w-auto h-auto max-h-[75px] md:max-h-[110px] lg:max-h-[130px] object-contain drop-shadow-2xl transition-opacity duration-300"
                                         style="filter: drop-shadow(0px 4px 10px rgba(0,0,0,0.8));">
                                     <h2 id="heroTitle" style="display: none;">
@@ -288,13 +417,9 @@
                             <div id="heroThumbnails" class="flex items-center gap-2">
                                 <% if (ssrHeroList && ssrHeroList.length> 0) { %>
                                     <% ssrHeroList.forEach((m, idx)=> {
-                                        let thumbImg = m.thumb_url || m.thumbUrl || m.imageUrl || m.poster_url ||
+                                        let thumbImg = _optSmallThumbSsr(m.thumb_url || m.thumbUrl || m.imageUrl || m.poster_url ||
                                         m.posterUrl ||
-                                        'https://phimimg.com/upload/vod/20260620-1/00083387b890aaac69f0490b3fda8c13.jpg';
-                                        if (thumbImg && thumbImg.includes('image.tmdb.org/t/p/original/')) {
-                                        thumbImg = thumbImg.replace('image.tmdb.org/t/p/original/',
-                                        'image.tmdb.org/t/p/w500/');
-                                        }
+                                        'https://phimimg.com/upload/vod/20260620-1/00083387b890aaac69f0490b3fda8c13.jpg');
                                         %>
                                         <div class="hero-thumb-item <%= idx === 0 ? 'hero-thumb-active active' : '' %>"
                                             onclick="switchHeroSlide(<%= idx %>)" data-slide-index="<%= idx %>"
@@ -329,7 +454,7 @@
                                                 </svg>
                                             </span>
                                             <% } %>
-                                            <img src="<%= thumbImg %>" alt="Xem phim <%= String(m.name || 'APhim') %> Vietsub Full HD"
+                                            <img src="<%= _TRANSPARENT_1PX %>" data-desktop-src="<%= thumbImg %>" alt="Xem phim <%= String(m.name || 'APhim') %> Vietsub Full HD"
                                                 loading="lazy" decoding="async">
                                         </div>
                                         <% }) %>
@@ -365,7 +490,7 @@
                                                             <rect x="53.6" y="33.2" width="12.6" height="9.2" rx="4.6" fill="#dc2626" stroke="#3b1c12" stroke-width="2.3"/>
                                                         </svg>
                                                     </span>
-                                                    <img src="https://phimimg.com/upload/vod/20260620-1/00083387b890aaac69f0490b3fda8c13.jpg"
+                                                    <img src="<%= _TRANSPARENT_1PX %>" data-desktop-src="https://i0.wp.com/phimimg.com/upload/vod/20260620-1/00083387b890aaac69f0490b3fda8c13.jpg?w=240&quality=80&ssl=1"
                                                         alt="Nhất Âu Xuân" loading="lazy" decoding="async">
                                                 </div>
                                                 <% } %>
@@ -480,11 +605,12 @@
                                     ('--card-text-color: ' + textColor + ' !important;') :
                                     ('--card-rgb: ' + cardRgbVal + ' !important; --card-text-color: ' + textColor + ' !important;'); const rawIcon=c.iconSvg ?
                                     c.iconSvg.replace(/14s1\.5\s*2\s*4\s*2\s*4-2(\s*4-2)?/g, '14c1.5 2 6.5 2 8 0' ) :
-                                    defaultInterestsIcons[idx % defaultInterestsIcons.length]; %>
+                                    defaultInterestsIcons[idx % defaultInterestsIcons.length];
+                                    const interestBgOpt = _optSmallThumbSsr(c.imageUrl || '').replace(/'/g, '\\\''); %>
                                     <a href="<%= c.link || '#' %>" class="interest-card<%= noAuraClass %>"
                                         style="text-decoration: none; <%- rgbStyle %>">
                                         <div class="interest-bg-img"
-                                            style="background-image: url('<%= (c.imageUrl || '').replace(/'/g, '\\\'') %>');"></div>
+                                            data-desktop-bg="<%= interestBgOpt %>"></div>
                                         <div class="interest-icon-circle" title="<%= c.title || '' %>"
                                             <%- 'style="color: ' + (c.iconColor || '#ffffff') + ' !important;"' %>>
                                             <%- rawIcon %>
@@ -509,6 +635,12 @@
                     </div>
                 </section>
             </section>
+            <script>
+                // Run desktop hero image hydration immediately after desktopHeroShowcase parses (before main body)
+                if (typeof window.__applyDesktopHeroMedia === 'function') {
+                    window.__applyDesktopHeroMedia();
+                }
+            </script>
 
             <!-- 1. Global Container Specification (1420px Max-Width & 24px Padding) -->
             <main class="app-container py-3">
@@ -549,11 +681,33 @@
                                     }
                             %>
                             <div class="<%= cardClass %>" data-index="<%= idx %>" onclick="handle3DCardClick(<%= idx %>)" role="button" aria-label="Xem phim <%= String(item.name || 'Phim Mới') %>">
-                                <img src="<%= rawImg %>" data-original-src="<%= rawImg %>" data-fallback="<%= fallbackImg %>" alt="Xem phim <%= String(item.name || 'Phim Mới') %> Vietsub Full HD" loading="<%= loadingMode %>" fetchpriority="<%= priority %>" decoding="<%= decodingMode %>" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
+                                <img src="<%= _TRANSPARENT_1PX %>" data-mobile-src="<%= rawImg %>" data-original-src="<%= rawImg %>" data-fallback="<%= fallbackImg %>" alt="Xem phim <%= String(item.name || 'Phim Mới') %> Vietsub Full HD" loading="<%= idx === 0 ? 'eager' : loadingMode %>" fetchpriority="<%= priority %>" decoding="<%= idx === 0 ? 'sync' : decodingMode %>" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
                             </div>
                             <% }); } %>
                         </div>
                     </div>
+                    <script>
+                        // Hydrate mobile 3D hero posters immediately ONLY on mobile/tablet (<769px) so Desktop (1440px) downloads 0 bytes for hidden mobile showcase
+                        (function hydrateMobile3DHero() {
+                            function applyMobile3D() {
+                                if (window.innerWidth > 768) return;
+                                var imgs = document.querySelectorAll('#showcase3DTrack img[data-mobile-src]');
+                                for (var i = 0; i < imgs.length; i++) {
+                                    var img = imgs[i];
+                                    if (img.getAttribute('src') !== img.dataset.mobileSrc) {
+                                        img.src = img.dataset.mobileSrc;
+                                    }
+                                }
+                            }
+                            applyMobile3D();
+                            if (!window.__aphimMobile3DHydrateBound && window.matchMedia) {
+                                window.__aphimMobile3DHydrateBound = true;
+                                var mq = window.matchMedia('(max-width: 768px)');
+                                if (mq.addEventListener) mq.addEventListener('change', function(e){ if (e.matches) applyMobile3D(); });
+                                else if (mq.addListener) mq.addListener(function(e){ if (e.matches) applyMobile3D(); });
+                            }
+                        })();
+                    </script>
 
                     <!-- Dynamic Movie Info Box below 3D cards -->
                     <% 
@@ -1167,12 +1321,12 @@
                         try {
                             for (let i = localStorage.length - 1; i >= 0; i--) {
                                 const k = localStorage.key(i);
-                                if (k && k.startsWith('aphim_de_cu_slider_trends_') && k !== 'aphim_de_cu_slider_trends_v43') {
+                                if (k && k.startsWith('aphim_de_cu_slider_trends_') && k !== 'aphim_de_cu_slider_trends_v44') {
                                     localStorage.removeItem(k);
                                 }
                             }
                             var deCuEl = document.getElementById('slider-de-cu');
-                            var cachedDeCu = localStorage.getItem('aphim_de_cu_slider_trends_v43');
+                            var cachedDeCu = localStorage.getItem('aphim_de_cu_slider_trends_v44');
                             if (deCuEl && cachedDeCu && !cachedDeCu.includes('data:image/svg+xml')) {
                                 deCuEl.innerHTML = cachedDeCu;
                             }
@@ -1180,7 +1334,7 @@
 
                         try {
                             var cinemaEl = document.getElementById('slider-cinema-hot');
-                            var cachedCinemaHtml = localStorage.getItem('aphim_cinema_hot_html_v14');
+                            var cachedCinemaHtml = localStorage.getItem('aphim_cinema_hot_html_v15');
                             if (cinemaEl && cachedCinemaHtml) {
                                 cinemaEl.innerHTML = cachedCinemaHtml;
                                 if (window.innerWidth < 640) {
@@ -1200,7 +1354,8 @@
                             <!-- Left Mascot Illustration (Stands tall from bottom) -->
                             <div class="home-comment-mascot-col">
                                 <img src="/images/comment-mascot.webp" alt="Cặp Đôi Bình Luận Phim"
-                                    class="home-comment-mascot-img" loading="lazy"
+                                    width="180" height="220"
+                                    class="home-comment-mascot-img" loading="lazy" decoding="async"
                                     onerror="this.onerror=null; this.src='https://res.cloudinary.com/ththhwm2/image/upload/f_webp,q_auto/v1789573118/comment-mascot.webp';">
                             </div>
 
@@ -1270,7 +1425,7 @@
                         </a>
                     </div>
 
-                    <div id="grid-phim-bo" class="phimmoi-section-grid">
+                    <div id="grid-phim-bo" class="phimmoi-section-grid" style="min-height: 460px;">
                         <div class="animate-pulse bg-gray-800 w-full h-[210px] rounded-lg"></div>
                     </div>
                 </section>
@@ -1467,7 +1622,7 @@
                     </div>
 
                     <!-- Row 3: 10-Item Movie Grid (5 cols x 2 rows) -->
-                    <div id="grid-top-10" class="top10-grid">
+                    <div id="grid-top-10" class="top10-grid" style="min-height: 360px;">
                         <div class="col-span-full py-12 flex items-center justify-center text-gray-400">
                             <div
                                 class="inline-block w-8 h-8 border-4 border-[#38bdf8] border-t-transparent rounded-full animate-spin">
@@ -1946,11 +2101,33 @@
 
                         const API_BASE = 'https://phimapi.com';
 
-                        function getImgUrl(url, cdnDomain, width = 500, quality = 85) {
+                        function unwrapDirectImgUrl(u) {
+                            if (!u || typeof u !== 'string') return '';
+                            let s = u.trim();
+                            if (s.includes('wsrv.nl')) {
+                                const m = s.match(/[?&]url=([^&]+)/);
+                                if (m && m[1]) {
+                                    try { s = decodeURIComponent(m[1]); } catch (_) {}
+                                }
+                            }
+                            const wpMatch = s.match(/^https?:\/\/i[0-9]+\.wp\.com\/(.+)$/i);
+                            if (wpMatch && wpMatch[1]) {
+                                s = 'https://' + wpMatch[1].replace(/[?&](?:w|quality|ssl|resize|fit)=[^&]*/gi, '').replace(/[?&]$/, '');
+                            }
+                            return s;
+                        }
+
+                        // Host-aware image helper (#55):
+                        // - Large Hero backdrops (opts.hero === true || width >= 900) stay 100% sharp (w1280 Desktop / w780 Mobile or direct high-res).
+                        // - Small card thumbnails route through working edge proxies:
+                        //   * phimimg.com, oncdn.vip, img.ophim* -> i0.wp.com
+                        //   * *.ibyteimg.com, img.nguonc.com     -> wsrv.nl
+                        //   * image.tmdb.org                     -> native /t/p/w500/ (or w1280/w780 for hero)
+                        function getImgUrl(url, cdnDomain, width = 420, quality = 82, opts = {}) {
                             if (!url) return '';
-                            let u = String(url).trim();
+                            let u = unwrapDirectImgUrl(String(url).trim());
+                            if (!u) return '';
                             if (u.startsWith('data:image')) return u;
-                            if (u.includes('wsrv.nl')) return u;
 
                             // Tự động gỡ bỏ nhân đôi tiền tố uploads/movies/upload/vod/...
                             u = u.replace(/(?:https?:\/\/[^\/]+)?\/?(?:uploads\/movies\/)+(upload\/vod\/)/, '$1');
@@ -1978,12 +2155,36 @@
                                 }
                             }
 
-                            // Desktop home: cap poster TMDB về w500 để giảm giải mã ảnh khi cuộn (phimimg.com không hỗ trợ resize)
+                            const isHero = Boolean(opts && (opts.hero || opts.direct)) || (typeof width === 'number' && width >= 900);
                             if (full.includes('image.tmdb.org/t/p/')) {
-                                full = full.replace(/image\.tmdb\.org\/t\/p\/(?:original|w1280|w780)\//, 'image.tmdb.org/t/p/w500/');
+                                if (isHero) {
+                                    if (opts && opts.mobileHero) {
+                                        return full.replace(/image\.tmdb\.org\/t\/p\/(?:original|w\d+)\//, 'image.tmdb.org/t/p/w780/');
+                                    }
+                                    return full;
+                                }
+                                return full.replace(/image\.tmdb\.org\/t\/p\/(?:original|w\d+)\//, 'image.tmdb.org/t/p/w500/');
                             }
-                            // Trả về trực tiếp ảnh gốc (phimimg.com đã được Cloudflare CDN phục vụ siêu tốc)
+                            if (isHero) return full;
+
+                            const targetW = Math.max(120, Math.min(720, Number(width) || 420));
+                            const targetQ = Math.max(60, Math.min(90, Number(quality) || 82));
+                            try {
+                                const parsed = new URL(full);
+                                const host = parsed.hostname.toLowerCase();
+                                if (/(?:^|\.)(?:phimimg\.com|oncdn\.vip|ophim[a-z0-9.-]*)$/.test(host)) {
+                                    return 'https://i0.wp.com/' + parsed.host + parsed.pathname + '?w=' + targetW + '&quality=' + targetQ + '&ssl=1';
+                                }
+                                if (/(?:^|\.)(?:ibyteimg\.com|nguonc\.com)$/.test(host)) {
+                                    return 'https://wsrv.nl/?url=' + encodeURIComponent(full) + '&w=' + targetW + '&q=' + targetQ + '&output=webp&we';
+                                }
+                            } catch (_) {}
                             return full;
+                        }
+
+                        function getDirectOriginUrl(url) {
+                            if (!url || typeof url !== 'string') return '';
+                            return unwrapDirectImgUrl(url);
                         }
 
                         // Desktop home: dừng shimmer vô hạn ngay khi poster đã tải xong (giảm repaint liên tục khi cuộn)
@@ -1999,6 +2200,18 @@
                         window.handleCardImgError = function (imgEl) {
                             if (!imgEl) return;
                             const curSrc = imgEl.src || '';
+                            const originalSrc = imgEl.dataset.originalSrc || curSrc;
+
+                            // BƯỚC 0: Nếu đang qua i0.wp.com hoặc wsrv.nl bị lỗi -> fallback ngay về URL gốc trực tiếp
+                            if (!imgEl.dataset.triedDirect && (curSrc.includes('i0.wp.com/') || curSrc.includes('wsrv.nl') || originalSrc.includes('i0.wp.com/') || originalSrc.includes('wsrv.nl'))) {
+                                imgEl.dataset.triedDirect = '1';
+                                const direct = getDirectOriginUrl(originalSrc) || getDirectOriginUrl(curSrc);
+                                if (direct && direct.startsWith('http') && direct !== curSrc) {
+                                    imgEl.src = direct;
+                                    return;
+                                }
+                            }
+
                             if (!imgEl.dataset.triedOncdn && curSrc.includes('phimimg.com/uploads/movies/img/')) {
                                 imgEl.dataset.triedOncdn = '1';
                                 imgEl.src = curSrc.replace('phimimg.com/uploads/movies/img/', 'oncdn.vip/img/');
@@ -2009,31 +2222,21 @@
                             const title = imgEl.dataset.title || imgEl.alt || '';
                             const originTitle = imgEl.dataset.origin || '';
                             const slug = imgEl.dataset.slug || '';
-                            const originalSrc = imgEl.dataset.originalSrc || currentSrc;
 
-                            // BƯỚC 1: Thử fallbackUrl (ví dụ thumb_url thay vì poster_url hoặc ngược lại)
+                            // BƯỚC 1: Thử fallbackUrl (direct origin fallback ưu tiên khi proxy lỗi)
                             if (!imgEl.dataset.triedFallback && fallbackUrl && fallbackUrl !== currentSrc && !fallbackUrl.includes('no-poster') && fallbackUrl.startsWith('http')) {
                                 imgEl.dataset.triedFallback = '1';
                                 imgEl.src = fallbackUrl;
                                 return;
                             }
 
-                            // BƯỚC 2: Thử direct source từ origin nếu CDN proxy gặp sự cố
-                            if (!imgEl.dataset.triedDirect && originalSrc && originalSrc.includes('wsrv.nl')) {
-                                imgEl.dataset.triedDirect = '1';
-                                const m = originalSrc.match(/url=([^&]+)/);
-                                if (m && m[1]) {
-                                    try {
-                                        let decoded = decodeURIComponent(m[1]);
-                                        if (decoded.includes('url=')) {
-                                            const m2 = decoded.match(/url=([^&]+)/);
-                                            if (m2 && m2[1]) decoded = decodeURIComponent(m2[1]);
-                                        }
-                                        if (decoded && decoded.startsWith('http') && decoded !== currentSrc) {
-                                            imgEl.src = decoded;
-                                            return;
-                                        }
-                                    } catch (_) {}
+                            // BƯỚC 2: Thử direct fallback nếu fallbackUrl cũng là proxy
+                            if (!imgEl.dataset.triedFallbackDirect && fallbackUrl && (fallbackUrl.includes('i0.wp.com/') || fallbackUrl.includes('wsrv.nl'))) {
+                                imgEl.dataset.triedFallbackDirect = '1';
+                                const directFb = getDirectOriginUrl(fallbackUrl);
+                                if (directFb && directFb.startsWith('http') && directFb !== currentSrc) {
+                                    imgEl.src = directFb;
+                                    return;
                                 }
                             }
 
@@ -2390,9 +2593,13 @@
 
                         function createDeCuCardHTML(movie, idx = 0) {
                             const watchUrl = '/phim/' + movie.slug;
-                            const primaryImg = getImgUrl(movie.poster_url || movie.thumb_url, null, 420, 85);
-                            const fallbackImg = getImgUrl(movie.thumb_url || movie.poster_url, null, 420, 85);
+                            const rawPrimary = movie.poster_url || movie.thumb_url;
+                            const rawFallback = movie.thumb_url || movie.poster_url;
+                            const directPrimary = getImgUrl(rawPrimary, null, 0, 82, { direct: true });
+                            const primaryImg = getImgUrl(rawPrimary, null, 420, 82);
+                            const fallbackImg = getImgUrl(rawFallback, null, 420, 82);
                             const badgesHeaderHTML = renderDeCuBadgesHeader(movie);
+                            const isAboveFold = idx < 3;
 
                             return `
                 <div class="de-cu-card">
@@ -2400,7 +2607,7 @@
                         <div class="de-cu-poster-wrap">
                             ${badgesHeaderHTML}
 
-                            <img src="${primaryImg}" data-original-src="${primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Full HD" loading="${idx < 4 ? 'eager' : 'lazy'}" ${idx < 2 ? 'fetchpriority="high"' : 'fetchpriority="auto"'} decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />
+                            <img src="${primaryImg}" data-original-src="${directPrimary || primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Full HD" loading="${isAboveFold ? 'eager' : 'lazy'}" fetchpriority="auto" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />
 
                             <div class="phimmoi-play-overlay">
                                 <div class="phimmoi-play-btn">
@@ -2421,8 +2628,11 @@
                         // 2. Render Featured Card (Large 2x2 16:9 HD Display - Chuẩn hiện đại không che ảnh)
                         function createFeaturedCardHTML(movie) {
                             const watchUrl = '/phim/' + movie.slug;
-                            const primaryImg = getImgUrl(movie.thumb_url || movie.poster_url, null, 720, 85);
-                            const fallbackImg = getImgUrl(movie.poster_url || movie.thumb_url, null, 720, 85);
+                            const rawPrimary = movie.thumb_url || movie.poster_url;
+                            const rawFallback = movie.poster_url || movie.thumb_url;
+                            const directPrimary = getImgUrl(rawPrimary, null, 0, 82, { direct: true });
+                            const primaryImg = getImgUrl(rawPrimary, null, 640, 82);
+                            const fallbackImg = getImgUrl(rawFallback, null, 640, 82);
                             const badgesHeaderHTML = renderCardBadgesHeader(movie);
 
                             return `
@@ -2431,7 +2641,7 @@
                         <div class="landscape-poster-wrap">
                             ${badgesHeaderHTML}
 
-                            <img src="${primaryImg}" data-original-src="${primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Full HD" loading="lazy" fetchpriority="auto" decoding="async" referrerpolicy="no-referrer" class="single-feature-img" onerror="window.handleCardImgError(this)" />
+                            <img src="${primaryImg}" data-original-src="${directPrimary || primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Full HD" loading="lazy" fetchpriority="auto" decoding="async" referrerpolicy="no-referrer" class="single-feature-img" onerror="window.handleCardImgError(this)" />
 
                             <div class="phimmoi-play-overlay">
                                 <div class="phimmoi-play-btn">
@@ -2452,8 +2662,11 @@
                         // 3. Render Normal Card Item (1x1 in Unified Grid - 16:9 Sharp Display)
                         function createNormalCardHTML(movie, idx = 0) {
                             const watchUrl = '/phim/' + movie.slug;
-                            const primaryImg = getImgUrl(movie.thumb_url || movie.poster_url, null, 500, 85);
-                            const fallbackImg = getImgUrl(movie.poster_url || movie.thumb_url, null, 500, 85);
+                            const rawPrimary = movie.thumb_url || movie.poster_url;
+                            const rawFallback = movie.poster_url || movie.thumb_url;
+                            const directPrimary = getImgUrl(rawPrimary, null, 0, 82, { direct: true });
+                            const primaryImg = getImgUrl(rawPrimary, null, 480, 82);
+                            const fallbackImg = getImgUrl(rawFallback, null, 480, 82);
                             const badgesHeaderHTML = renderCardBadgesHeader(movie);
 
                             return `
@@ -2462,7 +2675,7 @@
                         <div class="landscape-poster-wrap">
                             ${badgesHeaderHTML}
 
-                            <img src="${primaryImg}" data-original-src="${primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Full HD" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />
+                            <img src="${primaryImg}" data-original-src="${directPrimary || primaryImg}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Full HD" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />
 
                             <div class="phimmoi-play-overlay">
                                 <div class="phimmoi-play-btn">
@@ -2537,6 +2750,26 @@
                             });
                         }
 
+                        // Single-flight deduplication across concurrent homepage sections/prewarmers
+                        const _homeGridInflight = new Map();
+                        async function fetchHomeGridDeduped(type, paramVal, page = 1) {
+                            const key = `${type}|${paramVal || ''}|${page}`;
+                            if (_homeGridInflight.has(key)) {
+                                return _homeGridInflight.get(key);
+                            }
+                            const p = (async () => {
+                                const core = await getAPhimCore();
+                                if (typeof core.fetchMovieGridData !== 'function') {
+                                    return { items: [], totalPages: 1, titlePage: '' };
+                                }
+                                return core.fetchMovieGridData(type, paramVal, page);
+                            })().finally(() => {
+                                _homeGridInflight.delete(key);
+                            });
+                            _homeGridInflight.set(key, p);
+                            return p;
+                        }
+
                         // 🎯 EXACT PHOTO #3 5-COLUMN RENDER LOGIC: 12 Items Total (1 Featured + 6 Right + 5 Bottom = 12 items, 3 FULL ROWS)
                         async function loadUnifiedSection(arg1, arg2, arg3, arg4 = 12) {
                             let type = 'list';
@@ -2579,8 +2812,7 @@
                             }
 
                             try {
-                                const core = await getAPhimCore();
-                                const res = await core.fetchMovieGridData(type, paramVal, 1);
+                                const res = await fetchHomeGridDeduped(type, paramVal, 1);
                                 const items = res?.items || [];
                                 if (!items.length) return;
 
@@ -2697,7 +2929,8 @@
                                 if (!res.ok) throw new Error('HTTP ' + res.status);
                                 const json = await res.json();
                                 const bp = json && json.backdrop_path;
-                                const url = bp ? 'https://image.tmdb.org/t/p/w1280' + bp : '';
+                                const rapTmdbSize = (typeof window !== 'undefined' && window.innerWidth < 768) ? 'w780' : 'original';
+                                const url = bp ? 'https://image.tmdb.org/t/p/' + rapTmdbSize + bp : '';
                                 rapBackdropMemory.set(key, url);
                                 return url;
                             } catch (err) {
@@ -2802,8 +3035,11 @@
                                 hero.className = 'rap-hero';
                                 host.insertBefore(hero, host.firstChild);
                             }
-                            const img = getImgUrl(movie.thumb_url || movie.poster_url);
-                            const fallback = getImgUrl(movie.poster_url || movie.thumb_url);
+                            const isRapDesktop = window.innerWidth >= 1024;
+                            const img = isRapDesktop
+                                ? getImgUrl(movie.thumb_url || movie.poster_url, null, 1280, 90, { hero: true })
+                                : getImgUrl(movie.thumb_url || movie.poster_url, null, 780, 88, { hero: true, mobileHero: true });
+                            const fallback = getImgUrl(movie.poster_url || movie.thumb_url, null, isRapDesktop ? 1280 : 780, 88, { hero: true, mobileHero: !isRapDesktop });
                             const cachedDesc = rapDescMemory.has(movie.slug) ? (rapDescMemory.get(movie.slug) || '') : null;
                             // Dải poster nằm BÊN TRONG ô hero, mà innerHTML sẽ xóa sạch con → giữ lại rồi gắn lại sau
                             const strip = host.querySelector('#rapStrip');
@@ -2811,7 +3047,7 @@
                             const safeRapOrigin = String(movie.origin_name || '').replace(/"/g, '&quot;');
                             hero.innerHTML =
                                 '<a class="rap-hero-media" href="/phim/' + movie.slug + '" title="Xem phim ' + safeRapName + ' Full HD Vietsub">' +
-                                    '<img src="' + img + '" data-original-src="' + img + '" data-fallback="' + fallback + '" data-slug="' + (movie.slug || '') + '" data-title="' + safeRapName + '" data-origin="' + safeRapOrigin + '" alt="Xem phim ' + safeRapName + ' Vietsub Full HD" loading="eager" fetchpriority="' + (rapIndex === 0 ? 'high' : 'auto') + '" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />' +
+                                    '<img src="' + img + '" data-original-src="' + img + '" data-fallback="' + fallback + '" data-slug="' + (movie.slug || '') + '" data-title="' + safeRapName + '" data-origin="' + safeRapOrigin + '" alt="Xem phim ' + safeRapName + ' Vietsub Full HD" loading="' + (isRapDesktop ? 'eager' : 'lazy') + '" fetchpriority="' + (isRapDesktop && rapIndex === 0 ? 'high' : 'auto') + '" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />' +
                                     '<span class="rap-hero-fade"></span>' +
                                     '<span class="rap-hero-grain"></span>' +
                                     '<span class="rap-hero-orbs">' + rapOrbsHTML() + '</span>' +
@@ -2845,10 +3081,12 @@
                                 return;
                             }
                             strip.innerHTML = rapItems.map(function (m, i) {
-                                const poster = getImgUrl(m.poster_url || m.thumb_url);
+                                const rawPoster = m.poster_url || m.thumb_url;
+                                const directPoster = getImgUrl(rawPoster, null, 0, 82, { direct: true });
+                                const poster = getImgUrl(rawPoster, null, 240, 82);
                                 const safeStripName = String(m.name || 'APhim').replace(/"/g, '&quot;');
                                 return '<div class="rap-thumb' + (i === rapIndex ? ' active' : '') + '" data-rap-idx="' + i + '" title="Xem phim ' + safeStripName + ' Full HD Vietsub">' +
-                                    '<img src="' + poster + '" alt="Xem phim ' + safeStripName + ' Vietsub Full HD" loading="lazy" decoding="async" referrerpolicy="no-referrer" />' +
+                                    '<img src="' + poster + '" data-original-src="' + (directPoster || poster) + '" alt="Xem phim ' + safeStripName + ' Vietsub Full HD" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />' +
                                 '</div>';
                             }).join('');
                         }
@@ -2917,8 +3155,7 @@
                             const host = document.getElementById('rapShowcase');
                             if (!host || rapItems.length) return;
                             try {
-                                const core = await getAPhimCore();
-                                const res = await core.fetchMovieGridData('list', 'phim-chieu-rap', 1);
+                                const res = await fetchHomeGridDeduped('list', 'phim-chieu-rap', 1);
                                 const items = (res && res.items) ? res.items.slice(0, rapLimit()) : [];
                                 if (!items.length) return;
                                 rapItems = items;
@@ -2991,8 +3228,11 @@
                         // 🎯 RENDER TOP #10 CARD (LANDSCAPE 16:9 WITH STAR RATING & PLATFORM RANK BADGES)
                         function createTop10CardHTML(movie, index) {
                             const watchUrl = '/phim/' + movie.slug;
-                            const img = getImgUrl(movie.thumb_url || movie.poster_url);
-                            const fallbackImg = getImgUrl(movie.poster_url || movie.thumb_url);
+                            const rawPrimary = movie.thumb_url || movie.poster_url;
+                            const rawFallback = movie.poster_url || movie.thumb_url;
+                            const directPrimary = getImgUrl(rawPrimary, null, 0, 82, { direct: true });
+                            const img = getImgUrl(rawPrimary, null, 480, 82);
+                            const fallbackImg = getImgUrl(rawFallback, null, 480, 82);
                             const rank = index + 1;
                             const isFirst = (index === 0);
 
@@ -3009,7 +3249,7 @@
                 <a href="${watchUrl}" title="${movie.name}" class="top10-card normal-card-item ${isFirst ? 'top10-card-first' : ''}">
                     <div class="landscape-poster-wrap">
                         ${badgesHeaderHTML}
-                        <img src="${img}" data-original-src="${img}" data-fallback="${fallbackImg}" alt="${movie.name}" loading="eager" ${index < 4 ? 'fetchpriority="high"' : 'fetchpriority="auto"'} decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />
+                        <img src="${img}" data-original-src="${directPrimary || img}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${enTitle.replace(/"/g, '&quot;')}" alt="${movie.name}" loading="lazy" fetchpriority="auto" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError(this)" />
                         <div class="card-bottom-overlay">
                             <div class="card-title-vi" title="${movie.name}">${movie.name}</div>
                             <div class="card-title-en" title="${enTitle}">${enTitle}</div>
@@ -3130,25 +3370,24 @@
                             }
 
                             try {
-                                const core = await getAPhimCore();
                                 const platformInfo = PLATFORM_SIGNATURES[currentTop10Platform] || PLATFORM_SIGNATURES['netflix'];
                                 const pool = [];
                                 const seen = new Set();
 
-                                // ⚡ 2. TỐI ƯU HÓA: Tải song song nhanh kho phim chính theo luồng
+                                // ⚡ 2. TỐI ƯU HÓA: Tải song song nhanh kho phim chính theo luồng (single-flight deduped)
                                 if (currentTop10Region === 'toan-cau') {
                                     // Luồng Toàn Cầu: Lấy 2 trang đầu của danh mục + 4 từ khóa hot nhất
                                     const queryList = (currentTop10Type === 'phim-le') ? (platformInfo.phimLe || []) : (platformInfo.phimBo || []);
                                     const fastQueries = queryList.slice(0, 4);
 
                                     const searchPromises = fastQueries.map(kw =>
-                                        core.fetchMovieGridData('search', kw, 1).then(r => (r && r.items && r.items[0]) ? r.items[0] : null).catch(() => null)
+                                        fetchHomeGridDeduped('search', kw, 1).then(r => (r && r.items && r.items[0]) ? r.items[0] : null).catch(() => null)
                                     );
 
                                     const [searchResults, listP1, listP2] = await Promise.all([
                                         Promise.all(searchPromises),
-                                        core.fetchMovieGridData('list', currentTop10Type, 1).catch(() => ({ items: [] })),
-                                        core.fetchMovieGridData('list', currentTop10Type, 2).catch(() => ({ items: [] }))
+                                        fetchHomeGridDeduped('list', currentTop10Type, 1).catch(() => ({ items: [] })),
+                                        fetchHomeGridDeduped('list', currentTop10Type, 2).catch(() => ({ items: [] }))
                                     ]);
 
                                     for (const m of searchResults) {
@@ -3172,13 +3411,13 @@
                                     const fastCountryQueries = countryKwList.slice(0, 3);
 
                                     const searchPromises = fastCountryQueries.map(kw =>
-                                        core.fetchMovieGridData('search', kw, 1).then(r => (r && r.items && r.items[0]) ? r.items[0] : null).catch(() => null)
+                                        fetchHomeGridDeduped('search', kw, 1).then(r => (r && r.items && r.items[0]) ? r.items[0] : null).catch(() => null)
                                     );
 
                                     const [searchResults, countryP1, countryP2] = await Promise.all([
                                         Promise.all(searchPromises),
-                                        core.fetchMovieGridData('country', currentTop10Region, 1).catch(() => ({ items: [] })),
-                                        core.fetchMovieGridData('country', currentTop10Region, 2).catch(() => ({ items: [] }))
+                                        fetchHomeGridDeduped('country', currentTop10Region, 1).catch(() => ({ items: [] })),
+                                        fetchHomeGridDeduped('country', currentTop10Region, 2).catch(() => ({ items: [] }))
                                     ]);
 
                                     for (const m of searchResults) {
@@ -3257,19 +3496,18 @@
                             }
                         }
 
-                        // 🚀 PRELOAD NGẦM CÁC TAB KẾ TIẾP ĐỂ BẤM LÀ NẨY NGAY LẬP TỨC
+                        // 🚀 PRELOAD NGẦM CÁC TAB KẾ TIẾP ĐỂ BẤM LÀ NẨY NGAY LẬP TỨC (1 request deduped duy nhất, KHÔNG gọi trùng 5×)
+                        let _top10Prewarmed = false;
                         function prewarmTop10NearbyTabs() {
+                            if (_top10Prewarmed) return;
+                            _top10Prewarmed = true;
                             setTimeout(async () => {
                                 try {
-                                    const core = await getAPhimCore();
-                                    // Preload nền tảng và khu vực phổ biến nhất
-                                    ['netflix', 'appletv', 'disney', 'max', 'prime'].forEach(p => {
-                                        const kLe = `${p}_phim-le_viet-nam`;
-                                        const kBo = `${p}_phim-bo_viet-nam`;
-                                        if (!_top10MemoryCache.has(kLe) || !_top10MemoryCache.has(kBo)) {
-                                            core.fetchMovieGridData('country', 'viet-nam', 1);
-                                        }
-                                    });
+                                    const kLe = 'netflix_phim-le_viet-nam';
+                                    const kBo = 'netflix_phim-bo_viet-nam';
+                                    if (!_top10MemoryCache.has(kLe) || !_top10MemoryCache.has(kBo)) {
+                                        await fetchHomeGridDeduped('country', 'viet-nam', 1);
+                                    }
                                 } catch (e) { }
                             }, 1200);
                         }
@@ -3363,7 +3601,7 @@
                         async function loadDeCuSlider() {
                             const sliderEl = document.getElementById('slider-de-cu');
                             if (!sliderEl) return;
-                            const cacheKey = 'aphim_de_cu_slider_trends_v43';
+                            const cacheKey = 'aphim_de_cu_slider_trends_v44';
                             try {
                                 for (let i = localStorage.length - 1; i >= 0; i--) {
                                     const k = localStorage.key(i);
@@ -3399,8 +3637,7 @@
 
                                 // 2. Dự phòng nạp phim mới cập nhật nếu API trends gặp sự cố
                                 if (!items.length) {
-                                    const core = await getAPhimCore();
-                                    const res = await core.fetchMovieGridData('list', 'phim-moi-cap-nhat', 1);
+                                    const res = await fetchHomeGridDeduped('list', 'phim-moi-cap-nhat', 1);
                                     items = res.items || [];
                                 }
 
@@ -3428,8 +3665,8 @@
                         // ==========================================
                         // 🎥 SECTION 0.2: PHIM RẠP SẮP CHIẾU (TỰ ĐỘNG 100% TRỰC TIẾP TỪ MOMO CINEMA API)
                         // ==========================================
-                        const CINEMA_HOT_CACHE_KEY = 'aphim_cinema_hot_momo_live_v14';
-                        const CINEMA_HOT_HTML_KEY = 'aphim_cinema_hot_html_v14';
+                        const CINEMA_HOT_CACHE_KEY = 'aphim_cinema_hot_momo_live_v15';
+                        const CINEMA_HOT_HTML_KEY = 'aphim_cinema_hot_html_v15';
                         const CINEMA_HOT_MAX_DISPLAY = 20; // Giới hạn 20 phim hot nhất
                         let cinemaHotStoredItems = null;
                         let cinemaHotActiveIndex = 0;
@@ -3473,9 +3710,9 @@
                             const momoProxy = function (url) {
                                 if (!url || typeof url !== 'string') return '';
                                 if (url.includes('momocdn.net')) {
-                                    return 'https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=420&q=85&output=webp';
+                                    return 'https://wsrv.nl/?url=' + encodeURIComponent(url) + '&w=420&q=82&output=webp&we';
                                 }
-                                return (typeof getImgUrl === 'function') ? getImgUrl(url, null, 420, 85) : url;
+                                return (typeof getImgUrl === 'function') ? getImgUrl(url, null, 420, 82) : url;
                             };
                             const primaryPoster = momoProxy(movie.poster);
                             const fallbackPoster = movie.fallback_poster ? momoProxy(movie.fallback_poster) : (movie.poster || '');
@@ -3485,7 +3722,7 @@
                                     <a href="${watchUrl}" title="${movie.name}" style="text-decoration:none;" class="block group">
                                         <div class="cinema-hot-poster-wrap">
                                             <span class="cinema-hot-badge-age ${ageClass}">${age}</span>
-                                            <img src="${primaryPoster}" data-original-src="${movie.poster || ''}" data-fallback="${fallbackPoster}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Full HD" loading="eager" ${idx < 8 ? 'fetchpriority="high"' : 'fetchpriority="auto"'} decoding="async" referrerpolicy="no-referrer" onerror="if(this.dataset.fallback && this.src !== this.dataset.fallback){ this.src = this.dataset.fallback; } else { window.handleCardImgError(this); }" />
+                                            <img src="${primaryPoster}" data-original-src="${movie.poster || ''}" data-fallback="${fallbackPoster}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Full HD" loading="${idx < 3 ? 'eager' : 'lazy'}" fetchpriority="auto" decoding="async" referrerpolicy="no-referrer" onerror="if(this.dataset.fallback && this.src !== this.dataset.fallback){ this.src = this.dataset.fallback; } else { window.handleCardImgError(this); }" />
                                             ${rankHTML}
                                             <div class="phimmoi-play-overlay">
                                                 <div class="phimmoi-play-btn">
@@ -3814,8 +4051,7 @@
 
                             // ⚡ 3. Nguồn dự phòng: Nạp từ danh mục phim chiếu rạp hệ thống
                             try {
-                                const core = await getAPhimCore();
-                                const res = await core.fetchMovieGridData('list', 'phim-chieu-rap', 1);
+                                const res = await fetchHomeGridDeduped('list', 'phim-chieu-rap', 1);
                                 const apiItems = (res && res.items) ? res.items : [];
                                 if (apiItems.length && (!sliderEl.children.length || sliderEl.querySelector('.cinema-hot-skeleton-card'))) {
                                     const fallbackList = apiItems.map(m => ({
@@ -3827,8 +4063,8 @@
                                         status_note: m.year ? `Năm ${m.year}` : 'Chiếu Rạp',
                                         genres: (m.category && m.category[0] && m.category[0].name) || 'Chiếu Rạp',
                                         duration: m.time || m.episode_current || 'Full',
-                                        poster: getImgUrl(m.poster_url || m.thumb_url),
-                                        fallback_poster: getImgUrl(m.thumb_url || m.poster_url)
+                                        poster: getImgUrl(m.poster_url || m.thumb_url, null, 0, 82, { direct: true }),
+                                        fallback_poster: getImgUrl(m.thumb_url || m.poster_url, null, 0, 82, { direct: true })
                                     }));
                                     renderCinemaHotCards(sliderEl, fallbackList);
                                 }
@@ -3852,18 +4088,24 @@
                         function createSnCountryCardHTML(movie, idx) {
                             const watchUrl = '/phim/' + movie.slug;
                             // Ảnh ngang TMDB: desktop thẻ đã to 268-324px (DPR 2 ~650px) nên lấy w780 cho nét,
-                            // mobile thẻ 172px giữ w500 cho nhẹ. getImgUrl không đổi URL TMDB nên phải thay tay.
-                            const snImg = function (u) {
+                            // mobile thẻ 172px giữ w500 cho nhẹ; host khác định tuyến proxy w480/w420 qua getImgUrl.
+                            const snNarrow = snIsNarrow();
+                            const snW = snNarrow ? 420 : 520;
+                            const snImg = function (u, isDirect) {
                                 if (!u || /\/example\.(?:jpe?g|png|webp)(?:$|\?)/i.test(String(u))) {
                                     return '';
                                 }
-                                const src = getImgUrl(u, null, 640, 85);
-                                return snIsNarrow() ? src : src.replace('/t/p/w500/', '/t/p/w780/');
+                                if (isDirect) return getImgUrl(u, null, 0, 82, { direct: true });
+                                const src = getImgUrl(u, null, snW, 82);
+                                return (!snNarrow && src.includes('image.tmdb.org/t/p/w500/')) ? src.replace('/t/p/w500/', '/t/p/w780/') : src;
                             };
-                            const cleanThumb = snImg(movie.thumb_url);
-                            const cleanPoster = snImg(movie.poster_url);
+                            const directThumb = snImg(movie.thumb_url, true);
+                            const directPoster = snImg(movie.poster_url, true);
+                            const cleanThumb = snImg(movie.thumb_url, false);
+                            const cleanPoster = snImg(movie.poster_url, false);
                             const fallbackImg = cleanPoster || cleanThumb;
                             const imgInitialSrc = (cleanThumb || cleanPoster) || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+                            const directOriginalSrc = directThumb || directPoster || imgInitialSrc;
                             const needsAutoRepair = !(cleanThumb || cleanPoster);
                             const badgesHeaderHTML = renderCardBadgesHeader(movie);
 
@@ -3873,7 +4115,7 @@
                         <div class="landscape-poster-wrap">
                             ${badgesHeaderHTML}
 
-                            <img src="${imgInitialSrc}" data-original-src="${imgInitialSrc}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Song Ngữ Full HD" loading="${idx < 4 ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer" ${needsAutoRepair ? 'onload="if(!this.dataset.repaired){this.dataset.repaired=\'1\';window.handleCardImgError(this);}"' : ''} onerror="window.handleCardImgError(this)" />
+                            <img src="${imgInitialSrc}" data-original-src="${directOriginalSrc}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Song Ngữ Full HD" loading="lazy" decoding="async" referrerpolicy="no-referrer" ${needsAutoRepair ? 'onload="if(!this.dataset.repaired){this.dataset.repaired=\'1\';window.handleCardImgError(this);}"' : ''} onerror="window.handleCardImgError(this)" />
 
                             <div class="phimmoi-play-overlay">
                                 <div class="phimmoi-play-btn">
@@ -3898,11 +4140,12 @@
 
                             const narrow = snIsNarrow();
                             const showLimit = narrow ? 10 : (row.limit || 15);
-                            const cacheKey = 'aphim_sn_row_cache_v3_' + row.key + (narrow ? '_mob' : '_desk');
+                            const cacheKey = 'aphim_sn_row_cache_v4_' + row.key + (narrow ? '_mob' : '_desk');
 
                             // ⚡ 0ms SWR Instant LocalStorage Cache: nạp tức thì trong 0ms, bỏ qua cache cũ nếu chứa ảnh placeholder lỗi
                             try {
                                 localStorage.removeItem('aphim_sn_row_cache_v2_' + row.key + (narrow ? '_mob' : '_desk'));
+                                localStorage.removeItem('aphim_sn_row_cache_v3_' + row.key + (narrow ? '_mob' : '_desk'));
                                 const cached = localStorage.getItem(cacheKey);
                                 if (cached && !cached.includes('/quangcao/no-cover.png') && !cached.includes('example.jpg') && track.querySelector('.landscape-poster-wrap')) {
                                     track.innerHTML = cached;
@@ -4184,17 +4427,22 @@
                                 track.innerHTML = items.map((c, idx) => {
                                     if (!c) return '';
                                     const uName = String(c.userName || 'Thành viên APhim');
-                                    const uAvatar = c.userAvatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(uName)}`;
-                                    const frameUrl = (c.equippedFrameUrl && typeof c.equippedFrameUrl === 'string' && c.equippedFrameUrl.trim())
-                                        ? c.equippedFrameUrl
+                                    const uAvatarRaw = c.userAvatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(uName)}`;
+                                    const uAvatar = getImgUrl(uAvatarRaw, null, 120, 80);
+                                    const rawFrameUrl = (c.equippedFrameUrl && typeof c.equippedFrameUrl === 'string' && c.equippedFrameUrl.trim())
+                                        ? c.equippedFrameUrl.trim()
                                         : (c.frameUrl && typeof c.frameUrl === 'string' && c.frameUrl.trim())
-                                            ? c.frameUrl
+                                            ? c.frameUrl.trim()
                                             : '';
+                                    // Convert heavy 2.7MB animated PNG Discord frames into compact 120px animated WebP (~10-40KB)
+                                    const frameUrl = (rawFrameUrl && rawFrameUrl.startsWith('http') && !rawFrameUrl.includes('wsrv.nl') && !rawFrameUrl.includes('i0.wp.com'))
+                                        ? ('https://wsrv.nl/?url=' + encodeURIComponent(rawFrameUrl) + '&w=120&q=80&output=webp&we')
+                                        : rawFrameUrl;
 
                                     const badgeHtml = c.badge ? (typeof renderUserBadgeHtml === 'function' ? renderUserBadgeHtml(c.badge) : `<span class="home-card-badge">${c.badge}</span>`) : '';
                                     const { text: cleanText, plainText, gifUrl } = formatHomeCardContent(c.content);
                                     const gifHtml = gifUrl
-                                        ? `<div class="home-card-gif-preview"><img src="${gifUrl}" loading="lazy" alt="GIF"></div>`
+                                        ? `<div class="home-card-gif-preview"><img src="${gifUrl}" width="100" height="56" loading="lazy" decoding="async" alt="GIF"></div>`
                                         : '';
                                     const textHtml = cleanText ? `<div class="home-card-text">${cleanText}</div>` : '';
                                     const titleTooltip = escapeHomeHtml(plainText || (gifUrl ? 'Đã gửi một GIF' : ''));
@@ -4209,9 +4457,9 @@
                                 <div class="home-card-user-row">
                                     <div class="home-card-avatar-wrap">
                                         <div class="home-card-avatar-circle">
-                                            <img src="${uAvatar}" alt="Avatar ${(uName || 'Thành viên').replace(/"/g, '&quot;')}" loading="lazy" onerror="this.src='https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(uName)}';">
+                                            <img src="${uAvatar}" width="35" height="35" alt="Avatar ${(uName || 'Thành viên').replace(/"/g, '&quot;')}" loading="lazy" decoding="async" onerror="this.src='https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(uName)}';">
                                         </div>
-                                        ${frameUrl ? `<img src="${frameUrl}" class="home-card-frame-img" alt="Khung Avatar" loading="lazy" onerror="this.style.display='none';">` : ''}
+                                        ${frameUrl ? `<img src="${frameUrl}" data-original-src="${rawFrameUrl}" width="49" height="49" class="home-card-frame-img" alt="Khung Avatar" loading="lazy" decoding="async" onerror="if(!this.dataset.triedDirect && this.dataset.originalSrc && this.src !== this.dataset.originalSrc){this.dataset.triedDirect='1';this.src=this.dataset.originalSrc;}else{this.style.display='none';}">` : ''}
                                     </div>
                                     <div class="home-card-user-info">
                                         <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; line-height: 1.2;">
@@ -4342,15 +4590,15 @@
                             const pagination = document.getElementById('showcase3DPagination');
                             if (!track || !showcase3DItems.length) return;
 
-                            // If not SSR rendered or cards don't exist yet, render 3D Cards
+                            // If not SSR rendered or cards don't exist yet, render 3D Cards (keep crisp w780 on mobile hero!)
                             if (!isAlreadyRendered || !track.querySelector('.showcase-3d-card')) {
                                 track.innerHTML = showcase3DItems.map((item, idx) => {
                                     const rawImg = item.poster_url || item.thumb_url || 'https://phimimg.com/upload/vod/20240506-1/3ea3a7267104b2bfe6f481c4e72750db.jpg';
-                                    const finalImg = getImgUrl(rawImg);
-                                    const fallbackImg = getImgUrl(item.thumb_url || item.poster_url || rawImg);
+                                    const finalImg = getImgUrl(rawImg, null, 780, 90, { hero: true, mobileHero: true });
+                                    const fallbackImg = getImgUrl(item.thumb_url || item.poster_url || rawImg, null, 780, 90, { hero: true, mobileHero: true });
                                     return `
                     <div class="showcase-3d-card ${idx === 0 ? 'is-center' : (idx === 1 ? 'is-right' : (idx === showcase3DItems.length - 1 ? 'is-left' : ''))}" data-index="${idx}" onclick="handle3DCardClick(${idx})" role="button" aria-label="${item.name || 'Phim'}">
-                        <img src="${finalImg}" data-original-src="${finalImg}" data-fallback="${fallbackImg}" alt="${item.name || 'Phim'}" loading="${idx < 3 ? 'eager' : 'lazy'}" fetchpriority="${idx === 0 ? 'high' : 'auto'}" decoding="${idx === 0 ? 'sync' : 'async'}" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
+                        <img src="${finalImg}" data-original-src="${finalImg}" data-fallback="${fallbackImg}" alt="${item.name || 'Phim'}" loading="${idx === 0 ? 'eager' : 'lazy'}" fetchpriority="${idx === 0 ? 'high' : 'low'}" decoding="${idx === 0 ? 'sync' : 'async'}" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
                     </div>
                 `;
                                 }).join('');
@@ -4362,7 +4610,7 @@
                                 }
                             }
 
-                            update3DShowcasePositions();
+                            update3DShowcasePositions({ skipTitleFit: true });
                             start3DAutoPlay();
 
                             // Touch & Swipe Gestures for entire 3D Showcase Section
@@ -4433,30 +4681,47 @@
                             }
                         }
 
+                        let _fitShowcaseRaf = 0;
                         function fitShowcase3DTitle(el) {
-                            if (!el) return;
-                            let size = 19;
-                            el.style.fontSize = size + 'px';
-                            const maxW = el.clientWidth;
-                            if (!maxW) return;
-                            while (el.scrollWidth > maxW && size > 12.5) {
-                                size -= 0.5;
-                                el.style.fontSize = size + 'px';
-                            }
-                        }
-
-                        if (typeof window !== 'undefined') {
-                            window.addEventListener('resize', () => {
-                                const t = document.getElementById('showcase3DTitle');
-                                if (t) fitShowcase3DTitle(t);
-                            }, { passive: true });
-                            requestAnimationFrame(() => {
-                                const t = document.getElementById('showcase3DTitle');
-                                if (t) fitShowcase3DTitle(t);
+                            if (!el || window.innerWidth > 768) return;
+                            if (_fitShowcaseRaf) cancelAnimationFrame(_fitShowcaseRaf);
+                            _fitShowcaseRaf = requestAnimationFrame(() => {
+                                _fitShowcaseRaf = 0;
+                                // Batch all layout reads before DOM write (no write-then-read loop -> zero forced reflow)
+                                const textLen = (el.textContent || '').trim().length;
+                                const maxW = el.clientWidth;
+                                if (!maxW || !textLen) return;
+                                // Approximate average glyph width (~9.8px at 19px bold) to pick exact font-size in 1 write
+                                const estimatedW = textLen * 9.8;
+                                let nextSize = 19;
+                                if (estimatedW > maxW) {
+                                    nextSize = Math.max(12.5, Math.min(19, Math.floor((maxW / textLen) / 0.515 * 2) / 2));
+                                }
+                                if (el.style.fontSize !== nextSize + 'px') {
+                                    el.style.fontSize = nextSize + 'px';
+                                }
                             });
                         }
 
-                        function update3DShowcasePositions() {
+                        if (typeof window !== 'undefined') {
+                            let _fitResizeTimer = null;
+                            window.addEventListener('resize', () => {
+                                if (window.innerWidth > 768) return;
+                                clearTimeout(_fitResizeTimer);
+                                _fitResizeTimer = setTimeout(() => {
+                                    const t = document.getElementById('showcase3DTitle');
+                                    if (t) fitShowcase3DTitle(t);
+                                }, 120);
+                            }, { passive: true });
+                            if (window.innerWidth <= 768) {
+                                requestAnimationFrame(() => {
+                                    const t = document.getElementById('showcase3DTitle');
+                                    if (t) fitShowcase3DTitle(t);
+                                });
+                            }
+                        }
+
+                        function update3DShowcasePositions(opts = {}) {
                             const cards = document.querySelectorAll('.showcase-3d-card');
                             const dots = document.querySelectorAll('.showcase-dot');
                             const total = showcase3DItems.length;
@@ -4479,8 +4744,11 @@
                             const elDesc = document.getElementById('showcase3DDesc');
 
                             if (elTitle) {
-                                elTitle.textContent = current.name || '';
-                                fitShowcase3DTitle(elTitle);
+                                const nextTitle = current.name || '';
+                                if (elTitle.textContent !== nextTitle) {
+                                    elTitle.textContent = nextTitle;
+                                }
+                                if (!opts.skipTitleFit) fitShowcase3DTitle(elTitle);
                             }
                             if (elOrigin) elOrigin.textContent = current.origin_name || '';
                             const isCurSingle = Boolean(current && (
@@ -4563,26 +4831,29 @@
                                 }
                             });
 
-                            // Update 3D Positions & Ambient Glow
+                            // Update 3D Positions & Ambient Glow (skip redundant class rewrites if card already matches)
                             let activeCardImg = null;
                             cards.forEach((card, idx) => {
-                                card.className = 'showcase-3d-card';
                                 let diff = (idx - showcase3DIndex + total) % total;
                                 if (diff > total / 2) diff -= total;
 
+                                let stateCls = 'is-hidden';
                                 if (diff === 0) {
-                                    card.classList.add('is-center');
+                                    stateCls = 'is-center';
                                     activeCardImg = card.querySelector('img');
                                 } else if (diff === -1 || (showcase3DIndex === 0 && idx === total - 1)) {
-                                    card.classList.add('is-left');
+                                    stateCls = 'is-left';
                                 } else if (diff === 1 || (showcase3DIndex === total - 1 && idx === 0)) {
-                                    card.classList.add('is-right');
+                                    stateCls = 'is-right';
                                 } else if (diff === -2) {
-                                    card.classList.add('is-far-left');
+                                    stateCls = 'is-far-left';
                                 } else if (diff === 2) {
-                                    card.classList.add('is-far-right');
-                                } else {
-                                    card.classList.add('is-hidden');
+                                    stateCls = 'is-far-right';
+                                }
+
+                                const nextClass = 'showcase-3d-card ' + stateCls;
+                                if (card.className !== nextClass) {
+                                    card.className = nextClass;
                                 }
                             });
 
@@ -4617,7 +4888,9 @@
                             }
                         };
 
+                        let showcase3DHasInteracted = false;
                         window.goTo3DShowcaseSlide = function (idx) {
+                            showcase3DHasInteracted = true;
                             showcase3DIndex = (idx + showcase3DItems.length) % showcase3DItems.length;
                             update3DShowcasePositions();
                             stop3DAutoPlay();
@@ -4635,15 +4908,25 @@
                         };
 
                         let isShowcaseVisible = true;
+                        let showcase3DWarmLcpLockUntil = Date.now() + 8500;
 
                         function start3DAutoPlay() {
                             stop3DAutoPlay();
                             if (!isShowcaseVisible || (typeof document !== 'undefined' && document.hidden)) return;
-                            showcase3DAutoTimer = setInterval(next3DShowcaseSlide, 5000);
+                            // Wait past initial LCP finalization window before auto-rotating so slide 1's promotion from
+                            // scale(0.85) -> full size never re-triggers a late 5.3s LCP entry on warm loads.
+                            const remainingLcpWindow = Math.max(0, showcase3DWarmLcpLockUntil - Date.now());
+                            const initialDelay = showcase3DHasInteracted ? 5000 : Math.max(5000, remainingLcpWindow + 500);
+                            showcase3DAutoTimer = setTimeout(() => {
+                                if (!isShowcaseVisible || (typeof document !== 'undefined' && document.hidden)) return;
+                                next3DShowcaseSlide();
+                                showcase3DAutoTimer = setInterval(next3DShowcaseSlide, 5000);
+                            }, initialDelay);
                         }
 
                         function stop3DAutoPlay() {
                             if (showcase3DAutoTimer) {
+                                clearTimeout(showcase3DAutoTimer);
                                 clearInterval(showcase3DAutoTimer);
                                 showcase3DAutoTimer = null;
                             }
@@ -4716,7 +4999,7 @@
                         });
                     })();
                 </script>
-                <script src="/js/hero-banner.js?v=200" defer></script>
+                <script src="/js/hero-banner.js?v=20261205" defer></script>
 </body>
 
 </html>

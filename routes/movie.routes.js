@@ -12,15 +12,65 @@ const MovieOverride = require('../models/MovieOverride');
 const AdminLog      = require('../models/AdminLog');
 const trendsControl = require('../lib/trendsControl');
 
-// ── GET /api/movies/hidden/list — Public, dùng cho client filter ─────────────
+// ── GET /api/movies/hidden/list — Public, dùng cho client filter (5m SWR RAM Cache + Single-Flight) ──
+const HIDDEN_LIST_CACHE_TTL = 5 * 60 * 1000;        // 5 phút RAM cache tươi
+const HIDDEN_LIST_STALE_TTL = 30 * 60 * 1000;       // 30 phút phục vụ stale tức thì khi refresh nền
+let hiddenListCache = null; // { data: string[], time: number }
+let hiddenListInFlight = null;
+
+function invalidateHiddenListCache() {
+    hiddenListCache = null;
+}
+global.invalidateHiddenListCache = invalidateHiddenListCache;
+
+async function refreshHiddenListCache() {
+    if (hiddenListInFlight) return hiddenListInFlight;
+    hiddenListInFlight = (async () => {
+        const hidden = await MovieOverride.find({ is_hidden: true })
+            .select('slug -_id')
+            .maxTimeMS(2500)
+            .lean();
+        const slugs = (hidden || []).map(h => h.slug).filter(Boolean);
+        hiddenListCache = { data: slugs, time: Date.now() };
+        return slugs;
+    })().finally(() => {
+        hiddenListInFlight = null;
+    });
+    return hiddenListInFlight;
+}
+
 router.get('/hidden/list', async (req, res) => {
     try {
-        const hidden = await MovieOverride.find({ is_hidden: true }).select('slug -_id');
+        const now = Date.now();
+        if (hiddenListCache) {
+            const age = now - hiddenListCache.time;
+            if (age < HIDDEN_LIST_CACHE_TTL) {
+                res.setHeader('X-API-Cache', 'HIT');
+                res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+                return res.json({ success: true, data: hiddenListCache.data });
+            }
+            if (age < HIDDEN_LIST_STALE_TTL) {
+                refreshHiddenListCache().catch(() => {});
+                res.setHeader('X-API-Cache', 'STALE');
+                res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+                return res.json({ success: true, data: hiddenListCache.data });
+            }
+        }
+
+        const slugs = await refreshHiddenListCache();
+        res.setHeader('X-API-Cache', 'MISS');
+        res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
         return res.json({
             success: true,
-            data: hidden.map(h => h.slug)
+            data: slugs
         });
     } catch (err) {
+        if (hiddenListCache && Array.isArray(hiddenListCache.data)) {
+            res.setHeader('X-API-Cache', 'STALE');
+            res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60');
+            return res.json({ success: true, data: hiddenListCache.data });
+        }
+        res.setHeader('Cache-Control', 'no-store');
         return res.status(500).json({ success: false, data: [] });
     }
 });
@@ -120,6 +170,8 @@ router.post('/hide', requireAdmin, async (req, res) => {
             { slug, is_hidden: true, hide_reason: reason, hidden_by: req.admin.id, hidden_at: new Date() },
             { upsert: true, new: true }
         );
+        invalidateHiddenListCache();
+        if (typeof global.invalidateSsrListingCache === 'function') global.invalidateSsrListingCache();
 
         await AdminLog.create({
             admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
@@ -142,6 +194,8 @@ router.post('/show', requireAdmin, async (req, res) => {
         if (!slug) return res.status(400).json({ success: false, message: 'Thiếu slug phim.' });
 
         await MovieOverride.findOneAndUpdate({ slug }, { is_hidden: false, hidden_at: null });
+        invalidateHiddenListCache();
+        if (typeof global.invalidateSsrListingCache === 'function') global.invalidateSsrListingCache();
 
         await AdminLog.create({
             admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
@@ -175,8 +229,9 @@ const PROXY_STALE_TTL = 12 * 60 * 60 * 1000; // 12 giờ phục vụ stale tức
 const _upstreamQueue = [];
 let _upstreamActive = 0;
 let _lastUpstreamAt = 0;
-const MAX_UPSTREAM_CONCURRENT = 2;
-const MIN_UPSTREAM_GAP_MS = 180;
+let _drainUpstreamTimer = null;
+const MAX_UPSTREAM_CONCURRENT = 3;
+const MIN_UPSTREAM_GAP_MS = 220;
 
 function enqueuePhimApiFetch(taskFn) {
     return new Promise((resolve, reject) => {
@@ -190,7 +245,12 @@ function drainUpstreamQueue() {
         const now = Date.now();
         const waitMs = Math.max(0, (_lastUpstreamAt + MIN_UPSTREAM_GAP_MS) - now);
         if (waitMs > 0) {
-            setTimeout(drainUpstreamQueue, waitMs);
+            if (!_drainUpstreamTimer) {
+                _drainUpstreamTimer = setTimeout(() => {
+                    _drainUpstreamTimer = null;
+                    drainUpstreamQueue();
+                }, waitMs);
+            }
             return;
         }
         const job = _upstreamQueue.shift();
@@ -212,7 +272,7 @@ async function refreshPhimApiProxy(cleanPath) {
     const p = enqueuePhimApiFetch(async () => {
         const targetUrl = 'https://phimapi.com' + cleanPath;
         let lastStatus = 502;
-        for (let attempt = 0; attempt < 3; attempt++) {
+        for (let attempt = 0; attempt < 4; attempt++) {
             const controller = new AbortController();
             const timeoutId = setTimeout(() => controller.abort(), 8000);
             try {
@@ -233,10 +293,10 @@ async function refreshPhimApiProxy(cleanPath) {
                     }
                     return { data };
                 }
-                if (response.status === 429 && attempt < 2) {
+                if (response.status === 429 && attempt < 3) {
                     const retryAfter = parseInt(response.headers.get('retry-after') || '0', 10);
-                    const waitMs = Math.max(650 * (attempt + 1), (isNaN(retryAfter) ? 0 : retryAfter * 1000));
-                    await new Promise(r => setTimeout(r, Math.min(waitMs, 2500)));
+                    const waitMs = Math.max(900 * (attempt + 1), (isNaN(retryAfter) ? 0 : retryAfter * 1000));
+                    await new Promise(r => setTimeout(r, Math.min(waitMs, 3000)));
                     continue;
                 }
                 return { errorStatus: response.status };
@@ -523,6 +583,7 @@ router.get('/cinema-hot', async (req, res) => {
     try {
         if (cinemaHotCache && (Date.now() - cinemaHotCacheTime < CINEMA_HOT_TTL)) {
             res.setHeader('X-Cinema-Cache', 'HIT');
+            res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1200, stale-while-revalidate=1800');
             return res.json({ success: true, source: 'momo_live', items: cinemaHotCache });
         }
 
@@ -1090,6 +1151,7 @@ function invalidateTrendingCache() {
     trending24hCacheTime = 0;
 }
 
+router.invalidateHiddenListCache = invalidateHiddenListCache;
 router.invalidateTrendingCache = invalidateTrendingCache;
 router.refreshTrending24hInBackground = refreshTrending24hInBackground;
 router.fetchFromMoMoCinema = fetchFromMoMoCinema;

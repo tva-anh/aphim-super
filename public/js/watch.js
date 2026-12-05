@@ -41,6 +41,130 @@ let requestedServerParam = null;   // ?server=X trên URL (null nếu không có
 let _userPickedServer = false;     // người dùng TỰ bấm đổi máy chủ ⇒ không được tự ý nhảy luồng
 let _playbackStarted = false;      // đã thực sự nạp player (phát hoặc auto-resume) hay mới chỉ là placeholder
 
+// Host-aware thumb helper (#55) & Watch bilingual/player helpers
+function _aphimWatchRawOrigin(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    let u = rawUrl.trim();
+    if (!u) return '';
+    try {
+        if (u.includes('i0.wp.com/')) {
+            const m = u.match(/^https?:\/\/i0\.wp\.com\/([^?]+)(?:\?(.*))?$/i);
+            if (m) return 'https://' + m[1];
+        }
+        if (u.includes('wsrv.nl/')) {
+            const parsed = new URL(u);
+            const inner = parsed.searchParams.get('url');
+            if (inner) u = inner;
+        }
+    } catch (_) {}
+    u = u.replace(/(?:https?:\/\/[^\/]+)?\/?(?:uploads\/movies\/)+(upload\/vod\/)/, '$1');
+    if (u.startsWith('http://') || u.startsWith('https://')) {
+        return u.includes('phimimg.com/uploads/movies/img/')
+            ? u.replace('phimimg.com/uploads/movies/img/', 'oncdn.vip/img/')
+            : u;
+    }
+    if (u.startsWith('/')) return u;
+    const clean = u.replace(/^\/+/, '');
+    if (clean.startsWith('img/')) return 'https://oncdn.vip/' + clean;
+    if (clean.startsWith('upload/') || clean.startsWith('uploads/')) return 'https://phimimg.com/' + clean;
+    return 'https://phimimg.com/uploads/movies/' + clean;
+}
+
+function _aphimWatchThumbUrl(rawUrl, width = 360, quality = 82) {
+    const direct = _aphimWatchRawOrigin(rawUrl);
+    if (!direct || direct.startsWith('/') || direct.startsWith('data:')) return direct;
+    if (direct.includes('image.tmdb.org/t/p/')) {
+        const size = width >= 480 ? 'w500' : (width >= 260 ? 'w342' : 'w185');
+        return direct.replace(/\/t\/p\/(original|w\d+)\//, `/t/p/${size}/`);
+    }
+    try {
+        const parsed = new URL(direct);
+        const host = parsed.hostname.toLowerCase();
+        if (host.includes('phimimg.com') || host.includes('oncdn.vip') || host.startsWith('img.ophim')) {
+            const sep = parsed.search ? '&' : '?';
+            return `https://i0.wp.com/${parsed.host}${parsed.pathname}${parsed.search}${sep}w=${width}&quality=${quality}&ssl=1`;
+        }
+        if (host.includes('ibyteimg.com') || host.includes('img.nguonc.com')) {
+            return `https://wsrv.nl/?url=${encodeURIComponent(direct)}&w=${width}&q=${quality}&output=webp&we`;
+        }
+    } catch (_) {}
+    return direct;
+}
+
+function _normalizeWatchStreamUrl(u) {
+    if (!u || typeof u !== 'string') return '';
+    return u.trim().replace(/^http:\/\//i, 'https://');
+}
+
+function _hasBilingualCatalogSlug(slug) {
+    if (!slug) return false;
+    const s = window.__BILINGUAL_SLUGS__;
+    if (!s) return false;
+    if (typeof s.has === 'function') return s.has(slug);
+    if (Array.isArray(s)) return s.includes(slug);
+    return false;
+}
+
+async function ensureBilingualSlugsLoaded() {
+    const existing = window.__BILINGUAL_SLUGS__;
+    if (existing && ((typeof existing.size === 'number' && existing.size > 0) || (Array.isArray(existing) && existing.length > 0))) {
+        return existing;
+    }
+    if (window.__bilingualSlugsFetchPromise) return window.__bilingualSlugsFetchPromise;
+    window.__bilingualSlugsFetchPromise = fetch('/api/bilingual-slugs')
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => {
+            const list = Array.isArray(data) ? data : (Array.isArray(data?.slugs) ? data.slugs : []);
+            window.__BILINGUAL_SLUGS__ = new Set(list);
+            return window.__BILINGUAL_SLUGS__;
+        })
+        .catch(() => {
+            window.__bilingualSlugsFetchPromise = null;
+            return window.__BILINGUAL_SLUGS__ || null;
+        });
+    return window.__bilingualSlugsFetchPromise;
+}
+
+async function isKnownBilingualMovie(slug, movie) {
+    if (window.__SSR_IS_BILINGUAL__ === true) return true;
+    if (requestedVariant === 'song-ngu') return true;
+    if (_hasBilingualCatalogSlug(slug)) return true;
+
+    const m = movie || currentMovie || window.initialMovie;
+    if (m) {
+        if (Array.isArray(m.episodes) && m.episodes.some(s => isBilingualServer(s))) return true;
+        const lang = String(m.lang || '').toLowerCase();
+        const title = String(m.name || '').toLowerCase();
+        const cats = Array.isArray(m.category) ? m.category : [];
+        if (lang.includes('song ngữ') || lang.includes('song ngu') || title.includes('song ngữ')) return true;
+        if (cats.some(c => String(typeof c === 'string' ? c : (c?.name || c?.slug || '')).toLowerCase().includes('song'))) return true;
+    }
+
+    try {
+        const pref = typeof readServerPreference === 'function' ? readServerPreference(slug) : null;
+        if (pref && (pref.type === 'song-ngu' || (pref.name && String(pref.name).toLowerCase().includes('song ngữ')))) {
+            return true;
+        }
+    } catch (_) {}
+
+    // Only fetch /api/bilingual-slugs if head.ejs did not already inject a populated Set
+    const s = window.__BILINGUAL_SLUGS__;
+    const hasPopulatedCatalog = s && ((typeof s.size === 'number' && s.size > 0) || (Array.isArray(s) && s.length > 0));
+    if (!hasPopulatedCatalog) {
+        await ensureBilingualSlugsLoaded();
+        if (_hasBilingualCatalogSlug(slug)) return true;
+    }
+    return false;
+}
+
+function notifyWatchPlayerReady() {
+    if (window._aphimPlayerReadyDispatched) return;
+    window._aphimPlayerReadyDispatched = true;
+    try {
+        window.dispatchEvent(new Event('aphim:playerReady'));
+    } catch (_) {}
+}
+
 document.addEventListener('DOMContentLoaded', async function () {
     const urlParams = new URLSearchParams(window.location.search);
     let slug = urlParams.get('slug');
@@ -113,11 +237,13 @@ document.addEventListener('DOMContentLoaded', async function () {
     await loadMovieAndPlay(slug, episodeSlug);
     setupVideoPlayer();
 
-    // ⚡ Trì hoãn nạp phim đề xuất khi CPU rảnh (ưu tiên 100% tài nguyên mạng cho luồng video m3u8)
-    if ('requestIdleCallback' in window) {
-        requestIdleCallback(() => loadRecommendations(), { timeout: 3000 });
-    } else {
-        setTimeout(() => loadRecommendations(), 2000);
+    // ⚡ Trì hoãn nạp phim đề xuất khi CPU rảnh và CHỈ khi container thực sự tồn tại trên DOM
+    if (document.getElementById('recommendations-list') || document.querySelector('.watch-rec-container')) {
+        if ('requestIdleCallback' in window) {
+            requestIdleCallback(() => loadRecommendations(), { timeout: 3000 });
+        } else {
+            setTimeout(() => loadRecommendations(), 2000);
+        }
     }
 });
 
@@ -707,7 +833,7 @@ async function loadMovieAndPlay(slug, episodeSlug) {
         ophimOk = true;
 
         // ⚡ Nguồn phụ: Nếu có chủ đích xem Song Ngữ -> nạp ngay lập tức (0ms delay), nếu không chờ 1.2s
-        const isSongNguIntent1 = requestedVariant === 'song-ngu' || (function() {
+        const isSongNguIntent1 = requestedVariant === 'song-ngu' || window.__SSR_IS_BILINGUAL__ === true || _hasBilingualCatalogSlug(slug) || (function() {
             try {
                 const pref = readServerPreference(slug);
                 return pref && (pref.type === 'song-ngu' || (pref.name && pref.name.toLowerCase().includes('song ngữ')));
@@ -803,7 +929,7 @@ async function loadMovieAndPlay(slug, episodeSlug) {
     // ⚡ Tối ưu luồng: Nếu nguồn chính (OPhim) đã OK, không await nguồn phụ làm chậm player!
     // Chạy ngầm fetchAndMergeSecondaryServers: Nếu là Song Ngữ gọi ngay 0ms, phim thường chờ 1.2s
     if (ophimOk) {
-        const isSongNguIntent2 = requestedVariant === 'song-ngu' || (function() {
+        const isSongNguIntent2 = requestedVariant === 'song-ngu' || window.__SSR_IS_BILINGUAL__ === true || _hasBilingualCatalogSlug(slug) || (function() {
             try {
                 const pref = readServerPreference(slug);
                 return pref && (pref.type === 'song-ngu' || (pref.name && pref.name.toLowerCase().includes('song ngữ')));
@@ -922,13 +1048,21 @@ async function getSecondaryEpisodes(slug) {
     return null;
 }
 
-// 🔄 Fetch và merge các server phụ
+// 🔄 Fetch và merge các server phụ (deduped in-flight + gate /api/movies/bilingual/:slug)
+window.__aphimSecondaryMergeInflight = window.__aphimSecondaryMergeInflight || new Map();
+
 async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlug = null) {
     // 🎬 Nếu phim là luồng tùy biến VIP / Phim Rạp của APhim thì 100% dùng nguồn nội bộ, không gọi API ngoài tránh 404
     if (window.initialMovie?.is_custom || currentMovie?.is_custom || window.initialMovie?.is_cinema || currentMovie?.is_cinema) {
         return;
     }
 
+    const inflightKey = `${slug}|${isPrimary ? 1 : 0}|${episodeSlug || ''}`;
+    if (window.__aphimSecondaryMergeInflight.has(inflightKey)) {
+        return window.__aphimSecondaryMergeInflight.get(inflightKey);
+    }
+
+    const work = (async () => {
     try {
         const qP = new URLSearchParams();
         if (typeof currentMovie !== 'undefined' && currentMovie) {
@@ -942,11 +1076,15 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
         }
         const qStr = qP.toString() ? `?${qP.toString()}` : '';
 
+        // Only call /api/movies/bilingual/:slug when the movie is actually known to have Song Ngữ
+        const shouldFetchBilingual = await isKnownBilingualMovie(slug, currentMovie || window.initialMovie);
         const [data, bilingualData] = await Promise.all([
             getSecondaryEpisodes(slug).catch(function() { return null; }),
-            fetch(`/api/movies/bilingual/${encodeURIComponent(slug)}${qStr}`)
-                .then(function(r) { return r.ok ? r.json() : null; })
-                .catch(function() { return null; })
+            shouldFetchBilingual
+                ? fetch(`/api/movies/bilingual/${encodeURIComponent(slug)}${qStr}`)
+                    .then(function(r) { return r.ok ? r.json() : null; })
+                    .catch(function() { return null; })
+                : Promise.resolve(null)
         ]);
 
         if ((!data || !data.status || !data.episodes || data.episodes.length === 0) && (!bilingualData || !bilingualData.server)) {
@@ -1121,10 +1259,14 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
             const wantedServer = currentMovie.episodes[wantedIndex];
             const wantedEpisode = pickEpisodeForServer(wantedServer, prevEpisode, epKey);
 
+            const prevStreamUrl = _normalizeWatchStreamUrl(prevEpisode?.link_m3u8 || prevEpisode?.link_embed);
+            const wantedStreamUrl = _normalizeWatchStreamUrl(wantedEpisode?.link_m3u8 || wantedEpisode?.link_embed);
+            const isIdenticalStreamUrl = Boolean(prevStreamUrl && wantedStreamUrl && prevStreamUrl === wantedStreamUrl);
+
             const variantIntent = Boolean(requestedVariant && requestedVariant !== 'vietsub');
-            const intentNotServed = variantIntent && !_userPickedServer && wantedServer !== prevServerObj;
-            const streamChanged = Boolean(wantedEpisode) && (wantedServer !== prevServerObj || wantedEpisode !== prevEpisode);
-            // Khi người dùng chưa bấm chọn server (! _userPickedServer), nếu nguồn đang phát chưa phải Vietsub/Song Ngữ đúng ý định thì rebind
+            const intentNotServed = variantIntent && !_userPickedServer && wantedServer !== prevServerObj && !isIdenticalStreamUrl;
+            const streamChanged = Boolean(wantedEpisode) && !isIdenticalStreamUrl && (wantedServer !== prevServerObj || wantedEpisode !== prevEpisode);
+            // Khi người dùng chưa bấm chọn server (! _userPickedServer), nếu luồng phát thực sự khác mới rebind (tránh fetch m3u8 2 lần cùng 1 URL)
             const mustRebind = streamChanged && (!_playbackStarted || prevQuality <= 1 || intentNotServed);
 
             let nextIndex = wantedIndex;
@@ -1149,6 +1291,12 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
                 } else {
                     renderPlayerPlaceholder(currentEpisode);
                 }
+            } else if (wantedEpisode && isIdenticalStreamUrl) {
+                // Stream URL unchanged (e.g. Song Ngữ server object merged richer subtitles) -> refresh subtitles in-place without destroying HLS
+                currentEpisode = wantedEpisode;
+                if (_playbackStarted && typeof window._aphimRefreshSubtitles === 'function') {
+                    window._aphimRefreshSubtitles(currentEpisode);
+                }
             }
 
             // Cập nhật highlight + số thứ tự Nguồn + danh sách tập của server mới
@@ -1161,7 +1309,13 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
     } catch (err) {
         console.warn('⚠️ Nguồn phụ thất bại:', err.message);
         if (isPrimary) showError('Đã xảy ra lỗi khi tải phim');
+    } finally {
+        window.__aphimSecondaryMergeInflight.delete(inflightKey);
     }
+    })();
+
+    window.__aphimSecondaryMergeInflight.set(inflightKey, work);
+    return work;
 }
 
 
@@ -1423,18 +1577,26 @@ function renderMovieInfo(movie, episode) {
     const metaDuration = document.getElementById('meta-duration');
     if (metaDuration) metaDuration.textContent = movie.time || '-- phút';
 
-    // 🌟 Render Sidebar Premium Movie Card Details
+    // 🌟 Render Sidebar Premium Movie Card Details (host-aware w=360 + SSR reuse guard)
     const sidebarPoster = document.getElementById('sidebar-poster');
     if (sidebarPoster) {
-        const posterUrl = movieAPI.getImageURL(movie.poster_url || movie.thumb_url, 300, 85, true);
-        const thumbFallbackUrl = movie.thumb_url ? movieAPI.getImageURL(movie.thumb_url, 300, 85, true) : '';
+        const rawPoster = movie.poster_url || movie.thumb_url || '';
+        const directPosterUrl = _aphimWatchRawOrigin(rawPoster);
+        const posterUrl = _aphimWatchThumbUrl(rawPoster, 360, 82) || directPosterUrl;
+        const thumbFallbackUrl = movie.thumb_url ? (_aphimWatchThumbUrl(movie.thumb_url, 360, 82) || _aphimWatchRawOrigin(movie.thumb_url)) : '';
         sidebarPoster.dataset.src = posterUrl;
+        sidebarPoster.dataset.fallback = directPosterUrl;
         sidebarPoster.dataset.tmdbSlug = movie.slug;
         sidebarPoster.dataset.tmdbId = movie.tmdb?.id || '';
         sidebarPoster.dataset.tmdbName = (movie.name || '').replace(/"/g, '&quot;');
         sidebarPoster.dataset.tmdbYear = movie.year || '';
         sidebarPoster.dataset.tmdbType = 'poster';
         sidebarPoster.onerror = function () {
+            if (directPosterUrl && this.src !== directPosterUrl && !this.dataset.tried) {
+                this.dataset.tried = '1';
+                this.src = directPosterUrl;
+                return;
+            }
             if (thumbFallbackUrl && thumbFallbackUrl !== this.src && !this.dataset.thumbFallbackTried) {
                 this.dataset.thumbFallbackTried = '1';
                 this.src = thumbFallbackUrl;
@@ -1446,22 +1608,10 @@ function renderMovieInfo(movie, episode) {
             }
         };
         const currentSrc = sidebarPoster.getAttribute('src') || '';
-        const alreadyLoadedSamePoster = currentSrc === posterUrl && sidebarPoster.complete && sidebarPoster.naturalWidth > 0;
+        const currentDirect = _aphimWatchRawOrigin(currentSrc);
+        const alreadyLoadedSamePoster = (currentSrc === posterUrl || (directPosterUrl && currentDirect === directPosterUrl)) && sidebarPoster.complete && sidebarPoster.naturalWidth > 0;
         if (!alreadyLoadedSamePoster) {
             sidebarPoster.src = posterUrl || "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22600%22%3E%3Crect fill=%22%23111%22 width=%22400%22 height=%22600%22/%3E%3Ctext fill=%22%23555%22 x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 alignment-baseline=%22middle%22 font-family=%22sans-serif%22 font-size=%2220%22%3ENo Image%3C/text%3E%3C/svg%3E";
-        }
-
-        // ⚡ Anti-Stall Watchdog: Nếu phimimg.com bị nghẽn (>3s), chủ động kích hoạt TMDB cho poster xem phim
-        if (movie.tmdb && movie.tmdb.id && typeof imageOptimizer !== 'undefined') {
-            setTimeout(() => {
-                if (!sidebarPoster.complete || sidebarPoster.naturalWidth === 0) {
-                    imageOptimizer.getTMDBImageUrl(sidebarPoster).then(url => {
-                        if (url && (!sidebarPoster.complete || sidebarPoster.naturalWidth === 0)) {
-                            sidebarPoster.src = url;
-                        }
-                    }).catch(() => {});
-                }
-            }, 3000);
         }
     }
 
@@ -1741,7 +1891,7 @@ function renderMovieInfo(movie, episode) {
             }
         } catch (_) {}
 
-        // 2. Hàm nạp nền thời lượng review khi trình duyệt rảnh rỗi (Low Priority)
+        // 2. Defer /api/reels/search until player mount + settle (priority 100% to player/HLS)
         let _durFetched = false;
         const fetchReelsDurationLazy = () => {
             if (_durFetched || durationChip.dataset.loaded) return;
@@ -1763,10 +1913,10 @@ function renderMovieInfo(movie, episode) {
                             } else if (firstMatch.duration) {
                                 const parts = String(firstMatch.duration).trim().split(':').map(p => parseInt(p, 10) || 0);
                                 if (parts.length === 3) {
-                                    const [h, m, s] = parts;
+                                    const [h, m] = parts;
                                     formattedBadge = h > 0 ? `${h} GIỜ ${m > 0 ? m + 'P' : ''}`.trim() : `${m} PHÚT`;
                                 } else if (parts.length === 2) {
-                                    const [m, s] = parts;
+                                    const [m] = parts;
                                     formattedBadge = m >= 60 ? `${Math.floor(m / 60)} GIỜ ${m % 60 > 0 ? (m % 60) + 'P' : ''}`.trim() : `${m} PHÚT`;
                                 }
                             }
@@ -1780,26 +1930,34 @@ function renderMovieInfo(movie, episode) {
             };
 
             if ('requestIdleCallback' in window) {
-                requestIdleCallback(executeQuery, { timeout: 4000 });
+                requestIdleCallback(executeQuery, { timeout: 3500 });
             } else {
-                setTimeout(executeQuery, 2000);
+                setTimeout(executeQuery, 1800);
             }
         };
 
-        // 3. Chỉ kích hoạt khi người dùng lướt tới banner (IntersectionObserver) hoặc tương tác
-        if ('IntersectionObserver' in window && sidebarReelsReviewLink) {
-            const reelsBannerObserver = new IntersectionObserver((entries, observer) => {
-                entries.forEach(entry => {
-                    if (entry.isIntersecting) {
-                        fetchReelsDurationLazy();
-                        observer.disconnect();
-                    }
-                });
-            }, { rootMargin: '120px' });
-            reelsBannerObserver.observe(sidebarReelsReviewLink);
+        // 3. Arm intersection / hover observer ONLY after player init settles so Desktop load stays snappy
+        const armReelsObserver = () => {
+            if ('IntersectionObserver' in window && sidebarReelsReviewLink) {
+                const reelsBannerObserver = new IntersectionObserver((entries, observer) => {
+                    entries.forEach(entry => {
+                        if (entry.isIntersecting) {
+                            fetchReelsDurationLazy();
+                            observer.disconnect();
+                        }
+                    });
+                }, { rootMargin: '120px' });
+                reelsBannerObserver.observe(sidebarReelsReviewLink);
+            } else {
+                setTimeout(fetchReelsDurationLazy, 2500);
+            }
+        };
+
+        if (window._aphimPlayerReadyDispatched) {
+            setTimeout(armReelsObserver, 1800);
         } else {
-            // Thiết bị cũ: trì hoãn sau 4s khi video player đã bắt đầu phát ổn định
-            setTimeout(fetchReelsDurationLazy, 4000);
+            window.addEventListener('aphim:playerReady', () => setTimeout(armReelsObserver, 1800), { once: true });
+            setTimeout(armReelsObserver, 3500);
         }
 
         if (sidebarReelsReviewLink) {
@@ -1951,16 +2109,41 @@ function renderMovieInfo(movie, episode) {
             `;
         }).join('');
 
-        // Trigger TMDB actor avatar loading in the background
+        // Defer TMDB/avatar cast lookups until player settles AND cast section is near viewport or idle
         if (typeof loadActorImagesFromTMDB === 'function') {
-            setTimeout(() => {
+            let castTriggered = false;
+            const runCastLookup = () => {
+                if (castTriggered) return;
+                castTriggered = true;
                 const actorElements = document.querySelectorAll('[data-actor-name]');
                 if (actorElements.length > 0) {
                     loadActorImagesFromTMDB(movie).catch(err => {
                         console.warn('⚠️ Failed to load actor images:', err);
                     });
                 }
-            }, 500);
+            };
+            const armCastLoad = () => {
+                if ('IntersectionObserver' in window && sidebarCastSection) {
+                    const io = new IntersectionObserver((entries) => {
+                        if (entries.some(e => e.isIntersecting)) {
+                            io.disconnect();
+                            runCastLookup();
+                        }
+                    }, { rootMargin: '200px 0px' });
+                    io.observe(sidebarCastSection);
+                }
+                if ('requestIdleCallback' in window) {
+                    requestIdleCallback(runCastLookup, { timeout: 3200 });
+                } else {
+                    setTimeout(runCastLookup, 2500);
+                }
+            };
+            if (window._aphimPlayerReadyDispatched) {
+                setTimeout(armCastLoad, 800);
+            } else {
+                window.addEventListener('aphim:playerReady', () => setTimeout(armCastLoad, 800), { once: true });
+                setTimeout(armCastLoad, 3200);
+            }
         }
     } else if (sidebarCastSection) {
         sidebarCastSection.classList.add('hidden');
@@ -2083,43 +2266,38 @@ window.changeVersion = function (domain) {
     window.location.href = newUrl;
 };
 
-// Load movie gallery from API
+// Load movie gallery via backend /api/tmdb proxy ONLY (avoid phimapi.com/.../images 404s)
 async function loadMovieGallery(movie) {
     const galleryContainer = document.getElementById('movie-gallery-container');
     const scrollContainer = document.getElementById('movie-gallery-scroll');
     const galleryCount = document.getElementById('movie-gallery-count');
     if (!galleryContainer || !scrollContainer) return;
 
-    // Phim tùy biến hoặc không có TMDB metadata thì bỏ qua, không gọi phimapi gây lỗi 404
-    if (movie.is_custom || movie.is_cinema || (!movie.tmdb?.id && !movie.tmdb_id)) {
+    const tmdbId = movie?.tmdb?.id || movie?.tmdb_id;
+    if (!movie || movie.is_custom || movie.is_cinema || !tmdbId) {
         return;
     }
 
     try {
-        const url = `https://phimapi.com/v1/api/phim/${movie.slug}/images`;
-        const options = { method: 'GET', headers: { accept: 'application/json' } };
-
-        const res = await fetch(url, options);
+        const tmdbType = (movie.tmdb?.type === 'tv' || movie.type === 'series') ? 'tv' : 'movie';
+        const res = await fetch(`/api/tmdb/${tmdbType}/${encodeURIComponent(tmdbId)}/images`);
         if (!res.ok) return;
 
         const json = await res.json();
+        const backdrops = Array.isArray(json?.backdrops) ? json.backdrops : [];
 
-        if (json.success && json.data && json.data.images && json.data.images.length > 0) {
-            const backdrops = json.data.images.filter(img => img.type === 'backdrop' || img.aspect_ratio > 1);
+        if (backdrops.length > 0) {
+            window.movieGalleryImageUrls = backdrops.map(img => `https://image.tmdb.org/t/p/w1280${img.file_path}`);
+            galleryContainer.classList.remove('hidden');
+            if (galleryCount) galleryCount.textContent = `(${backdrops.length} ảnh)`;
 
-            if (backdrops.length > 0) {
-                window.movieGalleryImageUrls = backdrops.map(img => `https://image.tmdb.org/t/p/w1280${img.file_path}`);
-                galleryContainer.classList.remove('hidden');
-                galleryCount.textContent = `(${backdrops.length} ảnh)`;
+            scrollContainer.innerHTML = backdrops.map((img, index) => `
+                <div style="flex-shrink: 0; width: 280px; aspect-ratio: 16/9; max-width: 80vw;" class="rounded-xl overflow-hidden shadow-lg border border-white/10 group-hover:border-white/30 transition-colors relative cursor-pointer" onclick="openLightbox(window.movieGalleryImageUrls, ${index})">
+                    <img src="https://image.tmdb.org/t/p/w500${img.file_path}" alt="Cảnh phim ${movie.name}" loading="lazy" decoding="async" class="w-full h-full object-cover transform transition-transform duration-500 hover:scale-110">
+                </div>
+            `).join('');
 
-                scrollContainer.innerHTML = backdrops.map((img, index) => `
-                    <div style="flex-shrink: 0; width: 280px; aspect-ratio: 16/9; max-width: 80vw;" class=" rounded-xl overflow-hidden shadow-lg border border-white/10 group-hover:border-white/30 transition-colors relative cursor-pointer" onclick="openLightbox(window.movieGalleryImageUrls, ${index})">
-                        <img src="https://image.tmdb.org/t/p/w780${img.file_path}" alt="Cảnh phim ${movie.name}" loading="lazy" class="w-full h-full object-cover transform transition-transform duration-500 hover:scale-110">
-                    </div>
-                `).join('');
-
-                setupGalleryScroll();
-            }
+            setupGalleryScroll();
         }
     } catch (err) {
         console.warn('Lỗi tải hình ảnh phim:', err);
@@ -2485,6 +2663,7 @@ function handleInitialPlayerMount(episode) {
     } else {
         renderPlayerPlaceholder(episode);
     }
+    notifyWatchPlayerReady();
 }
 
 // ── 🎬 PRE-ROLL TVC VIDEO CONTROLLER (PARTNER SC88 SPONSOR - INSTANT 0MS PRELOAD) ─
@@ -2872,6 +3051,10 @@ function playTvcPreroll(onFinished) {
 
 // ⚡ Global callback: Song song phát TVC & nạp ngầm luồng video phim (0ms delay khi bỏ qua)
 window.startActualPlayback = function () {
+    if (_isInitializingPlayer || window._aphimStartingPlayback) return;
+    window._aphimStartingPlayback = true;
+    setTimeout(() => { window._aphimStartingPlayback = false; }, 900);
+
     if (shouldAutoResumePlayback(currentMovie, currentEpisode)) {
         console.log("⚡ [Auto-Resume] Đã trong phiên xem phim -> Phát trực tiếp không qua TVC");
         window._isTvcActive = false;
@@ -3451,7 +3634,27 @@ function initializePlayer(episode) {
 
     const playerContainer = document.querySelector('.aspect-video');
     if (!playerContainer) {
+        _isInitializingPlayer = false;
         console.error('❌ Player container not found');
+        return;
+    }
+
+    const isEmbed = !episode.link_m3u8 && episode.link_embed;
+
+    // 🛡️ Deduplicate HLS init: if active HLS player is already bound to the exact same stream URL, never call hls.loadSource twice
+    const normalizedStreamCheck = _normalizeWatchStreamUrl(videoUrl);
+    if (!isEmbed && window.hlsInstance && window._activeHlsStreamUrl && window._activeHlsStreamUrl === normalizedStreamCheck && document.getElementById('videoPlayer')) {
+        console.log('⚡ [HLS] Stream URL already active, skipping duplicate hls.loadSource');
+        const dupPlaceholder = document.getElementById('playerPlaceholder');
+        if (dupPlaceholder) {
+            dupPlaceholder.style.display = 'none';
+            try { dupPlaceholder.remove(); } catch (e) {}
+        }
+        _playbackStarted = true;
+        _isInitializingPlayer = false;
+        if (typeof window._aphimRefreshSubtitles === 'function') window._aphimRefreshSubtitles(episode);
+        if (typeof window._aphimUpdateAudioMenu === 'function') window._aphimUpdateAudioMenu();
+        notifyWatchPlayerReady();
         return;
     }
 
@@ -3465,14 +3668,19 @@ function initializePlayer(episode) {
     // Từ thời điểm này là ĐÃ nạp player thật (không còn placeholder) → merge sau 1.2s không được cắt luồng
     // trừ khi luồng đang phát là nguồn bị chặn.
     _playbackStarted = true;
+    notifyWatchPlayerReady();
 
     // Load watch progress
     const progress = userService.getWatchProgress(currentMovie.slug, episode.slug);
 
-    const isEmbed = !episode.link_m3u8 && episode.link_embed;
-
     // ── CASE 1: Nguồn phát Iframe (Embed) ──────────────────────────────────
     if (isEmbed) {
+        window._activeHlsStreamUrl = null;
+        if (window.hlsInstance) {
+            try { window.hlsInstance.destroy(); } catch (e) {}
+            window.hlsInstance = null;
+            window.hls = null;
+        }
         if (window.artInstance) {
             try { window.artInstance.destroy(true); } catch (e) { }
             window.artInstance = null;
@@ -5750,37 +5958,44 @@ function initializePlayer(episode) {
             }
         }
 
-        // Hủy vòng lặp cũ nếu player mount lại
+        // Hủy vòng lặp + listener cũ nếu player mount lại hoặc refresh phụ đề in-place
         if (videoEl._stopSubLoop) {
             videoEl._stopSubLoop();
         }
+        if (videoEl._cleanupDualSubListeners) {
+            videoEl._cleanupDualSubListeners();
+        }
         videoEl._stopSubLoop = stopSyncLoop;
 
-        // 🛡️ Lắng nghe toàn bộ trạng thái để đảm bảo 0ms độ trễ cả khi tua, buffer hoặc chuyển mốc thời gian
-        videoEl.addEventListener('play', () => { onTimeUpdate(); ensureSyncLoop(); });
-        videoEl.addEventListener('playing', () => { onTimeUpdate(); ensureSyncLoop(); });
-        videoEl.addEventListener('canplay', () => { onTimeUpdate(); ensureSyncLoop(); });
-        videoEl.addEventListener('canplaythrough', () => { onTimeUpdate(); ensureSyncLoop(); });
-        videoEl.addEventListener('pause', () => { stopSyncLoop(); onTimeUpdate(); });
-        videoEl.addEventListener('ended', () => { stopSyncLoop(); onTimeUpdate(); });
+        const onPlaySub = () => { onTimeUpdate(); ensureSyncLoop(); };
+        const onPauseEndedSub = () => { stopSyncLoop(); onTimeUpdate(); };
+        const onSeekingSub = () => { onTimeUpdate(); };
+        const onSeekedSub = () => { onTimeUpdate(); ensureSyncLoop(); };
+        videoEl._dualSubHandler = () => { onTimeUpdate(); ensureSyncLoop(); };
 
-        videoEl.addEventListener('seeking', () => {
-            onTimeUpdate();
-        }, { passive: true });
-
-        videoEl.addEventListener('seeked', () => {
-            onTimeUpdate();
-            ensureSyncLoop();
-        }, { passive: true });
-
-        if (videoEl._dualSubHandler) {
-            videoEl.removeEventListener('timeupdate', videoEl._dualSubHandler);
-        }
-        videoEl._dualSubHandler = () => {
-            onTimeUpdate();
-            ensureSyncLoop();
-        };
+        videoEl.addEventListener('play', onPlaySub);
+        videoEl.addEventListener('playing', onPlaySub);
+        videoEl.addEventListener('canplay', onPlaySub);
+        videoEl.addEventListener('canplaythrough', onPlaySub);
+        videoEl.addEventListener('pause', onPauseEndedSub);
+        videoEl.addEventListener('ended', onPauseEndedSub);
+        videoEl.addEventListener('seeking', onSeekingSub, { passive: true });
+        videoEl.addEventListener('seeked', onSeekedSub, { passive: true });
         videoEl.addEventListener('timeupdate', videoEl._dualSubHandler, { passive: true });
+
+        videoEl._cleanupDualSubListeners = () => {
+            videoEl.removeEventListener('play', onPlaySub);
+            videoEl.removeEventListener('playing', onPlaySub);
+            videoEl.removeEventListener('canplay', onPlaySub);
+            videoEl.removeEventListener('canplaythrough', onPlaySub);
+            videoEl.removeEventListener('pause', onPauseEndedSub);
+            videoEl.removeEventListener('ended', onPauseEndedSub);
+            videoEl.removeEventListener('seeking', onSeekingSub);
+            videoEl.removeEventListener('seeked', onSeekedSub);
+            if (videoEl._dualSubHandler) {
+                videoEl.removeEventListener('timeupdate', videoEl._dualSubHandler);
+            }
+        };
 
         // Tự động kích hoạt ngay lập tức
         onTimeUpdate();
@@ -6847,39 +7062,47 @@ function initializePlayer(episode) {
             };
         });
 
-        // Bảo vệ modal khỏi bị auto-hide hoặc chớp cursor khi rê chuột
-        modal.addEventListener('mousemove', (e) => {
-            e.stopPropagation();
-            if (wrapper) {
-                wrapper.classList.remove('aphim-hide-cursor');
-                wrapper.style.cursor = 'default';
-            }
-        });
-        modal.addEventListener('mouseenter', () => {
-            if (wrapper) {
-                wrapper.classList.remove('aphim-hide-cursor');
-                wrapper.style.cursor = 'default';
-            }
-        });
+        if (!modal.dataset.apSubDocBound) {
+            modal.dataset.apSubDocBound = '1';
+            // Bảo vệ modal khỏi bị auto-hide hoặc chớp cursor khi rê chuột
+            modal.addEventListener('mousemove', (e) => {
+                e.stopPropagation();
+                if (wrapper) {
+                    wrapper.classList.remove('aphim-hide-cursor');
+                    wrapper.style.cursor = 'default';
+                }
+            });
+            modal.addEventListener('mouseenter', () => {
+                if (wrapper) {
+                    wrapper.classList.remove('aphim-hide-cursor');
+                    wrapper.style.cursor = 'default';
+                }
+            });
 
-        // Prevent clicking inside modal from closing or pausing player
-        modal.onclick = (e) => {
-            e.stopPropagation();
-            if (fontDropdown && !fontDropdown.contains(e.target)) {
-                fontDropdown.classList.remove('open');
-                if (fontMenu) fontMenu.classList.add('hidden');
-            }
-        };
+            // Prevent clicking inside modal from closing or pausing player
+            modal.onclick = (e) => {
+                e.stopPropagation();
+                if (fontDropdown && !fontDropdown.contains(e.target)) {
+                    fontDropdown.classList.remove('open');
+                    if (fontMenu) fontMenu.classList.add('hidden');
+                }
+            };
 
-        // Close on clicking outside player controls
-        document.addEventListener('click', (e) => {
-            if (!modal.classList.contains('hidden') && !modal.contains(e.target) && e.target !== btnCc) {
-                modal.classList.add('hidden');
-                wrapper.classList.remove('aphim-sub-open');
-                if (fontDropdown) fontDropdown.classList.remove('open');
-                if (fontMenu) fontMenu.classList.add('hidden');
-            }
-        });
+            // Close on clicking outside player controls
+            document.addEventListener('click', (e) => {
+                const liveModal = document.getElementById('aphim-sub-modal');
+                const liveBtnCc = document.getElementById('aphim-btn-cc');
+                const liveWrapper = document.getElementById('aphim-player-wrapper');
+                const liveDropdown = document.getElementById('asmFontDropdown');
+                const liveMenu = document.getElementById('asmFontMenu');
+                if (liveModal && !liveModal.classList.contains('hidden') && !liveModal.contains(e.target) && e.target !== liveBtnCc) {
+                    liveModal.classList.add('hidden');
+                    if (liveWrapper) liveWrapper.classList.remove('aphim-sub-open');
+                    if (liveDropdown) liveDropdown.classList.remove('open');
+                    if (liveMenu) liveMenu.classList.add('hidden');
+                }
+            });
+        }
 
         // Initialize styles
         syncModalUI();
@@ -6890,6 +7113,14 @@ function initializePlayer(episode) {
     setupAudioSourceMenu();
     setupDualSubtitles(episode, player);
     setupSubtitleCustomizer(episode, player);
+    window._aphimRefreshSubtitles = (ep) => {
+        const liveVideo = document.getElementById('videoPlayer');
+        if (!liveVideo || !ep) return;
+        try {
+            setupDualSubtitles(ep, liveVideo);
+            setupSubtitleCustomizer(ep, liveVideo);
+        } catch (_) {}
+    };
 
     // Picture-in-Picture
     if (btnPip) {
@@ -7508,6 +7739,7 @@ function initializePlayer(episode) {
     const isDirectMp4 = videoUrl.endsWith('.mp4') || videoUrl.includes('.mp4?') || videoUrl.includes('/api/stream/');
     if (isDirectMp4) {
         console.log('✅ [Direct MP4 Core] Khởi tạo phát MP4 tốc độ cao (Cloudflare Edge + iOS Native Ready)');
+        window._activeHlsStreamUrl = null;
         if (window.hlsInstance) {
             try { window.hlsInstance.destroy(); } catch (e) { }
             window.hlsInstance = null;
@@ -7561,6 +7793,7 @@ function initializePlayer(episode) {
         }, { once: true });
     } else if (typeof Hls !== 'undefined' && Hls.isSupported()) {
         console.log('✅ [Hybrid Native Core] Khởi tạo HLS với 100% chất lượng GPU DirectComposition');
+        window._activeHlsStreamUrl = null;
         if (window.hlsInstance) {
             try { window.hlsInstance.destroy(); } catch (e) { }
         }
@@ -7777,6 +8010,7 @@ function initializePlayer(episode) {
         };
 
         try { player.disableRemotePlayback = true; } catch (e) {}
+        window._activeHlsStreamUrl = normalizedStreamCheck;
         hls.loadSource(videoUrl);
         hls.attachMedia(player);
         _isInitializingPlayer = false;
@@ -8026,6 +8260,7 @@ function initializePlayer(episode) {
                     }
                     default:
                         _isInitializingPlayer = false;
+                        window._activeHlsStreamUrl = null;
                         hls.destroy();
                         handleStreamError();
                         break;
@@ -8046,6 +8281,7 @@ function initializePlayer(episode) {
         });
     } else if (player.canPlayType('application/vnd.apple.mpegurl')) {
         // Hủy hlsInstance cũ nếu có để giải phóng tài nguyên trên Safari
+        window._activeHlsStreamUrl = null;
         if (window.hlsInstance) {
             try { window.hlsInstance.destroy(); } catch (e) { }
             window.hlsInstance = null;
@@ -8770,10 +9006,11 @@ function addFullscreenButton() {
 
 // Auto play next episode is implemented with Netflix-grade countdown overlay below
 
-// Load recommendations
+// Load recommendations (skip unused fetch when recommendation slot is not in DOM)
 async function loadRecommendations() {
-    const sidebar = document.getElementById('recommendations-list') || document.querySelector('aside .space-y-4');
-    if (!sidebar) return;
+    const recContainers = document.querySelectorAll('.watch-rec-container');
+    const sidebar = document.getElementById('recommendations-list');
+    if (!sidebar && recContainers.length === 0) return;
 
     try {
         const data = await movieAPI.getMovieList(1);
@@ -8911,14 +9148,14 @@ function renderRecommendations(movies) {
 
         return `
             <a href="/phim/${movie.slug}" class="watch-rec-item group">
-                <img data-src="${movieAPI.getImageURL(movie.thumb_url, 300, 85, true)}" 
-                     alt="${movie.name}" class="watch-rec-thumb" loading="lazy" 
+                <img data-src="${_aphimWatchThumbUrl(movie.thumb_url || movie.poster_url, 360, 82)}" 
+                     alt="${movie.name}" class="watch-rec-thumb" loading="lazy" decoding="async" 
                      data-tmdb-slug="${movie.slug}"
                      data-tmdb-id="${movie.tmdb?.id || ''}"
                      data-tmdb-name="${(movie.name || '').replace(/"/g, '&quot;')}"
                      data-tmdb-year="${movie.year || ''}"
                      data-tmdb-type="poster"
-                     src="data:image/svg+xml;charset=UTF-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22600%22%3E%3Crect fill=%22%23111%22 width=%22400%22 height=%22600%22/%3E%3Ctext fill=%22%23555%22 x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 alignment-baseline=%22middle%22 font-family=%22sans-serif%22 font-size=%2220%22%3ENo Image%3C/text%3E%3C/svg%3E" onerror="window.autoHealMovieImage ? window.autoHealMovieImage(this, typeof movie !== 'undefined' ? movie.slug : '', typeof movie !== 'undefined' ? (movie.name || movie.title) : '') : null" />
+                     src="data:image/svg+xml;charset=UTF-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22600%22%3E%3Crect fill=%22%23111%22 width=%22400%22 height=%22600%22/%3E%3Ctext fill=%22%23555%22 x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 alignment-baseline=%22middle%22 font-family=%22sans-serif%22 font-size=%2220%22%3ENo Image%3C/text%3E%3C/svg%3E" onerror="window.autoHealMovieImage ? window.autoHealMovieImage(this, '${movie.slug}', '${(movie.name || movie.title || '').replace(/'/g, '')}') : null" />
                 <div class="watch-rec-info">
                     <h4 class="watch-rec-name group-hover:text-red-500 transition-colors">${movie.name}</h4>
                     <div class="watch-rec-meta">

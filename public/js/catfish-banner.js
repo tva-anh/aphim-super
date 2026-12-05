@@ -46,7 +46,7 @@
         // 2. 3 POPUP (TRẢI NGANG 3 BANNER VUÔNG CHUẨN MẪU)
         popup: {
             enabled: true,
-            showAfterMs: 120,
+            showAfterMs: 1500,
             sessionKey: 'aphim_popup_session_v2',
             excludePaths: ['/admin'],
             banners: [
@@ -125,22 +125,6 @@
         }
     };
 
-    // ⚡ Preload 3 ảnh popup CHỈ chạy khi popup thực sự sẽ hiển thị & SAU splash
-    function preloadPopupBanners() {
-        try {
-            if (shouldShowPopup()) {
-                var _pb = CONFIG.popup.banners || [];
-                for (var _pi = 0; _pi < _pb.length; _pi++) {
-                    if (_pb[_pi] && _pb[_pi].img) {
-                        var _pImg = new Image();
-                        _pImg.decoding = 'async';
-                        _pImg.src = _pb[_pi].img;
-                    }
-                }
-            }
-        } catch (e) {}
-    }
-
     /* ─────────────────────────────────────────────────────────
        HELPERS
     ───────────────────────────────────────────────────────── */
@@ -151,7 +135,7 @@
             return '<video src="' + item.img + '" autoplay loop muted playsinline disablePictureInPicture' + cls + ' style="width:100%; height:100%; object-fit:fill; display:block; pointer-events:none;"></video>';
         }
         var fbAttr = item.fallbackImg ? ' data-fb="' + item.fallbackImg + '" onerror="if(this.dataset.fb&&!this.dataset.fbd){this.dataset.fbd=\'1\';this.src=this.dataset.fb;}"' : '';
-        return '<img src="' + item.img + '" alt="' + (item.label || '') + '"' + cls + fbAttr + ' loading="lazy" decoding="async">';
+        return '<img src="' + item.img + '" alt="' + (item.label || '') + '"' + cls + fbAttr + ' loading="lazy" decoding="async" fetchpriority="low">';
     }
 
     function getSession(key) {
@@ -376,6 +360,8 @@
     }
 
     function initPopup() {
+        if (window.__aphimAdConfig && window.__aphimAdConfig.blocked) return;
+        if (document.getElementById('aphim-popup-overlay')) return;
         if (!shouldShowPopup()) return;
 
         var banners = CONFIG.popup.banners;
@@ -393,6 +379,7 @@
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-modal', 'true');
         overlay.setAttribute('aria-label', 'Quảng cáo đối tác');
+        overlay.style.contain = 'layout style';
 
         overlay.innerHTML =
             '<div class="aph-popup-wrapper aph-popup-triple-mode">' +
@@ -406,20 +393,33 @@
 
         document.body.appendChild(overlay);
 
-        // Xuất hiện nhanh và mượt mà với requestAnimationFrame
-        var showTimer = setTimeout(function () {
+        var closed = false;
+
+        // Hiện mượt trên frame kế tiếp (popup chỉ được tạo sau window.load + settle)
+        requestAnimationFrame(function () {
             requestAnimationFrame(function () {
-                overlay.classList.add('visible');
+                if (overlay.parentNode && !closed) {
+                    overlay.classList.add('visible');
+                }
             });
-        }, CONFIG.popup.showAfterMs);
+        });
+
+        function escH(e) {
+            if (e.key === 'Escape') {
+                closePopup();
+            }
+        }
 
         function closePopup() {
-            clearTimeout(showTimer);
+            if (closed) return;
+            closed = true;
+            document.removeEventListener('keydown', escH);
             // Lưu trạng thái đã đóng trong phiên duyệt web hiện tại
             try {
                 sessionStorage.setItem(CONFIG.popup.sessionKey, 'closed');
             } catch (e) {}
             overlay.classList.remove('visible');
+            overlay.setAttribute('aria-hidden', 'true');
             setTimeout(function () {
                 if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
             }, 260);
@@ -438,12 +438,7 @@
             }
             closePopup();
         });
-        document.addEventListener('keydown', function escH(e) {
-            if (e.key === 'Escape') {
-                closePopup();
-                document.removeEventListener('keydown', escH);
-            }
-        });
+        document.addEventListener('keydown', escH);
     }
 
     function initUnderAds() {
@@ -527,29 +522,59 @@
     }
 
     /* ─────────────────────────────────────────────────────────
-       BOOTSTRAP (Đợi màn hình chờ & tải xong trang rồi mới nạp WebP ads để không chặn window.load)
+       BOOTSTRAP (Đợi màn hình chờ, tải xong trang & initial paint rồi mới nạp ads;
+       riêng popup trễ thêm ~1500ms để bảo vệ hoàn toàn LCP)
     ───────────────────────────────────────────────────────── */
     function boot() {
-        var started = false;
-        var startAds = function () {
-            if (started) return;
-            started = true;
-            preloadPopupBanners();
-            initCatfish();
-            initCatfishTop();
-            initPopup();
-            initUnderAds();
-        };
-        var scheduleAfterLoad = function () {
-            if (document.readyState === 'complete') {
-                setTimeout(startAds, 60);
+        var adsStarted = false;
+        var popupScheduled = false;
+        var loadFallbackTimer = null;
+
+        var schedulePopupAfterSettle = function () {
+            if (popupScheduled) return;
+            popupScheduled = true;
+            var delay = CONFIG.popup.showAfterMs || 1500;
+            var queuePopup = function () {
+                setTimeout(function () {
+                    if (window.__aphimAdConfig && window.__aphimAdConfig.blocked) return;
+                    initPopup();
+                }, delay);
+            };
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(function () {
+                    requestAnimationFrame(queuePopup);
+                });
             } else {
-                window.addEventListener('load', function () {
-                    setTimeout(startAds, 60);
-                }, { once: true });
-                setTimeout(startAds, 1400);
+                queuePopup();
             }
         };
+
+        var startAds = function () {
+            if (adsStarted) return;
+            adsStarted = true;
+            if (loadFallbackTimer) {
+                clearTimeout(loadFallbackTimer);
+                loadFallbackTimer = null;
+            }
+            if (window.__aphimAdConfig && window.__aphimAdConfig.blocked) return;
+            initCatfish();
+            initCatfishTop();
+            initUnderAds();
+            schedulePopupAfterSettle();
+        };
+
+        var scheduleAfterLoad = function () {
+            if (document.readyState === 'complete') {
+                setTimeout(startAds, 120);
+            } else {
+                window.addEventListener('load', function () {
+                    setTimeout(startAds, 120);
+                }, { once: true });
+                // Safety fallback nếu window.load bị kẹt bởi tài nguyên bên thứ 3
+                loadFallbackTimer = setTimeout(startAds, 3500);
+            }
+        };
+
         if (typeof window.__afterAphimSplash === 'function') {
             window.__afterAphimSplash(scheduleAfterLoad);
         } else {

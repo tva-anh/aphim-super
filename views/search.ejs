@@ -8,7 +8,124 @@
 
     <!-- Main Container: Adjusted Top Padding to match homepage -->
     <main class="app-container pt-4 sm:pt-5 pb-12 min-h-screen">
-        <% const safeKeyword = (typeof keyword !== 'undefined' && keyword) ? String(keyword).trim() : ''; %>
+        <%
+            const safeKeyword = (typeof keyword !== 'undefined' && keyword) ? String(keyword).trim() : '';
+            const ssrRawMovies = (typeof ssrMovies !== 'undefined' && Array.isArray(ssrMovies)) ? ssrMovies.filter(Boolean) : [];
+            const ssrGridMovies = ssrRawMovies.slice(0, 24);
+            const ssrMatchedFlag = (typeof ssrIsSearchResult !== 'undefined' && Boolean(ssrIsSearchResult)) || (typeof ssrSearchMatched !== 'undefined' && Boolean(ssrSearchMatched));
+            const ssrConfirmedEmpty = Boolean(safeKeyword && ssrMatchedFlag && ssrGridMovies.length === 0);
+            const ssrHasCards = ssrGridMovies.length > 0 && (!safeKeyword || ssrMatchedFlag);
+            const ssrBilingualList = (typeof bilingualSlugs !== 'undefined' && Array.isArray(bilingualSlugs)) ? bilingualSlugs : [];
+            const ssrBilingualSet = new Set(ssrBilingualList.map(function(s) { return String(s || '').trim().toLowerCase(); }));
+            const ssrExplicitTotal = (typeof ssrTotalPages !== 'undefined' && Number(ssrTotalPages) > 0)
+                ? Number(ssrTotalPages)
+                : ((typeof ssrPagination !== 'undefined' && ssrPagination && Number(ssrPagination.totalPages) > 0) ? Number(ssrPagination.totalPages) : 0);
+            const ssrInitialTotalPages = safeKeyword
+                ? (ssrExplicitTotal || (ssrHasCards && ssrGridMovies.length >= 16 ? 50 : 1))
+                : 1;
+            const ssrInitialPage = Math.max(1, Math.min(ssrInitialTotalPages, (typeof ssrPage !== 'undefined' && Number(ssrPage) > 0)
+                ? Number(ssrPage)
+                : ((typeof ssrPagination !== 'undefined' && ssrPagination && Number(ssrPagination.currentPage) > 0) ? Number(ssrPagination.currentPage) : 1)));
+
+            const SVG_NO_POSTER_SSR = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='600' viewBox='0 0 400 600'%3E%3Crect width='400' height='600' fill='%231a1d26'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%2364748b' font-family='sans-serif' font-size='20' font-weight='bold'%3EAPhim Cinema%3C/text%3E%3C/svg%3E";
+            function normalizeSsrPoster(raw) {
+                if (!raw) return '';
+                let url = String(raw).trim();
+                if (!url) return '';
+                if (url.startsWith('data:image') || url.includes('wsrv.nl') || url.includes('i0.wp.com')) return url;
+                url = url.replace(/(?:https?:\/\/[^\/]+)?\/?(?:uploads\/movies\/)+(upload\/vod\/)/, '$1');
+                url = url.replace(/^(?:uploads\/movies\/)+(upload\/vod\/)/, '$1');
+                if (/^https?:\/\//i.test(url)) {
+                    if (url.includes('phimimg.com/uploads/movies/img/')) {
+                        return url.replace('phimimg.com/uploads/movies/img/', 'oncdn.vip/img/');
+                    }
+                    return url
+                        .replace('img.ophimimg.com', 'phimimg.com')
+                        .replace('img.phimapi.com', 'phimimg.com')
+                        .replace('ophim1.com/uploads', 'phimimg.com/uploads')
+                        .replace('phimapi.com/uploads', 'phimimg.com/uploads');
+                }
+                const clean = url.replace(/^\/+/, '');
+                if (clean.startsWith('img/')) return 'https://oncdn.vip/' + clean;
+                if (clean.startsWith('upload/') || clean.startsWith('uploads/')) return 'https://phimimg.com/' + clean;
+                if (/^\d{8}-\d+\//.test(clean)) return 'https://phimimg.com/upload/vod/' + clean;
+                if (clean.includes('.com/') || clean.includes('.vn/') || clean.includes('.net/') || clean.includes('.org/')) return 'https://' + clean;
+                return 'https://phimimg.com/uploads/movies/' + clean;
+            }
+            function optimizeSsrCardPoster(directUrl) {
+                if (!directUrl) return SVG_NO_POSTER_SSR;
+                if (directUrl.startsWith('data:image') || directUrl.includes('wsrv.nl') || directUrl.includes('i0.wp.com')) return directUrl;
+                if (/^https?:\/\/image\.tmdb\.org\/t\/p\/(?:original|w1280|w780)\//i.test(directUrl)) {
+                    return directUrl.replace(/\/t\/p\/(?:original|w1280|w780)\//i, '/t/p/w500/');
+                }
+                try {
+                    const parsed = new URL(directUrl);
+                    const host = parsed.hostname.toLowerCase();
+                    if (
+                        host === 'phimimg.com' || host.endsWith('.phimimg.com') ||
+                        host === 'oncdn.vip' || host.endsWith('.oncdn.vip') ||
+                        host.startsWith('img.ophim') || host.endsWith('.ophimimg.com') || host.endsWith('.phimapi.com')
+                    ) {
+                        return 'https://i0.wp.com/' + parsed.host + parsed.pathname + '?w=420&quality=82&ssl=1';
+                    }
+                    if (
+                        host.endsWith('.ibyteimg.com') || host === 'ibyteimg.com' ||
+                        host === 'img.nguonc.com' || host === 'phim.nguonc.com' || host.endsWith('.nguonc.com')
+                    ) {
+                        return 'https://wsrv.nl/?url=' + encodeURIComponent(directUrl) + '&w=420&q=82&output=webp&we';
+                    }
+                } catch (_) {}
+                return directUrl;
+            }
+            function buildSsrBadges(m) {
+                const slug = String(m.slug || '').trim().toLowerCase();
+                const lang = String(m.lang || 'Vietsub').toLowerCase();
+                const isSongNgu = Boolean(m.is_song_ngu || m.has_bilingual || lang.includes('song ngữ') || lang.includes('song ngu') || ssrBilingualSet.has(slug));
+                const epRaw = String(m.episode_current || m.episode || '').trim();
+                const type = String(m.type || '').trim();
+                const epLower = epRaw.toLowerCase();
+                const isPlaceholder = epLower.includes('song ngữ') || epLower.includes('song ngu') || epLower === 'fhd' || epLower === 'hd';
+                const cleanEpRaw = isPlaceholder ? '' : epRaw;
+                const cleanEpLower = cleanEpRaw.toLowerCase();
+                const hasSub = lang.includes('sub') || lang.includes('phụ đề') || lang.includes('phu de') || lang.includes('vietsub') || (!lang.includes('thuyết minh') && !lang.includes('lồng tiếng'));
+                const hasTm = lang.includes('thuyết minh') || lang.includes('thuyet minh') || lang.includes('t.minh');
+                const hasLt = lang.includes('lồng tiếng') || lang.includes('long tieng') || lang.includes('l.tiếng');
+                let num = '';
+                if (cleanEpRaw) {
+                    const numMatch = cleanEpRaw.match(/(\d+)\s*\/\s*(\d+)/);
+                    if (numMatch) {
+                        num = numMatch[1];
+                    } else {
+                        const singleNumMatch = cleanEpRaw.match(/(?:tập|tap)?\s*(\d+)/i);
+                        if (singleNumMatch) num = singleNumMatch[1];
+                    }
+                }
+                const isFull = !num && (cleanEpLower.includes('full') || cleanEpLower.includes('hoàn tất') || cleanEpLower.includes('hoan tat') || type === 'single' || type === 'phim-le');
+                const epSuffix = num ? ('. ' + num) : '';
+                const bottomBadges = [];
+                if (Array.isArray(m.available_languages) && m.available_languages.length > 0) {
+                    m.available_languages.forEach(function(item) {
+                        const parts = String(item).split(':');
+                        const tag = parts[0].toUpperCase().trim();
+                        const val = (parts[1] || '').trim();
+                        const isSingleEp = val === '1' || val.toLowerCase() === 'full' || cleanEpRaw.includes('1/1') || type === 'single' || type === 'phim-le';
+                        const epVal = (!isSingleEp && val && val.toLowerCase() !== 'full') ? ('. ' + val) : (!isSingleEp && num ? ('. ' + num) : '');
+                        if (tag === 'PD') bottomBadges.push({ cls: 'badge-seg-sub', text: isSingleEp ? 'Full' : ('PĐ' + epVal) });
+                        else if (tag === 'TM') bottomBadges.push({ cls: 'badge-seg-tm', text: 'TM' + epVal });
+                        else if (tag === 'LT') bottomBadges.push({ cls: 'badge-seg-lt', text: 'LT' + epVal });
+                    });
+                }
+                if (bottomBadges.length === 0) {
+                    if (hasSub) bottomBadges.push({ cls: 'badge-seg-sub', text: 'PĐ' + epSuffix });
+                    if (hasTm) bottomBadges.push({ cls: 'badge-seg-tm', text: 'TM' + epSuffix });
+                    if (hasLt && bottomBadges.length < 3) bottomBadges.push({ cls: 'badge-seg-lt', text: 'LT' + epSuffix });
+                }
+                if (bottomBadges.length === 0) {
+                    bottomBadges.push({ cls: 'badge-seg-sub', text: isFull ? 'Full' : (num ? ('Tập ' + num) : 'PĐ') });
+                }
+                return { isSongNgu: isSongNgu, bottomBadges: bottomBadges };
+            }
+        %>
 
         <!-- Header Section: Title & Top Quick Pagination (Exact Image 2 & 4 Layout) -->
         <div class="mb-4 sm:mb-6">
@@ -20,13 +137,13 @@
 
                 <!-- Quick Pagination Right (Image 4 exact design: Trang 1 / 52 < >) -->
                 <div id="topQuickPageWrap" class="flex items-center gap-2 text-xs sm:text-sm text-gray-300 font-medium ml-auto flex-shrink-0">
-                    <span class="text-gray-300 text-xs sm:text-sm font-medium mr-1 whitespace-nowrap">Trang <span id="topCurrentPage" class="text-white font-bold">1</span> / <span id="topTotalPages" class="text-gray-300 font-bold">50</span></span>
-                    <button type="button" id="topPrevPageBtn" aria-label="Trang trước" onclick="changePage(-1)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
+                    <span class="text-gray-300 text-xs sm:text-sm font-medium mr-1 whitespace-nowrap">Trang <span id="topCurrentPage" class="text-white font-bold"><%= ssrInitialPage %></span> / <span id="topTotalPages" class="text-gray-300 font-bold"><%= ssrInitialTotalPages %></span></span>
+                    <button type="button" id="topPrevPageBtn" aria-label="Trang trước" onclick="changePage(-1)" <%= ssrInitialPage <= 1 ? 'disabled' : '' %> class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
                         </svg>
                     </button>
-                    <button type="button" id="topNextPageBtn" aria-label="Trang sau" onclick="changePage(1)" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
+                    <button type="button" id="topNextPageBtn" aria-label="Trang sau" onclick="changePage(1)" <%= ssrInitialPage >= ssrInitialTotalPages ? 'disabled' : '' %> class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                         </svg>
@@ -53,21 +170,57 @@
         </div>
 
         <!-- Movie Grid Container (8 Columns Grid) -->
-        <div id="movieGrid" class="grid-8-cols mt-6 sm:mt-8 min-h-[400px]">
-            <% if (typeof ssrMovies !== 'undefined' && Array.isArray(ssrMovies) && ssrMovies.length > 0) { %>
-                <% ssrMovies.forEach(function(m) { %>
-                    <% const cardName = (m && (m.name || m.origin_name)) ? String(m.name || m.origin_name).trim() : 'Phim Mới 2026'; %>
-                    <a href="/phim/<%= m.slug %>" title="Xem phim <%= cardName %> Full HD Vietsub" class="group block rounded-xl overflow-hidden bg-[#20222d] border border-white/5 hover:border-[#fcd576]/40 transition-all">
-                        <div class="relative aspect-[2/3] w-full overflow-hidden bg-[#181a23]">
-                            <% if (m.poster_url) { %>
-                                <img src="<%= m.poster_url %>" alt="Xem phim <%= cardName %> Vietsub Full HD" loading="lazy" class="w-full h-full object-cover" />
+        <div id="movieGrid" class="grid-8-cols mt-6 sm:mt-8 min-h-[400px]" data-ssr-hydrated="<%= (ssrHasCards || ssrConfirmedEmpty) ? '1' : '0' %>" data-ssr-page="<%= ssrInitialPage %>">
+            <% if (ssrHasCards) { %>
+                <% ssrGridMovies.forEach(function(m, idx) { %>
+                    <%
+                        const mSlug = String(m.slug || '').trim();
+                        const cardName = (m && (m.name || m.origin_name)) ? String(m.name || m.origin_name).trim() : 'Phim Mới 2026';
+                        const cardOrigin = (m && m.origin_name) ? String(m.origin_name).trim() : '';
+                        const directPoster = normalizeSsrPoster(m.poster_url || m.thumb_url || '');
+                        const directFallback = normalizeSsrPoster(m.thumb_url || m.poster_url || '');
+                        const cardImgSrc = optimizeSsrCardPoster(directPoster);
+                        const badges = buildSsrBadges(m);
+                    %>
+                    <a href="/phim/<%= encodeURIComponent(mSlug) %>" title="<%= cardName %>" data-slug="<%= mSlug %>" class="grid-movie-card">
+                        <div class="grid-poster-wrap">
+                            <% if (badges.isSongNgu) { %>
+                                <div class="badge-song-ngu-pill" title="Phim có phụ đề song ngữ chất lượng cao">
+                                    <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true">
+                                        <path d="m12.87 15.07-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7 1.62-4.33L19.12 17h-3.24z"/>
+                                    </svg>
+                                    <span>Song Ngữ</span>
+                                </div>
                             <% } %>
+                            <div class="card-bottom-pills-center">
+                                <% badges.bottomBadges.forEach(function(b) { %><span class="<%= b.cls %>"><%= b.text %></span><% }); %>
+                            </div>
+                            <img src="<%= cardImgSrc %>" data-original-src="<%= cardImgSrc %>" data-direct-src="<%= directPoster %>" data-fallback="<%= directFallback %>" data-slug="<%= mSlug %>" data-title="<%= cardName %>" data-origin="<%= cardOrigin %>" alt="<%= cardName %>" width="420" height="630" loading="<%= idx < 4 ? 'eager' : 'lazy' %>"<% if (idx === 0) { %> fetchpriority="high"<% } else if (idx >= 4) { %> fetchpriority="low"<% } %> decoding="async" referrerpolicy="no-referrer" onerror="if(!this.dataset.triedDirect&&this.dataset.directSrc&&this.src!==this.dataset.directSrc){this.dataset.triedDirect='1';this.src=this.dataset.directSrc;}else if(window.APhimCore&&window.APhimCore.handleImgError){window.APhimCore.handleImgError(this);}else{this.onerror=null;}" />
+                            <div class="phimmoi-play-overlay">
+                                <div class="phimmoi-play-btn">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="7,4 19,12 7,20"/></svg>
+                                </div>
+                            </div>
                         </div>
-                        <div class="p-2">
-                            <h2 class="text-xs sm:text-sm font-bold text-white truncate"><%= cardName %></h2>
+                        <div class="grid-title-wrap">
+                            <div class="grid-title-vi"><%= cardName %></div>
+                            <div class="grid-title-en"><% if (cardOrigin) { %><%= cardOrigin %><% } else { %>&nbsp;<% } %></div>
                         </div>
                     </a>
                 <% }); %>
+            <% } else if (ssrConfirmedEmpty) { %>
+                <div class="col-span-full text-center py-16 text-gray-400 font-medium">Không tìm thấy kết quả phù hợp cho từ khóa "<%= safeKeyword %>".</div>
+            <% } else if (safeKeyword) { %>
+                <!-- Fixed-geometry 24-card skeleton placeholders to prevent layout collapse CLS during search fetch -->
+                <% for (let sk = 0; sk < 24; sk++) { %>
+                    <div class="grid-movie-card ssr-search-skeleton animate-pulse" aria-hidden="true">
+                        <div class="grid-poster-wrap bg-[#1b1e2b]"></div>
+                        <div class="grid-title-wrap">
+                            <div class="h-3.5 w-4/5 rounded bg-white/10 mt-0.5"></div>
+                            <div class="h-2.5 w-3/5 rounded bg-white/5 mt-1.5"></div>
+                        </div>
+                    </div>
+                <% } %>
             <% } else { %>
                 <div class="col-span-full py-16 flex flex-col items-center justify-center text-gray-400">
                     <div class="w-10 h-10 border-4 border-[#ff9900] border-t-transparent rounded-full animate-spin"></div>
@@ -77,8 +230,8 @@
         </div>
 
         <!-- Pagination Section (Refined: Spaced out circular arrow buttons with compact sleek icons) -->
-        <div id="paginationWrap" class="hidden flex items-center justify-center gap-4 sm:gap-6 my-14 text-gray-300 font-medium text-sm">
-            <button id="prevPageBtn" aria-label="Trang trước" onclick="changePage(-1)" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 flex-shrink-0">
+        <div id="paginationWrap" class="<%= (ssrHasCards && safeKeyword) ? '' : 'hidden ' %>flex items-center justify-center gap-4 sm:gap-6 my-14 text-gray-300 font-medium text-sm">
+            <button id="prevPageBtn" aria-label="Trang trước" onclick="changePage(-1)" <%= ssrInitialPage <= 1 ? 'disabled' : '' %> class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 flex-shrink-0">
                 <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3.75 12m0 0l6.75-6.75M3.75 12h16.5" />
                 </svg>
@@ -87,12 +240,12 @@
             <!-- Pill Badge Container for Page Input (Exact Image 3 Design) -->
             <div class="flex items-center gap-2.5 px-5 sm:px-6 py-1.5 rounded-full bg-[#252836] border border-white/10 shadow-md">
                 <span class="text-gray-300 font-semibold text-sm">Trang</span>
-                <input type="number" id="pageInput" aria-label="Số trang" min="1" value="1" onchange="jumpToPage(this.value)" class="w-14 h-8 bg-[#1a1c24] text-white text-center font-bold text-sm rounded-md focus:outline-none focus:border-[#ff9900] transition-colors page-input-dark">
+                <input type="number" id="pageInput" aria-label="Số trang" min="1" max="<%= ssrInitialTotalPages %>" value="<%= ssrInitialPage %>" onchange="jumpToPage(this.value)" class="w-14 h-8 bg-[#1a1c24] text-white text-center font-bold text-sm rounded-md focus:outline-none focus:border-[#ff9900] transition-colors page-input-dark">
                 <span class="text-gray-400 font-bold">/</span>
-                <span id="totalPagesText" class="font-bold text-gray-300">1</span>
+                <span id="totalPagesText" class="font-bold text-gray-300"><%= ssrInitialTotalPages %></span>
             </div>
 
-            <button id="nextPageBtn" aria-label="Trang sau" onclick="changePage(1)" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 flex-shrink-0">
+            <button id="nextPageBtn" aria-label="Trang sau" onclick="changePage(1)" <%= ssrInitialPage >= ssrInitialTotalPages ? 'disabled' : '' %> class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 flex-shrink-0">
                 <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L20.25 12m0 0l-6.75 6.75M20.25 12H3.75" />
                 </svg>
@@ -100,24 +253,24 @@
         </div>
 
         <!-- Trending Search Categories & Discovery Links -->
-        <section aria-label="Danh mục tìm kiếm phim phổ biến 2026" class="mt-8 rounded-2xl bg-[#20222d]/60 border border-white/5 p-4 sm:p-5">
+        <section aria-label="Danh mục tìm kiếm phim phổ biến 2026" class="seo-discovery-box mt-8 rounded-2xl bg-[#20222d]/60 border border-white/5">
             <h2 class="text-sm sm:text-base font-bold text-[#fcd576] mb-2">Khám Phá Kho Phim Mới 2026 Theo Danh Mục Hot</h2>
             <p class="text-xs sm:text-sm text-gray-300 leading-relaxed mb-3">
                 Tìm kiếm nhanh hàng chục nghìn bộ phim Vietsub, Thuyết Minh và Song Ngữ Anh - Việt chất lượng Full HD mượt mà tại APhim Super:
             </p>
-            <div class="flex flex-wrap gap-2 text-xs">
-                <a href="/danh-sach?list=phim-moi-cap-nhat" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Mới 2026</a>
-                <a href="/danh-sach?list=phim-bo" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Bộ Hot</a>
-                <a href="/danh-sach?list=phim-le" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Lẻ Chiếu Rạp</a>
-                <a href="/phim-song-ngu" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Song Ngữ</a>
-                <a href="/categories?category=hanh-dong" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hành Động</a>
-                <a href="/categories?category=tinh-cam" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Tình Cảm</a>
-                <a href="/categories?category=co-trang" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Cổ Trang</a>
-                <a href="/categories?category=hoat-hinh" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hoạt Hình Anime</a>
-                <a href="/phim-theo-quoc-gia?country=han-quoc" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hàn Quốc</a>
-                <a href="/phim-theo-quoc-gia?country=trung-quoc" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Trung Quốc</a>
-                <a href="/phim-theo-quoc-gia?country=au-my" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Âu Mỹ</a>
-                <a href="/phim-ngan" class="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Ngắn Hot</a>
+            <div class="seo-discovery-grid text-xs">
+                <a href="/danh-sach?list=phim-moi-cap-nhat" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Mới 2026</a>
+                <a href="/danh-sach?list=phim-bo" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Bộ Hot</a>
+                <a href="/danh-sach?list=phim-le" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Lẻ 2026</a>
+                <a href="/phim-song-ngu" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Song Ngữ</a>
+                <a href="/categories?category=hanh-dong" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hành Động</a>
+                <a href="/categories?category=tinh-cam" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Tình Cảm</a>
+                <a href="/categories?category=co-trang" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Cổ Trang</a>
+                <a href="/categories?category=hoat-hinh" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hoạt Hình</a>
+                <a href="/phim-theo-quoc-gia?country=han-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hàn Quốc</a>
+                <a href="/phim-theo-quoc-gia?country=trung-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Trung Quốc</a>
+                <a href="/phim-theo-quoc-gia?country=au-my" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Âu Mỹ</a>
+                <a href="/phim-ngan" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Ngắn Hot</a>
             </div>
         </section>
 
@@ -140,10 +293,20 @@
 
     <!-- Search Renderer Script -->
     <script>
+    window.__SSR_LISTING_DATA__ = <%- JSON.stringify({
+        page: ssrInitialPage,
+        keyword: safeKeyword,
+        count: ssrGridMovies.length,
+        totalPages: ssrInitialTotalPages,
+        hydrated: Boolean(ssrHasCards || ssrConfirmedEmpty),
+        isSearchResult: ssrMatchedFlag
+    }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026') %>;
     (function() {
         const keyword = <%- JSON.stringify(typeof keyword !== 'undefined' && keyword ? String(keyword) : '').replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026') %>;
-        let currentPage = 1;
-        let totalPages = 1;
+        const urlParams = new URLSearchParams(window.location.search);
+        let currentPage = Math.max(1, parseInt(urlParams.get('page'), 10) || 1);
+        const ssrMeta = window.__SSR_LISTING_DATA__ || {};
+        let totalPages = Number(ssrMeta.totalPages) > 0 ? Number(ssrMeta.totalPages) : 1;
 
         function escHtml(str) {
             return String(str || '')
@@ -153,6 +316,21 @@
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
         }
+
+        function syncHiddenMoviesInPlace(hiddenList) {
+            try {
+                const list = Array.isArray(hiddenList) ? hiddenList : JSON.parse(localStorage.getItem('cinestream_hidden_movies') || '[]');
+                if (!Array.isArray(list) || !list.length) return;
+                const hiddenSet = new Set(list.map(s => String(s || '').trim().toLowerCase()).filter(Boolean));
+                const gridEl = document.getElementById('movieGrid');
+                if (!gridEl) return;
+                gridEl.querySelectorAll('.grid-movie-card[data-slug]').forEach(card => {
+                    const slug = (card.getAttribute('data-slug') || '').trim().toLowerCase();
+                    if (slug && hiddenSet.has(slug)) card.remove();
+                });
+            } catch (_) {}
+        }
+        window.addEventListener('hiddenMoviesSynced', (e) => syncHiddenMoviesInPlace(e && e.detail));
 
         const topTotalEl = document.getElementById('topTotalPages');
         if (topTotalEl && !keyword) {
@@ -198,20 +376,30 @@
             });
         }
 
-        async function loadSearch(page) {
+        async function loadSearch(page, options = {}) {
             if (!keyword) return;
             currentPage = page;
             const safeKeywordHtml = escHtml(keyword);
             const gridEl = document.getElementById('movieGrid');
-            gridEl.innerHTML = `
-                <div class="col-span-full py-16 flex flex-col items-center justify-center text-gray-400">
-                    <div class="w-10 h-10 border-4 border-[#ff9900] border-t-transparent rounded-full animate-spin"></div>
-                    <span class="mt-3 text-sm font-medium text-gray-300">Đang tìm phim "${safeKeywordHtml}"...</span>
-                </div>
-            `;
+            if (!gridEl) return;
+            const hasExistingCards = gridEl.querySelectorAll('.grid-movie-card').length > 0;
+            const preserveGrid = Boolean(options.preserveGrid && hasExistingCards);
+            if (preserveGrid) {
+                if (!gridEl.querySelector('.ssr-search-skeleton')) {
+                    gridEl.style.opacity = '0.78';
+                }
+            } else {
+                gridEl.innerHTML = `
+                    <div class="col-span-full py-16 flex flex-col items-center justify-center text-gray-400">
+                        <div class="w-10 h-10 border-4 border-[#ff9900] border-t-transparent rounded-full animate-spin"></div>
+                        <span class="mt-3 text-sm font-medium text-gray-300">Đang tìm phim "${safeKeywordHtml}"...</span>
+                    </div>
+                `;
+            }
 
             const core = await waitForAPhimCore();
             if (!core) {
+                gridEl.style.opacity = '';
                 gridEl.innerHTML = '<div class="col-span-full text-center py-16 text-red-400 font-medium">Không thể kết nối dữ liệu. Vui lòng <a href="" style="color:#ff9900;text-decoration:underline">tải lại trang</a>.</div>';
                 return;
             }
@@ -228,6 +416,7 @@
             }
 
             try {
+                gridEl.style.opacity = '';
                 if (!res) throw new Error('No response');
                 totalPages = res.totalPages || 1;
 
@@ -238,8 +427,11 @@
                 }
 
                 gridEl.innerHTML = res.items.map((movie, idx) => core.createGridCardHTML(movie, idx)).join('');
+                gridEl.dataset.ssrHydrated = '0';
+                syncHiddenMoviesInPlace();
                 updatePaginationUI(page, totalPages);
             } catch (err) {
+                gridEl.style.opacity = '';
                 console.warn(err);
                 gridEl.innerHTML = '<div class="col-span-full text-center py-16 text-red-400 font-medium">Có lỗi khi kết nối dữ liệu tìm kiếm. Vui lòng thử lại sau.</div>';
             }
@@ -276,24 +468,62 @@
         window.changePage = function(delta) {
             const newPage = currentPage + delta;
             if (newPage >= 1 && newPage <= totalPages) {
-                loadSearch(newPage);
+                try {
+                    const u = new URL(window.location.href);
+                    u.searchParams.set('page', newPage);
+                    history.pushState(null, '', u.toString());
+                } catch (_) {}
+                loadSearch(newPage, { preserveGrid: true });
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }
         };
 
         window.jumpToPage = function(val) {
-            let p = parseInt(val) || 1;
+            let p = parseInt(val, 10) || 1;
             if (p < 1) p = 1;
             if (p > totalPages) p = totalPages;
-            loadSearch(p);
+            try {
+                const u = new URL(window.location.href);
+                u.searchParams.set('page', p);
+                history.pushState(null, '', u.toString());
+            } catch (_) {}
+            loadSearch(p, { preserveGrid: true });
             window.scrollTo({ top: 0, behavior: 'smooth' });
         };
 
+        window.addEventListener('popstate', () => {
+            if (!keyword) return;
+            const p = Math.max(1, parseInt(new URLSearchParams(window.location.search).get('page'), 10) || 1);
+            if (p !== currentPage) loadSearch(p, { preserveGrid: true });
+        });
+
+        function initSearchGrid() {
+            const gridEl = document.getElementById('movieGrid');
+            const ssrCardsCount = gridEl ? gridEl.querySelectorAll('.grid-movie-card:not(.ssr-search-skeleton)').length : 0;
+            const ssrHydrated = Boolean(gridEl && gridEl.dataset.ssrHydrated === '1' && (ssrCardsCount > 0 || ssrMeta.isSearchResult));
+            const ssrPageNum = Number(ssrMeta.page) || 1;
+
+            if (!keyword) {
+                if (ssrHydrated) syncHiddenMoviesInPlace();
+                return;
+            }
+            if (currentPage === ssrPageNum && ssrHydrated) {
+                if (ssrCardsCount > 0) {
+                    updatePaginationUI(ssrPageNum, totalPages);
+                    syncHiddenMoviesInPlace();
+                } else {
+                    updatePaginationUI(1, 1);
+                }
+                return;
+            }
+            loadSearch(currentPage, { preserveGrid: true });
+        }
+
         // Initialize Load
         if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', () => loadSearch(currentPage));
+            document.addEventListener('DOMContentLoaded', initSearchGrid);
         } else {
-            loadSearch(currentPage);
+            initSearchGrid();
         }
     })();
     </script>

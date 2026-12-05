@@ -210,53 +210,115 @@ window.getBackendBaseURL = function() {
     return API_BASE_URL;
 };
 
-// Global Sync for Hidden Movies
-// We dispatch 'hiddenMoviesSynced' event when done
+// Global Sync for Hidden Movies (5-min sessionStorage TTL + single-flight in-memory guard)
 window.is_hidden_movies_synced = false;
 
-(async function syncHiddenMovies() {
-    try {
-        const res = await fetch(`${API_CONFIG.BACKEND_URL}/movies/hidden/list`).catch(() => null);
-        if (!res || !res.ok) { window.is_hidden_movies_synced = true; return; }
-        const data = await res.json();
-        if (data && data.success) {
-            localStorage.setItem('cinestream_hidden_movies', JSON.stringify(data.data));
-            window.is_hidden_movies_synced = true;
-            window.dispatchEvent(new CustomEvent('hiddenMoviesSynced', { detail: data.data }));
-        }
-    } catch (e) {
-        window.is_hidden_movies_synced = true;
-    }
-})();
+(function initHiddenMoviesSync() {
+    const HIDDEN_SESSION_KEY = 'aphim_hidden_movies_session_v1';
+    const HIDDEN_LOCAL_KEY = 'cinestream_hidden_movies';
+    const HIDDEN_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
-// Real-time synchronization for hidden movies across different origins/tabs
-setInterval(async () => {
-    // Only poll if the tab is currently active/visible to save resources
-    if (document.hidden) return;
-    
-    try {
-        const res = await fetch(`${API_CONFIG.BACKEND_URL}/movies/hidden/list`);
-        const data = await res.json();
-        if (data && data.success) {
-            const currentDataStr = localStorage.getItem('cinestream_hidden_movies');
-            const newDataStr = JSON.stringify(data.data);
-            
-            // Only dispatch event if data has actually changed
-            if (currentDataStr !== newDataStr) {
-                localStorage.setItem('cinestream_hidden_movies', newDataStr);
-                window.is_hidden_movies_synced = true;
-                window.dispatchEvent(new CustomEvent('hiddenMoviesSynced', { detail: data.data }));
-            }
-        }
-    } catch (e) {
-        // Silently fail during polling if backend is unreachable
+    function setMemoryList(list, ts) {
+        const arr = Array.isArray(list) ? list : [];
+        window.__aphimHiddenMoviesCache = {
+            ts: Number(ts) || Date.now(),
+            data: arr,
+            set: new Set(arr)
+        };
     }
-}, 120000); // Polling every 120 seconds (2 minutes) to save server resources
+
+    function readFreshSessionCache() {
+        if (window.__aphimHiddenMoviesCache && (Date.now() - window.__aphimHiddenMoviesCache.ts < HIDDEN_TTL_MS)) {
+            return window.__aphimHiddenMoviesCache;
+        }
+        try {
+            const raw = sessionStorage.getItem(HIDDEN_SESSION_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (parsed && Array.isArray(parsed.data) && (Date.now() - Number(parsed.ts || 0) < HIDDEN_TTL_MS)) {
+                setMemoryList(parsed.data, parsed.ts);
+                return window.__aphimHiddenMoviesCache;
+            }
+        } catch (_) {}
+        return null;
+    }
+
+    function fetchHiddenMovies(forceNotifyOnSame) {
+        if (window.__aphimHiddenMoviesPromise) return window.__aphimHiddenMoviesPromise;
+        window.__aphimHiddenMoviesPromise = (async function () {
+            try {
+                const res = await fetch(`${API_CONFIG.BACKEND_URL}/movies/hidden/list`).catch(() => null);
+                if (!res || !res.ok) {
+                    window.is_hidden_movies_synced = true;
+                    return null;
+                }
+                const data = await res.json();
+                if (data && data.success && Array.isArray(data.data)) {
+                    const now = Date.now();
+                    const newDataStr = JSON.stringify(data.data);
+                    let prevDataStr = null;
+                    try { prevDataStr = localStorage.getItem(HIDDEN_LOCAL_KEY); } catch (_) {}
+
+                    setMemoryList(data.data, now);
+                    try {
+                        sessionStorage.setItem(HIDDEN_SESSION_KEY, JSON.stringify({ ts: now, data: data.data }));
+                    } catch (_) {}
+
+                    const hasChanged = prevDataStr !== newDataStr;
+                    if (hasChanged) {
+                        try { localStorage.setItem(HIDDEN_LOCAL_KEY, newDataStr); } catch (_) {}
+                    }
+                    window.is_hidden_movies_synced = true;
+                    if (hasChanged || forceNotifyOnSame) {
+                        window.dispatchEvent(new CustomEvent('hiddenMoviesSynced', { detail: data.data }));
+                    }
+                    return data.data;
+                }
+            } catch (_) {
+                window.is_hidden_movies_synced = true;
+            } finally {
+                window.__aphimHiddenMoviesPromise = null;
+            }
+            return null;
+        })();
+        return window.__aphimHiddenMoviesPromise;
+    }
+
+    const fresh = readFreshSessionCache();
+    if (fresh) {
+        try {
+            if (!localStorage.getItem(HIDDEN_LOCAL_KEY)) {
+                localStorage.setItem(HIDDEN_LOCAL_KEY, JSON.stringify(fresh.data));
+            }
+        } catch (_) {}
+        window.is_hidden_movies_synced = true;
+    } else {
+        let hadLocal = false;
+        try { hadLocal = Boolean(localStorage.getItem(HIDDEN_LOCAL_KEY)); } catch (_) {}
+        fetchHiddenMovies(!hadLocal);
+    }
+
+    // Periodic refresh every 5 minutes when tab is visible and session cache has expired
+    setInterval(() => {
+        if (document.hidden) return;
+        if (readFreshSessionCache()) return;
+        fetchHiddenMovies(false);
+    }, HIDDEN_TTL_MS);
+})();
 
 // Utility helper: Trả về đối tượng CSS class & HTML badge
 window.getHiddenMovieOverlay = function(slug) {
-    const hidden = JSON.parse(localStorage.getItem('cinestream_hidden_movies') || '[]');
-    if (hidden && Array.isArray(hidden) && hidden.includes(slug)) {
+    if (!slug) return { badge: '', imgClass: '', containerClass: '' };
+    let isHidden = false;
+    if (window.__aphimHiddenMoviesCache && window.__aphimHiddenMoviesCache.set) {
+        isHidden = window.__aphimHiddenMoviesCache.set.has(slug);
+    } else {
+        try {
+            const hidden = JSON.parse(localStorage.getItem('cinestream_hidden_movies') || '[]');
+            isHidden = Boolean(hidden && Array.isArray(hidden) && hidden.includes(slug));
+        } catch (_) {}
+    }
+    if (isHidden) {
         return {
             badge: `<div class="absolute top-2 left-2 z-30 pointer-events-none">
                 <div class="bg-black/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/10 shadow-2xl flex items-center gap-2 transform transition-transform group-hover:scale-105">
@@ -270,18 +332,6 @@ window.getHiddenMovieOverlay = function(slug) {
     }
     return { badge: '', imgClass: '', containerClass: '' };
 };
-
-
-// Backend health check (Local / Current Origin)
-(async function checkCurrentBackend() {
-    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') return;
-    try {
-        const res = await fetch('/api/health').catch(() => null);
-        if (res && res.ok) {
-            // Server healthy
-        }
-    } catch (e) { }
-})();
 
 // Initialize Global Lottie Icons (Replaces static icons with premium Lottie animations)
 document.addEventListener('DOMContentLoaded', () => {

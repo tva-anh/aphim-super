@@ -1366,7 +1366,28 @@
                             <div class="flex gap-4 items-start">
                                 <div style="border: 1px solid rgba(255, 255, 255, 0.1);"
                                     class="relative w-24 sm:w-28 aspect-[2/3] rounded-xl overflow-hidden flex-shrink-0 bg-gray-800 shadow-md">
-                                    <% 
+                                    <%
+                                        function __aphimWatchSsrThumbUrl(rawUrl, width, quality) {
+                                            if (!rawUrl || typeof rawUrl !== 'string') return '';
+                                            const u = rawUrl.trim();
+                                            if (!u || u.startsWith('/') || u.startsWith('data:') || u.includes('i0.wp.com/') || u.includes('wsrv.nl/')) return u;
+                                            if (u.indexOf('image.tmdb.org/t/p/') !== -1) {
+                                                const tmdbSize = width >= 480 ? 'w500' : (width >= 300 ? 'w342' : 'w185');
+                                                return u.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/' + tmdbSize + '/');
+                                            }
+                                            try {
+                                                const parsed = new URL(u);
+                                                const host = parsed.hostname.toLowerCase();
+                                                if (host.includes('phimimg.com') || host.includes('oncdn.vip') || host.startsWith('img.ophim')) {
+                                                    return 'https://i0.wp.com/' + parsed.host + parsed.pathname + parsed.search + (parsed.search ? '&' : '?') + 'w=' + width + '&quality=' + quality + '&ssl=1';
+                                                }
+                                                if (host.includes('ibyteimg.com') || host.includes('img.nguonc.com')) {
+                                                    return 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=' + width + '&q=' + quality + '&output=webp&we';
+                                                }
+                                            } catch (_) {}
+                                            return u;
+                                        }
+
                                         let ssrWatchPoster = '';
                                         let rawOriginWatchP = '';
                                         let isBilingualWatchMovie = false;
@@ -1390,7 +1411,7 @@
                                                         rawOriginWatchP = 'https://phimimg.com/uploads/movies/' + cleanP;
                                                     }
                                                 }
-                                                ssrWatchPoster = rawOriginWatchP;
+                                                ssrWatchPoster = __aphimWatchSsrThumbUrl(rawOriginWatchP, 360, 82) || rawOriginWatchP;
                                             }
                                             let catList = Array.isArray(movie.category) ? movie.category : [];
                                             isBilingualWatchMovie = catList.some(c => (typeof c === 'string' ? c : (c.name || c.slug || '')).toLowerCase().includes('song ngữ')) ||
@@ -1400,7 +1421,7 @@
                                         }
                                     %>
                                     <% const ssrWatchName = (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name).trim() : 'Xem Phim Online'; %>
-                                    <img id="sidebar-poster" src="<%= ssrWatchPoster %>" data-fallback="<%= rawOriginWatchP %>" onerror="if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}" alt="Xem phim <%= ssrWatchName %> Vietsub Full HD" class="w-full h-full object-cover" />
+                                    <img id="sidebar-poster" src="<%= ssrWatchPoster %>" data-fallback="<%= rawOriginWatchP %>" onerror="this.removeAttribute('srcset');if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}" decoding="async" alt="Xem phim <%= ssrWatchName %> Vietsub Full HD" class="w-full h-full object-cover" />
                                     <span id="sidebar-poster-badge"
                                         style="<%= isBilingualWatchMovie ? 'background: linear-gradient(135deg, #a855f7 0%, #7c3aed 100%); color: #ffffff;' : 'display: none;' %>"
                                         class="absolute top-1 right-1 text-[9px] font-extrabold px-1.5 py-0.5 rounded shadow-md z-10 inline-flex items-center whitespace-nowrap leading-none select-none pointer-events-none">Song Ngữ</span>
@@ -1665,6 +1686,19 @@
                 window.initialEpisodes = <%- JSON.stringify(typeof episodes !== 'undefined' && episodes ? episodes : (typeof movie !== 'undefined' && movie && movie.episodes ? movie.episodes : [])).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
                 window.activeVariant = <%- JSON.stringify(typeof activeVariant !== 'undefined' ? activeVariant : null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
                 window.requestedServerIndex = <%- JSON.stringify(typeof requestedServerIndex !== 'undefined' ? requestedServerIndex : null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
+                <%
+                    const ssrWatchEps = (typeof episodes !== 'undefined' && Array.isArray(episodes)) ? episodes : ((typeof movie !== 'undefined' && movie && Array.isArray(movie.episodes)) ? movie.episodes : []);
+                    const ssrWatchHasBilServer = ssrWatchEps.some(function (s) {
+                        const sn = String((s && s.server_name) || '').toLowerCase();
+                        return sn.includes('song ngữ') || sn.includes('song ngu');
+                    });
+                    const ssrWatchSlug = (typeof movie !== 'undefined' && movie && movie.slug) ? String(movie.slug) : '';
+                    const ssrWatchInCatalog = typeof bilingualSlugs !== 'undefined' && bilingualSlugs && (
+                        (typeof bilingualSlugs.has === 'function' && bilingualSlugs.has(ssrWatchSlug)) ||
+                        (Array.isArray(bilingualSlugs) && bilingualSlugs.includes(ssrWatchSlug))
+                    );
+                %>
+                window.__SSR_IS_BILINGUAL__ = <%- JSON.stringify(Boolean((typeof activeVariant !== 'undefined' && activeVariant === 'song-ngu') || ssrWatchHasBilServer || ssrWatchInCatalog || isBilingualWatchMovie)) %>;
 
                 // ⚡ Kết nối sớm (Preconnect) ngay lập tức tới đúng Domain chứa luồng video của phim này
                 (function preconnectMovieOrigins() {
@@ -1707,14 +1741,74 @@
             <script src="/js/api.js?v=108" defer></script>
             <script src="/js/user.js?v=101" defer></script>
             <script src="/js/rating.js?v=100" defer></script>
-            <script src="/js/tmdb-api.js?v=102" defer></script>
+            <script src="/js/tmdb-api.js?v=20261205" defer></script>
             <script src="/js/playlist-service.js?v=215" defer></script>
             <script src="/js/playlist-modal.js?v=215" defer></script>
-            <script src="/js/top-weekly-sidebar.js?v=10016" defer></script>
-            <script src="/js/watch.js?v=20261129h" defer></script>
-            <script src="/js/firebase-comments.js?v=20261201e" defer></script>
+            <script src="/js/watch.js?v=20261205" defer></script>
             <script src="/js/watch-ui-init.js?v=221" defer></script>
             <script src="/js/watch-server-ping.js?v=20261125" defer></script>
+            <script>
+                (function () {
+                    var sidebarLoaded = false;
+                    var commentsLoaded = false;
+                    function injectScript(src) {
+                        var s = document.createElement('script');
+                        s.src = src;
+                        s.defer = true;
+                        document.body.appendChild(s);
+                    }
+                    function loadSidebar() {
+                        if (sidebarLoaded || window.innerWidth < 1024) return;
+                        sidebarLoaded = true;
+                        injectScript('/js/top-weekly-sidebar.js?v=10016');
+                    }
+                    function loadComments() {
+                        if (commentsLoaded) return;
+                        commentsLoaded = true;
+                        injectScript('/js/firebase-comments.js?v=20261201e');
+                    }
+                    function scheduleSecondaryWidgets() {
+                        var runSidebar = function () {
+                            if ('requestIdleCallback' in window) requestIdleCallback(loadSidebar, { timeout: 2200 });
+                            else setTimeout(loadSidebar, 1400);
+                        };
+                        var runCommentsFallback = function () {
+                            if ('requestIdleCallback' in window) requestIdleCallback(loadComments, { timeout: 3000 });
+                            else setTimeout(loadComments, 2200);
+                        };
+
+                        var cmtEl = document.getElementById('comments-section');
+                        if (cmtEl) {
+                            if ('IntersectionObserver' in window) {
+                                var io = new IntersectionObserver(function (entries) {
+                                    if (entries.some(function (e) { return e.isIntersecting; })) {
+                                        io.disconnect();
+                                        loadComments();
+                                    }
+                                }, { rootMargin: '400px 0px' });
+                                io.observe(cmtEl);
+                            }
+                            ['pointerdown', 'focusin', 'touchstart'].forEach(function (ev) {
+                                cmtEl.addEventListener(ev, loadComments, { passive: true, once: true });
+                            });
+                        }
+
+                        var armIdle = function () {
+                            runSidebar();
+                            if (cmtEl) runCommentsFallback();
+                        };
+                        window.addEventListener('aphim:playerReady', armIdle, { once: true });
+                        if (document.readyState === 'complete') armIdle();
+                        else window.addEventListener('load', function () { setTimeout(armIdle, 400); }, { once: true });
+                        window.addEventListener('resize', loadSidebar, { passive: true });
+                    }
+                    if (document.readyState === 'loading') {
+                        document.addEventListener('DOMContentLoaded', scheduleSecondaryWidgets);
+                    } else {
+                        scheduleSecondaryWidgets();
+                    }
+                })();
+            </script>
 
             <!-- 📡 Popover Máy chủ • Ping HTTP (Chuẩn Kính Mờ & Tinh Gọn Như Hình 3) -->
             <div id="serverPingModal"
