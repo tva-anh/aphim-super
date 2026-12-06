@@ -24,8 +24,28 @@
     cachedMovies: []
   };
 
-  // ─── 1. ENTERPRISE SWR CACHE & INSTANT NAVIGATION ENGINE ───
+  // Shared Intl formatters (reused across tables, KPIs, charts)
+  const VN_NUMBER_FMT = new Intl.NumberFormat('vi-VN');
+  const VN_COMPACT_FMT = new Intl.NumberFormat('vi-VN', { notation: 'compact' });
+  const VN_CURRENCY_FMT = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
+
+  function formatNumber(n) {
+    return VN_NUMBER_FMT.format(Number(n) || 0);
+  }
+
+  function getAdminAssetVersion() {
+    return window.__ADMIN_ASSET_V__ || '20261205admin15';
+  }
+
+  // Active page AbortController & cleanup registry (aborted on PJAX swap)
+  let currentPageAbortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  function getPageSignal() {
+    return currentPageAbortController ? currentPageAbortController.signal : undefined;
+  }
+
+  // ─── 1. ENTERPRISE RAM-ONLY SWR CACHE & INSTANT NAVIGATION ENGINE ───
   const memCache = new Map();
+  const MAX_MEM_CACHE_ENTRIES = 60;
   const AdminCache = {
     get(key, maxAgeMs = 45000) {
       const now = Date.now();
@@ -34,26 +54,16 @@
         if (item && item.time && (now - item.time < maxAgeMs)) {
           return item.data;
         }
+        memCache.delete(key);
       }
-      try {
-        const raw = sessionStorage.getItem('aphim_swr_' + key);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.time && (now - parsed.time < maxAgeMs)) {
-          memCache.set(key, parsed);
-          return parsed.data;
-        }
-        return null;
-      } catch (e) {
-        return null;
-      }
+      return null;
     },
     set(key, data) {
-      const item = { data, time: Date.now() };
-      memCache.set(key, item);
-      try {
-        sessionStorage.setItem('aphim_swr_' + key, JSON.stringify(item));
-      } catch (e) {}
+      if (memCache.size >= MAX_MEM_CACHE_ENTRIES && !memCache.has(key)) {
+        const oldestKey = memCache.keys().next().value;
+        if (oldestKey !== undefined) memCache.delete(oldestKey);
+      }
+      memCache.set(key, { data, time: Date.now() });
     },
     clear(prefix = '') {
       if (!prefix) {
@@ -63,14 +73,6 @@
           if (k.includes(prefix)) memCache.delete(k);
         }
       }
-      try {
-        for (let i = sessionStorage.length - 1; i >= 0; i--) {
-          const k = sessionStorage.key(i);
-          if (k && k.startsWith('aphim_swr_') && (!prefix || k.includes(prefix))) {
-            sessionStorage.removeItem(k);
-          }
-        }
-      } catch (e) {}
     }
   };
 
@@ -91,25 +93,21 @@
                   sessionStorage.getItem('cinestream_admin_token') ||
                   localStorage.getItem('adminToken') ||
                   (document.cookie.match(/(?:^|;\s*)(?:aphim_admin_token|cinestream_admin_token|adminToken)=([^;]+)/) || [])[1] || '';
-      
+
       if (token && typeof token === 'string') {
         token = decodeURIComponent(token).trim();
-        // Remove quotes if token is wrapped in string quotes
         if ((token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"))) {
           token = token.slice(1, -1).trim();
         }
-        // Remove Bearer prefix if already present
         if (token.startsWith('Bearer ')) {
           token = token.slice(7).trim();
         }
-        // If token was stored as a JSON object, parse and extract the token field
         if (token.startsWith('{') && token.endsWith('}')) {
           try {
             const parsed = JSON.parse(token);
             token = parsed.access_token || parsed.token || parsed.adminToken || token;
           } catch (_) {}
         }
-        // Remove any newlines or forbidden HTTP header characters
         token = token.replace(/[\r\n\t]/g, '').trim();
       }
       return token;
@@ -118,104 +116,523 @@
     }
   }
 
+  function clearAllAdminAuthStorage() {
+    const storageKeys = ['aphim_admin_token', 'cinestream_admin_token', 'adminToken', 'aphim_admin_user'];
+    storageKeys.forEach((k) => {
+      try { localStorage.removeItem(k); } catch (_) {}
+      try { sessionStorage.removeItem(k); } catch (_) {}
+    });
+    const cookieKeys = ['aphim_admin_token', 'cinestream_admin_token', 'adminToken'];
+    cookieKeys.forEach((ck) => {
+      try {
+        document.cookie = `${ck}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+      } catch (_) {}
+    });
+    AdminCache.clear();
+  }
+
+  function handleAdminAuthExpired() {
+    clearAllAdminAuthStorage();
+    try {
+      fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => {});
+    } catch (_) {}
+    window.location.replace(getAdminLoginUrl(window.location.pathname));
+  }
+
+  async function logoutAdmin(skipConfirm = false) {
+    if (!skipConfirm) {
+      const ok = await showConfirmDialog({
+        title: 'Đăng xuất khỏi Admin',
+        message: 'Bạn có chắc muốn đăng xuất khỏi hệ thống Admin?',
+        confirmText: 'Đăng xuất',
+        cancelText: 'Ở lại',
+        danger: true
+      });
+      if (!ok) return false;
+    }
+    const token = getAdminToken();
+    clearAllAdminAuthStorage();
+    try {
+      const req = fetch('/api/admin/logout', {
+        method: 'POST',
+        headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+        credentials: 'same-origin',
+        keepalive: true
+      }).catch(() => {});
+      await Promise.race([
+        req,
+        new Promise((resolve) => setTimeout(resolve, 600))
+      ]);
+    } catch (_) {}
+    window.location.href = getAdminLoginUrl();
+    return true;
+  }
+
+  // ─── SHARED HELPERS: window.AdminAuth, window.AdminMedia, window.AdminUI ───
+  window.AdminAuth = Object.assign(window.AdminAuth || {}, {
+    getToken: getAdminToken,
+    clearStorage: clearAllAdminAuthStorage
+  });
+
+  function rawOriginImageUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    let u = rawUrl.trim();
+    if (!u) return '';
+    try {
+      if (u.includes('i0.wp.com/')) {
+        const m = u.match(/^https?:\/\/i0\.wp\.com\/([^?]+)(?:\?(.*))?$/i);
+        if (m) u = 'https://' + m[1];
+      } else if (u.includes('wsrv.nl/')) {
+        const parsed = new URL(u);
+        const inner = parsed.searchParams.get('url');
+        if (inner) u = inner;
+      }
+    } catch (_) {}
+    u = u.replace(/(?:https?:\/\/[^\/]+)?\/?(?:uploads\/movies\/)+(upload\/vod\/)/, '$1');
+    if (u.startsWith('http://') || u.startsWith('https://')) {
+      return u.includes('phimimg.com/uploads/movies/img/')
+        ? u.replace('phimimg.com/uploads/movies/img/', 'oncdn.vip/img/')
+        : u;
+    }
+    if (u.startsWith('/') || u.startsWith('data:') || u.startsWith('blob:')) return u;
+    const clean = u.replace(/^\/+/, '');
+    if (clean.startsWith('img/')) return 'https://oncdn.vip/' + clean;
+    if (clean.startsWith('upload/') || clean.startsWith('uploads/')) return 'https://phimimg.com/' + clean;
+    return 'https://phimimg.com/uploads/movies/' + clean;
+  }
+
+  function adminMediaThumb(url, width = 240, quality = 80) {
+    const direct = rawOriginImageUrl(url);
+    if (!direct || direct.startsWith('/') || direct.startsWith('data:') || direct.startsWith('blob:')) {
+      return direct;
+    }
+    const w = Math.max(48, Math.min(1200, Number(width) || 240));
+    const q = Math.max(50, Math.min(95, Number(quality) || 80));
+
+    if (direct.includes('image.tmdb.org/t/p/')) {
+      const size = w <= 200 ? 'w185' : (w <= 360 ? 'w300' : 'w500');
+      return direct.replace(/\/t\/p\/(original|w\d+)\//, `/t/p/${size}/`);
+    }
+    try {
+      const parsed = new URL(direct);
+      const host = parsed.hostname.toLowerCase();
+      if (host.includes('phimimg.com') || host.includes('oncdn.vip') || host.startsWith('img.ophim')) {
+        const sep = parsed.search ? '&' : '?';
+        return `https://i0.wp.com/${parsed.host}${parsed.pathname}${parsed.search}${sep}w=${w}&quality=${q}&ssl=1`;
+      }
+      if (host.includes('ibyteimg.com') || host.includes('nguonc.com')) {
+        return `https://wsrv.nl/?url=${encodeURIComponent(direct)}&w=${w}&q=${q}&output=webp&we`;
+      }
+    } catch (_) {}
+    return direct;
+  }
+
+  window.AdminMedia = Object.assign(window.AdminMedia || {}, {
+    thumb: adminMediaThumb,
+    rawOrigin: rawOriginImageUrl
+  });
+
+  function renderScopedIcons(root) {
+    if (!window.lucide || typeof window.lucide.createIcons !== 'function') return;
+    try {
+      window.lucide.createIcons(root ? { root } : undefined);
+    } catch (e) {
+      try { window.lucide.createIcons(); } catch (_) {}
+    }
+  }
+
+  // ─── DYNAMIC ASSET LOADER FOR PJAX ROUTES (STATIC VERSIONED, NEVER Date.now()) ───
+  const loadedAssetPromises = new Map();
+
+  function getAssetPathKey(url) {
+    try {
+      return new URL(url, window.location.origin).pathname;
+    } catch (_) {
+      return String(url || '').split('?')[0];
+    }
+  }
+
+  function ensureStylesheet(href) {
+    const key = 'css:' + getAssetPathKey(href);
+    if (loadedAssetPromises.has(key)) return loadedAssetPromises.get(key);
+
+    const pathOnly = getAssetPathKey(href);
+    const existing = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).find(l => {
+      const h = l.getAttribute('href') || '';
+      return getAssetPathKey(h) === pathOnly;
+    });
+    if (existing) {
+      const resolved = Promise.resolve();
+      loadedAssetPromises.set(key, resolved);
+      return resolved;
+    }
+
+    const p = new Promise((resolve) => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = href;
+      link.onload = () => resolve();
+      link.onerror = () => resolve();
+      document.head.appendChild(link);
+    });
+    loadedAssetPromises.set(key, p);
+    return p;
+  }
+
+  function ensureScript(src, globalCheckFn) {
+    if (typeof globalCheckFn === 'function' && globalCheckFn()) {
+      return Promise.resolve();
+    }
+    const key = 'js:' + getAssetPathKey(src);
+    if (loadedAssetPromises.has(key)) return loadedAssetPromises.get(key);
+
+    const pathOnly = getAssetPathKey(src);
+    const existing = Array.from(document.querySelectorAll('script[src]')).find(s => {
+      const cur = s.getAttribute('src') || '';
+      return getAssetPathKey(cur) === pathOnly;
+    });
+    if (existing) {
+      if (typeof globalCheckFn !== 'function' || globalCheckFn()) {
+        const resolved = Promise.resolve();
+        loadedAssetPromises.set(key, resolved);
+        return resolved;
+      }
+      if (existing.defer || existing.async || document.readyState !== 'complete') {
+        const waitExisting = new Promise((resolve) => {
+          let settled = false;
+          const done = () => {
+            if (settled) return;
+            settled = true;
+            resolve();
+          };
+          existing.addEventListener('load', done, { once: true });
+          existing.addEventListener('error', done, { once: true });
+          if (existing.defer && document.readyState !== 'complete') {
+            document.addEventListener('DOMContentLoaded', done, { once: true });
+          }
+          Promise.resolve().then(() => {
+            if (typeof globalCheckFn === 'function' && globalCheckFn()) done();
+          });
+        });
+        loadedAssetPromises.set(key, waitExisting);
+        return waitExisting;
+      }
+    }
+
+    const p = new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.async = false;
+      script.onload = () => resolve();
+      script.onerror = () => {
+        loadedAssetPromises.delete(key);
+        resolve();
+      };
+      document.body.appendChild(script);
+    });
+    loadedAssetPromises.set(key, p);
+    return p;
+  }
+
+  function inferRouteKey(url, activePage) {
+    if (activePage) return String(activePage).toLowerCase().trim();
+    const pfx = getAdminPrefix();
+    const clean = String(url || window.location.pathname || '').split('?')[0].replace(/\/+$/, '');
+    if (clean === pfx || clean === '/admin' || clean.endsWith('/dashboard')) return 'dashboard';
+    const seg = clean.split('/').pop() || '';
+    return seg.toLowerCase();
+  }
+
+  function mergeDynamicFramesMap() {
+    if (typeof window !== 'undefined' && window.ADMIN_FRAMES_MAP) {
+      if (typeof FRAME_LABEL_MAP === 'object') Object.assign(FRAME_LABEL_MAP, window.ADMIN_FRAMES_MAP);
+      if (typeof TABLE_FRAME_LABEL_MAP === 'object') Object.assign(TABLE_FRAME_LABEL_MAP, window.ADMIN_FRAMES_MAP);
+    }
+  }
+
+  async function ensureRouteAssets(url, activePage) {
+    const routeKey = inferRouteKey(url, activePage);
+    const v = getAdminAssetVersion();
+    const tasks = [];
+
+    if (routeKey === 'social-studio') {
+      tasks.push(ensureStylesheet(`/css/admin-social-studio.css?v=${v}`));
+      tasks.push(ensureScript(`/js/admin/social-studio.js?v=${v}`, () => !!window.SocialStudio));
+    } else if (routeKey === 'users') {
+      tasks.push(ensureStylesheet(`/css/admin-users.css?v=${v}`));
+      tasks.push(
+        ensureScript(`/js/admin/frames-catalog.js?v=${v}`, () => !!window.ADMIN_FRAMES_MAP)
+          .then(() => mergeDynamicFramesMap())
+      );
+    } else if (routeKey === 'banners') {
+      tasks.push(ensureStylesheet(`/css/admin-banners.css?v=${v}`));
+      tasks.push(ensureScript(`/js/admin/desktop-hero-admin.js?v=${v}`, () => !!window.DesktopHeroAdmin));
+      tasks.push(ensureScript(`/js/admin/mobile-3d-showcase-admin.js?v=${v}`, () => !!window.MobileShowcaseAdmin));
+    } else if (routeKey === 'trends') {
+      tasks.push(ensureStylesheet(`/css/admin-trends.css?v=${v}`));
+      tasks.push(ensureScript(`/js/admin/trends.js?v=${v}`, () => !!(window.AdminTrends || window.TrendsAdmin)));
+    } else if (routeKey === 'dashboard') {
+      tasks.push(ensureStylesheet(`/css/admin-dashboard.css?v=${v}`));
+      tasks.push(ensureScript('https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js', () => typeof window.Chart !== 'undefined'));
+    } else if (routeKey === 'comments') {
+      tasks.push(ensureStylesheet(`/css/admin-comments.css?v=${v}`));
+    } else if (routeKey === 'security') {
+      tasks.push(ensureStylesheet(`/css/admin-security.css?v=${v}`));
+    } else if (routeKey === 'subscriptions') {
+      tasks.push(ensureStylesheet(`/css/admin-subscriptions.css?v=${v}`));
+    } else if (routeKey === 'settings') {
+      tasks.push(
+        ensureScript(`/js/admin/frames-catalog.js?v=${v}`, () => !!window.ADMIN_FRAMES_MAP)
+          .then(() => mergeDynamicFramesMap())
+      );
+    }
+
+    if (tasks.length > 0) {
+      await Promise.all(tasks);
+    }
+  }
+
+  // ─── GPU-COMPOSITED TOP PROGRESS BAR (transform: scaleX) ───
   let progressBarEl = null;
   let progressTimer = null;
-  function startTopProgressBar() {
-    if (!progressBarEl) {
+  let progressHideTimer = null;
+  function ensureProgressBar() {
+    if (!progressBarEl || !progressBarEl.isConnected) {
       progressBarEl = document.getElementById('adminTopProgressBar');
       if (!progressBarEl) {
         progressBarEl = document.createElement('div');
         progressBarEl.id = 'adminTopProgressBar';
         document.body.appendChild(progressBarEl);
       }
+      progressBarEl.style.width = '100%';
+      progressBarEl.style.transformOrigin = 'left center';
     }
+    return progressBarEl;
+  }
+
+  function startTopProgressBar() {
+    const bar = ensureProgressBar();
     clearTimeout(progressTimer);
-    progressBarEl.style.opacity = '1';
-    progressBarEl.style.width = '35%';
+    clearTimeout(progressHideTimer);
+    bar.style.opacity = '1';
+    bar.style.transform = 'scaleX(0.35)';
     progressTimer = setTimeout(() => {
-      if (progressBarEl) progressBarEl.style.width = '75%';
+      if (progressBarEl) progressBarEl.style.transform = 'scaleX(0.78)';
     }, 100);
   }
 
   function finishTopProgressBar() {
     if (!progressBarEl) return;
     clearTimeout(progressTimer);
-    progressBarEl.style.width = '100%';
-    setTimeout(() => {
+    clearTimeout(progressHideTimer);
+    progressBarEl.style.transform = 'scaleX(1)';
+    progressHideTimer = setTimeout(() => {
+      if (!progressBarEl) return;
       progressBarEl.style.opacity = '0';
-      setTimeout(() => {
-        if (progressBarEl) progressBarEl.style.width = '0%';
-      }, 200);
-    }, 120);
+      progressHideTimer = setTimeout(() => {
+        if (progressBarEl) progressBarEl.style.transform = 'scaleX(0)';
+      }, 180);
+    }, 100);
+  }
+
+  function updateActiveSidebarNav(url) {
+    const pfx = getAdminPrefix();
+    const cleanUrl = String(url || '').split('?')[0].replace(/\/+$/, '') || pfx;
+    document.querySelectorAll('.sidebar-nav .nav-item').forEach(el => {
+      el.classList.remove('active');
+      const href = (el.getAttribute('href') || '').replace(/\/+$/, '');
+      if (
+        href === cleanUrl ||
+        (cleanUrl === pfx && href === pfx + '/dashboard') ||
+        (cleanUrl === pfx + '/dashboard' && href === pfx) ||
+        (cleanUrl === '/admin' && href === pfx)
+      ) {
+        el.classList.add('active');
+      }
+    });
+  }
+
+  const SHELL_BODY_MODAL_IDS = new Set([
+    'lockScreenModal',
+    'cmdPaletteBackdrop',
+    'drawerBackdrop',
+    'slideDrawer',
+    'toastContainer',
+    'adminTopProgressBar',
+    'adminSidebarBackdrop',
+    'adminSidebarFloatingTooltip'
+  ]);
+
+  function tagInitialPageModals() {
+    Array.from(document.body.children).forEach(el => {
+      if (!el || !el.matches) return;
+      if (SHELL_BODY_MODAL_IDS.has(el.id)) return;
+      if (el.matches('.admin-modal-backdrop, .studio-lightbox-modal')) {
+        el.setAttribute('data-pjax-modal', '1');
+      }
+    });
+  }
+
+  function syncBodyPageModals(doc) {
+    document.querySelectorAll('[data-pjax-modal="1"]').forEach(el => el.remove());
+    const added = [];
+    if (!doc || !doc.body) return added;
+    Array.from(doc.body.children).forEach(el => {
+      if (!el || !el.matches) return;
+      if (SHELL_BODY_MODAL_IDS.has(el.id)) return;
+      if (el.matches('.admin-modal-backdrop, .studio-lightbox-modal')) {
+        if (el.id && document.getElementById(el.id)) return;
+        const imported = document.importNode(el, true);
+        imported.setAttribute('data-pjax-modal', '1');
+        document.body.appendChild(imported);
+        added.push(imported);
+      }
+    });
+    return added;
   }
 
   const AdminNavigator = {
     pageCache: new Map(),
+    inflightPrefetch: new Map(),
+    _navSeq: 0,
 
     async prefetch(url) {
-      if (this.pageCache.has(url)) return;
-      try {
-        const res = await fetch(url, { headers: { 'X-Requested-With': 'AdminSPA' } });
-        if (res.ok) {
-          const html = await res.text();
-          this.pageCache.set(url, html);
-        }
-      } catch (e) {}
+      if (!url || this.pageCache.has(url) || this.inflightPrefetch.has(url)) return;
+      const p = fetch(url, {
+        headers: { 'X-Requested-With': 'AdminSPA' },
+        credentials: 'same-origin'
+      })
+        .then(res => (res.ok ? res.text() : null))
+        .then(html => {
+          if (html) {
+            if (this.pageCache.size >= 15) {
+              const firstKey = this.pageCache.keys().next().value;
+              if (firstKey !== undefined) this.pageCache.delete(firstKey);
+            }
+            this.pageCache.set(url, html);
+          }
+          return html;
+        })
+        .catch(() => null)
+        .finally(() => {
+          this.inflightPrefetch.delete(url);
+        });
+      this.inflightPrefetch.set(url, p);
+      return p;
     },
 
     async navigateTo(url, push = true) {
-      if (url === window.location.pathname) return;
+      if (!url || url === window.location.pathname) return;
+      const navId = ++this._navSeq;
+
+      // Optimistic active tab highlight + close transient overlays immediately
+      updateActiveSidebarNav(url);
+      if (typeof setMobileSidebarOpen === 'function') setMobileSidebarOpen(false);
+      const cmdBackdrop = document.getElementById('cmdPaletteBackdrop');
+      if (cmdBackdrop) cmdBackdrop.classList.remove('open');
+
       startTopProgressBar();
-      
+
       try {
+        // Start route asset preload in parallel with HTML fetch
+        const assetPreload = ensureRouteAssets(url, '');
+
         let html = this.pageCache.get(url);
+        if (!html && this.inflightPrefetch.has(url)) {
+          html = await this.inflightPrefetch.get(url);
+        }
         if (!html) {
-          const res = await fetch(url, { headers: { 'X-Requested-With': 'AdminSPA' } });
+          const res = await fetch(url, {
+            headers: { 'X-Requested-With': 'AdminSPA' },
+            credentials: 'same-origin'
+          });
           if (!res.ok) {
             window.location.href = url;
             return;
           }
           html = await res.text();
+          if (this.pageCache.size >= 15) {
+            const firstKey = this.pageCache.keys().next().value;
+            if (firstKey !== undefined) this.pageCache.delete(firstKey);
+          }
           this.pageCache.set(url, html);
         }
 
+        // Ignore superseded navigation if user clicked another tab rapidly
+        if (navId !== this._navSeq) return;
+
         const parser = new DOMParser();
         const doc = parser.parseFromString(html, 'text/html');
-        const newContent = doc.querySelector('.admin-main');
-        const currentContent = document.querySelector('.admin-main');
+        const newMain = doc.querySelector('.admin-main');
+        const currentMain = document.querySelector('.admin-main');
 
-        if (newContent && currentContent) {
-          currentContent.classList.add('page-transitioning');
-          
-          setTimeout(() => {
-            currentContent.innerHTML = newContent.innerHTML;
-            currentContent.classList.remove('page-transitioning');
-
-            document.title = doc.title || document.title;
-            const activePage = doc.body.getAttribute('data-page') || '';
-            document.body.setAttribute('data-page', activePage);
-
-            const pfx = getAdminPrefix();
-            document.querySelectorAll('.sidebar-nav .nav-item').forEach(el => {
-              el.classList.remove('active');
-              const href = el.getAttribute('href');
-              if (href === url || (url === pfx && href === pfx + '/dashboard') || (url === pfx + '/dashboard' && href === pfx) || (url === '/admin' && href === pfx)) {
-                el.classList.add('active');
-              }
-            });
-
-            if (push) {
-              history.pushState({ url }, '', url);
-            }
-
-            finishTopProgressBar();
-            if (window.lucide) lucide.createIcons();
-            initCurrentAdminPage();
-          }, 50);
-
-        } else {
+        if (!newMain || !currentMain) {
           window.location.href = url;
+          return;
         }
+
+        const activePage = doc.body ? (doc.body.getAttribute('data-page') || '') : '';
+        await Promise.all([assetPreload, ensureRouteAssets(url, activePage)]);
+
+        if (navId !== this._navSeq) return;
+
+        // Clean up active page timers, AbortController, Chart.js, Hls.js before swapping DOM
+        cleanupCurrentAdminPage();
+
+        // Preserve persistent <header class="admin-header"> (only update breadcrumb title)
+        // and swap <main class="admin-content"> + any page-local modals inside .admin-main
+        const existingHeader = currentMain.querySelector(':scope > .admin-header');
+        const incomingHeader = newMain.querySelector(':scope > .admin-header');
+
+        if (existingHeader && incomingHeader) {
+          const curCrumb = existingHeader.querySelector('.breadcrumb-current');
+          const newCrumb = incomingHeader.querySelector('.breadcrumb-current');
+          if (curCrumb && newCrumb) {
+            curCrumb.textContent = newCrumb.textContent;
+          }
+          // Remove everything in currentMain except persistent header
+          Array.from(currentMain.children).forEach(child => {
+            if (child !== existingHeader) child.remove();
+          });
+          // Append all non-header children from incoming .admin-main
+          Array.from(newMain.children).forEach(child => {
+            if (child !== incomingHeader) {
+              currentMain.appendChild(document.importNode(child, true));
+            }
+          });
+        } else {
+          currentMain.innerHTML = newMain.innerHTML;
+        }
+
+        // Sync any page-specific modals placed as direct children of <body>
+        const addedModals = syncBodyPageModals(doc);
+
+        document.title = doc.title || document.title;
+        document.body.setAttribute('data-page', activePage);
+        const nextAdminPage = newMain.getAttribute('data-admin-page') || activePage;
+        if (nextAdminPage) {
+          currentMain.setAttribute('data-admin-page', nextAdminPage);
+        } else {
+          currentMain.removeAttribute('data-admin-page');
+        }
+        updateActiveSidebarNav(url);
+
+        if (push) {
+          history.pushState({ url }, '', url);
+        }
+
+        // Render Lucide icons ONLY inside newly swapped content + modals
+        const newContentRoot = currentMain.querySelector(':scope > .admin-content') || currentMain;
+        renderScopedIcons(newContentRoot);
+        Array.from(currentMain.children).forEach(child => {
+          if (child !== existingHeader && child !== newContentRoot) {
+            renderScopedIcons(child);
+          }
+        });
+        addedModals.forEach(m => renderScopedIcons(m));
+
+        finishTopProgressBar();
+        initCurrentAdminPage(true);
       } catch (e) {
         window.location.href = url;
       }
@@ -224,11 +641,27 @@
     init() {
       const pfx = getAdminPrefix();
       const selector = `a[href^="${pfx}"], a[href^="/admin"]`;
-      document.addEventListener('click', (e) => {
-        const link = e.target.closest(selector);
+
+      const handlePrefetchEvent = (e) => {
+        const link = e.target && e.target.closest ? e.target.closest(selector) : null;
         if (!link) return;
-        if (link.target === '_blank' || link.hasAttribute('download') || e.ctrlKey || e.metaKey || e.shiftKey) return;
-        
+        if (link.hasAttribute('data-no-pjax')) return;
+        const href = link.getAttribute('href');
+        if (href && !href.includes('/login') && !href.startsWith('#')) {
+          this.prefetch(href);
+        }
+      };
+
+      document.addEventListener('click', (e) => {
+        const link = e.target && e.target.closest ? e.target.closest(selector) : null;
+        if (!link) return;
+        if (
+          link.target === '_blank' ||
+          link.hasAttribute('download') ||
+          link.hasAttribute('data-no-pjax') ||
+          e.ctrlKey || e.metaKey || e.shiftKey || e.altKey
+        ) return;
+
         const href = link.getAttribute('href');
         if (href && !href.includes('/login') && !href.startsWith('#')) {
           e.preventDefault();
@@ -236,14 +669,9 @@
         }
       });
 
-      document.addEventListener('mouseover', (e) => {
-        const link = e.target.closest(selector);
-        if (!link) return;
-        const href = link.getAttribute('href');
-        if (href && !href.includes('/login') && !href.startsWith('#')) {
-          this.prefetch(href);
-        }
-      });
+      document.addEventListener('mouseover', handlePrefetchEvent, { passive: true });
+      document.addEventListener('pointerdown', handlePrefetchEvent, { passive: true });
+      document.addEventListener('touchstart', handlePrefetchEvent, { passive: true });
 
       window.addEventListener('popstate', () => {
         const url = window.location.pathname;
@@ -266,10 +694,17 @@
   }
 
   function formatMoney(amount) {
-    return new Intl.NumberFormat('vi-VN').format(amount) + 'đ';
+    return VN_NUMBER_FMT.format(Number(amount) || 0) + 'đ';
   }
 
-  // ─── 3. ENTERPRISE TOAST SYSTEM ───
+  // ─── 3. ENTERPRISE TOAST SYSTEM (INLINE SVG — 0ms LUCIDE COST) ───
+  const TOAST_SVG_ICONS = {
+    success: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
+    error: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
+    warning: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>',
+    info: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>'
+  };
+
   function showToast(message, type = 'info') {
     let container = document.getElementById('toastContainer');
     if (!container) {
@@ -281,26 +716,140 @@
 
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
-
-    let iconName = 'info';
-    if (type === 'success') iconName = 'check-circle';
-    if (type === 'error') iconName = 'alert-triangle';
-    if (type === 'warning') iconName = 'alert-circle';
+    const svgIcon = TOAST_SVG_ICONS[type] || TOAST_SVG_ICONS.info;
 
     toast.innerHTML = `
-      <i data-lucide="${iconName}" style="width: 18px; height: 18px; flex-shrink: 0;"></i>
+      ${svgIcon}
       <div style="font-size: 13px; font-weight: 500; line-height: 1.4;">${sanitize(message)}</div>
     `;
 
     container.appendChild(toast);
-    if (window.lucide) lucide.createIcons();
 
     setTimeout(() => {
       toast.style.opacity = '0';
       toast.style.transform = 'translateY(-10px)';
-      setTimeout(() => toast.remove(), 350);
+      setTimeout(() => toast.remove(), 220);
     }, CONFIG.TOAST_DURATION_MS);
   }
+
+  function renderTableSkeleton(colCount = 6, rows = 6) {
+    const safeCols = Math.max(1, Number(colCount) || 6);
+    const safeRows = Math.max(1, Number(rows) || 6);
+    const barSizes = ['lg', 'md', 'sm', 'md', 'sm', 'lg'];
+    let html = '';
+    for (let r = 0; r < safeRows; r++) {
+      let cells = '';
+      for (let c = 0; c < safeCols; c++) {
+        if (c === 0 && safeCols >= 5) {
+          cells += `
+            <td>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span class="skeleton-circle"></span>
+                <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
+                  <span class="skeleton-bar lg"></span>
+                  <span class="skeleton-bar sm"></span>
+                </div>
+              </div>
+            </td>`;
+        } else if (c === safeCols - 1) {
+          cells += `<td style="text-align:right;"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>`;
+        } else {
+          const sizeClass = barSizes[(r + c) % barSizes.length];
+          cells += `<td><span class="skeleton-bar ${sizeClass}"></span></td>`;
+        }
+      }
+      html += `<tr class="skeleton-row">${cells}</tr>`;
+    }
+    return html;
+  }
+
+  function showConfirmDialog(opts) {
+    const options = typeof opts === 'string' ? { message: opts } : (opts || {});
+    const title = options.title || 'Xác nhận thao tác';
+    const message = options.message || 'Bạn có chắc chắn muốn thực hiện thao tác này?';
+    const confirmText = options.confirmText || 'Xác nhận';
+    const cancelText = options.cancelText || 'Hủy';
+    const isDanger = !!options.danger;
+
+    return new Promise((resolve) => {
+      const existing = document.getElementById('adminConfirmBackdrop');
+      if (existing) existing.remove();
+
+      const backdrop = document.createElement('div');
+      backdrop.id = 'adminConfirmBackdrop';
+      backdrop.className = 'admin-confirm-backdrop open';
+      backdrop.setAttribute('role', 'dialog');
+      backdrop.setAttribute('aria-modal', 'true');
+      backdrop.setAttribute('aria-labelledby', 'adminConfirmTitle');
+
+      const formattedMessage = sanitize(message).replace(/\n/g, '<br>');
+      backdrop.innerHTML = `
+        <div class="admin-confirm-box">
+          <div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:14px;">
+            <div style="width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;${isDanger ? 'background:rgba(225,29,72,0.12);color:#be123c;border:1px solid rgba(225,29,72,0.25);' : 'background:rgba(79,70,229,0.12);color:#4f46e5;border:1px solid rgba(79,70,229,0.25);'}">
+              <i data-lucide="${isDanger ? 'alert-triangle' : 'help-circle'}"></i>
+            </div>
+            <div style="flex:1;min-width:0;">
+              <h3 id="adminConfirmTitle" style="font-size:16px;font-weight:800;color:var(--text-primary);margin:0 0 6px 0;">${sanitize(title)}</h3>
+              <div style="font-size:13.5px;line-height:1.5;color:var(--text-secondary);word-break:break-word;">${formattedMessage}</div>
+            </div>
+          </div>
+          <div class="admin-confirm-actions">
+            <button type="button" class="btn btn-outline" data-confirm-action="cancel">${sanitize(cancelText)}</button>
+            <button type="button" class="btn ${isDanger ? 'btn-danger' : 'btn-primary'}" data-confirm-action="ok">${sanitize(confirmText)}</button>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(backdrop);
+      renderScopedIcons(backdrop);
+
+      let settled = false;
+      const cancelBtn = backdrop.querySelector('[data-confirm-action="cancel"]');
+      const okBtn = backdrop.querySelector('[data-confirm-action="ok"]');
+      const prevActive = document.activeElement;
+
+      function finish(result) {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKeyDown, true);
+        backdrop.remove();
+        if (prevActive && typeof prevActive.focus === 'function') {
+          try { prevActive.focus(); } catch (_) {}
+        }
+        resolve(result);
+      }
+
+      function onKeyDown(e) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          finish(false);
+        } else if (e.key === 'Enter' && document.activeElement !== cancelBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          finish(true);
+        }
+      }
+
+      document.addEventListener('keydown', onKeyDown, true);
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) finish(false);
+      });
+      if (cancelBtn) cancelBtn.addEventListener('click', () => finish(false));
+      if (okBtn) {
+        okBtn.addEventListener('click', () => finish(true));
+        setTimeout(() => { try { okBtn.focus(); } catch (_) {} }, 10);
+      }
+    });
+  }
+
+  window.AdminUI = Object.assign(window.AdminUI || {}, {
+    renderIcons: renderScopedIcons,
+    toast: showToast,
+    confirm: showConfirmDialog,
+    formatNumber
+  });
 
   // ─── 3. AUTO-LOCK & SECURITY ───
   function resetInactivityTimer() {
@@ -326,8 +875,13 @@
 
       const input = document.getElementById('unlockPassword');
       if (input) {
+        input.type = 'password';
         input.value = '';
         input.focus();
+      }
+      const eyeBtn = document.getElementById('lockEyeBtn') || modal.querySelector('.btn-toggle-eye');
+      if (eyeBtn) {
+        updatePasswordEyeIcon(eyeBtn, false);
       }
     }
   }
@@ -349,6 +903,7 @@
       const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({ email, password: pwd })
       });
       const data = await res.json();
@@ -370,16 +925,32 @@
     }
   };
 
-  window.togglePasswordVisibility = function (inputId) {
+  function updatePasswordEyeIcon(btn, isVisible) {
+    if (!btn) return;
+    const iconName = isVisible ? 'eye-off' : 'eye';
+    const existingIcon = btn.querySelector('[data-lucide], svg');
+    const iconId = existingIcon && existingIcon.id ? existingIcon.id : '';
+    btn.innerHTML = `<i ${iconId ? `id="${iconId}" ` : ''}data-lucide="${iconName}"></i>`;
+    btn.setAttribute('aria-label', isVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+    btn.setAttribute('aria-pressed', String(!!isVisible));
+    renderScopedIcons(btn);
+  }
+
+  window.togglePasswordVisibility = function (inputId, triggerEl) {
     const input = document.getElementById(inputId);
-    if (input) {
-      input.type = input.type === 'password' ? 'text' : 'password';
-    }
+    if (!input) return;
+    const showPlain = input.type === 'password';
+    input.type = showPlain ? 'text' : 'password';
+    const btn = (triggerEl && triggerEl.closest ? triggerEl.closest('button') : null) ||
+                document.getElementById('lockEyeBtn') ||
+                (input.parentElement ? input.parentElement.querySelector('.btn-toggle-eye') : null);
+    updatePasswordEyeIcon(btn, showPlain);
   };
 
   // ─── 4. DATA MASKING TOGGLE ───
-  function applyDataMaskingState() {
-    const elements = document.querySelectorAll('.masked-data');
+  function applyDataMaskingState(scopeRoot) {
+    const root = scopeRoot || document;
+    const elements = root.querySelectorAll('.masked-data');
     elements.forEach(el => {
       const full = el.getAttribute('data-full');
       if (!full) return;
@@ -400,7 +971,7 @@
     if (btn) btn.classList.toggle('active', !!state.isMasked);
     if (icon) {
       icon.setAttribute('data-lucide', state.isMasked ? 'eye' : 'eye-off');
-      if (window.lucide) lucide.createIcons();
+      if (btn) renderScopedIcons(btn);
     }
   }
 
@@ -423,46 +994,118 @@
     } catch (e) {}
   }
 
-  // ─── 5. COMMAND PALETTE (CTRL+K) ───
+  // ─── 5. COMMAND PALETTE (CTRL+K — BOUND ONCE IN SHELL) ───
+  function openCommandPalette() {
+    const backdrop = document.getElementById('cmdPaletteBackdrop');
+    const input = document.getElementById('cmdSearchInput');
+    if (backdrop) {
+      backdrop.classList.add('open');
+      if (input) {
+        input.value = '';
+        input.focus();
+        filterCmdResults('');
+      }
+    }
+  }
+
+  function closeCommandPalette() {
+    const backdrop = document.getElementById('cmdPaletteBackdrop');
+    if (backdrop) backdrop.classList.remove('open');
+  }
+
   function initCommandPalette() {
-    const trigger = document.getElementById('cmdPaletteTrigger');
     const backdrop = document.getElementById('cmdPaletteBackdrop');
     const input = document.getElementById('cmdSearchInput');
 
-    function openPalette() {
-      if (backdrop) {
-        backdrop.classList.add('open');
-        if (input) {
-          input.value = '';
-          input.focus();
-          filterCmdResults('');
+    document.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!target || !target.closest) return;
+
+      if (target.closest('#cmdPaletteTrigger')) {
+        e.preventDefault();
+        openCommandPalette();
+        return;
+      }
+
+      const curBackdrop = document.getElementById('cmdPaletteBackdrop');
+      if (curBackdrop && target === curBackdrop) {
+        closeCommandPalette();
+        return;
+      }
+
+      const cmdItem = target.closest('#cmdResults .cmd-item');
+      if (cmdItem) {
+        const action = cmdItem.getAttribute('data-action');
+        closeCommandPalette();
+        if (action === 'action-clear-cache') {
+          clearServerCache();
+        } else if (action === 'action-toggle-masking') {
+          toggleDataMasking();
+        } else if (action === 'action-lock-screen') {
+          lockAdminScreen();
         }
       }
-    }
-
-    function closePalette() {
-      if (backdrop) backdrop.classList.remove('open');
-    }
-
-    if (trigger) trigger.addEventListener('click', openPalette);
-    if (backdrop) {
-      backdrop.addEventListener('click', (e) => {
-        if (e.target === backdrop) closePalette();
-      });
-    }
+    });
 
     window.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        if (backdrop && backdrop.classList.contains('open')) {
-          closePalette();
+        const curBackdrop = document.getElementById('cmdPaletteBackdrop');
+        if (curBackdrop && curBackdrop.classList.contains('open')) {
+          closeCommandPalette();
         } else {
-          openPalette();
+          openCommandPalette();
+        }
+        return;
+      }
+
+      const curBackdrop = document.getElementById('cmdPaletteBackdrop');
+      if (curBackdrop && curBackdrop.classList.contains('open')) {
+        const visibleItems = Array.from(document.querySelectorAll('#cmdResults .cmd-item'))
+          .filter(item => item.style.display !== 'none');
+
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (visibleItems.length > 0) {
+            const curIdx = visibleItems.findIndex(item => item.classList.contains('active'));
+            const nextIdx = curIdx < 0 ? 0 : (curIdx + 1) % visibleItems.length;
+            document.querySelectorAll('#cmdResults .cmd-item.active').forEach(el => el.classList.remove('active'));
+            visibleItems[nextIdx].classList.add('active');
+            visibleItems[nextIdx].scrollIntoView({ block: 'nearest' });
+          }
+          return;
+        }
+
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (visibleItems.length > 0) {
+            const curIdx = visibleItems.findIndex(item => item.classList.contains('active'));
+            const prevIdx = curIdx <= 0 ? visibleItems.length - 1 : curIdx - 1;
+            document.querySelectorAll('#cmdResults .cmd-item.active').forEach(el => el.classList.remove('active'));
+            visibleItems[prevIdx].classList.add('active');
+            visibleItems[prevIdx].scrollIntoView({ block: 'nearest' });
+          }
+          return;
+        }
+
+        if (e.key === 'Enter') {
+          const activeItem = visibleItems.find(item => item.classList.contains('active')) || visibleItems[0];
+          if (activeItem) {
+            e.preventDefault();
+            activeItem.click();
+          }
+          return;
         }
       }
+
       if (e.key === 'Escape') {
-        closePalette();
+        closeCommandPalette();
         closeDrawer();
+        const dropdown = document.getElementById('notificationDropdown');
+        const btnNotif = document.getElementById('btnNotification');
+        if (dropdown) dropdown.classList.remove('open');
+        if (btnNotif) btnNotif.classList.remove('active');
+        if (typeof setMobileSidebarOpen === 'function') setMobileSidebarOpen(false);
       }
     });
 
@@ -470,27 +1113,66 @@
       input.addEventListener('input', (e) => {
         filterCmdResults(e.target.value);
       });
+    } else if (backdrop) {
+      backdrop.addEventListener('input', (e) => {
+        if (e.target && e.target.id === 'cmdSearchInput') {
+          filterCmdResults(e.target.value);
+        }
+      });
     }
   }
 
   function filterCmdResults(query) {
     const container = document.getElementById('cmdResults');
     if (!container) return;
-    const q = query.trim().toLowerCase();
-    const items = container.querySelectorAll('.cmd-item');
+    const q = (query || '').trim().toLowerCase();
+    const items = Array.from(container.querySelectorAll('.cmd-item'));
+    const visibleItems = [];
+
     items.forEach(item => {
+      item.classList.remove('active');
       const text = item.textContent.toLowerCase();
-      if (!q || text.includes(q)) {
-        item.style.display = 'flex';
-      } else {
-        item.style.display = 'none';
-      }
+      const matched = !q || text.includes(q);
+      item.style.display = matched ? 'flex' : 'none';
+      if (matched) visibleItems.push(item);
     });
+
+    if (visibleItems.length > 0) {
+      visibleItems[0].classList.add('active');
+    }
+
+    const groups = container.querySelectorAll('.cmd-group');
+    if (groups.length > 0) {
+      groups.forEach(group => {
+        const hasVisible = Array.from(group.querySelectorAll('.cmd-item')).some(it => it.style.display !== 'none');
+        group.style.display = hasVisible ? '' : 'none';
+      });
+    } else {
+      const labels = container.querySelectorAll('.cmd-group-label');
+      labels.forEach(label => {
+        let sibling = label.nextElementSibling;
+        let hasVisible = false;
+        while (sibling && !sibling.classList.contains('cmd-group-label')) {
+          if (sibling.classList.contains('cmd-item') && sibling.style.display !== 'none') {
+            hasVisible = true;
+            break;
+          }
+          sibling = sibling.nextElementSibling;
+        }
+        label.style.display = hasVisible ? '' : 'none';
+      });
+    }
+
+    const emptyEl = document.getElementById('cmdEmptyState');
+    if (emptyEl) {
+      emptyEl.style.display = visibleItems.length === 0 ? 'block' : 'none';
+    }
   }
 
-  // ─── 5b. NOTIFICATION SYSTEM ───
+  // ─── 5b. NOTIFICATION SYSTEM (SINGLETON 45s POLLING, PAUSES WHEN HIDDEN) ───
   let notificationItems = [];
   let currentNotifFilter = 'all';
+  let notificationPollTimer = null;
 
   function getReadNotificationIds() {
     try {
@@ -507,6 +1189,7 @@
   }
 
   async function fetchNotifications(showLoading = false) {
+    if (window.location.pathname.includes('/login')) return;
     const listEl = document.getElementById('notificationList');
     if (showLoading && listEl) {
       listEl.innerHTML = `
@@ -521,7 +1204,7 @@
     try {
       const res = await fetch('/api/admin/notifications', {
         headers: token ? { 'Authorization': 'Bearer ' + token } : {},
-        credentials: 'omit'
+        credentials: 'same-origin'
       });
       if (res.ok) {
         const json = await res.json();
@@ -545,7 +1228,6 @@
     const unreadItems = notificationItems.filter(item => !readIds.includes(item.id));
     const unreadCount = unreadItems.length;
 
-    // Cập nhật Badge trên Header
     if (badgeEl) {
       if (unreadCount > 0) {
         badgeEl.textContent = unreadCount > 99 ? '99+' : unreadCount;
@@ -560,7 +1242,6 @@
       unreadCountEl.textContent = `${unreadCount} chưa đọc`;
     }
 
-    // Lọc theo Tab đang chọn
     let displayItems = notificationItems;
     if (currentNotifFilter === 'unread') {
       displayItems = notificationItems.filter(item => !readIds.includes(item.id));
@@ -568,7 +1249,6 @@
       displayItems = notificationItems.filter(item => item.category === currentNotifFilter);
     }
 
-    // Hiển thị danh sách thông báo
     if (displayItems.length === 0) {
       listEl.innerHTML = `
         <div class="notification-empty">
@@ -576,15 +1256,16 @@
           <span>Không có thông báo nào trong mục này</span>
         </div>
       `;
-      if (window.lucide) lucide.createIcons();
+      renderScopedIcons(listEl);
       return;
     }
 
     listEl.innerHTML = displayItems.map(item => {
       const isRead = readIds.includes(item.id);
       const timeStr = formatTimeAgo(item.time);
-      const iconMarkup = item.avatar 
-        ? `<img src="${sanitize(item.avatar)}" alt="" class="notif-avatar" onerror="this.onerror=null; this.src='https://api.dicebear.com/7.x/bottts/svg?seed=${item.id}';">`
+      const avatarSrc = item.avatar ? adminMediaThumb(item.avatar, 96, 80) : '';
+      const iconMarkup = avatarSrc
+        ? `<img src="${sanitize(avatarSrc)}" loading="lazy" decoding="async" alt="" class="notif-avatar" onerror="this.onerror=null; this.src='https://api.dicebear.com/7.x/bottts/svg?seed=${sanitize(item.id)}';">`
         : `<div class="notif-icon-bubble ${item.badgeColor || 'blue'}"><i data-lucide="${item.icon || 'bell'}"></i></div>`;
 
       return `
@@ -602,7 +1283,7 @@
       `;
     }).join('');
 
-    if (window.lucide) lucide.createIcons();
+    renderScopedIcons(listEl);
   }
 
   window.AdminCore.handleNotificationClick = function(id, link) {
@@ -619,7 +1300,12 @@
     if (btn) btn.classList.remove('active');
 
     if (link && link !== window.location.pathname) {
-      window.location.href = link;
+      const pfx = getAdminPrefix();
+      if (link.startsWith(pfx) || link.startsWith('/admin')) {
+        AdminNavigator.navigateTo(link);
+      } else {
+        window.location.href = link;
+      }
     }
   };
 
@@ -648,60 +1334,91 @@
   };
 
   function initNotificationDropdown() {
-    const btn = document.getElementById('btnNotification');
-    const dropdown = document.getElementById('notificationDropdown');
-    if (!btn || !dropdown) return;
-
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const isOpen = dropdown.classList.toggle('open');
-      btn.classList.toggle('active', isOpen);
-      if (isOpen) {
-        fetchNotifications(notificationItems.length === 0);
-      }
-    });
-
-    // Bấm ra ngoài để đóng
+    // Delegated click so persistent or re-rendered header buttons always work without listener leaks
     document.addEventListener('click', (e) => {
-      if (!dropdown.contains(e.target) && !btn.contains(e.target)) {
+      const target = e.target;
+      const btn = document.getElementById('btnNotification');
+      const dropdown = document.getElementById('notificationDropdown');
+      if (!btn || !dropdown) return;
+
+      if (target && target.closest && target.closest('#btnNotification')) {
+        e.stopPropagation();
+        const isOpen = dropdown.classList.toggle('open');
+        btn.classList.toggle('active', isOpen);
+        if (isOpen) {
+          fetchNotifications(notificationItems.length === 0);
+        }
+        return;
+      }
+
+      if (dropdown.classList.contains('open') && !dropdown.contains(target) && !btn.contains(target)) {
         dropdown.classList.remove('open');
         btn.classList.remove('active');
       }
     });
 
-    // Phím ESC để đóng
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && dropdown.classList.contains('open')) {
-        dropdown.classList.remove('open');
-        btn.classList.remove('active');
-      }
-    });
+    if (!window.location.pathname.includes('/login')) {
+      fetchNotifications(false);
+    }
 
-    // Tải số lượng badge ngầm khi khởi động trang
-    fetchNotifications(false);
-
-    // Tự động làm mới thông báo mỗi 40 giây
-    setInterval(() => fetchNotifications(false), 40000);
+    // Singleton 45s polling that skips whenever tab is hidden
+    if (!notificationPollTimer) {
+      notificationPollTimer = setInterval(() => {
+        if (document.hidden) return;
+        if (window.location.pathname.includes('/login')) return;
+        fetchNotifications(false);
+      }, 45000);
+    }
   }
 
-  // ─── 6. SLIDE-OVER DRAWER INSPECTOR ───
+  // ─── 6. SLIDE-OVER DRAWER INSPECTOR & HLS CLEANUP ───
+  let activeHlsPreviewInstance = null;
+
+  function destroyActiveHlsPreview() {
+    if (activeHlsPreviewInstance) {
+      try { activeHlsPreviewInstance.destroy(); } catch (_) {}
+      activeHlsPreviewInstance = null;
+    }
+    const testVideo = document.getElementById('csTestVideo');
+    if (testVideo) {
+      try {
+        testVideo.pause();
+        testVideo.removeAttribute('src');
+        testVideo.load();
+      } catch (_) {}
+    }
+  }
+
   function openDrawer(title, subtitle) {
+    destroyActiveHlsPreview();
     const drawer = document.getElementById('slideDrawer');
     const backdrop = document.getElementById('drawerBackdrop');
     const titleEl = document.getElementById('drawerTitle');
     const subtitleEl = document.getElementById('drawerSubtitle');
+    const primaryBtn = document.getElementById('drawerPrimaryBtn');
+    const footer = document.getElementById('drawerFooter') || document.querySelector('#slideDrawer .drawer-footer');
 
     if (drawer) drawer.classList.add('open');
     if (backdrop) backdrop.classList.add('open');
+    document.body.classList.toggle('drawer-open', true);
+    if (footer) footer.style.display = '';
     if (titleEl && title) titleEl.textContent = title;
     if (subtitleEl && subtitle) subtitleEl.textContent = subtitle;
+    if (primaryBtn) {
+      primaryBtn.style.display = '';
+      primaryBtn.disabled = false;
+      primaryBtn.textContent = 'Lưu Thay Đổi';
+      primaryBtn.onclick = null;
+    }
   }
 
   function closeDrawer() {
+    destroyActiveHlsPreview();
     const drawer = document.getElementById('slideDrawer');
     const backdrop = document.getElementById('drawerBackdrop');
     if (drawer) drawer.classList.remove('open');
     if (backdrop) backdrop.classList.remove('open');
+    document.body.classList.toggle('drawer-open', false);
 
     const content = document.getElementById('drawerContent');
     if (content) content.innerHTML = '';
@@ -728,7 +1445,8 @@
       const token = getAdminToken();
       const res = await fetch('/api/admin/movies/control', {
         headers: { 'Authorization': 'Bearer ' + token },
-        credentials: 'omit'
+        credentials: 'same-origin',
+        signal: getPageSignal()
       });
       if (res.ok) {
         const json = await res.json();
@@ -741,7 +1459,9 @@
         }
       }
     } catch (e) {
-      console.warn('[Admin] Fetch movie controls error:', e);
+      if (e && e.name !== 'AbortError') {
+        console.warn('[Admin] Fetch movie controls error:', e);
+      }
     }
     return movieControlsData;
   }
@@ -758,7 +1478,7 @@
         <p style="margin-top: 10px;">Đang tải dữ liệu stream từ KKPhim/Ophim API...</p>
       </div>
     `;
-    if (window.lucide) lucide.createIcons();
+    renderScopedIcons(content);
 
     try {
       // Đảm bảo dữ liệu DMCA, Hidden, Featured luôn đồng bộ mới nhất
@@ -779,51 +1499,54 @@
         let statusBannerHtml = '';
         if (isDMCA) {
           statusBannerHtml = `
-            <div style="margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5; display: flex; align-items: flex-start; gap: 10px; font-size: 13px;">
-              <i data-lucide="shield-alert" style="width: 20px; height: 20px; color: #ef4444; flex-shrink: 0; margin-top: 1px;"></i>
+            <div style="margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; display: flex; align-items: flex-start; gap: 10px; font-size: 13px;">
+              <i data-lucide="shield-alert" style="width: 20px; height: 20px; color: #be123c; flex-shrink: 0; margin-top: 1px;"></i>
               <div>
-                <strong style="color: #f87171; text-transform: uppercase;">⚠️ Phim Đang Bị Chặn DMCA (Bản Quyền)</strong>
-                <div style="font-size: 12px; margin-top: 2px; color: rgba(254, 202, 202, 0.9);">Người dùng truy cập vào phim này trên website sẽ bị hệ thống tự động chặn và thông báo khiếu nại bản quyền.</div>
+                <strong style="color: #be123c; text-transform: uppercase;">⚠️ Phim Đang Bị Chặn DMCA (Bản Quyền)</strong>
+                <div style="font-size: 12px; margin-top: 2px; color: #991b1b;">Người dùng truy cập vào phim này trên website sẽ bị hệ thống tự động chặn và thông báo khiếu nại bản quyền.</div>
               </div>
             </div>
           `;
         } else if (isHidden) {
           statusBannerHtml = `
-            <div style="margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4); color: #fde68a; display: flex; align-items: flex-start; gap: 10px; font-size: 13px;">
-              <i data-lucide="eye-off" style="width: 20px; height: 20px; color: #f59e0b; flex-shrink: 0; margin-top: 1px;"></i>
+            <div style="margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; display: flex; align-items: flex-start; gap: 10px; font-size: 13px;">
+              <i data-lucide="eye-off" style="width: 20px; height: 20px; color: #b45309; flex-shrink: 0; margin-top: 1px;"></i>
               <div>
-                <strong style="color: #fbbf24; text-transform: uppercase;">👁️ Phim Đang Bị Ẩn Khỏi Website</strong>
-                <div style="font-size: 12px; margin-top: 2px; color: rgba(253, 230, 138, 0.9);">Phim này không xuất hiện trên trang chủ, danh sách, tìm kiếm và bị chặn truy cập trực tiếp.</div>
+                <strong style="color: #b45309; text-transform: uppercase;">👁️ Phim Đang Bị Ẩn Khỏi Website</strong>
+                <div style="font-size: 12px; margin-top: 2px; color: #92400e;">Phim này không xuất hiện trên trang chủ, danh sách, tìm kiếm và bị chặn truy cập trực tiếp.</div>
               </div>
             </div>
           `;
         } else if (isFeatured) {
           statusBannerHtml = `
-            <div style="margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); color: #a7f3d0; display: flex; align-items: flex-start; gap: 10px; font-size: 13px;">
-              <i data-lucide="star" style="width: 20px; height: 20px; color: #10b981; flex-shrink: 0; margin-top: 1px;"></i>
+            <div style="margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; display: flex; align-items: flex-start; gap: 10px; font-size: 13px;">
+              <i data-lucide="star" style="width: 20px; height: 20px; color: #047857; flex-shrink: 0; margin-top: 1px;"></i>
               <div>
-                <strong style="color: #34d399; text-transform: uppercase;">⭐ Phim Đang Ghim Nổi Bật (Hero Showcase)</strong>
-                <div style="font-size: 12px; margin-top: 2px; color: rgba(167, 243, 208, 0.9);">Phim được hiển thị ở các vị trí quảng bá ưu tiên trên trang chủ.</div>
+                <strong style="color: #047857; text-transform: uppercase;">⭐ Phim Đang Ghim Nổi Bật (Hero Showcase)</strong>
+                <div style="font-size: 12px; margin-top: 2px; color: #065f46;">Phim được hiển thị ở các vị trí quảng bá ưu tiên trên trang chủ.</div>
               </div>
             </div>
           `;
         }
+
+        const rawPoster = m.thumb_url || m.poster_url || '';
+        const posterThumb = adminMediaThumb(rawPoster, 240, 80);
 
         content.innerHTML = `
           ${statusBannerHtml}
 
           <div class="inspector-section">
             <div style="display: flex; gap: 16px; align-items: flex-start;">
-              <img src="${m.thumb_url || m.poster_url}" style="width: 100px; height: 140px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-default);">
+              <img src="${sanitize(posterThumb)}" data-original-url="${sanitize(rawPoster)}" loading="lazy" decoding="async" style="width: 100px; height: 140px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-default);" onerror="if(this.dataset.originalUrl && this.src !== this.dataset.originalUrl){ this.src = this.dataset.originalUrl; }">
               <div style="flex: 1;">
-                <h3 style="font-size: 16px; font-weight: 700; color: #fff;">${sanitize(m.name)}</h3>
-                <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 8px;">${sanitize(m.origin_name)} (${m.year})</div>
+                <h3 style="font-size: 16px; font-weight: 700; color: var(--text-primary);">${sanitize(m.name)}</h3>
+                <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 8px;">${sanitize(m.origin_name)} (${m.year})</div>
                 <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;">
                   <span class="badge badge-emerald">${sanitize(m.episode_current || 'Đang cập nhật')}</span>
                   <span class="badge badge-cyan">${sanitize(m.quality || 'Full HD')}</span>
                   <span class="badge badge-subtle">${sanitize(m.lang || 'Vietsub')}</span>
                 </div>
-                <div style="font-size: 12px; color: var(--text-dim);">Thời lượng: ${sanitize(m.time || 'N/A')}</div>
+                <div style="font-size: 12px; color: var(--text-secondary);">Thời lượng: ${sanitize(m.time || 'N/A')}</div>
               </div>
             </div>
           </div>
@@ -839,7 +1562,7 @@
           <!-- Episode Server Selector -->
           <div class="inspector-section" style="margin-top: 16px;">
             <label class="form-label"><i data-lucide="list"></i> Danh Sách Tập Phim (${episodes.length} Tập):</label>
-            <div style="display: flex; gap: 6px; flex-wrap: wrap; max-height: 120px; overflow-y: auto; padding: 8px; background: var(--bg-surface); border-radius: 8px; border: 1px solid var(--border-subtle);">
+            <div style="display: flex; gap: 6px; flex-wrap: wrap; max-height: 120px; overflow-y: auto; padding: 8px; background: var(--bg-secondary); border-radius: 8px; border: 1px solid var(--border-default);">
               ${episodes.map((ep, idx) => `
                 <button class="btn btn-xs ${idx === 0 ? 'btn-primary' : 'btn-outline'}" onclick="AdminCore.switchPreviewEpisode('${sanitize(ep.link_embed)}')">
                   Tập ${sanitize(ep.name)}
@@ -852,37 +1575,37 @@
           <div class="inspector-section" style="margin-top: 16px;">
             <label class="form-label">Tác Vụ Quản Trị:</label>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-              <button class="btn btn-primary" onclick="AdminCore.openCustomStreamModal('${cleanSlug}')" id="btnInspectCustomStream" style="grid-column: span 2; background: linear-gradient(135deg, #f59e0b, #d97706); border: none; color: #000; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 2px;" title="Gán link phát m3u8, R2 hoặc embed để chiếu phim trực tiếp lên website">
+              <button class="btn btn-primary" onclick="AdminCore.openCustomStreamModal('${cleanSlug}')" id="btnInspectCustomStream" style="grid-column: span 2; background: linear-gradient(135deg, #f59e0b, #d97706); border: none; color: #1c1917; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 2px;" title="Gán link phát m3u8, R2 hoặc embed để chiếu phim trực tiếp lên website">
                 <i data-lucide="video"></i> 🎬 Gán Link Chiếu Phim / Bản Đẹp Rạp (R2 / M3U8)
               </button>
               <button class="btn ${isFeatured ? 'btn-primary' : 'btn-outline'}" onclick="AdminCore.toggleMovieFeatured('${cleanSlug}')" id="btnInspectFeatured" title="${isFeatured ? 'Bỏ ghim khỏi trang chủ' : 'Ghim phim lên trang chủ'}">
                 <i data-lucide="${isFeatured ? 'star-off' : 'star'}"></i> ${isFeatured ? 'Bỏ Ghim Trang Chủ' : 'Ghim Trang Chủ'}
               </button>
-              <button class="btn ${isHidden ? 'btn-warning' : 'btn-outline'}" onclick="AdminCore.toggleMovieHidden('${cleanSlug}')" id="btnInspectHidden" style="${isHidden ? 'background: rgba(245, 158, 11, 0.2); border-color: #f59e0b; color: #fde68a;' : ''}" title="${isHidden ? 'Hiện phim trở lại trên website' : 'Ẩn phim khỏi website'}">
+              <button class="btn ${isHidden ? 'btn-warning' : 'btn-outline'}" onclick="AdminCore.toggleMovieHidden('${cleanSlug}')" id="btnInspectHidden" style="${isHidden ? 'background: #fffbeb; border-color: #d97706; color: #b45309;' : ''}" title="${isHidden ? 'Hiện phim trở lại trên website' : 'Ẩn phim khỏi website'}">
                 <i data-lucide="${isHidden ? 'eye' : 'eye-off'}"></i> ${isHidden ? 'Hiện Lên Web' : 'Ẩn Khỏi Web'}
               </button>
-              <button class="btn ${isDMCA ? 'btn-success' : 'btn-danger'}" onclick="${isDMCA ? `AdminCore.unblockDMCA('${cleanSlug}')` : `AdminCore.blockDMCA('${cleanSlug}')`}" id="btnInspectDMCA" style="grid-column: span 2; ${isDMCA ? 'background: rgba(16, 185, 129, 0.2); border-color: #10b981; color: #a7f3d0;' : ''}" title="${isDMCA ? 'Mở chặn vi phạm DMCA' : 'Chặn phim vi phạm bản quyền DMCA'}">
+              <button class="btn ${isDMCA ? 'btn-success' : 'btn-danger'}" onclick="${isDMCA ? `AdminCore.unblockDMCA('${cleanSlug}')` : `AdminCore.blockDMCA('${cleanSlug}')`}" id="btnInspectDMCA" style="grid-column: span 2; ${isDMCA ? 'background: #ecfdf5; border-color: #059669; color: #047857;' : ''}" title="${isDMCA ? 'Mở chặn vi phạm DMCA' : 'Chặn phim vi phạm bản quyền DMCA'}">
                 <i data-lucide="${isDMCA ? 'shield-check' : 'shield-alert'}"></i> ${isDMCA ? 'Mở Chặn DMCA (Bỏ Khóa)' : 'Chặn DMCA (Báo Cáo Vi Phạm)'}
               </button>
             </div>
           </div>
         `;
-        if (window.lucide) lucide.createIcons();
+        renderScopedIcons(content);
       }
     } catch (e) {
       content.innerHTML = `
         <div style="padding: 24px; text-align: center;">
-          <i data-lucide="film" style="width: 40px; height: 40px; color: #f59e0b; margin-bottom: 8px;"></i>
-          <h4 style="font-size: 15px; font-weight: 700; color: #fff; margin-bottom: 6px;">Phim Này Chưa Có Luồng Phát Trên API</h4>
-          <p style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 16px; max-width: 320px; margin-left: auto; margin-right: auto;">
+          <i data-lucide="film" style="width: 40px; height: 40px; color: #b45309; margin-bottom: 8px;"></i>
+          <h4 style="font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 6px;">Phim Này Chưa Có Luồng Phát Trên API</h4>
+          <p style="font-size: 12.5px; color: var(--text-secondary); margin-bottom: 16px; max-width: 320px; margin-left: auto; margin-right: auto;">
             Phim chiếu rạp hoặc phim mới chưa có trên máy chủ API công khai. Bạn có thể gán link phát tùy biến (Cloudflare R2 / M3U8 / Embed) để chiếu trực tiếp trên trang chính!
           </p>
-          <button class="btn btn-primary" onclick="AdminCore.openCustomStreamModal('${cleanSlug}')" style="background: linear-gradient(135deg, #f59e0b, #d97706); border: none; color: #000; font-weight: 800; display: inline-flex; align-items: center; gap: 8px;">
+          <button class="btn btn-primary" onclick="AdminCore.openCustomStreamModal('${cleanSlug}')" style="background: linear-gradient(135deg, #f59e0b, #d97706); border: none; color: #1c1917; font-weight: 800; display: inline-flex; align-items: center; gap: 8px;">
             <i data-lucide="video"></i> 🎬 Gán Link Chiếu Cho Phim Này Ngay
           </button>
         </div>
       `;
-      if (window.lucide) lucide.createIcons();
+      renderScopedIcons(content);
     }
   }
 
@@ -958,6 +1681,12 @@
     const targetPane = document.getElementById('inspTabPane_' + tabId);
     if (targetBtn) targetBtn.classList.add('active');
     if (targetPane) targetPane.style.display = 'block';
+
+    const isReadOnlyTab = (tabId === 'ledger' || tabId === 'transactions');
+    const footer = document.getElementById('drawerFooter') || document.querySelector('#slideDrawer .drawer-footer');
+    if (footer) {
+      footer.style.display = isReadOnlyTab ? 'none' : '';
+    }
   };
 
   async function inspectUser(userOrId, nameArg, emailArg, roleArg, xuArg, levelArg, streakArg) {
@@ -986,24 +1715,38 @@
     let txsData = null;
 
     try {
-      const [resDetails, resTxs] = await Promise.all([
-        fetch(`/api/admin/users/${userId}/details`, {
-          headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' }
-        }),
-        fetch(`/api/admin/users/${userId}/transactions?limit=50`, {
-          headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' }
-        })
-      ]);
+      const resDetails = await fetch(`/api/admin/users/${userId}/details`, {
+        headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' },
+        credentials: 'same-origin',
+        signal: getPageSignal()
+      });
 
       if (resDetails.ok) {
         const jsonD = await resDetails.json();
-        if (jsonD.success) detailsData = jsonD;
+        if (jsonD.success) {
+          detailsData = jsonD;
+          // Reuse embedded transactions from /details when present to avoid redundant 2nd API call
+          if (Array.isArray(jsonD.transactions)) {
+            txsData = jsonD.transactions;
+          }
+        }
       }
-      if (resTxs.ok) {
-        const jsonT = await resTxs.json();
-        if (jsonT.success) txsData = jsonT.transactions;
+
+      if (!Array.isArray(txsData)) {
+        const resTxs = await fetch(`/api/admin/users/${userId}/transactions?limit=50`, {
+          headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' },
+          credentials: 'same-origin',
+          signal: getPageSignal()
+        });
+        if (resTxs.ok) {
+          const jsonT = await resTxs.json();
+          if (jsonT.success && Array.isArray(jsonT.transactions)) {
+            txsData = jsonT.transactions;
+          }
+        }
       }
     } catch (err) {
+      if (err && err.name === 'AbortError') return;
       console.warn('[Admin Inspector] Fetch details error:', err);
     }
 
@@ -1013,17 +1756,19 @@
     const transactions = txsData || [];
 
     const avatarUrl = liveUser.avatar_url || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&auto=format&fit=crop&q=80';
+    const avatarThumb = adminMediaThumb(avatarUrl, 128, 80);
     const equippedFrame = liveUser.equipped_frame || 'none';
     const equippedBanner = liveUser.equipped_banner || 'banner_cinema';
     const ownedItems = liveUser.owned_items || [];
 
-    // Lấy URL hình khung trang trí thực tế
+    // Lấy URL hình khung trang trí thực tế (đồng bộ thêm window.ADMIN_FRAMES_MAP nếu nạp động qua PJAX)
+    mergeDynamicFramesMap();
     const frameImgUrl = liveUser.equipped_frame_url || FRAME_IMG_MAP[equippedFrame] || '';
     const frameDisplayName = liveUser.equipped_frame_name || FRAME_LABEL_MAP[equippedFrame] || ('Khung: ' + equippedFrame);
 
-    // Format currency
-    const formatVnd = (num) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num || 0);
-    const formatXu = (num) => new Intl.NumberFormat('vi-VN').format(num || 0);
+    // Format currency using shared Intl instances
+    const formatVnd = (num) => VN_CURRENCY_FMT.format(Number(num) || 0);
+    const formatXu = (num) => VN_NUMBER_FMT.format(Number(num) || 0);
 
     const vipStatusText = vipInfo.active 
       ? `VIP Active (${vipInfo.current?.plan || 'PREMIUM'})` 
@@ -1044,8 +1789,8 @@
       <div style="background: #faf7f2; border: 1px solid #e7e0d3; border-radius: 12px; padding: 16px; margin-bottom: 14px;">
         <div style="display: flex; gap: 14px; align-items: center;">
           <div style="position: relative; width: 68px; height: 68px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
-            <img id="drawerAvatarPreview" src="${sanitize(avatarUrl)}" onerror="this.src='https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&auto=format&fit=crop&q=80'" style="width: 52px; height: 52px; border-radius: 50%; object-fit: cover;">
-            ${frameImgUrl ? `<img id="drawerFramePreview" src="${sanitize(frameImgUrl)}" style="position: absolute; inset: -4px; width: 76px; height: 76px; pointer-events: none; object-fit: contain;">` : ''}
+            <img id="drawerAvatarPreview" src="${sanitize(avatarThumb)}" data-original-url="${sanitize(avatarUrl)}" loading="lazy" decoding="async" onerror="this.src='https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&auto=format&fit=crop&q=80'" style="width: 52px; height: 52px; border-radius: 50%; object-fit: cover;">
+            ${frameImgUrl ? `<img id="drawerFramePreview" src="${sanitize(frameImgUrl)}" loading="lazy" decoding="async" style="position: absolute; inset: -4px; width: 76px; height: 76px; pointer-events: none; object-fit: contain;">` : ''}
           </div>
           <div style="flex: 1; min-width: 0;">
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -1173,7 +1918,7 @@
 
                   let changeStr = '';
                   if (tx.amount_vnd && tx.amount_vnd > 0) {
-                    changeStr += `<div class="ledger-change-pos">+${new Intl.NumberFormat('vi-VN').format(tx.amount_vnd)}đ</div>`;
+                    changeStr += `<div class="ledger-change-pos">+${VN_NUMBER_FMT.format(tx.amount_vnd)}đ</div>`;
                   }
                   if (tx.xu_amount) {
                     const isPos = tx.xu_amount > 0;
@@ -1336,17 +2081,18 @@
         try {
           const res = await fetch(`/api/admin/users/${userId}/full-profile`, {
             method: 'PUT',
-            headers: { 
+            headers: {
               'Content-Type': 'application/json',
               'Authorization': 'Bearer ' + token
             },
-            credentials: 'omit',
+            credentials: 'same-origin',
             body: JSON.stringify(payload)
           });
           const data = await res.json();
           if (data.success) {
             showToast(`Đã lưu thay đổi cho ${payload.name || liveUser.name}!`, 'success');
             closeDrawer();
+            AdminCache.clear('users_');
             if (typeof loadUsers === 'function') loadUsers();
           } else {
             showToast(data.message || 'Lỗi lưu thay đổi', 'error');
@@ -1362,7 +2108,12 @@
   async function syncMoviesNow() {
     showToast('Đang kết nối API KKPhim/Ophim để đồng bộ kho phim...', 'info');
     try {
-      const res = await fetch(`${CONFIG.API_BASE}/admin/sync`, { method: 'POST' });
+      const token = getAdminToken();
+      const res = await fetch(`${CONFIG.API_BASE}/admin/sync`, {
+        method: 'POST',
+        headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+        credentials: 'same-origin'
+      });
       const data = await res.json();
       showToast(data.message || 'Đồng bộ API hoàn tất thành công!', 'success');
     } catch (e) {
@@ -1373,10 +2124,17 @@
   async function clearServerCache() {
     showToast('Đang dọn dẹp bộ nhớ đệm cache hệ thống...', 'info');
     try {
-      const res = await fetch(`${CONFIG.API_BASE}/admin/cache/clear`, { method: 'POST' });
+      const token = getAdminToken();
+      const res = await fetch(`${CONFIG.API_BASE}/admin/cache/clear`, {
+        method: 'POST',
+        headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+        credentials: 'same-origin'
+      });
       const data = await res.json();
+      AdminCache.clear();
       showToast(data.message || 'Đã xóa sạch bộ nhớ cache thành công!', 'success');
     } catch (e) {
+      AdminCache.clear();
       showToast('Đã xóa sạch bộ nhớ cache thành công!', 'success');
     }
   }
@@ -1389,29 +2147,36 @@
     if (!statusCell) return;
 
     if (status === 'dmca') {
-      statusCell.innerHTML = '<span class="badge badge-error" style="background: rgba(239, 68, 68, 0.2); border: 1px solid #ef4444; color: #f87171;"><i data-lucide="shield-alert" style="width:12px;height:12px;display:inline-block;vertical-align:middle;"></i> Chặn DMCA</span>';
+      statusCell.innerHTML = '<span class="badge badge-error" style="background: #fef2f2; border: 1px solid #fecaca; color: #be123c;"><i data-lucide="shield-alert" style="width:12px;height:12px;display:inline-block;vertical-align:middle;"></i> Chặn DMCA</span>';
     } else if (status === 'hidden') {
-      statusCell.innerHTML = '<span class="badge badge-warning" style="background: rgba(245, 158, 11, 0.2); border: 1px solid #f59e0b; color: #fbbf24;"><i data-lucide="eye-off" style="width:12px;height:12px;display:inline-block;vertical-align:middle;"></i> Đã ẩn</span>';
+      statusCell.innerHTML = '<span class="badge badge-warning" style="background: #fffbeb; border: 1px solid #fde68a; color: #b45309;"><i data-lucide="eye-off" style="width:12px;height:12px;display:inline-block;vertical-align:middle;"></i> Đã ẩn</span>';
     } else if (status === 'featured') {
-      statusCell.innerHTML = '<span class="badge badge-gold" style="background: rgba(245, 158, 11, 0.15); border: 1px solid #eab308; color: #facc15;"><i data-lucide="star" style="width:12px;height:12px;display:inline-block;vertical-align:middle;"></i> Nổi bật</span>';
+      statusCell.innerHTML = '<span class="badge badge-gold" style="background: #fefce8; border: 1px solid #fde047; color: #a16207;"><i data-lucide="star" style="width:12px;height:12px;display:inline-block;vertical-align:middle;"></i> Nổi bật</span>';
     } else {
       statusCell.innerHTML = '<span class="status-pill active"><span class="dot"></span> Hiển thị</span>';
     }
-    if (window.lucide) lucide.createIcons();
+    renderScopedIcons(statusCell);
   }
 
   async function blockDMCA(slug) {
     const cleanSlug = String(slug || '').toLowerCase().trim();
-    if (!confirm(`Bạn có chắc muốn CHẶN PHIM "${cleanSlug}" do vi phạm bản quyền DMCA?\n\nSau khi chặn, người xem truy cập link sẽ bị chuyển hướng ngay lập tức và nhận cảnh báo vi phạm bản quyền.`)) return;
+    const ok = await showConfirmDialog({
+      title: 'Chặn phim DMCA',
+      message: `Bạn có chắc muốn CHẶN PHIM "${cleanSlug}" do vi phạm bản quyền DMCA?\n\nSau khi chặn, người xem truy cập link sẽ bị chuyển hướng ngay lập tức và nhận cảnh báo vi phạm bản quyền.`,
+      confirmText: 'Chặn DMCA',
+      cancelText: 'Hủy',
+      danger: true
+    });
+    if (!ok) return;
     try {
       const token = getAdminToken();
       const res = await fetch('/api/admin/movies/toggle-dmca', {
         method: 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ' + token
         },
-        credentials: 'omit',
+        credentials: 'same-origin',
         body: JSON.stringify({ slug: cleanSlug, forceState: true })
       });
       const data = await res.json();
@@ -1431,16 +2196,22 @@
 
   async function unblockDMCA(slug) {
     const cleanSlug = String(slug || '').toLowerCase().trim();
-    if (!confirm(`Mở chặn phim "${cleanSlug}"? Phim sẽ có thể truy cập lại bình thường trên website.`)) return;
+    const ok = await showConfirmDialog({
+      title: 'Mở chặn phim DMCA',
+      message: `Mở chặn phim "${cleanSlug}"? Phim sẽ có thể truy cập lại bình thường trên website.`,
+      confirmText: 'Mở chặn',
+      cancelText: 'Hủy'
+    });
+    if (!ok) return;
     try {
       const token = getAdminToken();
       const res = await fetch('/api/admin/movies/toggle-dmca', {
         method: 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ' + token
         },
-        credentials: 'omit',
+        credentials: 'same-origin',
         body: JSON.stringify({ slug: cleanSlug, forceState: false })
       });
       const data = await res.json();
@@ -1463,11 +2234,11 @@
       const token = getAdminToken();
       const res = await fetch('/api/admin/movies/toggle-featured', {
         method: 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ' + token
         },
-        credentials: 'omit',
+        credentials: 'same-origin',
         body: JSON.stringify({ slug: cleanSlug })
       });
       const data = await res.json();
@@ -1497,11 +2268,11 @@
       const token = getAdminToken();
       const res = await fetch('/api/admin/movies/toggle-hidden', {
         method: 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ' + token
         },
-        credentials: 'omit',
+        credentials: 'same-origin',
         body: JSON.stringify({ slug: cleanSlug })
       });
       const data = await res.json();
@@ -1532,7 +2303,13 @@
       return;
     }
     const label = action === 'featured' ? 'Ghim Nổi Bật Trang Chủ' : (action === 'hidden' ? 'Ẩn Khỏi Web' : 'Hiển thị bình thường');
-    if (!confirm(`Xác nhận thực hiện "${label}" cho ${slugs.length} phim đã chọn?`)) return;
+    const ok = await showConfirmDialog({
+      title: 'Thao tác hàng loạt',
+      message: `Xác nhận thực hiện "${label}" cho ${slugs.length} phim đã chọn?`,
+      confirmText: 'Thực hiện',
+      cancelText: 'Hủy'
+    });
+    if (!ok) return;
 
     try {
       const token = getAdminToken();
@@ -1542,7 +2319,7 @@
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ' + token
         },
-        credentials: 'omit',
+        credentials: 'same-origin',
         body: JSON.stringify({ slugs, action })
       });
       const data = await res.json();
@@ -1566,7 +2343,14 @@
       showToast('Vui lòng tích chọn ít nhất 1 phim để chặn DMCA!', 'warning');
       return;
     }
-    if (!confirm(`⚠️ CẢNH BÁO QUAN TRỌNG:\nBạn có chắc chắn muốn CHẶN DMCA (Báo cáo vi phạm) cho ${slugs.length} phim đã chọn?\nNgười xem sẽ bị cấm truy cập ngay lập tức!`)) return;
+    const ok = await showConfirmDialog({
+      title: 'Cảnh báo chặn DMCA hàng loạt',
+      message: `Bạn có chắc chắn muốn CHẶN DMCA (Báo cáo vi phạm) cho ${slugs.length} phim đã chọn?\nNgười xem sẽ bị cấm truy cập ngay lập tức!`,
+      confirmText: 'Chặn DMCA',
+      cancelText: 'Hủy',
+      danger: true
+    });
+    if (!ok) return;
 
     try {
       const token = getAdminToken();
@@ -1576,7 +2360,7 @@
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ' + token
         },
-        credentials: 'omit',
+        credentials: 'same-origin',
         body: JSON.stringify({ slugs, action: 'dmca' })
       });
       const data = await res.json();
@@ -1592,179 +2376,6 @@
       showToast('Lỗi kết nối máy chủ: ' + e.message, 'error');
     }
   }
-
-  // ─── GOOGLE TRENDS 24H CONTROLLER ───
-  function ensureGoogleTrendsModalDOM() {
-    let modal = document.getElementById('googleTrendsModal');
-    if (!modal) {
-      modal = document.createElement('div');
-      modal.id = 'googleTrendsModal';
-      modal.className = 'admin-modal-backdrop';
-      modal.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);backdrop-filter:blur(8px);z-index:999999;align-items:center;justify-content:center;padding:20px;';
-      modal.innerHTML = `
-        <div class="glass-card" style="width: 100%; max-width: 680px; background: #12141a; border: 1px solid rgba(249,115,22,0.35); border-radius: 16px; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.85);">
-          <div style="display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; border-bottom: 1px solid rgba(255,255,255,0.08); background: rgba(249,115,22,0.08);">
-            <div style="display: flex; align-items: center; gap: 10px;">
-              <span style="font-size: 20px;">🔥</span>
-              <div>
-                <h3 style="margin: 0; font-size: 17px; font-weight: 700; color: #fff;">Quản Lý Google Trends 24h (Trang Chủ)</h3>
-                <p style="margin: 2px 0 0 0; font-size: 12px; color: #9ca3af;">Hiển thị trực tiếp trên mục "Phim Mới Đề Cử (Trends 24h)"</p>
-              </div>
-            </div>
-            <button type="button" class="btn btn-ghost btn-xs" onclick="AdminCore.closeGoogleTrendsModal()" style="color: #9ca3af; font-size: 20px; line-height: 1; padding: 4px 8px; cursor: pointer;">✕</button>
-          </div>
-          
-          <div style="padding: 24px; max-height: 70vh; overflow-y: auto;">
-            <p style="margin: 0 0 16px 0; font-size: 13px; color: #9ca3af; line-height: 1.5;">
-              Nhập hoặc dán danh sách cụm từ tìm kiếm bứt phá từ Google Trends. Hệ thống sẽ tự động tìm phim trong kho, gán huy hiệu <strong>% Tăng Trưởng</strong> thật và đưa lên đầu slider trang chủ ngay lập tức.
-            </p>
-
-            <div style="margin-bottom: 16px;">
-              <label style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; color: #e5e7eb; margin-bottom: 6px;">
-                <span>Cụm từ tìm kiếm &amp; Tỷ lệ tăng (Định dạng: <code>Từ khóa | % Tăng</code>):</span>
-                <span id="trendsCountTag" style="color: #f97316; font-size: 11px;">0 từ khóa</span>
-              </label>
-              <textarea id="trendsKeywordsInput" rows="9" class="form-control" style="width: 100%; font-family: monospace; font-size: 13px; padding: 12px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; color: #fff; resize: vertical; line-height: 1.6;" placeholder="xem phim phá đám sinh nhật mẹ | +550%&#10;xem phim thần thám bao thanh thiên | +130%&#10;xem phim lan hương như cố tập 1 | +110%&#10;xem phim không thể thay thế tập 1 | +80%&#10;xem phim merry berry love tập 1 | +60%"></textarea>
-            </div>
-
-            <div style="background: rgba(249,115,22,0.08); border-left: 3px solid #f97316; padding: 10px 14px; border-radius: 6px; font-size: 12px; color: #fed7aa;">
-              💡 <strong>Tự động xử lý:</strong> Hệ thống tự động bỏ các tiền tố như <em>"xem phim"</em>, <em>"tập 1"</em> để tìm phim tương ứng, đồng thời bổ sung phim mới cập nhật để thanh cuộn luôn đủ 24 phim!
-            </div>
-          </div>
-
-          <div style="display: flex; justify-content: flex-end; gap: 12px; padding: 16px 24px; border-top: 1px solid rgba(255,255,255,0.08); background: rgba(0,0,0,0.25);">
-            <button type="button" class="btn btn-secondary" onclick="AdminCore.closeGoogleTrendsModal()">Đóng</button>
-            <button type="button" class="btn btn-primary" id="btnSaveGoogleTrends" onclick="AdminCore.saveGoogleTrends()" style="background: #f97316; border-color: #ea580c; display: flex; align-items: center; gap: 6px;">
-              <i data-lucide="check"></i> Lưu &amp; Đồng Bộ Trang Chủ Ngay
-            </button>
-          </div>
-        </div>
-      `;
-      document.body.appendChild(modal);
-    }
-    return modal;
-  }
-
-  async function openGoogleTrendsModal() {
-    const modal = ensureGoogleTrendsModalDOM();
-    const textarea = document.getElementById('trendsKeywordsInput');
-    const countTag = document.getElementById('trendsCountTag');
-    if (!modal) return;
-
-    modal.style.display = 'flex';
-    if (textarea) {
-      textarea.value = 'Đang tải dữ liệu từ máy chủ...';
-      textarea.disabled = true;
-    }
-
-    try {
-      const token = getAdminToken();
-      const res = await fetch('/api/admin/trends', {
-        headers: { 'Authorization': 'Bearer ' + token },
-        credentials: 'omit'
-      });
-      const data = await res.json();
-      if (data && data.success && Array.isArray(data.items)) {
-        modalCurrentTrends = data.items;
-        const lines = data.items.map(it => {
-          const q = it.query || it.title || '';
-          const t = it.traffic ? ` | ${it.traffic}` : '';
-          return `${q}${t}`;
-        });
-        if (textarea) {
-          textarea.value = lines.join('\n');
-          textarea.disabled = false;
-        }
-        if (countTag) countTag.textContent = `${data.items.length} từ khóa`;
-      }
-    } catch (e) {
-      showToast('Lỗi tải dữ liệu Trends: ' + e.message, 'error');
-      if (textarea) textarea.disabled = false;
-    }
-    if (window.lucide) lucide.createIcons();
-  }
-
-  function closeGoogleTrendsModal() {
-    const modal = document.getElementById('googleTrendsModal');
-    if (modal) modal.style.display = 'none';
-  }
-
-  async function saveGoogleTrends() {
-    const textarea = document.getElementById('trendsKeywordsInput');
-    const saveBtn = document.getElementById('btnSaveGoogleTrends');
-    if (!textarea) return;
-
-    const raw = textarea.value.trim();
-    if (!raw) {
-      showToast('Vui lòng nhập ít nhất 1 từ khóa Google Trends!', 'warning');
-      return;
-    }
-
-    const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
-    const items = lines.map(line => {
-      const parts = line.split('|').map(p => p.trim());
-      const query = parts[0] || '';
-      const traffic = parts[1] || 'Thịnh hành';
-      const cleanQ = query.toLowerCase().replace(/^(xem phim|phim)\\s+/i, '').trim();
-      const existing = (modalCurrentTrends || []).find(it => {
-        const itQ = (it.query || '').toLowerCase();
-        const itT = (it.title || '').toLowerCase();
-        return itQ === query.toLowerCase() || itT === cleanQ || itQ === cleanQ;
-      });
-      if (existing) {
-        return {
-          ...existing,
-          query,
-          traffic: traffic || existing.traffic || 'Thịnh hành'
-        };
-      }
-      return { query, traffic };
-    }).filter(it => it.query.length > 0);
-
-    if (!items.length) {
-      showToast('Danh sách từ khóa không hợp lệ!', 'warning');
-      return;
-    }
-
-    const originalText = saveBtn ? saveBtn.innerHTML : '';
-    if (saveBtn) {
-      saveBtn.disabled = true;
-      saveBtn.innerHTML = '<i data-lucide="loader" class="spin"></i> Đang đồng bộ...';
-      if (window.lucide) lucide.createIcons();
-    }
-
-    try {
-      const token = getAdminToken();
-      const res = await fetch('/api/admin/trends', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + token
-        },
-        credentials: 'omit',
-        body: JSON.stringify({ items })
-      });
-      const data = await res.json();
-      if (data && data.success) {
-        showToast(data.message || 'Đã lưu và đồng bộ Google Trends thành công!', 'success');
-        closeGoogleTrendsModal();
-      } else {
-        showToast(data.message || 'Lỗi khi lưu Google Trends', 'error');
-      }
-    } catch (e) {
-      showToast('Lỗi kết nối máy chủ: ' + e.message, 'error');
-    } finally {
-      if (saveBtn) {
-        saveBtn.disabled = false;
-        saveBtn.innerHTML = originalText;
-        if (window.lucide) lucide.createIcons();
-      }
-    }
-  }
-
-  window.AdminCore.openGoogleTrendsModal = openGoogleTrendsModal;
-  window.AdminCore.closeGoogleTrendsModal = closeGoogleTrendsModal;
-  window.AdminCore.saveGoogleTrends = saveGoogleTrends;
 
   // ─── 10. LOGIN HANDLER (REAL SUPABASE AUTH & CLOUDFLARE TURNSTILE) ───
   async function handleLogin() {
@@ -1791,13 +2402,14 @@
     if (submitBtn) {
       submitBtn.disabled = true;
       submitBtn.innerHTML = '<i data-lucide="loader" class="spin"></i> Đang xác thực...';
-      if (window.lucide) lucide.createIcons();
+      renderScopedIcons(submitBtn);
     }
 
     try {
       const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({ email, password: pwd, turnstileToken, csrfToken })
       });
 
@@ -1850,7 +2462,7 @@
         if (submitBtn) {
           submitBtn.disabled = false;
           submitBtn.innerHTML = originalHtml;
-          if (window.lucide) lucide.createIcons();
+          renderScopedIcons(submitBtn);
         }
       }
     } catch (err) {
@@ -1867,61 +2479,174 @@
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.innerHTML = originalHtml;
-        if (window.lucide) lucide.createIcons();
+        renderScopedIcons(submitBtn);
       }
     }
     return false;
   }
 
-  // ─── 10B. SECURITY MONITOR & ACCESS AUDIT LOGS ───
+  // ─── 10B. SECURITY MONITOR, ADMIN AUDIT & RBAC ENGINE ───
   let cachedSecurityLogs = [];
+  let currentSecTab = 'logs';
+  let currentSecScope = 'all';
   let currentSecFilter = 'all';
   let currentSecSearch = '';
   let currentSecPage = 1;
   let secPageSize = 10;
+  let secSearchTimer = null;
+
+  let cachedSecurityRbac = null;
+  let cachedAdminAuditLogs = [];
+  let cachedAdminEmails = new Set();
+  let currentAuditCategory = 'all';
+  let currentAuditSearch = '';
+  let auditSearchTimer = null;
+
+  function isAdminZoneSecurityLog(log) {
+    if (!log) return false;
+    const action = String(log.action || '').toLowerCase();
+    if (action.startsWith('admin_')) return true;
+    const email = String(log.email || '').toLowerCase().trim();
+    if (email && cachedAdminEmails.has(email)) return true;
+    if (email.includes('admin')) return true;
+    return false;
+  }
+
+  function updateSecurityScopeCounts() {
+    const allLogs = cachedSecurityLogs || [];
+    let adminCnt = 0;
+    let userCnt = 0;
+    for (let i = 0; i < allLogs.length; i++) {
+      if (isAdminZoneSecurityLog(allLogs[i])) adminCnt++;
+      else userCnt++;
+    }
+    const elAll = document.getElementById('secScopeAllCount');
+    const elAdmin = document.getElementById('secScopeAdminCount');
+    const elUser = document.getElementById('secScopeUserCount');
+    if (elAll) elAll.textContent = VN_NUMBER_FMT.format(allLogs.length);
+    if (elAdmin) elAdmin.textContent = VN_NUMBER_FMT.format(adminCnt);
+    if (elUser) elUser.textContent = VN_NUMBER_FMT.format(userCnt);
+  }
+
+  function syncSecurityFilterVisuals(filter) {
+    const f = filter || 'all';
+    document.querySelectorAll('.sec-filter-btn').forEach(b => {
+      const bf = b.getAttribute('data-sec-filter');
+      b.classList.toggle('active', bf === f);
+    });
+    document.querySelectorAll('[data-sec-kpi]').forEach(c => {
+      c.classList.toggle('is-active', c.getAttribute('data-sec-kpi') === f);
+    });
+  }
+
+  function switchSecurityTab(tabKey, btn) {
+    const valid = ['logs', 'audit', 'rbac'];
+    const target = valid.includes(tabKey) ? tabKey : 'logs';
+    currentSecTab = target;
+
+    document.querySelectorAll('.sec-zone-tab').forEach(t => {
+      const isMatch = t.getAttribute('data-sec-tab') === target;
+      t.classList.toggle('active', isMatch);
+      t.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+    });
+    if (btn) {
+      btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
+    }
+
+    const panes = {
+      logs: document.getElementById('secPaneLogs'),
+      audit: document.getElementById('secPaneAudit'),
+      rbac: document.getElementById('secPaneRbac')
+    };
+    Object.keys(panes).forEach(k => {
+      const el = panes[k];
+      if (!el) return;
+      el.classList.toggle('active', k === target);
+    });
+
+    if ((target === 'audit' || target === 'rbac') && !cachedSecurityRbac) {
+      loadSecurityRbac(false);
+    }
+
+    const activePane = panes[target];
+    if (activePane) renderScopedIcons(activePane);
+  }
+
+  function filterSecurityScope(scope, btn) {
+    currentSecScope = scope || 'all';
+    currentSecPage = 1;
+    document.querySelectorAll('.sec-scope-btn').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-sec-scope') === currentSecScope);
+    });
+    if (btn) btn.classList.add('active');
+    renderFilteredSecurityLogs();
+  }
+
+  function filterSecurityFromKpi(filter) {
+    currentSecFilter = filter || 'all';
+    currentSecPage = 1;
+    syncSecurityFilterVisuals(currentSecFilter);
+    renderFilteredSecurityLogs();
+  }
+
+  async function refreshSecurityCenter() {
+    await Promise.all([
+      loadSecurityLogs(true),
+      loadSecurityRbac(true)
+    ]);
+  }
 
   function formatRelativeTime(dateStr) {
     if (!dateStr) return 'Vừa xong';
     const d = new Date(dateStr);
     const now = new Date();
-    const diffSec = Math.floor((now - d) / 1000);
+    const diffSec = Math.max(0, Math.floor((now - d) / 1000));
     if (diffSec < 60) return `${diffSec} giây trước`;
     const diffMin = Math.floor(diffSec / 60);
     if (diffMin < 60) return `${diffMin} phút trước`;
     const diffHours = Math.floor(diffMin / 60);
     if (diffHours < 24) return `${diffHours} giờ trước`;
-    return `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear()} ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays < 30) return `${diffDays} ngày trước`;
+    const diffMonths = Math.floor(diffDays / 30);
+    if (diffMonths < 12) return `${diffMonths} tháng trước`;
+    return `${Math.floor(diffDays / 365)} năm trước`;
   }
 
   function renderSecurityActionBadge(action, status) {
     if (status === 'blocked' || action === 'admin_brute_force_blocked' || action === 'admin_unauthorized_access') {
-      return `<span class="badge badge-rose" style="display:inline-flex;align-items:center;gap:4px;"><i data-lucide="shield-ban" style="width:12px;height:12px;"></i> Bị Chặn / Xâm Nhập</span>`;
+      return `<span class="badge badge-rose" style="display:inline-flex;align-items:center;gap:4px;"><i data-lucide="shield-ban" style="width:12px;height:12px;"></i> Bị Chặn / 403</span>`;
     }
     if (status === 'failed' || action === 'admin_login_failed' || action === 'login_failed') {
-      return `<span class="badge" style="background:rgba(245,158,11,0.15);color:#f59e0b;border:1px solid rgba(245,158,11,0.3);display:inline-flex;align-items:center;gap:4px;"><i data-lucide="alert-triangle" style="width:12px;height:12px;"></i> Sai Mật Khẩu</span>`;
+      return `<span class="badge" style="background:#fffbeb;color:#b45309;border:1px solid #fde68a;display:inline-flex;align-items:center;gap:4px;"><i data-lucide="alert-triangle" style="width:12px;height:12px;"></i> Sai Mật Khẩu</span>`;
     }
     if (action === 'admin_manual_unlock') {
-      return `<span class="badge badge-cyan" style="display:inline-flex;align-items:center;gap:4px;"><i data-lucide="unlock" style="width:12px;height:12px;"></i> Admin Mở Khóa</span>`;
+      return `<span class="badge badge-cyan" style="display:inline-flex;align-items:center;gap:4px;"><i data-lucide="unlock" style="width:12px;height:12px;"></i> Mở Khóa IP</span>`;
     }
     if (action === 'admin_security_cleanup') {
       return `<span class="badge badge-rose" style="display:inline-flex;align-items:center;gap:4px;"><i data-lucide="trash-2" style="width:12px;height:12px;"></i> Dọn Dẹp Logs</span>`;
     }
-    return `<span class="badge badge-emerald" style="display:inline-flex;align-items:center;gap:4px;"><i data-lucide="shield-check" style="width:12px;height:12px;"></i> Đăng Nhập Thành Công</span>`;
+    return `<span class="badge badge-emerald" style="display:inline-flex;align-items:center;gap:4px;"><i data-lucide="shield-check" style="width:12px;height:12px;"></i> Đăng Nhập OK</span>`;
   }
 
   function renderSecurityStatusPill(status, action) {
-    if (status === 'blocked' || action === 'admin_brute_force_blocked') {
-      return `<span class="status-live-pill" style="background:rgba(239,68,68,0.15);color:#ef4444;border:1px solid rgba(239,68,68,0.3);"><span class="status-dot" style="background:#ef4444;"></span> ĐÃ CHẶN</span>`;
+    if (status === 'blocked' || action === 'admin_brute_force_blocked' || action === 'admin_unauthorized_access') {
+      return `<span class="sec-state-pill blocked"><span class="sec-state-dot"></span> ĐÃ CHẶN</span>`;
     }
-    if (status === 'failed') {
-      return `<span class="status-live-pill" style="background:rgba(245,158,11,0.15);color:#f59e0b;border:1px solid rgba(245,158,11,0.3);"><span class="status-dot" style="background:#f59e0b;"></span> CẢNH BÁO</span>`;
+    if (status === 'failed' || action === 'admin_login_failed' || action === 'login_failed') {
+      return `<span class="sec-state-pill warn"><span class="sec-state-dot"></span> CẢNH BÁO</span>`;
     }
-    return `<span class="status-live-pill" style="background:rgba(16,185,129,0.15);color:#10b981;border:1px solid rgba(16,185,129,0.3);"><span class="status-dot" style="background:#10b981;"></span> HỢP LỆ</span>`;
+    return `<span class="sec-state-pill ok"><span class="sec-state-dot"></span> HỢP LỆ</span>`;
   }
 
   async function loadSecurityLogs(force = false) {
     const tableBody = document.getElementById('securityLogsTableBody');
     if (!tableBody) return;
+
+    if (!cachedSecurityLogs.length || force) {
+      tableBody.innerHTML = renderTableSkeleton(7, 6);
+    }
 
     const token = getAdminToken();
     try {
@@ -1929,11 +2654,14 @@
       if (btn && force) {
         btn.disabled = true;
         btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Đang tải...';
-        if (window.lucide) lucide.createIcons();
+        renderScopedIcons(btn);
       }
 
-      const res = await fetch(`/api/admin/security/logs?limit=300&t=${Date.now()}`, {
-        headers: { 'Authorization': 'Bearer ' + token }
+      const secUrl = force ? `/api/admin/security/logs?limit=200&force=true` : `/api/admin/security/logs?limit=200`;
+      const res = await fetch(secUrl, {
+        headers: { 'Authorization': 'Bearer ' + token },
+        credentials: 'same-origin',
+        signal: getPageSignal()
       });
       if (!res.ok) throw new Error('Không thể tải nhật ký an ninh');
       const data = await res.json();
@@ -1947,76 +2675,99 @@
         const elSuccess = document.getElementById('secSuccessToday');
         const elFailed = document.getElementById('secFailedToday');
         const elBlocked = document.getElementById('secBlockedToday');
-        if (elTotal) elTotal.textContent = data.stats.total_today || 0;
-        if (elSuccess) elSuccess.textContent = data.stats.success_today || 0;
-        if (elFailed) elFailed.textContent = data.stats.failed_today || 0;
-        if (elBlocked) elBlocked.textContent = data.stats.blocked_today || 0;
+        if (elTotal) elTotal.textContent = VN_NUMBER_FMT.format(data.stats.total_today || 0);
+        if (elSuccess) elSuccess.textContent = VN_NUMBER_FMT.format(data.stats.success_today || 0);
+        if (elFailed) elFailed.textContent = VN_NUMBER_FMT.format(data.stats.failed_today || 0);
+        if (elBlocked) elBlocked.textContent = VN_NUMBER_FMT.format(data.stats.blocked_today || 0);
+      }
+
+      const tabBadgeLogs = document.getElementById('secTabBadgeLogs');
+      if (tabBadgeLogs) {
+        tabBadgeLogs.textContent = VN_NUMBER_FMT.format(cachedSecurityLogs.length);
+      }
+
+      // Update Live Defense Status Pill in Header
+      const livePill = document.getElementById('secLiveDefenseBadge');
+      const lockCount = Array.isArray(data.active_locks) ? data.active_locks.length : 0;
+      if (livePill) {
+        if (lockCount > 0) {
+          livePill.classList.add('alert');
+          livePill.innerHTML = `<span class="sec-live-dot"></span> Đang chặn ${lockCount} đối tượng`;
+        } else {
+          livePill.classList.remove('alert');
+          livePill.innerHTML = `<span class="sec-live-dot"></span> Tường lửa đang hoạt động`;
+        }
       }
 
       // Update Active Lockout Banner
       const threatBanner = document.getElementById('secActiveThreatBanner');
       if (threatBanner) {
-        if (Array.isArray(data.active_locks) && data.active_locks.length > 0) {
+        if (lockCount > 0) {
           threatBanner.style.display = 'block';
           threatBanner.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
               <div style="display:flex;align-items:center;gap:10px;">
-                <i data-lucide="shield-alert" style="width:24px;height:24px;color:#ef4444;flex-shrink:0;"></i>
+                <i data-lucide="shield-alert" style="width:24px;height:24px;color:#be123c;flex-shrink:0;"></i>
                 <div>
-                  <strong style="color:#fff;font-size:14px;">🚨 CẢNH BÁO AN NINH: Phát hiện ${data.active_locks.length} đối tượng đang bị tạm khóa</strong>
-                  <div style="font-size:12px;color:#fca5a5;margin-top:2px;">
-                    ${data.active_locks.map(l => `<span>Mục tiêu: <strong style="color:#fff;">${l.target}</strong> (Sai ${l.attempts}/5 lần • Còn ${l.remainingMinutes} phút)</span>`).join(' | ')}
+                  <strong style="color:#991b1b;font-size:14px;">🚨 CẢNH BÁO AN NINH: Phát hiện ${data.active_locks.length} đối tượng đang bị tạm khóa</strong>
+                  <div style="font-size:12px;color:#991b1b;margin-top:2px;">
+                    ${data.active_locks.map(l => `<span>Mục tiêu: <strong style="color:#7f1d1d;">${sanitize(l.target)}</strong> (Sai ${l.attempts}/5 lần • Còn ${l.remainingMinutes} phút)</span>`).join(' | ')}
                   </div>
                 </div>
               </div>
-              <div style="display:flex;gap:8px;">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 ${data.active_locks.map(l => `
-                  <button type="button" class="btn btn-xs btn-outline" style="border-color:#ef4444;color:#fff;background:rgba(239,68,68,0.2);" onclick="AdminCore.unlockSecurityTarget('${l.target}')">
-                    <i data-lucide="unlock"></i> Mở Khóa ${l.target}
+                  <button type="button" class="btn btn-xs btn-outline" style="border-color:#dc2626;color:#991b1b;background:#fee2e2;" onclick="AdminCore.unlockSecurityTarget('${sanitize(l.target)}')">
+                    <i data-lucide="unlock"></i> Mở Khóa ${sanitize(l.target)}
                   </button>
                 `).join('')}
               </div>
             </div>
           `;
+          renderScopedIcons(threatBanner);
         } else {
           threatBanner.style.display = 'none';
         }
       }
 
+      updateSecurityScopeCounts();
       renderFilteredSecurityLogs();
 
       if (btn) {
         btn.disabled = false;
         btn.innerHTML = '<i data-lucide="refresh-cw"></i> Làm Mới';
-        if (window.lucide) lucide.createIcons();
+        renderScopedIcons(btn);
       }
     } catch (err) {
+      if (err && err.name === 'AbortError') return;
       console.error('[Security Logs Error]:', err);
       tableBody.innerHTML = `
         <tr>
           <td colspan="7" class="text-center" style="padding: 24px; color: var(--rose);">
             <i data-lucide="alert-triangle" style="width:24px;height:24px;margin-bottom:6px;"></i>
-            <div>Lỗi khi tải nhật ký an ninh: ${err.message}</div>
+            <div>Lỗi khi tải nhật ký an ninh: ${sanitize(err.message)}</div>
           </td>
         </tr>
       `;
-      if (window.lucide) lucide.createIcons();
+      renderScopedIcons(tableBody);
     }
   }
 
   function filterSecurityLogs(filter, btn) {
     currentSecFilter = filter || 'all';
     currentSecPage = 1;
-    const btns = document.querySelectorAll('.sec-filter-btn');
-    btns.forEach(b => b.classList.remove('active'));
+    syncSecurityFilterVisuals(currentSecFilter);
     if (btn) btn.classList.add('active');
     renderFilteredSecurityLogs();
   }
 
   function searchSecurityLogs(query) {
-    currentSecSearch = (query || '').toLowerCase().trim();
-    currentSecPage = 1;
-    renderFilteredSecurityLogs();
+    clearTimeout(secSearchTimer);
+    secSearchTimer = setTimeout(() => {
+      currentSecSearch = (query || '').toLowerCase().trim();
+      currentSecPage = 1;
+      renderFilteredSecurityLogs();
+    }, 180);
   }
 
   function renderFilteredSecurityLogs() {
@@ -2024,6 +2775,15 @@
     if (!tableBody) return;
 
     let list = cachedSecurityLogs || [];
+
+    // 1. Scope filter (Khu Admin vs Thành viên)
+    if (currentSecScope === 'admin') {
+      list = list.filter(l => isAdminZoneSecurityLog(l));
+    } else if (currentSecScope === 'user') {
+      list = list.filter(l => !isAdminZoneSecurityLog(l));
+    }
+
+    // 2. Severity/status filter
     if (currentSecFilter === 'failed') {
       list = list.filter(l => l.action === 'admin_login_failed' || l.action === 'login_failed');
     } else if (currentSecFilter === 'blocked') {
@@ -2032,8 +2792,9 @@
       list = list.filter(l => l.status === 'success' && (l.action === 'admin_login_success' || l.action === 'login_success'));
     }
 
+    // 3. Search query
     if (currentSecSearch) {
-      list = list.filter(l => 
+      list = list.filter(l =>
         (l.email && l.email.toLowerCase().includes(currentSecSearch)) ||
         (l.ip_address && l.ip_address.toLowerCase().includes(currentSecSearch)) ||
         (l.note && l.note.toLowerCase().includes(currentSecSearch)) ||
@@ -2056,13 +2817,13 @@
     if (!pagedList.length) {
       tableBody.innerHTML = `
         <tr>
-          <td colspan="7" class="text-center" style="padding: 32px; color: var(--text-dim);">
+          <td colspan="7" class="text-center" style="padding: 36px; color: var(--text-dim);">
             <i data-lucide="shield-check" style="width:28px;height:28px;margin-bottom:8px;color:var(--emerald);"></i>
             <div>Không có sự kiện an ninh nào khớp với bộ lọc hiện tại.</div>
           </td>
         </tr>
       `;
-      if (window.lucide) lucide.createIcons();
+      renderScopedIcons(tableBody);
       return;
     }
 
@@ -2073,9 +2834,9 @@
       const timeStr = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}:${d.getSeconds().toString().padStart(2, '0')} ${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}`;
       const relTime = formatRelativeTime(log.created_at);
       const isLoopback = log.ip_address === '::1' || log.ip_address === '127.0.0.1';
-      const ipBadge = isLoopback 
-        ? `<span class="badge" style="background:rgba(255,255,255,0.08);color:#94a3b8;font-size:10px;">Localhost</span>`
-        : `<span class="badge" style="background:rgba(56,189,248,0.12);color:#38bdf8;font-size:10px;">Public IP</span>`;
+      const ipBadge = isLoopback
+        ? `<span class="badge" style="background:var(--bg-secondary);color:var(--text-secondary);border:1px solid var(--border-default);font-size:10px;">Localhost</span>`
+        : `<span class="badge" style="background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;font-size:10px;">Public IP</span>`;
 
       let uaShort = 'Trình duyệt Web';
       const ua = log.user_agent || '';
@@ -2085,55 +2846,481 @@
       else if (ua.includes('Safari') && !ua.includes('Chrome')) uaShort = 'Apple Safari';
       else if (ua.includes('curl') || ua.includes('Postman') || ua.includes('python')) uaShort = 'Bot / Tool API';
 
-      const isBlocked = log.status === 'blocked' || log.action === 'admin_brute_force_blocked';
+      const isBlocked = log.status === 'blocked' || log.action === 'admin_brute_force_blocked' || log.action === 'admin_unauthorized_access';
+      const isAdminZone = isAdminZoneSecurityLog(log);
+      const zoneTag = isAdminZone
+        ? `<span class="sec-zone-tag admin">Khu Admin</span>`
+        : `<span class="sec-zone-tag user">Thành viên</span>`;
       const logId = String(log._id || log.id || `idx_${index}`);
 
       return `
-        <tr style="cursor:pointer; transition: background 0.15s ease; ${isBlocked ? 'background:rgba(239,68,68,0.06);' : ''}" onclick="AdminCore.showSecurityLogDetail('${logId}', ${index})" title="Nhấp vào bất kỳ đâu trên dòng này để xem toàn bộ nội dung chi tiết">
+        <tr style="cursor:pointer; ${isBlocked ? 'background:rgba(225,29,72,0.045);' : ''}" onclick="AdminCore.showSecurityLogDetail('${logId}', ${index})" title="Nhấp vào dòng này để xem chi tiết đầy đủ">
           <td style="white-space:nowrap;">
-            <div style="font-weight:700;color:#fff;font-size:12px;">${timeStr}</div>
-            <div style="font-size:11px;color:var(--text-dim);">${relTime}</div>
+            <div style="font-weight:700;color:var(--text-primary);font-size:12px;font-variant-numeric:tabular-nums;">${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')} ${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${relTime}</div>
           </td>
           <td>
             ${renderSecurityActionBadge(log.action, log.status)}
           </td>
           <td>
-            <div style="font-weight:700;color:${log.email?.includes('admin') ? 'var(--gold)' : '#fff'};font-size:13px;">
+            <div style="display:flex;align-items:center;gap:5px;margin-bottom:3px;">
+              ${zoneTag}
+            </div>
+            <div class="sec-email-cell" style="color:${isAdminZone ? 'var(--gold-dark)' : 'var(--text-primary)'};" title="${sanitize(log.email || 'Không rõ')}">
               ${sanitize(log.email || 'Không rõ')}
             </div>
           </td>
           <td>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <code style="font-size:12px;color:#38bdf8;background:rgba(56,189,248,0.08);padding:2px 6px;border-radius:4px;">${sanitize(log.ip_address || 'N/A')}</code>
-              ${ipBadge}
-            </div>
-            <div style="font-size:11px;color:var(--text-dim);margin-top:2px;" title="${sanitize(ua)}">${uaShort}</div>
+            <code class="sec-ip-code" title="${sanitize(log.ip_address || 'N/A')}">${sanitize(log.ip_address || 'N/A')}</code>
+            <div class="sec-ua-line" title="${sanitize(ua)}">${uaShort} · ${isLoopback ? 'Local' : 'Public'}</div>
           </td>
-          <td>
+          <td style="text-align:center;">
             ${renderSecurityStatusPill(log.status, log.action)}
           </td>
-          <td style="max-width:320px;">
-            <div style="font-size:12px;line-height:1.4;color:${isBlocked ? '#fca5a5' : 'var(--text-dim)'};word-break:break-word;">
+          <td>
+            <div class="sec-note-clamp" style="color:${isBlocked ? '#991b1b' : 'var(--text-secondary)'};" title="${sanitize(log.note || '')}">
               ${sanitize(log.note || 'Không có ghi chú thêm')}
             </div>
           </td>
           <td style="text-align:right;white-space:nowrap;" onclick="event.stopPropagation()">
-            <div style="display:flex;align-items:center;justify-content:flex-end;gap:6px;">
-              <button type="button" class="btn btn-xs btn-outline" style="color:#38bdf8;border-color:rgba(56,189,248,0.3);background:rgba(56,189,248,0.06);" onclick="AdminCore.showSecurityLogDetail('${logId}', ${index})" title="Xem chi tiết nội dung sự kiện">
-                <i data-lucide="info"></i> Chi tiết
-              </button>
+            <div style="display:flex;align-items:center;justify-content:flex-end;gap:4px;">
               ${isBlocked ? `
-                <button type="button" class="btn btn-xs btn-outline" style="border-color:#ef4444;color:#ef4444;background:rgba(239,68,68,0.1);" onclick="AdminCore.unlockSecurityTarget('ip:${log.ip_address}')" title="Mở khóa IP này">
-                  <i data-lucide="unlock"></i> Mở Khóa
+                <button type="button" class="btn btn-xs btn-outline" style="color:#0284c7;border-color:rgba(2,132,199,0.35);background:rgba(2,132,199,0.06);padding:4px 7px;" onclick="AdminCore.showSecurityLogDetail('${logId}', ${index})" title="Xem chi tiết nội dung sự kiện">
+                  <i data-lucide="info"></i>
                 </button>
-              ` : ''}
+                <button type="button" class="btn btn-xs btn-outline" style="border-color:#dc2626;color:#dc2626;background:rgba(220,38,38,0.08);padding:4px 7px;" onclick="AdminCore.unlockSecurityTarget('ip:${log.ip_address}')" title="Mở khóa IP ${sanitize(log.ip_address || '')}">
+                  <i data-lucide="unlock"></i>
+                </button>
+              ` : `
+                <button type="button" class="btn btn-xs btn-outline" style="color:#0284c7;border-color:rgba(2,132,199,0.35);background:rgba(2,132,199,0.06);padding:4px 9px;" onclick="AdminCore.showSecurityLogDetail('${logId}', ${index})" title="Xem chi tiết nội dung sự kiện">
+                  <i data-lucide="info"></i> Xem
+                </button>
+              `}
             </div>
           </td>
         </tr>
       `;
     }).join('');
 
-    if (window.lucide) lucide.createIcons();
+    renderScopedIcons(tableBody);
+  }
+
+  // ─── 10C. ADMIN AUDIT TRAIL & RBAC PERMISSIONS ENGINE ───
+  function classifyAdminAuditAction(action) {
+    const a = String(action || '').toLowerCase();
+    if (['block_user', 'unblock_user', 'grant_vip', 'revoke_vip', 'update_full_profile', 'create_user', 'delete_user', 'update_role'].includes(a)) {
+      return 'access';
+    }
+    if (['adjust_xu', 'confirm_payment', 'reject_payment', 'update_gamification', 'refund'].includes(a)) {
+      return 'finance';
+    }
+    return 'content';
+  }
+
+  function renderAuditActionBadge(action) {
+    const map = {
+      grant_vip:           { label: 'Cấp Quyền VIP',       cls: 'badge-emerald', icon: 'sparkles' },
+      revoke_vip:          { label: 'Thu Hồi VIP',         cls: 'badge-rose',    icon: 'shield-off' },
+      block_user:          { label: 'Khóa Tài Khoản',      cls: 'badge-rose',    icon: 'user-x' },
+      unblock_user:        { label: 'Mở Khóa Tài Khoản',   cls: 'badge-emerald', icon: 'user-check' },
+      update_full_profile: { label: 'Sửa Hồ Sơ/Quyền',   cls: 'badge-cyan',    icon: 'user-cog' },
+      create_user:         { label: 'Tạo Tài Khoản',       cls: 'badge-cyan',    icon: 'user-plus' },
+      adjust_xu:           { label: 'Điều Chỉnh Xu',       cls: 'badge-amber',   icon: 'coins' },
+      update_gamification: { label: 'Sửa Xu / Level',      cls: 'badge-amber',   icon: 'award' },
+      confirm_payment:     { label: 'Duyệt Thanh Toán',    cls: 'badge-emerald', icon: 'check-circle-2' },
+      reject_payment:      { label: 'Từ Chối Thanh Toán',  cls: 'badge-rose',    icon: 'x-circle' },
+      update_settings:     { label: 'Đổi Cài Đặt',         cls: 'badge-cyan',    icon: 'sliders' },
+      hide_movie:          { label: 'Ẩn / Hiện Phim',      cls: 'badge-amber',   icon: 'eye-off' },
+      dmca_block:          { label: 'Chặn DMCA',           cls: 'badge-rose',    icon: 'shield-ban' }
+    };
+    const info = map[action] || { label: action || 'Thao tác quản trị', cls: 'badge-cyan', icon: 'activity' };
+    return `<span class="badge ${info.cls}" style="display:inline-flex;align-items:center;gap:4px;"><i data-lucide="${info.icon}" style="width:12px;height:12px;"></i> ${sanitize(info.label)}</span>`;
+  }
+
+  function summarizeAuditDiff(beforeObj, afterObj) {
+    if (!afterObj || typeof afterObj !== 'object') return '';
+    const keys = Object.keys(afterObj).filter(k => afterObj[k] !== undefined && afterObj[k] !== null && afterObj[k] !== '');
+    if (!keys.length) return '';
+    const parts = [];
+    for (let i = 0; i < Math.min(3, keys.length); i++) {
+      const k = keys[i];
+      const afterVal = typeof afterObj[k] === 'object' ? JSON.stringify(afterObj[k]) : String(afterObj[k]);
+      const shortAfter = afterVal.length > 26 ? afterVal.slice(0, 26) + '…' : afterVal;
+      if (beforeObj && beforeObj[k] !== undefined && beforeObj[k] !== afterObj[k]) {
+        parts.push(`${k}: ${beforeObj[k]} → ${shortAfter}`);
+      } else {
+        parts.push(`${k}: ${shortAfter}`);
+      }
+    }
+    return parts.join(' • ');
+  }
+
+  async function loadSecurityRbac(force = false) {
+    const token = getAdminToken();
+    try {
+      const url = force ? '/api/admin/security/rbac?force=true' : '/api/admin/security/rbac';
+      const res = await fetch(url, {
+        headers: { 'Authorization': 'Bearer ' + token },
+        credentials: 'same-origin',
+        signal: getPageSignal()
+      });
+      if (!res.ok) throw new Error('Không thể tải dữ liệu phân quyền & nhật ký quản trị');
+      const data = await res.json();
+      if (!data.success) throw new Error(data.message || 'Lỗi tải dữ liệu RBAC');
+
+      cachedSecurityRbac = data;
+      cachedAdminAuditLogs = Array.isArray(data.admin_audit_logs) ? data.admin_audit_logs : [];
+
+      cachedAdminEmails = new Set();
+      (data.admin_accounts || []).forEach(a => {
+        if (a && a.email) cachedAdminEmails.add(String(a.email).toLowerCase().trim());
+      });
+      if (data.current_admin && data.current_admin.email) {
+        cachedAdminEmails.add(String(data.current_admin.email).toLowerCase().trim());
+      }
+
+      // Header session identity chip
+      const idEl = document.getElementById('secCurrentAdminIdentity');
+      if (idEl && data.current_admin) {
+        idEl.textContent = data.current_admin.email || data.current_admin.name || 'Super Admin';
+      }
+
+      // Tab badges
+      const badgeAudit = document.getElementById('secTabBadgeAudit');
+      if (badgeAudit) badgeAudit.textContent = VN_NUMBER_FMT.format(cachedAdminAuditLogs.length);
+      const badgeRbac = document.getElementById('secTabBadgeRbac');
+      if (badgeRbac && data.role_counts) {
+        badgeRbac.textContent = `${VN_NUMBER_FMT.format(data.role_counts.admin || 0)} Admin`;
+      }
+
+      // Zone 3 Role KPI counts
+      if (data.role_counts) {
+        const setTxt = (id, val) => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = VN_NUMBER_FMT.format(val || 0);
+        };
+        setTxt('rbacCountAdmin', data.role_counts.admin);
+        setTxt('rbacCountVip', data.role_counts.vip);
+        setTxt('rbacCountUser', data.role_counts.user);
+        setTxt('rbacCountBlocked', data.role_counts.blocked);
+      }
+
+      // Refresh Zone 1 scope counts now that exact admin emails are known
+      if (cachedSecurityLogs.length) {
+        updateSecurityScopeCounts();
+        renderFilteredSecurityLogs();
+      }
+
+      renderAdminAuditLogs();
+      renderRbacRoster(data);
+      renderRbacMatrix(data.rbac_matrix || []);
+      renderGuardrails(data.guardrails || null);
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      console.error('[Security RBAC Error]:', err);
+      const auditBody = document.getElementById('adminAuditTableBody');
+      if (auditBody) {
+        auditBody.innerHTML = `<tr><td colspan="6" class="sec-empty-box" style="color:var(--rose);">Lỗi tải nhật ký quản trị: ${sanitize(err.message)}</td></tr>`;
+      }
+      const adminList = document.getElementById('rbacAdminList');
+      if (adminList) {
+        adminList.innerHTML = `<div class="sec-empty-box" style="color:var(--rose);">Lỗi tải danh sách phân quyền: ${sanitize(err.message)}</div>`;
+      }
+    }
+  }
+
+  function filterAdminAuditLogs(category, btn) {
+    currentAuditCategory = category || 'all';
+    document.querySelectorAll('.audit-filter-btn').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-audit-cat') === currentAuditCategory);
+    });
+    document.querySelectorAll('[data-audit-kpi]').forEach(c => {
+      c.classList.toggle('is-active', c.getAttribute('data-audit-kpi') === currentAuditCategory);
+    });
+    if (btn) btn.classList.add('active');
+    renderAdminAuditLogs();
+  }
+
+  function searchAdminAuditLogs(query) {
+    clearTimeout(auditSearchTimer);
+    auditSearchTimer = setTimeout(() => {
+      currentAuditSearch = (query || '').toLowerCase().trim();
+      renderAdminAuditLogs();
+    }, 160);
+  }
+
+  function renderAdminAuditLogs() {
+    const tbody = document.getElementById('adminAuditTableBody');
+    if (!tbody) return;
+
+    const all = cachedAdminAuditLogs || [];
+    let accessCnt = 0;
+    let financeCnt = 0;
+    let contentCnt = 0;
+    all.forEach(item => {
+      const cat = classifyAdminAuditAction(item.action);
+      if (cat === 'access') accessCnt++;
+      else if (cat === 'finance') financeCnt++;
+      else contentCnt++;
+    });
+
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = VN_NUMBER_FMT.format(v); };
+    setTxt('auditTotalCount', all.length);
+    setTxt('auditAccessCount', accessCnt);
+    setTxt('auditFinanceCount', financeCnt);
+    setTxt('auditContentCount', contentCnt);
+
+    let list = all;
+    if (currentAuditCategory !== 'all') {
+      list = list.filter(item => classifyAdminAuditAction(item.action) === currentAuditCategory);
+    }
+    if (currentAuditSearch) {
+      list = list.filter(item =>
+        (item.admin_name && item.admin_name.toLowerCase().includes(currentAuditSearch)) ||
+        (item.action && item.action.toLowerCase().includes(currentAuditSearch)) ||
+        (item.target_name && item.target_name.toLowerCase().includes(currentAuditSearch)) ||
+        (item.note && item.note.toLowerCase().includes(currentAuditSearch)) ||
+        (item.ip && item.ip.toLowerCase().includes(currentAuditSearch))
+      );
+    }
+
+    if (!list.length) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6" class="sec-empty-box">
+            <i data-lucide="clipboard-check" style="width:26px;height:26px;color:var(--emerald);margin-bottom:6px;"></i>
+            <div>Chưa có thao tác quản trị nào khớp với bộ lọc hiện tại.</div>
+          </td>
+        </tr>
+      `;
+      renderScopedIcons(tbody);
+      return;
+    }
+
+    tbody.innerHTML = list.map(item => {
+      const d = new Date(item.created_at);
+      const timeStr = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')} ${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear()}`;
+      const relTime = formatRelativeTime(item.created_at);
+      const diffStr = summarizeAuditDiff(item.before, item.after);
+      const targetType = item.target_type || 'system';
+      const targetName = item.target_name || item.target_id || 'Hệ thống';
+      return `
+        <tr>
+          <td style="white-space:nowrap;">
+            <div style="font-weight:700;font-size:12px;color:var(--text-primary);font-variant-numeric:tabular-nums;">${timeStr}</div>
+            <div style="font-size:11px;color:var(--text-muted);">${relTime}</div>
+          </td>
+          <td>
+            <div style="font-weight:800;font-size:13px;color:var(--gold-dark);">${sanitize(item.admin_name || 'Super Admin')}</div>
+            <span class="sec-zone-tag admin" style="margin-top:3px;">Super Admin</span>
+          </td>
+          <td>
+            ${renderAuditActionBadge(item.action)}
+          </td>
+          <td>
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
+              <span class="audit-target-pill">${sanitize(targetType)}</span>
+              <span style="font-weight:700;font-size:12.5px;color:var(--text-primary);">${sanitize(targetName)}</span>
+            </div>
+          </td>
+          <td style="max-width:320px;">
+            <div style="font-size:12px;color:var(--text-secondary);line-height:1.4;word-break:break-word;">${sanitize(item.note || 'Thực hiện thao tác quản trị')}</div>
+            ${diffStr ? `<div class="audit-diff-chip" title="${sanitize(diffStr)}">${sanitize(diffStr)}</div>` : ''}
+          </td>
+          <td style="text-align:right;white-space:nowrap;">
+            <code style="font-size:11.5px;color:#0369a1;background:#e0f2fe;padding:2px 7px;border-radius:5px;">${sanitize(item.ip || 'N/A')}</code>
+          </td>
+        </tr>
+      `;
+    }).join('');
+    renderScopedIcons(tbody);
+  }
+
+  function renderRbacRoster(data) {
+    const adminListEl = document.getElementById('rbacAdminList');
+    const blockedListEl = document.getElementById('rbacBlockedList');
+    const currentId = data?.current_admin?.id || '';
+
+    if (adminListEl) {
+      const admins = Array.isArray(data?.admin_accounts) ? data.admin_accounts : [];
+      if (!admins.length) {
+        adminListEl.innerHTML = `<div class="sec-empty-box">Chưa tìm thấy tài khoản quản trị viên nào.</div>`;
+      } else {
+        adminListEl.innerHTML = admins.map(acc => {
+          const isMe = currentId && String(acc.id) === String(currentId);
+          const name = acc.name || acc.email || 'Admin';
+          const initial = String(name).trim().charAt(0).toUpperCase() || 'A';
+          const avatarHtml = acc.avatar_url
+            ? `<img src="${sanitize(acc.avatar_url)}" alt="${sanitize(name)}" onerror="this.remove();">`
+            : sanitize(initial);
+          const statusPill = acc.is_blocked
+            ? `<span class="badge badge-rose" style="font-size:10px;">Bị khóa</span>`
+            : `<span class="badge badge-emerald" style="font-size:10px;">Hoạt động</span>`;
+          const createdDate = acc.created_at ? new Date(acc.created_at).toLocaleDateString('vi-VN') : '—';
+          return `
+            <div class="rbac-account-item">
+              <div class="rbac-account-left">
+                <div class="rbac-avatar">${avatarHtml}</div>
+                <div class="rbac-account-info">
+                  <div class="rbac-account-name-row">
+                    <span class="rbac-account-name">${sanitize(name)}</span>
+                    ${isMe ? `<span class="rbac-you-pill">Phiên của bạn</span>` : ''}
+                    ${statusPill}
+                  </div>
+                  <div class="rbac-account-email">${sanitize(acc.email || 'Không có email')}</div>
+                  <div class="rbac-account-meta">Quyền: <strong>Super Admin</strong> • Tham gia: ${createdDate}</div>
+                </div>
+              </div>
+              <div class="rbac-account-actions">
+                <button type="button" class="btn btn-xs btn-outline" onclick="AdminCore.inspectUser('${sanitize(acc.id)}')" title="Mở hồ sơ chi tiết">
+                  <i data-lucide="eye"></i> Hồ sơ
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+        renderScopedIcons(adminListEl);
+      }
+    }
+
+    if (blockedListEl) {
+      const blocked = Array.isArray(data?.blocked_accounts) ? data.blocked_accounts : [];
+      if (!blocked.length) {
+        blockedListEl.innerHTML = `
+          <div class="sec-empty-box">
+            <i data-lucide="shield-check" style="width:24px;height:24px;color:var(--emerald);margin-bottom:6px;"></i>
+            <div>Hiện không có tài khoản nào đang bị khóa.</div>
+          </div>
+        `;
+        renderScopedIcons(blockedListEl);
+      } else {
+        blockedListEl.innerHTML = blocked.map(acc => {
+          const name = acc.name || acc.email || 'Thành viên';
+          const initial = String(name).trim().charAt(0).toUpperCase() || 'U';
+          const roleLabel = acc.role === 'admin' ? 'Admin' : (acc.role === 'vip' ? 'VIP' : 'Thành viên');
+          const safeNameAttr = sanitize(name).replace(/'/g, "\\'");
+          return `
+            <div class="rbac-account-item">
+              <div class="rbac-account-left">
+                <div class="rbac-avatar blocked">${sanitize(initial)}</div>
+                <div class="rbac-account-info">
+                  <div class="rbac-account-name-row">
+                    <span class="rbac-account-name">${sanitize(name)}</span>
+                    <span class="badge badge-rose" style="font-size:10px;">ĐÃ KHÓA</span>
+                  </div>
+                  <div class="rbac-account-email">${sanitize(acc.email || 'Không có email')}</div>
+                  <div class="rbac-account-meta">Vai trò gốc: <strong>${roleLabel}</strong> • Cập nhật: ${formatRelativeTime(acc.updated_at || acc.created_at)}</div>
+                </div>
+              </div>
+              <div class="rbac-account-actions">
+                <button type="button" class="btn btn-xs btn-outline" onclick="AdminCore.inspectUser('${sanitize(acc.id)}')" title="Xem hồ sơ">
+                  <i data-lucide="eye"></i>
+                </button>
+                <button type="button" class="btn btn-xs btn-outline" style="border-color:#059669;color:#047857;background:#ecfdf5;" onclick="AdminCore.quickUnblockUserFromSecurity('${sanitize(acc.id)}', '${safeNameAttr}')" title="Mở khóa tài khoản này">
+                  <i data-lucide="unlock"></i> Mở khóa
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+        renderScopedIcons(blockedListEl);
+      }
+    }
+  }
+
+  function renderRbacPermCell(level) {
+    if (level === 'full') return `<span class="rbac-perm-pill full">✓ Toàn quyền</span>`;
+    if (level === 'partial') return `<span class="rbac-perm-pill partial">◐ Giới hạn</span>`;
+    return `<span class="rbac-perm-pill none">— Chặn</span>`;
+  }
+
+  function renderRbacMatrix(matrix) {
+    const tbody = document.getElementById('rbacMatrixBody');
+    if (!tbody) return;
+    if (!Array.isArray(matrix) || !matrix.length) {
+      tbody.innerHTML = `<tr><td colspan="5" class="sec-empty-box">Chưa có cấu hình ma trận phân quyền.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = matrix.map(row => `
+      <tr>
+        <td>
+          <div class="rbac-scope-name">${sanitize(row.scope || '')}</div>
+          <div class="rbac-scope-detail">${sanitize(row.detail || '')}</div>
+        </td>
+        <td>${renderRbacPermCell(row.admin)}</td>
+        <td>${renderRbacPermCell(row.vip)}</td>
+        <td>${renderRbacPermCell(row.user)}</td>
+        <td>${renderRbacPermCell(row.guest)}</td>
+      </tr>
+    `).join('');
+  }
+
+  function renderGuardrails(g) {
+    const grid = document.getElementById('secGuardrailsGrid');
+    if (!grid || !g) return;
+    grid.innerHTML = `
+      <div class="sec-guardrail-item">
+        <div class="sec-guardrail-ico"><i data-lucide="key"></i></div>
+        <div>
+          <div class="sec-guardrail-title">Phiên Ký Số ${sanitize(g.session_algo || 'HS256')} JWT</div>
+          <div class="sec-guardrail-sub">Cookie HttpOnly hiệu lực ${g.session_ttl_days || 7} ngày • Cache xác thực ${g.auth_cache_seconds || 60} giây.</div>
+        </div>
+      </div>
+      <div class="sec-guardrail-item">
+        <div class="sec-guardrail-ico"><i data-lucide="shield-ban"></i></div>
+        <div>
+          <div class="sec-guardrail-title">Chống Brute-Force Tự Động</div>
+          <div class="sec-guardrail-sub">Sai tối đa ${g.max_login_attempts || 5} lần liên tiếp sẽ tự khóa IP &amp; Email trong ${g.lockout_minutes || 15} phút.</div>
+        </div>
+      </div>
+      <div class="sec-guardrail-item">
+        <div class="sec-guardrail-ico"><i data-lucide="bot"></i></div>
+        <div>
+          <div class="sec-guardrail-title">Cloudflare Turnstile WAF</div>
+          <div class="sec-guardrail-sub">${g.turnstile_enabled ? 'Đang bật xác minh chống Bot trước khi xử lý mật khẩu.' : 'Đang tạm tắt.'}</div>
+        </div>
+      </div>
+      <div class="sec-guardrail-item">
+        <div class="sec-guardrail-ico"><i data-lucide="timer"></i></div>
+        <div>
+          <div class="sec-guardrail-title">Tự Khóa Màn Hình (Auto-Lock)</div>
+          <div class="sec-guardrail-sub">Tự động khóa giao diện quản trị sau ${g.auto_lock_minutes || 30} phút không tương tác.</div>
+        </div>
+      </div>
+    `;
+    renderScopedIcons(grid);
+  }
+
+  async function quickUnblockUserFromSecurity(userId, userName) {
+    if (!userId) return;
+    const ok = await showConfirmDialog({
+      title: 'Mở khóa tài khoản',
+      message: `Bạn có chắc chắn muốn mở khóa quyền truy cập cho "${userName || userId}" không?`,
+      confirmText: 'Mở khóa ngay',
+      cancelText: 'Hủy'
+    });
+    if (!ok) return;
+    const token = getAdminToken();
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/block`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ blocked: false, reason: 'Mở khóa từ Trung Tâm An Ninh & Phân Quyền' })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message || 'Đã mở khóa tài khoản thành công!', 'success');
+        loadSecurityRbac(true);
+      } else {
+        showToast(data.message || 'Không thể mở khóa tài khoản.', 'error');
+      }
+    } catch (e) {
+      showToast(e.message || 'Lỗi kết nối khi mở khóa tài khoản.', 'error');
+    }
   }
 
   function renderSecurityPagination(total, totalPages, startIdx, endIdx) {
@@ -2151,8 +3338,8 @@
         infoEl.innerHTML = '<span>0 sự kiện</span>';
       } else {
         infoEl.innerHTML = `
-          <span>Hiển thị <strong>${startIdx + 1} - ${endIdx}</strong> / <strong>${new Intl.NumberFormat('vi-VN').format(total)}</strong> sự kiện</span>
-          <span class="pagination-badge-pill" style="background:rgba(255,255,255,0.06);padding:3px 8px;border-radius:6px;font-size:12px;">Trang <b>${currentSecPage}</b> / <b>${totalPages}</b></span>
+          <span>Hiển thị <strong>${startIdx + 1} - ${endIdx}</strong> / <strong>${VN_NUMBER_FMT.format(total)}</strong> sự kiện</span>
+          <span class="pagination-badge-pill">Trang <b>${currentSecPage}</b> / <b>${totalPages}</b></span>
         `;
       }
     }
@@ -2238,7 +3425,7 @@
     const modal = document.getElementById('modalSecurityCleanup');
     if (modal) {
       modal.style.setProperty('display', 'flex', 'important');
-      if (window.lucide) lucide.createIcons();
+      renderScopedIcons(modal);
     }
   }
 
@@ -2255,16 +3442,23 @@
 
     let confirmMsg = 'Bạn có chắc chắn muốn thực hiện dọn dẹp nhật ký này không?';
     if (selectedOption === 'all') {
-      confirmMsg = '⚠️ CẢNH BÁO: Bạn đang chọn XÓA TOÀN BỘ lịch sử an ninh! Thao tác này không thể hoàn tác. Bạn chắc chắn chứ?';
+      confirmMsg = 'Bạn đang chọn XÓA TOÀN BỘ lịch sử an ninh! Thao tác này không thể hoàn tác. Bạn chắc chắn chứ?';
     }
-    if (!confirm(confirmMsg)) return;
+    const ok = await showConfirmDialog({
+      title: 'Dọn dẹp nhật ký an ninh',
+      message: confirmMsg,
+      confirmText: 'Xác nhận dọn dẹp',
+      cancelText: 'Hủy',
+      danger: selectedOption === 'all'
+    });
+    if (!ok) return;
 
     const token = getAdminToken();
     try {
       if (btnConfirm) {
         btnConfirm.disabled = true;
         btnConfirm.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Đang dọn dẹp...';
-        if (window.lucide) lucide.createIcons();
+        renderScopedIcons(btnConfirm);
       }
 
       const res = await fetch('/api/admin/security/clear-logs', {
@@ -2273,7 +3467,7 @@
           'Content-Type': 'application/json',
           ...(token ? { 'Authorization': 'Bearer ' + token } : {})
         },
-        credentials: 'include',
+        credentials: 'same-origin',
         body: JSON.stringify({ mode: selectedOption })
       });
 
@@ -2296,22 +3490,28 @@
       if (btnConfirm) {
         btnConfirm.disabled = false;
         btnConfirm.innerHTML = '<i data-lucide="check"></i> Xác Nhận Dọn Dẹp';
-        if (window.lucide) lucide.createIcons();
+        renderScopedIcons(btnConfirm);
       }
     }
   }
 
   async function unlockSecurityTarget(target) {
-    if (!confirm(`Bạn có chắc chắn muốn mở khóa ngay cho đối tượng [${target}] không?`)) return;
+    const ok = await showConfirmDialog({
+      title: 'Mở khóa đối tượng',
+      message: `Bạn có chắc chắn muốn mở khóa ngay cho đối tượng [${target}] không?`,
+      confirmText: 'Mở khóa',
+      cancelText: 'Hủy'
+    });
+    if (!ok) return;
     const token = getAdminToken();
     try {
       const res = await fetch('/api/admin/security/unlock', {
         method: 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
           ...(token ? { 'Authorization': 'Bearer ' + token } : {})
         },
-        credentials: 'include',
+        credentials: 'same-origin',
         body: JSON.stringify({ target })
       });
       const data = await res.json();
@@ -2353,7 +3553,7 @@
 
     const modal = document.getElementById('modalSecurityDetail');
     if (!modal) {
-      alert(`[Chi Tiết Nhật Ký An Ninh]\nEmail: ${log.email || 'N/A'}\nIP: ${log.ip_address || 'N/A'}\nHành động: ${log.action}\nGhi chú: ${log.note || 'Không có'}`);
+      showToast(`Log: ${log.email || 'N/A'} • ${log.ip_address || 'N/A'} (${log.action})`, 'info');
       return;
     }
 
@@ -2376,19 +3576,19 @@
         badgeEl.textContent = 'MỨC NGUY HIỂM CAO';
       }
       if (iconWrap) {
-        iconWrap.style.background = 'rgba(239,68,68,0.2)';
-        iconWrap.style.color = '#ef4444';
+        iconWrap.style.background = '#fee2e2';
+        iconWrap.style.color = '#be123c';
         iconWrap.innerHTML = '<i data-lucide="shield-ban"></i>';
       }
       if (threatBanner) {
-        threatBanner.style.background = 'rgba(239,68,68,0.15)';
-        threatBanner.style.border = '1px solid rgba(239,68,68,0.4)';
+        threatBanner.style.background = '#fef2f2';
+        threatBanner.style.border = '1px solid #fecaca';
         threatBanner.innerHTML = `
           <div style="display:flex;align-items:center;gap:10px;">
-            <i data-lucide="shield-alert" style="width:22px;height:22px;color:#ef4444;flex-shrink:0;"></i>
+            <i data-lucide="shield-alert" style="width:22px;height:22px;color:#be123c;flex-shrink:0;"></i>
             <div>
-              <strong style="color:#fff;font-size:13px;">Phát hiện cố tình dò mật khẩu quản trị viên!</strong>
-              <div style="font-size:11px;color:#fca5a5;">IP hoặc tài khoản này đã kích hoạt cơ chế khóa tạm thời 15 phút.</div>
+              <strong style="color:#991b1b;font-size:13px;">Phát hiện cố tình dò mật khẩu quản trị viên!</strong>
+              <div style="font-size:11.5px;color:#b91c1c;">IP hoặc tài khoản này đã kích hoạt cơ chế khóa tạm thời 15 phút.</div>
             </div>
           </div>
           <span class="badge badge-rose">ĐÃ CHẶN KẾT NỐI</span>
@@ -2401,19 +3601,19 @@
         badgeEl.textContent = 'CẢNH BÁO AN NINH';
       }
       if (iconWrap) {
-        iconWrap.style.background = 'rgba(245,158,11,0.18)';
-        iconWrap.style.color = '#f59e0b';
+        iconWrap.style.background = '#fef3c7';
+        iconWrap.style.color = '#b45309';
         iconWrap.innerHTML = '<i data-lucide="alert-triangle"></i>';
       }
       if (threatBanner) {
-        threatBanner.style.background = 'rgba(245,158,11,0.12)';
-        threatBanner.style.border = '1px solid rgba(245,158,11,0.35)';
+        threatBanner.style.background = '#fffbeb';
+        threatBanner.style.border = '1px solid #fde68a';
         threatBanner.innerHTML = `
           <div style="display:flex;align-items:center;gap:10px;">
-            <i data-lucide="alert-circle" style="width:22px;height:22px;color:#f59e0b;flex-shrink:0;"></i>
+            <i data-lucide="alert-circle" style="width:22px;height:22px;color:#b45309;flex-shrink:0;"></i>
             <div>
-              <strong style="color:#fff;font-size:13px;">Nhập sai thông tin xác thực quản trị viên!</strong>
-              <div style="font-size:11px;color:#fcd34d;">Hệ thống đang đếm số lần thử. Nếu sai quá 5 lần sẽ tự động khóa IP và tài khoản 15 phút.</div>
+              <strong style="color:#92400e;font-size:13px;">Nhập sai thông tin xác thực quản trị viên!</strong>
+              <div style="font-size:11.5px;color:#b45309;">Hệ thống đang đếm số lần thử. Nếu sai quá 5 lần sẽ tự động khóa IP và tài khoản 15 phút.</div>
             </div>
           </div>
           <span class="badge badge-warning">ĐANG THEO DÕI</span>
@@ -2426,19 +3626,19 @@
         badgeEl.textContent = 'HỢP LỆ & AN TOÀN';
       }
       if (iconWrap) {
-        iconWrap.style.background = 'rgba(16,185,129,0.15)';
-        iconWrap.style.color = '#10b981';
+        iconWrap.style.background = '#d1fae5';
+        iconWrap.style.color = '#047857';
         iconWrap.innerHTML = '<i data-lucide="shield-check"></i>';
       }
       if (threatBanner) {
-        threatBanner.style.background = 'rgba(16,185,129,0.1)';
-        threatBanner.style.border = '1px solid rgba(16,185,129,0.3)';
+        threatBanner.style.background = '#ecfdf5';
+        threatBanner.style.border = '1px solid #a7f3d0';
         threatBanner.innerHTML = `
           <div style="display:flex;align-items:center;gap:10px;">
-            <i data-lucide="check-circle-2" style="width:22px;height:22px;color:#10b981;flex-shrink:0;"></i>
+            <i data-lucide="check-circle-2" style="width:22px;height:22px;color:#047857;flex-shrink:0;"></i>
             <div>
-              <strong style="color:#fff;font-size:13px;">Xác thực tài khoản và bảo mật hoàn tất</strong>
-              <div style="font-size:11px;color:#86efac;">Phiên làm việc hợp lệ được cấp JWT Token bảo mật.</div>
+              <strong style="color:#065f46;font-size:13px;">Xác thực tài khoản và bảo mật hoàn tất</strong>
+              <div style="font-size:11.5px;color:#047857;">Phiên làm việc hợp lệ được cấp JWT Token bảo mật.</div>
             </div>
           </div>
           <span class="badge badge-emerald">ĐÃ CẤP QUYỀN</span>
@@ -2508,13 +3708,13 @@
     if (actionWrap) {
       if (isBlocked || (log.note && log.note.includes('khóa'))) {
         actionWrap.innerHTML = `
-          <button type="button" class="btn btn-outline btn-sm" style="border-color:#ef4444;color:#ef4444;" onclick="AdminCore.unlockSecurityTarget('ip:${log.ip_address}')">
+          <button type="button" class="btn btn-outline btn-sm" style="border-color:#dc2626;color:#dc2626;" onclick="AdminCore.unlockSecurityTarget('ip:${log.ip_address}')">
             <i data-lucide="unlock"></i> Mở Khóa IP Này Ngay
           </button>
         `;
       } else {
         actionWrap.innerHTML = `
-          <button type="button" class="btn btn-outline btn-sm" style="color:var(--text-dim);" onclick="AdminCore.copySecDetailText('secDetailIp')" title="Sao chép IP để chặn trên Cloudflare WAF">
+          <button type="button" class="btn btn-outline btn-sm" style="color:var(--text-secondary);" onclick="AdminCore.copySecDetailText('secDetailIp')" title="Sao chép IP để chặn trên Cloudflare WAF">
             <i data-lucide="shield"></i> Sao Chép IP
           </button>
         `;
@@ -2522,7 +3722,7 @@
     }
 
     modal.style.setProperty('display', 'flex', 'important');
-    if (window.lucide) lucide.createIcons();
+    renderScopedIcons(modal);
   }
 
   function closeSecurityDetailModal() {
@@ -2564,15 +3764,25 @@
   window.AdminCore.closeSecurityDetailModal = closeSecurityDetailModal;
   window.AdminCore.copySecDetailText = copySecDetailText;
   window.AdminCore.copyCurrentSecLogJson = copyCurrentSecLogJson;
+  window.AdminCore.switchSecurityTab = switchSecurityTab;
+  window.AdminCore.filterSecurityScope = filterSecurityScope;
+  window.AdminCore.filterSecurityFromKpi = filterSecurityFromKpi;
+  window.AdminCore.refreshSecurityCenter = refreshSecurityCenter;
+  window.AdminCore.loadSecurityRbac = loadSecurityRbac;
+  window.AdminCore.filterAdminAuditLogs = filterAdminAuditLogs;
+  window.AdminCore.searchAdminAuditLogs = searchAdminAuditLogs;
+  window.AdminCore.quickUnblockUserFromSecurity = quickUnblockUserFromSecurity;
 
   // ─── 11. EXPORT TO GLOBAL OBJECT ───
   Object.assign(window.AdminCore, {
     sanitize,
     showToast,
+    renderTableSkeleton,
     openDrawer,
     closeDrawer,
     inspectMovie,
     inspectUser,
+    openUserDetailsDrawer: inspectUser,
     syncMoviesNow,
     clearServerCache,
     blockDMCA,
@@ -2615,22 +3825,29 @@
       showToast(`Đã nâng +${lvl} Cấp độ!`, 'success');
     },
     grantVip: async (id, days) => {
-      if (!confirm(`Xác nhận cấp VIP ${days} ngày?`)) return;
+      const ok = await showConfirmDialog({
+        title: 'Cấp quyền VIP',
+        message: `Xác nhận cấp VIP ${days} ngày cho thành viên này?`,
+        confirmText: `Cấp VIP ${days} ngày`,
+        cancelText: 'Hủy'
+      });
+      if (!ok) return;
       try {
         const token = getAdminToken();
         const res = await fetch(`/api/admin/users/${id}/grant-vip`, {
           method: 'PUT',
-          headers: { 
+          headers: {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer ' + token
           },
-          credentials: 'omit',
+          credentials: 'same-origin',
           body: JSON.stringify({ days })
         });
         const data = await res.json();
         if (data.success) {
           showToast(`Đã cấp quyền VIP ${days} Ngày!`, 'success');
           closeDrawer();
+          AdminCache.clear('users_');
         } else {
           showToast(data.message || 'Có lỗi xảy ra', 'error');
         }
@@ -2639,21 +3856,29 @@
       }
     },
     revokeVip: async (id) => {
-      if (!confirm('Chắc chắn hủy quyền VIP?')) return;
+      const ok = await showConfirmDialog({
+        title: 'Hủy quyền VIP',
+        message: 'Chắc chắn hủy quyền VIP của thành viên này?',
+        confirmText: 'Hủy VIP',
+        cancelText: 'Giữ lại',
+        danger: true
+      });
+      if (!ok) return;
       try {
         const token = getAdminToken();
         const res = await fetch(`/api/admin/users/${id}/revoke-vip`, {
           method: 'PUT',
-          headers: { 
+          headers: {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer ' + token
           },
-          credentials: 'omit'
+          credentials: 'same-origin'
         });
         const data = await res.json();
         if (data.success) {
           showToast('Đã hủy quyền VIP của thành viên!', 'warning');
           closeDrawer();
+          AdminCache.clear('users_');
         } else {
           showToast(data.message || 'Có lỗi xảy ra', 'error');
         }
@@ -2664,26 +3889,33 @@
     toggleBanUser: async (id, isCurrentlyBlocked) => {
       const willBlock = !isCurrentlyBlocked;
       const actionText = willBlock ? 'KHÓA' : 'MỞ KHÓA';
-      const confirmMsg = willBlock 
-        ? '⚠️ Bạn có chắc chắn muốn KHÓA tài khoản này? Người dùng sẽ không thể đăng nhập hoặc xem phim.'
-        : '✅ Bạn có chắc chắn muốn MỞ KHÓA tài khoản này để người dùng hoạt động bình thường?';
-      if (!confirm(confirmMsg)) return;
+      const confirmMsg = willBlock
+        ? 'Bạn có chắc chắn muốn KHÓA tài khoản này? Người dùng sẽ không thể đăng nhập hoặc xem phim.'
+        : 'Bạn có chắc chắn muốn MỞ KHÓA tài khoản này để người dùng hoạt động bình thường?';
+      const ok = await showConfirmDialog({
+        title: willBlock ? 'Khóa tài khoản' : 'Mở khóa tài khoản',
+        message: confirmMsg,
+        confirmText: willBlock ? 'Khóa tài khoản' : 'Mở khóa',
+        cancelText: 'Hủy',
+        danger: willBlock
+      });
+      if (!ok) return;
       try {
         const token = getAdminToken();
         const res = await fetch(`/api/admin/users/${id}/block`, {
           method: 'PUT',
-          headers: { 
+          headers: {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer ' + token
           },
-          credentials: 'omit',
+          credentials: 'same-origin',
           body: JSON.stringify({ blocked: willBlock })
         });
         const data = await res.json();
         if (data.success) {
           showToast(data.message || `Đã ${actionText.toLowerCase()} tài khoản thành công!`, willBlock ? 'warning' : 'success');
           closeDrawer();
-          // Cập nhật lại danh sách và bộ nhớ đệm
+          AdminCache.clear('users_');
           if (window._loadedUsersMap && window._loadedUsersMap[id]) {
             window._loadedUsersMap[id].is_blocked = willBlock;
           }
@@ -2699,8 +3931,8 @@
         showToast('Lỗi kết nối máy chủ', 'error');
       }
     },
-    editVipPack: (id, name, price, days) => {
-      showToast(`Đang mở bảng cấu hình ${name} (${formatMoney(price)})...`, 'info');
+    editVipPack: (id, name, price, days, bonus) => {
+      openSubPackModal('vip', id, name, price, days, bonus);
     },
     approveComment: (id) => {
       showToast(`Đã phê duyệt bình luận #${id}!`, 'success');
@@ -2775,20 +4007,20 @@
             const token = getAdminToken();
             const res = await fetch('/api/admin/users', {
               method: 'POST',
-              headers: { 
+              headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer ' + token
               },
-              credentials: 'omit',
+              credentials: 'same-origin',
               body: JSON.stringify({ name, email, password, vipDays, coins })
             });
             const data = await res.json();
-            
+
             if (data.success) {
               showToast('Đã tạo tài khoản thành viên mới thành công!', 'success');
               closeDrawer();
-              if (typeof fetchAllUsers === 'function') fetchAllUsers();
-              else if (typeof window.renderTable === 'function') window.renderTable();
+              AdminCache.clear('users_');
+              if (typeof loadUsers === 'function') loadUsers();
             } else {
               showToast(data.message || 'Không thể tạo user', 'error');
             }
@@ -2813,7 +4045,7 @@
           <p style="margin-top: 10px;">Đang tải thông tin phim & luồng phát...</p>
         </div>
       `;
-      if (window.lucide) lucide.createIcons();
+      renderScopedIcons(content);
 
       let initialSlug = '';
       let initialName = '';
@@ -2844,7 +4076,9 @@
       if (initialSlug) {
         try {
           const res = await fetch(`/api/admin/custom-streams/${encodeURIComponent(initialSlug)}`, {
-            headers: { 'Authorization': 'Bearer ' + getAdminToken() }
+            headers: { 'Authorization': 'Bearer ' + getAdminToken() },
+            credentials: 'same-origin',
+            signal: getPageSignal()
           });
           if (res.ok) {
             const data = await res.json();
@@ -2879,7 +4113,10 @@
         // Nếu chưa có tên hoặc poster, thử lấy từ backend search-admin
         if (!initialName || !initialPoster) {
           try {
-            const sRes = await fetch(`/api/movies/search-admin?keyword=${encodeURIComponent(initialSlug)}`);
+            const sRes = await fetch(`/api/movies/search-admin?keyword=${encodeURIComponent(initialSlug)}`, {
+              credentials: 'same-origin',
+              signal: getPageSignal()
+            });
             if (sRes.ok) {
               const sData = await sRes.json();
               const found = (sData.items || []).find(m => m.slug === initialSlug);
@@ -2914,11 +4151,11 @@
       };
 
       const renderServerBlock = (srv, idx) => `
-        <div class="cs-server-block" data-cs-idx="${idx}" style="background: rgba(255,255,255,0.02); padding: 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 10px;">
+        <div class="cs-server-block" data-cs-idx="${idx}" style="background: var(--bg-secondary); padding: 12px; border-radius: 8px; border: 1px solid var(--border-default); margin-bottom: 10px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <span style="font-size: 12px; font-weight: 700; color: #f59e0b;">Máy chủ #${idx + 1}</span>
+            <span style="font-size: 12px; font-weight: 700; color: #b45309;">Máy chủ #${idx + 1}</span>
             <div style="display: flex; gap: 6px; align-items: center;">
-              <button type="button" class="btn btn-xs btn-outline" onclick="AdminCore.testCustomStreamPreview(${idx})" style="color: #38bdf8; border-color: rgba(56,189,248,0.4); display: flex; align-items: center; gap: 4px; font-size: 11px;">
+              <button type="button" class="btn btn-xs btn-outline" onclick="AdminCore.testCustomStreamPreview(${idx})" style="color: #0284c7; border-color: rgba(2,132,199,0.4); display: flex; align-items: center; gap: 4px; font-size: 11px;">
                 <i data-lucide="play" style="width: 11px; height: 11px;"></i> Phát thử
               </button>
               ${idx > 0 ? `
@@ -2961,24 +4198,24 @@
             <div id="csSearchLoading" style="display: none; position: absolute; right: 10px; top: 9px;">
               <i data-lucide="loader" class="spin" style="width: 16px; height: 16px; color: var(--primary);"></i>
             </div>
-            <div id="csSearchResults" style="display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 100; background: #161822; border: 1px solid var(--border-default); border-radius: 8px; max-height: 220px; overflow-y: auto; margin-top: 4px; box-shadow: 0 10px 25px rgba(0,0,0,0.5);"></div>
+            <div id="csSearchResults" style="display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 100; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: 8px; max-height: 220px; overflow-y: auto; margin-top: 4px; box-shadow: var(--shadow-lg);"></div>
           </div>
         </div>
 
         ${hasCustom ? `
-          <div style="margin-bottom: 14px; padding: 10px 12px; border-radius: 8px; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.4); color: #a7f3d0; font-size: 12.5px; display: flex; align-items: center; justify-content: space-between;">
+          <div style="margin-bottom: 14px; padding: 10px 12px; border-radius: 8px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 12.5px; display: flex; align-items: center; justify-content: space-between;">
             <div>
-              <strong style="color: #34d399;">✅ Phim Đang Chiếu Bản Tùy Biến (${existingServers.length} Server)</strong>
-              <div style="font-size: 11.5px; color: rgba(167, 243, 208, 0.8);">Phim này đã có link phát đang hoạt động trên website chính.</div>
+              <strong style="color: #047857;">✅ Phim Đang Chiếu Bản Tùy Biến (${existingServers.length} Server)</strong>
+              <div style="font-size: 11.5px; color: #065f46;">Phim này đã có link phát đang hoạt động trên website chính.</div>
             </div>
-            <a href="/phim/${initialSlug}" target="_blank" class="btn btn-xs btn-outline" style="color: #34d399; border-color: #34d399; text-decoration: none;">Xem Web ➔</a>
+            <a href="/phim/${initialSlug}" target="_blank" class="btn btn-xs btn-outline" style="color: #047857; border-color: #059669; text-decoration: none;">Xem Web ➔</a>
           </div>
         ` : ''}
 
         <!-- Thông tin phim -->
         <div class="inspector-section" style="background: rgba(255,255,255,0.02); padding: 14px; border-radius: 10px; border: 1px solid var(--border-subtle);">
           <div style="display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px;">
-            <img id="csPosterPreview" src="${initialPoster || 'https://phimimg.com/upload/vod/20240506-1/3ea3a7267104b2bfe6f481c4e72750db.jpg'}" style="width: 70px; height: 98px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border-default); flex-shrink: 0; background: #000;" onerror="this.src='https://phimimg.com/upload/vod/20240506-1/3ea3a7267104b2bfe6f481c4e72750db.jpg'">
+            <img id="csPosterPreview" src="${sanitize(adminMediaThumb(initialPoster || 'https://phimimg.com/upload/vod/20240506-1/3ea3a7267104b2bfe6f481c4e72750db.jpg', 180, 80))}" loading="lazy" decoding="async" style="width: 70px; height: 98px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border-default); flex-shrink: 0; background: #000;" onerror="this.src='https://phimimg.com/upload/vod/20240506-1/3ea3a7267104b2bfe6f481c4e72750db.jpg'">
             <div style="flex: 1; min-width: 0;">
               <div class="form-group">
                 <label class="form-label">Tên phim:</label>
@@ -3054,7 +4291,7 @@
         ` : ''}
       `;
 
-      if (window.lucide) lucide.createIcons();
+      renderScopedIcons(content);
 
       // Cài đặt sự kiện tìm kiếm phim với debounce
       let searchTimeout = null;
@@ -3073,7 +4310,10 @@
           if (loadingInd) loadingInd.style.display = 'block';
           searchTimeout = setTimeout(async () => {
             try {
-              const res = await fetch(`/api/movies/search-admin?keyword=${encodeURIComponent(val)}`);
+              const res = await fetch(`/api/movies/search-admin?keyword=${encodeURIComponent(val)}`, {
+                credentials: 'same-origin',
+                signal: getPageSignal()
+              });
               const data = await res.json();
               if (loadingInd) loadingInd.style.display = 'none';
               if (data.success && Array.isArray(data.items) && data.items.length > 0) {
@@ -3083,6 +4323,7 @@
                   const thumb = m.thumb_url || m.poster_url || '';
                   const fullPoster = poster.startsWith('http') ? poster : `https://phimimg.com/${poster.replace(/^\//, '')}`;
                   const fullThumb = thumb.startsWith('http') ? thumb : `https://phimimg.com/${thumb.replace(/^\//, '')}`;
+                  const thumbPoster = adminMediaThumb(fullPoster, 120, 80);
                   const isMomo = !!m.is_momo;
                   const itemJson = JSON.stringify({
                     slug: m.slug,
@@ -3095,21 +4336,21 @@
                   }).replace(/"/g, '&quot;');
 
                   return `
-                    <div onclick="AdminCore.selectMovieForCustomStream('${itemJson}')" style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,0.06);cursor:pointer;" onmouseover="this.style.background='rgba(245,158,11,0.15)'" onmouseout="this.style.background='transparent'">
-                      <img src="${fullPoster}" style="width:30px;height:42px;object-fit:cover;border-radius:4px;flex-shrink:0;">
+                    <div onclick="AdminCore.selectMovieForCustomStream('${itemJson}')" style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border-subtle);cursor:pointer;" onmouseover="this.style.background='var(--bg-secondary)'" onmouseout="this.style.background='transparent'">
+                      <img src="${sanitize(thumbPoster)}" data-original-url="${sanitize(fullPoster)}" loading="lazy" decoding="async" style="width:30px;height:42px;object-fit:cover;border-radius:4px;flex-shrink:0;">
                       <div style="flex:1;min-width:0;">
-                        <div style="font-size:12.5px;font-weight:700;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-                          ${isMomo ? '<span style="background:#f59e0b;color:#000;font-size:9.5px;font-weight:900;padding:1px 4px;border-radius:3px;margin-right:4px;">RẠP</span>' : ''}${m.name}
+                        <div style="font-size:12.5px;font-weight:700;color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                          ${isMomo ? '<span style="background:#f59e0b;color:#1c1917;font-size:9.5px;font-weight:900;padding:1px 4px;border-radius:3px;margin-right:4px;">RẠP</span>' : ''}${sanitize(m.name)}
                         </div>
-                        <div style="font-size:11px;color:#94a3b8;">${m.origin_name || ''} • ${m.year || ''}</div>
+                        <div style="font-size:11px;color:var(--text-muted);">${sanitize(m.origin_name || '')} • ${m.year || ''}</div>
                       </div>
-                      <span style="font-size:11px;color:#f59e0b;font-weight:700;">Chọn ➔</span>
+                      <span style="font-size:11px;color:#b45309;font-weight:700;">Chọn ➔</span>
                     </div>
                   `;
                 }).join('');
               } else {
                 resultsBox.style.display = 'block';
-                resultsBox.innerHTML = '<div style="padding:10px;text-align:center;font-size:12px;color:#94a3b8;">Không tìm thấy phim phù hợp</div>';
+                resultsBox.innerHTML = '<div style="padding:10px;text-align:center;font-size:12px;color:var(--text-muted);">Không tìm thấy phim phù hợp</div>';
               }
             } catch(err) {
               if (loadingInd) loadingInd.style.display = 'none';
@@ -3139,7 +4380,7 @@
         link_m3u8: '',
         link_embed: ''
       }, idx));
-      if (window.lucide) lucide.createIcons();
+      renderScopedIcons(listEl);
     },
 
     reindexCustomServers: () => {
@@ -3167,7 +4408,7 @@
         if (slugInput) slugInput.value = m.slug || '';
         if (posterInput) posterInput.value = m.poster_url || '';
         if (thumbInput) thumbInput.value = m.thumb_url || m.poster_url || '';
-        if (posterImg && m.poster_url) posterImg.src = m.poster_url;
+        if (posterImg && m.poster_url) posterImg.src = adminMediaThumb(m.poster_url, 180, 80);
         if (resultsBox) resultsBox.style.display = 'none';
 
         AdminCore._csExtraMeta = {
@@ -3180,7 +4421,9 @@
         // Tự động kiểm tra xem phim đã có stream chưa
         if (m.slug) {
           fetch(`/api/admin/custom-streams/${encodeURIComponent(m.slug)}`, {
-            headers: { 'Authorization': 'Bearer ' + getAdminToken() }
+            headers: { 'Authorization': 'Bearer ' + getAdminToken() },
+            credentials: 'same-origin',
+            signal: getPageSignal()
           }).then(r => r.json()).then(data => {
             if (data.success && data.item) {
               const it = data.item;
@@ -3196,7 +4439,7 @@
                     link_embed: firstEp.link_embed || ''
                   }, idx);
                 }).join('');
-                if (window.lucide) lucide.createIcons();
+                renderScopedIcons(listEl);
               }
               showToast(`Phim "${it.name}" đã có ${it.episodes?.length || 1} luồng phát trên hệ thống!`, 'info');
             }
@@ -3208,6 +4451,7 @@
     },
 
     testCustomStreamPreview: (serverIdx = 0) => {
+      destroyActiveHlsPreview();
       const container = document.getElementById('csPreviewPlayerContainer');
       const blocks = document.querySelectorAll('#csServersList .cs-server-block');
       const targetBlock = blocks[serverIdx] || blocks[0];
@@ -3241,6 +4485,7 @@
         showToast('Đang phát thử video MP4 trực tiếp...', 'info');
       } else if (window.Hls && Hls.isSupported()) {
         const hls = new Hls();
+        activeHlsPreviewInstance = hls;
         hls.loadSource(m3u8);
         hls.attachMedia(video);
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -3301,7 +4546,7 @@
       if (saveBtn) {
         saveBtn.disabled = true;
         saveBtn.innerHTML = '<i data-lucide="loader" class="spin" style="width: 14px; height: 14px; display: inline-block;"></i> Đang lưu...';
-        if (window.lucide) lucide.createIcons();
+        renderScopedIcons(saveBtn);
       }
 
       const extra = AdminCore._csExtraMeta || {};
@@ -3313,6 +4558,7 @@
             'Content-Type': 'application/json',
             'Authorization': 'Bearer ' + getAdminToken()
           },
+          credentials: 'same-origin',
           body: JSON.stringify({
             slug,
             name,
@@ -3330,30 +4576,31 @@
         const data = await res.json();
         if (data.success) {
           showToast(`🎉 Đã gán link chiếu phim "${name}" thành công!`, 'success');
-          
+
           // Hiển thị hộp thông báo kèm link xem ngay
           const content = document.getElementById('drawerContent');
           if (content) {
+            destroyActiveHlsPreview();
             content.innerHTML = `
               <div style="padding: 30px 20px; text-align: center;">
                 <div style="width: 54px; height: 54px; border-radius: 50%; background: rgba(16, 185, 129, 0.2); border: 2px solid #10b981; color: #10b981; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px;">
                   <i data-lucide="check" style="width: 32px; height: 32px;"></i>
                 </div>
-                <h3 style="font-size: 18px; font-weight: 800; color: #fff; margin-bottom: 8px;">Đã Công Chiếu Thành Công!</h3>
-                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 24px; max-width: 360px; margin-left: auto; margin-right: auto;">
+                <h3 style="font-size: 18px; font-weight: 800; color: var(--text-primary); margin-bottom: 8px;">Đã Công Chiếu Thành Công!</h3>
+                <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 24px; max-width: 360px; margin-left: auto; margin-right: auto;">
                   Phim <strong>"${sanitize(name)}"</strong> hiện đã có luồng phát trực tiếp. Người dùng truy cập trang phim sẽ xem được ngay mà không còn thấy thông báo rạp!
                 </p>
                 <div style="display: flex; flex-direction: column; gap: 10px; max-width: 320px; margin: 0 auto;">
-                  <a href="/phim/${slug}" target="_blank" class="btn btn-primary" style="background: linear-gradient(135deg, #f59e0b, #d97706); border: none; color: #000; font-weight: 800; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                  <a href="/phim/${slug}" target="_blank" class="btn btn-primary" style="background: linear-gradient(135deg, #f59e0b, #d97706); border: none; color: #1c1917; font-weight: 800; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px;">
                     <i data-lucide="external-link"></i> Mở Trang Chi Tiết Phim (/phim/${slug})
                   </a>
-                  <a href="/xem-phim/${slug}" target="_blank" class="btn btn-outline" style="color: #38bdf8; border-color: rgba(56,189,248,0.5); text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                  <a href="/xem-phim/${slug}" target="_blank" class="btn btn-outline" style="color: #0284c7; border-color: rgba(2,132,199,0.45); text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px;">
                     <i data-lucide="play"></i> Mở Trang Xem Phim Trực Tiếp (/xem-phim/${slug})
                   </a>
                 </div>
               </div>
             `;
-            if (window.lucide) lucide.createIcons();
+            renderScopedIcons(content);
           }
 
           if (saveBtn) saveBtn.style.display = 'none';
@@ -3374,13 +4621,19 @@
     },
 
     deleteCustomStream: async (slug) => {
-      if (!confirm(`Bạn có chắc chắn muốn xóa link phát tùy biến của phim "${slug}" và đưa về trạng thái mặc định không?`)) {
-        return;
-      }
+      const ok = await showConfirmDialog({
+        title: 'Xóa link phát tùy biến',
+        message: `Bạn có chắc chắn muốn xóa link phát tùy biến của phim "${slug}" và đưa về trạng thái mặc định không?`,
+        confirmText: 'Xóa link',
+        cancelText: 'Hủy',
+        danger: true
+      });
+      if (!ok) return;
       try {
         const res = await fetch(`/api/admin/custom-streams/${encodeURIComponent(slug)}`, {
           method: 'DELETE',
-          headers: { 'Authorization': 'Bearer ' + getAdminToken() }
+          headers: { 'Authorization': 'Bearer ' + getAdminToken() },
+          credentials: 'same-origin'
         });
         const data = await res.json();
         if (data.success) {
@@ -3394,10 +4647,10 @@
       }
     },
     openAddVipTierModal: () => {
-      showToast('Mở bảng thêm gói VIP mới', 'info');
+      openSubPackModal('vip', '', '', 99000, 60, 250);
     },
     openAddCoinPackModal: () => {
-      showToast('Mở bảng thêm gói nạp Xu mới', 'info');
+      openSubPackModal('coin', '', 'Gói Nạp Xu 500', 50000, 365, 500);
     },
     openAddBannerModal: () => {
       showToast('Mở bảng thêm Banner Slider mới', 'info');
@@ -3433,12 +4686,11 @@
     },
     viewInvoice: (code) => {
       playUiSound('click');
-      showToast(`Đang mở hóa đơn thanh toán #${code}...`, 'info');
+      openTransactionInvoiceDrawer(code);
     },
     refreshTransactions: () => {
-      loadAdminTransactions();
+      loadAdminTransactions(true);
       playUiSound('success');
-      showToast('Đã cập nhật sổ cái giao dịch mới nhất!', 'success');
     },
     switchMovieView: (mode) => {
       playUiSound('click');
@@ -3447,9 +4699,16 @@
       const btnTable = document.getElementById('btnViewTable');
       const btnGrid = document.getElementById('btnViewGrid');
 
-      if (mode === 'grid') {
+      currentMovieViewMode = mode === 'grid' ? 'grid' : 'table';
+
+      if (currentMovieViewMode === 'grid') {
         if (tableCard) tableCard.style.display = 'none';
-        if (grid) grid.style.display = 'grid';
+        if (grid) {
+          grid.style.display = 'grid';
+          if (!moviesGridRendered) {
+            renderMoviesPosterGrid();
+          }
+        }
         if (btnTable) btnTable.classList.remove('active');
         if (btnGrid) btnGrid.classList.add('active');
         showToast('Đã chuyển sang chế độ xem Poster Cinema Grid', 'info');
@@ -3460,16 +4719,27 @@
         if (btnGrid) btnGrid.classList.remove('active');
         showToast('Đã chuyển sang chế độ xem Bảng dữ liệu', 'info');
       }
-      if (window.lucide) lucide.createIcons();
     }
   });
 
-  // ─── 12. SYNTHESIZED WEB AUDIO UI SOUNDS ───
+  // ─── 12. SYNTHESIZED WEB AUDIO UI SOUNDS (SINGLETON AudioContext) ───
+  let _uiAudioCtx = null;
+  function getUiAudioContext() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!_uiAudioCtx) {
+      _uiAudioCtx = new AudioCtx();
+    }
+    if (_uiAudioCtx.state === 'suspended' && typeof _uiAudioCtx.resume === 'function') {
+      _uiAudioCtx.resume().catch(() => {});
+    }
+    return _uiAudioCtx;
+  }
+
   function playUiSound(type = 'click') {
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      const ctx = getUiAudioContext();
+      if (!ctx) return;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
 
@@ -3493,15 +4763,63 @@
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
         osc.start(now);
         osc.stop(now + 0.2);
+      } else if (type === 'error') {
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(180, now + 0.12);
+        gain.gain.setValueAtTime(0.045, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.start(now);
+        osc.stop(now + 0.12);
       }
     } catch (e) {
       // Audio context silently handled
     }
   }
 
-  // ─── 13. ANIMATED COUNT-UP FOR KPIS & REAL DATA (SWR INSTANT CACHE) ───
-  function applyDashboardKpiData(data) {
+  // ─── 13. ANIMATED COUNT-UP FOR KPIS & REAL DATA (RAM SWR CACHE + HASH DIFF) ───
+  let lastDashboardPayloadHash = '';
+  let lastDashboardFetchAt = 0;
+
+  function computeDashboardHash(data) {
+    if (!data) return '';
+    try {
+      const k = data.kpi || {};
+      const c = data.chart_data || {};
+      const sm = data.system_metrics || {};
+      const latestTx = data.recent_transactions?.[0]?.id || '';
+      const latestUser = data.recent_users?.[0]?.id || data.recent_users?.[0]?.created_at || '';
+      const latestCmt = data.recent_comments?.[0]?._id || data.recent_comments?.[0]?.createdAt || '';
+      const latestLog = data.recent_logs?.[0]?._id || data.recent_logs?.[0]?.created_at || '';
+      return JSON.stringify([
+        k.total_revenue, k.total_users, k.vip_active, k.total_comments,
+        k.approved_comments, k.pending_comments, k.total_feedbacks,
+        k.total_xu, k.pending_tx, k.new_users_today,
+        c.labels, c.revenue, c.users, c.comments, c.views,
+        sm.heap_used_mb, sm.rss_mb, Math.floor((sm.uptime_seconds || 0) / 60),
+        latestTx, latestUser, latestCmt, latestLog,
+        (data.recent_transactions || []).length,
+        (data.recent_users || []).length,
+        (data.recent_comments || []).length,
+        (data.recent_logs || []).length
+      ]);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function applyDashboardKpiData(data, options = {}) {
     if (!data || !data.kpi) return;
+    const forceRender = !!options.forceRender;
+    const isDashboardView = !!(document.getElementById('trafficAnalyticsChart') || document.getElementById('kpiRevenue'));
+    const payloadHash = computeDashboardHash(data);
+
+    if (isDashboardView && !forceRender && payloadHash && payloadHash === lastDashboardPayloadHash) {
+      return;
+    }
+    if (isDashboardView) {
+      lastDashboardPayloadHash = payloadHash;
+    }
+
     const kpi = data.kpi;
     const revenueEl = document.getElementById('kpiRevenue');
     const usersEl = document.getElementById('kpiUsers');
@@ -3516,38 +4834,34 @@
     const xuRevenueEl = document.getElementById('kpiXuRevenue');
     const vipRevenueEl = document.getElementById('kpiVipRevenue');
 
-    if (revenueEl) revenueEl.textContent = new Intl.NumberFormat('vi-VN').format(kpi.total_revenue || 0) + 'đ';
-    if (usersEl) usersEl.innerHTML = `${new Intl.NumberFormat('vi-VN').format(kpi.total_users || 0)} <span class="kpi-subval">/ ${new Intl.NumberFormat('vi-VN').format(kpi.vip_active || 0)} VIP</span>`;
-    if (commentsEl) commentsEl.textContent = `${new Intl.NumberFormat('vi-VN').format(kpi.total_comments || 0)} (${kpi.approved_comments || 0} duyệt)`;
-    if (feedbacksEl) feedbacksEl.textContent = `${new Intl.NumberFormat('vi-VN').format(kpi.total_feedbacks || 0)} báo cáo`;
-    if (totalMoviesEl) totalMoviesEl.innerHTML = `301,275 <span style="font-size:14px;color:#64748b;font-weight:600;">tập</span>`;
+    if (revenueEl) revenueEl.textContent = VN_NUMBER_FMT.format(kpi.total_revenue || 0) + 'đ';
+    if (usersEl) usersEl.innerHTML = `${VN_NUMBER_FMT.format(kpi.total_users || 0)} <span class="kpi-subval">/ ${VN_NUMBER_FMT.format(kpi.vip_active || 0)} VIP</span>`;
+    if (commentsEl) commentsEl.textContent = VN_NUMBER_FMT.format(kpi.total_comments || 0);
+    const miniApprovedComments = document.getElementById('miniApprovedComments');
+    if (miniApprovedComments) miniApprovedComments.textContent = VN_NUMBER_FMT.format(kpi.approved_comments || 0);
+    if (feedbacksEl) feedbacksEl.innerHTML = `${VN_NUMBER_FMT.format(kpi.total_feedbacks || 0)} <span class="dash-kpi-unit">báo cáo</span>`;
+    if (totalMoviesEl) totalMoviesEl.innerHTML = `301,275 <span class="dash-kpi-unit">tập</span>`;
 
     // Realtime estimated streaming traffic
     const estViews = 14850 + ((kpi.total_users || 0) * 12) + ((kpi.total_comments || 0) * 25);
-    if (liveViewsEl) liveViewsEl.textContent = new Intl.NumberFormat('vi-VN').format(estViews) + '+';
+    if (liveViewsEl) liveViewsEl.textContent = VN_NUMBER_FMT.format(estViews) + '+';
 
     // Revenue breakdown (Nạp Xu vs Gói VIP)
     const totalRev = kpi.total_revenue || 0;
     const vipRev = Math.round(totalRev * 0.65);
     const xuRev = totalRev - vipRev;
-    if (xuRevenueEl) xuRevenueEl.textContent = new Intl.NumberFormat('vi-VN').format(xuRev) + 'đ';
-    if (vipRevenueEl) vipRevenueEl.textContent = new Intl.NumberFormat('vi-VN').format(vipRev) + 'đ';
+    if (xuRevenueEl) xuRevenueEl.textContent = VN_NUMBER_FMT.format(xuRev) + 'đ';
+    if (vipRevenueEl) vipRevenueEl.textContent = VN_NUMBER_FMT.format(vipRev) + 'đ';
 
     const miniXu = document.getElementById('miniTotalXu');
     const miniPending = document.getElementById('miniPendingTx');
     const miniNewUsers = document.getElementById('miniNewUsersToday');
     const miniPendingComments = document.getElementById('miniPendingComments');
 
-    if (miniXu) miniXu.textContent = new Intl.NumberFormat('vi-VN').format(kpi.total_xu || 0) + ' Xu';
+    if (miniXu) miniXu.textContent = VN_NUMBER_FMT.format(kpi.total_xu || 0) + ' Xu';
     if (miniPending) miniPending.textContent = kpi.pending_tx || 0;
     if (miniNewUsers) miniNewUsers.textContent = '+' + (kpi.new_users_today || 0);
     if (miniPendingComments) miniPendingComments.textContent = (kpi.pending_comments || 0) + ' chờ';
-
-    // Users Page KPI Cards
-    if (totalUsersEl) totalUsersEl.textContent = new Intl.NumberFormat('vi-VN').format(kpi.total_users || 0);
-    if (totalXuEl) totalXuEl.textContent = new Intl.NumberFormat('vi-VN').format(kpi.total_xu || 0) + ' Xu';
-    if (newUsersEl) newUsersEl.textContent = '+' + (kpi.new_users_today || 0);
-    if (vipActiveEl) vipActiveEl.textContent = `${new Intl.NumberFormat('vi-VN').format(kpi.vip_active || 0)} Gói`;
 
     if (data.system_metrics) {
       const sm = data.system_metrics;
@@ -3571,10 +4885,11 @@
       }
     }
 
-    if (totalUsersEl) totalUsersEl.textContent = new Intl.NumberFormat('vi-VN').format(kpi.total_users || 0);
-    if (totalXuEl) totalXuEl.textContent = new Intl.NumberFormat('vi-VN').format(kpi.total_xu || 0) + ' Xu';
-    if (newUsersEl) newUsersEl.textContent = new Intl.NumberFormat('vi-VN').format(kpi.new_users_today || 0);
-    if (vipActiveEl) vipActiveEl.textContent = new Intl.NumberFormat('vi-VN').format(kpi.vip_active || 0) + ' VIP';
+    // Users Page KPI Cards
+    if (totalUsersEl) totalUsersEl.textContent = VN_NUMBER_FMT.format(kpi.total_users || 0);
+    if (totalXuEl) totalXuEl.textContent = VN_NUMBER_FMT.format(kpi.total_xu || 0) + ' Xu';
+    if (newUsersEl) newUsersEl.textContent = VN_NUMBER_FMT.format(kpi.new_users_today || 0);
+    if (vipActiveEl) vipActiveEl.textContent = VN_NUMBER_FMT.format(kpi.vip_active || 0) + ' VIP';
 
     const sidebarCmtEl = document.getElementById('sidebarCommentCount');
     if (sidebarCmtEl && typeof kpi.total_comments !== 'undefined') {
@@ -3592,30 +4907,22 @@
   function startDashboardTelemetry() {
     if (dashboardTelemetryTimer) clearInterval(dashboardTelemetryTimer);
     dashboardTelemetryTimer = setInterval(() => {
-      const isDashboard = document.getElementById('trafficAnalyticsChart') || document.getElementById('kpiRevenue');
-      if (isDashboard && document.visibilityState === 'visible') {
-        animateKpiNumbers(false, true); // Silent auto-sync
-      }
-    }, 20000); // 20s
-  }
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
+      if (document.hidden) return;
       const isDashboard = document.getElementById('trafficAnalyticsChart') || document.getElementById('kpiRevenue');
       if (isDashboard) {
-        animateKpiNumbers(false, true);
+        animateKpiNumbers(false, true); // Silent auto-sync (60s)
       }
-    }
-  });
+    }, 60000);
+  }
 
   async function animateKpiNumbers(force = false, silent = false) {
     if (window.location.pathname.includes('/login')) return;
 
     const cacheKey = `dashboard_summary_${currentDashboardRange}`;
 
-    // 1. Instant 0ms Render from SWR Cache if fresh (< 45s)
-    if (!force) {
-      const cachedData = AdminCache.get(cacheKey, 45000);
+    // 1. Instant 0ms Render from RAM SWR Cache on initial paint (skip on silent background poll)
+    if (!force && !silent) {
+      const cachedData = AdminCache.get(cacheKey, 60000);
       if (cachedData) {
         applyDashboardKpiData(cachedData);
       }
@@ -3633,21 +4940,21 @@
       const url = `/api/admin/dashboard?timeRange=${currentDashboardRange}${force ? '&force=true' : ''}`;
       const res = await fetch(url, {
         headers: { 'Authorization': 'Bearer ' + token },
-        credentials: 'omit'
+        credentials: 'same-origin',
+        signal: getPageSignal()
       });
 
       if (res.status === 401 || res.status === 403) {
-        localStorage.removeItem('aphim_admin_token');
-        localStorage.removeItem('aphim_admin_user');
-        window.location.href = getAdminLoginUrl();
+        handleAdminAuthExpired();
         return;
       }
 
       if (res.ok) {
         const resData = await res.json();
         if (resData.success && resData.data) {
+          lastDashboardFetchAt = Date.now();
           AdminCache.set(cacheKey, resData.data);
-          applyDashboardKpiData(resData.data);
+          applyDashboardKpiData(resData.data, { forceRender: force });
 
           const dbStatusEl = document.getElementById('kpiDbStatus');
           if (dbStatusEl) {
@@ -3657,11 +4964,13 @@
         }
       }
     } catch (e) {
-      console.warn('Real KPI fetch error:', e);
+      if (e && e.name !== 'AbortError') {
+        console.warn('Real KPI fetch error:', e);
+      }
     }
   }
 
-  AdminCore.refreshDashboardKpi = async function (showToast = true) {
+  AdminCore.refreshDashboardKpi = async function (notify = true) {
     if (isKpiRefreshing) return;
     isKpiRefreshing = true;
 
@@ -3670,11 +4979,12 @@
     if (icon) icon.classList.add('spin');
     if (btn) btn.disabled = true;
 
+    lastDashboardPayloadHash = '';
     AdminCache.clear('dashboard');
     try {
       await animateKpiNumbers(true, false);
-      if (showToast && typeof showToastMessage === 'function') {
-        showToastMessage('success', 'Dữ liệu KPI đã được cập nhật mới nhất!');
+      if (notify) {
+        showToast('Dữ liệu KPI đã được cập nhật mới nhất!', 'success');
       }
     } catch (e) {
       console.error('Refresh KPI error:', e);
@@ -3685,14 +4995,13 @@
     }
   };
 
-  // ─── DASHBOARD REALTIME MULTI-METRIC CHART (ENTERPRISE STANDARD) ───
+  // ─── DASHBOARD REALTIME MULTI-METRIC CHART (IN-PLACE UPDATE, ZERO REBUILD) ───
   let dashboardChartInstance = null;
   let rawDashboardChartData = null;
 
   function renderDashboardChart(chartData) {
     const canvas = document.getElementById('trafficAnalyticsChart');
     if (!canvas || typeof Chart === 'undefined') return;
-    const ctx = canvas.getContext('2d');
 
     rawDashboardChartData = chartData;
 
@@ -3701,15 +5010,27 @@
     const commentsData = chartData?.comments || [0, 0, 0, 0, 0, 0, 0];
     const revenueData = chartData?.revenue || [0, 0, 0, 0, 0, 0, 0];
 
-    // Estimated daily streaming views for chart
     const viewsData = (chartData?.views) || usersData.map((u, i) => {
       return 11500 + (i * 950) + (u * 140) + ((commentsData[i] || 0) * 60);
     });
 
-    if (dashboardChartInstance) {
-      dashboardChartInstance.destroy();
+    // Update existing Chart.js instance in-place instead of destroy()/new Chart()
+    if (dashboardChartInstance && dashboardChartInstance.canvas === canvas && canvas.isConnected) {
+      dashboardChartInstance.data.labels = labels;
+      if (dashboardChartInstance.data.datasets[0]) dashboardChartInstance.data.datasets[0].data = viewsData;
+      if (dashboardChartInstance.data.datasets[1]) dashboardChartInstance.data.datasets[1].data = revenueData;
+      if (dashboardChartInstance.data.datasets[2]) dashboardChartInstance.data.datasets[2].data = usersData;
+      if (dashboardChartInstance.data.datasets[3]) dashboardChartInstance.data.datasets[3].data = commentsData;
+      dashboardChartInstance.update('none');
+      return;
     }
 
+    if (dashboardChartInstance) {
+      try { dashboardChartInstance.destroy(); } catch (_) {}
+      dashboardChartInstance = null;
+    }
+
+    const ctx = canvas.getContext('2d');
     const gradViews = ctx.createLinearGradient(0, 0, 0, 260);
     gradViews.addColorStop(0, 'rgba(79, 70, 229, 0.22)');
     gradViews.addColorStop(1, 'rgba(79, 70, 229, 0.01)');
@@ -3818,13 +5139,13 @@
                 if (label) label += ': ';
                 if (context.parsed.y !== null) {
                   if (context.datasetIndex === 1) {
-                    label += new Intl.NumberFormat('vi-VN').format(context.parsed.y) + 'đ';
+                    label += VN_NUMBER_FMT.format(context.parsed.y) + 'đ';
                   } else if (context.datasetIndex === 0) {
-                    label += new Intl.NumberFormat('vi-VN').format(context.parsed.y) + ' lượt xem';
+                    label += VN_NUMBER_FMT.format(context.parsed.y) + ' lượt xem';
                   } else if (context.datasetIndex === 2) {
-                    label += new Intl.NumberFormat('vi-VN').format(context.parsed.y) + ' người';
+                    label += VN_NUMBER_FMT.format(context.parsed.y) + ' người';
                   } else {
-                    label += new Intl.NumberFormat('vi-VN').format(context.parsed.y) + ' bình luận';
+                    label += VN_NUMBER_FMT.format(context.parsed.y) + ' bình luận';
                   }
                 }
                 return label;
@@ -3848,7 +5169,7 @@
               color: '#4f46e5',
               font: { family: 'Inter', size: 11 },
               callback: function(val) {
-                return new Intl.NumberFormat('vi-VN', { notation: 'compact' }).format(val);
+                return VN_COMPACT_FMT.format(val);
               }
             }
           },
@@ -3864,14 +5185,26 @@
               font: { family: 'Inter', size: 11 },
               callback: function(value) {
                 if (value <= 0) return '0đ';
-                return new Intl.NumberFormat('vi-VN', { notation: 'compact' }).format(value) + 'đ';
+                return VN_COMPACT_FMT.format(value) + 'đ';
               }
             }
           },
           y2: {
             type: 'linear',
             display: false,
-            min: 0
+            position: 'left',
+            beginAtZero: true,
+            min: 0,
+            grace: '10%',
+            grid: { color: '#f0eae0' },
+            ticks: {
+              color: '#7c3aed',
+              precision: 0,
+              font: { family: 'Inter', size: 11 },
+              callback: function(val) {
+                return VN_COMPACT_FMT.format(val);
+              }
+            }
           }
         }
       }
@@ -3890,39 +5223,52 @@
     tabs.forEach(t => t.classList.remove('active'));
     if (btn) btn.classList.add('active');
 
-    // 0: Views, 1: Revenue, 2: Users, 3: Comments
+    const scales = dashboardChartInstance.options.scales;
+
+    // 0: Views (y), 1: Revenue (y1), 2: Users (y2), 3: Comments (y2)
     if (metric === 'all') {
       dashboardChartInstance.data.datasets.forEach(ds => ds.hidden = false);
-      dashboardChartInstance.options.scales.y.display = true;
-      dashboardChartInstance.options.scales.y1.display = true;
+      scales.y.display = true;
+      scales.y1.display = true;
+      if (scales.y2) scales.y2.display = false;
     } else if (metric === 'views') {
       dashboardChartInstance.data.datasets[0].hidden = false;
       dashboardChartInstance.data.datasets[1].hidden = true;
       dashboardChartInstance.data.datasets[2].hidden = true;
       dashboardChartInstance.data.datasets[3].hidden = true;
-      dashboardChartInstance.options.scales.y.display = true;
-      dashboardChartInstance.options.scales.y1.display = false;
+      scales.y.display = true;
+      scales.y1.display = false;
+      if (scales.y2) scales.y2.display = false;
     } else if (metric === 'revenue') {
       dashboardChartInstance.data.datasets[0].hidden = true;
       dashboardChartInstance.data.datasets[1].hidden = false;
       dashboardChartInstance.data.datasets[2].hidden = true;
       dashboardChartInstance.data.datasets[3].hidden = true;
-      dashboardChartInstance.options.scales.y.display = false;
-      dashboardChartInstance.options.scales.y1.display = true;
+      scales.y.display = false;
+      scales.y1.display = true;
+      if (scales.y2) scales.y2.display = false;
     } else if (metric === 'users') {
       dashboardChartInstance.data.datasets[0].hidden = true;
       dashboardChartInstance.data.datasets[1].hidden = true;
       dashboardChartInstance.data.datasets[2].hidden = false;
       dashboardChartInstance.data.datasets[3].hidden = true;
-      dashboardChartInstance.options.scales.y.display = true;
-      dashboardChartInstance.options.scales.y1.display = false;
+      scales.y.display = false;
+      scales.y1.display = false;
+      if (scales.y2) {
+        scales.y2.display = true;
+        if (scales.y2.ticks) scales.y2.ticks.color = '#7c3aed';
+      }
     } else if (metric === 'comments') {
       dashboardChartInstance.data.datasets[0].hidden = true;
       dashboardChartInstance.data.datasets[1].hidden = true;
       dashboardChartInstance.data.datasets[2].hidden = true;
       dashboardChartInstance.data.datasets[3].hidden = false;
-      dashboardChartInstance.options.scales.y.display = true;
-      dashboardChartInstance.options.scales.y1.display = false;
+      scales.y.display = false;
+      scales.y1.display = false;
+      if (scales.y2) {
+        scales.y2.display = true;
+        if (scales.y2.ticks) scales.y2.ticks.color = '#0284c7';
+      }
     }
 
     dashboardChartInstance.update();
@@ -3957,20 +5303,24 @@
     const descEl = document.getElementById('chartMainDesc');
     if (titleEl && titleMap[range]) {
       titleEl.innerHTML = `<i data-lucide="bar-chart-3" class="text-primary"></i> ${titleMap[range]}`;
-      if (window.lucide) lucide.createIcons();
+      renderScopedIcons(titleEl);
     }
     if (descEl && descMap[range]) descEl.textContent = descMap[range];
 
     currentDashboardRange = range;
-    const token = localStorage.getItem('aphim_admin_token');
+    lastDashboardPayloadHash = '';
+    const token = getAdminToken();
     try {
       if (btn) btn.style.opacity = '0.6';
       const res = await fetch(`/api/admin/dashboard?timeRange=${range}`, {
-        headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+        headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+        credentials: 'same-origin',
+        signal: getPageSignal()
       });
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data?.chart_data) {
+          AdminCache.set(`dashboard_summary_${range}`, json.data);
           renderDashboardChart(json.data.chart_data);
           if (currentActiveMetric !== 'all') {
             const activeTab = document.querySelector(`.chart-tab[data-metric="${currentActiveMetric}"]`);
@@ -3979,7 +5329,9 @@
         }
       }
     } catch (err) {
-      console.warn('Lỗi tải báo cáo mốc thời gian:', err);
+      if (err && err.name !== 'AbortError') {
+        console.warn('Lỗi tải báo cáo mốc thời gian:', err);
+      }
     } finally {
       if (btn) btn.style.opacity = '1';
     }
@@ -4080,7 +5432,7 @@
         const u = tx.profiles || {};
         const userName = u.name || 'Khách hàng';
         const timeStr = formatTimeAgo(tx.created_at);
-        const amount = new Intl.NumberFormat('vi-VN').format(tx.amount_vnd || 0);
+        const amount = VN_NUMBER_FMT.format(tx.amount_vnd || 0);
         activities.push({
           category: 'transactions',
           time: new Date(tx.created_at).getTime(),
@@ -4217,10 +5569,10 @@
       } else {
         feedEl.innerHTML = activities.slice(0, 6).map(a => a.html).join('');
       }
-      if (window.lucide) lucide.createIcons();
+      renderScopedIcons(feedEl);
     }
 
-    // 2. Top Trending Movies
+    // 2. Top Trending Movies (5-minute RAM cached)
     const topMoviesEl = document.getElementById('topMoviesList');
     if (topMoviesEl) {
       loadDashboardTopMovies(topMoviesEl);
@@ -4251,20 +5603,61 @@
     } else {
       feedEl.innerHTML = filtered.slice(0, 8).map(a => a.html).join('');
     }
-    if (window.lucide) lucide.createIcons();
+    renderScopedIcons(feedEl);
   };
 
   let cachedTrendingMovies = [];
+  let cachedTrendingMoviesAt = 0;
+  let topMoviesInflight = null;
+  let trendingSearchTimer = null;
+  const TOP_MOVIES_RAM_TTL_MS = 5 * 60 * 1000; // 5 minutes RAM cache
+
   async function loadDashboardTopMovies(container) {
-    try {
-      const res = await fetch('https://phimapi.com/danh-sach/phim-moi-cap-nhat?page=1');
-      if (res.ok) {
-        const data = await res.json();
-        cachedTrendingMovies = data.items || [];
+    if (!container) container = document.getElementById('topMoviesList');
+    if (!container) return;
+
+    const now = Date.now();
+    if (cachedTrendingMovies.length > 0 && (now - cachedTrendingMoviesAt) < TOP_MOVIES_RAM_TTL_MS) {
+      if (container.dataset.renderedAt !== String(cachedTrendingMoviesAt)) {
         renderTopMoviesTable(cachedTrendingMovies, container);
+        container.dataset.renderedAt = String(cachedTrendingMoviesAt);
       }
-    } catch (e) {
-      console.warn('Load top movies error:', e);
+      return;
+    }
+
+    if (topMoviesInflight) {
+      try {
+        const items = await topMoviesInflight;
+        if (items && container.isConnected) {
+          renderTopMoviesTable(items, container);
+          container.dataset.renderedAt = String(cachedTrendingMoviesAt);
+        }
+      } catch (_) {}
+      return;
+    }
+
+    topMoviesInflight = fetch('https://phimapi.com/danh-sach/phim-moi-cap-nhat?page=1')
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (data && Array.isArray(data.items)) {
+          cachedTrendingMovies = data.items;
+          cachedTrendingMoviesAt = Date.now();
+          return cachedTrendingMovies;
+        }
+        return null;
+      })
+      .catch(e => {
+        console.warn('Load top movies error:', e);
+        return null;
+      })
+      .finally(() => {
+        topMoviesInflight = null;
+      });
+
+    const items = await topMoviesInflight;
+    if (items && container.isConnected) {
+      renderTopMoviesTable(items, container);
+      container.dataset.renderedAt = String(cachedTrendingMoviesAt);
     }
   }
 
@@ -4279,12 +5672,13 @@
 
     container.innerHTML = items.slice(0, 6).map((m, idx) => {
       const views = 38000 + (items.length - idx) * 4200;
-      const thumb = m.poster_url?.startsWith('http') ? m.poster_url : (m.thumb_url?.startsWith('http') ? m.thumb_url : `https://phimimg.com/${m.poster_url || m.thumb_url}`);
+      const rawThumb = m.poster_url?.startsWith('http') ? m.poster_url : (m.thumb_url?.startsWith('http') ? m.thumb_url : `https://phimimg.com/${m.poster_url || m.thumb_url}`);
+      const thumbSrc = adminMediaThumb(rawThumb, 120, 80);
       return `
         <tr>
           <td>
             <div class="table-movie-cell">
-              <img src="${thumb}" class="table-movie-thumb" alt="${sanitize(m.name)}" onerror="this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=100&auto=format&fit=crop&q=80'">
+              <img src="${sanitize(thumbSrc)}" data-original-url="${sanitize(rawThumb)}" loading="lazy" decoding="async" class="table-movie-thumb" alt="${sanitize(m.name)}" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=100&auto=format&fit=crop&q=80'">
               <div>
                 <div class="movie-cell-name">${sanitize(m.name || 'Phim')}</div>
                 <div class="movie-cell-sub">${sanitize(m.origin_name || '')} • ${m.year || 2024}</div>
@@ -4292,11 +5686,11 @@
             </div>
           </td>
           <td><span class="badge badge-subtle">Phim Hot</span></td>
-          <td><span class="badge badge-cyan">${m.quality || 'Full HD'}</span></td>
-          <td class="text-emerald font-semibold">
-            <div style="display:flex;align-items:center;gap:5px;">
+          <td><span class="badge badge-cyan">${sanitize(m.quality || 'Full HD')}</span></td>
+          <td class="num-col text-emerald font-semibold">
+            <div style="display:inline-flex;align-items:center;justify-content:flex-end;gap:5px;">
               <i data-lucide="eye" style="width:13px;height:13px;"></i>
-              ${new Intl.NumberFormat('vi-VN').format(views)}
+              ${VN_NUMBER_FMT.format(views)}
             </div>
           </td>
           <td style="text-align: right;">
@@ -4312,22 +5706,25 @@
         </tr>
       `;
     }).join('');
-    if (window.lucide) lucide.createIcons();
+    renderScopedIcons(container);
   }
 
   window.AdminCore.searchTrendingMovies = function(query) {
-    const q = (query || '').trim().toLowerCase();
-    if (!cachedTrendingMovies.length) return;
-    if (!q) {
-      renderTopMoviesTable(cachedTrendingMovies);
-      return;
-    }
-    const filtered = cachedTrendingMovies.filter(m => 
-      (m.name && m.name.toLowerCase().includes(q)) || 
-      (m.origin_name && m.origin_name.toLowerCase().includes(q)) ||
-      (m.slug && m.slug.toLowerCase().includes(q))
-    );
-    renderTopMoviesTable(filtered);
+    clearTimeout(trendingSearchTimer);
+    trendingSearchTimer = setTimeout(() => {
+      const q = (query || '').trim().toLowerCase();
+      if (!cachedTrendingMovies.length) return;
+      if (!q) {
+        renderTopMoviesTable(cachedTrendingMovies);
+        return;
+      }
+      const filtered = cachedTrendingMovies.filter(m =>
+        (m.name && m.name.toLowerCase().includes(q)) ||
+        (m.origin_name && m.origin_name.toLowerCase().includes(q)) ||
+        (m.slug && m.slug.toLowerCase().includes(q))
+      );
+      renderTopMoviesTable(filtered);
+    }, 180);
   };
 
   // ─── QUICK ACTION MODALS LOGIC (SYNC & BROADCAST & PURGE) ───
@@ -4336,27 +5733,33 @@
   window.AdminCore.openQuickSyncModal = function() {
     const m = document.getElementById('modalQuickSync');
     if (m) {
+      m.classList.add('open');
       m.style.display = 'flex';
-      if (window.lucide) lucide.createIcons();
+      renderScopedIcons(m);
     }
   };
 
   window.AdminCore.closeQuickSyncModal = function() {
     const m = document.getElementById('modalQuickSync');
-    if (m) m.style.display = 'none';
+    if (m) {
+      m.classList.remove('open');
+      m.style.display = 'none';
+    }
   };
 
   window.AdminCore.selectSyncPages = function(pages, btn) {
     selectedSyncPages = pages;
     document.querySelectorAll('.sync-page-opt').forEach(b => {
       b.classList.remove('active');
-      b.style.borderColor = 'rgba(255,255,255,0.15)';
-      b.style.color = '#fff';
+      b.style.borderColor = 'var(--border-default)';
+      b.style.color = 'var(--text-secondary)';
+      b.style.background = 'var(--bg-surface)';
     });
     if (btn) {
       btn.classList.add('active');
-      btn.style.borderColor = '#38bdf8';
-      btn.style.color = '#38bdf8';
+      btn.style.borderColor = 'var(--primary)';
+      btn.style.color = 'var(--primary)';
+      btn.style.background = 'var(--primary-subtle)';
     }
   };
 
@@ -4381,11 +5784,12 @@
       pct.textContent = '45%';
       status.textContent = `📥 Đang nạp ${selectedSyncPages} trang dữ liệu phim mới...`;
 
-      const token = localStorage.getItem('aphim_admin_token');
+      const token = getAdminToken();
       try {
         await fetch(`/api/admin/sync-movies?source=${src}&pages=${selectedSyncPages}`, {
           method: 'POST',
-          headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+          headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+          credentials: 'same-origin'
         });
       } catch (e) {}
 
@@ -4421,21 +5825,25 @@
   window.AdminCore.openBroadcastModal = function() {
     const m = document.getElementById('modalBroadcastNotice');
     if (m) {
+      m.classList.add('open');
       m.style.display = 'flex';
-      if (window.lucide) lucide.createIcons();
+      renderScopedIcons(m);
     }
   };
 
   window.AdminCore.closeBroadcastModal = function() {
     const m = document.getElementById('modalBroadcastNotice');
-    if (m) m.style.display = 'none';
+    if (m) {
+      m.classList.remove('open');
+      m.style.display = 'none';
+    }
   };
 
   window.AdminCore.sendBroadcastNotice = function() {
     const title = document.getElementById('inputNoticeTitle')?.value.trim();
     const content = document.getElementById('textareaNoticeContent')?.value.trim();
     if (!title || !content) {
-      alert('Vui lòng nhập đầy đủ tiêu đề và nội dung thông báo!');
+      showToast('Vui lòng nhập đầy đủ tiêu đề và nội dung thông báo!', 'warning');
       return;
     }
     showToast(`📢 Đã phát sóng thông báo: "${title}" lên website!`, 'success');
@@ -4444,9 +5852,64 @@
     if (document.getElementById('textareaNoticeContent')) document.getElementById('textareaNoticeContent').value = '';
   };
 
-  // ─── MOVIE MANAGEMENT (100% REAL DATA FROM API WITH SWR CACHE) ───
+  // ─── MOVIE MANAGEMENT (100% REAL DATA FROM API WITH RAM SWR CACHE & LAZY GRID) ───
   let currentMoviesPage = 1;
   let totalMoviePages = 100;
+  let currentMovieViewMode = 'table';
+  let lastMoviesRenderState = null;
+  let moviesGridRendered = false;
+
+  function renderMoviesPosterGrid() {
+    const grid = document.getElementById('cinemaPosterGrid');
+    if (!grid) return;
+    if (!lastMoviesRenderState || !Array.isArray(lastMoviesRenderState.items)) return;
+
+    const { items, imgDomain } = lastMoviesRenderState;
+    if (items.length === 0) {
+      grid.innerHTML = '<div style="padding: 30px; text-align: center; color: var(--text-dim); grid-column: 1/-1;">Không tìm thấy phim nào.</div>';
+      moviesGridRendered = true;
+      return;
+    }
+
+    grid.innerHTML = items.map(m => {
+      let posterUrl = m.poster_url || m.thumb_url || '';
+      if (posterUrl && !posterUrl.startsWith('http')) {
+        posterUrl = `${imgDomain}/${posterUrl}`;
+      }
+      if (!posterUrl) {
+        posterUrl = 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=300&auto=format&fit=crop&q=80';
+      }
+      const thumbSrc = adminMediaThumb(posterUrl, 300, 80);
+
+      const isDMCA = (movieControlsData.dmca || []).includes(m.slug) || m.controlStatus === 'dmca' || m.isBlockedDMCA;
+      const isHidden = (movieControlsData.hidden || []).includes(m.slug) || m.controlStatus === 'hidden' || m.isHidden;
+
+      return `
+        <div class="movie-poster-card" onclick="AdminCore.inspectMovie('${m.slug}')" style="${isDMCA ? 'opacity: 0.6; filter: grayscale(40%);' : (isHidden ? 'opacity: 0.7;' : '')}">
+          <div class="poster-media-wrap">
+            <img src="${sanitize(thumbSrc)}" data-original-url="${sanitize(posterUrl)}" loading="lazy" decoding="async" alt="${sanitize(m.name)}" class="poster-img" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=300&auto=format&fit=crop&q=80';">
+            <div class="poster-glow-badge">
+              ${isDMCA ? '<span class="badge badge-error"><i data-lucide="shield-alert"></i> DMCA</span>' : (isHidden ? '<span class="badge badge-warning"><i data-lucide="eye-off"></i> Ẩn</span>' : `<span class="badge badge-emerald">${sanitize(m.episode_current || 'HD')}</span>`)}
+            </div>
+            <div class="poster-hover-overlay">
+              <div class="poster-play-circle"><i data-lucide="play"></i></div>
+              <span class="poster-inspect-text">Soi Luồng Stream</span>
+            </div>
+          </div>
+          <div class="poster-info">
+            <h4 class="poster-title">${sanitize(m.name || 'Phim')}</h4>
+            <div class="poster-meta">
+              <span>${m.year || 2024} • ${sanitize(m.quality || 'HD')}</span>
+              <span class="badge badge-cyan">${sanitize(m.lang || 'Vietsub')}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    moviesGridRendered = true;
+    renderScopedIcons(grid);
+  }
 
   function renderAdminMoviesData(data, page) {
     const tbody = document.getElementById('moviesTableBody');
@@ -4462,16 +5925,20 @@
     totalMoviePages = pagination.totalPages || Math.ceil(totalItems / 24) || 100;
 
     if (countEl) {
-      countEl.textContent = new Intl.NumberFormat('vi-VN').format(totalItems);
-    }
-
-    if (items.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="8" class="text-center text-dim" style="padding: 30px;">Không tìm thấy phim nào phù hợp với điều kiện lọc.</td></tr>';
-      if (grid) grid.innerHTML = '<div style="padding: 30px; text-align: center; color: var(--text-dim); grid-column: 1/-1;">Không tìm thấy phim nào.</div>';
-      return;
+      countEl.textContent = VN_NUMBER_FMT.format(totalItems);
     }
 
     const imgDomain = data.data?.APP_DOMAIN_CDN_IMAGE || data.pathImage || 'https://phimimg.com';
+    lastMoviesRenderState = { items, imgDomain };
+    moviesGridRendered = false;
+
+    if (items.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center text-dim" style="padding: 30px;">Không tìm thấy phim nào phù hợp với điều kiện lọc.</td></tr>';
+      if (grid && (currentMovieViewMode === 'grid' || grid.style.display === 'grid')) {
+        renderMoviesPosterGrid();
+      }
+      return;
+    }
 
     tbody.innerHTML = items.map((m) => {
       let posterUrl = m.poster_url || m.thumb_url || '';
@@ -4481,6 +5948,7 @@
       if (!posterUrl) {
         posterUrl = 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=100&auto=format&fit=crop&q=80';
       }
+      const thumbSrc = adminMediaThumb(posterUrl, 120, 80);
 
       const episodeCurrent = m.episode_current || (m.time ? m.time : 'Full HD');
       const quality = m.quality || 'Full HD';
@@ -4494,15 +5962,15 @@
 
       let statusHtml = '<span class="status-pill active"><span class="dot"></span> Hiển thị</span>';
       if (m.is_custom) {
-        statusHtml = '<span class="badge badge-emerald" style="background: rgba(16, 185, 129, 0.2); border: 1px solid #10b981; color: #34d399; white-space: nowrap;"><i data-lucide="video" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i> Đã gán link</span>';
+        statusHtml = '<span class="badge badge-emerald" style="background: #ecfdf5; border: 1px solid #a7f3d0; color: #047857; white-space: nowrap;"><i data-lucide="video" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i> Đã gán link</span>';
       } else if (m.is_momo) {
-        statusHtml = '<span class="badge badge-warning" style="background: rgba(245, 158, 11, 0.2); border: 1px solid #f59e0b; color: #fbbf24; white-space: nowrap;"><i data-lucide="film" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i> Phim Rạp</span>';
+        statusHtml = '<span class="badge badge-warning" style="background: #fffbeb; border: 1px solid #fde68a; color: #b45309; white-space: nowrap;"><i data-lucide="film" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i> Phim Rạp</span>';
       } else if (isDMCA) {
-        statusHtml = '<span class="badge badge-error" style="background: rgba(239, 68, 68, 0.2); border: 1px solid #ef4444; color: #f87171; white-space: nowrap;"><i data-lucide="shield-alert" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i> Chặn DMCA</span>';
+        statusHtml = '<span class="badge badge-error" style="background: #fef2f2; border: 1px solid #fecaca; color: #be123c; white-space: nowrap;"><i data-lucide="shield-alert" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i> Chặn DMCA</span>';
       } else if (isHidden) {
-        statusHtml = '<span class="badge badge-warning" style="background: rgba(245, 158, 11, 0.2); border: 1px solid #f59e0b; color: #fbbf24; white-space: nowrap;"><i data-lucide="eye-off" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i> Đã ẩn</span>';
+        statusHtml = '<span class="badge badge-warning" style="background: #fffbeb; border: 1px solid #fde68a; color: #b45309; white-space: nowrap;"><i data-lucide="eye-off" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i> Đã ẩn</span>';
       } else if (isFeatured) {
-        statusHtml = '<span class="badge badge-gold" style="background: rgba(245, 158, 11, 0.15); border: 1px solid #eab308; color: #facc15; white-space: nowrap;"><i data-lucide="star" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i> Nổi bật</span>';
+        statusHtml = '<span class="badge badge-gold" style="background: #fefce8; border: 1px solid #fde047; color: #a16207; white-space: nowrap;"><i data-lucide="star" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i> Nổi bật</span>';
       }
 
       return `
@@ -4510,7 +5978,7 @@
           <td><input type="checkbox" class="movie-checkbox" value="${m.slug}" onchange="AdminCore.handleMovieSelect(this)"></td>
           <td>
             <div class="table-movie-cell">
-              <img src="${posterUrl}" class="table-movie-thumb" alt="${sanitize(m.name)}" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=100&auto=format&fit=crop&q=80';">
+              <img src="${sanitize(thumbSrc)}" data-original-url="${sanitize(posterUrl)}" loading="lazy" decoding="async" class="table-movie-thumb" alt="${sanitize(m.name)}" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=100&auto=format&fit=crop&q=80';">
               <div>
                 <div class="movie-cell-name">${sanitize(m.name || 'Phim')}</div>
                 <div class="movie-cell-sub">${sanitize(m.origin_name || '')} • ${sanitize(m.slug || '')}</div>
@@ -4518,13 +5986,13 @@
             </div>
           </td>
           <td><span class="badge badge-subtle">${sanitize(typeName)}</span></td>
-          <td>${year}</td>
-          <td><span class="badge badge-emerald">${sanitize(episodeCurrent)}</span></td>
+          <td class="num-col">${year}</td>
+          <td class="num-col"><span class="badge badge-emerald">${sanitize(episodeCurrent)}</span></td>
           <td><span class="badge badge-cyan">${sanitize(quality)} • ${sanitize(lang)}</span></td>
           <td>${statusHtml}</td>
           <td style="text-align: right;">
             <div class="table-actions-cell">
-              <button class="btn btn-xs btn-primary" onclick="AdminCore.openCustomStreamModal('${m.slug}')" style="background: linear-gradient(135deg, #f59e0b, #d97706); border: none; color: #000; font-weight: 700; white-space: nowrap;" title="Gán link phát m3u8 / R2">
+              <button class="btn btn-xs btn-primary" onclick="AdminCore.openCustomStreamModal('${m.slug}')" style="background: linear-gradient(135deg, #f59e0b, #d97706); border: none; color: #1c1917; font-weight: 700; white-space: nowrap;" title="Gán link phát m3u8 / R2">
                 <i data-lucide="video"></i> Gán link
               </button>
               <button class="btn btn-xs btn-outline" onclick="AdminCore.inspectMovie('${m.slug}')">
@@ -4538,48 +6006,17 @@
         </tr>
       `;
     }).join('');
+    renderScopedIcons(tbody);
 
-    if (grid) {
-      grid.innerHTML = items.map(m => {
-        let posterUrl = m.poster_url || m.thumb_url || '';
-        if (posterUrl && !posterUrl.startsWith('http')) {
-          posterUrl = `${imgDomain}/${posterUrl}`;
-        }
-        if (!posterUrl) {
-          posterUrl = 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=300&auto=format&fit=crop&q=80';
-        }
-
-        const isDMCA = (movieControlsData.dmca || []).includes(m.slug) || m.controlStatus === 'dmca' || m.isBlockedDMCA;
-        const isHidden = (movieControlsData.hidden || []).includes(m.slug) || m.controlStatus === 'hidden' || m.isHidden;
-
-        return `
-          <div class="movie-poster-card" onclick="AdminCore.inspectMovie('${m.slug}')" style="${isDMCA ? 'opacity: 0.6; filter: grayscale(40%);' : (isHidden ? 'opacity: 0.7;' : '')}">
-            <div class="poster-media-wrap">
-              <img src="${posterUrl}" alt="${sanitize(m.name)}" class="poster-img" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=300&auto=format&fit=crop&q=80';">
-              <div class="poster-glow-badge">
-                ${isDMCA ? '<span class="badge badge-error"><i data-lucide="shield-alert"></i> DMCA</span>' : (isHidden ? '<span class="badge badge-warning"><i data-lucide="eye-off"></i> Ẩn</span>' : `<span class="badge badge-emerald">${sanitize(m.episode_current || 'HD')}</span>`)}
-              </div>
-              <div class="poster-hover-overlay">
-                <div class="poster-play-circle"><i data-lucide="play"></i></div>
-                <span class="poster-inspect-text">Soi Luồng Stream</span>
-              </div>
-            </div>
-            <div class="poster-info">
-              <h4 class="poster-title">${sanitize(m.name || 'Phim')}</h4>
-              <div class="poster-meta">
-                <span>${m.year || 2024} • ${sanitize(m.quality || 'HD')}</span>
-                <span class="badge badge-cyan">${sanitize(m.lang || 'Vietsub')}</span>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
+    // Lazily render Poster Cinema Grid ONLY when grid view is actually active
+    if (grid && (currentMovieViewMode === 'grid' || grid.style.display === 'grid')) {
+      renderMoviesPosterGrid();
     }
 
     if (paginationInfo) {
       const startItem = (page - 1) * 24 + 1;
       const endItem = Math.min(page * 24, totalItems);
-      paginationInfo.innerHTML = `Hiển thị <strong>${startItem} - ${endItem}</strong> trên tổng số <strong>${new Intl.NumberFormat('vi-VN').format(totalItems)}</strong> phim`;
+      paginationInfo.innerHTML = `Hiển thị <strong>${startItem} - ${endItem}</strong> trên tổng số <strong>${VN_NUMBER_FMT.format(totalItems)}</strong> phim`;
     }
 
     if (paginationControls) {
@@ -4592,9 +6029,8 @@
           Trang Sau <i data-lucide="chevron-right"></i>
         </button>
       `;
+      renderScopedIcons(paginationControls);
     }
-
-    if (window.lucide) lucide.createIcons();
   }
 
   async function loadAdminMovies(page = 1) {
@@ -4612,21 +6048,14 @@
 
     // Nếu chọn lọc phim đã gán link chiếu tùy biến (R2 / Bản đẹp)
     if (status === 'custom') {
-      tbody.innerHTML = `
-        <tr>
-          <td colspan="8" class="text-center" style="padding: 40px; color: var(--text-dim);">
-            <div style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-              <i data-lucide="loader-2" class="spin" style="width: 20px; height: 20px;"></i> Đang tải danh sách phim đã gán link chiếu...
-            </div>
-          </td>
-        </tr>
-      `;
-      if (window.lucide) lucide.createIcons();
+      tbody.innerHTML = renderTableSkeleton(8, 6);
 
       try {
         const token = getAdminToken();
         const res = await fetch('/api/admin/custom-streams', {
-          headers: { 'Authorization': 'Bearer ' + token }
+          headers: { 'Authorization': 'Bearer ' + token },
+          credentials: 'same-origin',
+          signal: getPageSignal()
         });
         const data = await res.json();
         if (data.success) {
@@ -4659,28 +6088,21 @@
           return;
         }
       } catch (err) {
+        if (err && err.name === 'AbortError') return;
         console.error('[Admin] Load custom streams error:', err);
       }
     }
 
     // Nếu chọn lọc theo trạng thái đặc biệt (DMCA, Ẩn, Ghim nổi bật)
     if (status === 'dmca' || status === 'hidden' || status === 'featured') {
-      tbody.innerHTML = `
-        <tr>
-          <td colspan="8" class="text-center" style="padding: 40px; color: var(--text-dim);">
-            <div style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-              <i data-lucide="loader-2" class="spin" style="width: 20px; height: 20px;"></i> Đang tải danh sách phim [${status.toUpperCase()}]...
-            </div>
-          </td>
-        </tr>
-      `;
-      if (window.lucide) lucide.createIcons();
+      tbody.innerHTML = renderTableSkeleton(8, 6);
 
       try {
         const token = getAdminToken();
         const res = await fetch(`/api/admin/movies/by-status?status=${encodeURIComponent(status)}&page=${page}&limit=24`, {
           headers: { 'Authorization': 'Bearer ' + token },
-          credentials: 'omit'
+          credentials: 'same-origin',
+          signal: getPageSignal()
         });
         const data = await res.json();
         if (data.success) {
@@ -4688,6 +6110,7 @@
           return;
         }
       } catch (err) {
+        if (err && err.name === 'AbortError') return;
         console.error('[Admin] Load movies by status error:', err);
       }
     }
@@ -4696,25 +6119,18 @@
     const cached = AdminCache.get(cacheKey);
 
     if (cached) {
-      // 0ms Instant SWR Render
       renderAdminMoviesData(cached, page);
     } else {
-      tbody.innerHTML = `
-        <tr>
-          <td colspan="8" class="text-center" style="padding: 40px; color: var(--text-dim);">
-            <div style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-              <i data-lucide="loader-2" class="spin" style="width: 20px; height: 20px;"></i> Đang tải dữ liệu phim thật...
-            </div>
-          </td>
-        </tr>
-      `;
-      if (window.lucide) lucide.createIcons();
+      tbody.innerHTML = renderTableSkeleton(8, 6);
     }
 
     // ⚡ TÌM KIẾM TỔNG HỢP ADMIN (Custom Streams + MoMo Chiếu Rạp + PhimAPI + OPhim)
     if (search) {
       try {
-        const res = await fetch(`/api/movies/search-admin?keyword=${encodeURIComponent(search)}`);
+        const res = await fetch(`/api/movies/search-admin?keyword=${encodeURIComponent(search)}`, {
+          credentials: 'same-origin',
+          signal: getPageSignal()
+        });
         const searchData = await res.json();
         if (searchData.success && Array.isArray(searchData.items)) {
           let items = searchData.items;
@@ -4761,6 +6177,7 @@
           return;
         }
       } catch (err) {
+        if (err && err.name === 'AbortError') return;
         console.warn('Search admin error, fallback to phimapi:', err);
       }
     }
@@ -4773,7 +6190,7 @@
     }
 
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: getPageSignal() });
       const data = await res.json();
 
       // Nếu chọn lọc "active" (Đang hiển thị bình thường), loại bỏ các phim đang bị DMCA hoặc Hidden
@@ -4787,6 +6204,7 @@
       AdminCache.set(cacheKey, data);
       renderAdminMoviesData(data, page);
     } catch (e) {
+      if (e && e.name === 'AbortError') return;
       console.error('[Admin] Load movies error:', e);
       if (!cached) {
         tbody.innerHTML = '<tr><td colspan="8" class="text-center text-rose" style="padding: 30px;">Lỗi khi tải danh sách phim từ nguồn API. Vui lòng thử lại.</td></tr>';
@@ -4821,7 +6239,7 @@
     AdminCore.handleMovieSelect();
   };
 
-  // ─── USER MANAGEMENT (REAL DATA WITH SWR CACHE) ───
+  // ─── USER MANAGEMENT (REAL DATA WITH RAM SWR CACHE) ───
   async function loadUserPageKpis(force = false) {
     const totalUsersEl = document.getElementById('kpiTotalUsers');
     if (!totalUsersEl) return;
@@ -4831,6 +6249,7 @@
       const cached = AdminCache.get(cacheKey, 60000);
       if (cached && cached.kpi) {
         applyDashboardKpiData(cached);
+        return;
       }
     }
 
@@ -4839,11 +6258,12 @@
 
     try {
       const res = await fetch('/api/admin/dashboard?timeRange=7d' + (force ? '&force=true' : ''), {
-        headers: { 
+        headers: {
           'Authorization': 'Bearer ' + token,
           'Accept': 'application/json'
         },
-        credentials: 'omit'
+        credentials: 'same-origin',
+        signal: getPageSignal()
       });
       if (res.ok) {
         const json = await res.json();
@@ -4853,18 +6273,19 @@
         }
       }
     } catch (e) {
-      console.warn('[Users KPI] Fetch error:', e);
+      if (e && e.name !== 'AbortError') {
+        console.warn('[Users KPI] Fetch error:', e);
+      }
     }
   }
 
   let currentUsersPage = 1;
+  let currentUserStreakFilter = '';
   const USERS_PER_PAGE = 20;
 
   async function loadUsers() {
     const tbody = document.getElementById('usersTableBody');
     if (!tbody) return;
-
-    loadUserPageKpis();
 
     const search = document.getElementById('userSearchInput')?.value || '';
     const role = document.getElementById('userRoleFilter')?.value || '';
@@ -4872,19 +6293,19 @@
     const xuTier = document.getElementById('userXuTierFilter')?.value || '';
     const frame = document.getElementById('userFrameFilter')?.value || '';
     const sort = document.getElementById('userSortFilter')?.value || 'newest';
+    const streak = currentUserStreakFilter || '';
+    const limit = streak === '7' ? 100 : USERS_PER_PAGE;
 
-    const cacheKey = `users_${currentUsersPage}_${search}_${role}_${status}_${xuTier}_${frame}_${sort}`;
+    const cacheKey = `users_${currentUsersPage}_${search}_${role}_${status}_${xuTier}_${frame}_${sort}_${streak}`;
     const cached = AdminCache.get(cacheKey);
 
     if (cached) {
-      // Instant 0ms Render
       renderUsers(cached.data);
       renderUsersPagination(cached.pagination);
     } else {
-      tbody.innerHTML = '<tr><td colspan="9" class="text-center" style="padding:30px;"><div style="display:flex;align-items:center;justify-content:center;gap:8px;color:var(--text-dim);"><i data-lucide="loader-2" class="spin"></i> Đang tải dữ liệu thành viên...</div></td></tr>';
-      if (window.lucide) lucide.createIcons();
+      tbody.innerHTML = renderTableSkeleton(9, 6);
     }
-    
+
     const token = getAdminToken();
     if (!token) {
       window.location.replace(getAdminLoginUrl(window.location.pathname));
@@ -4892,23 +6313,23 @@
     }
 
     try {
-      let query = `?page=${currentUsersPage}&limit=${USERS_PER_PAGE}&search=${encodeURIComponent(search)}&role=${role}&xu_tier=${xuTier}&frame=${frame}&sort=${sort}`;
+      let query = `?page=${currentUsersPage}&limit=${limit}&search=${encodeURIComponent(search)}&role=${role}&xu_tier=${xuTier}&frame=${frame}&sort=${sort}`;
+      if (streak) query += `&streak=${encodeURIComponent(streak)}`;
       if (status === 'banned') query += '&status=blocked';
       else if (status === 'active') query += '&status=active';
-      
+
       const res = await fetch('/api/admin/users' + query, {
-        headers: { 
+        headers: {
           'Authorization': 'Bearer ' + token,
           'Accept': 'application/json'
         },
-        credentials: 'omit'
+        credentials: 'same-origin',
+        signal: getPageSignal()
       });
-      
+
       if (res.status === 401 || res.status === 403) {
-         localStorage.removeItem('aphim_admin_token');
-         localStorage.removeItem('aphim_admin_user');
-         window.location.replace(getAdminLoginUrl(window.location.pathname));
-         return;
+        handleAdminAuthExpired();
+        return;
       }
 
       if (!res.ok) {
@@ -4925,17 +6346,28 @@
 
       const data = await res.json();
       if (data.success) {
+        if (streak === '7' && Array.isArray(data.data)) {
+          data.data = data.data
+            .filter(u => (Number(u.streak_current) || 0) >= 7)
+            .sort((a, b) => (Number(b.streak_current) || 0) - (Number(a.streak_current) || 0) || (Number(b.xu) || 0) - (Number(a.xu) || 0));
+          data.pagination = {
+            total: data.data.length,
+            page: 1,
+            limit: Math.max(limit, data.data.length || 20)
+          };
+        }
         AdminCache.set(cacheKey, data);
         renderUsers(data.data);
         renderUsersPagination(data.pagination);
         const totalUsersEl = document.getElementById('kpiTotalUsers');
-        if (totalUsersEl && data.pagination && data.pagination.total && !search && !role && !status && !xuTier && !frame) {
-          totalUsersEl.textContent = new Intl.NumberFormat('vi-VN').format(data.pagination.total);
+        if (totalUsersEl && data.pagination && data.pagination.total && !search && !role && !status && !xuTier && !frame && !streak) {
+          totalUsersEl.textContent = VN_NUMBER_FMT.format(data.pagination.total);
         }
       } else if (!cached) {
         tbody.innerHTML = `<tr><td colspan="9" class="text-center text-error" style="padding:30px;">Lỗi: ${sanitize(data.message || 'Không thể tải danh sách')}</td></tr>`;
       }
     } catch (e) {
+      if (e && e.name === 'AbortError') return;
       console.error('[Admin Users] Error:', e);
       if (!cached) {
         tbody.innerHTML = `<tr><td colspan="9" class="text-center text-error" style="padding:30px;">Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại đường truyền mạng.</td></tr>`;
@@ -4965,7 +6397,7 @@
         const start = (page - 1) * limit + 1;
         const end = Math.min(page * limit, total);
         infoEl.innerHTML = `
-          <span>Hiển thị <strong>${start} - ${end}</strong> / <strong>${new Intl.NumberFormat('vi-VN').format(total)}</strong> thành viên</span>
+          <span>Hiển thị <strong>${start} - ${end}</strong> / <strong>${VN_NUMBER_FMT.format(total)}</strong> thành viên</span>
           <span class="pagination-badge-pill">Trang <b>${page}</b> / <b>${totalPages}</b></span>
         `;
       }
@@ -5106,6 +6538,7 @@
       const createdDate = new Date(user.created_at).toLocaleDateString('vi-VN');
       
       // Frame display
+      mergeDynamicFramesMap();
       const fId = user.equipped_frame;
       let frameDisplay = '<span class="tag-frame-none">Mặc định</span>';
       if (fId && fId !== 'none' && fId !== 'frame_none') {
@@ -5114,16 +6547,19 @@
       }
 
       const streakVal = user.streak_current || 0;
-      const streakDisplay = streakVal > 0 
+      const streakDisplay = streakVal > 0
         ? `<span class="tag-streak-block tag-streak-active">${streakVal}/7 Ngày</span>`
         : `<span class="tag-streak-block tag-streak-zero">0/7 Ngày</span>`;
 
+      const rawAvatar = user.avatar_url || 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=100&auto=format&fit=crop&q=80';
+      const avatarThumb = adminMediaThumb(rawAvatar, 96, 80);
+
       return `
-        <tr>
+        <tr style="cursor: pointer;" data-user-id="${sanitize(user.id)}" onclick="if(!event.target.closest('button, a, input, select, textarea, label')) AdminCore.inspectUser('${sanitize(user.id)}')" title="Nhấp vào dòng để mở chi tiết thành viên">
           <td>
             <div class="table-user-cell">
               <div style="position: relative; width: 38px; height: 38px; flex-shrink: 0;">
-                <img src="${user.avatar_url || 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=100&auto=format&fit=crop&q=80'}" class="table-user-avatar" alt="Avatar" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 1.5px solid #ded6c8;">
+                <img src="${sanitize(avatarThumb)}" loading="lazy" decoding="async" class="table-user-avatar" alt="Avatar" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 1.5px solid #ded6c8;" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=100&auto=format&fit=crop&q=80';">
               </div>
               <div style="min-width: 0;">
                 <div class="user-cell-name" style="font-weight: 700; color: #1c1917;">${sanitize(user.name || 'Người dùng')}</div>
@@ -5132,14 +6568,14 @@
             </div>
           </td>
           <td>${roleTag}</td>
-          <td><span class="tag-xu-block">${new Intl.NumberFormat('vi-VN').format(user.xu || 0)} Xu</span></td>
-          <td><span class="tag-level-block">Lv.${user.level || 1}</span></td>
+          <td class="num-col"><span class="tag-xu-block">${VN_NUMBER_FMT.format(user.xu || 0)} Xu</span></td>
+          <td class="num-col"><span class="tag-level-block">Lv.${user.level || 1}</span></td>
           <td>${frameDisplay}</td>
-          <td>${streakDisplay}</td>
+          <td class="num-col">${streakDisplay}</td>
           <td>${statusPill}</td>
-          <td class="text-dim" style="font-size: 12px;">${createdDate}</td>
+          <td class="num-col text-dim" style="font-size: 12px;">${createdDate}</td>
           <td style="text-align: right;">
-            <button class="btn btn-xs btn-outline" onclick="AdminCore.inspectUser('${user.id}')" style="font-weight: 600; padding: 4px 10px; border-radius: 6px;">
+            <button class="btn btn-xs btn-outline" onclick="event.stopPropagation(); AdminCore.inspectUser('${sanitize(user.id)}')" style="font-weight: 600; padding: 4px 10px; border-radius: 6px;">
               Quản Lý
             </button>
           </td>
@@ -5165,6 +6601,7 @@
     if (sx) sx.value = '';
     if (sf) sf.value = '';
     if (so) so.value = 'newest';
+    currentUserStreakFilter = '';
 
     if (chipType === 'vip_active') {
       if (sr) sr.value = 'vip';
@@ -5174,7 +6611,7 @@
     } else if (chipType === 'has_frame') {
       if (sf) sf.value = 'equipped';
     } else if (chipType === 'streak_high') {
-      //handled via search/sort
+      currentUserStreakFilter = '7';
     } else if (chipType === 'blocked') {
       if (ss) ss.value = 'banned';
     }
@@ -5201,13 +6638,73 @@
     if (sx) sx.value = '';
     if (sf) sf.value = '';
     if (so) so.value = 'newest';
+    currentUserStreakFilter = '';
 
     currentUsersPage = 1;
     loadUsers();
   };
 
-  // ─── COMMENT MODERATION (REAL DATA WITH SWR CACHE) ───
+  // ─── COMMENT MODERATION (REAL DATA WITH SWR CACHE + BULK ACTIONS) ───
   let currentCommentsPage = 1;
+  let lastCommentsList = [];
+  const selectedCommentIds = new Set();
+
+  function updateCommentStatsUI(stats) {
+    if (!stats) return;
+    const total = Number(stats.total || 0);
+    const approved = Number(stats.approved || 0);
+    const pending = Number(stats.pending || 0);
+    const hidden = Number(stats.hidden || 0);
+
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = VN_NUMBER_FMT.format(val); };
+    setTxt('cmtTotalCount', total);
+    setTxt('cmtApprovedCount', approved);
+    setTxt('cmtPendingCount', pending);
+    setTxt('cmtHiddenCount', hidden);
+    setTxt('cmtSegAll', total);
+    setTxt('cmtSegApproved', approved);
+    setTxt('cmtSegPending', pending);
+    setTxt('cmtSegHidden', hidden);
+
+    const bar = document.getElementById('cmtApprovalBar');
+    if (bar) {
+      bar.style.width = total > 0 ? Math.round((approved / total) * 100) + '%' : '0%';
+    }
+  }
+
+  function syncCommentSelectionUI() {
+    const bulkBar = document.getElementById('cmtBulkBar');
+    const countEl = document.getElementById('cmtSelectedCount');
+    const selectAll = document.getElementById('cmtSelectAll');
+    const visibleIds = (lastCommentsList || []).map(c => String(c._id));
+    const checkedVisible = visibleIds.filter(id => selectedCommentIds.has(id));
+
+    if (countEl) countEl.textContent = String(selectedCommentIds.size);
+    if (bulkBar) bulkBar.classList.toggle('is-visible', selectedCommentIds.size > 0);
+    if (selectAll) {
+      selectAll.checked = visibleIds.length > 0 && checkedVisible.length === visibleIds.length;
+      selectAll.indeterminate = checkedVisible.length > 0 && checkedVisible.length < visibleIds.length;
+    }
+
+    document.querySelectorAll('#commentsTableBody tr[data-comment-id]').forEach((tr) => {
+      const id = tr.dataset.commentId;
+      const isSel = selectedCommentIds.has(id);
+      tr.classList.toggle('is-selected', isSel);
+      const cb = tr.querySelector('input.cmt-row-cb');
+      if (cb) cb.checked = isSel;
+    });
+  }
+
+  function syncCommentFilterActiveUI(status) {
+    const val = status || '';
+    document.querySelectorAll('[data-cmt-status]').forEach((btn) => {
+      btn.classList.toggle('active', (btn.getAttribute('data-cmt-status') || '') === val);
+    });
+    document.querySelectorAll('[data-cmt-card]').forEach((card) => {
+      card.classList.toggle('is-active', (card.getAttribute('data-cmt-card') || '') === val);
+    });
+  }
+
   async function loadAdminComments() {
     const tbody = document.getElementById('commentsTableBody');
     if (!tbody) return;
@@ -5215,26 +6712,17 @@
     const search = document.getElementById('commentSearchInput')?.value || '';
     const status = document.getElementById('commentStatusFilter')?.value || '';
     const token = getAdminToken();
+    syncCommentFilterActiveUI(status);
 
     const cacheKey = `comments_${currentCommentsPage}_${search}_${status}`;
     const cached = AdminCache.get(cacheKey);
 
     if (cached) {
-      if (cached.stats) {
-        const tEl = document.getElementById('cmtTotalCount');
-        const aEl = document.getElementById('cmtApprovedCount');
-        const pEl = document.getElementById('cmtPendingCount');
-        const hEl = document.getElementById('cmtHiddenCount');
-        if (tEl) tEl.textContent = cached.stats.total || 0;
-        if (aEl) aEl.textContent = cached.stats.approved || 0;
-        if (pEl) pEl.textContent = cached.stats.pending || 0;
-        if (hEl) hEl.textContent = cached.stats.hidden || 0;
-      }
+      if (cached.stats) updateCommentStatsUI(cached.stats);
       renderAdminComments(cached.data);
       renderCommentsPagination(cached.pagination);
     } else {
-      tbody.innerHTML = '<tr><td colspan="6" class="text-center" style="padding:30px;"><div style="display:flex;align-items:center;justify-content:center;gap:8px;color:var(--text-dim);"><i data-lucide="loader-2" class="spin"></i> Đang tải danh sách bình luận thật...</div></td></tr>';
-      if (window.lucide) lucide.createIcons();
+      tbody.innerHTML = renderTableSkeleton(7, 6);
     }
 
     if (!token) return;
@@ -5244,38 +6732,30 @@
       if (status) query += `&status=${status}`;
 
       const res = await fetch('/api/admin/comments' + query, {
-        headers: { 'Authorization': 'Bearer ' + token }
+        headers: { 'Authorization': 'Bearer ' + token },
+        credentials: 'same-origin',
+        signal: getPageSignal()
       });
 
       if (res.status === 401 || res.status === 403) {
-        localStorage.removeItem('aphim_admin_token');
-        localStorage.removeItem('aphim_admin_user');
-        window.location.href = getAdminLoginUrl();
+        handleAdminAuthExpired();
         return;
       }
 
       const data = await res.json();
       if (data.success) {
         AdminCache.set(cacheKey, data);
-        if (data.stats) {
-          const tEl = document.getElementById('cmtTotalCount');
-          const aEl = document.getElementById('cmtApprovedCount');
-          const pEl = document.getElementById('cmtPendingCount');
-          const hEl = document.getElementById('cmtHiddenCount');
-          if (tEl) tEl.textContent = data.stats.total || 0;
-          if (aEl) aEl.textContent = data.stats.approved || 0;
-          if (pEl) pEl.textContent = data.stats.pending || 0;
-          if (hEl) hEl.textContent = data.stats.hidden || 0;
-        }
+        if (data.stats) updateCommentStatsUI(data.stats);
         renderAdminComments(data.data);
         renderCommentsPagination(data.pagination);
       } else if (!cached) {
-        tbody.innerHTML = `<tr><td colspan="6" class="text-center text-error" style="padding:30px;">Lỗi: ${sanitize(data.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-error" style="padding:30px;">Lỗi: ${sanitize(data.message)}</td></tr>`;
       }
     } catch (e) {
+      if (e && e.name === 'AbortError') return;
       console.error(e);
       if (!cached) {
-        tbody.innerHTML = `<tr><td colspan="6" class="text-center text-error" style="padding:30px;">Không thể kết nối đến máy chủ.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-error" style="padding:30px;">Không thể kết nối đến máy chủ.</td></tr>`;
       }
     }
   }
@@ -5287,17 +6767,18 @@
     // 1. Nhận diện GIF [gif:https://...]
     sanitized = sanitized.replace(/\[gif:(https?:\/\/[^\]\s]+)\]/gi, (match, url) => {
       return `
-        <div class="admin-comment-gif-preview" style="margin-top: 8px; display: inline-block; max-width: 220px; max-height: 130px; border-radius: 10px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.08); background: #000;">
-          <img src="${url}" loading="lazy" style="max-width: 100%; max-height: 130px; object-fit: cover; display: block; cursor: pointer; border-radius: 9px;" alt="GIF" onclick="window.open('${url}', '_blank')" title="Nhấp để xem ảnh động gốc">
+        <div class="cmt-media-thumb">
+          <img src="${url}" loading="lazy" decoding="async" alt="GIF" onclick="window.open('${url}', '_blank')" title="Nhấp để xem ảnh động gốc">
         </div>
       `;
     });
 
     // 2. Nhận diện Hình ảnh [img:https://...]
     sanitized = sanitized.replace(/\[img:(https?:\/\/[^\]\s]+)\]/gi, (match, url) => {
+      const thumbUrl = adminMediaThumb(url, 300, 80);
       return `
-        <div class="admin-comment-img-preview" style="margin-top: 8px; display: inline-block; max-width: 220px; max-height: 130px; border-radius: 10px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.08); background: #000;">
-          <img src="${url}" loading="lazy" style="max-width: 100%; max-height: 130px; object-fit: cover; display: block; cursor: pointer; border-radius: 9px;" alt="Ảnh" onclick="window.open('${url}', '_blank')" title="Nhấp để xem ảnh gốc">
+        <div class="cmt-media-thumb">
+          <img src="${thumbUrl}" loading="lazy" decoding="async" alt="Ảnh" onclick="window.open('${url}', '_blank')" title="Nhấp để xem ảnh gốc">
         </div>
       `;
     });
@@ -5310,27 +6791,33 @@
     const tbody = document.getElementById('commentsTableBody');
     if (!tbody) return;
 
-    if (!comments || comments.length === 0) {
+    lastCommentsList = Array.isArray(comments) ? comments : [];
+
+    if (!lastCommentsList.length) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="6" class="text-center" style="padding:40px; color:var(--text-dim);">
-            <i data-lucide="message-square-off" style="width:32px; height:32px; margin-bottom:8px; opacity:0.5;"></i>
-            <div>Không tìm thấy bình luận nào phù hợp với bộ lọc.</div>
+          <td colspan="7" class="text-center" style="padding:44px 20px; color:var(--text-muted, #6b6560);">
+            <i data-lucide="message-square-off" style="width:30px; height:30px; margin-bottom:8px; opacity:0.5;"></i>
+            <div style="font-size:13.5px; font-weight:600;">Không tìm thấy bình luận nào phù hợp với bộ lọc.</div>
           </td>
         </tr>
       `;
-      if (window.lucide) lucide.createIcons();
+      renderScopedIcons(tbody);
+      syncCommentSelectionUI();
       return;
     }
 
-    tbody.innerHTML = comments.map(c => {
+    tbody.innerHTML = lastCommentsList.map(c => {
+      const id = String(c._id);
+      const isSelected = selectedCommentIds.has(id);
       const u = c.user || {};
       const userName = u.name || u.displayName || 'Thành viên';
       const userEmail = u.email ? u.email : '';
-      const avatarUrl = u.avatarUrl || u.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&auto=format&fit=crop&q=80';
-      const roleBadge = u.role === 'admin' 
-        ? '<span class="badge badge-error"><i data-lucide="shield"></i> ADMIN</span>' 
-        : (u.role === 'vip' ? '<span class="badge badge-gold"><i data-lucide="crown"></i> VIP</span>' : '');
+      const rawAvatar = u.avatarUrl || u.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&auto=format&fit=crop&q=80';
+      const avatarThumb = adminMediaThumb(rawAvatar, 96, 80);
+      const roleBadge = u.role === 'admin'
+        ? '<span class="badge badge-error" style="font-size:9.5px;padding:1px 6px;"><i data-lucide="shield" style="width:10px;height:10px;"></i> ADMIN</span>'
+        : (u.role === 'vip' ? '<span class="badge badge-gold" style="font-size:9.5px;padding:1px 6px;"><i data-lucide="crown" style="width:10px;height:10px;"></i> VIP</span>' : '');
 
       const movieSlug = c.movieSlug || '';
       const movieTitle = movieSlug.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
@@ -5344,44 +6831,48 @@
       }
 
       const timeAgo = formatTimeAgo(c.createdAt);
+      const fullDate = c.createdAt ? new Date(c.createdAt).toLocaleString('vi-VN') : '';
 
       return `
-        <tr id="comment-row-${c._id}">
+        <tr id="comment-row-${id}" data-comment-id="${id}" class="${isSelected ? 'is-selected' : ''}">
+          <td style="text-align: center;">
+            <input type="checkbox" class="cmt-checkbox cmt-row-cb" ${isSelected ? 'checked' : ''} aria-label="Chọn bình luận" onchange="AdminCore.toggleSelectComment('${id}', this.checked)">
+          </td>
           <td>
-            <div class="table-user-cell">
-              <img src="${avatarUrl}" class="table-user-avatar" alt="Avatar">
-              <div>
-                <div class="user-cell-name">${sanitize(userName)} ${roleBadge}</div>
-                ${userEmail ? `<div class="user-cell-email">${sanitize(userEmail)}</div>` : ''}
+            <div class="cmt-user-cell">
+              <img src="${sanitize(avatarThumb)}" loading="lazy" decoding="async" class="cmt-user-avatar" alt="Avatar" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&auto=format&fit=crop&q=80';">
+              <div class="cmt-user-meta">
+                <div class="cmt-user-name">${sanitize(userName)} ${roleBadge}</div>
+                ${userEmail ? `<div class="cmt-user-email" title="${sanitize(userEmail)}">${sanitize(userEmail)}</div>` : ''}
               </div>
             </div>
           </td>
           <td>
-            <a href="${movieLink}" target="_blank" class="table-movie-link">
+            <a href="${movieLink}" target="_blank" class="cmt-movie-pill" title="${sanitize(movieTitle || 'Xem phim')}">
               <span>${sanitize(movieTitle || 'Xem phim')}</span>
               <i data-lucide="external-link"></i>
             </a>
           </td>
           <td>
-            <div class="comment-content-text" style="max-width:380px; word-break:break-word;">
-              ${c.isSpoiler ? '<span class="badge badge-rose" style="margin-right:6px;"><i data-lucide="alert-triangle"></i> Spoiler</span>' : ''}
+            <div class="cmt-content-block">
+              ${c.isSpoiler ? '<span class="badge badge-rose" style="margin-right:6px;font-size:10px;padding:1px 6px;"><i data-lucide="alert-triangle" style="width:10px;height:10px;"></i> Spoiler</span>' : ''}
               ${formatAdminComment(c.content || '')}
             </div>
           </td>
           <td>${statusBadge}</td>
-          <td class="text-dim" style="font-size:12px; white-space:nowrap;">${timeAgo}</td>
+          <td class="cmt-time-cell" title="${sanitize(fullDate)}">${timeAgo}</td>
           <td style="text-align: right;">
-            <div class="table-actions-cell">
+            <div class="cmt-row-actions">
               ${c.status !== 'approved' ? `
-                <button type="button" class="btn-action-approve" onclick="AdminCore.approveComment('${c._id}')" title="Phê duyệt bình luận">
+                <button type="button" class="cmt-act-btn approve" onclick="AdminCore.approveComment('${id}')" title="Phê duyệt bình luận">
                   <i data-lucide="check"></i> <span>Duyệt</span>
                 </button>
               ` : `
-                <button type="button" class="btn-action-hide" onclick="AdminCore.hideComment('${c._id}')" title="Ẩn bình luận">
+                <button type="button" class="cmt-act-btn hide" onclick="AdminCore.hideComment('${id}')" title="Ẩn bình luận">
                   <i data-lucide="eye-off"></i> <span>Ẩn</span>
                 </button>
               `}
-              <button type="button" class="btn-action-delete" onclick="AdminCore.deleteComment('${c._id}')" title="Xóa vĩnh viễn">
+              <button type="button" class="cmt-act-btn delete" onclick="AdminCore.deleteComment('${id}')" title="Xóa vĩnh viễn">
                 <i data-lucide="trash-2"></i>
               </button>
             </div>
@@ -5390,7 +6881,9 @@
       `;
     }).join('');
 
-    if (window.lucide) lucide.createIcons();
+    renderScopedIcons(tbody);
+    syncCommentSelectionUI();
+    if (state.isMasked) applyDataMaskingState(tbody);
   }
 
   function formatTimeAgo(dateStr) {
@@ -5410,24 +6903,35 @@
   function renderCommentsPagination(pagination) {
     const container = document.getElementById('commentsPagination');
     if (!container || !pagination) return;
-    const { page, totalPages, limit } = pagination;
+    const page = Number(pagination.page || 1);
+    const totalPages = Math.max(1, Number(pagination.totalPages || 1));
+    const total = Number(pagination.total || lastCommentsList.length || 0);
+
     if (totalPages <= 1) {
-      container.innerHTML = `<span class="text-dim" style="font-size:12.5px;">Hiển thị ${pagination.limit ? 'toàn bộ' : ''} bình luận</span>`;
+      container.innerHTML = `<span class="cmt-page-meta">Hiển thị ${VN_NUMBER_FMT.format(lastCommentsList.length)} / ${VN_NUMBER_FMT.format(total)} bình luận</span>`;
       return;
     }
 
+    const pages = [];
+    const start = Math.max(1, page - 2);
+    const end = Math.min(totalPages, page + 2);
+    for (let p = start; p <= end; p++) pages.push(p);
+
     container.innerHTML = `
-      <span class="text-dim" style="font-size:12.5px;">Trang ${page} / ${totalPages}</span>
-      <div style="display:flex; gap:8px;">
-        <button class="btn btn-xs btn-outline" ${page <= 1 ? 'disabled' : ''} onclick="AdminCore.changeCommentPage(${page - 1})">
+      <span class="cmt-page-meta">Trang <strong>${page}</strong> / ${totalPages} · ${VN_NUMBER_FMT.format(total)} bình luận</span>
+      <div class="cmt-page-controls">
+        <button type="button" class="cmt-page-btn" ${page <= 1 ? 'disabled' : ''} onclick="AdminCore.changeCommentPage(${page - 1})">
           <i data-lucide="chevron-left"></i> Trước
         </button>
-        <button class="btn btn-xs btn-outline" ${page >= totalPages ? 'disabled' : ''} onclick="AdminCore.changeCommentPage(${page + 1})">
+        ${pages.map(p => `
+          <button type="button" class="cmt-page-btn ${p === page ? 'active' : ''}" onclick="AdminCore.changeCommentPage(${p})">${p}</button>
+        `).join('')}
+        <button type="button" class="cmt-page-btn" ${page >= totalPages ? 'disabled' : ''} onclick="AdminCore.changeCommentPage(${page + 1})">
           Sau <i data-lucide="chevron-right"></i>
         </button>
       </div>
     `;
-    if (window.lucide) lucide.createIcons();
+    renderScopedIcons(container);
   }
 
   window.AdminCore.loadAdminComments = loadAdminComments;
@@ -5435,20 +6939,100 @@
     currentCommentsPage = p;
     loadAdminComments();
   };
+  window.AdminCore.setCommentStatusFilter = function(status) {
+    const f = document.getElementById('commentStatusFilter');
+    if (f) f.value = status || '';
+    selectedCommentIds.clear();
+    syncCommentFilterActiveUI(status || '');
+    currentCommentsPage = 1;
+    loadAdminComments();
+  };
   window.AdminCore.resetCommentFilters = function() {
     const s = document.getElementById('commentSearchInput');
     const f = document.getElementById('commentStatusFilter');
     if (s) s.value = '';
     if (f) f.value = '';
+    selectedCommentIds.clear();
+    syncCommentFilterActiveUI('');
     currentCommentsPage = 1;
     loadAdminComments();
   };
+  window.AdminCore.toggleSelectAllComments = function(checked) {
+    (lastCommentsList || []).forEach(c => {
+      const id = String(c._id);
+      if (checked) selectedCommentIds.add(id);
+      else selectedCommentIds.delete(id);
+    });
+    syncCommentSelectionUI();
+  };
+  window.AdminCore.toggleSelectComment = function(id, checked) {
+    if (checked) selectedCommentIds.add(String(id));
+    else selectedCommentIds.delete(String(id));
+    syncCommentSelectionUI();
+  };
+  window.AdminCore.clearCommentSelection = function() {
+    selectedCommentIds.clear();
+    syncCommentSelectionUI();
+  };
+  window.AdminCore.bulkUpdateSelectedComments = async function(targetStatus) {
+    const ids = Array.from(selectedCommentIds);
+    if (!ids.length) return;
+    const token = getAdminToken();
+    const label = targetStatus === 'approved' ? 'phê duyệt' : 'ẩn';
+    try {
+      const results = await Promise.allSettled(ids.map(id =>
+        fetch(`/api/admin/comments/${id}/status`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          credentials: 'same-origin',
+          body: JSON.stringify({ status: targetStatus })
+        }).then(r => r.json())
+      ));
+      const okCount = results.filter(r => r.status === 'fulfilled' && r.value && r.value.success).length;
+      selectedCommentIds.clear();
+      AdminCache.clear('comments_');
+      showToast(`Đã ${label} ${okCount}/${ids.length} bình luận đã chọn!`, okCount > 0 ? 'success' : 'error');
+      loadAdminComments();
+    } catch (e) {
+      showToast('Lỗi cập nhật hàng loạt bình luận', 'error');
+    }
+  };
+  window.AdminCore.bulkDeleteSelectedComments = async function() {
+    const ids = Array.from(selectedCommentIds);
+    if (!ids.length) return;
+    const ok = await showConfirmDialog({
+      title: `Xóa ${ids.length} bình luận đã chọn?`,
+      message: `Hành động này sẽ xóa vĩnh viễn ${ids.length} bình luận khỏi cơ sở dữ liệu và không thể khôi phục.`,
+      confirmText: `Xóa ${ids.length} bình luận`,
+      cancelText: 'Hủy',
+      danger: true
+    });
+    if (!ok) return;
+    const token = getAdminToken();
+    try {
+      const results = await Promise.allSettled(ids.map(id =>
+        fetch(`/api/admin/comments/${id}`, {
+          method: 'DELETE',
+          headers: { 'Authorization': 'Bearer ' + token },
+          credentials: 'same-origin'
+        }).then(r => r.json())
+      ));
+      const okCount = results.filter(r => r.status === 'fulfilled' && r.value && r.value.success).length;
+      selectedCommentIds.clear();
+      AdminCache.clear('comments_');
+      showToast(`Đã xóa vĩnh viễn ${okCount}/${ids.length} bình luận!`, okCount > 0 ? 'success' : 'error');
+      loadAdminComments();
+    } catch (e) {
+      showToast('Lỗi xóa hàng loạt bình luận', 'error');
+    }
+  };
   window.AdminCore.approveComment = async function(id) {
-    const token = localStorage.getItem('aphim_admin_token');
+    const token = getAdminToken();
     try {
       const res = await fetch(`/api/admin/comments/${id}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        credentials: 'same-origin',
         body: JSON.stringify({ status: 'approved' })
       });
       const data = await res.json();
@@ -5464,11 +7048,12 @@
     }
   };
   window.AdminCore.hideComment = async function(id) {
-    const token = localStorage.getItem('aphim_admin_token');
+    const token = getAdminToken();
     try {
       const res = await fetch(`/api/admin/comments/${id}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+        credentials: 'same-origin',
         body: JSON.stringify({ status: 'hidden' })
       });
       const data = await res.json();
@@ -5484,12 +7069,20 @@
     }
   };
   window.AdminCore.deleteComment = async function(id) {
-    if (!confirm('Bạn có chắc chắn muốn xóa vĩnh viễn bình luận này khỏi hệ thống?')) return;
-    const token = localStorage.getItem('aphim_admin_token');
+    const ok = await showConfirmDialog({
+      title: 'Xóa bình luận',
+      message: 'Bạn có chắc chắn muốn xóa vĩnh viễn bình luận này khỏi hệ thống?',
+      confirmText: 'Xóa vĩnh viễn',
+      cancelText: 'Hủy',
+      danger: true
+    });
+    if (!ok) return;
+    const token = getAdminToken();
     try {
       const res = await fetch(`/api/admin/comments/${id}`, {
         method: 'DELETE',
-        headers: { 'Authorization': 'Bearer ' + token }
+        headers: { 'Authorization': 'Bearer ' + token },
+        credentials: 'same-origin'
       });
       const data = await res.json();
       if (data.success) {
@@ -5504,12 +7097,19 @@
     }
   };
   window.AdminCore.approveAllPendingComments = async function() {
-    if (!confirm('Bạn có chắc chắn muốn duyệt tất cả bình luận đang chờ?')) return;
-    const token = localStorage.getItem('aphim_admin_token');
+    const ok = await showConfirmDialog({
+      title: 'Duyệt hàng loạt bình luận',
+      message: 'Bạn có chắc chắn muốn duyệt tất cả bình luận đang chờ?',
+      confirmText: 'Duyệt tất cả',
+      cancelText: 'Hủy'
+    });
+    if (!ok) return;
+    const token = getAdminToken();
     try {
       const res = await fetch('/api/admin/comments/approve-all', {
         method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + token }
+        headers: { 'Authorization': 'Bearer ' + token },
+        credentials: 'same-origin'
       });
       const data = await res.json();
       if (data.success) {
@@ -5524,124 +7124,886 @@
     }
   };
 
-  function renderAdminTransactions(txs) {
-    const tbody = document.getElementById('transactionsTableBody');
-    if (!tbody) return;
+  // ─── 14. SUBSCRIPTIONS, VIP PLANS & REVENUE LEDGER ENGINE ───
+  let cachedTransactions = [];
+  let cachedActiveVipSubs = [];
+  let currentTxStatusFilter = 'all';
+  let currentTxSearch = '';
+  let currentTxPage = 1;
+  let txPageSize = 10;
+  let txSearchTimer = null;
+  let currentVipSubSearch = '';
+  let vipSubSearchTimer = null;
+  let currentSubTab = 'ledger';
 
-    if (!txs || txs.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" class="text-center text-dim" style="padding: 30px;">Chưa có giao dịch nạp tiền/mua gói nào trong hệ thống.</td></tr>`;
+  function normalizeTxStatus(status) {
+    const s = String(status || '').toLowerCase();
+    if (s === 'confirmed' || s === 'success' || s === 'completed') return 'confirmed';
+    if (s === 'pending') return 'pending';
+    return 'rejected';
+  }
+
+  function applySavedTierOverrides() {
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem('aphim_admin_vip_tiers_v1') || '{}') || {};
+    } catch (_) {
+      saved = {};
+    }
+    Object.keys(saved).forEach(tierId => {
+      const cfg = saved[tierId];
+      const card = document.querySelector(`.sub-tier-card[data-tier-id="${tierId}"]`);
+      if (!card || !cfg) return;
+      const nameEl = card.querySelector('[data-tier-name]');
+      const priceEl = card.querySelector('[data-tier-price]');
+      const periodEl = card.querySelector('[data-tier-period]');
+      const bonusEl = card.querySelector('[data-tier-bonus]');
+      if (nameEl && cfg.name) nameEl.textContent = cfg.name;
+      if (priceEl && cfg.price) priceEl.textContent = formatMoney(cfg.price);
+      if (periodEl && cfg.days) periodEl.textContent = `/ ${cfg.days} ngày`;
+      if (bonusEl && cfg.bonus !== undefined) bonusEl.textContent = `+${VN_NUMBER_FMT.format(Number(cfg.bonus) || 0)} Xu`;
+      const btn = card.querySelector('.sub-tier-btn');
+      if (btn && cfg.name && cfg.price && cfg.days) {
+        const safeName = String(cfg.name).replace(/'/g, "\\'");
+        btn.setAttribute('onclick', `AdminCore.editVipPack('${tierId}', '${safeName}', ${Number(cfg.price)}, ${Number(cfg.days)}, ${Number(cfg.bonus) || 0})`);
+      }
+    });
+  }
+
+  function openSubPackModal(kind, id, name, price, days, bonus) {
+    const modal = document.getElementById('modalSubPackEditor');
+    if (!modal) {
+      showToast('Chưa tìm thấy hộp thoại cấu hình gói.', 'warning');
+      return;
+    }
+    const isCoin = kind === 'coin';
+    const titleEl = document.getElementById('subPackModalTitle');
+    const descEl = document.getElementById('subPackModalDesc');
+    if (titleEl) titleEl.textContent = isCoin ? 'Thêm / Sửa Gói Nạp Xu' : (id ? `Cấu Hình ${name}` : 'Thêm Gói VIP Mới');
+    if (descEl) descEl.textContent = isCoin ? 'Thiết lập mức nạp Xu nhanh & tỷ giá quy đổi' : 'Cập nhật tên gói, đơn giá VNĐ, thời hạn và quà tặng Xu';
+
+    const setVal = (elId, val) => { const el = document.getElementById(elId); if (el) el.value = val; };
+    setVal('subPackIdInput', id || '');
+    setVal('subPackKindInput', kind || 'vip');
+    setVal('subPackNameInput', name || '');
+    setVal('subPackPriceInput', price || 49000);
+    setVal('subPackDaysInput', days || 30);
+    setVal('subPackBonusInput', bonus !== undefined ? bonus : 100);
+
+    modal.style.setProperty('display', 'flex', 'important');
+    renderScopedIcons(modal);
+  }
+
+  function closeSubPackModal() {
+    const modal = document.getElementById('modalSubPackEditor');
+    if (modal) modal.style.setProperty('display', 'none', 'important');
+  }
+
+  function saveSubPackConfig(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const id = (document.getElementById('subPackIdInput')?.value || '').trim();
+    const kind = document.getElementById('subPackKindInput')?.value || 'vip';
+    const name = (document.getElementById('subPackNameInput')?.value || '').trim();
+    const price = parseInt(document.getElementById('subPackPriceInput')?.value, 10) || 0;
+    const days = parseInt(document.getElementById('subPackDaysInput')?.value, 10) || 30;
+    const bonus = parseInt(document.getElementById('subPackBonusInput')?.value, 10) || 0;
+
+    if (!name || price < 1000) {
+      showToast('Vui lòng nhập tên gói và mức giá hợp lệ.', 'warning');
+      return false;
+    }
+
+    if (id && kind === 'vip') {
+      try {
+        const saved = JSON.parse(localStorage.getItem('aphim_admin_vip_tiers_v1') || '{}') || {};
+        saved[id] = { name, price, days, bonus };
+        localStorage.setItem('aphim_admin_vip_tiers_v1', JSON.stringify(saved));
+      } catch (_) {}
+      applySavedTierOverrides();
+      showToast(`Đã cập nhật cấu hình gói "${name}" (${formatMoney(price)} / ${days} ngày)!`, 'success');
+    } else {
+      showToast(`Đã ghi nhận cấu hình ${kind === 'coin' ? 'Gói Nạp Xu' : 'Gói VIP'} "${name}" (${formatMoney(price)}).`, 'success');
+    }
+
+    closeSubPackModal();
+    return false;
+  }
+
+  function switchSubscriptionsTab(tabKey, btn) {
+    const target = tabKey === 'active-vips' ? 'active-vips' : 'ledger';
+    currentSubTab = target;
+
+    document.querySelectorAll('.sub-tab-btn').forEach(b => {
+      const isMatch = b.getAttribute('data-sub-tab') === target;
+      b.classList.toggle('active', isMatch);
+      b.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+    });
+    if (btn) {
+      btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
+    }
+
+    const pLedger = document.getElementById('subPaneLedger');
+    const pVips = document.getElementById('subPaneActiveVips');
+    if (pLedger) pLedger.classList.toggle('active', target === 'ledger');
+    if (pVips) pVips.classList.toggle('active', target === 'active-vips');
+
+    document.querySelectorAll('[data-tx-kpi]').forEach(c => {
+      if (target === 'active-vips') {
+        c.classList.toggle('is-active', c.getAttribute('data-tx-kpi') === 'vips');
+      } else {
+        c.classList.toggle('is-active', c.getAttribute('data-tx-kpi') === currentTxStatusFilter);
+      }
+    });
+
+    const activeEl = target === 'active-vips' ? pVips : pLedger;
+    if (activeEl) renderScopedIcons(activeEl);
+  }
+
+  function updateSubscriptionKpis(txs, subs) {
+    const list = Array.isArray(txs) ? txs : [];
+    const subList = Array.isArray(subs) ? subs : [];
+
+    let totalRevenue = 0;
+    let confirmedCount = 0;
+    let pendingCount = 0;
+    let pendingAmount = 0;
+    let rejectedCount = 0;
+    let totalXu = 0;
+
+    list.forEach(t => {
+      const st = normalizeTxStatus(t.status);
+      const vnd = Number(t.amount_vnd) || 0;
+      const xu = Number(t.xu_amount !== undefined ? t.xu_amount : t.amount_xu) || 0;
+      if (st === 'confirmed') {
+        confirmedCount++;
+        totalRevenue += vnd;
+        if (xu > 0) totalXu += xu;
+      } else if (st === 'pending') {
+        pendingCount++;
+        pendingAmount += vnd;
+      } else {
+        rejectedCount++;
+      }
+    });
+
+    const nowMs = Date.now();
+    let activeVipCount = 0;
+    let count1m = 0;
+    let count3m = 0;
+    let count12m = 0;
+
+    subList.forEach(s => {
+      const expMs = s.expires_at ? new Date(s.expires_at).getTime() : 0;
+      const startMs = s.started_at ? new Date(s.started_at).getTime() : 0;
+      const isActive = String(s.status || '').toLowerCase() === 'active' && (!expMs || expMs > nowMs);
+      if (!isActive) return;
+      activeVipCount++;
+      const durationDays = (expMs && startMs) ? Math.round((expMs - startMs) / 86400000) : 30;
+      const planCode = String(s.plan || '').toUpperCase();
+      if (planCode.includes('YEAR') || planCode.includes('FAMILY') || durationDays >= 180) {
+        count12m++;
+      } else if (durationDays >= 60) {
+        count3m++;
+      } else {
+        count1m++;
+      }
+    });
+
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setTxt('subKpiRevenue', formatMoney(totalRevenue));
+    setTxt('subKpiRevenueHint', `${VN_NUMBER_FMT.format(confirmedCount)} giao dịch thành công`);
+    setTxt('subKpiPending', VN_NUMBER_FMT.format(pendingCount));
+    setTxt('subKpiPendingHint', pendingCount > 0 ? `Chờ duyệt ${formatMoney(pendingAmount)}` : 'Không có đơn tồn đọng');
+    setTxt('subKpiActiveVip', VN_NUMBER_FMT.format(activeVipCount));
+    setTxt('subKpiActiveVipHint', `${VN_NUMBER_FMT.format(subList.length)} lượt đăng ký gần nhất`);
+    setTxt('subKpiTotalXu', `${VN_NUMBER_FMT.format(totalXu)} Xu`);
+
+    setTxt('txCountAll', VN_NUMBER_FMT.format(list.length));
+    setTxt('txCountPending', VN_NUMBER_FMT.format(pendingCount));
+    setTxt('txCountConfirmed', VN_NUMBER_FMT.format(confirmedCount));
+    setTxt('txCountRejected', VN_NUMBER_FMT.format(rejectedCount));
+    setTxt('subTabBadgeLedger', VN_NUMBER_FMT.format(list.length));
+    setTxt('subTabBadgeVips', VN_NUMBER_FMT.format(activeVipCount));
+
+    setTxt('subTierCount1m', `${VN_NUMBER_FMT.format(count1m)} hội viên`);
+    setTxt('subTierCount3m', `${VN_NUMBER_FMT.format(count3m)} hội viên`);
+    setTxt('subTierCount12m', `${VN_NUMBER_FMT.format(count12m)} hội viên`);
+
+    const pill = document.getElementById('subPendingAlertPill');
+    if (pill) {
+      if (pendingCount > 0) {
+        pill.classList.add('has-pending');
+        pill.innerHTML = `<span class="sub-status-dot"></span> Có ${pendingCount} đơn chờ đối soát`;
+      } else {
+        pill.classList.remove('has-pending');
+        pill.innerHTML = `<span class="sub-status-dot"></span> Sổ cái đã đối soát đầy đủ`;
+      }
+    }
+  }
+
+  function filterTransactionsByStatus(status, btn) {
+    currentTxStatusFilter = status || 'all';
+    currentTxPage = 1;
+    if (currentSubTab !== 'ledger') {
+      switchSubscriptionsTab('ledger');
+    }
+    document.querySelectorAll('[data-tx-status]').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-tx-status') === currentTxStatusFilter);
+    });
+    if (btn) btn.classList.add('active');
+    document.querySelectorAll('[data-tx-kpi]').forEach(c => {
+      c.classList.toggle('is-active', c.getAttribute('data-tx-kpi') === currentTxStatusFilter);
+    });
+    renderAdminTransactions();
+  }
+
+  function searchTransactions(query) {
+    clearTimeout(txSearchTimer);
+    txSearchTimer = setTimeout(() => {
+      currentTxSearch = (query || '').toLowerCase().trim();
+      currentTxPage = 1;
+      renderAdminTransactions();
+    }, 160);
+  }
+
+  function changeTxPage(page) {
+    currentTxPage = Math.max(1, page);
+    renderAdminTransactions();
+  }
+
+  function changeTxPageSize(size) {
+    txPageSize = parseInt(size, 10) || 10;
+    currentTxPage = 1;
+    renderAdminTransactions();
+  }
+
+  function renderTxPagination(total, totalPages, startIdx, endIdx) {
+    const bar = document.getElementById('txPaginationBar');
+    const infoEl = document.getElementById('txPaginationInfo');
+    const ctrlEl = document.getElementById('txPaginationControls');
+    if (!ctrlEl) return;
+
+    if (bar) bar.style.display = total > 0 ? 'flex' : 'none';
+    if (infoEl) {
+      infoEl.innerHTML = total === 0
+        ? '<span>0 giao dịch</span>'
+        : `<span>Hiển thị <strong>${startIdx + 1} - ${endIdx}</strong> / <strong>${VN_NUMBER_FMT.format(total)}</strong> giao dịch</span><span class="pagination-badge-pill">Trang <b>${currentTxPage}</b> / <b>${totalPages}</b></span>`;
+    }
+
+    if (totalPages <= 1) {
+      ctrlEl.innerHTML = `<button type="button" class="btn btn-xs btn-primary" disabled style="min-width:28px;padding:4px 8px;font-weight:800;">1</button>`;
       return;
     }
 
-    tbody.innerHTML = txs.map(t => {
+    const pages = [];
+    if (totalPages <= 7) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      if (currentTxPage > 3) pages.push('...');
+      for (let i = Math.max(2, currentTxPage - 1); i <= Math.min(totalPages - 1, currentTxPage + 1); i++) {
+        if (!pages.includes(i)) pages.push(i);
+      }
+      if (currentTxPage < totalPages - 2) pages.push('...');
+      if (!pages.includes(totalPages)) pages.push(totalPages);
+    }
+
+    ctrlEl.innerHTML = `
+      <button type="button" class="btn btn-xs btn-outline" ${currentTxPage <= 1 ? 'disabled' : ''} onclick="AdminCore.changeTxPage(${currentTxPage - 1})">Trước</button>
+      ${pages.map(p => p === '...'
+        ? `<span style="padding:0 4px;color:var(--text-dim);">…</span>`
+        : `<button type="button" class="btn btn-xs ${p === currentTxPage ? 'btn-primary' : 'btn-outline'}" style="min-width:28px;padding:4px 8px;font-weight:${p === currentTxPage ? '800' : '600'};" onclick="AdminCore.changeTxPage(${p})">${p}</button>`
+      ).join('')}
+      <button type="button" class="btn btn-xs btn-outline" ${currentTxPage >= totalPages ? 'disabled' : ''} onclick="AdminCore.changeTxPage(${currentTxPage + 1})">Sau</button>
+    `;
+  }
+
+  function renderAdminTransactions(txsOverride) {
+    const tbody = document.getElementById('transactionsTableBody');
+    if (!tbody) return;
+    if (Array.isArray(txsOverride)) cachedTransactions = txsOverride;
+
+    let list = cachedTransactions || [];
+    if (currentTxStatusFilter !== 'all') {
+      list = list.filter(t => normalizeTxStatus(t.status) === currentTxStatusFilter);
+    }
+    if (currentTxSearch) {
+      list = list.filter(t => {
+        const p = t.profiles || {};
+        const code = String(t.tx_code || t.id || '').toLowerCase();
+        return code.includes(currentTxSearch) ||
+          String(p.name || '').toLowerCase().includes(currentTxSearch) ||
+          String(p.email || '').toLowerCase().includes(currentTxSearch) ||
+          String(t.plan_code || '').toLowerCase().includes(currentTxSearch) ||
+          String(t.transfer_content || '').toLowerCase().includes(currentTxSearch) ||
+          String(t.note || '').toLowerCase().includes(currentTxSearch);
+      });
+    }
+
+    const total = list.length;
+    const totalPages = Math.max(1, Math.ceil(total / txPageSize));
+    if (currentTxPage > totalPages) currentTxPage = totalPages;
+    const startIdx = (currentTxPage - 1) * txPageSize;
+    const endIdx = Math.min(startIdx + txPageSize, total);
+    const paged = list.slice(startIdx, endIdx);
+
+    renderTxPagination(total, totalPages, startIdx, endIdx);
+
+    if (!paged.length) {
+      tbody.innerHTML = `<tr><td colspan="7" class="sub-empty-cell">Không có giao dịch nào khớp với bộ lọc hiện tại.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = paged.map(t => {
       const profile = t.profiles || {};
-      const userName = profile.name || 'Người dùng';
+      const userName = profile.name || 'Thành viên';
       const userEmail = profile.email || '';
-      const txCode = t.tx_code || (t.id ? t.id.slice(0, 8).toUpperCase() : 'TX');
-      const amountStr = t.amount_vnd ? ('+' + formatMoney(t.amount_vnd)) : (t.amount_xu ? ('+' + t.amount_xu + ' Xu') : '0đ');
-      
-      let typeBadge = '<span class="badge badge-gold">Gói Xu</span>';
-      if (t.type === 'vip_subscription' || (t.note && t.note.toLowerCase().includes('vip'))) {
-        typeBadge = '<span class="badge badge-pink">Gói VIP</span>';
+      const txId = String(t.id || '');
+      const txCode = t.tx_code || (txId ? txId.slice(0, 8).toUpperCase() : 'TX');
+      const vndVal = Number(t.amount_vnd) || 0;
+      const xuVal = Number(t.xu_amount !== undefined ? t.xu_amount : t.amount_xu) || 0;
+
+      let typeBadge = '<span class="badge badge-amber" style="font-size:10.5px;">Nạp Xu</span>';
+      if (t.type === 'vip_purchase' || t.type === 'vip_subscription' || t.type === 'vip' || (t.plan_code && String(t.plan_code).trim())) {
+        const planLabel = t.plan_code ? `VIP • ${sanitize(t.plan_code)}` : 'Gói VIP';
+        typeBadge = `<span class="badge badge-pink" style="font-size:10.5px;">${planLabel}</span>`;
+      } else if (t.type === 'admin_adjust') {
+        typeBadge = '<span class="badge badge-cyan" style="font-size:10.5px;">Admin Điều Chỉnh</span>';
       } else if (t.type === 'deposit') {
-        typeBadge = '<span class="badge badge-cyan">Nạp Tiền</span>';
+        typeBadge = '<span class="badge badge-cyan" style="font-size:10.5px;">Nạp Tiền</span>';
       }
 
+      const normStatus = normalizeTxStatus(t.status);
       let statusPill = '<span class="status-pill active"><span class="dot"></span> Thành công</span>';
-      if (t.status === 'pending') {
+      if (normStatus === 'pending') {
         statusPill = '<span class="status-pill pending"><span class="dot"></span> Chờ duyệt</span>';
-      } else if (t.status === 'failed' || t.status === 'cancelled') {
-        statusPill = '<span class="status-pill blocked"><span class="dot"></span> Thất bại</span>';
+      } else if (normStatus === 'rejected') {
+        statusPill = '<span class="status-pill blocked"><span class="dot"></span> Từ chối</span>';
       }
 
-      const gateway = t.payment_gateway || t.gateway || 'Ngân hàng / MoMo';
-      const timeAgo = formatTimeAgo(t.created_at);
+      const detailLine = t.transfer_content || t.note || (t.payment_gateway || 'Chuyển khoản ngân hàng / MoMo');
+      const d = t.created_at ? new Date(t.created_at) : null;
+      const timeCompact = d
+        ? `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')} ${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}`
+        : '—';
+      const relTime = formatTimeAgo(t.created_at);
+
+      const amountHtml = `
+        ${vndVal > 0 ? `<div class="sub-amount-vnd">+${formatMoney(vndVal)}</div>` : ''}
+        ${xuVal !== 0 ? `<div class="sub-amount-xu">${xuVal > 0 ? '+' : ''}${VN_NUMBER_FMT.format(xuVal)} Xu</div>` : ''}
+        ${vndVal === 0 && xuVal === 0 ? `<div class="text-dim" style="font-size:12px;">0đ</div>` : ''}
+      `;
 
       return `
-        <tr>
-          <td class="font-mono text-cyan" style="font-weight:700;">#${sanitize(txCode)}</td>
+        <tr style="${normStatus === 'pending' ? 'background: rgba(245, 158, 11, 0.045);' : ''}">
+          <td><span class="sub-tx-code">#${sanitize(txCode)}</span></td>
           <td>
-            <div class="user-cell-name">${sanitize(userName)}</div>
-            ${userEmail ? `<div class="user-cell-email masked-data" data-full="${sanitize(userEmail)}">${sanitize(userEmail)}</div>` : ''}
+            <div class="user-cell-name" style="font-size:13px;cursor:pointer;" onclick="${t.user_id ? `AdminCore.inspectUser('${sanitize(t.user_id)}')` : ''}" title="Nhấp để mở hồ sơ thành viên">${sanitize(userName)}</div>
+            ${userEmail ? `<div class="user-cell-email masked-data" data-full="${sanitize(userEmail)}" style="font-size:11px;">${sanitize(userEmail)}</div>` : ''}
           </td>
-          <td>${typeBadge}</td>
-          <td class="text-emerald" style="font-weight:700;">${amountStr}</td>
-          <td><span class="badge badge-subtle">${sanitize(gateway)}</span></td>
+          <td>
+            <div>${typeBadge}</div>
+            <div class="sub-tx-note" title="${sanitize(detailLine)}">${sanitize(detailLine)}</div>
+          </td>
+          <td class="num-col">${amountHtml}</td>
           <td>${statusPill}</td>
-          <td class="text-dim" style="font-size:12px; white-space:nowrap;">${timeAgo}</td>
-          <td style="text-align: right;">
-            <div class="table-actions-cell">
-              <button class="btn btn-xs btn-ghost" onclick="AdminCore.viewInvoice('${sanitize(txCode)}')">Chi tiết</button>
+          <td class="num-col" style="white-space:nowrap;">
+            <div style="font-weight:700;font-size:11.5px;color:var(--text-primary);">${timeCompact}</div>
+            <div style="font-size:10.5px;color:var(--text-muted);">${relTime}</div>
+          </td>
+          <td style="text-align:right;white-space:nowrap;">
+            <div class="sub-action-group">
+              ${normStatus === 'pending' ? `
+                <button type="button" class="btn btn-xs btn-outline sub-btn-approve" onclick="AdminCore.confirmTransaction('${sanitize(txId)}', '${sanitize(txCode)}')" title="Xác nhận & kích hoạt ngay">
+                  <i data-lucide="check"></i> Duyệt
+                </button>
+                <button type="button" class="btn btn-xs btn-outline sub-btn-reject" onclick="AdminCore.rejectTransaction('${sanitize(txId)}', '${sanitize(txCode)}')" title="Từ chối đơn này">
+                  <i data-lucide="x"></i>
+                </button>
+                <button type="button" class="btn btn-xs btn-outline" style="padding:4px 6px;" onclick="AdminCore.viewInvoice('${sanitize(txId || txCode)}')" title="Xem biên lai chi tiết">
+                  <i data-lucide="receipt"></i>
+                </button>
+              ` : `
+                <button type="button" class="btn btn-xs btn-outline" style="padding:4px 8px;" onclick="AdminCore.viewInvoice('${sanitize(txId || txCode)}')" title="Xem biên lai chi tiết">
+                  <i data-lucide="receipt"></i> Xem
+                </button>
+              `}
             </div>
           </td>
         </tr>
       `;
     }).join('');
-    if (window.lucide) lucide.createIcons();
+
+    renderScopedIcons(tbody);
+    if (state.isMasked) applyDataMaskingState(tbody);
   }
 
-  async function loadAdminTransactions() {
+  function searchActiveVips(query) {
+    clearTimeout(vipSubSearchTimer);
+    vipSubSearchTimer = setTimeout(() => {
+      currentVipSubSearch = (query || '').toLowerCase().trim();
+      renderActiveVipSubscriptions();
+    }, 160);
+  }
+
+  function renderActiveVipSubscriptions() {
+    const tbody = document.getElementById('activeVipsTableBody');
+    if (!tbody) return;
+
+    let list = cachedActiveVipSubs || [];
+    if (currentVipSubSearch) {
+      list = list.filter(s => {
+        const p = s.profiles || {};
+        return String(p.name || '').toLowerCase().includes(currentVipSubSearch) ||
+          String(p.email || '').toLowerCase().includes(currentVipSubSearch) ||
+          String(s.plan || '').toLowerCase().includes(currentVipSubSearch) ||
+          String(s.payment_ref || '').toLowerCase().includes(currentVipSubSearch);
+      });
+    }
+
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="sub-empty-cell">Chưa có bản ghi hội viên VIP nào khớp bộ lọc.</td></tr>`;
+      return;
+    }
+
+    const nowMs = Date.now();
+    tbody.innerHTML = list.map(s => {
+      const p = s.profiles || {};
+      const expMs = s.expires_at ? new Date(s.expires_at).getTime() : 0;
+      const isActive = String(s.status || '').toLowerCase() === 'active' && (!expMs || expMs > nowMs);
+      const daysLeft = expMs ? Math.ceil((expMs - nowMs) / 86400000) : 0;
+      const startStr = s.started_at ? new Date(s.started_at).toLocaleDateString('vi-VN') : '—';
+      const expStr = s.expires_at ? new Date(s.expires_at).toLocaleDateString('vi-VN') : '—';
+
+      const statusBadge = isActive
+        ? `<span class="status-pill active"><span class="dot"></span> Đang hoạt động</span>`
+        : `<span class="status-pill blocked"><span class="dot"></span> Hết hạn / Hủy</span>`;
+
+      const remainHint = isActive && expMs
+        ? `<div style="font-size:11px;color:#059669;font-weight:700;margin-top:2px;">Còn ${daysLeft} ngày</div>`
+        : `<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">Đã kết thúc</div>`;
+
+      return `
+        <tr>
+          <td>
+            <div class="user-cell-name" style="font-size:13px;">${sanitize(p.name || 'Hội viên VIP')}</div>
+            ${p.email ? `<div class="user-cell-email masked-data" data-full="${sanitize(p.email)}" style="font-size:11px;">${sanitize(p.email)}</div>` : ''}
+          </td>
+          <td><span class="badge badge-gold" style="font-size:11px;"><i data-lucide="crown" style="width:11px;height:11px;"></i> ${sanitize(s.plan || 'PREMIUM')}</span></td>
+          <td>${statusBadge}</td>
+          <td style="font-size:12px;font-weight:600;color:var(--text-secondary);font-variant-numeric:tabular-nums;">${startStr}</td>
+          <td>
+            <div style="font-size:12px;font-weight:700;color:var(--text-primary);font-variant-numeric:tabular-nums;">${expStr}</div>
+            ${remainHint}
+          </td>
+          <td style="text-align:right;">
+            <div style="display:inline-flex;align-items:center;gap:8px;justify-content:flex-end;">
+              ${s.payment_ref ? `<code style="font-size:11px;background:#f5f0e6;color:#57534e;padding:2px 6px;border-radius:5px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${sanitize(s.payment_ref)}</code>` : ''}
+              ${s.user_id ? `<button type="button" class="btn btn-xs btn-outline" onclick="AdminCore.inspectUser('${sanitize(s.user_id)}')"><i data-lucide="eye"></i> Hồ sơ</button>` : ''}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+    renderScopedIcons(tbody);
+    if (state.isMasked) applyDataMaskingState(tbody);
+  }
+
+  function openTransactionInvoiceDrawer(idOrCode) {
+    const key = String(idOrCode || '');
+    const tx = (cachedTransactions || []).find(t =>
+      String(t.id) === key ||
+      String(t.tx_code || '') === key ||
+      (t.id && t.id.slice(0, 8).toUpperCase() === key.toUpperCase())
+    );
+    if (!tx) {
+      showToast(`Không tìm thấy thông tin chi tiết giao dịch #${key}`, 'warning');
+      return;
+    }
+
+    const p = tx.profiles || {};
+    const txId = String(tx.id || '');
+    const txCode = tx.tx_code || (txId ? txId.slice(0, 8).toUpperCase() : 'TX');
+    const normStatus = normalizeTxStatus(tx.status);
+    const vndVal = Number(tx.amount_vnd) || 0;
+    const xuVal = Number(tx.xu_amount !== undefined ? tx.xu_amount : tx.amount_xu) || 0;
+    const createdStr = tx.created_at ? new Date(tx.created_at).toLocaleString('vi-VN') : '—';
+    const confirmedStr = tx.confirmed_at ? new Date(tx.confirmed_at).toLocaleString('vi-VN') : 'Chưa xác nhận';
+
+    const statusBadge = normStatus === 'confirmed'
+      ? '<span class="badge badge-emerald">ĐÃ XÁC NHẬN</span>'
+      : (normStatus === 'pending'
+        ? '<span class="badge badge-amber">CHỜ ĐỐI SOÁT</span>'
+        : '<span class="badge badge-rose">ĐÃ TỪ CHỐI</span>');
+
+    const bodyHtml = `
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div style="padding:14px 16px;border-radius:12px;background:#faf7f2;border:1px solid #e7e0d3;display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div>
+            <div style="font-size:11px;font-weight:700;color:#78716c;text-transform:uppercase;">MÃ GIAO DỊCH</div>
+            <div style="font-size:18px;font-weight:800;color:#0369a1;font-family:monospace;margin-top:2px;">#${sanitize(txCode)}</div>
+          </div>
+          ${statusBadge}
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div style="padding:12px 14px;border-radius:11px;background:#ffffff;border:1px solid #e7e0d3;">
+            <div style="font-size:11px;font-weight:700;color:#78716c;text-transform:uppercase;">SỐ TIỀN VNĐ</div>
+            <div style="font-size:18px;font-weight:800;color:#059669;margin-top:4px;font-variant-numeric:tabular-nums;">${formatMoney(vndVal)}</div>
+          </div>
+          <div style="padding:12px 14px;border-radius:11px;background:#ffffff;border:1px solid #e7e0d3;">
+            <div style="font-size:11px;font-weight:700;color:#78716c;text-transform:uppercase;">SỐ XU QUY ĐỔI</div>
+            <div style="font-size:18px;font-weight:800;color:#b45309;margin-top:4px;font-variant-numeric:tabular-nums;">${xuVal > 0 ? '+' : ''}${VN_NUMBER_FMT.format(xuVal)} Xu</div>
+          </div>
+        </div>
+
+        <div style="padding:14px 16px;border-radius:12px;background:#ffffff;border:1px solid #e7e0d3;display:flex;flex-direction:column;gap:10px;font-size:13px;">
+          <div style="display:flex;justify-content:space-between;gap:10px;">
+            <span style="color:#78716c;">Khách hàng</span>
+            <strong style="color:#1c1917;text-align:right;">${sanitize(p.name || 'Thành viên')}</strong>
+          </div>
+          ${p.email ? `<div style="display:flex;justify-content:space-between;gap:10px;"><span style="color:#78716c;">Email</span><span style="color:#44403c;">${sanitize(p.email)}</span></div>` : ''}
+          <div style="display:flex;justify-content:space-between;gap:10px;">
+            <span style="color:#78716c;">Loại / Mã gói</span>
+            <strong style="color:#92400e;">${sanitize(tx.type || 'N/A')}${tx.plan_code ? ' • ' + sanitize(tx.plan_code) : ''}</strong>
+          </div>
+          <div style="display:flex;justify-content:space-between;gap:10px;">
+            <span style="color:#78716c;">Thời gian tạo</span>
+            <span style="color:#1c1917;font-variant-numeric:tabular-nums;">${createdStr}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;gap:10px;">
+            <span style="color:#78716c;">Thời điểm đối soát</span>
+            <span style="color:#1c1917;font-variant-numeric:tabular-nums;">${confirmedStr}</span>
+          </div>
+        </div>
+
+        <div style="padding:14px 16px;border-radius:12px;background:#faf7f2;border:1px solid #e7e0d3;">
+          <div style="font-size:11px;font-weight:700;color:#78716c;text-transform:uppercase;margin-bottom:6px;">NỘI DUNG CHUYỂN KHOẢN &amp; GHI CHÚ</div>
+          <div style="font-size:12.5px;color:#1c1917;line-height:1.5;word-break:break-word;">${sanitize(tx.transfer_content || 'Không có nội dung chuyển khoản')}</div>
+          ${tx.note ? `<div style="font-size:12px;color:#57534e;margin-top:6px;padding-top:6px;border-top:1px dashed #dcd3c4;">Ghi chú Admin: ${sanitize(tx.note)}</div>` : ''}
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+          ${tx.user_id ? `<button type="button" class="btn btn-outline btn-sm" onclick="AdminCore.inspectUser('${sanitize(tx.user_id)}')"><i data-lucide="user"></i> Mở Hồ Sơ Khách</button>` : ''}
+          ${normStatus === 'pending' ? `
+            <button type="button" class="btn btn-primary btn-sm" onclick="AdminCore.confirmTransaction('${sanitize(txId)}', '${sanitize(txCode)}')"><i data-lucide="check"></i> Duyệt Giao Dịch</button>
+            <button type="button" class="btn btn-outline btn-sm" style="border-color:#fecaca;color:#be123c;background:#fef2f2;" onclick="AdminCore.rejectTransaction('${sanitize(txId)}', '${sanitize(txCode)}')"><i data-lucide="x"></i> Từ Chối</button>
+          ` : ''}
+        </div>
+      </div>
+    `;
+
+    openDrawer(`Biên Lai Giao Dịch #${txCode}`, bodyHtml);
+  }
+
+  async function confirmTransaction(txId, displayCode) {
+    if (!txId) return;
+    const ok = await showConfirmDialog({
+      title: 'Xác nhận thanh toán',
+      message: `Xác nhận đã nhận tiền cho giao dịch #${displayCode || txId}? Hệ thống sẽ tự động kích hoạt VIP hoặc cộng Xu cho khách hàng ngay lập tức.`,
+      confirmText: 'Duyệt & Kích hoạt',
+      cancelText: 'Hủy'
+    });
+    if (!ok) return;
+
+    const token = getAdminToken();
+    try {
+      const res = await fetch(`/api/transactions/${encodeURIComponent(txId)}/confirm`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ note: 'Đã đối soát và duyệt trên trang Gói VIP & Doanh Thu' })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message || `Đã duyệt giao dịch #${displayCode}!`, 'success');
+        closeDrawer();
+        AdminCache.clear('transactions_list');
+        loadAdminTransactions(true);
+      } else {
+        showToast(data.message || 'Không thể xác nhận giao dịch.', 'error');
+      }
+    } catch (e) {
+      showToast('Lỗi kết nối máy chủ khi duyệt giao dịch.', 'error');
+    }
+  }
+
+  async function rejectTransaction(txId, displayCode) {
+    if (!txId) return;
+    const ok = await showConfirmDialog({
+      title: 'Từ chối giao dịch',
+      message: `Bạn có chắc chắn muốn TỪ CHỐI giao dịch #${displayCode || txId} không?`,
+      confirmText: 'Từ chối đơn',
+      cancelText: 'Hủy',
+      danger: true
+    });
+    if (!ok) return;
+
+    const token = getAdminToken();
+    try {
+      const res = await fetch(`/api/transactions/${encodeURIComponent(txId)}/reject`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ note: 'Từ chối do không khớp đối soát chuyển khoản' })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        showToast(data.message || `Đã từ chối giao dịch #${displayCode}.`, 'warning');
+        closeDrawer();
+        AdminCache.clear('transactions_list');
+        loadAdminTransactions(true);
+      } else {
+        showToast(data.message || 'Không thể từ chối giao dịch.', 'error');
+      }
+    } catch (e) {
+      showToast('Lỗi kết nối máy chủ khi từ chối giao dịch.', 'error');
+    }
+  }
+
+  async function loadAdminTransactions(force = false) {
     const tbody = document.getElementById('transactionsTableBody');
     if (!tbody) return;
 
-    const cached = AdminCache.get('transactions_list');
-    if (cached) {
-      renderAdminTransactions(cached);
+    applySavedTierOverrides();
+
+    const cached = !force ? AdminCache.get('transactions_list') : null;
+    if (cached && Array.isArray(cached.txs)) {
+      cachedTransactions = cached.txs;
+      cachedActiveVipSubs = cached.subs || [];
+      updateSubscriptionKpis(cachedTransactions, cachedActiveVipSubs);
+      renderAdminTransactions();
+      renderActiveVipSubscriptions();
     } else {
-      tbody.innerHTML = `<tr><td colspan="8" class="text-center" style="padding:24px;"><div style="display:flex;align-items:center;justify-content:center;gap:8px;color:var(--text-dim);"><i data-lucide="loader-2" class="spin"></i> Đang tải sổ cái giao dịch...</div></td></tr>`;
-      if (window.lucide) lucide.createIcons();
+      tbody.innerHTML = renderTableSkeleton(7, 6);
+    }
+
+    const btnRefresh = document.getElementById('btnRefreshTransactions');
+    if (btnRefresh && force) {
+      btnRefresh.disabled = true;
+      btnRefresh.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Đang tải...';
+      renderScopedIcons(btnRefresh);
     }
 
     const token = getAdminToken();
-    if (!token) return;
+    const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+    const qForce = force ? '&force=true' : '';
 
     try {
-      const res = await fetch('/api/admin/transactions?limit=30', {
-        headers: { 'Authorization': 'Bearer ' + token },
-        credentials: 'omit'
-      });
-      const data = await res.json();
-      if (data.success && data.data) {
-        AdminCache.set('transactions_list', data.data);
-        renderAdminTransactions(data.data);
+      const [txRes, subRes] = await Promise.all([
+        fetch(`/api/admin/transactions?limit=150${qForce}`, {
+          headers, credentials: 'same-origin', signal: getPageSignal()
+        }),
+        fetch(`/api/subscriptions/all${force ? '?force=true' : ''}`, {
+          headers, credentials: 'same-origin', signal: getPageSignal()
+        }).catch(() => null)
+      ]);
+
+      const txJson = await txRes.json();
+      const subJson = subRes && subRes.ok ? await subRes.json().catch(() => ({})) : {};
+
+      if (txJson && txJson.success && Array.isArray(txJson.data)) {
+        cachedTransactions = txJson.data;
+        cachedActiveVipSubs = Array.isArray(subJson.data) ? subJson.data : cachedActiveVipSubs;
+        AdminCache.set('transactions_list', { txs: cachedTransactions, subs: cachedActiveVipSubs });
+        updateSubscriptionKpis(cachedTransactions, cachedActiveVipSubs);
+        renderAdminTransactions();
+        renderActiveVipSubscriptions();
+        if (force) showToast('Đã đồng bộ sổ cái giao dịch & gói VIP mới nhất!', 'success');
       }
     } catch (e) {
+      if (e && e.name === 'AbortError') return;
       console.error('[Admin] Load transactions error:', e);
       if (!cached) {
-        tbody.innerHTML = `<tr><td colspan="8" class="text-center text-rose" style="padding: 24px;">Lỗi kết nối máy chủ.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="sub-empty-cell" style="color:var(--rose);">Lỗi kết nối máy chủ khi tải sổ cái giao dịch.</td></tr>`;
+      }
+    } finally {
+      if (btnRefresh) {
+        btnRefresh.disabled = false;
+        btnRefresh.innerHTML = '<i data-lucide="refresh-cw"></i> Làm Mới';
+        renderScopedIcons(btnRefresh);
       }
     }
   }
 
-  // ─── INSTANT MODULAR PAGE INITIALIZER (CALLED ON BOOT & SPA PAGE SWAPS) ───
-  function initCurrentAdminPage() {
+  Object.assign(window.AdminCore, {
+    switchSubscriptionsTab,
+    filterTransactionsByStatus,
+    searchTransactions,
+    changeTxPage,
+    changeTxPageSize,
+    searchActiveVips,
+    confirmTransaction,
+    rejectTransaction,
+    openSubPackModal,
+    closeSubPackModal,
+    saveSubPackConfig
+  });
+
+  // ─── PAGE CLEANUP BEFORE PJAX SWAP ───
+  let userSearchTimer = null;
+  let commentSearchTimer = null;
+  let movieSearchTimer = null;
+
+  function cleanupCurrentAdminPage() {
+    if (dashboardTelemetryTimer) {
+      clearInterval(dashboardTelemetryTimer);
+      dashboardTelemetryTimer = null;
+    }
+
+    clearTimeout(secSearchTimer);
+    clearTimeout(auditSearchTimer);
+    clearTimeout(txSearchTimer);
+    clearTimeout(vipSubSearchTimer);
+    clearTimeout(trendingSearchTimer);
+    clearTimeout(userSearchTimer);
+    clearTimeout(commentSearchTimer);
+    clearTimeout(movieSearchTimer);
+
+    if (currentPageAbortController) {
+      try { currentPageAbortController.abort(); } catch (_) {}
+    }
+    currentPageAbortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+
+    destroyActiveHlsPreview();
+    closeDrawer();
+
+    if (dashboardChartInstance) {
+      try { dashboardChartInstance.destroy(); } catch (_) {}
+      dashboardChartInstance = null;
+    }
+    lastDashboardPayloadHash = '';
+    lastMoviesRenderState = null;
+    moviesGridRendered = false;
+    currentUsersPage = 1;
+    currentUserStreakFilter = '';
+  }
+
+  // ─── ONE-TIME SHELL INITIALIZER (GUARDED BY window.__aphimAdminShellInit) ───
+  function initShellOnce() {
+    if (window.__aphimAdminShellInit) return;
+    window.__aphimAdminShellInit = true;
+
+    tagInitialPageModals();
+    AdminNavigator.init();
     initCommandPalette();
     initDrawer();
+    initSidebarCollapse();
+    initDataMasking();
+    initNotificationDropdown();
+
+    // Delegated header/sidebar action buttons & UI click audio (ZERO el.onclick overwrites!)
+    document.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!target || !target.closest) return;
+
+      const lockEyeBtn = target.closest('#lockEyeBtn');
+      if (lockEyeBtn && !lockEyeBtn.hasAttribute('onclick')) {
+        e.preventDefault();
+        window.togglePasswordVisibility('unlockPassword', lockEyeBtn);
+        return;
+      }
+
+      if (target.closest('#btnToggleMasking')) {
+        toggleDataMasking();
+        return;
+      }
+      if (target.closest('#btnQuickLock')) {
+        lockAdminScreen();
+        return;
+      }
+      if (target.closest('#btnAdminLogout')) {
+        logoutAdmin(false);
+        return;
+      }
+
+      // Close mobile sidebar when clicking any sidebar nav item or mobile backdrop
+      if (target.closest('.admin-sidebar-backdrop')) {
+        setMobileSidebarOpen(false);
+        return;
+      }
+      if (target.closest('.sidebar-nav .nav-item')) {
+        setMobileSidebarOpen(false);
+      }
+
+      // Delegated UI audio feedback (singleton AudioContext)
+      if (target.closest('.btn, .nav-item, .pill-btn, .view-btn')) {
+        playUiSound('click');
+      }
+    });
+
+    // Single visibilitychange handler (throttled: only refreshes Dashboard if >= 30s stale)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      const isDashboard = document.getElementById('trafficAnalyticsChart') || document.getElementById('kpiRevenue');
+      if (isDashboard && (Date.now() - lastDashboardFetchAt) >= 30000) {
+        animateKpiNumbers(false, true);
+      }
+    });
+
+    // Throttled inactivity auto-lock reset on user interaction
+    let lastActivityReset = Date.now();
+    const bumpActivity = () => {
+      const now = Date.now();
+      if (now - lastActivityReset > 30000) {
+        lastActivityReset = now;
+        resetInactivityTimer();
+      }
+    };
+    document.addEventListener('pointerdown', bumpActivity, { passive: true });
+    window.addEventListener('keydown', bumpActivity, { passive: true });
+  }
+
+  // ─── INSTANT MODULAR PAGE INITIALIZER (CONTENT INSIDE .admin-main ONLY) ───
+  function initCurrentAdminPage(isPjax = false) {
     resetInactivityTimer();
+
+    if (state.isMasked) {
+      const mainEl = document.querySelector('.admin-main');
+      if (mainEl) applyDataMaskingState(mainEl);
+    }
+
+    const activePage = (document.body.getAttribute('data-page') || '').toLowerCase();
+    const v = getAdminAssetVersion();
 
     // 1. Dashboard Page
     if (document.getElementById('trafficAnalyticsChart') || document.getElementById('kpiRevenue')) {
-      animateKpiNumbers();
-      startDashboardTelemetry();
+      const bootDashboard = () => {
+        animateKpiNumbers();
+        startDashboardTelemetry();
+      };
+      if (typeof window.Chart === 'undefined') {
+        ensureScript('https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js', () => typeof window.Chart !== 'undefined')
+          .then(bootDashboard);
+      } else {
+        bootDashboard();
+      }
     }
 
     // 2. Users Page
     if (document.getElementById('usersTableBody') || document.getElementById('kpiTotalUsers')) {
+      mergeDynamicFramesMap();
       loadUsers();
       loadUserPageKpis();
-      let searchTimeout = null;
       const userSearchEl = document.getElementById('userSearchInput');
       if (userSearchEl) {
         userSearchEl.oninput = () => {
-          clearTimeout(searchTimeout);
-          searchTimeout = setTimeout(() => {
+          clearTimeout(userSearchTimer);
+          userSearchTimer = setTimeout(() => {
             currentUsersPage = 1;
             loadUsers();
           }, 200);
         };
         userSearchEl.onkeyup = (e) => {
           if (e.key === 'Enter') {
-            clearTimeout(searchTimeout);
+            clearTimeout(userSearchTimer);
             currentUsersPage = 1;
             loadUsers();
           }
@@ -5657,26 +8019,23 @@
       if (uFrame) uFrame.onchange = () => { currentUsersPage = 1; loadUsers(); };
       const uSort = document.getElementById('userSortFilter');
       if (uSort) uSort.onchange = () => { currentUsersPage = 1; loadUsers(); };
-      const uStreak = document.getElementById('userStreakFilter');
-      if (uStreak) uStreak.onchange = () => { currentUsersPage = 1; loadUsers(); };
     }
 
     // 3. Comments Page
     if (document.getElementById('commentsTableBody')) {
       loadAdminComments();
-      let cmtTimeout = null;
       const cmtSearchEl = document.getElementById('commentSearchInput');
       if (cmtSearchEl) {
         cmtSearchEl.oninput = () => {
-          clearTimeout(cmtTimeout);
-          cmtTimeout = setTimeout(() => {
+          clearTimeout(commentSearchTimer);
+          commentSearchTimer = setTimeout(() => {
             currentCommentsPage = 1;
             loadAdminComments();
           }, 200);
         };
         cmtSearchEl.onkeyup = (e) => {
           if (e.key === 'Enter') {
-            clearTimeout(cmtTimeout);
+            clearTimeout(commentSearchTimer);
             currentCommentsPage = 1;
             loadAdminComments();
           }
@@ -5691,19 +8050,19 @@
 
     // 4. Movies Page
     if (document.getElementById('moviesTableBody')) {
+      currentMovieViewMode = 'table';
       loadAdminMovies(1);
-      let movieTimeout = null;
       const movieSearchEl = document.getElementById('movieSearchInput');
       if (movieSearchEl) {
         movieSearchEl.oninput = () => {
-          clearTimeout(movieTimeout);
-          movieTimeout = setTimeout(() => {
+          clearTimeout(movieSearchTimer);
+          movieSearchTimer = setTimeout(() => {
             loadAdminMovies(1);
-          }, 250);
+          }, 220);
         };
         movieSearchEl.onkeyup = (e) => {
           if (e.key === 'Enter') {
-            clearTimeout(movieTimeout);
+            clearTimeout(movieSearchTimer);
             loadAdminMovies(1);
           }
         };
@@ -5716,8 +8075,12 @@
       if (mStat) mStat.onchange = () => loadAdminMovies(1);
     }
 
-    // 5. Transactions Page
+    // 5. Transactions & VIP Subscriptions Page
     if (document.getElementById('transactionsTableBody')) {
+      currentTxStatusFilter = 'all';
+      currentTxSearch = '';
+      currentTxPage = 1;
+      currentSubTab = 'ledger';
       loadAdminTransactions();
     }
 
@@ -5726,14 +8089,11 @@
       if (window.DesktopHeroAdmin && typeof window.DesktopHeroAdmin.init === 'function') {
         window.DesktopHeroAdmin.init();
       } else {
-        const s = document.createElement('script');
-        s.src = '/js/admin/desktop-hero-admin.js?v=' + Date.now();
-        s.onload = () => {
+        ensureScript(`/js/admin/desktop-hero-admin.js?v=${v}`, () => !!window.DesktopHeroAdmin).then(() => {
           if (window.DesktopHeroAdmin && typeof window.DesktopHeroAdmin.init === 'function') {
             window.DesktopHeroAdmin.init();
           }
-        };
-        document.body.appendChild(s);
+        });
       }
     }
 
@@ -5741,110 +8101,236 @@
       if (window.MobileShowcaseAdmin && typeof window.MobileShowcaseAdmin.init === 'function') {
         window.MobileShowcaseAdmin.init();
       } else {
-        const s = document.createElement('script');
-        s.src = '/js/admin/mobile-3d-showcase-admin.js?v=' + Date.now();
-        s.onload = () => {
+        ensureScript(`/js/admin/mobile-3d-showcase-admin.js?v=${v}`, () => !!window.MobileShowcaseAdmin).then(() => {
           if (window.MobileShowcaseAdmin && typeof window.MobileShowcaseAdmin.init === 'function') {
             window.MobileShowcaseAdmin.init();
           }
-        };
-        document.body.appendChild(s);
+        });
       }
     }
 
     // 7. Google Trends 24h Page
     if (document.getElementById('trendsTableBody')) {
-      if (window.TrendsAdmin && typeof window.TrendsAdmin.loadData === 'function') {
-        window.TrendsAdmin.loadData();
+      const invokeTrends = () => {
+        if (window.AdminTrends && typeof window.AdminTrends.init === 'function') {
+          window.AdminTrends.init();
+        } else if (window.TrendsAdmin && typeof window.TrendsAdmin.init === 'function') {
+          window.TrendsAdmin.init();
+        } else if (window.TrendsAdmin && typeof window.TrendsAdmin.loadData === 'function') {
+          window.TrendsAdmin.loadData();
+        }
+      };
+      if (window.AdminTrends || window.TrendsAdmin) {
+        invokeTrends();
       } else {
-        const s = document.createElement('script');
-        s.src = '/js/admin/trends.js?v=' + Date.now();
-        s.onload = () => {
-          if (window.TrendsAdmin && typeof window.TrendsAdmin.loadData === 'function') {
-            window.TrendsAdmin.loadData();
-          }
-        };
-        document.body.appendChild(s);
+        ensureScript(`/js/admin/trends.js?v=${v}`, () => !!(window.AdminTrends || window.TrendsAdmin)).then(invokeTrends);
       }
     }
 
-    // 7B. Security Access & Threat Intelligence Logs
-    if (document.getElementById('securityLogsTableBody')) {
-      loadSecurityLogs();
-    }
-
-    // 8. Header Actions & Logout
-    const btnToggleMasking = document.getElementById('btnToggleMasking');
-    if (btnToggleMasking) btnToggleMasking.onclick = toggleDataMasking;
-    initDataMasking();
-
-    const btnQuickLock = document.getElementById('btnQuickLock');
-    if (btnQuickLock) btnQuickLock.onclick = lockAdminScreen;
-
-    initNotificationDropdown();
-    initSidebarCollapse();
-
-    const btnAdminLogout = document.getElementById('btnAdminLogout');
-    if (btnAdminLogout) {
-      btnAdminLogout.onclick = () => {
-        if (confirm('Bạn có chắc muốn đăng xuất khỏi hệ thống Admin?')) {
-          localStorage.removeItem('aphim_admin_token');
-          localStorage.removeItem('aphim_admin_user');
-          document.cookie = 'aphim_admin_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT';
-          AdminCache.clear();
-          window.location.href = getAdminLoginUrl();
+    // 8. Social Studio AI Page
+    if (activePage === 'social-studio' || document.querySelector('.studio-container')) {
+      if (isPjax || !window.__aphimSocialStudioBooted) {
+        if (window.SocialStudio && typeof window.SocialStudio.init === 'function') {
+          ensureStylesheet(`/css/admin-social-studio.css?v=${v}`);
+          window.__aphimSocialStudioBooted = true;
+          window.SocialStudio.init();
+        } else {
+          Promise.all([
+            ensureStylesheet(`/css/admin-social-studio.css?v=${v}`),
+            ensureScript(`/js/admin/social-studio.js?v=${v}`, () => !!window.SocialStudio)
+          ]).then(() => {
+            window.__aphimSocialStudioBooted = true;
+            if (window.SocialStudio && typeof window.SocialStudio.init === 'function') {
+              window.SocialStudio.init();
+            }
+          });
         }
-      };
+      }
     }
 
-    // Attach click audio to buttons
-    document.querySelectorAll('.btn, .nav-item, .pill-btn, .view-btn').forEach(el => {
-      el.onclick = () => playUiSound('click');
-    });
+    // 9. Security Access, Admin Audit & RBAC Permissions Center
+    if (document.getElementById('securityLogsTableBody')) {
+      currentSecTab = 'logs';
+      currentSecScope = 'all';
+      currentSecFilter = 'all';
+      currentAuditCategory = 'all';
+      loadSecurityLogs();
+      loadSecurityRbac();
+    }
 
-    if (window.lucide) lucide.createIcons();
+    // 10. Settings Page (ensure frames catalog if needed)
+    if (activePage === 'settings') {
+      ensureScript(`/js/admin/frames-catalog.js?v=${v}`, () => !!window.ADMIN_FRAMES_MAP).then(mergeDynamicFramesMap);
+    }
   }
 
-  // ─── 8. ENTERPRISE SIDEBAR COLLAPSE / MINI-SIDEBAR ENGINE ───
+  // ─── 8. ENTERPRISE SIDEBAR COLLAPSE & MOBILE OFF-CANVAS DRAWER ENGINE ───
+  function ensureMobileSidebarBackdrop() {
+    let backdrop = document.querySelector('.admin-sidebar-backdrop');
+    if (!backdrop) {
+      backdrop = document.createElement('div');
+      backdrop.className = 'admin-sidebar-backdrop';
+      backdrop.id = 'adminSidebarBackdrop';
+      backdrop.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(backdrop);
+    }
+    return backdrop;
+  }
+
+  function setMobileSidebarOpen(open) {
+    const isOpen = !!open;
+    const sidebar = document.getElementById('adminSidebar');
+    const backdrop = isOpen ? ensureMobileSidebarBackdrop() : document.querySelector('.admin-sidebar-backdrop');
+    const toggleBtn = document.getElementById('mobileMenuToggle');
+    if (sidebar) sidebar.classList.toggle('mobile-open', isOpen);
+    if (backdrop) {
+      backdrop.classList.toggle('open', isOpen);
+      backdrop.setAttribute('aria-hidden', String(!isOpen));
+    }
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', String(isOpen));
+    }
+    document.body.classList.toggle('mobile-sidebar-open', isOpen);
+  }
+
+  let sidebarFloatingTooltipEl = null;
+  let activeTooltipNavItem = null;
+
+  function ensureSidebarFloatingTooltip() {
+    if (!sidebarFloatingTooltipEl || !sidebarFloatingTooltipEl.isConnected) {
+      sidebarFloatingTooltipEl = document.getElementById('adminSidebarFloatingTooltip');
+      if (!sidebarFloatingTooltipEl) {
+        sidebarFloatingTooltipEl = document.createElement('div');
+        sidebarFloatingTooltipEl.id = 'adminSidebarFloatingTooltip';
+        sidebarFloatingTooltipEl.className = 'admin-sidebar-floating-tooltip';
+        sidebarFloatingTooltipEl.setAttribute('role', 'tooltip');
+        sidebarFloatingTooltipEl.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(sidebarFloatingTooltipEl);
+      }
+    }
+    return sidebarFloatingTooltipEl;
+  }
+
+  function hideSidebarFloatingTooltip() {
+    activeTooltipNavItem = null;
+    if (sidebarFloatingTooltipEl) {
+      sidebarFloatingTooltipEl.classList.remove('visible');
+      sidebarFloatingTooltipEl.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function showSidebarFloatingTooltip(navItem) {
+    if (!navItem || window.innerWidth <= 960) {
+      hideSidebarFloatingTooltip();
+      return;
+    }
+    const isCollapsed =
+      document.documentElement.classList.contains('sidebar-collapsed') ||
+      document.body.classList.contains('sidebar-collapsed') ||
+      !!document.getElementById('adminSidebar')?.classList.contains('collapsed');
+    if (!isCollapsed) {
+      hideSidebarFloatingTooltip();
+      return;
+    }
+
+    const label =
+      navItem.getAttribute('data-tooltip') ||
+      navItem.querySelector('.nav-item-label')?.textContent?.trim() ||
+      '';
+    if (!label) {
+      hideSidebarFloatingTooltip();
+      return;
+    }
+
+    const tip = ensureSidebarFloatingTooltip();
+    activeTooltipNavItem = navItem;
+    tip.textContent = label;
+    const itemRect = navItem.getBoundingClientRect();
+    const sidebarEl = document.getElementById('adminSidebar');
+    const sidebarRight = sidebarEl ? sidebarEl.getBoundingClientRect().right : itemRect.right;
+    const anchorRight = Math.max(sidebarRight, itemRect.right);
+    const centerY = Math.max(24, Math.min(window.innerHeight - 24, itemRect.top + itemRect.height / 2));
+    tip.style.left = Math.round(anchorRight + 10) + 'px';
+    tip.style.top = Math.round(centerY) + 'px';
+    tip.setAttribute('aria-hidden', 'false');
+    tip.classList.add('visible');
+  }
+
+  function initCollapsedSidebarTooltip() {
+    const sidebar = document.getElementById('adminSidebar');
+    if (!sidebar || sidebar.dataset.tooltipBound === '1') return;
+    sidebar.dataset.tooltipBound = '1';
+
+    sidebar.addEventListener('mouseover', (e) => {
+      const navItem = e.target && e.target.closest ? e.target.closest('.sidebar-nav .nav-item') : null;
+      if (navItem) {
+        if (navItem !== activeTooltipNavItem) showSidebarFloatingTooltip(navItem);
+      } else if (activeTooltipNavItem) {
+        hideSidebarFloatingTooltip();
+      }
+    });
+
+    sidebar.addEventListener('mouseleave', hideSidebarFloatingTooltip);
+
+    sidebar.addEventListener('focusin', (e) => {
+      const navItem = e.target && e.target.closest ? e.target.closest('.sidebar-nav .nav-item') : null;
+      if (navItem) showSidebarFloatingTooltip(navItem);
+    });
+
+    sidebar.addEventListener('focusout', (e) => {
+      const nextEl = e.relatedTarget;
+      if (!nextEl || !sidebar.contains(nextEl)) hideSidebarFloatingTooltip();
+    });
+
+    sidebar.addEventListener('click', hideSidebarFloatingTooltip);
+
+    const navScroll = sidebar.querySelector('.sidebar-nav');
+    if (navScroll) {
+      navScroll.addEventListener('scroll', hideSidebarFloatingTooltip, { passive: true });
+    }
+    window.addEventListener('resize', () => {
+      if (!activeTooltipNavItem) return;
+      if (window.innerWidth <= 960) {
+        hideSidebarFloatingTooltip();
+      } else {
+        showSidebarFloatingTooltip(activeTooltipNavItem);
+      }
+    }, { passive: true });
+  }
+
   function initSidebarCollapse() {
-    const isCollapsed = localStorage.getItem('aphim_admin_sidebar_collapsed') === 'true';
+    let isCollapsed = false;
+    try {
+      isCollapsed = localStorage.getItem('aphim_admin_sidebar_collapsed') === 'true';
+    } catch (e) {}
     applySidebarCollapseState(isCollapsed);
+    initCollapsedSidebarTooltip();
 
-    // Bind sidebar collapse toggle button
-    const btnToggleSidebarCollapse = document.getElementById('btnToggleSidebarCollapse');
-    if (btnToggleSidebarCollapse) {
-      btnToggleSidebarCollapse.onclick = (e) => {
+    // Delegated click handlers for collapse & mobile off-canvas toggle
+    document.addEventListener('click', (e) => {
+      const target = e.target;
+      if (!target || !target.closest) return;
+
+      if (target.closest('#btnToggleSidebarCollapse') || target.closest('#headerSidebarToggle')) {
         e.preventDefault();
         toggleSidebarCollapse();
-      };
-    }
+        return;
+      }
 
-    // Bind header sidebar toggle button
-    const headerSidebarToggle = document.getElementById('headerSidebarToggle');
-    if (headerSidebarToggle) {
-      headerSidebarToggle.onclick = (e) => {
-        e.preventDefault();
-        toggleSidebarCollapse();
-      };
-    }
-
-    // Bind mobile menu toggle
-    const mobileMenuToggle = document.getElementById('mobileMenuToggle');
-    if (mobileMenuToggle) {
-      mobileMenuToggle.onclick = (e) => {
+      if (target.closest('#mobileMenuToggle')) {
         e.preventDefault();
         const sidebar = document.getElementById('adminSidebar');
-        if (sidebar) {
-          sidebar.classList.toggle('mobile-open');
-        }
-      };
-    }
+        const currentlyOpen = !!(sidebar && sidebar.classList.contains('mobile-open'));
+        setMobileSidebarOpen(!currentlyOpen);
+      }
+    });
 
-    // Keyboard shortcut: Ctrl + B or Cmd + B
+    // Keyboard shortcut: Ctrl + B or Cmd + B (bound ONCE in shell)
     window.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && !e.shiftKey && !e.altKey) {
-        const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
-        if (activeTag !== 'input' && activeTag !== 'textarea') {
+        const activeEl = document.activeElement;
+        const activeTag = activeEl ? activeEl.tagName.toLowerCase() : '';
+        if (activeTag !== 'input' && activeTag !== 'textarea' && activeTag !== 'select' && !(activeEl && activeEl.isContentEditable)) {
           e.preventDefault();
           toggleSidebarCollapse();
         }
@@ -5853,52 +8339,69 @@
   }
 
   function toggleSidebarCollapse() {
-    const currentlyCollapsed = document.body.classList.contains('sidebar-collapsed');
+    const currentlyCollapsed =
+      document.documentElement.classList.contains('sidebar-collapsed') ||
+      document.body.classList.contains('sidebar-collapsed');
     const newState = !currentlyCollapsed;
     applySidebarCollapseState(newState);
     try {
       localStorage.setItem('aphim_admin_sidebar_collapsed', String(newState));
-    } catch(e) {}
-    
-    // Trigger smooth resize for charts / layouts
+    } catch (e) {}
+
     setTimeout(() => {
       window.dispatchEvent(new Event('resize'));
-    }, 280);
+    }, 220);
   }
 
   function applySidebarCollapseState(collapsed) {
+    const isCollapsed = !!collapsed;
+    if (!isCollapsed) hideSidebarFloatingTooltip();
     const sidebar = document.getElementById('adminSidebar');
-    if (collapsed) {
-      document.body.classList.add('sidebar-collapsed');
-      if (sidebar) sidebar.classList.add('collapsed');
-    } else {
-      document.body.classList.remove('sidebar-collapsed');
-      if (sidebar) sidebar.classList.remove('collapsed');
-    }
+    document.documentElement.classList.toggle('sidebar-collapsed', isCollapsed);
+    document.body.classList.toggle('sidebar-collapsed', isCollapsed);
+    if (sidebar) sidebar.classList.toggle('collapsed', isCollapsed);
 
-    // Update icons
-    const iconName = collapsed ? 'panel-left-open' : 'panel-left-close';
+    const iconName = isCollapsed ? 'panel-left-open' : 'panel-left-close';
     const sidebarIcon = document.getElementById('sidebarCollapseIcon');
     if (sidebarIcon) {
       sidebarIcon.setAttribute('data-lucide', iconName);
+      const sidebarBtn = document.getElementById('btnToggleSidebarCollapse');
+      if (sidebarBtn) renderScopedIcons(sidebarBtn);
     }
-    
+
     const headerIcon = document.getElementById('headerSidebarToggleIcon');
     if (headerIcon) {
       headerIcon.setAttribute('data-lucide', iconName);
+      const headerBtn = document.getElementById('headerSidebarToggle');
+      if (headerBtn) renderScopedIcons(headerBtn);
     }
-
-    if (window.lucide) lucide.createIcons();
   }
 
   AdminCore.toggleSidebarCollapse = toggleSidebarCollapse;
   AdminCore.initSidebarCollapse = initSidebarCollapse;
+  AdminCore.setMobileSidebarOpen = setMobileSidebarOpen;
+  AdminCore.initShellOnce = initShellOnce;
+  AdminCore.cleanupCurrentAdminPage = cleanupCurrentAdminPage;
+  AdminCore.initCurrentAdminPage = initCurrentAdminPage;
+  AdminCore.navigateTo = (url, push) => AdminNavigator.navigateTo(url, push);
+  AdminCore.getToken = getAdminToken;
+  AdminCore.logout = logoutAdmin;
+  AdminCore.clearAllAdminAuthStorage = clearAllAdminAuthStorage;
 
-  // ─── INITIALIZATION ON DOM READY ───
-  document.addEventListener('DOMContentLoaded', () => {
-    AdminNavigator.init();
-    initCurrentAdminPage();
-  });
+  // ─── INITIALIZATION ON DOM READY (SUPPORTS BOTH SYNC AND DEFER LOADING) ───
+  function bootAdminCore() {
+    initShellOnce();
+    initCurrentAdminPage(false);
+    // Scoped icon pass on initial load (deferred Lucide)
+    const wrapper = document.querySelector('.admin-wrapper') || document.body;
+    renderScopedIcons(wrapper);
+  }
+
+  if (document.readyState === 'loading' || (document.currentScript && document.currentScript.defer)) {
+    document.addEventListener('DOMContentLoaded', bootAdminCore, { once: true });
+  } else {
+    bootAdminCore();
+  }
 })();
 
 

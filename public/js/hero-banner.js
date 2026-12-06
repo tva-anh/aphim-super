@@ -351,10 +351,17 @@ function renderInterestsCards(cards) {
     container.innerHTML = cards.map((c, idx) => {
         const iconContent = sanitizeIconSvg(c.iconSvg) || defaultIcons[idx % defaultIcons.length];
         const noAuraClass = isNoAura(c) ? ' no-aura' : '';
+        const cutoutClass = c.isCutout ? ' is-cutout' : '';
         const textColor = c.textColor || '#ffffff';
-        const rgbStyle = isNoAura(c) ? `--card-text-color: ${textColor} !important;` : `--card-rgb: ${getCardRgb(c, idx)} !important; --card-text-color: ${textColor} !important;`;
+        const cleanCutoutBg = (c.isCutout && c.cutoutBg) ? String(c.cutoutBg).replace(/[;"<>]/g, '') : '';
+        const safeCutoutBg = cleanCutoutBg ? ` --cutout-bg: ${cleanCutoutBg}; background: ${cleanCutoutBg} !important;` : '';
+        const cutoutBackdropHtml = (c.isCutout && c.cutoutBgImage)
+            ? `<div class="interest-cutout-backdrop" style="background-image: url('${String(c.cutoutBgImage).replace(/'/g, "\\'")}');"></div>`
+            : '';
+        const rgbStyle = (isNoAura(c) ? `--card-text-color: ${textColor} !important;` : `--card-rgb: ${getCardRgb(c, idx)} !important; --card-text-color: ${textColor} !important;`) + safeCutoutBg;
         return `
-        <a href="${c.link || '#'}" class="interest-card${noAuraClass}" style="text-decoration: none; ${rgbStyle}">
+        <a href="${c.link || '#'}" class="interest-card${noAuraClass}${cutoutClass}" style="text-decoration: none; ${rgbStyle}">
+            ${cutoutBackdropHtml}
             <div class="interest-bg-img" style="background-image: url('${c.imageUrl || ''}');"></div>
             <div class="interest-icon-circle" title="${c.title || ''}" style="color: ${c.iconColor || '#ffffff'} !important;">
                 ${iconContent}

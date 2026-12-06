@@ -1,6 +1,7 @@
 /**
- * routes/subscription.routes.js — Gói VIP (Supabase)
- * routes/transaction.routes.js  — Giao dịch thanh toán (Supabase)
+ * routes/payment.routes.js
+ * Mounted at /api/payments, /api/subscriptions, and /api/transactions
+ * Dispatches /me and /all cleanly based on req.baseUrl with 20s SWR RAM cache
  */
 const express = require('express');
 const router  = express.Router();
@@ -10,12 +11,106 @@ const { supabaseAdmin } = require('../lib/supabase');
 const Gamification = require('../models/Gamification');
 const AdminLog     = require('../models/AdminLog');
 
+const PAYMENT_CACHE_TTL_MS = 20 * 1000;
+const PAYMENT_CACHE_STALE_MS = 120 * 1000;
+const PAYMENT_CACHE_MAX = 50;
+const paymentSwrCache = new Map();
+const paymentInFlight = new Map();
+let paymentCacheEpoch = 0;
+
+function isTransactionsMount(req) {
+    return String(req.baseUrl || '').toLowerCase().includes('/transactions');
+}
+
+function setPaymentCache(key, data) {
+    if (paymentSwrCache.has(key)) {
+        paymentSwrCache.delete(key);
+    } else if (paymentSwrCache.size >= PAYMENT_CACHE_MAX) {
+        const oldest = paymentSwrCache.keys().next().value;
+        if (oldest !== undefined) paymentSwrCache.delete(oldest);
+    }
+    paymentSwrCache.set(key, { data, cachedAt: Date.now() });
+}
+
+function invalidatePaymentCache() {
+    paymentCacheEpoch++;
+    paymentSwrCache.clear();
+    paymentInFlight.clear();
+}
+
+async function getPaymentSwr(cacheKey, loaderFn, force = false) {
+    const now = Date.now();
+    const cached = !force ? paymentSwrCache.get(cacheKey) : null;
+    if (cached) {
+        const age = now - cached.cachedAt;
+        if (age < PAYMENT_CACHE_TTL_MS) {
+            return cached.data;
+        }
+        if (age < PAYMENT_CACHE_STALE_MS) {
+            const reqEpoch = paymentCacheEpoch;
+            const existing = paymentInFlight.get(cacheKey);
+            if (!existing || existing.epoch !== reqEpoch) {
+                const bg = Promise.resolve()
+                    .then(loaderFn)
+                    .then((fresh) => {
+                        if (reqEpoch === paymentCacheEpoch) {
+                            setPaymentCache(cacheKey, fresh);
+                        }
+                        return fresh;
+                    })
+                    .catch(() => null)
+                    .finally(() => {
+                        const cur = paymentInFlight.get(cacheKey);
+                        if (cur && cur.promise === bg) paymentInFlight.delete(cacheKey);
+                    });
+                paymentInFlight.set(cacheKey, { epoch: reqEpoch, promise: bg });
+            }
+            return cached.data;
+        }
+    }
+
+    const reqEpoch = paymentCacheEpoch;
+    const existing = paymentInFlight.get(cacheKey);
+    if (existing && existing.epoch === reqEpoch) {
+        return existing.promise;
+    }
+    const p = Promise.resolve()
+        .then(loaderFn)
+        .then((fresh) => {
+            if (reqEpoch === paymentCacheEpoch) {
+                setPaymentCache(cacheKey, fresh);
+            }
+            return fresh;
+        })
+        .finally(() => {
+            const cur = paymentInFlight.get(cacheKey);
+            if (cur && cur.promise === p) paymentInFlight.delete(cacheKey);
+        });
+    paymentInFlight.set(cacheKey, { epoch: reqEpoch, promise: p });
+    return p;
+}
+
 // ══════════════════════════════════════════════════════════════
-// SUBSCRIPTION ROUTES
+// UNIFIED /me & /all DISPATCH (tránh trùng lặp route giữa /api/transactions vs /api/subscriptions & /api/payments)
 // ══════════════════════════════════════════════════════════════
 
-// ── GET /api/subscriptions/me ────────────────────────────────────────────────
+// ── GET /api/subscriptions/me | /api/payments/me | /api/transactions/me ──────
 router.get('/me', requireAuth, async (req, res) => {
+    if (isTransactionsMount(req)) {
+        try {
+            const { data: txs } = await supabaseAdmin
+                .from('transactions')
+                .select('*')
+                .eq('user_id', req.user.id)
+                .order('created_at', { ascending: false })
+                .limit(50);
+
+            return res.json({ success: true, data: txs || [] });
+        } catch (err) {
+            return res.status(500).json({ success: false, message: 'Lỗi server.' });
+        }
+    }
+
     try {
         const { data: sub } = await supabaseAdmin
             .from('vip_subscriptions')
@@ -36,23 +131,51 @@ router.get('/me', requireAuth, async (req, res) => {
     }
 });
 
-// ── GET /api/subscriptions/all — Admin ───────────────────────────────────────
+// ── GET /api/subscriptions/all | /api/payments/all | /api/transactions/all — Admin (20s SWR RAM Cache) ──
 router.get('/all', requireAdmin, async (req, res) => {
-    try {
-        const { data: subs } = await supabaseAdmin
-            .from('vip_subscriptions')
-            .select('*, profiles(name, email)')
-            .order('created_at', { ascending: false })
-            .limit(100);
+    const isForce = req.query.force === 'true' || req.query.force === '1';
 
-        return res.json({ success: true, data: subs || [] });
+    if (isTransactionsMount(req)) {
+        try {
+            const status = String(req.query.status || '').trim();
+            const cacheKey = `tx:all:${status || 'all'}`;
+            const txs = await getPaymentSwr(cacheKey, async () => {
+                let query = supabaseAdmin
+                    .from('transactions')
+                    .select('*, profiles(name, email)')
+                    .order('created_at', { ascending: false })
+                    .limit(200);
+
+                if (status) query = query.eq('status', status);
+
+                const { data } = await query;
+                return data || [];
+            }, isForce);
+
+            return res.json({ success: true, data: txs });
+        } catch (err) {
+            return res.status(500).json({ success: false, message: 'Lỗi server.' });
+        }
+    }
+
+    try {
+        const subs = await getPaymentSwr('sub:all', async () => {
+            const { data } = await supabaseAdmin
+                .from('vip_subscriptions')
+                .select('*, profiles(name, email)')
+                .order('created_at', { ascending: false })
+                .limit(100);
+            return data || [];
+        }, isForce);
+
+        return res.json({ success: true, data: subs });
     } catch (err) {
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
     }
 });
 
 // ══════════════════════════════════════════════════════════════
-// TRANSACTION ROUTES
+// TRANSACTION WRITE ROUTES
 // ══════════════════════════════════════════════════════════════
 
 // ── POST /api/transactions ── Tạo giao dịch pending ─────────────────────────
@@ -73,6 +196,7 @@ router.post('/', requireAuth, async (req, res) => {
             .single();
 
         if (error) throw error;
+        invalidatePaymentCache();
 
         return res.status(201).json({
             success: true,
@@ -82,41 +206,6 @@ router.post('/', requireAuth, async (req, res) => {
 
     } catch (err) {
         console.error('[Transaction] create error:', err);
-        return res.status(500).json({ success: false, message: 'Lỗi server.' });
-    }
-});
-
-// ── GET /api/transactions/me ─────────────────────────────────────────────────
-router.get('/me', requireAuth, async (req, res) => {
-    try {
-        const { data: txs } = await supabaseAdmin
-            .from('transactions')
-            .select('*')
-            .eq('user_id', req.user.id)
-            .order('created_at', { ascending: false })
-            .limit(50);
-
-        return res.json({ success: true, data: txs || [] });
-    } catch (err) {
-        return res.status(500).json({ success: false, message: 'Lỗi server.' });
-    }
-});
-
-// ── GET /api/transactions/all — Admin ────────────────────────────────────────
-router.get('/all', requireAdmin, async (req, res) => {
-    try {
-        const { status } = req.query;
-        let query = supabaseAdmin
-            .from('transactions')
-            .select('*, profiles(name, email)')
-            .order('created_at', { ascending: false })
-            .limit(200);
-
-        if (status) query = query.eq('status', status);
-
-        const { data: txs } = await query;
-        return res.json({ success: true, data: txs || [] });
-    } catch (err) {
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
     }
 });
@@ -137,56 +226,72 @@ router.put('/:id/confirm', requireAdmin, async (req, res) => {
         if (!tx) return res.status(404).json({ success: false, message: 'Không tìm thấy giao dịch.' });
         if (tx.status === 'confirmed') return res.status(400).json({ success: false, message: 'Giao dịch đã được xác nhận trước đó.' });
 
-        // Xác nhận
-        await supabaseAdmin.from('transactions').update({
-            status: 'confirmed', note,
-            confirmed_by: req.admin.id,
-            confirmed_at: new Date().toISOString()
-        }).eq('id', id);
+        const nowIso = new Date().toISOString();
+        const parallelTasks = [
+            supabaseAdmin.from('transactions').update({
+                status: 'confirmed', note,
+                confirmed_by: req.admin.id,
+                confirmed_at: nowIso
+            }).eq('id', id)
+        ];
 
-        // Nếu là mua VIP → tạo subscription
+        // Nếu là mua VIP → tạo subscription song song
         if (tx.type === 'vip_purchase') {
             const planDays = tx.plan_code === 'PREMIUM' ? 30 : tx.plan_code === 'FAMILY' ? 365 : 30;
             const expires  = new Date();
             expires.setDate(expires.getDate() + planDays);
 
-            await supabaseAdmin.from('vip_subscriptions').insert({
-                user_id: tx.user_id, plan: tx.plan_code || 'PREMIUM',
-                status: 'active',
-                started_at: new Date().toISOString(),
-                expires_at: expires.toISOString(),
-                payment_ref: tx.transfer_content
-            });
-        }
-
-        // Nếu là nạp Xu → cộng xu
-        if (tx.type === 'xu_topup' && tx.xu_amount > 0) {
-            // Cộng xu vào profiles
-            const { data: prof } = await supabaseAdmin.from('profiles').select('xu').eq('id', tx.user_id).single();
-            const newXu = (prof?.xu || 0) + tx.xu_amount;
-            await supabaseAdmin.from('profiles').update({ xu: newXu }).eq('id', tx.user_id);
-
-            // Cộng xu vào MongoDB gamification
-            await Gamification.findOneAndUpdate(
-                { user_id: tx.user_id },
-                { $inc: { xu: tx.xu_amount, xu_lifetime: tx.xu_amount } },
-                { upsert: true }
+            parallelTasks.push(
+                supabaseAdmin.from('vip_subscriptions').insert({
+                    user_id: tx.user_id, plan: tx.plan_code || 'PREMIUM',
+                    status: 'active',
+                    started_at: nowIso,
+                    expires_at: expires.toISOString(),
+                    payment_ref: tx.transfer_content
+                })
             );
         }
 
-        // Ghi log
-        await AdminLog.create({
-            admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
-            action: 'confirm_payment', target_type: 'transaction', target_id: id,
-            before: { status: 'pending' }, after: { status: 'confirmed', note },
-            note: `Xác nhận ${tx.type} - ${tx.plan_code} - ${tx.transfer_content}`,
-            ip: req.ip
-        });
+        // Nếu là nạp Xu → cộng xu song song (Supabase profiles + MongoDB Gamification)
+        if (tx.type === 'xu_topup' && tx.xu_amount > 0) {
+            parallelTasks.push(
+                (async () => {
+                    const { data: prof } = await supabaseAdmin.from('profiles').select('xu').eq('id', tx.user_id).single();
+                    const newXu = (prof?.xu || 0) + tx.xu_amount;
+                    await supabaseAdmin.from('profiles').update({ xu: newXu }).eq('id', tx.user_id);
+                })()
+            );
+            parallelTasks.push(
+                Gamification.findOneAndUpdate(
+                    { user_id: tx.user_id },
+                    { $inc: { xu: tx.xu_amount, xu_lifetime: tx.xu_amount } },
+                    { upsert: true }
+                )
+            );
+        }
+
+        await Promise.all(parallelTasks);
+        invalidatePaymentCache();
 
         try {
             const adminRoutes = require('./admin.routes');
-            if (adminRoutes.invalidateAdminCache) adminRoutes.invalidateAdminCache('dashboard');
+            if (adminRoutes.invalidateAdminCache) {
+                adminRoutes.invalidateAdminCache('dashboard');
+                adminRoutes.invalidateAdminCache('transactions');
+                adminRoutes.invalidateAdminCache('users');
+            }
         } catch (e) {}
+
+        // Ghi log bất đồng bộ (non-blocking)
+        if (AdminLog && typeof AdminLog.create === 'function') {
+            AdminLog.create({
+                admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
+                action: 'confirm_payment', target_type: 'transaction', target_id: id,
+                before: { status: 'pending' }, after: { status: 'confirmed', note },
+                note: `Xác nhận ${tx.type} - ${tx.plan_code} - ${tx.transfer_content}`,
+                ip: req.ip
+            }).catch(() => {});
+        }
 
         return res.json({ success: true, message: 'Đã xác nhận giao dịch thành công!' });
 
@@ -208,16 +313,23 @@ router.put('/:id/reject', requireAdmin, async (req, res) => {
             confirmed_at: new Date().toISOString()
         }).eq('id', id);
 
+        invalidatePaymentCache();
+
         try {
             const adminRoutes = require('./admin.routes');
-            if (adminRoutes.invalidateAdminCache) adminRoutes.invalidateAdminCache('dashboard');
+            if (adminRoutes.invalidateAdminCache) {
+                adminRoutes.invalidateAdminCache('dashboard');
+                adminRoutes.invalidateAdminCache('transactions');
+            }
         } catch (e) {}
 
-        await AdminLog.create({
-            admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
-            action: 'reject_payment', target_type: 'transaction', target_id: id,
-            after: { status: 'rejected', note }, note, ip: req.ip
-        });
+        if (AdminLog && typeof AdminLog.create === 'function') {
+            AdminLog.create({
+                admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
+                action: 'reject_payment', target_type: 'transaction', target_id: id,
+                after: { status: 'rejected', note }, note, ip: req.ip
+            }).catch(() => {});
+        }
 
         return res.json({ success: true, message: 'Đã từ chối giao dịch.' });
     } catch (err) {
@@ -225,4 +337,5 @@ router.put('/:id/reject', requireAdmin, async (req, res) => {
     }
 });
 
+router.invalidatePaymentCache = invalidatePaymentCache;
 module.exports = router;

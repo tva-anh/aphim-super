@@ -1,6 +1,6 @@
 <!-- Command Palette Modal (Ctrl + K) -->
 <div class="cmd-palette-backdrop" id="cmdPaletteBackdrop">
-  <div class="cmd-palette-modal" id="cmdPaletteModal">
+  <div class="cmd-palette-modal" id="cmdPaletteModal" role="dialog" aria-modal="true" aria-label="Bảng lệnh tìm kiếm nhanh">
     <div class="cmd-search-wrap">
       <i data-lucide="search" class="cmd-search-icon"></i>
       <input type="text" id="cmdSearchInput" class="cmd-search-input" placeholder="Gõ từ khóa, tìm phim, thành viên, hoặc lệnh nhanh (ví dụ: 'phim', 'vip', 'cache')..." autocomplete="off">
@@ -8,59 +8,80 @@
     </div>
 
     <div class="cmd-results" id="cmdResults">
-      <div class="cmd-group-label">ĐIỀU HƯỚNG NHANH</div>
-      <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>" class="cmd-item active" data-action="nav">
-        <i data-lucide="layout-dashboard"></i>
-        <span>Bảng Điều Khiển KPI & Doanh Thu</span>
-        <span class="cmd-hint">Trang chủ</span>
-      </a>
-      <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/movies" class="cmd-item" data-action="nav">
-        <i data-lucide="film"></i>
-        <span>Kho Phim & Đồng Bộ API Ophim/KKPhim</span>
-        <span class="cmd-hint">Quản lý phim</span>
-      </a>
-      <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/users" class="cmd-item" data-action="nav">
-        <i data-lucide="users"></i>
-        <span>Danh Sách Thành Viên & Cấp Xu / XP / Streak</span>
-        <span class="cmd-hint">Gamification</span>
-      </a>
-      <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/subscriptions" class="cmd-item" data-action="nav">
-        <i data-lucide="crown"></i>
-        <span>Gói VIP, Bảng Giá & Nạp Xu</span>
-        <span class="cmd-hint">Thanh toán</span>
-      </a>
-      <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/banners" class="cmd-item" data-action="nav">
-        <i data-lucide="image"></i>
-        <span>Banners Hero & Quảng Cáo Slider</span>
-        <span class="cmd-hint">Giao diện</span>
-      </a>
-      <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/comments" class="cmd-item" data-action="nav">
-        <i data-lucide="message-square"></i>
-        <span>Kiểm Duyệt Bình Luận & Phòng Chat Trực Tuyến</span>
-        <span class="cmd-hint">Kiểm duyệt</span>
-      </a>
-      <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/settings" class="cmd-item" data-action="nav">
-        <i data-lucide="settings"></i>
-        <span>Cài Đặt Hệ Thống, API Keys & Bảo Mật</span>
-        <span class="cmd-hint">Cấu hình</span>
-      </a>
+      <div class="cmd-group">
+        <div class="cmd-group-label">ĐIỀU HƯỚNG NHANH</div>
+        <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>" class="cmd-item active" data-action="nav">
+          <i data-lucide="layout-dashboard"></i>
+          <span>Bảng Điều Khiển KPI & Doanh Thu</span>
+          <span class="cmd-hint">Trang chủ</span>
+        </a>
+        <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/movies" class="cmd-item" data-action="nav">
+          <i data-lucide="film"></i>
+          <span>Kho Phim & Đồng Bộ API Ophim/KKPhim</span>
+          <span class="cmd-hint">Quản lý phim</span>
+        </a>
+        <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/users" class="cmd-item" data-action="nav">
+          <i data-lucide="users"></i>
+          <span>Danh Sách Thành Viên & Cấp Xu / XP / Streak</span>
+          <span class="cmd-hint">Gamification</span>
+        </a>
+        <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/subscriptions" class="cmd-item" data-action="nav">
+          <i data-lucide="crown"></i>
+          <span>Gói VIP, Bảng Giá & Nạp Xu</span>
+          <span class="cmd-hint">Thanh toán</span>
+        </a>
+        <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/banners" class="cmd-item" data-action="nav">
+          <i data-lucide="image"></i>
+          <span>Banners Hero & Quảng Cáo Slider</span>
+          <span class="cmd-hint">Giao diện</span>
+        </a>
+        <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/trends" class="cmd-item" data-action="nav">
+          <i data-lucide="flame"></i>
+          <span>Google Trends 24h & Xu Hướng Tìm Kiếm</span>
+          <span class="cmd-hint">Xu hướng</span>
+        </a>
+        <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/social-studio" class="cmd-item" data-action="nav">
+          <i data-lucide="share-2"></i>
+          <span>Social Studio AI & Marketing Facebook</span>
+          <span class="cmd-hint">Marketing</span>
+        </a>
+        <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/comments" class="cmd-item" data-action="nav">
+          <i data-lucide="message-square"></i>
+          <span>Kiểm Duyệt Bình Luận & Phòng Chat Trực Tuyến</span>
+          <span class="cmd-hint">Kiểm duyệt</span>
+        </a>
+        <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/settings" class="cmd-item" data-action="nav">
+          <i data-lucide="settings"></i>
+          <span>Cài Đặt Hệ Thống, API Keys & Bảo Mật</span>
+          <span class="cmd-hint">Cấu hình</span>
+        </a>
+        <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/security" class="cmd-item" data-action="nav">
+          <i data-lucide="shield-alert" class="text-rose"></i>
+          <span>Giám Sát An Ninh & Chống Xâm Nhập</span>
+          <span class="cmd-hint">An ninh</span>
+        </a>
+      </div>
 
-      <div class="cmd-group-label">THAO TÁC HỆ THỐNG NHANH</div>
-      <div class="cmd-item" data-action="action-clear-cache">
-        <i data-lucide="refresh-cw" class="text-cyan"></i>
-        <span>Xóa Bộ Nhớ Đệm Cache Redis / Memory</span>
-        <span class="cmd-hint">Lệnh</span>
+      <div class="cmd-group">
+        <div class="cmd-group-label">THAO TÁC HỆ THỐNG NHANH</div>
+        <div class="cmd-item" data-action="action-clear-cache">
+          <i data-lucide="refresh-cw" class="text-cyan"></i>
+          <span>Xóa Bộ Nhớ Đệm Cache Redis / Memory</span>
+          <span class="cmd-hint">Lệnh</span>
+        </div>
+        <div class="cmd-item" data-action="action-toggle-masking">
+          <i data-lucide="eye-off" class="text-pink"></i>
+          <span>Bật/Tắt Che Dữ Liệu Bảo Mật Khách Hàng</span>
+          <span class="cmd-hint">Bảo mật</span>
+        </div>
+        <div class="cmd-item" data-action="action-lock-screen">
+          <i data-lucide="lock" class="text-rose"></i>
+          <span>Khóa Màn Hình Quản Trị Viên Ngay</span>
+          <span class="cmd-hint">Khóa</span>
+        </div>
       </div>
-      <div class="cmd-item" data-action="action-toggle-masking">
-        <i data-lucide="eye-off" class="text-pink"></i>
-        <span>Bật/Tắt Che Dữ Liệu Bảo Mật Khách Hàng</span>
-        <span class="cmd-hint">Bảo mật</span>
-      </div>
-      <div class="cmd-item" data-action="action-lock-screen">
-        <i data-lucide="lock" class="text-rose"></i>
-        <span>Khóa Màn Hình Quản Trị Viên Ngay</span>
-        <span class="cmd-hint">Khóa</span>
-      </div>
+
+      <div id="cmdEmptyState" class="cmd-empty-state" style="display:none;">Không tìm thấy lệnh hoặc trang phù hợp.</div>
     </div>
 
     <div class="cmd-footer">

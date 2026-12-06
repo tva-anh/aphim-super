@@ -1,131 +1,383 @@
 <%- include('partials/head', { title: 'Gói VIP, Bảng Giá & Doanh Thu', activePage: 'subscriptions' }) %>
+<link rel="stylesheet" href="/css/admin-subscriptions.css?v=20261205admin11">
 
 <div class="admin-wrapper">
   <!-- Sidebar Navigation -->
   <%- include('partials/sidebar', { activePage: 'subscriptions' }) %>
 
   <!-- Main Content Layout -->
-  <div class="admin-main">
+  <div class="admin-main" data-admin-page="subscriptions">
     <!-- Header -->
-    <%- include('partials/header', { pageTitle: 'Gói VIP & Quản Lý Doanh Thu' }) %>
+    <%- include('partials/header', { pageTitle: 'Gói VIP & Doanh Thu' }) %>
 
     <!-- Page Body -->
     <main class="admin-content">
-      <!-- Section Header -->
-      <div class="page-title-row">
-        <div>
-          <h1 class="page-main-title">Gói VIP, Bảng Giá & Doanh Thu</h1>
-          <p class="page-sub-title">Cấu hình giá các gói VIP (1 Tháng, 3 Tháng, 1 Năm), tỷ giá nạp Xu và quản lý sổ cái giao dịch ngân hàng / MoMo</p>
-        </div>
-        <div class="page-action-buttons">
-          <button class="btn btn-outline" onclick="AdminCore.openAddCoinPackModal()">
-            <i data-lucide="plus"></i> Thêm Gói Nạp Xu
-          </button>
-          <button class="btn btn-primary" onclick="AdminCore.openAddVipTierModal()">
-            <i data-lucide="crown"></i> Thêm Gói VIP Mới
-          </button>
-        </div>
-      </div>
-
-      <!-- VIP Tier Pricing Cards Grid -->
-      <div class="pricing-tiers-grid">
-        <!-- VIP Tier 1: 1 Tháng -->
-        <div class="pricing-card">
-          <div class="pricing-badge badge-subtle">CƠ BẢN</div>
-          <div class="pricing-title">VIP 1 Tháng</div>
-          <div class="pricing-price">49.000đ <span class="period">/ 30 ngày</span></div>
-          <ul class="pricing-features">
-            <li><i data-lucide="check" class="text-emerald"></i> Không quảng cáo video</li>
-            <li><i data-lucide="check" class="text-emerald"></i> Xem chất lượng Full HD 1080p</li>
-            <li><i data-lucide="check" class="text-emerald"></i> Server VIP Fast CDN</li>
-            <li><i data-lucide="check" class="text-emerald"></i> +100 Xu quà tặng</li>
-          </ul>
-          <div class="pricing-subscribers-count">
-            <i data-lucide="users"></i> <strong>1.120</strong> người đang đăng ký
+      <div class="sub-page">
+        <!-- 1. Executive Single-Row Header -->
+        <section class="sub-header">
+          <div class="sub-header-left">
+            <div class="sub-header-emblem">
+              <i data-lucide="crown"></i>
+            </div>
+            <div class="sub-header-copy">
+              <div class="sub-eyebrow-row">
+                <span class="sub-eyebrow-pill">
+                  <i data-lucide="sparkles"></i> BILLING &amp; VIP PLANS
+                </span>
+                <span class="sub-status-pill" id="subPendingAlertPill">
+                  <span class="sub-status-dot"></span> Đang đồng bộ sổ cái...
+                </span>
+              </div>
+              <h1 class="sub-title">Gói VIP, Bảng Giá &amp; Doanh Thu</h1>
+              <p class="sub-subtitle">Quản lý cấu hình gói VIP, đối soát sổ cái chuyển khoản ngân hàng / MoMo và theo dõi hội viên VIP hoạt động.</p>
+            </div>
           </div>
-          <button class="btn btn-outline btn-block" onclick="AdminCore.editVipPack('vip-1-month', 'VIP 1 Tháng', 49000, 30)">
-            <i data-lucide="edit"></i> Chỉnh Sửa Gói
-          </button>
-        </div>
 
-        <!-- VIP Tier 2: 3 Tháng (Popular) -->
-        <div class="pricing-card highlighted">
-          <div class="pricing-badge badge-gold"><i data-lucide="sparkles"></i> PHỔ BIẾN NHẤT</div>
-          <div class="pricing-title">VIP 3 Tháng (Vàng)</div>
-          <div class="pricing-price">129.000đ <span class="period">/ 90 ngày</span></div>
-          <ul class="pricing-features">
-            <li><i data-lucide="check" class="text-emerald"></i> Tất cả đặc quyền VIP 1 Tháng</li>
-            <li><i data-lucide="check" class="text-emerald"></i> Mở khóa phim rạp chiếu sớm</li>
-            <li><i data-lucide="check" class="text-emerald"></i> Huy hiệu VIP Vàng đặc biệt</li>
-            <li><i data-lucide="check" class="text-emerald"></i> +400 Xu quà tặng</li>
-          </ul>
-          <div class="pricing-subscribers-count">
-            <i data-lucide="users"></i> <strong>580</strong> người đang đăng ký
+          <div class="sub-header-actions">
+            <button type="button" class="btn btn-outline" id="btnRefreshTransactions" onclick="AdminCore.refreshTransactions()" title="Làm mới dữ liệu giao dịch và VIP">
+              <i data-lucide="refresh-cw"></i> Làm Mới
+            </button>
+            <button type="button" class="btn btn-outline" onclick="AdminCore.openAddCoinPackModal()">
+              <i data-lucide="coins"></i> Gói Nạp Xu
+            </button>
+            <button type="button" class="btn btn-primary" onclick="AdminCore.openAddVipTierModal()">
+              <i data-lucide="plus"></i> Thêm Gói VIP
+            </button>
           </div>
-          <button class="btn btn-primary btn-block" onclick="AdminCore.editVipPack('vip-3-month', 'VIP 3 Tháng (Vàng)', 129000, 90)">
-            <i data-lucide="edit"></i> Chỉnh Sửa Gói
-          </button>
-        </div>
+        </section>
 
-        <!-- VIP Tier 3: 1 Năm (Diamond) -->
-        <div class="pricing-card">
-          <div class="pricing-badge badge-pink">SIÊU CẤP</div>
-          <div class="pricing-title">VIP 1 Năm (Kim Cương)</div>
-          <div class="pricing-price">399.000đ <span class="period">/ 365 ngày</span></div>
-          <ul class="pricing-features">
-            <li><i data-lucide="check" class="text-emerald"></i> Toàn bộ đặc quyền cao nhất</li>
-            <li><i data-lucide="check" class="text-emerald"></i> Chất lượng 4K Ultra HD (nếu có)</li>
-            <li><i data-lucide="check" class="text-emerald"></i> Quyền tải phim Offline</li>
-            <li><i data-lucide="check" class="text-emerald"></i> +2.000 Xu quà tặng</li>
-          </ul>
-          <div class="pricing-subscribers-count">
-            <i data-lucide="users"></i> <strong>140</strong> người đang đăng ký
+        <!-- 2. Revenue & Billing KPI Strip (4 Interactive Cards) -->
+        <section class="sub-kpi-grid" aria-label="Thống kê doanh thu và gói VIP">
+          <button type="button" class="sub-kpi-card is-active" data-tx-kpi="all" onclick="AdminCore.filterTransactionsByStatus('all')">
+            <div class="sub-kpi-meta">
+              <div class="sub-kpi-label">Doanh thu đã duyệt</div>
+              <div class="sub-kpi-value emerald" id="subKpiRevenue">0đ</div>
+              <div class="sub-kpi-hint" id="subKpiRevenueHint">0 giao dịch thành công</div>
+            </div>
+            <div class="sub-kpi-icon emerald">
+              <i data-lucide="wallet"></i>
+            </div>
+          </button>
+
+          <button type="button" class="sub-kpi-card" data-tx-kpi="pending" onclick="AdminCore.filterTransactionsByStatus('pending')">
+            <div class="sub-kpi-meta">
+              <div class="sub-kpi-label">Đơn chờ đối soát</div>
+              <div class="sub-kpi-value amber" id="subKpiPending">0</div>
+              <div class="sub-kpi-hint" id="subKpiPendingHint">Nhấp để lọc đơn chờ duyệt</div>
+            </div>
+            <div class="sub-kpi-icon amber">
+              <i data-lucide="clock"></i>
+            </div>
+          </button>
+
+          <button type="button" class="sub-kpi-card" data-tx-kpi="vips" onclick="AdminCore.switchSubscriptionsTab('active-vips')">
+            <div class="sub-kpi-meta">
+              <div class="sub-kpi-label">Hội viên VIP</div>
+              <div class="sub-kpi-value gold" id="subKpiActiveVip">0</div>
+              <div class="sub-kpi-hint" id="subKpiActiveVipHint">Đang còn hạn sử dụng</div>
+            </div>
+            <div class="sub-kpi-icon gold">
+              <i data-lucide="crown"></i>
+            </div>
+          </button>
+
+          <button type="button" class="sub-kpi-card" data-tx-kpi="confirmed" onclick="AdminCore.filterTransactionsByStatus('confirmed')">
+            <div class="sub-kpi-meta">
+              <div class="sub-kpi-label">Tổng Xu đã cấp / nạp</div>
+              <div class="sub-kpi-value sky" id="subKpiTotalXu">0 Xu</div>
+              <div class="sub-kpi-hint" id="subKpiTotalXuHint">Từ nạp Xu &amp; điều chỉnh</div>
+            </div>
+            <div class="sub-kpi-icon sky">
+              <i data-lucide="coins"></i>
+            </div>
+          </button>
+        </section>
+
+        <!-- 3. VIP Tier Pricing Cards Section -->
+        <section aria-label="Bảng giá gói VIP">
+          <div class="sub-section-head" style="margin-bottom: 12px;">
+            <h2 class="sub-section-title">
+              <i data-lucide="layers"></i> Bảng Giá Gói VIP Hiện Hành
+            </h2>
+            <div class="sub-rate-chips">
+              <span class="sub-rate-chip">Tỷ giá chuẩn: <strong>1.000đ = 10 Xu</strong></span>
+              <span class="sub-rate-chip">Cổng hỗ trợ: <strong>VietQR · MoMo · ZaloPay</strong></span>
+            </div>
           </div>
-          <button class="btn btn-outline btn-block" onclick="AdminCore.editVipPack('vip-12-month', 'VIP 1 Năm (Kim Cương)', 399000, 365)">
-            <i data-lucide="edit"></i> Chỉnh Sửa Gói
-          </button>
-        </div>
-      </div>
 
-      <!-- Transaction Ledger Table -->
-      <div class="glass-card table-wrapper-card" style="margin-top: 24px;">
-        <div class="card-header">
-          <div class="card-title-wrap">
-            <h3 class="card-title"><i data-lucide="receipt" class="text-emerald"></i> Sổ Cái Giao Dịch Gần Đây</h3>
-            <p class="card-desc">Lịch sử nạp tiền qua Ngân hàng, MoMo, ZaloPay và thẻ cào</p>
+          <div class="sub-pricing-grid" id="vipPricingGrid">
+            <!-- VIP Tier 1: 1 Tháng -->
+            <article class="sub-tier-card" data-tier-id="vip-1-month">
+              <div class="sub-tier-top">
+                <span class="sub-tier-badge basic">CƠ BẢN</span>
+                <span class="badge badge-subtle" style="font-size:10.5px;">30 Ngày</span>
+              </div>
+              <h3 class="sub-tier-name" data-tier-name>VIP 1 Tháng</h3>
+              <div class="sub-tier-price-row">
+                <span class="sub-tier-price" data-tier-price>49.000đ</span>
+                <span class="sub-tier-period" data-tier-period>/ 30 ngày</span>
+              </div>
+              <ul class="sub-tier-features">
+                <li><i data-lucide="check-circle-2"></i> Không quảng cáo toàn hệ thống</li>
+                <li><i data-lucide="check-circle-2"></i> Xem phim chuẩn Full HD 1080p</li>
+                <li><i data-lucide="check-circle-2"></i> Server VIP Fast CDN ưu tiên</li>
+                <li><i data-lucide="check-circle-2"></i> Quà tặng <strong data-tier-bonus>+100 Xu</strong> khi kích hoạt</li>
+              </ul>
+              <div class="sub-tier-footer">
+                <div class="sub-tier-stat">
+                  <span class="sub-tier-stat-left"><i data-lucide="users"></i> Đang kích hoạt</span>
+                  <strong id="subTierCount1m">—</strong>
+                </div>
+                <button type="button" class="btn btn-outline sub-tier-btn" onclick="AdminCore.editVipPack('vip-1-month', 'VIP 1 Tháng', 49000, 30, 100)">
+                  <i data-lucide="edit-3"></i> Chỉnh Sửa Gói
+                </button>
+              </div>
+            </article>
+
+            <!-- VIP Tier 2: 3 Tháng (Popular) -->
+            <article class="sub-tier-card featured" data-tier-id="vip-3-month">
+              <div class="sub-tier-top">
+                <span class="sub-tier-badge gold"><i data-lucide="sparkles"></i> PHỔ BIẾN NHẤT</span>
+                <span class="sub-save-pill">Tiết kiệm 12%</span>
+              </div>
+              <h3 class="sub-tier-name" data-tier-name>VIP 3 Tháng (Vàng)</h3>
+              <div class="sub-tier-price-row">
+                <span class="sub-tier-price" data-tier-price>129.000đ</span>
+                <span class="sub-tier-period" data-tier-period>/ 90 ngày</span>
+              </div>
+              <ul class="sub-tier-features">
+                <li><i data-lucide="check-circle-2"></i> Toàn bộ đặc quyền gói VIP 1 Tháng</li>
+                <li><i data-lucide="check-circle-2"></i> Mở khóa phim chiếu rạp sớm</li>
+                <li><i data-lucide="check-circle-2"></i> Huy hiệu &amp; khung VIP Vàng đặc biệt</li>
+                <li><i data-lucide="check-circle-2"></i> Quà tặng <strong data-tier-bonus>+400 Xu</strong> khi kích hoạt</li>
+              </ul>
+              <div class="sub-tier-footer">
+                <div class="sub-tier-stat">
+                  <span class="sub-tier-stat-left"><i data-lucide="users"></i> Đang kích hoạt</span>
+                  <strong id="subTierCount3m">—</strong>
+                </div>
+                <button type="button" class="btn btn-primary sub-tier-btn" onclick="AdminCore.editVipPack('vip-3-month', 'VIP 3 Tháng (Vàng)', 129000, 90, 400)">
+                  <i data-lucide="edit-3"></i> Chỉnh Sửa Gói
+                </button>
+              </div>
+            </article>
+
+            <!-- VIP Tier 3: 1 Năm (Diamond) -->
+            <article class="sub-tier-card" data-tier-id="vip-12-month">
+              <div class="sub-tier-top">
+                <span class="sub-tier-badge diamond"><i data-lucide="gem"></i> SIÊU CẤP</span>
+                <span class="sub-save-pill">Tiết kiệm 32%</span>
+              </div>
+              <h3 class="sub-tier-name" data-tier-name>VIP 1 Năm (Kim Cương)</h3>
+              <div class="sub-tier-price-row">
+                <span class="sub-tier-price" data-tier-price>399.000đ</span>
+                <span class="sub-tier-period" data-tier-period>/ 365 ngày</span>
+              </div>
+              <ul class="sub-tier-features">
+                <li><i data-lucide="check-circle-2"></i> Toàn bộ đặc quyền VIP cao nhất</li>
+                <li><i data-lucide="check-circle-2"></i> Phát chuẩn 4K Ultra HD ưu tiên</li>
+                <li><i data-lucide="check-circle-2"></i> Tải phim Offline &amp; hỗ trợ 24/7</li>
+                <li><i data-lucide="check-circle-2"></i> Quà tặng <strong data-tier-bonus>+2.000 Xu</strong> khi kích hoạt</li>
+              </ul>
+              <div class="sub-tier-footer">
+                <div class="sub-tier-stat">
+                  <span class="sub-tier-stat-left"><i data-lucide="users"></i> Đang kích hoạt</span>
+                  <strong id="subTierCount12m">—</strong>
+                </div>
+                <button type="button" class="btn btn-outline sub-tier-btn" onclick="AdminCore.editVipPack('vip-12-month', 'VIP 1 Năm (Kim Cương)', 399000, 365, 2000)">
+                  <i data-lucide="edit-3"></i> Chỉnh Sửa Gói
+                </button>
+              </div>
+            </article>
           </div>
-          <button class="btn btn-xs btn-outline" onclick="AdminCore.refreshTransactions()">
-            <i data-lucide="refresh-cw"></i> Làm Mới
-          </button>
-        </div>
+        </section>
 
-        <div class="table-responsive">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Mã GD</th>
-                <th>Khách Hàng</th>
-                <th>Gói Nạp / Mua</th>
-                <th>Số Tiền</th>
-                <th>Cổng Thanh Toán</th>
-                <th>Trạng Thái</th>
-                <th>Thời Gian</th>
-                <th style="text-align: right;">Thao Tác</th>
-              </tr>
-            </thead>
-            <tbody id="transactionsTableBody">
-              <tr>
-                <td colspan="8" class="text-center" style="padding: 30px; color: var(--text-dim);">
-                  <div style="display: flex; align-items: center; justify-content: center; gap: 8px;">
-                    <i data-lucide="loader-2" class="spin" style="width: 18px; height: 18px;"></i> Đang tải sổ cái giao dịch thật...
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <!-- 4. Transaction Ledger & Active VIP Subscriptions Panel -->
+        <section class="sub-card" id="subscriptionsLedgerCard">
+          <!-- Card Header with 2 Clean Tabs -->
+          <div class="sub-card-top">
+            <div class="sub-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected="true" class="sub-tab-btn active" data-sub-tab="ledger" onclick="AdminCore.switchSubscriptionsTab('ledger', this)">
+                <i data-lucide="receipt"></i>
+                <span>Sổ Cái Giao Dịch</span>
+                <span class="sub-tab-count" id="subTabBadgeLedger">0</span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" class="sub-tab-btn" data-sub-tab="active-vips" onclick="AdminCore.switchSubscriptionsTab('active-vips', this)">
+                <i data-lucide="crown"></i>
+                <span>Hội Viên VIP Hoạt Động</span>
+                <span class="sub-tab-count" id="subTabBadgeVips">0</span>
+              </button>
+            </div>
+
+            <span style="font-size: 12px; color: var(--text-muted);" id="subLedgerMetaText">
+              Đối soát tự động theo thời gian thực
+            </span>
+          </div>
+
+          <!-- PANE A: TRANSACTION LEDGER -->
+          <div class="sub-pane active" id="subPaneLedger" role="tabpanel">
+            <div class="sub-toolbar">
+              <div class="sub-filter-group">
+                <button type="button" class="sub-pill-btn active" data-tx-status="all" onclick="AdminCore.filterTransactionsByStatus('all', this)">
+                  Tất Cả <span class="sub-pill-num" id="txCountAll">0</span>
+                </button>
+                <button type="button" class="sub-pill-btn" data-tx-status="pending" onclick="AdminCore.filterTransactionsByStatus('pending', this)">
+                  Chờ Duyệt <span class="sub-pill-num" id="txCountPending">0</span>
+                </button>
+                <button type="button" class="sub-pill-btn" data-tx-status="confirmed" onclick="AdminCore.filterTransactionsByStatus('confirmed', this)">
+                  Thành Công <span class="sub-pill-num" id="txCountConfirmed">0</span>
+                </button>
+                <button type="button" class="sub-pill-btn" data-tx-status="rejected" onclick="AdminCore.filterTransactionsByStatus('rejected', this)">
+                  Từ Chối / Hủy <span class="sub-pill-num" id="txCountRejected">0</span>
+                </button>
+              </div>
+
+              <div class="sub-search-wrap">
+                <i data-lucide="search"></i>
+                <input type="text" id="txSearchInput" class="form-control sub-search-input" placeholder="Tìm mã GD, khách hàng, nội dung CK..." oninput="AdminCore.searchTransactions(this.value)">
+              </div>
+            </div>
+
+            <div class="table-responsive sub-table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th style="width: 96px;">MÃ GD</th>
+                    <th style="width: 168px;">KHÁCH HÀNG</th>
+                    <th>LOẠI GÓI &amp; NỘI DUNG CK</th>
+                    <th class="num-col" style="width: 116px;">SỐ TIỀN / XU</th>
+                    <th style="width: 110px;">TRẠNG THÁI</th>
+                    <th class="num-col" style="width: 102px;">THỜI GIAN</th>
+                    <th style="text-align: right; width: 172px;">THAO TÁC</th>
+                  </tr>
+                </thead>
+                <tbody id="transactionsTableBody">
+                  <% for (let i = 0; i < 6; i++) { %>
+                  <tr class="skeleton-row">
+                    <td><span class="skeleton-bar sm"></span></td>
+                    <td><span class="skeleton-bar lg"></span></td>
+                    <td><span class="skeleton-bar lg"></span></td>
+                    <td class="num-col"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>
+                    <td><span class="skeleton-bar sm"></span></td>
+                    <td class="num-col"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>
+                    <td style="text-align: right;"><span class="skeleton-bar md" style="margin-left:auto;"></span></td>
+                  </tr>
+                  <% } %>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Ledger Pagination Footer -->
+            <div class="sub-pagination-footer" id="txPaginationBar">
+              <div class="pagination-info" id="txPaginationInfo" style="font-size: 12.5px; color: var(--text-dim); display: flex; align-items: center; gap: 10px;">
+                <span>Đang tải sổ cái giao dịch...</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary);">
+                  <span>Hiển thị:</span>
+                  <select id="txPageSizeSelect" onchange="AdminCore.changeTxPageSize(this.value)" class="form-control" style="background: var(--bg-surface); border: 1px solid var(--border-default); color: var(--text-primary); padding: 4px 8px; border-radius: 6px; font-size: 12px; width: auto;">
+                    <option value="10" selected>10 dòng / trang</option>
+                    <option value="20">20 dòng / trang</option>
+                    <option value="50">50 dòng / trang</option>
+                  </select>
+                </div>
+                <div class="pagination-controls" id="txPaginationControls" style="display: flex; align-items: center; gap: 5px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PANE B: ACTIVE VIP SUBSCRIPTIONS -->
+          <div class="sub-pane" id="subPaneActiveVips" role="tabpanel">
+            <div class="sub-toolbar">
+              <div style="font-size: 12.5px; color: var(--text-secondary); font-weight: 600;">
+                Danh sách đăng ký VIP ghi nhận trong bảng <code>vip_subscriptions</code> (tối đa 100 bản ghi mới nhất)
+              </div>
+              <div class="sub-search-wrap">
+                <i data-lucide="search"></i>
+                <input type="text" id="vipSubSearchInput" class="form-control sub-search-input" placeholder="Tìm tên hội viên, email, mã gói..." oninput="AdminCore.searchActiveVips(this.value)">
+              </div>
+            </div>
+
+            <div class="table-responsive sub-table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th style="width: 205px;">HỘI VIÊN</th>
+                    <th style="width: 125px;">GÓI VIP</th>
+                    <th style="width: 146px;">TRẠNG THÁI</th>
+                    <th style="width: 114px;">KÍCH HOẠT</th>
+                    <th style="width: 150px;">HẠN SỬ DỤNG</th>
+                    <th style="text-align: right;">MÃ THAM CHIẾU &amp; HỒ SƠ</th>
+                  </tr>
+                </thead>
+                <tbody id="activeVipsTableBody">
+                  <% for (let i = 0; i < 4; i++) { %>
+                  <tr class="skeleton-row">
+                    <td><span class="skeleton-bar lg"></span></td>
+                    <td><span class="skeleton-bar sm"></span></td>
+                    <td><span class="skeleton-bar sm"></span></td>
+                    <td><span class="skeleton-bar sm"></span></td>
+                    <td><span class="skeleton-bar md"></span></td>
+                    <td style="text-align: right;"><span class="skeleton-bar md" style="margin-left:auto;"></span></td>
+                  </tr>
+                  <% } %>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
       </div>
     </main>
+
+<!-- Modal: Cấu Hình Gói VIP / Gói Nạp Xu -->
+<div id="modalSubPackEditor" class="admin-modal-backdrop" onclick="if(event.target===this)AdminCore.closeSubPackModal()" style="display:none;">
+  <div class="admin-modal-light" style="width:100%;max-width:500px;">
+    <div class="admin-modal-header">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div style="width:38px;height:38px;border-radius:10px;background:#fef3c7;border:1px solid #fcd34d;display:flex;align-items:center;justify-content:center;color:#b45309;">
+          <i data-lucide="crown"></i>
+        </div>
+        <div>
+          <h3 id="subPackModalTitle" style="font-size:16px;font-weight:800;color:var(--text-primary);margin:0;">Cấu Hình Gói VIP</h3>
+          <p id="subPackModalDesc" style="font-size:12px;color:var(--text-muted);margin:2px 0 0 0;">Cập nhật hiển thị tên gói, đơn giá và quà tặng Xu</p>
+        </div>
+      </div>
+      <button type="button" onclick="AdminCore.closeSubPackModal()" style="background:var(--bg-secondary);border:1px solid var(--border-default);border-radius:8px;color:var(--text-secondary);cursor:pointer;font-size:16px;padding:4px 10px;">✕</button>
+    </div>
+
+    <form id="subPackEditorForm" onsubmit="return AdminCore.saveSubPackConfig(event)">
+      <div class="admin-modal-body" style="display:flex;flex-direction:column;gap:14px;">
+        <input type="hidden" id="subPackIdInput" value="">
+        <input type="hidden" id="subPackKindInput" value="vip">
+        <div>
+          <label class="sub-field-label" for="subPackNameInput">Tên hiển thị gói</label>
+          <input type="text" id="subPackNameInput" class="form-control" required placeholder="VD: VIP 3 Tháng (Vàng)">
+        </div>
+        <div class="sub-modal-grid">
+          <div>
+            <label class="sub-field-label" for="subPackPriceInput">Giá bán (VNĐ)</label>
+            <input type="number" id="subPackPriceInput" class="form-control" required min="1000" step="1000" placeholder="129000">
+          </div>
+          <div>
+            <label class="sub-field-label" for="subPackDaysInput">Thời hạn (ngày)</label>
+            <input type="number" id="subPackDaysInput" class="form-control" required min="1" placeholder="90">
+          </div>
+        </div>
+        <div>
+          <label class="sub-field-label" for="subPackBonusInput">Xu quà tặng kèm (Xu)</label>
+          <input type="number" id="subPackBonusInput" class="form-control" min="0" step="50" placeholder="400">
+        </div>
+      </div>
+
+      <div class="admin-modal-footer">
+        <button type="button" class="btn btn-outline" onclick="AdminCore.closeSubPackModal()">Hủy</button>
+        <button type="submit" class="btn btn-primary">
+          <i data-lucide="check"></i> Lưu Cấu Hình
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
   </div>
 </div>
 

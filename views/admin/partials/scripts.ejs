@@ -1,17 +1,32 @@
 <!-- Toast Container for Enterprise Notifications -->
 <div class="toast-container" id="toastContainer"></div>
 
-<!-- Core Admin Scripts -->
-<script src="/js/admin/frames-catalog.js?v=1"></script>
-<script src="/js/admin/admin-core.js?v=144"></script>
-<script src="/js/admin/desktop-hero-admin.js?v=11"></script>
-<script src="/js/admin/mobile-3d-showcase-admin.js?v=14"></script>
+<% if (typeof activePage === 'undefined' || activePage !== 'login') { %>
+<!-- Core Admin Scripts (Deferred & Route-Scoped) -->
+<% if (typeof activePage !== 'undefined' && (activePage === 'users' || activePage === 'settings')) { %>
+<script src="/js/admin/frames-catalog.js?v=20261205admin2" defer></script>
+<% } %>
+<script src="/js/admin/admin-core.js?v=20261205admin15" defer></script>
+<% if (typeof activePage !== 'undefined' && activePage === 'banners') { %>
+<script src="/js/admin/desktop-hero-admin.js?v=20261205admin15" defer></script>
+<script src="/js/admin/mobile-3d-showcase-admin.js?v=20261205admin5" defer></script>
+<% } %>
+<% } %>
 
-<!-- Render Lucide Icons -->
+<!-- Render Lucide Icons (Deferred-safe) -->
 <script>
-  if (typeof lucide !== 'undefined') {
-    lucide.createIcons();
-  }
+  (function() {
+    function initIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initIcons, { once: true });
+    } else {
+      initIcons();
+    }
+  })();
 </script>
 </body>
 </html>

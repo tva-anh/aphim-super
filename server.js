@@ -124,10 +124,12 @@ app.use([ADMIN_SECRET_PATH, '/admin', '/api/admin'], (req, res, next) => {
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    if (req.path.includes('/login') || req.path.startsWith('/api/admin/login')) {
+    if (req.path.includes('/login') || req.originalUrl.startsWith('/api/admin/login')) {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');
+    } else if (req.baseUrl === ADMIN_SECRET_PATH) {
+        res.setHeader('Cache-Control', 'private, no-cache');
     }
     next();
 });
@@ -156,7 +158,17 @@ app.use(express.static(path.join(__dirname, 'public'), {
     lastModified: true,
     setHeaders: (res, filePath) => {
         if (/\.(css|js|woff2|woff|ttf|png|jpg|jpeg|webp|svg|ico)$/i.test(filePath)) {
-            res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+            const req = res.req;
+            const hasVersionQuery = Boolean(
+                (req && req.query && req.query.v) ||
+                (req && typeof req.url === 'string' && /[?&]v=[^&]+/.test(req.url))
+            );
+            res.setHeader(
+                'Cache-Control',
+                hasVersionQuery
+                    ? 'public, max-age=604800, stale-while-revalidate=86400, immutable'
+                    : 'public, max-age=604800, stale-while-revalidate=86400'
+            );
         }
     }
 }));
@@ -224,8 +236,17 @@ app.use((err, req, res, next) => {
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
-// ⚡ Global SEO & Trending Hub Context for all rendered pages
+// ⚡ Global SEO & Trending Hub Context for public HTML routes only (skip /api/* and admin routes)
 app.use((req, res, next) => {
+    const reqPath = req.path || '';
+    if (
+        reqPath.startsWith('/api/') ||
+        reqPath === '/api' ||
+        reqPath.startsWith(ADMIN_SECRET_PATH) ||
+        reqPath.startsWith('/admin')
+    ) {
+        return next();
+    }
     try {
         res.locals.seoTrendsList = trendsControl.getStoredTrends() || [];
         res.locals.trendsFreshness = trendsControl.getTrendsFreshnessMetadata();

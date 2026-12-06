@@ -20,5 +20,7 @@ const SecurityLogSchema = new mongoose.Schema({
 SecurityLogSchema.index({ email: 1, created_at: -1 });
 SecurityLogSchema.index({ ip_address: 1, created_at: -1 });
 SecurityLogSchema.index({ action: 1, created_at: -1 });
+SecurityLogSchema.index({ created_at: -1 });
+SecurityLogSchema.index({ status: 1, created_at: -1 });
 
 module.exports = mongoose.model('SecurityLog', SecurityLogSchema);

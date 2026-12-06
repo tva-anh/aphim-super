@@ -5,7 +5,7 @@
   <%- include('partials/sidebar', { activePage: 'settings' }) %>
 
   <!-- Main Content Layout -->
-  <div class="admin-main">
+  <div class="admin-main" data-admin-page="settings">
     <!-- Header -->
     <%- include('partials/header', { pageTitle: 'Cài Đặt Hệ Thống & Security' }) %>
 
@@ -100,7 +100,10 @@
                 <div class="switch-label">Tự động khóa màn hình khi không tương tác (30 phút)</div>
                 <div class="switch-desc">Yêu cầu nhập lại mật khẩu Admin nếu rời máy</div>
               </div>
-              <input type="checkbox" checked id="settingAutoLock">
+              <label class="toggle-switch">
+                <input type="checkbox" checked id="settingAutoLock">
+                <span class="toggle-slider"></span>
+              </label>
             </div>
 
             <div class="switch-row">
@@ -108,7 +111,10 @@
                 <div class="switch-label">Che dữ liệu nhạy cảm khách hàng (Data Masking)</div>
                 <div class="switch-desc">Ẩn email và số điện thoại trên bảng điều khiển</div>
               </div>
-              <input type="checkbox" checked id="settingDataMask">
+              <label class="toggle-switch">
+                <input type="checkbox" checked id="settingDataMask">
+                <span class="toggle-slider"></span>
+              </label>
             </div>
 
             <div class="switch-row">
@@ -116,7 +122,10 @@
                 <div class="switch-label">Chống tấn công Clickjacking (Frame Guard)</div>
                 <div class="switch-desc">Chặn nhúng iframe ngoài tên miền cho phép</div>
               </div>
-              <input type="checkbox" checked id="settingFrameGuard">
+              <label class="toggle-switch">
+                <input type="checkbox" checked id="settingFrameGuard">
+                <span class="toggle-slider"></span>
+              </label>
             </div>
           </div>
         </div>
@@ -155,21 +164,21 @@
       </div>
 
       <!-- Panel 5: Chuyển Hướng Tới Trung Tâm Giám Sát An Ninh (Dedicated Page) -->
-      <div class="glass-card" style="margin-top: 24px; border: 1.5px solid rgba(239, 68, 68, 0.25); background: linear-gradient(135deg, rgba(239, 68, 68, 0.06) 0%, rgba(15, 23, 42, 0.7) 100%);">
+      <div class="glass-card" style="margin-top: 24px; border: 1.5px solid rgba(225, 29, 72, 0.25); background: linear-gradient(135deg, #fff5f5 0%, var(--bg-surface) 100%);">
         <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 6px;">
           <div style="display: flex; align-items: center; gap: 16px;">
-            <div style="width: 48px; height: 48px; border-radius: 12px; background: rgba(239, 68, 68, 0.15); display: flex; align-items: center; justify-content: center; color: #ef4444; font-size: 24px; flex-shrink: 0;">
+            <div style="width: 48px; height: 48px; border-radius: 12px; background: #ffe4e6; border: 1px solid #fecdd3; display: flex; align-items: center; justify-content: center; color: #e11d48; font-size: 24px; flex-shrink: 0;">
               <i data-lucide="shield-alert"></i>
             </div>
             <div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <h3 style="font-size: 16px; font-weight: 800; color: #fff; margin: 0;">Trung Tâm Giám Sát An Ninh & Phòng Thủ Xâm Nhập</h3>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <h3 style="font-size: 16px; font-weight: 800; color: var(--text-primary); margin: 0;">Trung Tâm Giám Sát An Ninh & Phòng Thủ Xâm Nhập</h3>
                 <span class="badge badge-rose" style="font-size: 10px;">CHUYÊN MỤC RIÊNG</span>
               </div>
-              <p style="font-size: 13px; color: var(--text-dim); margin: 4px 0 0 0;">Nhật ký an ninh, cảnh báo sai mật khẩu, phát hiện brute-force và công cụ dọn dẹp database đã được tách thành mục riêng biệt.</p>
+              <p style="font-size: 13px; color: var(--text-secondary); margin: 4px 0 0 0;">Nhật ký an ninh, cảnh báo sai mật khẩu, phát hiện brute-force và công cụ dọn dẹp database đã được tách thành mục riêng biệt.</p>
             </div>
           </div>
-          <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/security" class="btn btn-primary" style="background: linear-gradient(135deg, #ef4444, #dc2626); border: none; font-weight: 700; padding: 10px 18px; box-shadow: 0 4px 15px rgba(239, 68, 68, 0.35);">
+          <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/security" class="btn btn-primary" style="background: linear-gradient(135deg, #e11d48, #be123c); border: none; color: #ffffff; font-weight: 700; padding: 10px 18px; box-shadow: 0 4px 14px rgba(225, 29, 72, 0.25);">
             <i data-lucide="shield-check"></i> Mở Trung Tâm An Ninh
           </a>
         </div>

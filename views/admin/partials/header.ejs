@@ -1,9 +1,9 @@
 <header class="admin-header">
   <div class="header-left">
-    <button class="header-sidebar-toggle-btn" id="headerSidebarToggle" type="button" title="Thu gọn / Mở rộng Menu bên trái (Ctrl + B)">
+    <button class="header-sidebar-toggle-btn" id="headerSidebarToggle" type="button" title="Thu gọn / Mở rộng Menu bên trái (Ctrl + B)" aria-label="Thu gọn hoặc mở rộng menu bên trái">
       <i data-lucide="panel-left-close" id="headerSidebarToggleIcon"></i>
     </button>
-    <button class="mobile-menu-toggle" id="mobileMenuToggle" type="button" title="Menu">
+    <button class="mobile-menu-toggle" id="mobileMenuToggle" type="button" title="Mở menu điều hướng" aria-label="Mở menu điều hướng" aria-controls="adminSidebar" aria-expanded="false">
       <i data-lucide="menu"></i>
     </button>
     <div class="header-breadcrumb">
@@ -15,7 +15,7 @@
 
   <!-- Command Palette search pill -->
   <div class="header-center">
-    <button class="command-palette-trigger" id="cmdPaletteTrigger">
+    <button class="command-palette-trigger" id="cmdPaletteTrigger" type="button" aria-label="Mở bảng lệnh tìm kiếm nhanh">
       <i data-lucide="search"></i>
       <span>Tìm phim, user, câu lệnh...</span>
       <kbd>Ctrl + K</kbd>
@@ -31,18 +31,18 @@
     </div>
 
     <!-- Data masking privacy toggle -->
-    <button class="header-action-btn" id="btnToggleMasking" title="Chế độ bảo mật che thông tin nhạy cảm (Email/Phone)">
+    <button class="header-action-btn" id="btnToggleMasking" type="button" title="Chế độ bảo mật che thông tin nhạy cảm (Email/Phone)" aria-label="Bật hoặc tắt chế độ che thông tin nhạy cảm">
       <i data-lucide="eye-off" id="maskingIcon"></i>
     </button>
 
     <!-- Quick Lock Screen -->
-    <button class="header-action-btn" id="btnQuickLock" title="Khóa màn hình làm việc (30s)">
+    <button class="header-action-btn" id="btnQuickLock" type="button" title="Khóa màn hình làm việc (30 phút)" aria-label="Khóa nhanh màn hình làm việc">
       <i data-lucide="lock"></i>
     </button>
 
     <!-- Notification Dropdown Toggle & Popover -->
     <div class="notification-wrap" id="notificationWrap">
-      <button class="header-action-btn notification-btn" id="btnNotification" title="Thông báo hệ thống">
+      <button class="header-action-btn notification-btn" id="btnNotification" type="button" title="Thông báo hệ thống" aria-label="Mở danh sách thông báo hệ thống">
         <i data-lucide="bell"></i>
         <span class="notification-badge" id="notificationCount" style="display:none;">0</span>
       </button>

@@ -1,166 +1,181 @@
 <%- include('partials/head', { title: 'Kiểm Duyệt Bình Luận & Chat', activePage: 'comments' }) %>
+<link rel="stylesheet" href="/css/admin-comments.css?v=20261205admin6">
 
 <div class="admin-wrapper">
   <!-- Sidebar Navigation -->
   <%- include('partials/sidebar', { activePage: 'comments' }) %>
 
   <!-- Main Content Layout -->
-  <div class="admin-main">
+  <div class="admin-main" data-admin-page="comments">
     <!-- Header -->
     <%- include('partials/header', { pageTitle: 'Kiểm Duyệt Bình Luận & Phòng Chat' }) %>
 
     <!-- Page Body -->
     <main class="admin-content">
-      <!-- Executive Page Header Ribbon -->
-      <div class="dashboard-hero" style="margin-bottom: 24px;">
-        <div class="hero-left">
-          <div class="hero-tag">
-            <span class="pulse-beacon"></span>
-            <span>REALTIME COMMUNITY MODERATION</span>
+      <!-- Clean Executive Header -->
+      <div class="cmt-header">
+        <div class="cmt-header-left">
+          <span class="cmt-emblem" aria-hidden="true">
+            <i data-lucide="message-square-text"></i>
+          </span>
+          <div>
+            <div class="cmt-title-row">
+              <h1 class="page-main-title">Kiểm Duyệt Bình Luận &amp; Cộng Đồng</h1>
+              <span class="cmt-live-badge"><span class="dot"></span> MongoDB Live Sync</span>
+            </div>
+            <p class="cmt-subtitle">
+              Theo dõi, lọc nhanh, kiểm duyệt hàng loạt và quản lý hình ảnh/GIF, cảnh báo spoiler theo thời gian thực.
+            </p>
           </div>
-          <h1 class="hero-title">Kiểm Duyệt Bình Luận & <span class="gradient-text">Cộng Đồng Khán Giả</span></h1>
-          <p class="hero-desc">Theo dõi, kiểm duyệt và quản lý toàn bộ tương tác, bình luận và phản hồi từ người xem theo thời gian thực trên hệ thống <strong>MongoDB Cluster</strong>.</p>
         </div>
-        <div class="hero-actions">
-          <button type="button" class="btn btn-hero-secondary" onclick="AdminCore.loadAdminComments()">
+
+        <div class="cmt-header-actions">
+          <button type="button" class="cmt-btn-secondary" onclick="AdminCore.loadAdminComments()">
             <i data-lucide="refresh-cw"></i>
             <span>Làm Mới</span>
           </button>
-          <button type="button" class="btn btn-hero-primary" onclick="AdminCore.approveAllPendingComments()">
+          <button type="button" class="cmt-btn-primary" onclick="AdminCore.approveAllPendingComments()">
             <i data-lucide="check-check"></i>
-            <span>Duyệt Hàng Loạt</span>
+            <span>Duyệt Tất Cả Chờ</span>
           </button>
         </div>
       </div>
 
-      <!-- 4 Core Executive KPI Cards for Comments -->
-      <div class="kpi-grid">
-        <!-- KPI 1: Tổng bình luận -->
-        <div class="kpi-card kpi-card-cyan">
-          <div class="kpi-top">
-            <div class="kpi-meta">
-              <span class="kpi-label">TỔNG BÌNH LUẬN</span>
-              <span class="kpi-badge badge-cyan">MongoDB Cluster</span>
+      <!-- Compact 4-Column Interactive Metric Strip -->
+      <section class="cmt-metric-strip" aria-label="Thống kê kiểm duyệt bình luận">
+        <button type="button" class="cmt-metric-card is-active" data-cmt-card="" onclick="AdminCore.setCommentStatusFilter('')">
+          <div class="cmt-metric-top">
+            <span class="cmt-metric-label">Tổng bình luận</span>
+            <span class="cmt-metric-icon sky"><i data-lucide="message-square"></i></span>
+          </div>
+          <div class="cmt-metric-value" id="cmtTotalCount">0</div>
+          <div class="cmt-metric-sub">Toàn bộ tương tác khán giả</div>
+        </button>
+
+        <button type="button" class="cmt-metric-card" data-cmt-card="approved" onclick="AdminCore.setCommentStatusFilter('approved')">
+          <div class="cmt-metric-top">
+            <span class="cmt-metric-label">Đã phê duyệt</span>
+            <span class="cmt-metric-icon emerald"><i data-lucide="check-circle-2"></i></span>
+          </div>
+          <div class="cmt-metric-value emerald" id="cmtApprovedCount">0</div>
+          <div class="cmt-metric-bar"><div class="cmt-metric-bar-fill" id="cmtApprovalBar"></div></div>
+        </button>
+
+        <button type="button" class="cmt-metric-card" data-cmt-card="pending" onclick="AdminCore.setCommentStatusFilter('pending')">
+          <div class="cmt-metric-top">
+            <span class="cmt-metric-label">Chờ kiểm duyệt</span>
+            <span class="cmt-metric-icon amber"><i data-lucide="clock"></i></span>
+          </div>
+          <div class="cmt-metric-value amber" id="cmtPendingCount">0</div>
+          <div class="cmt-metric-sub">Nhấn để lọc hàng đợi chờ</div>
+        </button>
+
+        <button type="button" class="cmt-metric-card" data-cmt-card="hidden" onclick="AdminCore.setCommentStatusFilter('hidden')">
+          <div class="cmt-metric-top">
+            <span class="cmt-metric-label">Đã ẩn / Vi phạm</span>
+            <span class="cmt-metric-icon rose"><i data-lucide="shield-alert"></i></span>
+          </div>
+          <div class="cmt-metric-value rose" id="cmtHiddenCount">0</div>
+          <div class="cmt-metric-sub">Spam hoặc nội dung bị chặn</div>
+        </button>
+      </section>
+
+      <!-- Unified Table Surface Card -->
+      <section class="cmt-table-card" aria-label="Danh sách bình luận">
+        <!-- Integrated Filter + Search Toolbar -->
+        <div class="cmt-toolbar">
+          <input type="hidden" id="commentStatusFilter" value="">
+
+          <div class="cmt-segmented" role="tablist" aria-label="Lọc trạng thái bình luận">
+            <button type="button" class="cmt-seg-btn active" data-cmt-status="" onclick="AdminCore.setCommentStatusFilter('')">
+              Tất cả <span class="cmt-seg-count" id="cmtSegAll">0</span>
+            </button>
+            <button type="button" class="cmt-seg-btn" data-cmt-status="pending" onclick="AdminCore.setCommentStatusFilter('pending')">
+              Chờ duyệt <span class="cmt-seg-count amber" id="cmtSegPending">0</span>
+            </button>
+            <button type="button" class="cmt-seg-btn" data-cmt-status="approved" onclick="AdminCore.setCommentStatusFilter('approved')">
+              Đã duyệt <span class="cmt-seg-count" id="cmtSegApproved">0</span>
+            </button>
+            <button type="button" class="cmt-seg-btn" data-cmt-status="hidden" onclick="AdminCore.setCommentStatusFilter('hidden')">
+              Đã ẩn <span class="cmt-seg-count" id="cmtSegHidden">0</span>
+            </button>
+          </div>
+
+          <div class="cmt-toolbar-right">
+            <div class="cmt-search-wrap">
+              <i data-lucide="search"></i>
+              <input type="text" id="commentSearchInput" placeholder="Tìm nội dung, người gửi, email, tên phim..." autocomplete="off">
             </div>
-            <div class="kpi-icon icon-cyan"><i data-lucide="message-square"></i></div>
-          </div>
-          <div class="kpi-value" id="cmtTotalCount">0</div>
-          <div class="kpi-footer">
-            <span class="kpi-trend positive"><i data-lucide="database"></i> Kho dữ liệu bình luận</span>
-            <span class="kpi-subtext">Đồng bộ 24/7</span>
+            <button type="button" class="cmt-reset-btn" onclick="AdminCore.resetCommentFilters()" title="Xóa bộ lọc và tải lại">
+              <i data-lucide="rotate-ccw"></i> Đặt Lại
+            </button>
           </div>
         </div>
 
-        <!-- KPI 2: Đã phê duyệt -->
-        <div class="kpi-card kpi-card-emerald">
-          <div class="kpi-top">
-            <div class="kpi-meta">
-              <span class="kpi-label">ĐÃ PHÊ DUYỆT</span>
-              <span class="kpi-badge badge-emerald">Hiển thị công khai</span>
-            </div>
-            <div class="kpi-icon icon-emerald"><i data-lucide="check-circle-2"></i></div>
+        <!-- Contextual Bulk Actions Bar (Appears when 1+ rows selected) -->
+        <div class="cmt-bulk-bar" id="cmtBulkBar" role="region" aria-label="Thao tác hàng loạt">
+          <div class="cmt-bulk-info">
+            <span class="cmt-bulk-count-pill" id="cmtSelectedCount">0</span>
+            <span>bình luận đang chọn</span>
           </div>
-          <div class="kpi-value text-emerald" id="cmtApprovedCount">0</div>
-          <div class="kpi-footer">
-            <span class="kpi-trend positive"><i data-lucide="check"></i> Đạt chuẩn cộng đồng</span>
-            <span class="kpi-subtext">Đã kiểm duyệt</span>
-          </div>
-        </div>
-
-        <!-- KPI 3: Chờ kiểm duyệt -->
-        <div class="kpi-card kpi-card-gold">
-          <div class="kpi-top">
-            <div class="kpi-meta">
-              <span class="kpi-label">CHỜ DUYỆT</span>
-              <span class="kpi-badge badge-gold">Hàng đợi xem xét</span>
-            </div>
-            <div class="kpi-icon icon-gold"><i data-lucide="clock"></i></div>
-          </div>
-          <div class="kpi-value text-gold" id="cmtPendingCount">0</div>
-          <div class="kpi-footer">
-            <span class="kpi-trend positive"><i data-lucide="alert-circle"></i> Cần xử lý ngay</span>
-            <span class="kpi-subtext">Ưu tiên duyệt</span>
+          <div class="cmt-bulk-actions">
+            <button type="button" class="cmt-bulk-btn approve" onclick="AdminCore.bulkUpdateSelectedComments('approved')">
+              <i data-lucide="check"></i> Duyệt đã chọn
+            </button>
+            <button type="button" class="cmt-bulk-btn hide" onclick="AdminCore.bulkUpdateSelectedComments('hidden')">
+              <i data-lucide="eye-off"></i> Ẩn đã chọn
+            </button>
+            <button type="button" class="cmt-bulk-btn delete" onclick="AdminCore.bulkDeleteSelectedComments()">
+              <i data-lucide="trash-2"></i> Xóa đã chọn
+            </button>
+            <button type="button" class="cmt-bulk-btn ghost" onclick="AdminCore.clearCommentSelection()">
+              Bỏ chọn
+            </button>
           </div>
         </div>
 
-        <!-- KPI 4: Đã ẩn / Vi phạm -->
-        <div class="kpi-card kpi-card-purple">
-          <div class="kpi-top">
-            <div class="kpi-meta">
-              <span class="kpi-label">ĐÃ ẨN / VI PHẠM</span>
-              <span class="kpi-badge badge-purple">Spam / Vi phạm</span>
-            </div>
-            <div class="kpi-icon icon-purple"><i data-lucide="shield-alert"></i></div>
-          </div>
-          <div class="kpi-value text-purple" id="cmtHiddenCount">0</div>
-          <div class="kpi-footer">
-            <span class="kpi-trend positive"><i data-lucide="shield"></i> Đã ngăn chặn</span>
-            <span class="kpi-subtext">Bảo vệ cộng đồng</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Moderation Filter Ribbon -->
-      <div class="glass-card filter-ribbon-card" style="margin-bottom: 20px;">
-        <div class="filter-row">
-          <div class="search-input-wrap">
-            <i data-lucide="search" class="search-icon"></i>
-            <input type="text" id="commentSearchInput" class="form-control filter-input" placeholder="Tìm theo nội dung, người gửi, email hoặc tên phim...">
-          </div>
-
-          <select id="commentStatusFilter" class="form-control filter-select">
-            <option value="">Tất cả trạng thái kiểm duyệt</option>
-            <option value="approved">Đã Phê Duyệt</option>
-            <option value="pending">Chờ Phê Duyệt</option>
-            <option value="hidden">Đã Ẩn / Bị Chặn</option>
-          </select>
-
-          <button type="button" class="btn btn-secondary" onclick="AdminCore.resetCommentFilters()">
-            <i data-lucide="rotate-ccw"></i> Đặt Lại
-          </button>
-        </div>
-      </div>
-
-      <!-- Comments Table Card -->
-      <div class="glass-card table-wrapper-card">
-        <div class="card-header" style="padding: 18px 24px; margin-bottom: 0;">
-          <div class="card-title-wrap">
-            <h3 class="card-title"><i data-lucide="message-square" class="text-primary"></i> Danh Sách Bình Luận Khán Giả</h3>
-            <p class="card-desc">Kiểm tra nội dung, hình ảnh/GIF đính kèm, cảnh báo spoiler và thao tác kiểm duyệt trực tiếp</p>
-          </div>
-          <div class="card-action-group">
-            <span class="badge badge-emerald"><i data-lucide="check-circle"></i> Live Sync</span>
-          </div>
-        </div>
-
-        <div class="table-responsive">
-          <table class="data-table">
+        <div class="cmt-table-wrap">
+          <table class="cmt-table data-table">
             <thead>
               <tr>
+                <th style="width: 40px; text-align: center;">
+                  <input type="checkbox" id="cmtSelectAll" class="cmt-checkbox" aria-label="Chọn tất cả bình luận trên trang" onchange="AdminCore.toggleSelectAllComments(this.checked)">
+                </th>
                 <th>Người Gửi</th>
                 <th>Phim</th>
                 <th>Nội Dung Bình Luận</th>
-                <th>Trạng Thái</th>
-                <th>Thời Gian</th>
-                <th style="text-align: right;">Thao Tác</th>
+                <th style="width: 118px;">Trạng Thái</th>
+                <th class="num-col" style="width: 116px;">Thời Gian</th>
+                <th style="width: 122px; text-align: right;">Thao Tác</th>
               </tr>
             </thead>
             <tbody id="commentsTableBody">
-              <tr>
-                <td colspan="6" class="text-center" style="padding: 40px;">
-                  <div style="display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--text-dim);">
-                    <i data-lucide="loader-2" class="spin" style="width: 18px; height: 18px;"></i> Đang tải danh sách bình luận thực tế...
-                  </div>
-                </td>
-              </tr>
+              <% for (let i = 0; i < 6; i++) { %>
+                <tr class="skeleton-row">
+                  <td style="text-align: center;"><span class="skeleton-bar sm" style="width:16px;margin:0 auto;"></span></td>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <span class="skeleton-circle" style="width:34px;height:34px;"></span>
+                      <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+                        <span class="skeleton-bar md" style="width:76%;"></span>
+                        <span class="skeleton-bar sm" style="width:54%;"></span>
+                      </div>
+                    </div>
+                  </td>
+                  <td><span class="skeleton-bar md" style="width:72%;"></span></td>
+                  <td><span class="skeleton-bar lg" style="width:88%;"></span></td>
+                  <td><span class="skeleton-bar sm" style="width:74px;"></span></td>
+                  <td><span class="skeleton-bar sm" style="width:68px;margin-left:auto;"></span></td>
+                  <td style="text-align: right;"><span class="skeleton-bar sm" style="width:72px;margin-left:auto;"></span></td>
+                </tr>
+              <% } %>
             </tbody>
           </table>
         </div>
 
-        <!-- Pagination -->
-        <div id="commentsPagination" style="display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; border-top: 1px solid var(--border-subtle); background: var(--bg-secondary);">
-        </div>
-      </div>
+        <!-- Unified Pagination Footer -->
+        <div id="commentsPagination" class="cmt-pagination-bar"></div>
+      </section>
     </main>
   </div>
 </div>

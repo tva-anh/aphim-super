@@ -216,6 +216,57 @@
     box-shadow: 0 16px 36px rgba(0, 0, 0, 0.75) !important;
 }
 
+/* ── CHẾ ĐỘ ẢNH XÓA PHÔNG (PNG/WEBP TRONG SUỐT — GIỮ TRỌN HÌNH + TÙY CHỈNH NỀN PHÍA SAU) ── */
+.interest-card.is-cutout {
+    background: var(--cutout-bg, #0f121d) !important;
+}
+
+.interest-cutout-backdrop {
+    position: absolute !important;
+    inset: 0 !important;
+    background-size: cover !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+    z-index: 0 !important;
+    pointer-events: none !important;
+    transition: transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+}
+
+.interest-card.is-cutout:hover .interest-cutout-backdrop {
+    transform: scale(1.04) !important;
+}
+
+.interest-card.is-cutout::before {
+    width: 76% !important;
+    z-index: 1 !important;
+    opacity: 0.9 !important;
+}
+
+.interest-card.is-cutout .interest-bg-img {
+    width: 72% !important;
+    top: 4px !important;
+    right: 4px !important;
+    bottom: 0 !important;
+    z-index: 2 !important;
+    background-size: contain !important;
+    background-repeat: no-repeat !important;
+    background-position: right bottom !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55)) !important;
+}
+
+.interest-card.is-cutout.no-aura .interest-bg-img {
+    width: 100% !important;
+    right: 0 !important;
+    background-position: center bottom !important;
+}
+
+.interest-card.is-cutout:hover .interest-bg-img {
+    transform: scale(1.06) translateY(-2px) !important;
+    filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.65)) brightness(1.04) !important;
+}
+
 
 
 /* Content */

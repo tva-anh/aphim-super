@@ -6,16 +6,40 @@
 
 const express = require('express');
 const router = express.Router();
-const path = require('path');
-const fs = require('fs');
 const axios = require('axios');
 const socialStudioService = require('../lib/socialStudio.service');
 const customStreams = require('../lib/customStreams');
+const moviesControl = require('../lib/moviesControl');
 const movieRoutes = require('./movie.routes');
 
 // Enforce Admin Auth middleware across all Social Studio Admin APIs
 const { requireAdmin } = require('../middleware/adminAuth.middleware');
 router.use(requireAdmin);
+
+// Bounded 60s SWR RAM cache for /movies listings & searches
+const SOCIAL_MOVIES_CACHE_TTL_MS = 60 * 1000;
+const SOCIAL_MOVIES_CACHE_MAX = 80;
+const socialMoviesCache = new Map();
+
+function getSocialMoviesCached(key) {
+    const entry = socialMoviesCache.get(key);
+    if (!entry) return null;
+    if (Date.now() - entry.cachedAt >= SOCIAL_MOVIES_CACHE_TTL_MS) {
+        socialMoviesCache.delete(key);
+        return null;
+    }
+    return entry.data;
+}
+
+function setSocialMoviesCached(key, data) {
+    if (socialMoviesCache.has(key)) {
+        socialMoviesCache.delete(key);
+    } else if (socialMoviesCache.size >= SOCIAL_MOVIES_CACHE_MAX) {
+        const oldest = socialMoviesCache.keys().next().value;
+        if (oldest !== undefined) socialMoviesCache.delete(oldest);
+    }
+    socialMoviesCache.set(key, { data, cachedAt: Date.now() });
+}
 
 /**
  * 1. GET /api/admin/social-studio/trends — Real-time Google Trends VN
@@ -38,6 +62,12 @@ router.get('/movies', async (req, res) => {
     try {
         const q = (req.query.q || '').trim();
         const catalogType = req.query.type || 'main'; // 'main' or 'phim-ngan'
+        const cacheKey = `${catalogType}|${q.toLowerCase()}`;
+        const cachedPayload = getSocialMoviesCached(cacheKey);
+        if (cachedPayload) {
+            return res.json(cachedPayload);
+        }
+
         let movies = [];
 
         const formatImg = (url) => {
@@ -51,28 +81,10 @@ router.get('/movies', async (req, res) => {
         // 100% ĐỘC LẬP - TUYỆT ĐỐI KHÔNG GỌI PHIM CHÍNH (PHIMAPI)
         // ════════════════════════════════════════════════════════════════
         if (catalogType === 'phim-ngan') {
+            // 1. Tải kho Phim Ngắn nội bộ từ Async RAM Cache (0ms, không block event loop 44.5 MB!)
             let localShorts = [];
-
-            // 1. Tải kho Phim Ngắn nội bộ (seeds)
             try {
-                const seedsPath = path.join(__dirname, '../data/phim_ngan_seeds.json');
-                if (fs.existsSync(seedsPath)) {
-                    const sData = JSON.parse(fs.readFileSync(seedsPath, 'utf8'));
-                    const catalog = Array.isArray(sData) ? sData : (sData.catalog || sData.rank || []);
-                    localShorts = catalog.map(c => ({
-                        name: c.title || c.name,
-                        origin_name: c.originalTitle || c.origin_name || (c.tags ? c.tags.join(', ') : 'Phim Ngắn'),
-                        slug: c.slug || c.id,
-                        year: '2026',
-                        poster_url: c.cover || c.poster || c.thumb,
-                        thumb_url: c.thumb || c.cover,
-                        category: c.category || (c.tags ? c.tags.join(', ') : 'Phim Ngắn'),
-                        rating: c.rating || '9.8',
-                        content: c.description || c.intro || '',
-                        sourceType: 'short',
-                        episodesCount: (c.episodes && c.episodes.length) || c.totalEpisodes || c.episodesCount || 0
-                    }));
-                }
+                localShorts = await socialStudioService.getShortSeedsSummaryList();
             } catch (e) {}
 
             if (!q) {
@@ -134,15 +146,11 @@ router.get('/movies', async (req, res) => {
         }
         // ════════════════════════════════════════════════════════════════
         // LUỒNG 2: CHUYÊN BIỆT CHO PHIM CHÍNH WEBSITE (RẠP / BỘ / LẺ)
-        // 100% ĐỘC LẬP - TUYỆT ĐỐI KHÔNG CHỨA PHIM NGẮN
-        // ════════════════════════════════════════════════════════════════
-        // ════════════════════════════════════════════════════════════════
-        // LUỒNG 2: CHUYÊN BIỆT CHO PHIM CHÍNH WEBSITE (RẠP / BỘ / LẺ)
         // HỖ TRỢ TỔNG HỢP: CUSTOM STREAMS (R2) + MOMO CHIẾU RẠP + PHIM MỚI
         // ════════════════════════════════════════════════════════════════
         else {
             if (!q) {
-                // 1. ƯU TIÊN SỐ 1: Các phim VIP đã gán link tùy biến R2 / m3u8
+                // 1. ƯU TIÊN SỐ 1: Các phim VIP đã gán link tùy biến R2 / m3u8 (0ms RAM)
                 try {
                     const customList = customStreams.getAll().map(c => ({
                         name: c.name,
@@ -160,68 +168,61 @@ router.get('/movies', async (req, res) => {
                     movies.push(...customList);
                 } catch (e) {}
 
-                // 2. ƯU TIÊN SỐ 2: Phim Chiếu Rạp trực tiếp từ MoMo Cinema
-                try {
-                    if (typeof movieRoutes.fetchFromMoMoCinema === 'function') {
-                        const momoList = await movieRoutes.fetchFromMoMoCinema();
-                        if (Array.isArray(momoList)) {
-                            const momoItems = momoList.slice(0, 15).map(m => ({
-                                name: m.name,
-                                origin_name: m.origin_name || m.name,
-                                slug: m.slug,
-                                year: (m.release_date || '').split('-')[0] || '2026',
-                                poster_url: m.poster || m.fallback_poster,
-                                thumb_url: m.fallback_poster || m.poster,
-                                category: m.genres || 'Phim Chiếu Rạp',
-                                rating: '9.6',
-                                content: m.synopsis || '',
-                                sourceType: 'main',
-                                is_momo: true
-                            }));
-                            movies.push(...momoItems);
-                        }
-                    }
-                } catch (e) {}
+                // 2 & 3. Chạy song song MoMo Cinema (đã có SWR RAM cache) & PhimAPI mới cập nhật
+                const [momoSettled, mainSettled] = await Promise.allSettled([
+                    typeof movieRoutes.fetchFromMoMoCinema === 'function' ? movieRoutes.fetchFromMoMoCinema() : Promise.resolve(null),
+                    socialStudioService.httpsRequest('https://phimapi.com/danh-sach/phim-moi-cap-nhat?page=1')
+                ]);
 
-                // 3. Phim mới cập nhật từ PhimAPI
+                if (momoSettled.status === 'fulfilled' && Array.isArray(momoSettled.value)) {
+                    const momoItems = momoSettled.value.slice(0, 15).map(m => ({
+                        name: m.name,
+                        origin_name: m.origin_name || m.name,
+                        slug: m.slug,
+                        year: (m.release_date || '').split('-')[0] || '2026',
+                        poster_url: m.poster || m.fallback_poster,
+                        thumb_url: m.fallback_poster || m.poster,
+                        category: m.genres || 'Phim Chiếu Rạp',
+                        rating: '9.6',
+                        content: m.synopsis || '',
+                        sourceType: 'main',
+                        is_momo: true
+                    }));
+                    movies.push(...momoItems);
+                }
+
+                if (mainSettled.status === 'fulfilled' && mainSettled.value?.data && Array.isArray(mainSettled.value.data.items)) {
+                    const apiItems = mainSettled.value.data.items.map(item => ({
+                        name: item.name,
+                        origin_name: item.origin_name || '',
+                        slug: item.slug,
+                        year: item.year || '2026',
+                        poster_url: formatImg(item.poster_url || item.thumb_url),
+                        thumb_url: formatImg(item.thumb_url || item.poster_url),
+                        category: 'Phim Mới Cập Nhật',
+                        rating: (item.tmdb && item.tmdb.vote_average) ? item.tmdb.vote_average : '9.2',
+                        content: '',
+                        sourceType: 'main'
+                    }));
+                    movies.push(...apiItems);
+                }
+
+                // 4. Local moviesControl in-memory (0ms, không đọc đĩa đồng bộ)
                 try {
-                    const mainRes = await socialStudioService.httpsRequest('https://phimapi.com/danh-sach/phim-moi-cap-nhat?page=1');
-                    if (mainRes && mainRes.data && Array.isArray(mainRes.data.items)) {
-                        const apiItems = mainRes.data.items.map(item => ({
-                            name: item.name,
-                            origin_name: item.origin_name || '',
-                            slug: item.slug,
-                            year: item.year || '2026',
-                            poster_url: formatImg(item.poster_url || item.thumb_url),
-                            thumb_url: formatImg(item.thumb_url || item.poster_url),
-                            category: 'Phim Mới Cập Nhật',
-                            rating: (item.tmdb && item.tmdb.vote_average) ? item.tmdb.vote_average : '9.2',
-                            content: '',
+                    const cData = moviesControl.getAll();
+                    if (cData && cData.movies) {
+                        const localList = Object.values(cData.movies).map(m => ({
+                            ...m,
+                            poster_url: formatImg(m.poster_url || m.poster || m.thumb_url),
+                            thumb_url: formatImg(m.thumb_url || m.thumb || m.banner),
                             sourceType: 'main'
                         }));
-                        movies.push(...apiItems);
-                    }
-                } catch (e) {}
-
-                // 4. Local movies_control.json
-                try {
-                    const controlPath = path.join(__dirname, '../data/movies_control.json');
-                    if (fs.existsSync(controlPath)) {
-                        const cData = JSON.parse(fs.readFileSync(controlPath, 'utf8'));
-                        if (cData.movies) {
-                            const localList = Object.values(cData.movies).map(m => ({
-                                ...m,
-                                poster_url: formatImg(m.poster_url || m.poster || m.thumb_url),
-                                thumb_url: formatImg(m.thumb_url || m.thumb || m.banner),
-                                sourceType: 'main'
-                            }));
-                            movies.push(...localList);
-                        }
+                        movies.push(...localList);
                     }
                 } catch (e) {}
             } else {
-                // ⚡ TÌM KIẾM TỔNG HỢP (Custom Streams + MoMo Cinema + PhimAPI + OPhim)
-                // 1. Tìm trong Custom Streams
+                // ⚡ TÌM KIẾM TỔNG HỢP (Custom Streams + MoMo Cinema + PhimAPI + moviesControl)
+                // 1. Tìm trong Custom Streams (0ms RAM)
                 try {
                     const customMatches = customStreams.searchStreams(q).map(c => ({
                         name: c.name,
@@ -239,74 +240,67 @@ router.get('/movies', async (req, res) => {
                     movies.push(...customMatches);
                 } catch (e) {}
 
-                // 2. Tìm trong MoMo Cinema
-                try {
-                    if (typeof movieRoutes.fetchFromMoMoCinema === 'function') {
-                        const momoList = await movieRoutes.fetchFromMoMoCinema();
-                        if (Array.isArray(momoList)) {
-                            const qLow = q.toLowerCase();
-                            const momoMatches = momoList.filter(m => 
-                                (m.name && m.name.toLowerCase().includes(qLow)) ||
-                                (m.origin_name && m.origin_name.toLowerCase().includes(qLow)) ||
-                                (m.slug && m.slug.includes(qLow))
-                            ).map(m => ({
-                                name: m.name,
-                                origin_name: m.origin_name || m.name,
-                                slug: m.slug,
-                                year: (m.release_date || '').split('-')[0] || '2026',
-                                poster_url: m.poster || m.fallback_poster,
-                                thumb_url: m.fallback_poster || m.poster,
-                                category: m.genres || 'Phim Chiếu Rạp',
-                                rating: '9.6',
-                                content: m.synopsis || '',
-                                sourceType: 'main',
-                                is_momo: true
-                            }));
-                            movies.push(...momoMatches);
-                        }
-                    }
-                } catch (e) {}
+                // 2 & 3. Song song MoMo Cinema (SWR cache) & PhimAPI search
+                const [momoSettled, searchSettled] = await Promise.allSettled([
+                    typeof movieRoutes.fetchFromMoMoCinema === 'function' ? movieRoutes.fetchFromMoMoCinema() : Promise.resolve(null),
+                    socialStudioService.httpsRequest(`https://phimapi.com/v1/api/tim-kiem?keyword=${encodeURIComponent(q)}&limit=25`)
+                ]);
 
-                // 3. Tìm trực tuyến qua PhimAPI
-                try {
-                    const searchRes = await socialStudioService.httpsRequest(`https://phimapi.com/v1/api/tim-kiem?keyword=${encodeURIComponent(q)}&limit=25`);
-                    if (searchRes && searchRes.data && searchRes.data.data && Array.isArray(searchRes.data.data.items)) {
-                        searchRes.data.data.items.forEach(item => {
-                            movies.push({
-                                name: item.name,
-                                origin_name: item.origin_name || '',
-                                slug: item.slug,
-                                year: item.year || '2026',
-                                poster_url: formatImg(item.poster_url || item.thumb_url),
-                                thumb_url: formatImg(item.thumb_url || item.poster_url),
-                                category: Array.isArray(item.category) ? item.category.map(c => c.name).join(', ') : 'Phim Hay',
-                                rating: (item.tmdb && item.tmdb.vote_average) ? item.tmdb.vote_average : '9.0',
-                                content: item.content || '',
-                                sourceType: 'main'
-                            });
+                if (momoSettled.status === 'fulfilled' && Array.isArray(momoSettled.value)) {
+                    const qLow = q.toLowerCase();
+                    const momoMatches = momoSettled.value.filter(m =>
+                        (m.name && m.name.toLowerCase().includes(qLow)) ||
+                        (m.origin_name && m.origin_name.toLowerCase().includes(qLow)) ||
+                        (m.slug && m.slug.includes(qLow))
+                    ).map(m => ({
+                        name: m.name,
+                        origin_name: m.origin_name || m.name,
+                        slug: m.slug,
+                        year: (m.release_date || '').split('-')[0] || '2026',
+                        poster_url: m.poster || m.fallback_poster,
+                        thumb_url: m.fallback_poster || m.poster,
+                        category: m.genres || 'Phim Chiếu Rạp',
+                        rating: '9.6',
+                        content: m.synopsis || '',
+                        sourceType: 'main',
+                        is_momo: true
+                    }));
+                    movies.push(...momoMatches);
+                }
+
+                if (searchSettled.status === 'fulfilled' && searchSettled.value?.data?.data && Array.isArray(searchSettled.value.data.data.items)) {
+                    searchSettled.value.data.data.items.forEach(item => {
+                        movies.push({
+                            name: item.name,
+                            origin_name: item.origin_name || '',
+                            slug: item.slug,
+                            year: item.year || '2026',
+                            poster_url: formatImg(item.poster_url || item.thumb_url),
+                            thumb_url: formatImg(item.thumb_url || item.poster_url),
+                            category: Array.isArray(item.category) ? item.category.map(c => c.name).join(', ') : 'Phim Hay',
+                            rating: (item.tmdb && item.tmdb.vote_average) ? item.tmdb.vote_average : '9.0',
+                            content: item.content || '',
+                            sourceType: 'main'
                         });
-                    }
-                } catch (onlineErr) {}
+                    });
+                }
 
-                // 4. Tìm trong movies_control.json
+                // 4. Tìm trong moviesControl in-memory (0ms, không đọc đĩa đồng bộ)
                 try {
-                    const controlPath = path.join(__dirname, '../data/movies_control.json');
-                    if (fs.existsSync(controlPath)) {
-                        const cData = JSON.parse(fs.readFileSync(controlPath, 'utf8'));
-                        if (cData.movies) {
-                            const qLower = q.toLowerCase();
-                            const localMatches = Object.values(cData.movies).filter(m => {
-                                const name = (m.name || '').toLowerCase();
-                                const origin = (m.origin_name || '').toLowerCase();
-                                return name.includes(qLower) || origin.includes(qLower);
-                            }).map(m => ({
-                                ...m,
-                                poster_url: formatImg(m.poster_url || m.poster || m.thumb_url),
-                                thumb_url: formatImg(m.thumb_url || m.thumb || m.banner),
-                                sourceType: 'main'
-                            }));
-                            movies.push(...localMatches);
-                        }
+                    const cData = moviesControl.getAll();
+                    if (cData && cData.movies) {
+                        const qLower = q.toLowerCase();
+                        const localMatches = Object.values(cData.movies).filter(m => {
+                            const name = (m.name || '').toLowerCase();
+                            const origin = (m.origin_name || '').toLowerCase();
+                            return name.includes(qLower) || origin.includes(qLower);
+                        }).map(m => ({
+                            ...m,
+                            poster_url: formatImg(m.poster_url || m.poster || m.thumb_url),
+                            thumb_url: formatImg(m.thumb_url || m.thumb || m.banner),
+                            sourceType: 'main'
+                        }));
+                        movies.push(...localMatches);
                     }
                 } catch (e) {}
             }
@@ -337,13 +331,15 @@ router.get('/movies', async (req, res) => {
             if (results.length >= 35) break;
         }
 
-        res.json({
+        const payload = {
             success: true,
             catalogType,
             query: q,
             count: results.length,
             movies: results
-        });
+        };
+        setSocialMoviesCached(cacheKey, payload);
+        res.json(payload);
     } catch (err) {
         console.error('[SocialStudio] Error in /movies:', err);
         res.status(500).json({ success: false, error: err.message });
@@ -438,8 +434,9 @@ router.get('/history', (req, res) => {
  */
 router.get('/fb-status', async (req, res) => {
     try {
-        const { token, pageId } = req.query;
-        const result = await socialStudioService.checkFacebookStatus(token, pageId);
+        const { token, pageId, force } = req.query;
+        const forceRefresh = force === '1' || force === 'true';
+        const result = await socialStudioService.checkFacebookStatus(token, pageId, forceRefresh);
         res.json(result);
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });

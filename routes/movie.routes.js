@@ -213,7 +213,7 @@ router.post('/show', requireAdmin, async (req, res) => {
 // ── GET /api/movies/overrides — Admin, danh sách overrides ───────────────────
 router.get('/overrides', requireAdmin, async (req, res) => {
     try {
-        const overrides = await MovieOverride.find().sort({ hidden_at: -1 });
+        const overrides = await MovieOverride.find().sort({ hidden_at: -1 }).lean();
         return res.json({ success: true, data: overrides });
     } catch (err) {
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
@@ -376,7 +376,11 @@ const TMDB_API_KEY = process.env.TMDB_API_KEY || '5fb3c8d9ad2ca4cd2029836befcc3a
 
 let cinemaHotCache = null;
 let cinemaHotCacheTime = 0;
-const CINEMA_HOT_TTL = 20 * 60 * 1000; // 20 phút RAM cache
+let momoCinemaCache = null;
+let momoCinemaCacheTime = 0;
+let momoCinemaInFlight = null;
+const CINEMA_HOT_TTL = 20 * 60 * 1000; // 20 phút RAM cache tươi
+const CINEMA_HOT_STALE_TTL = 6 * 60 * 60 * 1000; // 6 giờ phục vụ stale-while-revalidate tức thì
 
 function toSlug(str) {
     return (str || '').toLowerCase()
@@ -421,7 +425,7 @@ function cleanMoMoImg(url) {
     return url.replace('/convert-webp', '').split('?')[0];
 }
 
-async function fetchFromMoMoCinema() {
+async function fetchFromMoMoCinemaLive() {
     try {
         const res = await axios.get('https://momo.vn/cinema', {
             headers: {
@@ -533,6 +537,62 @@ async function fetchFromMoMoCinema() {
         console.warn('⚠️ Lỗi kết nối MoMo Cinema API:', err.message);
         return null;
     }
+}
+
+function triggerMoMoCinemaRefresh() {
+    if (momoCinemaInFlight) return momoCinemaInFlight;
+    momoCinemaInFlight = fetchFromMoMoCinemaLive()
+        .then((list) => {
+            if (Array.isArray(list) && list.length > 0) {
+                const now = Date.now();
+                momoCinemaCache = list;
+                momoCinemaCacheTime = now;
+                cinemaHotCache = list;
+                cinemaHotCacheTime = now;
+            }
+            return list;
+        })
+        .catch(() => null)
+        .finally(() => {
+            momoCinemaInFlight = null;
+        });
+    return momoCinemaInFlight;
+}
+
+// ⚡ Single-flight 20-minute SWR RAM cache nội bộ cho MoMo Cinema
+async function fetchFromMoMoCinema(force = false) {
+    const now = Date.now();
+    if (!force && Array.isArray(momoCinemaCache) && momoCinemaCache.length > 0) {
+        const age = now - momoCinemaCacheTime;
+        if (age < CINEMA_HOT_TTL) {
+            return momoCinemaCache;
+        }
+        if (age < CINEMA_HOT_STALE_TTL) {
+            triggerMoMoCinemaRefresh().catch(() => {});
+            return momoCinemaCache;
+        }
+    }
+    const fresh = await triggerMoMoCinemaRefresh();
+    if (Array.isArray(fresh) && fresh.length > 0) {
+        return fresh;
+    }
+    return momoCinemaCache;
+}
+
+async function fetchPhimApiCached(cleanPath) {
+    if (!cleanPath || typeof cleanPath !== 'string') return null;
+    const normalized = cleanPath.startsWith('/') ? cleanPath : '/' + cleanPath;
+    const cached = apiProxyCache.get(normalized);
+    const age = cached ? (Date.now() - cached.time) : Infinity;
+    if (cached && age < PROXY_CACHE_TTL) {
+        return cached.data;
+    }
+    if (cached && age < PROXY_STALE_TTL) {
+        refreshPhimApiProxy(normalized).catch(() => {});
+        return cached.data;
+    }
+    const fresh = await refreshPhimApiProxy(normalized);
+    return (fresh && fresh.data) ? fresh.data : null;
 }
 
 // ⚡ Tra cứu tức thì 0ms phim rạp từ bộ nhớ đệm MoMo Cinema (giúp /phim/:slug cho phim rạp phản hồi < 30ms thay vì dò 4 tầng API mất 2-3s)
@@ -1155,5 +1215,6 @@ router.invalidateHiddenListCache = invalidateHiddenListCache;
 router.invalidateTrendingCache = invalidateTrendingCache;
 router.refreshTrending24hInBackground = refreshTrending24hInBackground;
 router.fetchFromMoMoCinema = fetchFromMoMoCinema;
+router.fetchPhimApiCached = fetchPhimApiCached;
 module.exports = router;
 

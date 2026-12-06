@@ -1,8 +1,8 @@
 <!-- Backdrop for Slide-over Drawer -->
-<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<div class="drawer-backdrop" id="drawerBackdrop" aria-hidden="true"></div>
 
 <!-- Enterprise Slide-over Detail Drawer -->
-<div class="slide-drawer" id="slideDrawer">
+<div class="slide-drawer" id="slideDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
   <div class="drawer-header">
     <div class="drawer-header-left">
       <div class="drawer-icon-tag" id="drawerIconTag">
@@ -13,7 +13,7 @@
         <p class="drawer-subtitle" id="drawerSubtitle">Chỉnh sửa trạng thái, duyệt link streaming và thông số</p>
       </div>
     </div>
-    <button class="drawer-close-btn" id="drawerCloseBtn" title="Đóng (Esc)">
+    <button type="button" class="drawer-close-btn" id="drawerCloseBtn" title="Đóng (Esc)" aria-label="Đóng bảng chi tiết">
       <i data-lucide="x"></i>
     </button>
   </div>
@@ -23,7 +23,7 @@
   </div>
 
   <div class="drawer-footer" id="drawerFooter">
-    <button class="btn btn-secondary" id="drawerSecondaryBtn">Đóng</button>
-    <button class="btn btn-primary" id="drawerPrimaryBtn">Lưu Thay Đổi</button>
+    <button type="button" class="btn btn-secondary" id="drawerSecondaryBtn">Đóng</button>
+    <button type="button" class="btn btn-primary" id="drawerPrimaryBtn">Lưu Thay Đổi</button>
   </div>
 </div>

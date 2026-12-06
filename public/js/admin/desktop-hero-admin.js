@@ -20,8 +20,88 @@
     let currentLoadedBackdrops = [];
     let currentLoadedLogos = [];
     let draggedHeroIndex = null;
+    let heroReorderSaveTimer = null;
+    let pendingHeroSave = false;
+    let lastHeroSig = '';
+    let lastHeroContainer = null;
+    let lastIntSig = '';
+    let lastIntContainer = null;
+    let interestPreviewRafId = null;
+    let interestImgDebounceTimer = null;
+    let appliedInterestImgUrl = null;
+    let lastInterestRenderState = {};
+    let lastMockupLogoKey = '';
+    let lastMockupBgKey = '';
+
+    const FALLBACK_BACKDROP = 'https://phimimg.com/upload/vod/20260620-1/00083387b890aaac69f0490b3fda8c13.jpg';
+
+    // Scoped Lucide renderer (never scans full document)
+    const renderIcons = (root) => {
+        if (!root) return;
+        return window.AdminUI ? window.AdminUI.renderIcons(root) : (window.lucide && window.lucide.createIcons(root ? { root } : undefined));
+    };
+
+    function localRawOrigin(rawUrl) {
+        if (!rawUrl || typeof rawUrl !== 'string') return '';
+        let u = rawUrl.trim();
+        if (!u) return '';
+        try {
+            if (u.includes('i0.wp.com/')) {
+                const m = u.match(/^https?:\/\/i0\.wp\.com\/([^?]+)(?:\?(.*))?$/i);
+                if (m) u = 'https://' + m[1];
+            } else if (u.includes('wsrv.nl/')) {
+                const inner = new URL(u).searchParams.get('url');
+                if (inner) u = inner;
+            }
+        } catch (_) {}
+        return u;
+    }
+
+    function localThumb(url, width = 240, quality = 80) {
+        const direct = localRawOrigin(url);
+        if (!direct || !/^https?:\/\//i.test(direct)) return direct;
+        const w = Math.max(48, Math.min(1200, Number(width) || 240));
+        const q = Math.max(50, Math.min(95, Number(quality) || 80));
+        if (direct.includes('image.tmdb.org/t/p/')) {
+            const size = w <= 200 ? 'w185' : (w <= 360 ? 'w300' : 'w500');
+            return direct.replace(/\/t\/p\/(original|w\d+)\//, `/t/p/${size}/`);
+        }
+        try {
+            const parsed = new URL(direct);
+            const host = parsed.hostname.toLowerCase();
+            if (host.includes('phimimg.com') || host.includes('oncdn.vip') || host.startsWith('img.ophim')) {
+                const sep = parsed.search ? '&' : '?';
+                return `https://i0.wp.com/${parsed.host}${parsed.pathname}${parsed.search}${sep}w=${w}&quality=${q}&ssl=1`;
+            }
+            if (host.includes('ibyteimg.com') || host.includes('nguonc.com')) {
+                return `https://wsrv.nl/?url=${encodeURIComponent(direct)}&w=${w}&q=${q}&output=webp&we`;
+            }
+        } catch (_) {}
+        return direct;
+    }
+
+    // Small preview proxy URL ONLY (never overwrite raw URLs in form values or DB payloads)
+    function thumbUrl(url, width = 240) {
+        if (!url) return '';
+        try {
+            if (window.AdminMedia && typeof window.AdminMedia.thumb === 'function') {
+                return window.AdminMedia.thumb(url, width) || url;
+            }
+        } catch (_) {}
+        return localThumb(url, width) || url;
+    }
+
+    function escAttr(v) {
+        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
 
     function getAdminToken() {
+        try {
+            if (window.AdminAuth && typeof window.AdminAuth.getToken === 'function') {
+                const shared = window.AdminAuth.getToken();
+                if (shared) return shared;
+            }
+        } catch (_) {}
         try {
             return sessionStorage.getItem('cinestream_admin_token') || 
                    sessionStorage.getItem('aphim_admin_token') ||
@@ -46,6 +126,10 @@
     // ================================================================
     const AdminNotice = {
         toast(msg, type = 'success') {
+            if (window.AdminUI && typeof window.AdminUI.toast === 'function') {
+                window.AdminUI.toast(msg, type);
+                return;
+            }
             const existing = document.getElementById('adminEnterpriseToast');
             if (existing) existing.remove();
 
@@ -91,35 +175,38 @@
         },
 
         confirm(title, message, onConfirm, onCancel) {
+            if (window.AdminUI && typeof window.AdminUI.confirm === 'function') {
+                window.AdminUI.confirm({
+                    title: title || 'Xác nhận',
+                    message: message || '',
+                    confirmText: 'Đồng Ý',
+                    cancelText: 'Hủy Bỏ',
+                    danger: true
+                }).then((ok) => {
+                    if (ok) { if (onConfirm) onConfirm(); }
+                    else { if (onCancel) onCancel(); }
+                });
+                return;
+            }
             const existing = document.getElementById('adminConfirmModal');
             if (existing) existing.remove();
 
             const backdrop = document.createElement('div');
             backdrop.id = 'adminConfirmModal';
-            backdrop.style.cssText = `
-                position: fixed;
-                inset: 0;
-                background: rgba(0, 0, 0, 0.85);
-                backdrop-filter: blur(10px);
-                z-index: 999999999;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                padding: 16px;
-            `;
+            backdrop.className = 'admin-confirm-backdrop open';
 
             backdrop.innerHTML = `
-                <div class="glass-card" style="width: 100%; max-width: 440px; background: #0f172a; border: 1.5px solid rgba(245, 158, 11, 0.5); border-radius: 18px; padding: 22px; box-shadow: 0 25px 60px rgba(0,0,0,0.95);">
+                <div class="admin-confirm-box">
                     <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
-                        <div style="width: 38px; height: 38px; border-radius: 10px; background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4); display: flex; align-items: center; justify-content: center; color: #f59e0b; font-size: 18px; flex-shrink: 0;">
+                        <div style="width: 38px; height: 38px; border-radius: 10px; background: rgba(220, 38, 38, 0.1); border: 1px solid rgba(220, 38, 38, 0.25); display: flex; align-items: center; justify-content: center; color: #dc2626; font-size: 18px; flex-shrink: 0;">
                             ⚠️
                         </div>
-                        <h3 style="font-size: 16px; font-weight: 800; color: #ffffff; margin: 0;">${title || 'Xác nhận'}</h3>
+                        <h3 style="font-size: 16px; font-weight: 800; color: var(--text-primary, #1c1917); margin: 0;">${title || 'Xác nhận'}</h3>
                     </div>
-                    <p style="color: #cbd5e1; font-size: 13px; line-height: 1.5; margin: 0 0 20px 0;">${message}</p>
-                    <div style="display: flex; justify-content: flex-end; gap: 10px;">
-                        <button id="btnAdminConfirmCancel" type="button" style="padding: 9px 20px; border-radius: 10px; cursor: pointer; font-weight: 600; font-size: 13px; color: #e2e8f0; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); transition: all 0.2s ease;">Hủy Bỏ</button>
-                        <button id="btnAdminConfirmOk" type="button" style="padding: 9px 22px; border-radius: 10px; cursor: pointer; font-weight: 800; font-size: 13px; color: #ffffff !important; background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%) !important; border: 1px solid rgba(255, 255, 255, 0.25) !important; box-shadow: 0 4px 14px rgba(239, 68, 68, 0.45); transition: all 0.2s ease;">Đồng Ý</button>
+                    <p style="color: var(--text-secondary, #57534e); font-size: 13.5px; line-height: 1.5; margin: 0 0 18px 0;">${message}</p>
+                    <div class="admin-confirm-actions">
+                        <button id="btnAdminConfirmCancel" type="button" class="btn btn-outline">Hủy Bỏ</button>
+                        <button id="btnAdminConfirmOk" type="button" class="btn btn-danger">Đồng Ý</button>
                     </div>
                 </div>
             `;
@@ -147,10 +234,14 @@
     window.AdminNotice = AdminNotice;
 
     const DesktopHeroAdmin = {
+        // PJAX-safe: runs EXACTLY ONCE per swapped DOM container
         async init() {
-            const hasHero = document.getElementById('desktopHeroSpotlightCol') || document.getElementById('desktopHeroSplitLayout') || document.getElementById('desktopHeroList');
-            const hasInterests = document.getElementById('interestsAdminList');
-            if (!hasHero && !hasInterests) return;
+            const heroRoot = document.getElementById('desktopHeroSpotlightCol') || document.getElementById('desktopHeroSplitLayout') || document.getElementById('desktopHeroList');
+            const intRoot = document.getElementById('interestsAdminList');
+            const rootKeyEl = heroRoot || intRoot;
+            if (!rootKeyEl) return;
+            if (rootKeyEl.dataset.heroInit === '1') return;
+            rootKeyEl.dataset.heroInit = '1';
 
             // Render immediately from memory cache if available to prevent any layout delay
             if (heroSlides && heroSlides.length) this.renderHeroList();
@@ -160,19 +251,20 @@
             await this.loadData();
 
             // Preload trending movies in background idle time
-            if (window.requestIdleCallback) {
-                window.requestIdleCallback(() => this.preloadTrending());
-            } else {
-                setTimeout(() => this.preloadTrending(), 1000);
+            if (!cachedTrendingList || cachedTrendingList.length === 0) {
+                if (window.requestIdleCallback) {
+                    window.requestIdleCallback(() => this.preloadTrending());
+                } else {
+                    setTimeout(() => this.preloadTrending(), 1000);
+                }
             }
         },
 
+        // Bind per DOM element (el.dataset.bound) so PJAX re-entry binds freshly swapped DOM cleanly
         bindEvents() {
-            if (this._eventsBound) return;
-            this._eventsBound = true;
-
             const openHeroBtn = document.getElementById('btnOpenAddDesktopHero');
-            if (openHeroBtn) {
+            if (openHeroBtn && openHeroBtn.dataset.bound !== '1') {
+                openHeroBtn.dataset.bound = '1';
                 openHeroBtn.onclick = (e) => {
                     e.preventDefault();
                     this.openHeroModal();
@@ -181,47 +273,65 @@
 
             // Close modals on Backdrop Click
             const heroModal = document.getElementById('modalAddDesktopHero');
-            if (heroModal) {
+            if (heroModal && heroModal.dataset.bound !== '1') {
+                heroModal.dataset.bound = '1';
                 heroModal.addEventListener('click', (e) => {
                     if (e.target === heroModal) this.closeHeroModal();
                 });
             }
 
             const intModal = document.getElementById('modalEditInterestsCard');
-            if (intModal) {
+            if (intModal && intModal.dataset.bound !== '1') {
+                intModal.dataset.bound = '1';
                 intModal.addEventListener('click', (e) => {
                     if (e.target === intModal) this.closeInterestsModal();
                 });
             }
 
             const mobModal = document.getElementById('modalAddShowcase3D');
-            if (mobModal) {
+            if (mobModal && mobModal.dataset.bound !== '1') {
+                mobModal.dataset.bound = '1';
                 mobModal.addEventListener('click', (e) => {
                     if (e.target === mobModal && window.MobileShowcaseAdmin) window.MobileShowcaseAdmin.closeModal();
                 });
             }
 
-            // Escape key listener for all modals
-            document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape') {
-                    this.closeHeroModal();
-                    this.closeInterestsModal();
-                    if (window.MobileShowcaseAdmin) window.MobileShowcaseAdmin.closeModal();
-                }
-            });
+            // Escape key listener for all modals (bound once on document across PJAX)
+            if (!document.__aphimHeroEscBound) {
+                document.__aphimHeroEscBound = true;
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') {
+                        DesktopHeroAdmin.closeHeroModal();
+                        DesktopHeroAdmin.closeInterestsModal();
+                        if (window.MobileShowcaseAdmin) window.MobileShowcaseAdmin.closeModal();
+                    }
+                });
+            }
 
-            // Live inputs preview
-            const backdropInput = document.getElementById('dhImageUrl');
-            if (backdropInput) backdropInput.oninput = () => this.updateLiveMockupPreview();
-
-            const logoInput = document.getElementById('dhLogoUrl');
-            if (logoInput) logoInput.oninput = () => this.updateLiveMockupPreview();
+            // Live inputs preview (debounced 300ms on URL inputs to stop 404 image storms per keystroke)
+            const bindDebouncedMockup = (el, delayMs) => {
+                if (!el || el.dataset.bound === '1') return;
+                el.dataset.bound = '1';
+                let timer = null;
+                el.oninput = () => {
+                    clearTimeout(timer);
+                    timer = setTimeout(() => this.updateLiveMockupPreview(), delayMs);
+                };
+            };
+            bindDebouncedMockup(document.getElementById('dhImageUrl'), 300);
+            bindDebouncedMockup(document.getElementById('dhLogoUrl'), 300);
 
             const nameInput = document.getElementById('dhName');
-            if (nameInput) nameInput.oninput = () => this.updateLiveMockupPreview();
+            if (nameInput && nameInput.dataset.bound !== '1') {
+                nameInput.dataset.bound = '1';
+                nameInput.oninput = () => this.updateLiveMockupPreview();
+            }
 
             const originInput = document.getElementById('dhOriginName');
-            if (originInput) originInput.oninput = () => this.updateLiveMockupPreview();
+            if (originInput && originInput.dataset.bound !== '1') {
+                originInput.dataset.bound = '1';
+                originInput.oninput = () => this.updateLiveMockupPreview();
+            }
         },
 
         async preloadTrending() {
@@ -237,7 +347,7 @@
 
             try {
                 if (!cachedCinemaHotList || cachedCinemaHotList.length === 0) {
-                    const cRes = await fetch('/api/movies/cinema-hot');
+                    const cRes = await fetch('/api/movies/cinema-hot', { credentials: 'same-origin' });
                     const cData = await cRes.json();
                     if (cData.success && Array.isArray(cData.items) && cData.items.length > 0) {
                         cachedCinemaHotList = cData.items;
@@ -255,9 +365,9 @@
         async loadData() {
             try {
                 const [heroRes, intRes, autoRes] = await Promise.all([
-                    fetch('/api/settings/desktop-hero-showcase?t=' + Date.now()).then(r => r.json()).catch(() => ({ success: false })),
-                    fetch('/api/settings/desktop-interests?t=' + Date.now()).then(r => r.json()).catch(() => ({ success: false })),
-                    fetch('/api/settings/desktop-hero-autoslide?t=' + Date.now()).then(r => r.json()).catch(() => ({ success: false }))
+                    fetch('/api/settings/desktop-hero-showcase', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({ success: false })),
+                    fetch('/api/settings/desktop-interests', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({ success: false })),
+                    fetch('/api/settings/desktop-hero-autoslide', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({ success: false }))
                 ]);
 
                 if (heroRes && heroRes.success && Array.isArray(heroRes.data)) {
@@ -362,6 +472,7 @@
 
                 const res = await fetch('/api/settings/desktop-hero-autoslide', {
                     method: 'PUT',
+                    credentials: 'same-origin',
                     headers,
                     body: JSON.stringify(this.autoSlideState)
                 });
@@ -377,7 +488,7 @@
         // ================================================================
         // RENDER HERO SLIDES SPLIT 2-PART VIEW (HERO #1 + THUMBNAILS STRIP)
         // ================================================================
-        renderHeroList() {
+        renderHeroList(force = false) {
             const spotlightContainer = document.getElementById('desktopHeroSpotlightCol');
             const thumbnailsContainer = document.getElementById('desktopHeroThumbnailsCol');
             const titleEl = document.getElementById('desktopHeroSectionTitle');
@@ -392,6 +503,13 @@
                 return;
             }
 
+            const sig = JSON.stringify(heroSlides);
+            if (!force && spotlightContainer === lastHeroContainer && sig === lastHeroSig && spotlightContainer.childElementCount > 0) {
+                return; // identical heroSlides already rendered on this container
+            }
+            lastHeroSig = sig;
+            lastHeroContainer = spotlightContainer;
+
             if (!heroSlides.length) {
                 spotlightContainer.innerHTML = `
                     <div class="hero-part-panel" style="text-align: center; padding: 30px 20px;">
@@ -402,7 +520,7 @@
                     </div>
                 `;
                 thumbnailsContainer.innerHTML = '';
-                if (window.lucide) window.lucide.createIcons();
+                renderIcons(spotlightContainer);
                 return;
             }
 
@@ -415,15 +533,15 @@
             const shortDesc = mainDesc.length > 150 ? mainDesc.substring(0, 145) + '...' : (mainDesc || 'Chưa có mô tả tóm tắt.');
 
             spotlightContainer.innerHTML = `
-                <div class="hero-part-panel" style="border-color: rgba(245, 158, 11, 0.4); background: linear-gradient(180deg, rgba(20, 27, 45, 0.95) 0%, rgba(10, 14, 25, 0.98) 100%);">
+                <div class="hero-part-panel is-spotlight">
                     <div class="hero-part-header">
                         <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #000000; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 6px; box-shadow: 0 2px 10px rgba(245,158,11,0.4);">
+                            <span class="hero-part-pill-gold">
                                 👑 BANNER CHÍNH #1
                             </span>
-                            <span style="color: #ffffff; font-size: 13.5px; font-weight: 800;">Mở Đầu Trang Chủ</span>
+                            <span style="color: var(--text-primary, #1c1917); font-size: 13.5px; font-weight: 800;">Mở Đầu Trang Chủ</span>
                         </div>
-                        <span style="color: #64748b; font-size: 11px;">Mặc định</span>
+                        <span style="color: var(--text-muted, #6b6560); font-size: 11.5px; font-weight: 600;">Mặc định</span>
                     </div>
 
                     <!-- Large Spotlight Preview Card -->
@@ -431,6 +549,7 @@
                          draggable="true"
                          data-index="0"
                          ondragstart="DesktopHeroAdmin.handleDragStart(event, 0)"
+                         ondragenter="DesktopHeroAdmin.handleDragEnter(event, 0)"
                          ondragover="DesktopHeroAdmin.handleDragOver(event, 0)"
                          ondragleave="DesktopHeroAdmin.handleDragLeave(event)"
                          ondrop="DesktopHeroAdmin.handleDrop(event, 0)"
@@ -438,49 +557,49 @@
                          style="cursor: grab;">
                         
                         <div class="hero-spotlight-preview">
-                            <img src="${mainBackdrop}" alt="${mainHero.name}" style="width: 100%; height: 100%; object-fit: cover; filter: brightness(0.9);" onerror="this.src='https://phimimg.com/upload/vod/20260620-1/00083387b890aaac69f0490b3fda8c13.jpg'">
-                            <div style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0.4) 50%, rgba(8,10,18,0.95) 100%);"></div>
+                            <img src="${escAttr(thumbUrl(mainBackdrop, 480))}" data-original-url="${escAttr(mainBackdrop)}" alt="${escAttr(mainHero.name)}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover; filter: brightness(0.92);" onerror="if(this.dataset.originalUrl &amp;&amp; this.src!==this.dataset.originalUrl &amp;&amp; !this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.originalUrl;}else{this.onerror=null;this.src='${FALLBACK_BACKDROP}';}">
+                            <div style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.38) 52%, rgba(8,10,18,0.92) 100%);"></div>
 
                             <!-- Logo TMDB or Title Overlay -->
-                            <div style="position: absolute; bottom: 10px; left: 14px; right: 14px; z-index: 5;">
+                            <div style="position: absolute; bottom: 11px; left: 14px; right: 14px; z-index: 5;">
                                 ${mainLogo ? `
-                                    <img src="${mainLogo}" alt="${mainHero.name}" style="max-height: 44px; max-width: 220px; object-fit: contain; filter: drop-shadow(0 3px 8px rgba(0,0,0,0.95));">
+                                    <img src="${escAttr(thumbUrl(mainLogo, 240))}" data-original-url="${escAttr(mainLogo)}" alt="${escAttr(mainHero.name)}" loading="lazy" decoding="async" style="max-height: 44px; max-width: 220px; object-fit: contain; filter: drop-shadow(0 3px 8px rgba(0,0,0,0.95));" onerror="if(this.dataset.originalUrl &amp;&amp; this.src!==this.dataset.originalUrl){this.src=this.dataset.originalUrl;}">
                                 ` : `
                                     <div style="color: #ffffff; font-size: 16px; font-weight: 800; text-shadow: 0 2px 8px rgba(0,0,0,0.95); font-family: 'Playfair Display', serif;">${mainHero.name}</div>
                                 `}
                             </div>
                         </div>
 
-                        <div style="padding: 14px;">
-                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
-                                <h3 style="color: #ffffff; font-size: 15px; font-weight: 800; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${mainHero.name}">
+                        <div style="padding: 14px 15px 15px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px;">
+                                <h3 style="color: var(--text-primary, #1c1917); font-size: 15px; font-weight: 800; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escAttr(mainHero.name)}">
                                     ${mainHero.name}
                                 </h3>
-                                <span style="background: rgba(245,158,11,0.15); color: #f59e0b; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 5px; border: 1px solid rgba(245,158,11,0.3); flex-shrink: 0;">
+                                <span class="banner-meta-chip imdb" style="flex-shrink: 0;">
                                     IMDb ${mainRating}
                                 </span>
                             </div>
 
-                            <div style="color: #94a3b8; font-size: 11.5px; margin-bottom: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                                ${mainHero.originName || mainHero.origin_name || mainHero.slug || ''} • ${mainHero.year || '2026'} • ${mainHero.quality || 'FHD'} • ${mainHero.episodeCurrent || mainHero.episode_current || 'Full'}
+                            <div style="color: var(--text-muted, #6b6560); font-size: 11.5px; margin-bottom: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                ${mainHero.originName || mainHero.origin_name || mainHero.slug || ''} · ${mainHero.year || '2026'} · ${mainHero.quality || 'FHD'} · ${mainHero.episodeCurrent || mainHero.episode_current || 'Full'}
                             </div>
 
-                            <p style="color: #cbd5e1; font-size: 12px; line-height: 1.45; margin: 0 0 14px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
+                            <p style="color: var(--text-secondary, #57534e); font-size: 12px; line-height: 1.48; margin: 0 0 13px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
                                 ${shortDesc}
                             </p>
 
                             <!-- Specialized Action Buttons for Main Hero -->
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
-                                <button type="button" class="u-btn u-btn-cyan" onclick="DesktopHeroAdmin.openBackdropGalleryOnly(0)" style="padding: 8px 10px; font-size: 12px; justify-content: center;" title="Chọn Backdrop TMDB 4K/HD">
+                                <button type="button" class="u-btn hero-spotlight-btn u-btn-cyan" onclick="DesktopHeroAdmin.openBackdropGalleryOnly(0)" title="Chọn Backdrop TMDB 4K/HD">
                                     <i data-lucide="image" style="width:14px;height:14px;"></i> Đổi Backdrop TMDB
                                 </button>
-                                <button type="button" class="u-btn u-btn-amber" onclick="DesktopHeroAdmin.openLogoGalleryOnly(0)" style="padding: 8px 10px; font-size: 12px; justify-content: center;" title="Chọn Logo TMDB trong suốt">
+                                <button type="button" class="u-btn hero-spotlight-btn u-btn-amber" onclick="DesktopHeroAdmin.openLogoGalleryOnly(0)" title="Chọn Logo TMDB trong suốt">
                                     <i data-lucide="tag" style="width:14px;height:14px;"></i> Đổi Logo TMDB
                                 </button>
                             </div>
 
                             <div style="display: grid; grid-template-columns: 1fr; gap: 8px;">
-                                <button type="button" class="u-btn" onclick="DesktopHeroAdmin.editHeroSlide(0)" style="padding: 8px 12px; font-size: 12px; justify-content: center; background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.18); color: #ffffff;" title="Chỉnh sửa chi tiết thông tin phim">
+                                <button type="button" class="u-btn hero-spotlight-btn" onclick="DesktopHeroAdmin.editHeroSlide(0)" title="Chỉnh sửa chi tiết thông tin phim">
                                     <i data-lucide="edit" style="width:14px;height:14px;"></i> Chỉnh Sửa Thông Tin Phim #1
                                 </button>
                             </div>
@@ -495,13 +614,13 @@
             thumbnailsContainer.innerHTML = `
                 <div class="hero-part-panel">
                     <div class="hero-part-header">
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="background: rgba(14, 165, 233, 0.2); color: #38bdf8; border: 1px solid rgba(14, 165, 233, 0.4); font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 6px;">
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <span class="hero-part-pill-cyan">
                                 🎞️ DẢI THUMBNAILS TIẾP THEO
                             </span>
-                            <span style="color: #94a3b8; font-size: 12.5px;">(${nextSlides.length} Thumbnails đang hiển thị trên trang chủ)</span>
+                            <span style="color: var(--text-muted, #6b6560); font-size: 12px; font-weight: 600;">(${nextSlides.length} Thumbnails đang hiển thị)</span>
                         </div>
-                        <button type="button" class="btn-top-action btn-top-gold-outline" onclick="DesktopHeroAdmin.openHeroModal()" style="padding: 5px 12px; font-size: 11.5px;">
+                        <button type="button" class="btn-top-action btn-top-gold-outline" onclick="DesktopHeroAdmin.openHeroModal()" style="height: 30px; padding: 0 11px; font-size: 11.5px;">
                             <i data-lucide="plus" style="width:13px;height:13px;"></i> Thêm Thumbnail
                         </button>
                     </div>
@@ -518,31 +637,32 @@
                                      draggable="true" 
                                      data-index="${actualIdx}"
                                      ondragstart="DesktopHeroAdmin.handleDragStart(event, ${actualIdx})"
+                                     ondragenter="DesktopHeroAdmin.handleDragEnter(event, ${actualIdx})"
                                      ondragover="DesktopHeroAdmin.handleDragOver(event, ${actualIdx})"
                                      ondragleave="DesktopHeroAdmin.handleDragLeave(event)"
                                      ondrop="DesktopHeroAdmin.handleDrop(event, ${actualIdx})"
                                      ondragend="DesktopHeroAdmin.handleDragEnd(event)"
-                                     style="border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; background: linear-gradient(180deg, rgba(20, 27, 45, 0.95) 0%, rgba(10, 14, 25, 0.98) 100%); overflow: hidden; display: flex; flex-direction: column; position: relative; cursor: grab; transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1); box-shadow: 0 8px 24px rgba(0,0,0,0.45);">
+                                     style="display: flex; flex-direction: column; position: relative; cursor: grab;">
                                     
-                                    <!-- Top Bar: Badge + Drag Handle -->
-                                    <div style="position: absolute; top: 6px; left: 6px; right: 6px; z-index: 10; display: flex; align-items: center; justify-content: space-between; pointer-events: none;">
-                                        <span style="background: rgba(14, 165, 233, 0.25); color: #38bdf8; border: 1px solid rgba(14, 165, 233, 0.5); font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 5px; box-shadow: 0 2px 8px rgba(0,0,0,0.6);">
-                                            #0${actualIdx + 1}
+                                    <!-- Top Bar: Solid Glass Badge + Drag Handle -->
+                                    <div style="position: absolute; top: 7px; left: 7px; right: 7px; z-index: 10; display: flex; align-items: center; justify-content: space-between; pointer-events: none;">
+                                        <span class="banner-overlay-rank cyan">
+                                            #${String(actualIdx + 1).padStart(2, '0')}
                                         </span>
 
-                                        <div style="background: rgba(0,0,0,0.65); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.1); border-radius: 5px; padding: 2px 6px; color: #cbd5e1; font-size: 9.5px; font-weight: 700; display: flex; align-items: center; gap: 3px;">
-                                            <i data-lucide="grip-horizontal" style="width:11px;height:11px;color:#f59e0b;"></i> Kéo
-                                        </div>
+                                        <span class="banner-overlay-drag">
+                                            <i data-lucide="grip-horizontal" style="width:11px;height:11px;color:#fbbf24;"></i> Kéo
+                                        </span>
                                     </div>
 
                                     <!-- 16:9 Thumbnail Preview -->
-                                    <div style="width: 100%; aspect-ratio: 16 / 9; max-height: 105px; position: relative; background: #000; overflow: hidden;">
-                                        <img src="${backdrop}" alt="${item.name}" style="width: 100%; height: 100%; object-fit: cover; filter: brightness(0.85);" onerror="this.src='https://phimimg.com/upload/vod/20260620-1/00083387b890aaac69f0490b3fda8c13.jpg'">
-                                        <div style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0.85) 100%);"></div>
+                                    <div class="hero-thumb-media">
+                                        <img src="${escAttr(thumbUrl(backdrop, 320))}" data-original-url="${escAttr(backdrop)}" alt="${escAttr(item.name)}" loading="lazy" decoding="async" onerror="if(this.dataset.originalUrl &amp;&amp; this.src!==this.dataset.originalUrl &amp;&amp; !this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.originalUrl;}else{this.onerror=null;this.src='${FALLBACK_BACKDROP}';}">
+                                        <div style="position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.08) 0%, rgba(8,10,18,0.85) 100%);"></div>
 
-                                        <div style="position: absolute; bottom: 5px; left: 8px; right: 8px; z-index: 5;">
+                                        <div style="position: absolute; bottom: 6px; left: 8px; right: 8px; z-index: 5;">
                                             ${logo ? `
-                                                <img src="${logo}" alt="${item.name}" style="max-height: 24px; max-width: 110px; object-fit: contain; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.95));">
+                                                <img src="${escAttr(thumbUrl(logo, 180))}" data-original-url="${escAttr(logo)}" alt="${escAttr(item.name)}" loading="lazy" decoding="async" style="max-height: 24px; max-width: 112px; object-fit: contain; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.95));" onerror="if(this.dataset.originalUrl &amp;&amp; this.src!==this.dataset.originalUrl){this.src=this.dataset.originalUrl;}">
                                             ` : `
                                                 <div style="color: #ffffff; font-size: 11.5px; font-weight: 800; text-shadow: 0 2px 5px rgba(0,0,0,0.95); font-family: 'Playfair Display', serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${item.name}</div>
                                             `}
@@ -550,19 +670,19 @@
                                     </div>
 
                                     <!-- Info Body -->
-                                    <div style="padding: 10px; flex: 1; display: flex; flex-direction: column; justify-content: space-between;">
+                                    <div style="padding: 10px 11px; flex: 1; display: flex; flex-direction: column; justify-content: space-between;">
                                         <div>
-                                            <h4 style="color: #ffffff; font-size: 12.5px; font-weight: 700; margin: 0 0 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${item.name}">
+                                            <h4 style="color: var(--text-primary, #1c1917); font-size: 12.5px; font-weight: 700; margin: 0 0 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escAttr(item.name)}">
                                                 ${item.name}
                                             </h4>
-                                            <div style="color: #64748b; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 6px;">
+                                            <div style="color: var(--text-muted, #6b6560); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 7px;">
                                                 ${item.originName || item.origin_name || item.slug || ''}
                                             </div>
 
-                                            <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 8px; flex-wrap: wrap;">
-                                                <span style="background: rgba(245,158,11,0.15); color: #f59e0b; font-size: 9.5px; font-weight: 700; padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(245,158,11,0.3);">IMDb ${rating}</span>
-                                                <span style="background: rgba(255,255,255,0.06); color: #cbd5e1; font-size: 9.5px; padding: 1px 5px; border-radius: 4px;">${item.quality || 'FHD'}</span>
-                                                <span style="background: rgba(255,255,255,0.06); color: #cbd5e1; font-size: 9.5px; padding: 1px 5px; border-radius: 4px;">${item.year || '2026'}</span>
+                                            <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 6px; flex-wrap: wrap;">
+                                                <span class="banner-meta-chip imdb">IMDb ${rating}</span>
+                                                <span class="banner-meta-chip">${item.quality || 'FHD'}</span>
+                                                <span class="banner-meta-chip">${item.year || '2026'}</span>
                                             </div>
                                         </div>
 
@@ -595,47 +715,55 @@
 
                         <!-- Add More Thumbnail Card Button -->
                         <div class="hero-add-thumb-card" onclick="DesktopHeroAdmin.openHeroModal()">
-                            <div style="width: 36px; height: 36px; border-radius: 50%; background: rgba(245,158,11,0.15); border: 1.5px solid rgba(245,158,11,0.4); display: flex; align-items: center; justify-content: center; margin-bottom: 8px;">
+                            <div style="width: 38px; height: 38px; border-radius: 50%; background: rgba(217, 119, 6, 0.12); border: 1.5px solid rgba(217, 119, 6, 0.35); display: flex; align-items: center; justify-content: center; margin-bottom: 8px; color: #b45309;">
                                 <i data-lucide="plus" style="width:18px;height:18px;"></i>
                             </div>
                             <div style="font-size: 13px; font-weight: 800; margin-bottom: 2px;">Thêm Thumbnail Mới</div>
-                            <div style="font-size: 11px; color: #94a3b8;">Không giới hạn số lượng</div>
+                            <div style="font-size: 11px; color: var(--text-muted, #6b6560);">Không giới hạn số lượng</div>
                         </div>
                     </div>
                 </div>
             `;
 
-            if (window.lucide) window.lucide.createIcons();
+            renderIcons(spotlightContainer);
+            renderIcons(thumbnailsContainer);
         },
 
         // ================================================================
         // DRAG AND DROP HANDLERS (KÉO THẢ ĐỔI THỨ TỰ)
         // ================================================================
+        scheduleHeroReorderSave() {
+            clearTimeout(heroReorderSaveTimer);
+            heroReorderSaveTimer = setTimeout(() => {
+                this.saveHeroConfig(true);
+            }, 400);
+        },
+
         handleDragStart(e, index) {
             draggedHeroIndex = index;
             e.dataTransfer.effectAllowed = 'move';
             e.dataTransfer.setData('text/plain', index);
             if (e.currentTarget) {
-                e.currentTarget.style.opacity = '0.45';
-                e.currentTarget.style.cursor = 'grabbing';
+                e.currentTarget.classList.add('dragging');
+            }
+        },
+
+        handleDragEnter(e, index) {
+            const targetCard = e.currentTarget;
+            if (targetCard && draggedHeroIndex !== null && draggedHeroIndex !== index) {
+                targetCard.classList.add('drag-over');
             }
         },
 
         handleDragOver(e, index) {
             e.preventDefault();
             e.dataTransfer.dropEffect = 'move';
-            const targetCard = e.currentTarget;
-            if (targetCard && draggedHeroIndex !== null && draggedHeroIndex !== index) {
-                targetCard.style.borderColor = '#f59e0b';
-                targetCard.style.boxShadow = '0 0 15px rgba(245,158,11,0.4)';
-            }
         },
 
         handleDragLeave(e) {
             const targetCard = e.currentTarget;
-            if (targetCard) {
-                targetCard.style.borderColor = '';
-                targetCard.style.boxShadow = '';
+            if (targetCard && (!e.relatedTarget || !targetCard.contains(e.relatedTarget))) {
+                targetCard.classList.remove('drag-over');
             }
         },
 
@@ -643,8 +771,7 @@
             e.preventDefault();
             const targetCard = e.currentTarget;
             if (targetCard) {
-                targetCard.style.borderColor = '';
-                targetCard.style.boxShadow = '';
+                targetCard.classList.remove('drag-over', 'dragging');
             }
 
             if (draggedHeroIndex === null || draggedHeroIndex === targetIndex) return;
@@ -653,30 +780,34 @@
             heroSlides.splice(targetIndex, 0, draggedItem);
             draggedHeroIndex = null;
 
-            this.renderHeroList();
-            await this.saveHeroConfig(true);
+            this.renderHeroList(true);
+            this.scheduleHeroReorderSave();
             AdminNotice.toast(`Đã chuyển phim "${draggedItem.name}" lên vị trí #${targetIndex + 1}!`, 'success');
         },
 
         handleDragEnd(e) {
             if (e.currentTarget) {
-                e.currentTarget.style.opacity = '1';
-                e.currentTarget.style.cursor = 'grab';
+                e.currentTarget.classList.remove('dragging', 'drag-over');
             }
             draggedHeroIndex = null;
-            document.querySelectorAll('.hero-admin-card').forEach(card => {
-                card.style.borderColor = '';
-                card.style.boxShadow = '';
-                card.style.opacity = '1';
+            document.querySelectorAll('.hero-admin-card, .hero-spotlight-card').forEach(card => {
+                card.classList.remove('dragging', 'drag-over');
             });
         },
 
         // ================================================================
         // RENDER INTERESTS CARDS ("Bạn đang quan tâm gì?")
         // ================================================================
-        renderInterestsList() {
+        renderInterestsList(force = false) {
             const container = document.getElementById('interestsAdminList');
             if (!container) return;
+
+            const sig = JSON.stringify(interestsCards);
+            if (!force && container === lastIntContainer && sig === lastIntSig && container.childElementCount > 0) {
+                return;
+            }
+            lastIntSig = sig;
+            lastIntContainer = container;
 
             if (!interestsCards.length) {
                 container.innerHTML = '<div style="color:#94a3b8;font-size:13px;grid-column:1 / -1;text-align:center;padding:20px;">Chưa có thẻ danh mục.</div>';
@@ -694,15 +825,28 @@
 
             container.innerHTML = interestsCards.map((card, idx) => {
                 const theme = themeColors[idx % themeColors.length];
+                const bgThumb = thumbUrl(card.imageUrl || '', 360);
+                const isNoAuraCard = !!(card.noAura === true || card.themeColor === 'none' || card.color === 'none');
+                const cutoutStyle = card.isCutout
+                    ? (isNoAuraCard
+                        ? 'width: 100%; right: 0; background-size: contain; background-position: center bottom; background-repeat: no-repeat; -webkit-mask-image: none; mask-image: none; z-index: 2;'
+                        : 'background-size: contain; background-position: right bottom; background-repeat: no-repeat; -webkit-mask-image: none; mask-image: none; z-index: 2;')
+                    : '';
+                const cardBgStyle = (card.isCutout && card.cutoutBg) ? `background: ${escAttr(card.cutoutBg)};` : '';
+                const cutoutBackdropHtml = (card.isCutout && card.cutoutBgImage)
+                    ? `<div style="position:absolute;inset:0;background-image:url('${escAttr(thumbUrl(card.cutoutBgImage, 360))}');background-size:cover;background-position:center;opacity:0.9;z-index:0;pointer-events:none;"></div>`
+                    : '';
                 return `
-                    <div class="discovery-card-v2" style="border-left: 3.5px solid ${theme.border};">
-                        <div class="discovery-backdrop-blend" style="background-image: url('${card.imageUrl || ''}');"></div>
+                    <div class="discovery-card-v2" style="border-left: 3.5px solid ${theme.border}; ${cardBgStyle}">
+                        ${cutoutBackdropHtml}
+                        <div class="discovery-backdrop-blend" style="background-image: url('${escAttr(bgThumb)}'); ${cutoutStyle}"></div>
 
                         <div style="position: relative; z-index: 5; flex: 1; min-width: 0;">
-                            <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px;">
+                            <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px; flex-wrap: wrap;">
                                 <span style="font-size: 10px; font-weight: 800; color: ${theme.text}; background: ${theme.bg}; padding: 2px 7px; border-radius: 5px; border: 1px solid ${theme.border}40; text-transform: uppercase;">
                                     Thẻ #${idx + 1}
                                 </span>
+                                ${card.isCutout ? `<span style="font-size: 9.5px; font-weight: 800; color: #34d399; background: rgba(16,185,129,0.16); padding: 2px 6px; border-radius: 5px; border: 1px solid rgba(16,185,129,0.35);">XÓA PHÔNG</span>` : ''}
                             </div>
                             <h4 style="font-size: 15px; font-weight: 800; color: #ffffff; margin: 0 0 4px 0; letter-spacing: -0.2px;">${card.title}</h4>
                             <div style="font-size: 11px; color: #94a3b8; font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${card.link}</div>
@@ -715,7 +859,7 @@
                 `;
             }).join('');
 
-            if (window.lucide) window.lucide.createIcons();
+            renderIcons(container);
         },
 
         // ================================================================
@@ -729,8 +873,8 @@
             heroSlides[index] = heroSlides[targetIndex];
             heroSlides[targetIndex] = temp;
 
-            this.renderHeroList();
-            await this.saveHeroConfig(true);
+            this.renderHeroList(true);
+            this.scheduleHeroReorderSave();
         },
 
         removeHeroSlide(index) {
@@ -738,7 +882,7 @@
             if (!item) return;
             AdminNotice.confirm('Xác nhận xóa phim', `Bạn có chắc muốn xóa phim "${item.name}" khỏi Hero Showcase Desktop?`, async () => {
                 heroSlides.splice(index, 1);
-                this.renderHeroList();
+                this.renderHeroList(true);
                 await this.saveHeroConfig(true);
                 AdminNotice.toast(`Đã xóa phim "${item.name}"`, 'info');
             });
@@ -784,6 +928,8 @@
             document.getElementById('dhLogoGallery').innerHTML = '<div style="color:#64748b;font-size:12px;text-align:center;padding:10px;width:100%;">Chưa có logo TMDB</div>';
 
             modal.style.display = 'flex';
+            lastMockupBgKey = '';
+            lastMockupLogoKey = '';
             this.updateLiveMockupPreview();
 
             if (existingItem) {
@@ -810,7 +956,7 @@
         updateLiveMockupPreview() {
             const name = document.getElementById('dhName')?.value || 'Tựa Đề Phim';
             const originName = document.getElementById('dhOriginName')?.value || 'Origin Name';
-            const backdropUrl = document.getElementById('dhImageUrl')?.value || 'https://phimimg.com/upload/vod/20260620-1/00083387b890aaac69f0490b3fda8c13.jpg';
+            const backdropUrl = document.getElementById('dhImageUrl')?.value || FALLBACK_BACKDROP;
             const logoUrl = document.getElementById('dhLogoUrl')?.value || '';
             const imdb = document.getElementById('dhImdb')?.value || '9.5';
             const quality = document.getElementById('dhQuality')?.value || 'FHD';
@@ -818,14 +964,23 @@
             const ep = document.getElementById('dhEpisodeCurrent')?.value || 'Tập 30';
 
             const previewImg = document.getElementById('mockupBgImg');
-            if (previewImg) previewImg.src = backdropUrl;
+            const bgThumb = thumbUrl(backdropUrl, 480);
+            if (previewImg && bgThumb !== lastMockupBgKey) {
+                lastMockupBgKey = bgThumb;
+                previewImg.loading = 'lazy';
+                previewImg.decoding = 'async';
+                previewImg.dataset.originalUrl = backdropUrl;
+                previewImg.src = bgThumb;
+            }
 
             const logoContainer = document.getElementById('mockupLogoArea');
-            if (logoContainer) {
+            const logoKey = `${logoUrl}|${name}`;
+            if (logoContainer && logoKey !== lastMockupLogoKey) {
+                lastMockupLogoKey = logoKey;
                 if (logoUrl) {
-                    logoContainer.innerHTML = `<img src="${logoUrl}" alt="${name}" style="max-height: 40px; max-width: 160px; object-fit: contain; filter: drop-shadow(0 2px 8px rgba(0,0,0,0.8));">`;
+                    logoContainer.innerHTML = `<img src="${escAttr(thumbUrl(logoUrl, 240))}" data-original-url="${escAttr(logoUrl)}" alt="${escAttr(name)}" loading="lazy" decoding="async" style="max-height: 40px; max-width: 160px; object-fit: contain; filter: drop-shadow(0 2px 8px rgba(0,0,0,0.8));" onerror="if(this.dataset.originalUrl &amp;&amp; this.src!==this.dataset.originalUrl){this.src=this.dataset.originalUrl;}">`;
                 } else {
-                    logoContainer.innerHTML = `<div style="font-family:'Playfair Display', serif; font-size:16px; font-weight:800; color:#fff; text-shadow:0 2px 8px rgba(0,0,0,0.9);">${name}</div>`;
+                    logoContainer.innerHTML = `<div style="font-family:'Playfair Display', serif; font-size:16px; font-weight:800; color:#fff; text-shadow:0 2px 8px rgba(0,0,0,0.9);">${escAttr(name)}</div>`;
                 }
             }
 
@@ -904,8 +1059,8 @@
                         }).replace(/"/g, '&quot;');
 
                         return `
-                            <div onclick="DesktopHeroAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);border-radius:8px;cursor:pointer;transition:all 0.2s;" onmouseover="this.style.background='rgba(245,158,11,0.25)'" onmouseout="this.style.background='rgba(245,158,11,0.08)'">
-                                <img src="${poster}" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;">
+                            <div onclick="DesktopHeroAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);border-radius:8px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='rgba(245,158,11,0.25)'" onmouseout="this.style.background='rgba(245,158,11,0.08)'">
+                                <img src="${escAttr(thumbUrl(poster, 120))}" loading="lazy" decoding="async" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;">
                                 <div style="flex:1;min-width:0;">
                                     <div style="color:#ffffff;font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
                                         <span style="background:#f59e0b;color:#000;font-size:9.5px;font-weight:900;padding:1px 4px;border-radius:3px;margin-right:4px;">RẠP</span>${m.name}
@@ -943,8 +1098,8 @@
                         }).replace(/"/g, '&quot;');
 
                         return `
-                            <div onclick="DesktopHeroAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:rgba(255,255,255,0.06);border-radius:8px;cursor:pointer;transition:background 0.2s;" onmouseover="this.style.background='rgba(56,189,248,0.2)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'">
-                                <img src="${fullPoster}" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;">
+                            <div onclick="DesktopHeroAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:rgba(255,255,255,0.06);border-radius:8px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='rgba(56,189,248,0.2)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'">
+                                <img src="${escAttr(thumbUrl(fullPoster, 120))}" loading="lazy" decoding="async" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;">
                                 <div style="flex:1;min-width:0;">
                                     <div style="color:#ffffff;font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${m.name}</div>
                                     <div style="color:#94a3b8;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${m.origin_name || ''} • <span style="color:#38bdf8;font-weight:700;">${m.year || ''}</span></div>
@@ -976,7 +1131,7 @@
 
                 // Gọi backend search-admin tổng hợp (MoMo Cinema + PhimAPI + OPhim) — 100% KHÔNG BỊ CORS!
                 try {
-                    const res = await fetch(`/api/movies/search-admin?keyword=${encodeURIComponent(query)}`);
+                    const res = await fetch(`/api/movies/search-admin?keyword=${encodeURIComponent(query)}`, { credentials: 'same-origin' });
                     const data = await res.json();
                     if (data.success && Array.isArray(data.items) && data.items.length > 0) {
                         list = data.items;
@@ -1025,8 +1180,8 @@
                     const isMomo = !!m.is_momo;
 
                     return `
-                        <div onclick="DesktopHeroAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:${isMomo ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.06)'};border:${isMomo ? '1px solid rgba(245,158,11,0.4)' : '1px solid transparent'};border-radius:8px;cursor:pointer;transition:background 0.2s;" onmouseover="this.style.background='rgba(245,158,11,0.25)'" onmouseout="this.style.background='${isMomo ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.06)'}'">
-                            <img src="${fullPoster}" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;">
+                        <div onclick="DesktopHeroAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:${isMomo ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.06)'};border:${isMomo ? '1px solid rgba(245,158,11,0.4)' : '1px solid transparent'};border-radius:8px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='rgba(245,158,11,0.25)'" onmouseout="this.style.background='${isMomo ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.06)'}'">
+                            <img src="${escAttr(thumbUrl(fullPoster, 120))}" loading="lazy" decoding="async" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;">
                             <div style="flex:1;min-width:0;">
                                 <div style="color:#ffffff;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
                                     ${isMomo ? '<span style="background:#f59e0b;color:#000;font-size:10px;font-weight:900;padding:1px 5px;border-radius:3px;margin-right:5px;">PHIM RẠP</span>' : ''}${m.name}
@@ -1162,7 +1317,7 @@
                     if (tmdbId) queryParams.set('tmdbId', tmdbId);
                     if (mediaType) queryParams.set('mediaType', mediaType);
 
-                    const res = await fetch(`/api/settings/movie-backdrops?${queryParams.toString()}`);
+                    const res = await fetch(`/api/settings/movie-backdrops?${queryParams.toString()}`, { credentials: 'same-origin' });
                     const contentType = res.headers.get('content-type') || '';
                     if (res.ok && contentType.includes('application/json')) {
                         const data = await res.json();
@@ -1244,8 +1399,8 @@
                 if (backdrops.length > 0) {
                     currentLoadedBackdrops = backdrops;
                     backdropGallery.innerHTML = backdrops.map((b) => `
-                        <div onclick="DesktopHeroAdmin.selectBackdrop('${b.url}')" style="aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#000;position:relative;cursor:pointer;border:2px solid rgba(255,255,255,0.15);transition:all 0.2s;" onmouseover="this.style.borderColor='#f59e0b';this.style.transform='scale(1.03)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.15)';this.style.transform='scale(1)'">
-                            <img src="${b.previewUrl || b.url}" style="width:100%;height:100%;object-fit:cover;">
+                        <div onclick="DesktopHeroAdmin.selectBackdrop(this.dataset.originalUrl)" data-original-url="${escAttr(b.url)}" style="aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#000;position:relative;cursor:pointer;border:2px solid rgba(255,255,255,0.15);transition:transform 0.16s, border-color 0.16s;" onmouseover="this.style.borderColor='#f59e0b';this.style.transform='scale(1.03)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.15)';this.style.transform='scale(1)'">
+                            <img src="${escAttr(thumbUrl(b.previewUrl || b.url, 320))}" data-original-url="${escAttr(b.url)}" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;" onerror="if(this.dataset.originalUrl &amp;&amp; this.src!==this.dataset.originalUrl){this.src=this.dataset.originalUrl;}">
                             <div style="position:absolute;bottom:4px;left:4px;background:rgba(0,0,0,0.75);color:#fff;font-size:9px;font-weight:700;padding:1px 4px;border-radius:4px;">
                                 ${b.width ? `${b.width}p` : 'HD'}
                             </div>
@@ -1266,13 +1421,13 @@
                         logosHtml = logos.map(l => {
                             const isVi = l.isVietnamese || l.lang === 'vi' || (l.url && (l.url.includes('/images/logos/') || l.url.includes('tieng-viet')));
                             return `
-                            <div onclick="DesktopHeroAdmin.selectLogo('${l.url}')" 
-                                 style="position:relative;height:44px;min-width:96px;padding:4px 12px;border-radius:8px;background:${isVi ? 'rgba(16,185,129,0.14)' : 'rgba(255,255,255,0.06)'};border:1.5px solid ${isVi ? '#10b981' : 'rgba(255,255,255,0.15)'};cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.2s;flex-shrink:0;" 
+                            <div onclick="DesktopHeroAdmin.selectLogo(this.dataset.originalUrl)" data-original-url="${escAttr(l.url)}" 
+                                 style="position:relative;height:44px;min-width:96px;padding:4px 12px;border-radius:8px;background:${isVi ? 'rgba(16,185,129,0.14)' : 'rgba(255,255,255,0.06)'};border:1.5px solid ${isVi ? '#10b981' : 'rgba(255,255,255,0.15)'};cursor:pointer;display:flex;align-items:center;justify-content:center;transition:border-color 0.16s, background 0.16s;flex-shrink:0;" 
                                  onmouseover="this.style.borderColor='#38bdf8';this.style.background='rgba(56,189,248,0.15)'" 
                                  onmouseout="this.style.borderColor='${isVi ? '#10b981' : 'rgba(255,255,255,0.15)'}';this.style.background='${isVi ? 'rgba(16,185,129,0.14)' : 'rgba(255,255,255,0.06)'}'"
                                  title="${isVi ? '🇻🇳 Logo Tiếng Việt (Thư Pháp)' : 'Logo Phim TMDB'}">
                                 ${isVi ? '<span style="position:absolute;top:-8px;left:4px;background:#10b981;color:#000;font-size:8.5px;font-weight:900;padding:1px 5px;border-radius:4px;box-shadow:0 2px 4px rgba(0,0,0,0.4);letter-spacing:0.3px;">🇻🇳 TIẾNG VIỆT</span>' : ''}
-                                <img src="${l.previewUrl || l.url}" style="max-height:100%;max-width:120px;object-fit:contain;">
+                                <img src="${escAttr(thumbUrl(l.previewUrl || l.url, 200))}" data-original-url="${escAttr(l.url)}" loading="lazy" decoding="async" style="max-height:100%;max-width:120px;object-fit:contain;" onerror="if(this.dataset.originalUrl &amp;&amp; this.src!==this.dataset.originalUrl){this.src=this.dataset.originalUrl;}">
                             </div>
                         `}).join('');
                     }
@@ -1360,7 +1515,7 @@
             }
 
             this.closeHeroModal();
-            this.renderHeroList();
+            this.renderHeroList(true);
 
             const ok = await this.saveHeroConfig(false);
             if (ok) {
@@ -1369,7 +1524,10 @@
         },
 
         async saveHeroConfig(isSilent = false) {
-            if (isSavingHero) return false;
+            if (isSavingHero) {
+                pendingHeroSave = true;
+                return false;
+            }
             const btn = document.getElementById('btnSaveDesktopHero');
             const token = getAdminToken();
 
@@ -1378,10 +1536,12 @@
                 if (btn && !isSilent) {
                     btn.disabled = true;
                     btn.innerHTML = '<i data-lucide="loader-2" class="animate-spin"></i> Đang lưu...';
+                    renderIcons(btn);
                 }
 
                 const res = await fetch('/api/settings/desktop-hero-showcase', {
                     method: 'PUT',
+                    credentials: 'same-origin',
                     headers: {
                         'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
@@ -1409,7 +1569,11 @@
                 if (btn) {
                     btn.disabled = false;
                     btn.innerHTML = '<i data-lucide="save"></i> Lưu Cấu Hình Hero Desktop';
-                    if (window.lucide) window.lucide.createIcons();
+                    renderIcons(btn);
+                }
+                if (pendingHeroSave) {
+                    pendingHeroSave = false;
+                    setTimeout(() => this.saveHeroConfig(true), 50);
                 }
             }
         },
@@ -1485,6 +1649,33 @@
             document.getElementById('intIconName').value = iconName;
             document.getElementById('intNoAura').value = isNoAura ? 'true' : 'false';
 
+            const cutoutCb = document.getElementById('intIsCutout');
+            if (cutoutCb) cutoutCb.checked = !!card.isCutout;
+            const cutoutBgBox = document.getElementById('intCutoutBgBox');
+            if (cutoutBgBox) cutoutBgBox.style.display = card.isCutout ? 'block' : 'none';
+
+            const savedCutoutBg = card.cutoutBg || '';
+            const cutoutBgVal = document.getElementById('intCutoutBgValue');
+            if (cutoutBgVal) cutoutBgVal.value = savedCutoutBg;
+            const hexMatches = savedCutoutBg.match(/#[0-9a-fA-F]{6}/g) || [];
+            const c1Input = document.getElementById('intCutoutBgColor1');
+            const c2Input = document.getElementById('intCutoutBgColor2');
+            if (c1Input) c1Input.value = hexMatches[0] || '#0f121d';
+            if (c2Input) c2Input.value = hexMatches[hexMatches.length - 1] || hexMatches[0] || '#0f121d';
+
+            const cutoutBgImgInput = document.getElementById('intCutoutBgImgUrl');
+            if (cutoutBgImgInput) cutoutBgImgInput.value = card.cutoutBgImage || '';
+            const cutoutBgFileInput = document.getElementById('intCutoutBgFileInput');
+            if (cutoutBgFileInput) cutoutBgFileInput.value = '';
+
+            const uploadStatusEl = document.getElementById('intUploadStatusMsg');
+            if (uploadStatusEl) {
+                uploadStatusEl.style.display = 'none';
+                uploadStatusEl.textContent = '';
+            }
+            const fileInput = document.getElementById('intFileUploadInput');
+            if (fileInput) fileInput.value = '';
+
             const colorPicker = document.getElementById('intColorPicker');
             if (colorPicker) colorPicker.value = hexColor;
 
@@ -1512,7 +1703,18 @@
             this.updateDisableAuraButtonState(isNoAura);
 
             const previewImg = document.getElementById('intImgPreview');
-            if (previewImg) previewImg.src = card.imageUrl || '';
+            if (previewImg) {
+                previewImg.loading = 'lazy';
+                previewImg.decoding = 'async';
+                previewImg.dataset.originalUrl = card.imageUrl || '';
+                if (card.imageUrl) {
+                    previewImg.src = thumbUrl(card.imageUrl, 96);
+                    previewImg.style.display = 'block';
+                } else {
+                    previewImg.removeAttribute('src');
+                    previewImg.style.display = 'none';
+                }
+            }
 
             const searchInput = document.getElementById('inputSearchInterestMovie');
             if (searchInput) searchInput.value = '';
@@ -1524,7 +1726,9 @@
             }
 
             modal.style.display = 'flex';
-            this.updateInterestLivePreview();
+            appliedInterestImgUrl = null;
+            lastInterestRenderState = {};
+            this.updateInterestLivePreview(true);
             this.renderInterestTrendingSuggestions();
         },
 
@@ -1685,7 +1889,28 @@
             AdminNotice.toast(`🎨 Đã chọn màu ánh xạ ${hexColor}!`, 'info');
         },
 
-        updateInterestLivePreview() {
+        // rAF-throttled live preview (keeps 60/120fps color picker drags silky smooth + 300ms image URL debounce)
+        updateInterestLivePreview(immediate = false) {
+            if (immediate === true) {
+                if (interestPreviewRafId) {
+                    cancelAnimationFrame(interestPreviewRafId);
+                    interestPreviewRafId = null;
+                }
+                clearTimeout(interestImgDebounceTimer);
+                this._renderInterestLivePreviewFrame(true);
+                return;
+            }
+            if (interestPreviewRafId) return;
+            const raf = typeof window.requestAnimationFrame === 'function'
+                ? window.requestAnimationFrame.bind(window)
+                : (fn) => setTimeout(fn, 16);
+            interestPreviewRafId = raf(() => {
+                interestPreviewRafId = null;
+                this._renderInterestLivePreviewFrame(false);
+            });
+        },
+
+        _renderInterestLivePreviewFrame(immediate = false) {
             const imgUrl = document.getElementById('intImageUrl')?.value.trim() || '';
             const title = document.getElementById('intTitle')?.value.trim() || 'Tiêu đề thẻ';
             const hexColor = document.getElementById('intColorHex')?.value.trim() || document.getElementById('intColorPicker')?.value || '#8b5cf6';
@@ -1693,53 +1918,141 @@
             const iconColor = document.getElementById('intIconColorHex')?.value.trim() || document.getElementById('intIconColorPicker')?.value || '#ffffff';
             const textColor = document.getElementById('intTextColorHex')?.value.trim() || document.getElementById('intTextColorPicker')?.value || '#ffffff';
             const isNoAura = document.getElementById('intNoAura')?.value === 'true';
-            const rgb = this.hexToRgb(hexColor);
+            const isCutout = !!document.getElementById('intIsCutout')?.checked;
+            const cutoutBg = (document.getElementById('intCutoutBgValue')?.value || '').trim();
+            const cutoutBgImage = (document.getElementById('intCutoutBgImgUrl')?.value || '').trim();
 
-            const previewBg = document.getElementById('intPreviewBg');
-            if (previewBg) {
-                previewBg.style.backgroundImage = imgUrl ? `url('${imgUrl}')` : 'none';
+            const applyInterestImages = (targetUrl) => {
+                appliedInterestImgUrl = targetUrl;
+                const previewBg = document.getElementById('intPreviewBg');
+                if (previewBg) {
+                    previewBg.style.backgroundImage = targetUrl ? `url('${escAttr(thumbUrl(targetUrl, 400))}')` : 'none';
+                }
+                const previewImg = document.getElementById('intImgPreview');
+                if (previewImg) {
+                    previewImg.loading = 'lazy';
+                    previewImg.decoding = 'async';
+                    previewImg.dataset.originalUrl = targetUrl;
+                    if (targetUrl) {
+                        previewImg.src = thumbUrl(targetUrl, 96);
+                        previewImg.style.display = 'block';
+                    } else {
+                        previewImg.removeAttribute('src');
+                        previewImg.style.display = 'none';
+                    }
+                }
+            };
+
+            const previewBox = document.getElementById('intCardLivePreview');
+            if (previewBox) {
+                previewBox.style.background = (isCutout && cutoutBg) ? cutoutBg : '#0f121d';
             }
 
-            const previewAura = document.getElementById('intPreviewAura');
-            const previewShine = document.getElementById('intPreviewShine');
-            if (previewAura) {
-                if (isNoAura) {
-                    previewAura.style.display = 'none';
-                    previewAura.style.background = 'none';
-                    previewAura.style.opacity = '0';
-                    if (previewShine) previewShine.style.display = 'none';
+            const previewBackdrop = document.getElementById('intPreviewCutoutBackdrop');
+            const bgThumbEl = document.getElementById('intCutoutBgImgPreview');
+            if (previewBackdrop) {
+                if (isCutout && cutoutBgImage) {
+                    previewBackdrop.style.display = 'block';
+                    previewBackdrop.style.backgroundImage = `url('${escAttr(thumbUrl(cutoutBgImage, 420))}')`;
+                    if (bgThumbEl) {
+                        bgThumbEl.src = thumbUrl(cutoutBgImage, 80);
+                        bgThumbEl.style.display = 'block';
+                    }
                 } else {
-                    previewAura.style.display = 'block';
-                    previewAura.style.opacity = '1';
-                    previewAura.style.background = `
-                        radial-gradient(circle at 14% 20%, rgba(${rgb}, 0.82) 0%, rgba(${rgb}, 0.35) 48%, transparent 75%),
-                        linear-gradient(100deg, rgba(${rgb}, 0.72) 0%, rgba(${rgb}, 0.3) 42%, rgba(10, 12, 18, 0.15) 68%, transparent 100%),
-                        linear-gradient(0deg, rgba(8, 10, 16, 0.88) 0%, rgba(8, 10, 16, 0.25) 52%, transparent 100%)
-                    `;
-                    if (previewShine) previewShine.style.display = 'block';
+                    previewBackdrop.style.display = 'none';
+                    previewBackdrop.style.backgroundImage = 'none';
+                    if (bgThumbEl) {
+                        bgThumbEl.src = '';
+                        bgThumbEl.style.display = 'none';
+                    }
                 }
             }
 
+            const previewBgEl = document.getElementById('intPreviewBg');
+            if (previewBgEl) {
+                if (isCutout) {
+                    previewBgEl.style.inset = isNoAura ? '4px 0 0 0' : '4px 4px 0 auto';
+                    previewBgEl.style.width = isNoAura ? '100%' : '72%';
+                    previewBgEl.style.backgroundSize = 'contain';
+                    previewBgEl.style.backgroundRepeat = 'no-repeat';
+                    previewBgEl.style.backgroundPosition = isNoAura ? 'center bottom' : 'right bottom';
+                    previewBgEl.style.filter = 'drop-shadow(0 6px 12px rgba(0,0,0,0.6))';
+                    previewBgEl.style.zIndex = '2';
+                } else {
+                    previewBgEl.style.inset = '0';
+                    previewBgEl.style.width = '100%';
+                    previewBgEl.style.backgroundSize = 'cover';
+                    previewBgEl.style.backgroundRepeat = 'no-repeat';
+                    previewBgEl.style.backgroundPosition = 'center';
+                    previewBgEl.style.filter = 'none';
+                    previewBgEl.style.zIndex = '0';
+                }
+            }
+
+            if (imgUrl !== appliedInterestImgUrl) {
+                if (immediate || !imgUrl) {
+                    clearTimeout(interestImgDebounceTimer);
+                    applyInterestImages(imgUrl);
+                } else {
+                    clearTimeout(interestImgDebounceTimer);
+                    interestImgDebounceTimer = setTimeout(() => applyInterestImages(imgUrl), 300);
+                }
+            }
+
+            const auraKey = `${isNoAura}|${hexColor}`;
+            if (lastInterestRenderState.auraKey !== auraKey) {
+                lastInterestRenderState.auraKey = auraKey;
+                const rgb = this.hexToRgb(hexColor);
+                const previewAura = document.getElementById('intPreviewAura');
+                const previewShine = document.getElementById('intPreviewShine');
+                if (previewAura) {
+                    if (isNoAura) {
+                        previewAura.style.display = 'none';
+                        previewAura.style.background = 'none';
+                        previewAura.style.opacity = '0';
+                        if (previewShine) previewShine.style.display = 'none';
+                    } else {
+                        previewAura.style.display = 'block';
+                        previewAura.style.opacity = '1';
+                        previewAura.style.background = `
+                            radial-gradient(circle at 14% 20%, rgba(${rgb}, 0.82) 0%, rgba(${rgb}, 0.35) 48%, transparent 75%),
+                            linear-gradient(100deg, rgba(${rgb}, 0.72) 0%, rgba(${rgb}, 0.3) 42%, rgba(10, 12, 18, 0.15) 68%, transparent 100%),
+                            linear-gradient(0deg, rgba(8, 10, 16, 0.88) 0%, rgba(8, 10, 16, 0.25) 52%, transparent 100%)
+                        `;
+                        if (previewShine) previewShine.style.display = 'block';
+                    }
+                }
+            }
 
             const previewIcon = document.getElementById('intPreviewIcon');
             if (previewIcon) {
-                previewIcon.innerHTML = this.iconSvgMap[iconName] || this.iconSvgMap.tv;
-                previewIcon.style.color = iconColor;
+                if (lastInterestRenderState.iconName !== iconName) {
+                    lastInterestRenderState.iconName = iconName;
+                    previewIcon.innerHTML = this.iconSvgMap[iconName] || this.iconSvgMap.tv;
+                }
+                if (lastInterestRenderState.iconColor !== iconColor) {
+                    lastInterestRenderState.iconColor = iconColor;
+                    previewIcon.style.color = iconColor;
+                }
             }
 
             const previewTitle = document.getElementById('intPreviewTitle');
             if (previewTitle) {
-                previewTitle.textContent = title;
-                previewTitle.style.color = textColor;
+                if (lastInterestRenderState.title !== title) {
+                    lastInterestRenderState.title = title;
+                    previewTitle.textContent = title;
+                }
+                if (lastInterestRenderState.textColor !== textColor) {
+                    lastInterestRenderState.textColor = textColor;
+                    previewTitle.style.color = textColor;
+                }
             }
 
             const previewAction = document.getElementById('intPreviewAction');
-            if (previewAction) {
+            if (previewAction && lastInterestRenderState.actionColor !== textColor) {
+                lastInterestRenderState.actionColor = textColor;
                 previewAction.style.color = textColor;
             }
-
-            const previewImg = document.getElementById('intImgPreview');
-            if (previewImg) previewImg.src = imgUrl;
         },
 
         quickSearchInterest(keyword) {
@@ -1774,8 +2087,8 @@
                 const thumb = m.thumb_url || m.poster_url || '';
                 const fullThumb = thumb.startsWith('http') ? thumb : `https://phimimg.com/${thumb.replace(/^\//, '')}`;
                 return `
-                    <div onclick="DesktopHeroAdmin.selectInterestImage('${fullThumb}')" style="aspect-ratio:16/9;border-radius:7px;overflow:hidden;background:#000;position:relative;cursor:pointer;border:1.5px solid rgba(255,255,255,0.15);transition:all 0.2s;" onmouseover="this.style.borderColor='#a855f7';this.style.transform='scale(1.03)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.15)';this.style.transform='scale(1)'">
-                        <img src="${fullThumb}" style="width:100%;height:100%;object-fit:cover;">
+                    <div onclick="DesktopHeroAdmin.selectInterestImage(this.dataset.originalUrl)" data-original-url="${escAttr(fullThumb)}" style="aspect-ratio:16/9;border-radius:7px;overflow:hidden;background:#000;position:relative;cursor:pointer;border:1.5px solid rgba(255,255,255,0.15);transition:transform 0.16s, border-color 0.16s;" onmouseover="this.style.borderColor='#a855f7';this.style.transform='scale(1.03)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.15)';this.style.transform='scale(1)'">
+                        <img src="${escAttr(thumbUrl(fullThumb, 260))}" data-original-url="${escAttr(fullThumb)}" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;" onerror="if(this.dataset.originalUrl &amp;&amp; this.src!==this.dataset.originalUrl){this.src=this.dataset.originalUrl;}">
                         <div style="position:absolute;bottom:2px;left:4px;right:4px;color:#fff;font-size:9.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 4px #000;">
                             ${m.name}
                         </div>
@@ -1835,8 +2148,8 @@
                         }).replace(/"/g, '&quot;');
 
                         return `
-                            <div onclick="DesktopHeroAdmin.selectInterestSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:rgba(255,255,255,0.06);border-radius:7px;cursor:pointer;transition:background 0.2s;" onmouseover="this.style.background='rgba(168,85,247,0.2)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'">
-                                <img src="${fullPoster}" style="width:28px;height:38px;border-radius:4px;object-fit:cover;background:#000;flex-shrink:0;">
+                            <div onclick="DesktopHeroAdmin.selectInterestSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:rgba(255,255,255,0.06);border-radius:7px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='rgba(168,85,247,0.2)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'">
+                                <img src="${escAttr(thumbUrl(fullPoster, 100))}" loading="lazy" decoding="async" style="width:28px;height:38px;border-radius:4px;object-fit:cover;background:#000;flex-shrink:0;">
                                 <div style="flex:1;min-width:0;">
                                     <div style="color:#ffffff;font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${m.name}</div>
                                     <div style="color:#94a3b8;font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${m.origin_name || ''} • <span style="color:#c084fc;">${m.year || ''}</span></div>
@@ -1884,7 +2197,7 @@
                     slug: slug || ''
                 });
 
-                const res = await fetch(`/api/settings/movie-backdrops?${queryParams.toString()}`);
+                const res = await fetch(`/api/settings/movie-backdrops?${queryParams.toString()}`, { credentials: 'same-origin' });
                 const data = await res.json();
 
                 let backdrops = [];
@@ -1913,8 +2226,8 @@
                 }
 
                 galleryBox.innerHTML = backdrops.map(b => `
-                    <div onclick="DesktopHeroAdmin.selectInterestImage('${b.url}')" style="aspect-ratio:16/9;border-radius:7px;overflow:hidden;background:#000;position:relative;cursor:pointer;border:2px solid rgba(255,255,255,0.15);transition:all 0.2s;" onmouseover="this.style.borderColor='#c084fc';this.style.transform='scale(1.03)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.15)';this.style.transform='scale(1)'">
-                        <img src="${b.previewUrl || b.url}" style="width:100%;height:100%;object-fit:cover;">
+                    <div onclick="DesktopHeroAdmin.selectInterestImage(this.dataset.originalUrl)" data-original-url="${escAttr(b.url)}" style="aspect-ratio:16/9;border-radius:7px;overflow:hidden;background:#000;position:relative;cursor:pointer;border:2px solid rgba(255,255,255,0.15);transition:transform 0.16s, border-color 0.16s;" onmouseover="this.style.borderColor='#c084fc';this.style.transform='scale(1.03)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.15)';this.style.transform='scale(1)'">
+                        <img src="${escAttr(thumbUrl(b.previewUrl || b.url, 300))}" data-original-url="${escAttr(b.url)}" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;" onerror="if(this.dataset.originalUrl &amp;&amp; this.src!==this.dataset.originalUrl){this.src=this.dataset.originalUrl;}">
                         <div style="position:absolute;bottom:3px;left:4px;background:rgba(0,0,0,0.75);color:#fff;font-size:8.5px;font-weight:700;padding:1px 4px;border-radius:3px;">
                             ${b.width ? `${b.width}p` : 'HD'}
                         </div>
@@ -1936,10 +2249,278 @@
 
         selectInterestImage(url) {
             document.getElementById('intImageUrl').value = url;
+            const cutoutCb = document.getElementById('intIsCutout');
+            if (cutoutCb) cutoutCb.checked = false;
+            const cutoutBgBox = document.getElementById('intCutoutBgBox');
+            if (cutoutBgBox) cutoutBgBox.style.display = 'none';
             const previewImg = document.getElementById('intImgPreview');
-            if (previewImg) previewImg.src = url;
-            this.updateInterestLivePreview();
+            if (previewImg) {
+                previewImg.loading = 'lazy';
+                previewImg.decoding = 'async';
+                previewImg.dataset.originalUrl = url || '';
+                previewImg.src = thumbUrl(url, 96);
+            }
+            this.updateInterestLivePreview(true);
             AdminNotice.toast('✨ Đã chọn ảnh nền cho thẻ danh mục!', 'success');
+        },
+
+        toggleCutoutMode() {
+            const isCutout = !!document.getElementById('intIsCutout')?.checked;
+            const box = document.getElementById('intCutoutBgBox');
+            if (box) {
+                box.style.display = isCutout ? 'block' : 'none';
+                if (isCutout) renderIcons(box);
+            }
+            this.updateInterestLivePreview(true);
+        },
+
+        setCutoutBgPreset(cssBg, c1, c2) {
+            const valEl = document.getElementById('intCutoutBgValue');
+            if (valEl) valEl.value = cssBg || '';
+            const c1El = document.getElementById('intCutoutBgColor1');
+            const c2El = document.getElementById('intCutoutBgColor2');
+            if (c1El && c1) c1El.value = c1;
+            if (c2El && c2) c2El.value = c2;
+            const bgImgInput = document.getElementById('intCutoutBgImgUrl');
+            if (bgImgInput) bgImgInput.value = '';
+            this.updateInterestLivePreview(true);
+        },
+
+        clearInterestMainImage() {
+            const urlInput = document.getElementById('intImageUrl');
+            if (urlInput) urlInput.value = '';
+            const previewImg = document.getElementById('intImgPreview');
+            if (previewImg) {
+                previewImg.removeAttribute('src');
+                previewImg.dataset.originalUrl = '';
+                previewImg.style.display = 'none';
+            }
+            const statusEl = document.getElementById('intUploadStatusMsg');
+            if (statusEl) {
+                statusEl.style.display = 'none';
+                statusEl.textContent = '';
+            }
+            const fileInput = document.getElementById('intFileUploadInput');
+            if (fileInput) fileInput.value = '';
+            appliedInterestImgUrl = null;
+            this.updateInterestLivePreview(true);
+            AdminNotice.toast('🗑️ Đã xóa ảnh chính hiện tại. Bạn có thể tải ảnh mới hoặc chọn từ kho phim.', 'info');
+        },
+
+        handleCutoutBgColorChange() {
+            const c1 = document.getElementById('intCutoutBgColor1')?.value || '#0f121d';
+            const c2 = document.getElementById('intCutoutBgColor2')?.value || c1;
+            const valEl = document.getElementById('intCutoutBgValue');
+            if (valEl) {
+                valEl.value = c1.toLowerCase() === c2.toLowerCase()
+                    ? c1
+                    : `linear-gradient(135deg, ${c1} 0%, ${c2} 100%)`;
+            }
+            // Khi admin chọn màu nền tự pha, tự bỏ ảnh nền phía sau cũ để tránh chồng 2 ảnh
+            const bgImgInput = document.getElementById('intCutoutBgImgUrl');
+            if (bgImgInput && bgImgInput.value) bgImgInput.value = '';
+            this.updateInterestLivePreview(true);
+        },
+
+        resetCutoutBg() {
+            this.setCutoutBgPreset('#0f121d', '#0f121d', '#0f121d');
+            AdminNotice.toast('↺ Đã đặt lại nền mặc định phía sau ảnh xóa phông.', 'info');
+        },
+
+        triggerCutoutBgUpload() {
+            const input = document.getElementById('intCutoutBgFileInput');
+            if (input) input.click();
+        },
+
+        clearCutoutBgImage() {
+            const input = document.getElementById('intCutoutBgImgUrl');
+            if (input) input.value = '';
+            const fileInput = document.getElementById('intCutoutBgFileInput');
+            if (fileInput) fileInput.value = '';
+            this.updateInterestLivePreview(true);
+            AdminNotice.toast('🗑️ Đã xóa ảnh nền phía sau — chỉ giữ màu/gradient nền.', 'info');
+        },
+
+        async handleCutoutBgFileUpload(inputEl) {
+            const file = inputEl && inputEl.files && inputEl.files[0];
+            if (!file) return;
+            if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(file.type)) {
+                AdminNotice.toast('Chỉ hỗ trợ ảnh PNG, WebP, JPG hoặc GIF.', 'warning');
+                inputEl.value = '';
+                return;
+            }
+            if (file.size > 20 * 1024 * 1024) {
+                AdminNotice.toast('Ảnh nền vượt quá 20MB.', 'warning');
+                inputEl.value = '';
+                return;
+            }
+
+            const btn = document.getElementById('btnUploadCutoutBgImg');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i data-lucide="loader-2" class="spin" style="width:13px;height:13px;"></i> Đang nén...';
+                renderIcons(btn);
+            }
+
+            try {
+                const dataUrl = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(String(reader.result || ''));
+                    reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh nền.'));
+                    reader.readAsDataURL(file);
+                });
+
+                const editIdx = parseInt(document.getElementById('intEditIndex')?.value || '-1', 10);
+                const currentCard = (editIdx >= 0 && interestsCards[editIdx]) ? interestsCards[editIdx] : null;
+                const token = getAdminToken();
+
+                const res = await fetch('/api/settings/upload-interest-image', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+                    },
+                    body: JSON.stringify({
+                        dataUrl,
+                        cardId: (currentCard?.id || `slot-${editIdx + 1}`) + '-backdrop',
+                        cardIndex: editIdx,
+                        trimTransparent: false
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success || !data.url) {
+                    throw new Error(data.message || 'Tải ảnh nền thất bại.');
+                }
+
+                const bgUrlEl = document.getElementById('intCutoutBgImgUrl');
+                if (bgUrlEl) bgUrlEl.value = data.url;
+                this.updateInterestLivePreview(true);
+                AdminNotice.toast(`🎉 Đã nén & tải ảnh nền phía sau (${Math.max(1, Math.round(data.optimizedBytes / 1024))} KB WebP)!`, 'success');
+            } catch (err) {
+                AdminNotice.toast(`❌ ${err.message || 'Lỗi tải ảnh nền.'}`, 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml || '<i data-lucide="image-plus" style="width:13px;height:13px;"></i> Tải Ảnh Nền';
+                    renderIcons(btn);
+                }
+                if (inputEl) inputEl.value = '';
+            }
+        },
+
+        triggerInterestFileUpload() {
+            const input = document.getElementById('intFileUploadInput');
+            if (input) input.click();
+        },
+
+        async handleInterestFileUpload(inputEl) {
+            const file = inputEl && inputEl.files && inputEl.files[0];
+            if (!file) return;
+
+            if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(file.type)) {
+                AdminNotice.toast('Chỉ hỗ trợ ảnh PNG, WebP, JPG hoặc GIF.', 'warning');
+                inputEl.value = '';
+                return;
+            }
+            if (file.size > 20 * 1024 * 1024) {
+                AdminNotice.toast('Ảnh vượt quá 20MB. Vui lòng chọn ảnh nhỏ hơn.', 'warning');
+                inputEl.value = '';
+                return;
+            }
+
+            const btn = document.getElementById('btnUploadInterestImg');
+            const statusEl = document.getElementById('intUploadStatusMsg');
+            const origBtnHtml = btn ? btn.innerHTML : '';
+
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i data-lucide="loader-2" class="spin" style="width:14px;height:14px;"></i> Đang nén WebP...';
+                renderIcons(btn);
+            }
+            if (statusEl) {
+                statusEl.style.display = 'inline';
+                statusEl.style.color = '#b45309';
+                statusEl.textContent = `⏳ Đang nén ${(file.size / 1024 / 1024).toFixed(2)} MB sang WebP lên R2...`;
+            }
+
+            try {
+                const dataUrl = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(String(reader.result || ''));
+                    reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh từ máy.'));
+                    reader.readAsDataURL(file);
+                });
+
+                const editIdx = parseInt(document.getElementById('intEditIndex')?.value || '-1', 10);
+                const currentCard = (editIdx >= 0 && interestsCards[editIdx]) ? interestsCards[editIdx] : null;
+                const token = getAdminToken();
+
+                const res = await fetch('/api/settings/upload-interest-image', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+                    },
+                    body: JSON.stringify({
+                        dataUrl,
+                        cardId: currentCard?.id || '',
+                        cardIndex: editIdx,
+                        trimTransparent: true
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success || !data.url) {
+                    throw new Error(data.message || 'Tải ảnh lên thất bại.');
+                }
+
+                const urlInput = document.getElementById('intImageUrl');
+                if (urlInput) urlInput.value = data.url;
+
+                const cutoutCb = document.getElementById('intIsCutout');
+                if (cutoutCb && data.hasTransparency) {
+                    cutoutCb.checked = true;
+                    const box = document.getElementById('intCutoutBgBox');
+                    if (box) {
+                        box.style.display = 'block';
+                        renderIcons(box);
+                    }
+                }
+
+                const origKb = data.originalBytes >= 1024 * 1024
+                    ? `${(data.originalBytes / 1024 / 1024).toFixed(2)} MB`
+                    : `${Math.max(1, Math.round(data.originalBytes / 1024))} KB`;
+                const optKb = `${Math.max(1, Math.round(data.optimizedBytes / 1024))} KB`;
+                const alphaTag = data.hasTransparency ? 'WebP xóa phông' : 'WebP tối ưu';
+                const cdnTag = data.provider === 'cloudflare-r2' ? 'R2 CDN' : 'Cloud Storage';
+
+                if (statusEl) {
+                    statusEl.style.display = 'inline';
+                    statusEl.style.color = '#047857';
+                    statusEl.textContent = `✅ Đã nén ${origKb} → ${optKb} (-${data.savedPercent}%) • ${alphaTag} (${cdnTag})`;
+                }
+
+                appliedInterestImgUrl = null;
+                this.updateInterestLivePreview(true);
+                AdminNotice.toast(`🎉 Đã nén siêu nhẹ ${origKb} → ${optKb} (${alphaTag})! Nhấn "Cập Nhật Thẻ" để lưu.`, 'success');
+            } catch (err) {
+                console.error('[Interest Upload Error]', err);
+                if (statusEl) {
+                    statusEl.style.display = 'inline';
+                    statusEl.style.color = '#dc2626';
+                    statusEl.textContent = `❌ ${err.message || 'Lỗi tải ảnh'}`;
+                }
+                AdminNotice.toast(`❌ ${err.message || 'Không thể tải ảnh lên.'}`, 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origBtnHtml || '<i data-lucide="upload" style="width:14px;height:14px;"></i> Tải Ảnh Từ Máy';
+                    renderIcons(btn);
+                }
+                if (inputEl) inputEl.value = '';
+            }
         },
 
         setGradientPreset(gradientStr) {
@@ -1960,7 +2541,11 @@
 
             interestsCards[index].title = document.getElementById('intTitle')?.value.trim();
             interestsCards[index].link = document.getElementById('intLink')?.value.trim();
+            const isCutout = !!document.getElementById('intIsCutout')?.checked;
             interestsCards[index].imageUrl = document.getElementById('intImageUrl')?.value.trim();
+            interestsCards[index].isCutout = isCutout;
+            interestsCards[index].cutoutBg = isCutout ? (document.getElementById('intCutoutBgValue')?.value.trim() || '') : '';
+            interestsCards[index].cutoutBgImage = isCutout ? (document.getElementById('intCutoutBgImgUrl')?.value.trim() || '') : '';
             interestsCards[index].noAura = isNoAura;
             interestsCards[index].themeColor = isNoAura ? 'none' : hexColor;
             interestsCards[index].color = isNoAura ? 'none' : hexColor;
@@ -1972,12 +2557,13 @@
             interestsCards[index].iconSvg = this.iconSvgMap[iconName] || this.iconSvgMap.tv;
 
             this.closeInterestsModal();
-            this.renderInterestsList();
+            this.renderInterestsList(true);
 
             const token = getAdminToken();
             try {
                 const res = await fetch('/api/settings/desktop-interests', {
                     method: 'PUT',
+                    credentials: 'same-origin',
                     headers: {
                         'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
@@ -1997,11 +2583,15 @@
 
     window.DesktopHeroAdmin = DesktopHeroAdmin;
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => {
-            DesktopHeroAdmin.init();
-        });
-    } else {
+    // Standalone fallback only when admin-core shell is NOT running (container guard still prevents double boot)
+    const fallbackBoot = () => {
+        if (window.__aphimAdminShellInit || (window.AdminCore && typeof window.AdminCore.initCurrentAdminPage === 'function')) return;
         DesktopHeroAdmin.init();
+    };
+    const scheduleFallbackBoot = () => setTimeout(fallbackBoot, 0);
+    if (document.readyState === 'loading' || (document.readyState !== 'complete' && document.currentScript && document.currentScript.defer)) {
+        document.addEventListener('DOMContentLoaded', scheduleFallbackBoot, { once: true });
+    } else {
+        scheduleFallbackBoot();
     }
 })();

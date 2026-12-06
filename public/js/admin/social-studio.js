@@ -35,8 +35,188 @@
   let historyCurrentPage = 1;
   const HISTORY_PAGE_SIZE = 5;
 
+  const DRAFT_KEY = 'aphim_social_studio_draft_v1';
+  const NO_COVER = '/quangcao/no-cover.png';
+
+  // ── Shared helpers (prefer admin-core exports, local fallbacks otherwise) ──
+
+  // Scoped Lucide render: never scans the whole document. A falsy root is a no-op.
+  const renderIcons = (root) => {
+    if (!root) return;
+    return window.AdminUI
+      ? window.AdminUI.renderIcons(root)
+      : (window.lucide && window.lucide.createIcons(root ? { root } : undefined));
+  };
+
+  const toast = (msg, type) => {
+    if (window.AdminUI && typeof window.AdminUI.toast === 'function') return window.AdminUI.toast(msg, type);
+    if (typeof window.showToast === 'function') return window.showToast(msg, type);
+  };
+
+  const studioConfirm = (opts) => window.AdminUI?.confirm
+    ? window.AdminUI.confirm(opts)
+    : Promise.resolve(window.confirm(opts.message || opts));
+
+  const getToken = () => {
+    try {
+      if (window.AdminAuth && typeof window.AdminAuth.getToken === 'function') return window.AdminAuth.getToken() || '';
+      return localStorage.getItem('aphim_admin_token') || sessionStorage.getItem('aphim_admin_token') || '';
+    } catch (_) {
+      return '';
+    }
+  };
+
+  // All local /api/* calls: same-origin cookies + Bearer token when available.
+  const apiFetch = (url, options = {}) => {
+    const headers = Object.assign({}, options.headers || {});
+    const token = getToken();
+    if (token && !headers.Authorization && !headers.authorization) headers.Authorization = `Bearer ${token}`;
+    return fetch(url, Object.assign({}, options, { headers, credentials: 'same-origin' }));
+  };
+
+  // Local mirror of admin-core rawOriginImageUrl / adminMediaThumb (used only if AdminMedia is absent).
+  function localRawOrigin(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    let u = rawUrl.trim();
+    if (!u) return '';
+    try {
+      if (u.includes('i0.wp.com/')) {
+        const m = u.match(/^https?:\/\/i0\.wp\.com\/([^?]+)(?:\?(.*))?$/i);
+        if (m) u = 'https://' + m[1];
+      } else if (u.includes('wsrv.nl/')) {
+        const inner = new URL(u).searchParams.get('url');
+        if (inner) u = inner;
+      }
+    } catch (_) {}
+    u = u.replace(/(?:https?:\/\/[^\/]+)?\/?(?:uploads\/movies\/)+(upload\/vod\/)/, '$1');
+    if (u.startsWith('http://') || u.startsWith('https://')) {
+      return u.includes('phimimg.com/uploads/movies/img/')
+        ? u.replace('phimimg.com/uploads/movies/img/', 'oncdn.vip/img/')
+        : u;
+    }
+    if (u.startsWith('/') || u.startsWith('data:') || u.startsWith('blob:')) return u;
+    const clean = u.replace(/^\/+/, '');
+    if (clean.startsWith('img/')) return 'https://oncdn.vip/' + clean;
+    if (clean.startsWith('upload/') || clean.startsWith('uploads/')) return 'https://phimimg.com/' + clean;
+    return 'https://phimimg.com/uploads/movies/' + clean;
+  }
+
+  function localThumb(url, width = 240, quality = 80) {
+    const direct = localRawOrigin(url);
+    if (!direct || direct.startsWith('/') || direct.startsWith('data:') || direct.startsWith('blob:')) return direct;
+    const w = Math.max(48, Math.min(1200, Number(width) || 240));
+    const q = Math.max(50, Math.min(95, Number(quality) || 80));
+    if (direct.includes('image.tmdb.org/t/p/')) {
+      const size = w <= 200 ? 'w185' : (w <= 360 ? 'w300' : 'w500');
+      return direct.replace(/\/t\/p\/(original|w\d+)\//, `/t/p/${size}/`);
+    }
+    try {
+      const parsed = new URL(direct);
+      const host = parsed.hostname.toLowerCase();
+      if (host.includes('phimimg.com') || host.includes('oncdn.vip') || host.startsWith('img.ophim')) {
+        const sep = parsed.search ? '&' : '?';
+        return `https://i0.wp.com/${parsed.host}${parsed.pathname}${parsed.search}${sep}w=${w}&quality=${q}&ssl=1`;
+      }
+      if (host.includes('ibyteimg.com') || host.includes('nguonc.com')) {
+        return `https://wsrv.nl/?url=${encodeURIComponent(direct)}&w=${w}&q=${q}&output=webp&we`;
+      }
+    } catch (_) {}
+    return direct;
+  }
+
+  // Display-only thumbnail URL. NEVER store/send the result; raw URLs stay in state/data-original-url.
+  const thumbUrl = (url, w) => {
+    if (!url) return NO_COVER;
+    try {
+      const t = (window.AdminMedia && typeof window.AdminMedia.thumb === 'function')
+        ? window.AdminMedia.thumb(url, w)
+        : localThumb(url, w);
+      return t || url;
+    } catch (_) {
+      return url;
+    }
+  };
+
+  const escAttr = (s) => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  // onerror: thumb proxy failed -> try raw original once -> no-cover placeholder.
+  const IMG_FALLBACK = `if(this.dataset.originalUrl&&!this.dataset.rawTried&&this.src!==this.dataset.originalUrl){this.dataset.rawTried='1';this.src=this.dataset.originalUrl;}else{this.onerror=null;this.src='${NO_COVER}';}`;
+
+  // <img> markup for small previews: proxied thumb src, raw URL kept in data-original-url.
+  const thumbImg = (rawUrl, w, attrs = '') => {
+    const raw = rawUrl || '';
+    return `<img src="${escAttr(thumbUrl(raw, w))}" data-original-url="${escAttr(raw)}" loading="lazy" decoding="async" onerror="${IMG_FALLBACK}" ${attrs}>`;
+  };
+
+  // Set a static <img> (e.g. #selMoviePoster) to a thumb while preserving the raw URL.
+  const setThumbSrc = (img, rawUrl, w) => {
+    if (!img) return;
+    const raw = rawUrl || NO_COVER;
+    img.dataset.originalUrl = raw;
+    delete img.dataset.rawTried;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.onerror = function () {
+      if (this.dataset.originalUrl && !this.dataset.rawTried && this.src !== this.dataset.originalUrl) {
+        this.dataset.rawTried = '1';
+        this.src = this.dataset.originalUrl;
+      } else {
+        this.onerror = null;
+        this.src = NO_COVER;
+      }
+    };
+    img.src = thumbUrl(raw, w);
+  };
+
+  // Compact, JSON-safe copy of a movie for draft storage (drops episode arrays / nested blobs).
+  function compactMovie(movie) {
+    if (!movie || typeof movie !== 'object') return null;
+    const out = {};
+    Object.keys(movie).forEach((k) => {
+      const v = movie[k];
+      if (v == null) return;
+      if (typeof v === 'string') out[k] = v.length > 4000 ? v.slice(0, 4000) : v;
+      else if (typeof v === 'number' || typeof v === 'boolean') out[k] = v;
+      else if (Array.isArray(v) && v.length <= 20 && v.every(x => typeof x === 'string' && x.length <= 200)) out[k] = v.slice();
+    });
+    if (Array.isArray(movie.episodes) && movie.episodes.length && out.episodesCount == null) {
+      out.episodesCount = movie.episodes.length;
+    }
+    return out;
+  }
+
+  function getStudioContainer() {
+    return document.querySelector('.studio-container') || document.querySelector('.admin-main');
+  }
+
+  let globalListenersBound = false; // document/window-level listeners only (they resolve DOM lazily)
+
   const SocialStudio = {
     init: function () {
+      const container = getStudioContainer();
+      if (!container || !document.getElementById('fbPostTextarea')) return false; // not on Social Studio page
+      // Idempotent per swapped container: direct boot + PJAX re-entry each run exactly once.
+      if (container.dataset.socialStudioInit === '1') return false;
+      container.dataset.socialStudioInit = '1';
+
+      // Fresh DOM (direct load or PJAX swap): reset per-page state so stale data never leaks in.
+      clearTimeout(autoSaveTimer);
+      currentMovie = null;
+      allMedia = [];
+      selectedMediaUrls = [];
+      initialMoviesList = [];
+      isLeftPanelCollapsed = false;
+      currentPostType = 'feed';
+      currentDramaEpisodes = [];
+      selectedEpisode = null;
+      historyItems = [];
+      historyCurrentPage = 1;
+      const mediaPhotosCard = document.getElementById('cardMediaPhotos');
+      if (mediaPhotosCard) mediaPhotosCard.style.display = '';
+
+      this.bindGlobalListenersOnce();
       this.bindEvents();
       this.loadTrends();
       this.loadHistory();
@@ -51,9 +231,40 @@
         this.loadInitialMovies(currentCatalog, true);
       }
 
-      if (window.lucide) window.lucide.createIcons();
+      renderIcons(container);
+      return true;
     },
 
+    // Document/window listeners resolve elements at event time, so binding them once
+    // survives PJAX swaps without stacking duplicates.
+    bindGlobalListenersOnce: function () {
+      if (globalListenersBound) return;
+      globalListenersBound = true;
+
+      // Hide search dropdown when clicking outside
+      document.addEventListener('click', (e) => {
+        const searchInput = document.getElementById('movieSearchInput');
+        const dropdown = document.getElementById('movieSuggestDropdown');
+        if (!searchInput || !dropdown) return;
+        if (!searchInput.contains(e.target) && !dropdown.contains(e.target)) {
+          dropdown.style.display = 'none';
+        }
+      });
+
+      // Keyboard navigation for Lightbox
+      document.addEventListener('keydown', (e) => {
+        const modal = document.getElementById('socialStudioLightbox');
+        if (!modal || modal.style.display !== 'flex') return;
+        if (e.key === 'Escape') SocialStudio.closeLightbox();
+        else if (e.key === 'ArrowLeft') SocialStudio.prevLightbox();
+        else if (e.key === 'ArrowRight') SocialStudio.nextLightbox();
+      });
+
+      // Immediate save when user unloads the page (saveDraft no-ops off the studio page)
+      window.addEventListener('beforeunload', () => SocialStudio.saveDraft());
+    },
+
+    // Per-DOM bindings: called once per fresh container (guarded in init()).
     bindEvents: function () {
       const searchInput = document.getElementById('movieSearchInput');
       const dropdown = document.getElementById('movieSuggestDropdown');
@@ -64,18 +275,23 @@
           clearTimeout(debounceTimer);
           const val = e.target.value.trim();
           if (val.length < 1) {
-            dropdown.style.display = 'none';
+            if (dropdown) dropdown.style.display = 'none';
             return;
           }
           debounceTimer = setTimeout(() => this.searchMovies(val), 200);
         });
+      }
 
-        // Hide dropdown when clicking outside
-        document.addEventListener('click', (e) => {
-          if (!searchInput.contains(e.target) && !dropdown.contains(e.target)) {
-            dropdown.style.display = 'none';
-          }
-        });
+      // ── Reels preview: spin the music disk only while the video is actually playing ──
+      const videoPlayer = document.getElementById('reelsVideoPlayer');
+      if (videoPlayer) {
+        const setPlaying = (on) => this.setReelsPlaying(on, videoPlayer);
+        videoPlayer.addEventListener('play', () => setPlaying(true));
+        videoPlayer.addEventListener('playing', () => setPlaying(true));
+        videoPlayer.addEventListener('pause', () => setPlaying(false));
+        videoPlayer.addEventListener('ended', () => setPlaying(false));
+        videoPlayer.addEventListener('emptied', () => setPlaying(false));
+        videoPlayer.addEventListener('waiting', () => setPlaying(false));
       }
 
       // ── Explicitly turn off spellchecking to eradicate browser red squiggly underlines ──
@@ -119,45 +335,6 @@
         toneSelect.addEventListener('change', () => this.scheduleAutoSave());
       }
 
-      // Immediate save when user unloads or switches away from the page
-      window.addEventListener('beforeunload', () => this.saveDraft());
-
-      // ── Bind Sidebar Collapse Button (next to brand logo) ──
-      const btnSidebarCollapse = document.getElementById('btnToggleSidebarCollapse');
-      if (btnSidebarCollapse) {
-        btnSidebarCollapse.onclick = (e) => {
-          e.preventDefault();
-          const isCollapsed = document.documentElement.classList.toggle('sidebar-collapsed');
-          document.body.classList.toggle('sidebar-collapsed', isCollapsed);
-          const sidebar = document.getElementById('adminSidebar');
-          if (sidebar) sidebar.classList.toggle('collapsed', isCollapsed);
-          localStorage.setItem('aphim_admin_sidebar_collapsed', isCollapsed ? 'true' : 'false');
-          if (window.lucide) window.lucide.createIcons();
-        };
-      }
-
-      const headerSidebarToggle = document.getElementById('headerSidebarToggle');
-      if (headerSidebarToggle) {
-        headerSidebarToggle.onclick = (e) => {
-          e.preventDefault();
-          const isCollapsed = document.documentElement.classList.toggle('sidebar-collapsed');
-          document.body.classList.toggle('sidebar-collapsed', isCollapsed);
-          const sidebar = document.getElementById('adminSidebar');
-          if (sidebar) sidebar.classList.toggle('collapsed', isCollapsed);
-          localStorage.setItem('aphim_admin_sidebar_collapsed', isCollapsed ? 'true' : 'false');
-          if (window.lucide) window.lucide.createIcons();
-        };
-      }
-
-      // Keyboard navigation for Lightbox
-      document.addEventListener('keydown', (e) => {
-        const modal = document.getElementById('socialStudioLightbox');
-        if (!modal || modal.style.display !== 'flex') return;
-        if (e.key === 'Escape') SocialStudio.closeLightbox();
-        else if (e.key === 'ArrowLeft') SocialStudio.prevLightbox();
-        else if (e.key === 'ArrowRight') SocialStudio.nextLightbox();
-      });
-
       // ── Direct Event Binding for Independent Section Rewrite Buttons ──
       const btnRegenPost = document.getElementById('btnCardRegenPost');
       if (btnRegenPost) {
@@ -172,6 +349,18 @@
           e.preventDefault();
           this.regenerateCommentOnly();
         };
+      }
+    },
+
+    setReelsPlaying: function (isPlaying, videoEl) {
+      const playing = !!isPlaying;
+      const wrap = (videoEl && videoEl.closest && videoEl.closest('.fb-reels-mockup-wrap')) ||
+        document.querySelector('.fb-reels-mockup-wrap');
+      if (wrap) {
+        wrap.classList.toggle('is-playing', playing);
+        wrap.querySelectorAll('.reels-music-disk').forEach(disk => disk.classList.toggle('is-playing', playing));
+      } else {
+        document.querySelectorAll('.reels-music-disk').forEach(disk => disk.classList.toggle('is-playing', playing));
       }
     },
 
@@ -202,33 +391,7 @@
         if (label) label.textContent = 'Thu Gọn Bảng Trái';
         if (icon) icon.setAttribute('data-lucide', 'panel-left-close');
       }
-      if (window.lucide) window.lucide.createIcons();
-    },
-
-    // ── 1. Catalog Switcher (Phim Chính vs Phim Ngắn) ───────────────
-    switchCatalog: function (catalogType) {
-      currentCatalog = catalogType;
-      const tabMain = document.getElementById('tabSourceMain');
-      const tabShort = document.getElementById('tabSourceShort');
-      const badge = document.getElementById('catalogSourceBadge');
-
-      if (catalogType === 'phim-ngan') {
-        if (tabMain) tabMain.classList.remove('active');
-        if (tabShort) tabShort.classList.add('active');
-        if (badge) {
-          badge.textContent = 'PHIM NGẮN DRAMA';
-          badge.className = 'badge badge-gold';
-        }
-      } else {
-        if (tabMain) tabMain.classList.add('active');
-        if (tabShort) tabShort.classList.remove('active');
-        if (badge) {
-          badge.textContent = 'PHIM CHÍNH WEBSITE';
-          badge.className = 'badge badge-primary';
-        }
-      }
-
-      this.loadInitialMovies(catalogType);
+      renderIcons((icon && icon.parentElement) || grid);
     },
 
     // ── 2. Google Trends Real-Time Sync ──────────────────────────────
@@ -237,7 +400,7 @@
       if (!scrollEl) return;
 
       try {
-        const res = await fetch('/api/admin/social-studio/trends');
+        const res = await apiFetch('/api/admin/social-studio/trends');
         const json = await res.json();
 
         if (json.success && Array.isArray(json.trends) && json.trends.length > 0) {
@@ -248,7 +411,7 @@
               <span class="trend-traffic-count">${t.traffic}</span>
             </div>
           `).join('');
-          if (window.lucide) window.lucide.createIcons();
+          renderIcons(scrollEl);
         } else {
           scrollEl.innerHTML = '<span style="font-size: 12px; color: #78716c;">Chưa có dữ liệu phim trends mới.</span>';
         }
@@ -268,7 +431,7 @@
 
       // Try searching for this trending movie
       try {
-        const res = await fetch(`/api/admin/social-studio/movies?q=${encodeURIComponent(trendTitle)}`);
+        const res = await apiFetch(`/api/admin/social-studio/movies?q=${encodeURIComponent(trendTitle)}`);
         const json = await res.json();
         if (json.success && Array.isArray(json.movies) && json.movies.length > 0) {
           this.selectMovie(json.movies[0]);
@@ -325,7 +488,7 @@
       }
 
       await this.loadInitialMovies(type, false);
-      if (window.lucide) window.lucide.createIcons();
+      renderIcons(tabMain && tabMain.parentElement);
     },
 
     loadInitialMovies: async function (type = 'main', isSilent = false) {
@@ -333,7 +496,7 @@
       if (shelf && !isSilent) shelf.innerHTML = `<div style="font-size: 12px; color: #78716c; padding: 6px;">Đang tải danh sách ${type === 'phim-ngan' ? 'phim ngắn' : 'phim chính'}...</div>`;
 
       try {
-        const res = await fetch(`/api/admin/social-studio/movies?type=${encodeURIComponent(type)}`);
+        const res = await apiFetch(`/api/admin/social-studio/movies?type=${encodeURIComponent(type)}`);
         const json = await res.json();
 
         if (json.success && Array.isArray(json.movies) && json.movies.length > 0) {
@@ -343,10 +506,11 @@
           if (shelf) {
             shelf.innerHTML = initialMoviesList.slice(0, 14).map((m, idx) => {
               const isActive = currentMovie ? currentMovie.slug === m.slug : (!isSilent && idx === 0);
+              const rawImg = m.poster_url || m.thumb_url || '';
               return `
-              <div class="quick-pick-chip ${isActive ? 'active' : ''}" id="chip-movie-${m.slug}" onclick="window.SocialStudio.selectMovieBySlug('${m.slug}')">
-                <img src="${m.poster_url || m.thumb_url || '/quangcao/no-cover.png'}" onerror="this.src='/quangcao/no-cover.png'" class="quick-pick-poster" alt="${m.name}">
-                <div class="quick-pick-name" title="${m.name}">${m.name}</div>
+              <div class="quick-pick-chip ${isActive ? 'active' : ''}" id="chip-movie-${escAttr(m.slug)}" onclick="window.SocialStudio.selectMovieBySlug('${escAttr(m.slug)}')">
+                ${thumbImg(rawImg, 180, `class="quick-pick-poster" alt="${escAttr(m.name)}"`)}
+                <div class="quick-pick-name" title="${escAttr(m.name)}">${m.name}</div>
                 <div class="quick-pick-rating">⭐ ${m.rating || '9.5'}</div>
               </div>
             `;
@@ -379,7 +543,7 @@
       dropdown.innerHTML = `<div style="padding: 10px; text-align: center; color: #78716c; font-size: 12px;">⏳ Đang tìm kiếm trong kho ${isShort ? 'Phim Ngắn / Drama Mini' : 'Phim Chính Website'}...</div>`;
 
       try {
-        const res = await fetch(`/api/admin/social-studio/movies?q=${encodeURIComponent(query)}&type=${encodeURIComponent(currentCatalog)}`);
+        const res = await apiFetch(`/api/admin/social-studio/movies?q=${encodeURIComponent(query)}&type=${encodeURIComponent(currentCatalog)}`);
         const json = await res.json();
 
         if (json.success && Array.isArray(json.movies) && json.movies.length > 0) {
@@ -397,10 +561,11 @@
             }
 
             const epInfo = m.episodesCount ? ` · ${m.episodesCount} tập` : '';
+            const rawImg = m.poster_url || m.thumb_url || '';
 
             return `
             <div class="movie-suggest-item" onclick='window.SocialStudio.selectMovie(${JSON.stringify(m).replace(/'/g, "&apos;")})'>
-              <img src="${m.poster_url || m.thumb_url || '/quangcao/no-cover.png'}" onerror="this.src='/quangcao/no-cover.png'" class="movie-suggest-thumb" alt="${m.name}">
+              ${thumbImg(rawImg, 120, `class="movie-suggest-thumb" alt="${escAttr(m.name)}"`)}
               <div style="flex: 1; min-width: 0;">
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px;">
                   <div style="font-size: 13px; font-weight: 700; color: #1c1917; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${m.name}</div>
@@ -437,7 +602,7 @@
       // Show Selected Movie Card
       const card = document.getElementById('selectedMovieCard');
       card.style.display = 'flex';
-      document.getElementById('selMoviePoster').src = movie.poster_url || movie.thumb_url || '/quangcao/no-cover.png';
+      setThumbSrc(document.getElementById('selMoviePoster'), movie.poster_url || movie.thumb_url, 200);
       document.getElementById('selMovieTitle').textContent = movie.name;
       document.getElementById('selMovieRating').textContent = `${movie.rating || 9.5} ⭐`;
       document.getElementById('selMovieMeta').textContent = `${movie.category || 'Phim Mới'} · ${movie.year || '2026'}`;
@@ -480,24 +645,34 @@
       const btnReels = document.getElementById('btnModeReels');
       const feedSec = document.getElementById('feedSimulatorSection');
       const reelsSec = document.getElementById('reelsSimulatorSection');
+      const mediaPhotosCard = document.getElementById('cardMediaPhotos');
 
       if (type === 'reels') {
         if (btnFeed) btnFeed.classList.remove('active');
         if (btnReels) btnReels.classList.add('active');
         if (feedSec) feedSec.style.display = 'none';
-        if (reelsSec) reelsSec.style.display = 'block';
+        if (reelsSec) reelsSec.style.display = 'flex';
+        if (mediaPhotosCard) mediaPhotosCard.style.display = 'none';
 
         // If no episode selected yet but drama has episodes, select episode 1
         if (!selectedEpisode && currentDramaEpisodes.length > 0) {
           this.selectDramaEpisode(1);
         }
+        const videoPlayer = document.getElementById('reelsVideoPlayer');
+        this.setReelsPlaying(!!(videoPlayer && !videoPlayer.paused && !videoPlayer.ended), videoPlayer);
       } else {
         if (btnFeed) btnFeed.classList.add('active');
         if (btnReels) btnReels.classList.remove('active');
-        if (feedSec) feedSec.style.display = 'block';
+        if (feedSec) feedSec.style.display = 'flex';
         if (reelsSec) reelsSec.style.display = 'none';
+        if (mediaPhotosCard) mediaPhotosCard.style.display = '';
+        const videoPlayer = document.getElementById('reelsVideoPlayer');
+        if (videoPlayer && typeof videoPlayer.pause === 'function' && !videoPlayer.paused) {
+          videoPlayer.pause();
+        }
+        this.setReelsPlaying(false, videoPlayer);
       }
-      if (window.lucide) window.lucide.createIcons();
+      renderIcons(type === 'reels' ? reelsSec : feedSec);
     },
 
     loadDramaEpisodes: async function (slug) {
@@ -509,7 +684,7 @@
       if (grid) grid.innerHTML = '<div style="grid-column: 1 / -1; padding: 14px; text-align: center; color: #78716c; font-size: 12px;">Đang tải danh sách tập phim ngắn...</div>';
 
       try {
-        const res = await fetch(`/api/admin/social-studio/drama-episodes/${encodeURIComponent(slug)}`);
+        const res = await apiFetch(`/api/admin/social-studio/drama-episodes/${encodeURIComponent(slug)}`);
         const json = await res.json();
 
         if (json.success && Array.isArray(json.episodes) && json.episodes.length > 0) {
@@ -559,6 +734,7 @@
 
       // Update Video Player
       const videoPlayer = document.getElementById('reelsVideoPlayer');
+      this.setReelsPlaying(false, videoPlayer);
       if (videoPlayer) {
         const streamSrc = ep.streamUrl || ep.url;
         if (streamSrc) {
@@ -588,7 +764,7 @@
       if (btn) {
         btn.innerHTML = '<i data-lucide="loader-2" class="animate-spin" style="width: 12px; height: 12px;"></i> Đang tạo AI...';
         btn.disabled = true;
-        if (window.lucide) window.lucide.createIcons();
+        renderIcons(btn);
       }
 
       let generatedCaption = '';
@@ -596,7 +772,7 @@
 
       // 1. Cố gắng tạo bằng AI qua backend API
       try {
-        const res = await fetch('/api/admin/social-studio/generate-reels-caption', {
+        const res = await apiFetch('/api/admin/social-studio/generate-reels-caption', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -689,7 +865,7 @@
         captionTextarea.style.borderColor = '#ec4899';
         captionTextarea.style.boxShadow = '0 0 0 3px rgba(236, 72, 153, 0.25)';
         setTimeout(() => {
-          captionTextarea.style.borderColor = '#e2e8f0';
+          captionTextarea.style.borderColor = 'var(--border-default, #e7e0d3)';
           captionTextarea.style.boxShadow = 'none';
         }, 800);
       }
@@ -712,28 +888,26 @@
 
       if (btn) {
         btn.innerHTML = '<i data-lucide="check" style="width: 12px; height: 12px; color: #10b981;"></i> Đã tạo mới!';
-        if (window.lucide) window.lucide.createIcons();
+        renderIcons(btn);
         setTimeout(() => {
           btn.innerHTML = origBtnHtml || '<i data-lucide="sparkles" style="width: 12px; height: 12px;"></i> Tạo Lại Caption Reels';
           btn.disabled = false;
-          if (window.lucide) window.lucide.createIcons();
+          renderIcons(btn);
         }, 900);
       }
 
-      if (typeof showToast === 'function') {
-        showToast(`✨ Đã tạo caption Reels mới cho Tập ${epNum}!`, 'success');
-      }
+      toast(`✨ Đã tạo caption Reels mới cho Tập ${epNum}!`, 'success');
     },
 
     publishReels: async function () {
       if (!selectedEpisode) {
-        alert('Vui lòng chọn một tập phim ngắn ở Bước 1B trước khi đăng Reels.');
+        this.showStudioToast('Vui lòng chọn một tập phim ngắn ở Bước 1B trước khi đăng Reels.', 'warning');
         return;
       }
 
       const videoUrl = selectedEpisode.streamUrl || selectedEpisode.url;
       if (!videoUrl) {
-        alert('Tập phim này không có link video hợp lệ.');
+        this.showStudioToast('Tập phim này không có link video hợp lệ.', 'error');
         return;
       }
 
@@ -748,10 +922,10 @@
       btn.innerHTML = '<i data-lucide="loader-2" class="animate-spin" style="width: 17px; height: 17px;"></i> <span>Đang tải video & xuất bản Reels lên Meta (khoảng 3 - 5s)...</span>';
       btn.disabled = true;
       isPublishingReels = true;
-      if (window.lucide) window.lucide.createIcons();
+      renderIcons(btn);
 
       try {
-        const res = await fetch('/api/admin/social-studio/publish-reels', {
+        const res = await apiFetch('/api/admin/social-studio/publish-reels', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -771,19 +945,19 @@
         }
 
         if (json.success) {
-          const reelsLink = json.postLink || `https://www.facebook.com/reel/${json.videoId}`;
-          alert(`🎉 XUẤT BẢN FACEBOOK REELS THÀNH CÔNG RỰC RỠ!\n\n🎬 Tập: ${selectedEpisode.no} - ${movie.name}\n🎥 Reels ID: ${json.videoId}\n🔗 Link: ${reelsLink}\n\nVideo Reels đang được Facebook xử lý và hiển thị ngay trên Fanpage APhim Super!`);
+          const movieLabel = movie ? movie.name : 'Phim Ngắn';
+          this.showStudioToast(`🎉 Xuất bản Reels Tập ${selectedEpisode.no} (${movieLabel}) thành công! Reels ID: ${json.videoId}`, 'success');
           this.loadHistory();
         } else {
-          alert('❌ Lỗi đăng Reels: ' + (json.error || 'Facebook từ chối xuất bản'));
+          this.showStudioToast('Lỗi đăng Reels: ' + (json.error || 'Facebook từ chối xuất bản'), 'error');
         }
       } catch (err) {
-        alert('❌ Lỗi kết nối khi đăng Reels: ' + err.message);
+        this.showStudioToast('Lỗi kết nối khi đăng Reels: ' + err.message, 'error');
       } finally {
         btn.innerHTML = origText;
         btn.disabled = false;
         isPublishingReels = false;
-        if (window.lucide) window.lucide.createIcons();
+        renderIcons(btn);
       }
     },
 
@@ -791,22 +965,27 @@
       const text = document.getElementById('reelsCaptionInput').value;
       if (!text) return;
       navigator.clipboard.writeText(text).then(() => {
-        alert('Đã sao chép nội dung Caption Reels vào bộ nhớ tạm!');
+        this.showStudioToast('Đã sao chép nội dung Caption Reels vào bộ nhớ tạm!', 'success');
+      }).catch(() => {
+        this.showStudioToast('Không thể sao chép vào bộ nhớ tạm.', 'error');
       });
     },
 
     // ── 4. Media Extraction & Multi-Photo Layout ────────────────────
-    loadMovieMedia: async function (slug) {
+    loadMovieMedia: async function (slug, preserveSelection = false) {
       const gallery = document.getElementById('movieMediaGallery');
-      gallery.innerHTML = '<div style="grid-column: 1 / -1; padding: 12px; text-align: center; color: #78716c; font-size: 12px;">Đang tải toàn bộ ảnh Poster & Cảnh phim...</div>';
-      selectedMediaUrls = [];
+      const prevSelected = preserveSelection ? selectedMediaUrls.slice() : [];
+      if (!preserveSelection) {
+        if (gallery) gallery.innerHTML = '<div style="grid-column: 1 / -1; padding: 12px; text-align: center; color: #78716c; font-size: 12px;">Đang tải toàn bộ ảnh Poster & Cảnh phim...</div>';
+        selectedMediaUrls = [];
+      }
 
       try {
-        const res = await fetch(`/api/admin/social-studio/movie-media/${encodeURIComponent(slug)}`);
+        const res = await apiFetch(`/api/admin/social-studio/movie-media/${encodeURIComponent(slug)}`);
         const json = await res.json();
 
         if (json.success && Array.isArray(json.media) && json.media.length > 0) {
-          allMedia = json.media;
+          const fetchedMedia = json.media;
 
           // If currentMovie didn't have synopsis before, update it from fetched detail
           if (json.movie && json.movie.content && currentMovie) {
@@ -815,26 +994,48 @@
             if (overviewEl) overviewEl.textContent = json.movie.content;
           }
 
-          // Default select up to first 4 images
-          selectedMediaUrls = allMedia.slice(0, 4).map(m => m.url);
+          if (preserveSelection) {
+            const knownUrls = new Set(fetchedMedia.map(m => m.url));
+            const extras = prevSelected
+              .filter(u => u && !knownUrls.has(u))
+              .map((u, idx) => ({ url: u, label: `Ảnh đã chọn #${idx + 1}`, type: 'custom' }));
+            allMedia = extras.concat(fetchedMedia);
+            selectedMediaUrls = prevSelected;
+          } else {
+            allMedia = fetchedMedia;
+            // Default select up to first 4 images
+            selectedMediaUrls = allMedia.slice(0, 4).map(m => m.url);
+          }
           this.renderMediaGallery();
           this.renderFbPhotoGrid();
         } else {
           // Fallback to poster and thumb from currentMovie
           if (currentMovie && (currentMovie.poster_url || currentMovie.thumb_url)) {
-            allMedia = [
+            const fallbackMedia = [
               { url: currentMovie.poster_url, label: 'Poster Chính', type: 'poster' },
               { url: currentMovie.thumb_url, label: 'Ảnh Bìa Ngang', type: 'backdrop' }
             ].filter(m => !!m.url);
-            selectedMediaUrls = allMedia.map(m => m.url);
+            if (preserveSelection) {
+              const knownUrls = new Set(fallbackMedia.map(m => m.url));
+              const extras = prevSelected
+                .filter(u => u && !knownUrls.has(u))
+                .map((u, idx) => ({ url: u, label: `Ảnh đã chọn #${idx + 1}`, type: 'custom' }));
+              allMedia = extras.concat(fallbackMedia);
+              selectedMediaUrls = prevSelected;
+            } else {
+              allMedia = fallbackMedia;
+              selectedMediaUrls = allMedia.map(m => m.url);
+            }
             this.renderMediaGallery();
             this.renderFbPhotoGrid();
-          } else {
+          } else if (!preserveSelection && gallery) {
             gallery.innerHTML = '<div style="grid-column: 1 / -1; padding: 12px; text-align: center; color: #78716c; font-size: 12px;">Không tìm thấy ảnh sẵn có. Bạn có thể tải ảnh lên bên dưới.</div>';
           }
         }
       } catch (err) {
-        gallery.innerHTML = '<div style="grid-column: 1 / -1; padding: 12px; text-align: center; color: #ef4444; font-size: 12px;">Lỗi khi tải ảnh phim.</div>';
+        if (!preserveSelection && gallery) {
+          gallery.innerHTML = '<div style="grid-column: 1 / -1; padding: 12px; text-align: center; color: #ef4444; font-size: 12px;">Lỗi khi tải ảnh phim.</div>';
+        }
       }
     },
 
@@ -842,18 +1043,22 @@
       const gallery = document.getElementById('movieMediaGallery');
       const badge = document.getElementById('selectedPhotoCountBadge');
       if (badge) badge.textContent = `Đã chọn: ${selectedMediaUrls.length} Ảnh`;
+      if (!gallery) return;
 
       if (!allMedia || allMedia.length === 0) {
         gallery.innerHTML = '<div style="grid-column: 1 / -1; padding: 12px; text-align: center; color: #78716c; font-size: 12px;">Không có hình ảnh.</div>';
         return;
       }
 
+      const orderMap = new Map();
+      selectedMediaUrls.forEach((u, i) => orderMap.set(u, i + 1));
+
       gallery.innerHTML = allMedia.map((item, idx) => {
-        const isSelected = selectedMediaUrls.includes(item.url);
-        const orderNum = isSelected ? selectedMediaUrls.indexOf(item.url) + 1 : '';
+        const orderNum = orderMap.get(item.url) || '';
+        const isSelected = orderNum !== '';
         return `
-          <div class="media-thumb-item ${isSelected ? 'selected' : ''}" onclick="window.SocialStudio.toggleMediaSelect('${item.url}')">
-            <img src="${item.url}" onerror="this.onerror=null;this.src='/quangcao/no-cover.png'" alt="${item.label}">
+          <div class="media-thumb-item ${isSelected ? 'selected' : ''}" data-media-url="${escAttr(item.url)}" onclick="window.SocialStudio.toggleMediaSelect(this.dataset.mediaUrl)">
+            ${thumbImg(item.url, 220, `alt="${escAttr(item.label || ('Ảnh ' + (idx + 1)))}"`)}
             <div class="media-thumb-badge">${orderNum}</div>
             <div style="position: absolute; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,0.65); color: #fff; font-size: 9px; padding: 2px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
               ${item.label || ('Ảnh ' + (idx + 1))}
@@ -863,14 +1068,44 @@
       }).join('');
     },
 
+    // Update .selected class and order badges in-place without rebuilding gallery DOM
+    syncMediaSelectionUI: function () {
+      const badge = document.getElementById('selectedPhotoCountBadge');
+      if (badge) badge.textContent = `Đã chọn: ${selectedMediaUrls.length} Ảnh`;
+
+      const gallery = document.getElementById('movieMediaGallery');
+      if (!gallery) return;
+
+      const orderMap = new Map();
+      selectedMediaUrls.forEach((u, i) => orderMap.set(u, String(i + 1)));
+
+      const items = gallery.querySelectorAll('.media-thumb-item');
+      for (let i = 0; i < items.length; i++) {
+        const el = items[i];
+        const url = el.dataset.mediaUrl || '';
+        const nextOrder = orderMap.get(url) || '';
+        const shouldSelect = nextOrder !== '';
+        const wasSelected = el.classList.contains('selected');
+
+        if (wasSelected !== shouldSelect) {
+          el.classList.toggle('selected', shouldSelect);
+        }
+        const badgeEl = el.querySelector('.media-thumb-badge');
+        if (badgeEl && badgeEl.textContent !== nextOrder) {
+          badgeEl.textContent = nextOrder;
+        }
+      }
+    },
+
     toggleMediaSelect: function (url) {
+      if (!url) return;
       const idx = selectedMediaUrls.indexOf(url);
       if (idx > -1) {
         selectedMediaUrls.splice(idx, 1);
       } else {
         selectedMediaUrls.push(url);
       }
-      this.renderMediaGallery();
+      this.syncMediaSelectionUI();
       this.renderFbPhotoGrid();
       this.scheduleAutoSave();
     },
@@ -878,14 +1113,14 @@
     selectAllMedia: function () {
       if (!allMedia || allMedia.length === 0) return;
       selectedMediaUrls = allMedia.map(m => m.url);
-      this.renderMediaGallery();
+      this.syncMediaSelectionUI();
       this.renderFbPhotoGrid();
       this.scheduleAutoSave();
     },
 
     clearAllMedia: function () {
       selectedMediaUrls = [];
-      this.renderMediaGallery();
+      this.syncMediaSelectionUI();
       this.renderFbPhotoGrid();
       this.scheduleAutoSave();
     },
@@ -907,7 +1142,7 @@
       if (indicator) {
         indicator.style.display = 'flex';
         indicator.innerHTML = `<i data-lucide="images" style="width: 14px; height: 14px;"></i> Đang hiển thị trọn vẹn cả <strong>${count} / ${count}</strong> ảnh đã chọn · Nhấp vào ảnh để phóng to xem chi tiết`;
-        if (window.lucide) window.lucide.createIcons();
+        renderIcons(indicator);
       }
 
       // Responsive grid layout based on exact count
@@ -927,10 +1162,10 @@
         grid.className = 'fb-photo-grid grid-many';
       }
 
-      // Render every single selected photo
+      // Render every single selected photo (proxied thumb for grid, raw URL in data-original-url & lightbox)
       grid.innerHTML = selectedMediaUrls.map((url, idx) => `
         <div class="fb-photo-item" onclick="window.SocialStudio.openLightbox(${idx})" title="Nhấp để xem ảnh #${idx + 1} kích thước đầy đủ">
-          <img src="${url}" onerror="this.onerror=null;this.src='/quangcao/no-cover.png'" alt="Ảnh ${idx + 1}">
+          ${thumbImg(url, 480, `alt="Ảnh ${idx + 1}"`)}
           <div class="fb-photo-item-badge">#${idx + 1}</div>
           <div class="fb-photo-item-zoom">🔍</div>
         </div>
@@ -1055,7 +1290,7 @@
       if (!url) return;
 
       if (!url.startsWith('http://') && !url.startsWith('https://')) {
-        alert('Vui lòng nhập đường link ảnh hợp lệ (bắt đầu bằng https://)');
+        this.showStudioToast('Vui lòng nhập đường link ảnh hợp lệ (bắt đầu bằng https://)', 'warning');
         return;
       }
 
@@ -1237,7 +1472,7 @@
     // ── 6. AI Dual-Engine Content Generation (0.2s) ─────────────────
     generateAI: async function (forceNewAngle = false) {
       if (!currentMovie) {
-        alert('Vui lòng chọn một bộ phim ở Bước 1 trước khi tạo nội dung.');
+        this.showStudioToast('Vui lòng chọn một bộ phim ở Bước 1 trước khi tạo nội dung.', 'warning');
         return;
       }
       if (isGenerating) return;
@@ -1245,7 +1480,7 @@
       const btn = document.getElementById('btnGenerateAI');
       const origText = btn.innerHTML;
       btn.innerHTML = '<i data-lucide="loader-2" class="animate-spin" style="width: 15px; height: 15px;"></i> <span>Đang sáng tạo (0.2s)...</span>';
-      if (window.lucide) window.lucide.createIcons();
+      renderIcons(btn);
       isGenerating = true;
 
       const toneEl = document.getElementById('aiToneSelect');
@@ -1263,7 +1498,7 @@
       const customPrompt = document.getElementById('customAIPromptInput').value.trim();
 
       try {
-        const res = await fetch('/api/admin/social-studio/generate', {
+        const res = await apiFetch('/api/admin/social-studio/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1294,13 +1529,13 @@
           // Trigger Security Check Automatically
           this.auditSecurity();
         } else {
-          alert(json.error || 'Không thể tạo bài viết từ AI.');
+          this.showStudioToast(json.error || 'Không thể tạo bài viết từ AI.', 'error');
         }
       } catch (err) {
-        alert('Lỗi kết nối khi gọi AI Groq.');
+        this.showStudioToast('Lỗi kết nối khi gọi AI Groq.', 'error');
       } finally {
         btn.innerHTML = origText;
-        if (window.lucide) window.lucide.createIcons();
+        renderIcons(btn);
         isGenerating = false;
       }
     },
@@ -1329,7 +1564,7 @@
             year: metaEl ? (metaEl.textContent.match(/\b(19\d\d|20\d\d)\b/) || ['2026'])[0] : '2026',
             category: metaEl ? metaEl.textContent.split('·')[0].trim() : 'Phim Mới',
             rating: ratingEl ? ratingEl.textContent.replace(/[^\d.]/g, '') || '9.5' : '9.5',
-            poster_url: posterEl ? posterEl.src : '',
+            poster_url: posterEl ? ((posterEl.dataset && posterEl.dataset.originalUrl) || posterEl.src) : '',
             content: overviewEl ? overviewEl.textContent.trim() : title
           };
           return currentMovie;
@@ -1411,35 +1646,49 @@
 
     // ── Helper: Studio Toast Notification ───────────────────────────
     showStudioToast: function (msg, type = 'success') {
-      let toast = document.getElementById('studioQuickToast');
-      if (!toast) {
-        toast = document.createElement('div');
-        toast.id = 'studioQuickToast';
-        toast.style.cssText = 'position: fixed; bottom: 24px; right: 24px; z-index: 99999; padding: 12px 18px; border-radius: 12px; font-size: 13px; font-weight: 600; box-shadow: 0 10px 25px rgba(0,0,0,0.2); transition: all 0.3s ease; display: flex; align-items: center; gap: 8px; pointer-events: none; opacity: 0; transform: translateY(10px);';
-        document.body.appendChild(toast);
+      if (window.AdminUI && typeof window.AdminUI.toast === 'function') {
+        window.AdminUI.toast(msg, type);
+        return;
       }
 
-      if (type === 'success') {
-        toast.style.background = '#0f172a';
-        toast.style.color = '#f8fafc';
-        toast.style.border = '1px solid #334155';
+      let toastEl = document.getElementById('studioQuickToast');
+      if (!toastEl) {
+        toastEl = document.createElement('div');
+        toastEl.id = 'studioQuickToast';
+        toastEl.style.cssText = 'position: fixed; bottom: 24px; right: 24px; z-index: 99999; max-width: 440px; padding: 12px 18px; border-radius: 12px; font-size: 13px; font-weight: 600; line-height: 1.45; box-shadow: 0 10px 25px rgba(78, 64, 45, 0.22); transition: all 0.25s ease; display: flex; align-items: center; gap: 8px; pointer-events: none; opacity: 0; transform: translateY(10px);';
+        document.body.appendChild(toastEl);
+      }
+
+      if (type === 'error') {
+        toastEl.style.background = '#fef2f2';
+        toastEl.style.color = '#991b1b';
+        toastEl.style.border = '1px solid #fecaca';
+      } else if (type === 'warning') {
+        toastEl.style.background = '#fffbeb';
+        toastEl.style.color = '#92400e';
+        toastEl.style.border = '1px solid #fde68a';
+      } else if (type === 'info') {
+        toastEl.style.background = '#eff6ff';
+        toastEl.style.color = '#1e40af';
+        toastEl.style.border = '1px solid #bfdbfe';
       } else {
-        toast.style.background = '#7f1d1d';
-        toast.style.color = '#fee2e2';
-        toast.style.border = '1px solid #991b1b';
+        toastEl.style.background = '#ecfdf5';
+        toastEl.style.color = '#065f46';
+        toastEl.style.border = '1px solid #a7f3d0';
       }
 
-      toast.textContent = msg;
-      toast.style.opacity = '1';
-      toast.style.transform = 'translateY(0)';
+      toastEl.textContent = msg;
+      toastEl.style.opacity = '1';
+      toastEl.style.transform = 'translateY(0)';
 
       clearTimeout(this._toastTimer);
+      const duration = String(msg || '').length > 85 ? 4200 : 2800;
       this._toastTimer = setTimeout(() => {
-        if (toast) {
-          toast.style.opacity = '0';
-          toast.style.transform = 'translateY(10px)';
+        if (toastEl) {
+          toastEl.style.opacity = '0';
+          toastEl.style.transform = 'translateY(10px)';
         }
-      }, 2500);
+      }, duration);
     },
 
     // ── Helper: Fallback Instant Post Rewrite (Zero-Failure) ─────────
@@ -1507,7 +1756,7 @@
 
       if (btnAction) {
         btnAction.innerHTML = '<i data-lucide="loader-2" class="animate-spin" style="width: 14px; height: 14px;"></i> <span>Đang viết lại...</span>';
-        if (window.lucide) window.lucide.createIcons();
+        renderIcons(btnAction);
       }
 
       const toneEl = document.getElementById('aiToneSelect');
@@ -1539,7 +1788,7 @@
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 6500);
 
-        const res = await fetch('/api/admin/social-studio/generate', {
+        const res = await apiFetch('/api/admin/social-studio/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
@@ -1580,7 +1829,7 @@
       } finally {
         if (btnAction) {
           btnAction.innerHTML = origActionHtml;
-          if (window.lucide) window.lucide.createIcons();
+          renderIcons(btnAction);
         }
         isRegenPostRunning = false;
       }
@@ -1598,7 +1847,7 @@
 
       if (btnAction) {
         btnAction.innerHTML = '<i data-lucide="loader-2" class="animate-spin" style="width: 13px; height: 13px;"></i> <span>Đang đổi...</span>';
-        if (window.lucide) window.lucide.createIcons();
+        renderIcons(btnAction);
       }
 
       const toneEl = document.getElementById('aiToneSelect');
@@ -1610,7 +1859,7 @@
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 5500);
 
-        const res = await fetch('/api/admin/social-studio/generate', {
+        const res = await apiFetch('/api/admin/social-studio/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: controller.signal,
@@ -1646,7 +1895,7 @@
       } finally {
         if (btnAction) {
           btnAction.innerHTML = origActionHtml;
-          if (window.lucide) window.lucide.createIcons();
+          renderIcons(btnAction);
         }
         isRegenCommentRunning = false;
       }
@@ -1726,7 +1975,7 @@
       if (btn) btn.disabled = true;
 
       try {
-        const res = await fetch('/api/admin/social-studio/audit', {
+        const res = await apiFetch('/api/admin/social-studio/audit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1757,7 +2006,7 @@
         console.warn('Audit error:', e.message);
       } finally {
         if (btn) btn.disabled = false;
-        if (window.lucide) window.lucide.createIcons();
+        renderIcons(feedbackBox || btn);
       }
     },
 
@@ -1783,12 +2032,19 @@
       const firstComment = document.getElementById('fbFirstCommentInput').value.trim();
 
       if (!message) {
-        alert('Vui lòng tạo hoặc nhập nội dung bài viết trước khi đăng.');
+        this.showStudioToast('Vui lòng tạo hoặc nhập nội dung bài viết trước khi đăng.', 'warning');
         return;
       }
 
       if (selectedMediaUrls.length === 0) {
-        if (!confirm('Bạn chưa chọn hình ảnh nào. Bạn có chắc chắn muốn đăng bài viết chỉ có chữ?')) {
+        const confirmed = await studioConfirm({
+          title: 'Xác nhận đăng bài chỉ có chữ',
+          message: 'Bạn chưa chọn hình ảnh nào. Bạn có chắc chắn muốn đăng bài viết chỉ có chữ lên Fanpage?',
+          confirmText: 'Vẫn đăng bài',
+          cancelText: 'Quay lại chọn ảnh',
+          danger: false
+        });
+        if (!confirmed) {
           return;
         }
       }
@@ -1797,10 +2053,10 @@
       const origText = btn.innerHTML;
       btn.innerHTML = '<i data-lucide="loader-2" class="animate-spin" style="width: 17px; height: 17px;"></i> <span>Đang đăng lên Facebook Page...</span>';
       btn.disabled = true;
-      if (window.lucide) window.lucide.createIcons();
+      renderIcons(btn);
 
       try {
-        const res = await fetch('/api/admin/social-studio/publish', {
+        const res = await apiFetch('/api/admin/social-studio/publish', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1825,13 +2081,13 @@
 
         if (json && json.success) {
           if (json.commentId) {
-            alert(`🎉 ĐÃ ĐĂNG LÊN FANPAGE APHIM SUPER THÀNH CÔNG!\n\n✅ Bài viết: Đã xuất bản (${json.postId})\n✅ Bình luận ghim: Đã tự động bình luận kèm link xem phim!`);
+            this.showStudioToast(`🎉 Đã đăng lên Fanpage APhim Super thành công (ID: ${json.postId}) và tự động ghim bình luận kèm link!`, 'success');
           } else {
             // Auto copy first comment to clipboard for instant pasting
             if (firstComment && navigator.clipboard) {
               navigator.clipboard.writeText(firstComment).catch(() => {});
             }
-            alert(`🎉 ĐÃ ĐĂNG BÀI VIẾT LÊN FANPAGE THÀNH CÔNG!\nID Bài Viết: ${json.postId}\n\n⚠️ LƯU Ý VỀ BÌNH LUẬN GHIM:\nFacebook báo: Token hiện tại chưa có quyền "pages_manage_engagement" nên chưa thể tự động cmt.\n👉 Nội dung bình luận đã được TỰ ĐỘNG SAO CHÉP vào bộ nhớ tạm!\nKhi Facebook mở ra, bạn chỉ cần bấm Ctrl + V vào ô bình luận để dán nhé!`);
+            this.showStudioToast(`🎉 Đã đăng bài (ID: ${json.postId})! Bình luận ghim đã tự động sao chép vào clipboard — bấm Ctrl+V trên Facebook để dán.`, 'info');
           }
           this.clearDraft();
           this.loadHistory();
@@ -1839,14 +2095,14 @@
             window.open(json.postLink, '_blank');
           }
         } else {
-          alert('Lỗi đăng bài Facebook: ' + ((json && json.error) || 'Không xác định'));
+          this.showStudioToast('Lỗi đăng bài Facebook: ' + ((json && json.error) || 'Không xác định'), 'error');
         }
       } catch (err) {
-        alert('Lỗi đăng bài Fanpage: ' + err.message);
+        this.showStudioToast('Lỗi đăng bài Fanpage: ' + err.message, 'error');
       } finally {
         btn.innerHTML = origText;
         btn.disabled = false;
-        if (window.lucide) window.lucide.createIcons();
+        renderIcons(btn);
       }
     },
 
@@ -1861,6 +2117,9 @@
     saveDraft: function () {
       try {
         const postTextarea = document.getElementById('fbPostTextarea');
+        // Never overwrite stored draft when PJAX has navigated away from Social Studio
+        if (!postTextarea) return;
+
         const commentInput = document.getElementById('fbFirstCommentInput');
         const promptInput = document.getElementById('customAIPromptInput');
         const seoInput = document.getElementById('seoKeywordsInput');
@@ -1868,7 +2127,7 @@
         const lengthInput = document.getElementById('aiLengthInput');
         const goalInput = document.getElementById('aiGoalInput');
 
-        const postText = postTextarea ? postTextarea.value : '';
+        const postText = postTextarea.value || '';
         const firstComment = commentInput ? commentInput.value : '';
 
         // Only save if there is content or a selected movie
@@ -1876,12 +2135,12 @@
           return;
         }
 
+        // Compact payload: omit allMedia and oversized nested blobs (e.g. episodes)
         const draft = {
           savedAt: Date.now(),
           currentCatalog: currentCatalog,
-          currentMovie: currentMovie,
-          allMedia: allMedia,
-          selectedMediaUrls: selectedMediaUrls,
+          currentMovie: compactMovie(currentMovie),
+          selectedMediaUrls: Array.isArray(selectedMediaUrls) ? selectedMediaUrls.slice() : [],
           postText: postText,
           firstComment: firstComment,
           customPrompt: promptInput ? promptInput.value : '',
@@ -1892,7 +2151,7 @@
           isLeftPanelCollapsed: isLeftPanelCollapsed
         };
 
-        localStorage.setItem('aphim_social_studio_draft_v1', JSON.stringify(draft));
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
 
         const statusText = document.getElementById('draftStatusText');
         if (statusText) {
@@ -1906,7 +2165,7 @@
 
     restoreDraft: function () {
       try {
-        const raw = localStorage.getItem('aphim_social_studio_draft_v1');
+        const raw = localStorage.getItem(DRAFT_KEY);
         if (!raw) return false;
         const draft = JSON.parse(raw);
         if (!draft || (!draft.currentMovie && (!draft.postText || !draft.postText.trim()))) {
@@ -1942,8 +2201,7 @@
           const card = document.getElementById('selectedMovieCard');
           if (card) {
             card.style.display = 'flex';
-            const posterEl = document.getElementById('selMoviePoster');
-            if (posterEl) posterEl.src = currentMovie.poster_url || currentMovie.thumb_url || '/quangcao/no-cover.png';
+            setThumbSrc(document.getElementById('selMoviePoster'), currentMovie.poster_url || currentMovie.thumb_url, 200);
             const titleEl = document.getElementById('selMovieTitle');
             if (titleEl) titleEl.textContent = currentMovie.name;
             const ratingEl = document.getElementById('selMovieRating');
@@ -1957,12 +2215,27 @@
           if (searchInput && currentMovie.name) searchInput.value = currentMovie.name;
         }
 
-        // 3. Restore Gallery & Selected Media
+        // 3. Restore Gallery & Selected Media (compatible with both old drafts containing allMedia and compact drafts)
+        const restoredSelected = Array.isArray(draft.selectedMediaUrls) ? draft.selectedMediaUrls.slice() : [];
         if (Array.isArray(draft.allMedia) && draft.allMedia.length > 0) {
           allMedia = draft.allMedia;
-          selectedMediaUrls = Array.isArray(draft.selectedMediaUrls) ? draft.selectedMediaUrls : [];
+          selectedMediaUrls = restoredSelected;
           this.renderMediaGallery();
           this.renderFbPhotoGrid();
+        } else {
+          selectedMediaUrls = restoredSelected;
+          allMedia = restoredSelected.map((url, idx) => ({
+            url,
+            label: `Ảnh đã chọn #${idx + 1}`,
+            type: 'saved'
+          }));
+          if (allMedia.length > 0) {
+            this.renderMediaGallery();
+          }
+          this.renderFbPhotoGrid();
+          if (currentMovie && currentMovie.slug) {
+            this.loadMovieMedia(currentMovie.slug, true);
+          }
         }
 
         // 4. Restore Post Text & First Comment
@@ -2018,8 +2291,15 @@
       }
     },
 
-    resetDraftPrompt: function () {
-      if (confirm('Bạn có chắc chắn muốn xóa bản nháp đang lưu và làm mới bài viết? Toàn bộ nội dung đang soạn sẽ được đặt lại từ đầu.')) {
+    resetDraftPrompt: async function () {
+      const confirmed = await studioConfirm({
+        title: 'Xác nhận làm mới bài viết',
+        message: 'Bạn có chắc chắn muốn xóa bản nháp đang lưu và làm mới bài viết? Toàn bộ nội dung đang soạn sẽ được đặt lại từ đầu.',
+        confirmText: 'Xóa nháp & làm mới',
+        cancelText: 'Hủy',
+        danger: true
+      });
+      if (confirmed) {
         this.clearDraft();
         window.location.reload();
       }
@@ -2027,7 +2307,7 @@
 
     clearDraft: function () {
       try {
-        localStorage.removeItem('aphim_social_studio_draft_v1');
+        localStorage.removeItem(DRAFT_KEY);
         const statusText = document.getElementById('draftStatusText');
         if (statusText) statusText.textContent = 'Bản nháp đã xóa';
       } catch (e) {}
@@ -2037,7 +2317,9 @@
       const text = document.getElementById('fbPostTextarea').value;
       if (!text) return;
       navigator.clipboard.writeText(text).then(() => {
-        alert('Đã sao chép nội dung bài viết vào bộ nhớ tạm!');
+        this.showStudioToast('Đã sao chép nội dung bài viết vào bộ nhớ tạm!', 'success');
+      }).catch(() => {
+        this.showStudioToast('Không thể sao chép vào bộ nhớ tạm.', 'error');
       });
     },
 
@@ -2047,7 +2329,7 @@
       if (!tbody) return;
 
       try {
-        const res = await fetch('/api/admin/social-studio/history');
+        const res = await apiFetch('/api/admin/social-studio/history');
         const json = await res.json();
 
         if (json.success && Array.isArray(json.history)) {
@@ -2131,7 +2413,7 @@
       `;
       }).join('');
 
-      if (window.lucide) window.lucide.createIcons();
+      renderIcons(tbody);
 
       // Render Page Info
       if (pageInfo) {
@@ -2174,7 +2456,7 @@
     // ── Facebook Fanpage Token & Connection Management ──
     checkFbStatus: async function () {
       try {
-        const res = await fetch('/api/admin/social-studio/fb-status');
+        const res = await apiFetch('/api/admin/social-studio/fb-status');
         const data = await res.json();
         const shortText = document.getElementById('fbStatusShortText');
         const btn = document.getElementById('btnFbConfig');
@@ -2200,7 +2482,7 @@
       const modal = document.getElementById('fbConfigModal');
       if (modal) modal.style.display = 'flex';
       this.testFbConnection(true);
-      if (window.lucide) window.lucide.createIcons();
+      renderIcons(modal);
     },
 
     closeFbModal: function (e) {
@@ -2231,7 +2513,7 @@
             <span>Đang kiểm tra kết nối với máy chủ Facebook Graph API...</span>
           </div>
         `;
-        if (window.lucide) window.lucide.createIcons();
+        renderIcons(box);
       }
 
       try {
@@ -2239,7 +2521,7 @@
         const queryPageId = (pageIdInput && pageIdInput.value.trim()) ? encodeURIComponent(pageIdInput.value.trim()) : '';
         const url = `/api/admin/social-studio/fb-status?token=${queryToken}&pageId=${queryPageId}`;
         
-        const res = await fetch(url);
+        const res = await apiFetch(url);
         const data = await res.json();
 
         if (data.success) {
@@ -2288,7 +2570,7 @@
           btn.disabled = false;
           btn.innerHTML = '<i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> Kiểm Tra Token';
         }
-        if (window.lucide) window.lucide.createIcons();
+        renderIcons(box); renderIcons(btn);
       }
     },
 
@@ -2301,7 +2583,7 @@
       const pageId = pageIdInput ? pageIdInput.value.trim() : '';
 
       if (!pageToken) {
-        alert('Vui lòng dán mã Page Access Token trước khi lưu!');
+        this.showStudioToast('Vui lòng dán mã Page Access Token trước khi lưu!', 'warning');
         return;
       }
 
@@ -2310,35 +2592,40 @@
       btn.innerHTML = '<i data-lucide="loader-2" class="animate-spin" style="width:14px;height:14px;"></i> Đang lưu...';
 
       try {
-        const res = await fetch('/api/admin/social-studio/update-fb-token', {
+        const res = await apiFetch('/api/admin/social-studio/update-fb-token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ pageId, pageToken })
         });
         const data = await res.json();
         if (data.success) {
-          alert('🎉 ' + data.message);
+          this.showStudioToast('🎉 ' + (data.message || 'Đã lưu Page Access Token thành công!'), 'success');
           this.testFbConnection(true);
           this.checkFbStatus();
         } else {
-          alert('Lỗi lưu Token: ' + (data.error || data.message));
+          this.showStudioToast('Lỗi lưu Token: ' + (data.error || data.message), 'error');
         }
       } catch (err) {
-        alert('Lỗi kết nối máy chủ: ' + err.message);
+        this.showStudioToast('Lỗi kết nối máy chủ: ' + err.message, 'error');
       } finally {
         btn.disabled = false;
         btn.innerHTML = origText;
-        if (window.lucide) window.lucide.createIcons();
+        renderIcons(btn);
       }
     }
   };
 
   window.SocialStudio = SocialStudio;
 
-  // Auto initialize on DOMContentLoaded
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => SocialStudio.init());
-  } else {
+  // Fallback auto-init ONLY when AdminCore.initCurrentAdminPage is absent (container guard still dedups)
+  const fallbackBoot = () => {
+    if (window.__aphimAdminShellInit || (window.AdminCore && typeof window.AdminCore.initCurrentAdminPage === 'function')) return;
     SocialStudio.init();
+  };
+  const scheduleFallbackBoot = () => setTimeout(fallbackBoot, 0);
+  if (document.readyState === 'loading' || (document.readyState !== 'complete' && document.currentScript && document.currentScript.defer)) {
+    document.addEventListener('DOMContentLoaded', scheduleFallbackBoot, { once: true });
+  } else {
+    scheduleFallbackBoot();
   }
 })();

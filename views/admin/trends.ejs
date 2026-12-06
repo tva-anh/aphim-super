@@ -1,266 +1,354 @@
 <%- include('partials/head', { title: 'Quản Lý Google Trends 24h & Đề Cử', activePage: 'trends' }) %>
+<link rel="stylesheet" href="/css/admin-trends.css?v=20261205admin8">
 
 <div class="admin-wrapper">
   <!-- Sidebar Navigation -->
   <%- include('partials/sidebar', { activePage: 'trends' }) %>
 
   <!-- Main Content Layout -->
-  <div class="admin-main">
+  <div class="admin-main" data-admin-page="trends">
     <!-- Header -->
     <%- include('partials/header', { pageTitle: 'Google Trends 24h & Đề Cử' }) %>
 
     <!-- Page Body -->
     <main class="admin-content">
-      <!-- Section Header -->
-      <div class="page-title-row" style="margin-bottom: 24px;">
-        <div>
-          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
-            <span style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; background: rgba(249,115,22,0.15); color: #f97316;">
-              <i data-lucide="flame"></i>
-            </span>
-            <h1 class="page-main-title" style="margin: 0;">Quản Lý Google Trends 24h</h1>
+      <!-- Refined Header Bar -->
+      <div class="trends-page-header">
+        <div class="trends-header-title-wrap">
+          <span class="trends-emblem" aria-hidden="true">
+            <i data-lucide="flame"></i>
+          </span>
+          <div>
+            <div class="trends-title-line">
+              <h1 class="page-main-title">Google Trends 24h &amp; Đề Cử</h1>
+              <span class="trends-sync-pill" id="trendsSyncPill">
+                <span class="sync-dot"></span>
+                <span id="trendsSyncLabel">Đã đồng bộ Slider</span>
+              </span>
+            </div>
+            <p class="trends-header-sub">
+              Kéo thả thứ tự hiển thị, gán chuẩn phim trong kho và đồng bộ huy hiệu tăng trưởng 24h ra trang chủ.
+            </p>
           </div>
-          <p class="page-sub-title">Đồng bộ chuẩn xác 100% các phim bứt phá từ Google Trends vào slider "Phim Mới Đề Cử" trên trang chủ với huy hiệu % tăng trưởng thật.</p>
         </div>
-        <div class="page-action-buttons" style="display: flex; gap: 10px; align-items: center;">
+
+        <div class="trends-header-actions">
           <a href="https://trends.google.com.vn/trends/explore?date=now%201-d&geo=VN&q=xem%20phim" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
-            <i data-lucide="external-link"></i> Mở Google Trends
+            <i data-lucide="external-link"></i> Google Trends
           </a>
-          <button type="button" class="btn btn-outline" onclick="window.TrendsAdmin.loadData()" title="Tải lại dữ liệu">
+          <button type="button" class="btn btn-outline" onclick="window.TrendsAdmin.loadData()" title="Tải lại dữ liệu từ máy chủ" style="display: inline-flex; align-items: center; gap: 6px;">
             <i data-lucide="rotate-ccw"></i> Tải Lại
           </button>
-          <button type="button" class="btn btn-primary" id="btnSaveTopTrends" onclick="window.TrendsAdmin.saveAll()" style="background: #f97316; border-color: #ea580c; display: inline-flex; align-items: center; gap: 6px;">
-            <i data-lucide="save"></i> Lưu &amp; Đồng Bộ Trang Chủ
+          <button type="button" class="btn trends-btn-save" id="btnSaveTopTrends" onclick="window.TrendsAdmin.saveAll()">
+            <i data-lucide="save"></i> Lưu &amp; Đồng Bộ
           </button>
         </div>
       </div>
 
-      <!-- KPI Summary Stat Cards Ribbon -->
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px;">
-        <div class="glass-card" style="padding: 18px 20px; border-radius: 14px; background: rgba(18, 20, 29, 0.7); border: 1px solid rgba(255,255,255,0.08);">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <span style="font-size: 12px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;">Từ Khóa Đang Chạy</span>
-            <span style="color: #f97316;"><i data-lucide="hash"></i></span>
+      <!-- Compact 4-Column Metric Strip -->
+      <div class="trends-metric-strip">
+        <div class="trends-metric-card">
+          <div class="trends-metric-top">
+            <span class="trends-metric-label">Từ khóa đang chạy</span>
+            <span class="trends-metric-icon flame"><i data-lucide="hash"></i></span>
           </div>
-          <div style="font-size: 26px; font-weight: 800; color: #fff;" id="kpiTotalKeywords">0</div>
-          <div style="font-size: 12px; color: #10b981; margin-top: 4px; display: flex; align-items: center; gap: 4px;">
-            <i data-lucide="check-circle" style="width: 14px; height: 14px;"></i> Đang áp dụng trên Slider 24h
+          <div class="trends-metric-value-row">
+            <span class="trends-metric-value" id="kpiTotalKeywords">0</span>
+          </div>
+          <div class="trends-metric-sub">
+            Hiển thị trên Slider Phim Đề Cử 24h
           </div>
         </div>
 
-        <div class="glass-card" style="padding: 18px 20px; border-radius: 14px; background: rgba(18, 20, 29, 0.7); border: 1px solid rgba(255,255,255,0.08);">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <span style="font-size: 12px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;">Tăng Trưởng Cao Nhất</span>
-            <span style="color: #ec4899;"><i data-lucide="trending-up"></i></span>
+        <div class="trends-metric-card is-clickable" id="kpiMaxCard" onclick="window.TrendsAdmin.focusTopGrowthRow && window.TrendsAdmin.focusTopGrowthRow()" title="Nhấn để xem phim tăng trưởng cao nhất">
+          <div class="trends-metric-top">
+            <span class="trends-metric-label">Tăng trưởng cao nhất</span>
+            <span class="trends-metric-icon rose"><i data-lucide="trending-up"></i></span>
           </div>
-          <div style="font-size: 26px; font-weight: 800; color: #f97316;" id="kpiMaxGrowth">+550%</div>
-          <div style="font-size: 12px; color: #cbd5e1; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" id="kpiMaxMovie">Phá Đám: Sinh Nhật Mẹ</div>
+          <div class="trends-metric-value-row">
+            <span class="trends-metric-value flame" id="kpiMaxGrowth">—</span>
+          </div>
+          <div class="trends-metric-sub" id="kpiMaxMovie">Đang tải dữ liệu...</div>
         </div>
 
-        <div class="glass-card" style="padding: 18px 20px; border-radius: 14px; background: rgba(18, 20, 29, 0.7); border: 1px solid rgba(255,255,255,0.08);">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <span style="font-size: 12px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;">Khớp Kho Phim (API)</span>
-            <span style="color: #38bdf8;"><i data-lucide="film"></i></span>
+        <div class="trends-metric-card is-clickable" id="kpiMatchedCard" onclick="window.TrendsAdmin.toggleUnmatchedFilter && window.TrendsAdmin.toggleUnmatchedFilter()" title="Nhấn để lọc nhanh các dòng chưa khớp phim">
+          <div class="trends-metric-top">
+            <span class="trends-metric-label">Khớp kho phim (API)</span>
+            <span class="trends-metric-icon sky"><i data-lucide="film"></i></span>
           </div>
-          <div style="font-size: 26px; font-weight: 800; color: #38bdf8;" id="kpiMatchedCount">9 / 9</div>
-          <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">Tự động map theo tên tiếng Việt/Anh</div>
+          <div class="trends-metric-value-row">
+            <span class="trends-metric-value sky" id="kpiMatchedCount">0 / 0</span>
+            <span class="trends-unmatched-chip" id="kpiUnmatchedChip" style="display: none;">0 chưa khớp</span>
+          </div>
+          <div class="trends-metric-progress">
+            <div class="trends-metric-progress-fill" id="kpiMatchedBar"></div>
+          </div>
         </div>
 
-        <div class="glass-card" style="padding: 18px 20px; border-radius: 14px; background: rgba(18, 20, 29, 0.7); border: 1px solid rgba(255,255,255,0.08);">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <span style="font-size: 12px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;">Trạng Thái Slider</span>
-            <span style="color: #10b981;"><i data-lucide="radio"></i></span>
+        <div class="trends-metric-card">
+          <div class="trends-metric-top">
+            <span class="trends-metric-label">Trạng thái Slider</span>
+            <span class="trends-metric-icon mint"><i data-lucide="radio"></i></span>
           </div>
-          <div style="font-size: 26px; font-weight: 800; color: #10b981;">ONLINE</div>
-          <div style="font-size: 12px; color: #94a3b8; margin-top: 4px;">Trends + Phim mới = 24 phim</div>
+          <div class="trends-metric-value-row">
+            <span class="trends-metric-value mint" id="kpiSliderStatus">ONLINE</span>
+          </div>
+          <div class="trends-metric-sub" id="kpiLastSyncTime">
+            Trends + Phim mới = 24 phim
+          </div>
         </div>
       </div>
 
-      <!-- Main Two-Column Workspace -->
-      <div style="display: grid; grid-template-columns: 1fr 380px; gap: 24px; align-items: start;">
-        
-        <!-- Left Column: Data Grid of Trends Keywords -->
-        <div class="glass-card" style="border-radius: 16px; background: rgba(18, 20, 29, 0.7); border: 1px solid rgba(255,255,255,0.08); overflow: hidden;">
-          <div style="display: flex; justify-content: space-between; align-items: center; padding: 18px 20px; border-bottom: 1px solid rgba(255,255,255,0.08);">
-            <div>
-              <h2 style="font-size: 16px; font-weight: 700; color: #fff; margin: 0 0 4px 0;">Danh Sách Từ Khóa Trends 24h</h2>
-              <p style="font-size: 12px; color: #94a3b8; margin: 0;">Thứ tự từ trên xuống dưới tương ứng với vị trí hiển thị trên slider trang chủ</p>
+      <!-- Main Split Workspace -->
+      <div class="trends-workspace">
+        <!-- Left Column: Linear-Grade Curation Table -->
+        <section class="trends-grid-card" aria-label="Danh sách từ khóa Google Trends">
+          <div class="trends-grid-toolbar">
+            <div class="trends-toolbar-left">
+              <div class="trends-segmented" role="tablist" aria-label="Bộ lọc trạng thái khớp phim">
+                <button type="button" class="trends-seg-btn active" data-trends-filter="all" onclick="window.TrendsAdmin.setTableFilter('all', this)">
+                  Tất cả <span class="trends-seg-count" id="segCountAll">0</span>
+                </button>
+                <button type="button" class="trends-seg-btn" data-trends-filter="matched" onclick="window.TrendsAdmin.setTableFilter('matched', this)">
+                  Đã khớp <span class="trends-seg-count" id="segCountMatched">0</span>
+                </button>
+                <button type="button" class="trends-seg-btn" data-trends-filter="unmatched" onclick="window.TrendsAdmin.setTableFilter('unmatched', this)">
+                  Chưa khớp <span class="trends-seg-count warn" id="segCountUnmatched">0</span>
+                </button>
+              </div>
             </div>
-            <button type="button" class="btn btn-xs btn-outline" onclick="window.TrendsAdmin.addNewRow()" style="display: inline-flex; align-items: center; gap: 4px;">
-              <i data-lucide="plus"></i> Thêm Dòng
-            </button>
+
+            <div class="trends-toolbar-right">
+              <div class="trends-table-search">
+                <i data-lucide="search"></i>
+                <input type="text" id="trendsTableSearch" placeholder="Lọc từ khóa / phim..." autocomplete="off" oninput="window.TrendsAdmin.onTableSearch(this.value)" />
+              </div>
+
+              <button type="button" class="trends-mini-btn" onclick="window.TrendsAdmin.sortByGrowth()" title="Sắp xếp theo % tăng trưởng giảm dần">
+                <i data-lucide="arrow-down-wide-narrow"></i> Xếp % ↓
+              </button>
+
+              <button type="button" class="trends-mini-btn accent" onclick="window.TrendsAdmin.addNewRow()">
+                <i data-lucide="plus"></i> Thêm Dòng
+              </button>
+            </div>
           </div>
 
-          <div class="table-responsive">
-            <table class="data-table" style="width: 100%; border-collapse: collapse;">
+          <div class="trends-table-wrap">
+            <table class="trends-table">
               <thead>
-                <tr style="background: rgba(0,0,0,0.2); text-align: left;">
-                  <th style="width: 50px; text-align: center; padding: 12px 14px;">#</th>
-                  <th style="padding: 12px 14px;">Cụm Từ Google Trends</th>
-                  <th style="width: 130px; padding: 12px 14px;">Tăng Trưởng</th>
-                  <th style="padding: 12px 14px;">Phim Tương Ứng (Kho Phim)</th>
-                  <th style="width: 80px; text-align: right; padding: 12px 14px;">Xóa</th>
+                <tr>
+                  <th class="col-rank">Thứ tự</th>
+                  <th class="col-keyword">Cụm Từ Google Trends</th>
+                  <th class="col-growth" style="text-align: center;">Tăng Trưởng</th>
+                  <th class="col-movie">Phim Khớp (Kho Phim)</th>
+                  <th class="col-actions">Xóa</th>
                 </tr>
               </thead>
               <tbody id="trendsTableBody">
-                <tr>
-                  <td colspan="5" style="text-align: center; padding: 40px; color: #94a3b8;">
-                    <i data-lucide="loader-2" class="spin" style="width: 20px; height: 20px; margin-bottom: 8px;"></i>
-                    <div>Đang tải danh sách Google Trends...</div>
-                  </td>
-                </tr>
+                <% for (let i = 0; i < 6; i++) { %>
+                  <tr class="skeleton-row">
+                    <td><div class="skeleton-bar sm" style="width: 48px;"></div></td>
+                    <td><div class="skeleton-bar lg" style="width: 82%;"></div></td>
+                    <td><div class="skeleton-bar sm" style="width: 64px; margin: 0 auto;"></div></td>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:10px;">
+                        <div class="skeleton-bar" style="width:32px;height:44px;border-radius:6px;flex-shrink:0;"></div>
+                        <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+                          <div class="skeleton-bar md" style="width:72%;"></div>
+                          <div class="skeleton-bar sm" style="width:48%;"></div>
+                        </div>
+                      </div>
+                    </td>
+                    <td><div class="skeleton-bar sm" style="width: 24px; margin: 0 auto;"></div></td>
+                  </tr>
+                <% } %>
               </tbody>
             </table>
           </div>
-        </div>
 
-        <!-- Right Column: Quick Import / Bulk Paste & Live Simulator -->
-        <div style="display: flex; flex-direction: column; gap: 20px;">
-          
-          <!-- Bulk Import Tool -->
-          <div class="glass-card" style="padding: 20px; border-radius: 16px; background: rgba(18, 20, 29, 0.7); border: 1px solid rgba(255,255,255,0.08);">
-            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
-              <span style="color: #f97316;"><i data-lucide="copy"></i></span>
-              <h3 style="font-size: 15px; font-weight: 700; color: #fff; margin: 0;">Nhập Nhanh Hàng Loạt (Bulk Paste)</h3>
-            </div>
-            <p style="font-size: 12px; color: #94a3b8; line-height: 1.5; margin-bottom: 12px;">
-              Dán 10 - 20 từ khóa copy từ Google Trends. Hệ thống <strong>tự động bóc tách lấy tên phim thật</strong>, loại bỏ các từ khóa chung chung (<em>lịch xem phim, hoạt hình 3d, phim hot...</em>) và <strong>khử trùng phim</strong> 100%.
-            </p>
-            
-            <textarea id="bulkPasteTextarea" rows="8" class="form-control" style="width: 100%; font-family: monospace; font-size: 12px; line-height: 1.5; padding: 10px; background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; color: #fff; margin-bottom: 12px; resize: vertical;" placeholder="xem phim phá đám sinh nhật mẹ | +550%&#10;xem phim thần thám bao thanh thiên | +130%&#10;xem phim lan hương như cố tập 1 | +110%&#10;xem phim không thể thay thế tập 1 | +80%&#10;xem phim merry berry love tập 1 | +60%"></textarea>
-
-            <div style="display: flex; flex-direction: column; gap: 8px;">
-              <button type="button" class="btn btn-secondary btn-block" id="btnBulkCheck" onclick="window.TrendsAdmin.applyBulkPaste()" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px;">
-                <i data-lucide="arrow-down-circle"></i> Đưa Vào Bảng &amp; Kiểm Tra
-              </button>
-
-              <button type="button" class="btn btn-primary btn-block" id="btnBulkSyncNow" onclick="window.TrendsAdmin.applyAndSaveBulk()" style="width: 100%; background: linear-gradient(135deg, #f97316 0%, #ea580c 100%); border: none; font-weight: 700; font-size: 13px; padding: 11px; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 4px 15px rgba(249, 115, 22, 0.4); border-radius: 8px;">
-                <i data-lucide="zap"></i> 1-Click: Đưa Vào Bảng &amp; Lưu Đồng Bộ Ngay
-              </button>
-            </div>
+          <div class="trends-table-footer">
+            <span id="trendsFooterSummary">Hiển thị <strong>0</strong> từ khóa · Kéo thả biểu tượng ⋮⋮ để sắp xếp Slider</span>
+            <span>Nhấn vào dòng để xem trước thẻ</span>
           </div>
+        </section>
 
-          <!-- Live Card Preview Simulator -->
-          <div class="glass-card" style="padding: 20px; border-radius: 16px; background: rgba(18, 20, 29, 0.7); border: 1px solid rgba(249,115,22,0.25);">
-            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 14px;">
-              <span style="color: #f97316;"><i data-lucide="sparkles"></i></span>
-              <h3 style="font-size: 15px; font-weight: 700; color: #fff; margin: 0;">Mô Phỏng Thẻ Phim Trang Chủ</h3>
+        <!-- Right Sticky Studio Rail: Live Cinema Preview + Smart Bulk Import -->
+        <aside class="trends-right-rail">
+          <!-- Module 1: Compact Live Cinema Card Preview -->
+          <div class="trends-rail-card">
+            <div class="trends-rail-head">
+              <h2 class="trends-rail-title">
+                <i data-lucide="sparkles"></i> Xem Trước Thẻ Trang Chủ
+              </h2>
+              <span id="previewCardRowBadge" class="trends-rank-pill">Dòng #1</span>
             </div>
-            
-            <!-- Mock Card Container -->
-            <div style="display: flex; justify-content: center;">
-              <div style="width: 190px; background: #0c0e14; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 10px 25px rgba(0,0,0,0.5);">
-                <div style="position: relative; width: 100%; aspect-ratio: 2/3; background: #1a1e29;">
-                  <img id="previewCardPoster" src="https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=300" alt="Preview" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=300'" />
-                  
-                  <div style="position: absolute; top: 6px; left: 6px; display: flex; gap: 4px;">
-                    <span style="background: #e50914; color: #fff; font-size: 9px; font-weight: 800; padding: 2px 5px; border-radius: 4px;">TRENDS</span>
-                    <span style="background: rgba(0,0,0,0.7); color: #fff; font-size: 9px; font-weight: 700; padding: 2px 5px; border-radius: 4px;">Vietsub</span>
-                    <span style="background: rgba(234,179,8,0.9); color: #000; font-size: 9px; font-weight: 800; padding: 2px 5px; border-radius: 4px;">FHD</span>
-                  </div>
 
-                  <div style="position: absolute; bottom: 6px; right: 6px; background: rgba(0,0,0,0.75); color: #facc15; font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 4px;">
-                    Full
+            <div class="trends-preview-stage">
+              <div class="trends-mock-card">
+                <div class="trends-mock-poster-wrap">
+                  <img id="previewCardPoster" src="https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=300" alt="Xem trước thẻ phim" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=300'" />
+                  <div class="trends-mock-badges">
+                    <span class="trends-mock-badge-red">TRENDS</span>
+                    <span class="trends-mock-badge-dark">Vietsub</span>
+                    <span class="trends-mock-badge-gold">FHD</span>
                   </div>
+                  <div class="trends-mock-ep" id="previewCardEpBadge">Full</div>
                 </div>
-
-                <div style="padding: 10px 10px 12px 10px;">
-                  <div id="previewCardTitleVi" style="font-size: 13px; font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 2px;">
-                    Phá Đám: Sinh Nhật Mẹ
-                  </div>
-                  <div id="previewCardTitleEn" style="font-size: 11px; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                    <span style="color: #ff6a00; font-weight: 700;">🔥 +550%</span> Spoiled: Mom's Birthday Party
+                <div class="trends-mock-caption">
+                  <div id="previewCardTitleVi" class="trends-mock-title-vi">Chọn dòng để xem trước</div>
+                  <div id="previewCardTitleEn" class="trends-mock-title-en">
+                    <span style="color:#ff6a00;font-weight:700;">🔥 +100%</span> APhim Super
                   </div>
                 </div>
               </div>
+
+              <div class="trends-preview-meta">
+                <div>
+                  <span class="trends-preview-growth-pill" id="previewCardHintTraffic">🔥 +100%</span>
+                  <div class="trends-preview-name" id="previewMetaName" style="margin-top: 8px;">Chưa chọn phim</div>
+                  <div class="trends-preview-origin" id="previewMetaOrigin">Nhấn vào bất kỳ dòng nào trong bảng</div>
+                  <div class="trends-preview-status" id="previewMetaStatus" style="margin-top: 8px;">
+                    <i data-lucide="check-circle-2" style="width: 13px; height: 13px;"></i>
+                    <span>Sẵn sàng hiển thị</span>
+                  </div>
+                </div>
+
+                <div class="trends-preview-actions">
+                  <button type="button" class="trends-stage-btn primary" id="btnPreviewAssign" onclick="window.TrendsAdmin.assignActivePreviewRow()">
+                    <i data-lucide="link"></i> Đổi Phim
+                  </button>
+                  <button type="button" class="trends-stage-btn" id="btnPreviewPinTop" onclick="window.TrendsAdmin.pinActivePreviewToTop()" title="Đưa dòng này lên vị trí #1 đầu slider">
+                    <i data-lucide="arrow-up-to-line"></i> Lên #1
+                  </button>
+                </div>
+              </div>
             </div>
-            
-            <p style="font-size: 11px; color: #94a3b8; text-align: center; margin: 12px 0 0 0;">
-              ✨ Huy hiệu <strong>🔥 +550%</strong> hiển thị trực tiếp dưới tên phim trên cả PC &amp; Mobile!
-            </p>
           </div>
+
+          <!-- Module 2: Smart Bulk Import -->
+          <div class="trends-rail-card">
+            <div class="trends-rail-head">
+              <h2 class="trends-rail-title">
+                <i data-lucide="clipboard-paste"></i> Nhập Nhanh (Bulk Paste)
+              </h2>
+              <div class="trends-bulk-meta-row">
+                <span class="trends-line-counter" id="bulkLineCounter">0 dòng</span>
+                <button type="button" class="trends-clear-text-btn" onclick="window.TrendsAdmin.clearBulkTextarea()" title="Xóa nội dung ô dán">
+                  <i data-lucide="eraser"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="trends-bulk-body">
+              <p class="trends-bulk-hint">
+                Dán danh sách copy từ Google Trends (dạng bảng hoặc <code>tên phim | +150%</code>). Hệ thống tự bóc tách tên phim thật, bỏ từ khóa rác và khử trùng.
+              </p>
+
+              <textarea id="bulkPasteTextarea" rows="5" class="trends-bulk-textarea" placeholder="xem phim phá đám sinh nhật mẹ | +550%&#10;xem phim thần thám bao thanh thiên | +130%&#10;xem phim lan hương như cố tập 1 | +110%"></textarea>
+
+              <div class="trends-bulk-actions">
+                <button type="button" class="trends-bulk-primary" id="btnBulkSyncNow">
+                  <i data-lucide="zap"></i> 1-Click: Lọc &amp; Lưu Đồng Bộ Ngay
+                </button>
+                <button type="button" class="trends-bulk-secondary" id="btnBulkCheck">
+                  <i data-lucide="filter"></i> Lọc &amp; Đưa Vào Bảng Kiểm Tra
+                </button>
+              </div>
+
+              <div class="trends-bulk-summary" id="bulkFilterSummary"></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Floating Unsaved Changes Bar -->
+      <div class="trends-unsaved-bar" id="trendsUnsavedBar" role="status" aria-live="polite">
+        <span class="trends-unsaved-text">
+          <span class="trends-unsaved-dot"></span>
+          <span id="trendsUnsavedMsg">Có thay đổi chưa đồng bộ ra trang chủ</span>
+        </span>
+        <div class="trends-unsaved-actions">
+          <button type="button" class="trends-unsaved-discard" onclick="window.TrendsAdmin.discardUnsaved()">Hoàn tác</button>
+          <button type="button" class="trends-unsaved-save" onclick="window.TrendsAdmin.saveAll()">
+            <i data-lucide="save" style="width: 13px; height: 13px;"></i> Lưu Ngay
+          </button>
+        </div>
+      </div>
 
       <!-- Modal Gán Phim Thông Minh (Live Search & 1-Click Match) -->
-      <div id="assignMovieTrendsModal" class="modal-backdrop" style="display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(8px); align-items: center; justify-content: center; padding: 20px;">
-        <div class="modal-card" style="background: #0f121d; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 18px; width: 100%; max-width: 680px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.9), 0 0 30px rgba(249, 115, 22, 0.15); overflow: hidden; animation: modalPop 0.2s cubic-bezier(0.16, 1, 0.3, 1);">
-          
+      <div id="assignMovieTrendsModal" class="admin-modal-backdrop modal-backdrop" style="display: none;">
+        <div class="modal-card admin-modal-light trends-modal-card">
           <!-- Modal Header -->
-          <div style="display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.02);">
+          <div class="trends-modal-header">
             <div style="display: flex; align-items: center; gap: 10px;">
-              <span style="display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; background: rgba(249,115,22,0.15); color: #f97316;">
-                <i data-lucide="link"></i>
+              <span class="trends-emblem" style="width: 34px; height: 34px; border-radius: 10px;">
+                <i data-lucide="link" style="width: 17px; height: 17px;"></i>
               </span>
               <div>
-                <h3 style="font-size: 16px; font-weight: 700; color: #fff; margin: 0;">Gán Phim Cho Từ Khóa Trends</h3>
-                <div id="modalTargetKeywordBadge" style="font-size: 12px; color: #f97316; font-weight: 600; margin-top: 2px;"></div>
+                <h3 style="font-size: 15.5px; font-weight: 700; color: var(--text-primary, #1c1917); margin: 0;">Gán Phim Cho Từ Khóa Trends</h3>
+                <div id="modalTargetKeywordBadge" style="font-size: 12px; color: #ea580c; font-weight: 600; margin-top: 2px;"></div>
               </div>
             </div>
-            <button type="button" class="btn btn-ghost" onclick="window.TrendsAdmin.closeAssignModal()" style="color: #94a3b8; padding: 6px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center;" title="Đóng">
-              <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+            <button type="button" class="btn btn-ghost" onclick="window.TrendsAdmin.closeAssignModal()" style="color: var(--text-muted, #78716c); padding: 6px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center;" title="Đóng (Esc)">
+              <i data-lucide="x" style="width: 19px; height: 19px;"></i>
             </button>
           </div>
 
           <!-- Search Input Box -->
-          <div style="padding: 16px 24px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); background: rgba(0, 0, 0, 0.2);">
-            <div style="position: relative; width: 100%;">
-              <span style="position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #94a3b8; pointer-events: none; display: flex; align-items: center;">
-                <i data-lucide="search" style="width: 18px; height: 18px;"></i>
+          <div class="trends-modal-search-zone">
+            <div class="trends-modal-input-wrap">
+              <span class="trends-modal-search-icon">
+                <i data-lucide="search" style="width: 17px; height: 17px;"></i>
               </span>
-              <input type="text" id="modalSearchMovieInput" class="form-control" placeholder="Gõ tên phim, diễn viên hoặc slug (ví dụ: Trai Buon Nguoi, Đấu Phá, Nhà Gia Tiên...)" style="width: 100%; padding: 12px 40px 12px 42px; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(249, 115, 22, 0.4); border-radius: 10px; color: #fff; font-size: 14px; outline: none; transition: border-color 0.2s;" autocomplete="off" />
-              <button type="button" id="modalSearchMovieClear" onclick="window.TrendsAdmin.clearModalSearch()" style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); background: none; border: none; color: #94a3b8; cursor: pointer; padding: 4px; display: none;" title="Xóa tìm kiếm">
+              <input type="text" id="modalSearchMovieInput" class="trends-modal-search-input" placeholder="Gõ tên phim, diễn viên hoặc slug (vd: Nhà Gia Tiên, Đấu Phá...)" autocomplete="off" />
+              <button type="button" id="modalSearchMovieClear" onclick="window.TrendsAdmin.clearModalSearch()" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted, #78716c); cursor: pointer; padding: 4px; display: none;" title="Xóa tìm kiếm">
                 <i data-lucide="x-circle" style="width: 16px; height: 16px;"></i>
               </button>
             </div>
 
             <!-- Quick Filter Tabs -->
-            <div style="display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; padding-bottom: 2px;">
-              <button type="button" class="btn-filter-tag active" data-filter="all" onclick="window.TrendsAdmin.filterModalResults('all', this)" style="padding: 4px 10px; font-size: 11px; font-weight: 600; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); background: rgba(249,115,22,0.15); color: #f97316; cursor: pointer;">
+            <div class="trends-modal-filters">
+              <button type="button" class="btn-filter-tag trends-btn-filter-tag active" data-filter="all" onclick="window.TrendsAdmin.filterModalResults('all', this)">
                 Tất cả kho phim
               </button>
-              <button type="button" class="btn-filter-tag" data-filter="custom" onclick="window.TrendsAdmin.filterModalResults('custom', this)" style="padding: 4px 10px; font-size: 11px; font-weight: 600; border-radius: 6px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.04); color: #94a3b8; cursor: pointer;">
-                ⭐ Phim R2 VIP / Tùy Biến
+              <button type="button" class="btn-filter-tag trends-btn-filter-tag" data-filter="custom" onclick="window.TrendsAdmin.filterModalResults('custom', this)">
+                ⭐ Phim R2 VIP
               </button>
-              <button type="button" class="btn-filter-tag" data-filter="cinema" onclick="window.TrendsAdmin.filterModalResults('cinema', this)" style="padding: 4px 10px; font-size: 11px; font-weight: 600; border-radius: 6px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.04); color: #94a3b8; cursor: pointer;">
-                🎬 Phim Chiếu Rạp
+              <button type="button" class="btn-filter-tag trends-btn-filter-tag" data-filter="cinema" onclick="window.TrendsAdmin.filterModalResults('cinema', this)">
+                🎬 Chiếu Rạp
               </button>
-              <button type="button" class="btn-filter-tag" data-filter="online" onclick="window.TrendsAdmin.filterModalResults('online', this)" style="padding: 4px 10px; font-size: 11px; font-weight: 600; border-radius: 6px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.04); color: #94a3b8; cursor: pointer;">
+              <button type="button" class="btn-filter-tag trends-btn-filter-tag" data-filter="online" onclick="window.TrendsAdmin.filterModalResults('online', this)">
                 🌐 Phim Online (API)
               </button>
             </div>
           </div>
 
           <!-- Search Results List Container -->
-          <div id="modalMovieSearchResults" style="flex: 1; overflow-y: auto; max-height: 420px; padding: 12px 20px; display: flex; flex-direction: column; gap: 8px;">
-            <div style="text-align: center; padding: 35px 20px; color: #94a3b8; font-size: 13px;">
+          <div id="modalMovieSearchResults" class="trends-modal-results">
+            <div style="text-align: center; padding: 35px 20px; color: var(--text-muted, #78716c); font-size: 13px;">
               <i data-lucide="search" style="width: 24px; height: 24px; margin-bottom: 8px; opacity: 0.6;"></i>
               <div>Nhập tên phim để tìm kiếm ngay lập tức trong toàn bộ kho phim...</div>
             </div>
           </div>
 
           <!-- Modal Footer -->
-          <div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 24px; border-top: 1px solid rgba(255, 255, 255, 0.08); background: rgba(0, 0, 0, 0.25);">
-            <button type="button" class="btn btn-ghost" id="btnRemoveAssignedMovie" onclick="window.TrendsAdmin.removeAssignedMovie()" style="color: #ef4444; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.2);">
+          <div class="trends-modal-footer">
+            <button type="button" class="btn btn-ghost" id="btnRemoveAssignedMovie" onclick="window.TrendsAdmin.removeAssignedMovie()" style="color: #dc2626; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 7px; background: rgba(220, 38, 38, 0.08); border: 1px solid rgba(220, 38, 38, 0.25);">
               <i data-lucide="unlink" style="width: 14px; height: 14px;"></i> Gỡ Gán Phim
             </button>
-            <div style="display: flex; gap: 8px;">
-              <button type="button" class="btn btn-outline" onclick="window.TrendsAdmin.closeAssignModal()" style="font-size: 12px; padding: 7px 16px;">
-                Đóng
-              </button>
-            </div>
+            <button type="button" class="btn btn-outline" onclick="window.TrendsAdmin.closeAssignModal()" style="font-size: 12px; padding: 7px 16px;">
+              Đóng
+            </button>
           </div>
         </div>
       </div>
-
-      <!-- Dedicated Script with Dynamic Timestamp Cache Buster -->
-      <script src="/js/admin/trends.js?v=<%= Date.now() %>"></script>
-      <script>
-        if (window.TrendsAdmin && typeof window.TrendsAdmin.loadData === 'function') {
-          window.TrendsAdmin.loadData();
-        }
-      </script>
     </main>
   </div>
 </div>
+
+<!-- Dedicated Script with Static Cache Version -->
+<script src="/js/admin/trends.js?v=20261205admin8" defer></script>
 
 <!-- Partials -->
 <%- include('partials/drawer') %>

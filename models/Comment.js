@@ -67,5 +67,7 @@ const CommentSchema = new mongoose.Schema({
 
 // Index for high performance query
 CommentSchema.index({ movieSlug: 1, createdAt: -1 });
+CommentSchema.index({ createdAt: -1 });
+CommentSchema.index({ status: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Comment', CommentSchema);

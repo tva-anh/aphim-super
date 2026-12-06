@@ -12,8 +12,81 @@
     let cachedTrendingList = [];
     let cachedCinemaHotList = [];
     let draggedShowcaseIndex = null;
+    let reorderSaveTimer = null;
+    let pendingSaveAfterCurrent = false;
+    let lastRenderSig = '';
+    let lastRenderContainer = null;
+
+    const FALLBACK_POSTER = 'https://phimimg.com/upload/vod/20240506-1/3ea3a7267104b2bfe6f481c4e72750db.jpg';
+
+    // Scoped Lucide renderer (never scans the full document)
+    const renderIcons = (root) => {
+        if (!root) return;
+        return window.AdminUI ? window.AdminUI.renderIcons(root) : (window.lucide && window.lucide.createIcons(root ? { root } : undefined));
+    };
+
+    // Local fallback mirroring admin-core AdminMedia.thumb (i0.wp.com / wsrv.nl / TMDB sizes)
+    function localRawOrigin(rawUrl) {
+        if (!rawUrl || typeof rawUrl !== 'string') return '';
+        let u = rawUrl.trim();
+        if (!u) return '';
+        try {
+            if (u.includes('i0.wp.com/')) {
+                const m = u.match(/^https?:\/\/i0\.wp\.com\/([^?]+)(?:\?(.*))?$/i);
+                if (m) u = 'https://' + m[1];
+            } else if (u.includes('wsrv.nl/')) {
+                const inner = new URL(u).searchParams.get('url');
+                if (inner) u = inner;
+            }
+        } catch (_) {}
+        return u;
+    }
+
+    function localThumb(url, width = 240, quality = 80) {
+        const direct = localRawOrigin(url);
+        if (!direct || !/^https?:\/\//i.test(direct)) return direct;
+        const w = Math.max(48, Math.min(1200, Number(width) || 240));
+        const q = Math.max(50, Math.min(95, Number(quality) || 80));
+        if (direct.includes('image.tmdb.org/t/p/')) {
+            const size = w <= 200 ? 'w185' : (w <= 360 ? 'w300' : 'w500');
+            return direct.replace(/\/t\/p\/(original|w\d+)\//, `/t/p/${size}/`);
+        }
+        try {
+            const parsed = new URL(direct);
+            const host = parsed.hostname.toLowerCase();
+            if (host.includes('phimimg.com') || host.includes('oncdn.vip') || host.startsWith('img.ophim')) {
+                const sep = parsed.search ? '&' : '?';
+                return `https://i0.wp.com/${parsed.host}${parsed.pathname}${parsed.search}${sep}w=${w}&quality=${q}&ssl=1`;
+            }
+            if (host.includes('ibyteimg.com') || host.includes('nguonc.com')) {
+                return `https://wsrv.nl/?url=${encodeURIComponent(direct)}&w=${w}&q=${q}&output=webp&we`;
+            }
+        } catch (_) {}
+        return direct;
+    }
+
+    // Thumbnail URL for small preview <img> ONLY (raw URL stays in form values / payloads)
+    function thumbUrl(url, width = 240) {
+        if (!url) return '';
+        try {
+            if (window.AdminMedia && typeof window.AdminMedia.thumb === 'function') {
+                return window.AdminMedia.thumb(url, width) || url;
+            }
+        } catch (_) {}
+        return localThumb(url, width) || url;
+    }
+
+    function escAttr(v) {
+        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
 
     function getAdminToken() {
+        try {
+            if (window.AdminAuth && typeof window.AdminAuth.getToken === 'function') {
+                const shared = window.AdminAuth.getToken();
+                if (shared) return shared;
+            }
+        } catch (_) {}
         try {
             return sessionStorage.getItem('cinestream_admin_token') || 
                    sessionStorage.getItem('aphim_admin_token') ||
@@ -34,7 +107,9 @@
     }
 
     function showNotice(msg, type = 'success') {
-        if (window.AdminCore && typeof window.AdminCore.showToast === 'function') {
+        if (window.AdminUI && typeof window.AdminUI.toast === 'function') {
+            window.AdminUI.toast(msg, type);
+        } else if (window.AdminCore && typeof window.AdminCore.showToast === 'function') {
             window.AdminCore.showToast(msg, type);
         } else {
             const existingToast = document.getElementById('showcaseAdminToast');
@@ -50,11 +125,13 @@
     }
 
     const MobileShowcaseAdmin = {
+        // PJAX-safe: runs EXACTLY ONCE per #mobileShowcaseList DOM node (direct load or PJAX swap)
         async init() {
-            if (!document.getElementById('mobileShowcaseList')) return;
-            if (showcaseItems && showcaseItems.length > 0) {
-                this.renderList();
-            }
+            const container = document.getElementById('mobileShowcaseList');
+            if (!container) return;
+            if (container.dataset.showcaseInit === '1') return;
+            container.dataset.showcaseInit = '1';
+
             this.bindEvents();
             await this.loadData();
             if (!cachedTrendingList || cachedTrendingList.length === 0) {
@@ -66,68 +143,63 @@
             }
         },
 
+        // Binding tracked per DOM element (el.dataset.bound) so freshly swapped PJAX DOM is re-bound
         bindEvents() {
-            if (this._eventsBound) return;
-            this._eventsBound = true;
-
             const openBtn = document.getElementById('btnOpenAddShowcase3D');
-            if (openBtn) {
+            if (openBtn && openBtn.dataset.bound !== '1') {
+                openBtn.dataset.bound = '1';
                 openBtn.onclick = (e) => {
                     e.preventDefault();
                     this.openAddModal();
                 };
             }
 
-            if (!this._escapeBound) {
+            // document persists across PJAX swaps -> bind once per document
+            if (!document.__aphimShowcaseEscBound) {
+                document.__aphimShowcaseEscBound = true;
                 document.addEventListener('keydown', (e) => {
                     if (e.key === 'Escape') {
                         const modal = document.getElementById('modalAddShowcase3D');
                         if (modal && modal.style.display === 'flex') {
-                            this.closeModal();
+                            MobileShowcaseAdmin.closeModal();
                         }
                     }
                 });
-                this._escapeBound = true;
             }
 
-            // Live poster input change listener
+            // Live poster input change listener (debounced 300ms -> no 404 storm per keystroke)
             const posterInput = document.getElementById('scPoster');
-            if (posterInput) {
+            if (posterInput && posterInput.dataset.bound !== '1') {
+                posterInput.dataset.bound = '1';
+                let previewTimer = null;
                 posterInput.oninput = (e) => {
-                    const url = e.target.value.trim();
-                    const name = document.getElementById('scName')?.value || 'Phim mới';
-                    const year = document.getElementById('scYear')?.value || '';
-                    this.updatePosterPreview(url, name, year);
+                    const target = e.target;
+                    clearTimeout(previewTimer);
+                    previewTimer = setTimeout(() => {
+                        const url = (target.value || '').trim();
+                        const name = document.getElementById('scName')?.value || 'Phim mới';
+                        const year = document.getElementById('scYear')?.value || '';
+                        this.updatePosterPreview(url, name, year);
+                    }, 300);
                 };
             }
-        },
-
-        async preloadTrending() {
-            if (cachedTrendingList && cachedTrendingList.length > 0) return;
-            try {
-                const res = await fetch('https://phimapi.com/danh-sach/phim-moi-cap-nhat?page=1');
-                const data = await res.json();
-                if (data.status === true && data.items?.length) {
-                    cachedTrendingList = data.items;
-                }
-            } catch (e) {}
         },
 
         async loadData() {
             const container = document.getElementById('mobileShowcaseList');
             if (!container) return;
 
-            // Render existing cached items immediately if already in memory
+            // Render existing cached items immediately (once) if already in memory
             if (showcaseItems && showcaseItems.length > 0) {
                 this.renderList();
             }
 
             try {
-                const res = await fetch('/api/settings/mobile-3d-showcase?t=' + Date.now());
+                const res = await fetch('/api/settings/mobile-3d-showcase', { credentials: 'same-origin', cache: 'no-store' });
                 const data = await res.json();
                 if (data.success && Array.isArray(data.data)) {
                     showcaseItems = data.data;
-                    this.renderList();
+                    this.renderList(); // skipped automatically when payload identical to cached render
                 } else if (!showcaseItems.length) {
                     container.innerHTML = '<div style="color:#ef4444;text-align:center;padding:20px;">Không thể tải dữ liệu 3D Showcase</div>';
                 }
@@ -139,58 +211,66 @@
             }
         },
 
-        renderList() {
+        renderList(force = false) {
             const container = document.getElementById('mobileShowcaseList');
             if (!container) return;
 
+            const sig = JSON.stringify(showcaseItems);
+            if (!force && container === lastRenderContainer && sig === lastRenderSig && container.childElementCount > 0) {
+                return; // identical data already rendered in this DOM node
+            }
+            lastRenderSig = sig;
+            lastRenderContainer = container;
+
             if (!showcaseItems.length) {
                 container.innerHTML = `
-                    <div style="grid-column: 1 / -1; text-align: center; padding: 40px 20px; background: rgba(255,255,255,0.02); border-radius: 14px; border: 1px dashed rgba(255,255,255,0.15);">
-                        <i data-lucide="film" style="width: 38px; height: 38px; color: #64748b; margin: 0 auto 10px auto;"></i>
-                        <p style="color: #94a3b8; font-size: 13.5px; margin: 0 0 12px 0;">Chưa có phim nào trong danh sách 3D Showcase Mobile.</p>
-                        <button class="btn btn-outline" onclick="MobileShowcaseAdmin.openAddModal()" style="border-color:#38bdf8;color:#38bdf8;">
+                    <div style="grid-column: 1 / -1; text-align: center; padding: 38px 20px; background: var(--bg-secondary, #faf7f2); border-radius: 14px; border: 1.5px dashed var(--border-default, #e7e0d3);">
+                        <i data-lucide="film" style="width: 36px; height: 36px; color: var(--text-muted, #6b6560); margin: 0 auto 10px auto;"></i>
+                        <p style="color: var(--text-muted, #6b6560); font-size: 13.5px; margin: 0 0 12px 0;">Chưa có phim nào trong danh sách 3D Showcase Mobile.</p>
+                        <button class="btn-top-action btn-top-cyan-outline" onclick="MobileShowcaseAdmin.openAddModal()">
                             <i data-lucide="plus"></i> Thêm Phim Đầu Tiên
                         </button>
                     </div>
                 `;
-                if (window.lucide) window.lucide.createIcons();
+                renderIcons(container);
                 return;
             }
 
             container.innerHTML = showcaseItems.map((item, idx) => `
-                <div class="mobile-card-v2" 
+                <div class="mobile-card-v2 mobile-showcase-card" 
                      draggable="true"
                      data-index="${idx}"
                      ondragstart="MobileShowcaseAdmin.handleDragStart(event, ${idx})"
+                     ondragenter="MobileShowcaseAdmin.handleDragEnter(event, ${idx})"
                      ondragover="MobileShowcaseAdmin.handleDragOver(event, ${idx})"
                      ondragleave="MobileShowcaseAdmin.handleDragLeave(event)"
                      ondrop="MobileShowcaseAdmin.handleDrop(event, ${idx})"
                      ondragend="MobileShowcaseAdmin.handleDragEnd(event)"
-                     style="display: flex; gap: 14px; padding: 14px; border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; background: linear-gradient(180deg, rgba(20, 27, 45, 0.95) 0%, rgba(10, 14, 25, 0.98) 100%); position: relative; box-shadow: 0 8px 24px rgba(0,0,0,0.45); transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease, opacity 0.2s ease; cursor: grab; user-select: none;">
-                    <!-- Badge Order Number + Drag indicator -->
-                    <div style="position: absolute; top: 10px; left: 10px; z-index: 5; display: inline-flex; align-items: center; gap: 4px; background: rgba(14, 165, 233, 0.2); border: 1px solid rgba(14, 165, 233, 0.45); color: #38bdf8; font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.4); pointer-events: none;">
-                        <i data-lucide="grip-vertical" style="width: 10px; height: 10px; opacity: 0.85;"></i>
+                     style="display: flex; gap: 13px; padding: 13px; position: relative; cursor: grab; user-select: none;">
+                    <!-- Solid Glass Order Number + Drag indicator -->
+                    <div class="banner-overlay-rank cyan" style="position: absolute; top: 9px; left: 9px; z-index: 5; pointer-events: none;">
+                        <i data-lucide="grip-vertical" style="width: 10px; height: 10px; opacity: 0.9;"></i>
                         <span>#${idx + 1}</span>
                     </div>
 
                     <!-- Poster -->
-                    <div style="width: 80px; height: 115px; flex-shrink: 0; border-radius: 10px; overflow: hidden; background: #000; border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 4px 12px rgba(0,0,0,0.5); pointer-events: none;">
-                        <img src="${item.poster_url || item.thumb_url || ''}" alt="${item.name || ''}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='https://phimimg.com/upload/vod/20240506-1/3ea3a7267104b2bfe6f481c4e72750db.jpg'">
+                    <div class="mobile-showcase-poster">
+                        <img src="${escAttr(thumbUrl(item.poster_url || item.thumb_url || '', 180))}" data-original-url="${escAttr(item.poster_url || item.thumb_url || '')}" alt="${escAttr(item.name || '')}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover;" onerror="if(this.dataset.originalUrl &amp;&amp; this.src!==this.dataset.originalUrl &amp;&amp; !this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.originalUrl;}else{this.onerror=null;this.src='${FALLBACK_POSTER}';}">
                     </div>
 
                     <!-- Info -->
                     <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between;">
                         <div>
-                            <h4 style="color: #ffffff; font-size: 13.5px; font-weight: 700; margin: 0 0 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${item.name || ''}">
+                            <h4 style="color: var(--text-primary, #1c1917); font-size: 13.5px; font-weight: 700; margin: 0 0 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escAttr(item.name || '')}">
                                 ${item.name || 'Chưa đặt tên'}
                             </h4>
-                            <div style="color: #64748b; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 8px;">
+                            <div style="color: var(--text-muted, #6b6560); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 8px;">
                                 ${item.origin_name || item.slug || ''}
                             </div>
                             <div style="display: flex; gap: 4px; flex-wrap: wrap;">
-                                <span style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; border: 1px solid rgba(56, 189, 248, 0.3);">${item.quality || 'FHD'}</span>
-                                <span style="background: rgba(255, 255, 255, 0.06); color: #cbd5e1; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.08);">${item.year || '2026'}</span>
-                                <span style="background: rgba(255, 255, 255, 0.06); color: #cbd5e1; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.08);">${item.lang || 'Vietsub'}</span>
+                                <span class="banner-meta-chip quality">${item.quality || 'FHD'}</span>
+                                <span class="banner-meta-chip">${item.year || '2026'}</span>
+                                <span class="banner-meta-chip">${item.lang || 'Vietsub'}</span>
                             </div>
                         </div>
 
@@ -217,40 +297,44 @@
                 </div>
             `).join('');
 
-            if (window.lucide) window.lucide.createIcons();
+            renderIcons(container);
         },
 
         // ================================================================
         // DRAG AND DROP HANDLERS (KÉO THẢ ĐỔI THỨ TỰ BẰNG CHUỘT)
         // ================================================================
+        scheduleReorderSave() {
+            clearTimeout(reorderSaveTimer);
+            reorderSaveTimer = setTimeout(() => {
+                this.saveConfig(true);
+            }, 400);
+        },
+
         handleDragStart(e, index) {
             draggedShowcaseIndex = index;
             e.dataTransfer.effectAllowed = 'move';
             e.dataTransfer.setData('text/plain', index);
             if (e.currentTarget) {
-                e.currentTarget.style.opacity = '0.45';
-                e.currentTarget.style.transform = 'scale(0.97)';
-                e.currentTarget.style.cursor = 'grabbing';
+                e.currentTarget.classList.add('dragging');
+            }
+        },
+
+        handleDragEnter(e, index) {
+            const targetCard = e.currentTarget;
+            if (targetCard && draggedShowcaseIndex !== null && draggedShowcaseIndex !== index) {
+                targetCard.classList.add('drag-over');
             }
         },
 
         handleDragOver(e, index) {
             e.preventDefault();
             e.dataTransfer.dropEffect = 'move';
-            const targetCard = e.currentTarget;
-            if (targetCard && draggedShowcaseIndex !== null && draggedShowcaseIndex !== index) {
-                targetCard.style.borderColor = '#38bdf8';
-                targetCard.style.boxShadow = '0 0 20px rgba(56, 189, 248, 0.5)';
-                targetCard.style.transform = 'scale(1.02)';
-            }
         },
 
         handleDragLeave(e) {
             const targetCard = e.currentTarget;
-            if (targetCard) {
-                targetCard.style.borderColor = 'rgba(255,255,255,0.08)';
-                targetCard.style.boxShadow = '0 8px 24px rgba(0,0,0,0.45)';
-                targetCard.style.transform = 'scale(1)';
+            if (targetCard && (!e.relatedTarget || !targetCard.contains(e.relatedTarget))) {
+                targetCard.classList.remove('drag-over');
             }
         },
 
@@ -258,9 +342,7 @@
             e.preventDefault();
             const targetCard = e.currentTarget;
             if (targetCard) {
-                targetCard.style.borderColor = 'rgba(255,255,255,0.08)';
-                targetCard.style.boxShadow = '0 8px 24px rgba(0,0,0,0.45)';
-                targetCard.style.transform = 'scale(1)';
+                targetCard.classList.remove('drag-over', 'dragging');
             }
 
             if (draggedShowcaseIndex === null || draggedShowcaseIndex === targetIndex) return;
@@ -270,8 +352,8 @@
             showcaseItems.splice(targetIndex, 0, draggedItem);
             draggedShowcaseIndex = null;
 
-            this.renderList();
-            await this.saveConfig(true);
+            this.renderList(true);
+            this.scheduleReorderSave();
             const msg = `Đã chuyển phim "${draggedItem.name}" (#${fromIndex + 1} ➔ #${targetIndex + 1})!`;
             if (window.AdminNotice) {
                 AdminNotice.toast(msg, 'success');
@@ -282,17 +364,11 @@
 
         handleDragEnd(e) {
             if (e.currentTarget) {
-                e.currentTarget.style.opacity = '1';
-                e.currentTarget.style.transform = 'scale(1)';
-                e.currentTarget.style.cursor = 'grab';
+                e.currentTarget.classList.remove('dragging', 'drag-over');
             }
             draggedShowcaseIndex = null;
             document.querySelectorAll('.mobile-card-v2').forEach(card => {
-                card.style.borderColor = 'rgba(255,255,255,0.08)';
-                card.style.boxShadow = '0 8px 24px rgba(0,0,0,0.45)';
-                card.style.opacity = '1';
-                card.style.transform = 'scale(1)';
-                card.style.cursor = 'grab';
+                card.classList.remove('dragging', 'drag-over');
             });
         },
 
@@ -304,8 +380,8 @@
             showcaseItems[index] = showcaseItems[targetIndex];
             showcaseItems[targetIndex] = temp;
 
-            this.renderList();
-            await this.saveConfig(true);
+            this.renderList(true);
+            this.scheduleReorderSave();
         },
 
         async removeItem(index) {
@@ -314,7 +390,7 @@
             
             const doRemove = async () => {
                 showcaseItems.splice(index, 1);
-                this.renderList();
+                this.renderList(true);
                 await this.saveConfig(true);
                 if (window.AdminNotice) {
                     AdminNotice.toast(`Đã xóa phim "${item.name}" khỏi 3D Showcase`, 'info');
@@ -369,7 +445,7 @@
             if (searchInput) searchInput.value = '';
 
             modal.style.display = 'flex';
-            if (window.lucide) window.lucide.createIcons();
+            renderIcons(modal);
 
             // Load TMDB Poster gallery if movie info is present
             if (existingItem?.name || existingItem?.slug) {
@@ -413,7 +489,7 @@
                 });
                 if (tmdbId) queryParams.set('tmdbId', tmdbId);
 
-                const res = await fetch(`/api/settings/movie-backdrops?${queryParams.toString()}`);
+                const res = await fetch(`/api/settings/movie-backdrops?${queryParams.toString()}`, { credentials: 'same-origin' });
                 const data = await res.json();
 
                 const currentPoster = document.getElementById('scPoster')?.value || '';
@@ -421,10 +497,12 @@
 
                 if (posterList.length > 0) {
                     gallery.innerHTML = posterList.map(p => {
-                        const isSelected = currentPoster === p.url || currentPoster === p.previewUrl;
+                        const rawUrl = p.url || '';
+                        const isSelected = currentPoster === rawUrl || currentPoster === p.previewUrl;
+                        const smallSrc = thumbUrl(p.previewUrl || rawUrl, 220);
                         return `
-                            <div onclick="MobileShowcaseAdmin.selectPoster('${p.url}')" class="sc-poster-item" style="aspect-ratio:2/3;border-radius:8px;overflow:hidden;background:#000;position:relative;cursor:pointer;border:2px solid ${isSelected ? '#38bdf8' : 'rgba(255,255,255,0.15)'};transition:all 0.2s;box-shadow:${isSelected ? '0 0 12px rgba(56,189,248,0.5)' : 'none'};" onmouseover="this.style.borderColor='#38bdf8';this.style.transform='scale(1.04)';" onmouseout="this.style.borderColor='${isSelected ? '#38bdf8' : 'rgba(255,255,255,0.15)'}';this.style.transform='scale(1)';">
-                                <img src="${p.previewUrl || p.url}" alt="Poster" style="width:100%;height:100%;object-fit:cover;" onerror="this.src='https://phimimg.com/upload/vod/20240506-1/3ea3a7267104b2bfe6f481c4e72750db.jpg'">
+                            <div onclick="MobileShowcaseAdmin.selectPoster(this.dataset.originalUrl)" data-original-url="${escAttr(rawUrl)}" class="sc-poster-item" style="aspect-ratio:2/3;border-radius:8px;overflow:hidden;background:#000;position:relative;cursor:pointer;border:2px solid ${isSelected ? '#38bdf8' : 'rgba(255,255,255,0.15)'};transition:transform 0.16s, border-color 0.16s, box-shadow 0.16s;box-shadow:${isSelected ? '0 0 12px rgba(56,189,248,0.5)' : 'none'};" onmouseover="this.style.borderColor='#38bdf8';this.style.transform='scale(1.04)';" onmouseout="this.style.borderColor='${isSelected ? '#38bdf8' : 'rgba(255,255,255,0.15)'}';this.style.transform='scale(1)';">
+                                <img src="${escAttr(smallSrc)}" data-original-url="${escAttr(rawUrl)}" alt="Poster" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;" onerror="if(this.dataset.originalUrl &amp;&amp; this.src!==this.dataset.originalUrl &amp;&amp; !this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.originalUrl;}else{this.onerror=null;this.src='${FALLBACK_POSTER}';}">
                                 <div style="position:absolute;bottom:3px;left:3px;background:rgba(0,0,0,0.8);color:#fff;font-size:8.5px;font-weight:700;padding:1px 4px;border-radius:4px;backdrop-filter:blur(4px);">
                                     ${p.height ? `${p.height}p` : (p.width ? `${p.width}w` : 'HD')}
                                 </div>
@@ -437,15 +515,17 @@
                 } else if (data.backdrops && data.backdrops.length > 0) {
                     // Fallback to backdrops if no vertical posters
                     gallery.innerHTML = data.backdrops.map(b => {
-                        const isSelected = currentPoster === b.url || currentPoster === b.previewUrl;
+                        const rawUrl = b.url || '';
+                        const isSelected = currentPoster === rawUrl || currentPoster === b.previewUrl;
+                        const smallSrc = thumbUrl(b.previewUrl || rawUrl, 220);
                         return `
-                            <div onclick="MobileShowcaseAdmin.selectPoster('${b.url}')" class="sc-poster-item" style="aspect-ratio:2/3;border-radius:8px;overflow:hidden;background:#000;position:relative;cursor:pointer;border:2px solid ${isSelected ? '#38bdf8' : 'rgba(255,255,255,0.15)'};transition:all 0.2s;" onmouseover="this.style.borderColor='#38bdf8';this.style.transform='scale(1.04)';" onmouseout="this.style.borderColor='${isSelected ? '#38bdf8' : 'rgba(255,255,255,0.15)'}';this.style.transform='scale(1)';">
-                                <img src="${b.previewUrl || b.url}" alt="Backdrop" style="width:100%;height:100%;object-fit:cover;">
+                            <div onclick="MobileShowcaseAdmin.selectPoster(this.dataset.originalUrl)" data-original-url="${escAttr(rawUrl)}" class="sc-poster-item" style="aspect-ratio:2/3;border-radius:8px;overflow:hidden;background:#000;position:relative;cursor:pointer;border:2px solid ${isSelected ? '#38bdf8' : 'rgba(255,255,255,0.15)'};transition:transform 0.16s, border-color 0.16s;" onmouseover="this.style.borderColor='#38bdf8';this.style.transform='scale(1.04)';" onmouseout="this.style.borderColor='${isSelected ? '#38bdf8' : 'rgba(255,255,255,0.15)'}';this.style.transform='scale(1)';">
+                                <img src="${escAttr(smallSrc)}" data-original-url="${escAttr(rawUrl)}" alt="Backdrop" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;">
                                 <div style="position:absolute;bottom:3px;left:3px;background:rgba(0,0,0,0.8);color:#fff;font-size:8.5px;font-weight:700;padding:1px 4px;border-radius:4px;">
                                     ${b.width ? `${b.width}p` : 'HD'}
                                 </div>
-                                <div style="position:absolute;top:3px;right:3px;background:#38bdf8;color:#000;font-size:8.5px;font-weight:800;padding:1px 5px;border-radius:4px;">
-                                    Chọn
+                                <div style="position:absolute;top:3px;right:3px;background:${isSelected ? '#0284c7' : '#38bdf8'};color:${isSelected ? '#fff' : '#000'};font-size:8.5px;font-weight:800;padding:1px 5px;border-radius:4px;">
+                                    ${isSelected ? '✓ Đang dùng' : 'Chọn'}
                                 </div>
                             </div>
                         `;
@@ -469,14 +549,15 @@
             const year = document.getElementById('scYear')?.value || '';
             this.updatePosterPreview(url, name, year);
 
-            // Re-render gallery items borders to highlight the newly selected poster
+            // Highlight only using original URL comparison (img.src uses thumb proxy)
             const gallery = document.getElementById('scPosterGallery');
             if (gallery) {
                 const items = gallery.querySelectorAll('.sc-poster-item');
                 items.forEach(item => {
                     const img = item.querySelector('img');
+                    const orig = item.dataset.originalUrl || (img && img.dataset.originalUrl) || (img && img.src) || '';
                     const badge = item.querySelectorAll('div')[1];
-                    if (img && (img.src === url || url.includes(img.src.split('?')[0]))) {
+                    if (orig && (orig === url || url.includes(orig.split('?')[0]))) {
                         item.style.borderColor = '#38bdf8';
                         item.style.boxShadow = '0 0 12px rgba(56,189,248,0.5)';
                         if (badge) {
@@ -541,7 +622,7 @@
 
             try {
                 if (!cachedCinemaHotList || cachedCinemaHotList.length === 0) {
-                    const cRes = await fetch('/api/movies/cinema-hot');
+                    const cRes = await fetch('/api/movies/cinema-hot', { credentials: 'same-origin' });
                     const cData = await cRes.json();
                     if (cData.success && Array.isArray(cData.items) && cData.items.length > 0) {
                         cachedCinemaHotList = cData.items;
@@ -581,8 +662,8 @@
                         }).replace(/"/g, '&quot;');
 
                         return `
-                            <div onclick="MobileShowcaseAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);border-radius:8px;cursor:pointer;transition:all 0.2s;" onmouseover="this.style.background='rgba(245,158,11,0.25)'" onmouseout="this.style.background='rgba(245,158,11,0.08)'">
-                                <img src="${poster}" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;">
+                            <div onclick="MobileShowcaseAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);border-radius:8px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='rgba(245,158,11,0.25)'" onmouseout="this.style.background='rgba(245,158,11,0.08)'">
+                                <img src="${escAttr(thumbUrl(poster, 120))}" loading="lazy" decoding="async" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;">
                                 <div style="flex:1;min-width:0;">
                                     <div style="color:#ffffff;font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
                                         <span style="background:#f59e0b;color:#000;font-size:9.5px;font-weight:900;padding:1px 4px;border-radius:3px;margin-right:4px;">RẠP</span>${m.name}
@@ -617,8 +698,8 @@
                         }).replace(/"/g, '&quot;');
 
                         return `
-                            <div onclick="MobileShowcaseAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:rgba(255,255,255,0.06);border-radius:8px;cursor:pointer;transition:background 0.2s;" onmouseover="this.style.background='rgba(56,189,248,0.2)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'">
-                                <img src="${fullPoster}" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;" onerror="this.src='https://phimimg.com/upload/vod/20240506-1/3ea3a7267104b2bfe6f481c4e72750db.jpg'">
+                            <div onclick="MobileShowcaseAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:rgba(255,255,255,0.06);border-radius:8px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='rgba(56,189,248,0.2)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'">
+                                <img src="${escAttr(thumbUrl(fullPoster, 120))}" data-original-url="${escAttr(fullPoster)}" loading="lazy" decoding="async" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;" onerror="if(this.dataset.originalUrl &amp;&amp; this.src!==this.dataset.originalUrl &amp;&amp; !this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.originalUrl;}else{this.onerror=null;this.src='${FALLBACK_POSTER}';}">
                                 <div style="flex:1;min-width:0;">
                                     <div style="color:#ffffff;font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${m.name}</div>
                                     <div style="color:#94a3b8;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${m.origin_name || ''} • <span style="color:#38bdf8;font-weight:700;">${m.year || ''}</span></div>
@@ -650,7 +731,7 @@
 
                 // Gọi backend search-admin tổng hợp (MoMo Cinema + PhimAPI + OPhim) — 100% KHÔNG BỊ CORS!
                 try {
-                    const res = await fetch(`/api/movies/search-admin?keyword=${encodeURIComponent(query)}`);
+                    const res = await fetch(`/api/movies/search-admin?keyword=${encodeURIComponent(query)}`, { credentials: 'same-origin' });
                     const data = await res.json();
                     if (data.success && Array.isArray(data.items) && data.items.length > 0) {
                         list = data.items;
@@ -694,8 +775,8 @@
                     const isMomo = !!m.is_momo;
 
                     return `
-                        <div onclick="MobileShowcaseAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:${isMomo ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.06)'};border:${isMomo ? '1px solid rgba(245,158,11,0.4)' : '1px solid transparent'};border-radius:8px;cursor:pointer;transition:background 0.2s;" onmouseover="this.style.background='${isMomo ? 'rgba(245,158,11,0.25)' : 'rgba(56,189,248,0.2)'}'" onmouseout="this.style.background='${isMomo ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.06)'}'">
-                            <img src="${fullPoster}" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;" onerror="this.src='https://phimimg.com/upload/vod/20240506-1/3ea3a7267104b2bfe6f481c4e72750db.jpg'">
+                        <div onclick="MobileShowcaseAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:${isMomo ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.06)'};border:${isMomo ? '1px solid rgba(245,158,11,0.4)' : '1px solid transparent'};border-radius:8px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='${isMomo ? 'rgba(245,158,11,0.25)' : 'rgba(56,189,248,0.2)'}'" onmouseout="this.style.background='${isMomo ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.06)'}'">
+                            <img src="${escAttr(thumbUrl(fullPoster, 120))}" data-original-url="${escAttr(fullPoster)}" loading="lazy" decoding="async" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;" onerror="if(this.dataset.originalUrl &amp;&amp; this.src!==this.dataset.originalUrl &amp;&amp; !this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.originalUrl;}else{this.onerror=null;this.src='${FALLBACK_POSTER}';}">
                             <div style="flex:1;min-width:0;">
                                 <div style="color:#ffffff;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
                                     ${isMomo ? '<span style="background:#f59e0b;color:#000;font-size:10px;font-weight:900;padding:1px 5px;border-radius:3px;margin-right:5px;">PHIM RẠP</span>' : ''}${m.name}
@@ -863,7 +944,10 @@
                 return;
             }
 
-            img.src = url;
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.dataset.originalUrl = url;
+            img.src = thumbUrl(url, 240);
             if (title) title.textContent = name || 'Chưa đặt tên phim';
             if (meta) meta.textContent = `Năm: ${year || '2026'} • Đã sẵn sàng lưu`;
             wrap.style.display = 'flex';
@@ -885,7 +969,7 @@
                 if (window.AdminNotice) {
                     AdminNotice.toast('Vui lòng điền đầy đủ Tên phim, Slug và Link Poster!', 'error');
                 } else {
-                    alert('Vui lòng điền đầy đủ Tên phim, Slug và Link Poster!');
+                    showNotice('Vui lòng điền đầy đủ Tên phim, Slug và Link Poster!', 'error');
                 }
                 return;
             }
@@ -909,7 +993,7 @@
             }
 
             this.closeModal();
-            this.renderList();
+            this.renderList(true);
 
             // Auto-save immediately
             const ok = await this.saveConfig(false);
@@ -923,7 +1007,10 @@
         },
 
         async saveConfig(isSilent = false) {
-            if (isSaving) return false;
+            if (isSaving) {
+                pendingSaveAfterCurrent = true;
+                return false;
+            }
             const btn = document.getElementById('btnSave3DShowcase');
             const token = getAdminToken();
 
@@ -932,10 +1019,12 @@
                 if (btn && !isSilent) {
                     btn.disabled = true;
                     btn.innerHTML = '<i data-lucide="loader-2" class="animate-spin"></i> Đang lưu...';
+                    renderIcons(btn);
                 }
 
                 const res = await fetch('/api/settings/mobile-3d-showcase', {
                     method: 'PUT',
+                    credentials: 'same-origin',
                     headers: {
                         'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
@@ -947,36 +1036,32 @@
                 if (data.success) {
                     if (window.AdminNotice) {
                         AdminNotice.toast(isSilent ? 'Đã lưu thay đổi vào hệ thống' : '🎉 Đã lưu cấu hình Showcase 3D Mobile thành công!', 'success');
-                    } else if (!isSilent) {
-                        alert('🎉 Đã lưu cấu hình Showcase 3D Mobile thành công! Giao diện điện thoại đã được cập nhật.');
                     } else {
-                        showNotice('Đã lưu thay đổi vào hệ thống', 'success');
+                        showNotice(isSilent ? 'Đã lưu thay đổi vào hệ thống' : '🎉 Đã lưu cấu hình Showcase 3D Mobile thành công!', 'success');
                     }
                     return true;
                 } else {
                     const errMsg = data.message || 'Thao tác thất bại';
                     if (window.AdminNotice) {
                         AdminNotice.toast(`❌ Lỗi khi lưu: ${errMsg}`, 'error');
-                    } else if (!isSilent) {
-                        alert(`❌ Lỗi khi lưu: ${errMsg}`);
                     } else {
-                        showNotice(`Lỗi khi lưu: ${errMsg}`, 'error');
+                        showNotice(`❌ Lỗi khi lưu: ${errMsg}`, 'error');
                     }
                     return false;
                 }
             } catch (err) {
-                if (!isSilent) {
-                    alert('❌ Lỗi kết nối: ' + err.message);
-                } else {
-                    showNotice('Lỗi kết nối máy chủ', 'error');
-                }
+                showNotice(!isSilent ? ('❌ Lỗi kết nối: ' + err.message) : 'Lỗi kết nối máy chủ', 'error');
                 return false;
             } finally {
                 isSaving = false;
                 if (btn) {
                     btn.disabled = false;
                     btn.innerHTML = '<i data-lucide="save"></i> Lưu Cấu Hình 3D Mobile';
-                    if (window.lucide) window.lucide.createIcons();
+                    renderIcons(btn);
+                }
+                if (pendingSaveAfterCurrent) {
+                    pendingSaveAfterCurrent = false;
+                    setTimeout(() => this.saveConfig(true), 50);
                 }
             }
         }
@@ -984,15 +1069,17 @@
 
     window.MobileShowcaseAdmin = MobileShowcaseAdmin;
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => {
-            if (document.getElementById('mobileShowcaseList')) {
-                MobileShowcaseAdmin.init();
-            }
-        });
-    } else {
+    // Standalone fallback only when admin-core shell is NOT running (container guard still prevents double boot)
+    const fallbackBoot = () => {
+        if (window.__aphimAdminShellInit || (window.AdminCore && typeof window.AdminCore.initCurrentAdminPage === 'function')) return;
         if (document.getElementById('mobileShowcaseList')) {
             MobileShowcaseAdmin.init();
         }
+    };
+    const scheduleFallbackBoot = () => setTimeout(fallbackBoot, 0);
+    if (document.readyState === 'loading' || (document.readyState !== 'complete' && document.currentScript && document.currentScript.defer)) {
+        document.addEventListener('DOMContentLoaded', scheduleFallbackBoot, { once: true });
+    } else {
+        scheduleFallbackBoot();
     }
 })();

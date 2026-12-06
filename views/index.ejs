@@ -76,8 +76,8 @@
                 <link rel="preconnect" href="https://static-cgv.vncdn.vn" crossorigin>
                 <style>@media (min-width: 769px){#mobile3DShowcaseSection{display:none!important}} @media (max-width: 1023px){#desktopHeroShowcase{display:none!important}}</style>
                 <link rel="stylesheet" href="/css/mobile-3d-showcase.css?v=31" media="(max-width: 768px)">
-                <link rel="stylesheet" href="/css/hero-banner.css?v=198" media="(min-width: 1024px)">
-                <link rel="stylesheet" href="/css/interests-section.css?v=171">
+                <link rel="stylesheet" href="/css/hero-banner.css?v=199" media="(min-width: 1024px)">
+                <link rel="stylesheet" href="/css/interests-section.css?v=173">
                 <link rel="stylesheet" href="/css/home-layout.css?v=20261201a">
                 <style id="home-cls-perf-stabilizer">
                     /* Prevent post-scroll CLS across lazy sections & comment avatar frames */
@@ -600,15 +600,20 @@
                                     window.__INITIAL_DESKTOP_INTERESTS__ = <%- JSON.stringify(rawInterestsList) %>;
                                 </script>
                                 <% rawInterestsList.forEach(function(c, idx) { const noAuraClass=isNoAuraSSR(c)
-                                    ? ' no-aura' : '' ; const textColor=c.textColor || '#ffffff' ; const
-                                    cardRgbVal=getCardRgbSSR(c, idx); const rgbStyle=isNoAuraSSR(c) ?
+                                    ? ' no-aura' : '' ; const cutoutClass=c.isCutout ? ' is-cutout' : '' ; const textColor=c.textColor || '#ffffff' ; const
+                                    cardRgbVal=getCardRgbSSR(c, idx); const cleanCutoutBg=(c.isCutout && c.cutoutBg) ? String(c.cutoutBg).replace(/[;"<>]/g, '') : ''; const cutoutBgCss=cleanCutoutBg ? (' --cutout-bg: ' + cleanCutoutBg + '; background: ' + cleanCutoutBg + ' !important;') : ''; const rgbStyle=(isNoAuraSSR(c) ?
                                     ('--card-text-color: ' + textColor + ' !important;') :
-                                    ('--card-rgb: ' + cardRgbVal + ' !important; --card-text-color: ' + textColor + ' !important;'); const rawIcon=c.iconSvg ?
+                                    ('--card-rgb: ' + cardRgbVal + ' !important; --card-text-color: ' + textColor + ' !important;')) + cutoutBgCss; const rawIcon=c.iconSvg ?
                                     c.iconSvg.replace(/14s1\.5\s*2\s*4\s*2\s*4-2(\s*4-2)?/g, '14c1.5 2 6.5 2 8 0' ) :
                                     defaultInterestsIcons[idx % defaultInterestsIcons.length];
-                                    const interestBgOpt = _optSmallThumbSsr(c.imageUrl || '').replace(/'/g, '\\\''); %>
-                                    <a href="<%= c.link || '#' %>" class="interest-card<%= noAuraClass %>"
+                                    const interestBgOpt = _optSmallThumbSsr(c.imageUrl || '').replace(/'/g, '\\\'');
+                                    const cutoutBackdropOpt = (c.isCutout && c.cutoutBgImage) ? _optSmallThumbSsr(c.cutoutBgImage).replace(/'/g, '\\\'') : ''; %>
+                                    <a href="<%= c.link || '#' %>" class="interest-card<%= noAuraClass %><%= cutoutClass %>"
                                         style="text-decoration: none; <%- rgbStyle %>">
+                                        <% if (cutoutBackdropOpt) { %>
+                                        <div class="interest-cutout-backdrop"
+                                            style="background-image: url('<%= cutoutBackdropOpt %>');"></div>
+                                        <% } %>
                                         <div class="interest-bg-img"
                                             data-desktop-bg="<%= interestBgOpt %>"></div>
                                         <div class="interest-icon-circle" title="<%= c.title || '' %>"
@@ -4999,7 +5004,7 @@
                         });
                     })();
                 </script>
-                <script src="/js/hero-banner.js?v=20261205" defer></script>
+                <script src="/js/hero-banner.js?v=20261206c" defer></script>
 </body>
 
 </html>

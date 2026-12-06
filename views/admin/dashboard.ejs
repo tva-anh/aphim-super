@@ -1,486 +1,488 @@
 <%- include('partials/head', { title: 'Tổng Quan KPI & Doanh Thu', activePage: 'dashboard' }) %>
+<link rel="stylesheet" href="/css/admin-dashboard.css?v=20261205admin7">
+
+<% const prefix = typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026'; %>
 
 <div class="admin-wrapper">
   <!-- Sidebar Navigation -->
   <%- include('partials/sidebar', { activePage: 'dashboard' }) %>
 
   <!-- Main Content Layout -->
-  <div class="admin-main">
+  <div class="admin-main" data-admin-page="dashboard">
     <!-- Header -->
     <%- include('partials/header', { pageTitle: 'Tổng Quan & Chỉ Số KPI' }) %>
 
     <!-- Page Body -->
     <main class="admin-content">
-      <!-- Enterprise Streaming Operations Center Hero Ribbon -->
-      <div class="dashboard-hero">
-        <div class="hero-left">
-          <div class="hero-tag">
-            <span class="pulse-beacon"></span>
-            <span>REALTIME STREAMING & TELEMETRY COMMAND CENTER</span>
+      <!-- Clean Executive Header Bar (Replaces bulky dark hero + noisy 7-pill blinking ticker) -->
+      <div class="dash-header">
+        <div class="dash-header-left">
+          <span class="dash-emblem" aria-hidden="true">
+            <i data-lucide="layout-dashboard"></i>
+          </span>
+          <div>
+            <div class="dash-title-row">
+              <h1 class="page-main-title">Tổng Quan &amp; Vận Hành</h1>
+              <button type="button" class="dash-status-toggle" id="btnToggleInfraDrawer" aria-expanded="false" aria-controls="dashInfraDrawer" onclick="(function(b){var d=document.getElementById('dashInfraDrawer');if(!d)return;var o=d.classList.toggle('is-open');b.setAttribute('aria-expanded',o?'true':'false');})(this)" title="Xem chi tiết trạng thái hạ tầng máy chủ & cơ sở dữ liệu">
+                <span class="dash-live-dot"></span>
+                <span id="kpiDbStatus">Hệ thống ổn định</span>
+                <i data-lucide="chevron-down"></i>
+              </button>
+            </div>
+            <p class="dash-subtitle">
+              Giám sát doanh thu, thành viên, lưu lượng streaming và tài nguyên máy chủ theo thời gian thực.
+            </p>
           </div>
-          <h1 class="hero-title">Bảng Điều Khiển & <span class="gradient-text">Hệ Thống Vận Hành</span></h1>
-          <p class="hero-desc">Trung tâm giám sát thời gian thực kết nối trực tiếp <span class="highlight-chip">Supabase DB</span>, <span class="highlight-chip">MongoDB Atlas Cluster</span>, <span class="highlight-chip">CDN Multi-Edge Streaming</span> và <span class="highlight-chip">Crawler Daemon</span>.</p>
         </div>
-        <div class="hero-actions">
-          <button type="button" class="btn btn-hero-primary" onclick="AdminCore.openQuickSyncModal()" title="Kích hoạt quét & nạp dữ liệu phim mới từ các nguồn API">
+
+        <div class="dash-header-actions">
+          <button type="button" class="dash-btn-primary" onclick="AdminCore.openQuickSyncModal()" title="Kích hoạt quét & nạp dữ liệu phim mới từ các nguồn API">
             <i data-lucide="zap"></i>
             <span>Đồng Bộ Phim</span>
           </button>
-          <button type="button" class="btn btn-hero-secondary" onclick="AdminCore.purgeCdnCache()" title="Xóa sạch bộ nhớ đệm SWR và làm mới CDN Edge Node">
+          <button type="button" class="dash-btn-secondary" onclick="AdminCore.purgeCdnCache()" title="Xóa bộ nhớ đệm SWR và làm mới CDN Edge Node">
             <i data-lucide="sparkles"></i>
-            <span>Xóa Cache CDN</span>
+            <span>Xóa Cache</span>
           </button>
-          <button type="button" class="btn btn-hero-secondary" onclick="AdminCore.openBroadcastModal()" title="Phát sóng thông báo khẩn cấp hoặc sự kiện lên đầu website">
+          <button type="button" class="dash-btn-secondary" onclick="AdminCore.openBroadcastModal()" title="Phát sóng thông báo sự kiện hoặc bảo trì lên đầu website">
             <i data-lucide="megaphone"></i>
-            <span>Gửi Thông Báo</span>
+            <span>Thông Báo</span>
           </button>
-          <button type="button" class="btn btn-hero-secondary" id="btnRefreshKpi" onclick="AdminCore.refreshDashboardKpi(true)" title="Cập nhật toàn bộ chỉ số KPI từ cơ sở dữ liệu ngay lập tức">
+          <button type="button" class="dash-btn-secondary" id="btnRefreshKpi" onclick="AdminCore.refreshDashboardKpi(true)" title="Cập nhật toàn bộ chỉ số KPI từ cơ sở dữ liệu ngay lập tức">
             <i data-lucide="rotate-cw" id="iconRefreshKpi"></i>
-            <span>Làm Mới KPI</span>
+            <span>Làm Mới</span>
           </button>
         </div>
       </div>
 
-      <!-- Sleek Multi-Node Edge Telemetry Bar -->
-      <div class="cdn-latency-ticker">
-        <div class="ticker-lead">
-          <i data-lucide="activity" class="ticker-icon"></i>
-          <span>HẠ TẦNG VẬN HÀNH</span>
-        </div>
-        <div class="ticker-nodes">
-          <div class="ticker-pill" title="Máy chủ ứng dụng Node.js">
-            <span class="ping-dot green"></span>
-            <span class="pill-title">Node.js Engine:</span>
-            <strong class="pill-status">v20 LTS (Optimal)</strong>
-          </div>
-          <div class="ticker-pill" title="Cơ sở dữ liệu người dùng & giao dịch">
-            <span class="ping-dot green"></span>
-            <span class="pill-title">Supabase Cloud:</span>
-            <strong class="pill-status" id="kpiDbStatus">Đã kết nối</strong>
-          </div>
-          <div class="ticker-pill" title="Cơ sở dữ liệu tương tác & bình luận">
-            <span class="ping-dot green"></span>
-            <span class="pill-title">MongoDB Atlas:</span>
-            <strong class="pill-status">Cluster-0 Ready</strong>
-          </div>
-          <div class="ticker-pill" title="Mạng lưới phân phối video HLS đa điểm">
-            <span class="ping-dot green"></span>
-            <span class="pill-title">HLS Stream CDN:</span>
-            <strong class="pill-status">99.98% SLA (Hà Nội & TP.HCM)</strong>
-          </div>
-          <div class="ticker-pill" title="Tỷ lệ bộ nhớ đệm phản hồi tức thì">
-            <span class="ping-dot green"></span>
-            <span class="pill-title">Cache Hit Ratio:</span>
-            <strong class="pill-status">98.8% (SWR Fast)</strong>
-          </div>
-          <div class="ticker-pill" title="Tiến trình crawler tự động">
-            <span class="ping-dot green"></span>
-            <span class="pill-title">API Crawler:</span>
-            <strong class="pill-status">Tự động 15p • 301,275 tập</strong>
-          </div>
-          <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/security" class="ticker-pill" title="Theo dõi an ninh và cảnh báo xâm nhập" style="text-decoration:none;">
-            <span class="ping-dot green" id="tickerSecDot"></span>
-            <span class="pill-title">An Ninh & Cảnh Báo:</span>
-            <strong class="pill-status" id="tickerSecStatus" style="color:#10b981;">Bảo vệ an toàn • 0 Khóa</strong>
+      <!-- On-Demand Collapsible Infrastructure Status Drawer -->
+      <div class="dash-infra-drawer" id="dashInfraDrawer">
+        <div class="dash-infra-grid">
+          <div class="dash-infra-chip"><span class="dot-ok"></span> Node.js: <strong>v20 LTS</strong></div>
+          <div class="dash-infra-chip"><span class="dot-ok"></span> Supabase Cloud: <strong>Online</strong></div>
+          <div class="dash-infra-chip"><span class="dot-ok"></span> MongoDB Atlas: <strong>Cluster-0 Ready</strong></div>
+          <div class="dash-infra-chip"><span class="dot-ok"></span> HLS CDN: <strong>99.98% SLA (HN &amp; HCM)</strong></div>
+          <div class="dash-infra-chip"><span class="dot-ok"></span> SWR Cache: <strong>98.8% Hit</strong></div>
+          <div class="dash-infra-chip"><span class="dot-ok"></span> API Crawler: <strong>15p · 301,275 tập</strong></div>
+          <a href="<%= prefix %>/security" class="dash-infra-chip" title="Mở Trung tâm An ninh & Nhật ký">
+            <span class="dot-ok" id="tickerSecDot"></span>
+            An ninh: <strong id="tickerSecStatus" style="color:#047857;">Bảo vệ an toàn · 0 Khóa</strong>
           </a>
         </div>
       </div>
 
-      <!-- 6 High-Density Streaming KPI Cards (Executive Standard) -->
-      <div class="kpi-grid-6">
+      <!-- 6 Clean High-Signal Executive KPI Cards (Balanced 3×2 Grid) -->
+      <section class="dash-kpi-grid" aria-label="Chỉ số tổng quan KPI">
         <!-- KPI 1: Doanh thu -->
-        <div class="kpi-card-stream emerald">
-          <div class="kpi-top">
-            <div class="kpi-meta">
-              <span class="kpi-label">DOANH THU & GIAO DỊCH</span>
-              <span class="kpi-badge badge-emerald">Supabase Verified</span>
-            </div>
-            <div class="kpi-icon icon-emerald"><i data-lucide="dollar-sign"></i></div>
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-top">
+            <span class="dash-kpi-label">Doanh thu &amp; Giao dịch</span>
+            <span class="dash-kpi-icon emerald"><i data-lucide="dollar-sign"></i></span>
           </div>
-          <div>
-            <div class="kpi-value" id="kpiRevenue">...đ</div>
-            <div class="kpi-sub-breakdown">
-              <span>Nạp Xu: <strong id="kpiXuRevenue">0đ</strong></span>
-              <span>•</span>
-              <span>Gói VIP: <strong id="kpiVipRevenue">0đ</strong></span>
+          <div class="dash-kpi-value" id="kpiRevenue">—đ</div>
+          <div class="dash-kpi-foot">
+            <div class="dash-kpi-breakdown">
+              <span>Xu: <strong id="kpiXuRevenue">0đ</strong></span>
+              <span class="sep">·</span>
+              <span>VIP: <strong id="kpiVipRevenue">0đ</strong></span>
             </div>
-          </div>
-          <div class="kpi-footer">
-            <span class="kpi-trend positive"><i data-lucide="trending-up"></i> Giao dịch trực tiếp</span>
-            <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/subscriptions" class="kpi-subtext" style="color:var(--emerald);font-weight:700;text-decoration:none;">Sổ cái GD ➔</a>
+            <a href="<%= prefix %>/subscriptions" class="dash-kpi-link">Sổ cái <i data-lucide="arrow-right"></i></a>
           </div>
         </div>
 
         <!-- KPI 2: Thành viên & VIP -->
-        <div class="kpi-card-stream gold">
-          <div class="kpi-top">
-            <div class="kpi-meta">
-              <span class="kpi-label">THÀNH VIÊN / VIP ACTIVE</span>
-              <span class="kpi-badge badge-gold">Supabase Auth</span>
-            </div>
-            <div class="kpi-icon icon-gold"><i data-lucide="crown"></i></div>
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-top">
+            <span class="dash-kpi-label">Thành viên / VIP Active</span>
+            <span class="dash-kpi-icon amber"><i data-lucide="crown"></i></span>
           </div>
-          <div>
-            <div class="kpi-value" id="kpiUsers">... <span class="kpi-subval">/ ... VIP</span></div>
-            <div class="kpi-sub-breakdown">
-              <span>Hôm nay: <strong id="miniNewUsersToday" style="color:#0284c7;">+0</strong></span>
-              <span>•</span>
-              <span>Ví Xu: <strong id="miniTotalXu">0 Xu</strong></span>
+          <div class="dash-kpi-value" id="kpiUsers">— <span class="kpi-subval">/ 0 VIP</span></div>
+          <div class="dash-kpi-foot">
+            <div class="dash-kpi-breakdown">
+              <span>Hôm nay: <strong id="miniNewUsersToday" style="color:#0369a1;">+0</strong></span>
+              <span class="sep">·</span>
+              <span>Ví: <strong id="miniTotalXu">0 Xu</strong></span>
             </div>
-          </div>
-          <div class="kpi-footer">
-            <span class="kpi-trend positive"><i data-lucide="user-check"></i> Hoạt động 24/7</span>
-            <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/users" class="kpi-subtext" style="color:#d97706;font-weight:700;text-decoration:none;">Quản lý ➔</a>
+            <a href="<%= prefix %>/users" class="dash-kpi-link">Quản lý <i data-lucide="arrow-right"></i></a>
           </div>
         </div>
 
-        <!-- KPI 3: Kho phim & Streaming -->
-        <div class="kpi-card-stream cyan">
-          <div class="kpi-top">
-            <div class="kpi-meta">
-              <span class="kpi-label">KHO NỘI DUNG STREAMING</span>
-              <span class="kpi-badge badge-cyan">Kho phim lớn</span>
-            </div>
-            <div class="kpi-icon icon-cyan"><i data-lucide="film"></i></div>
+        <!-- KPI 3: Lượt xem streaming -->
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-top">
+            <span class="dash-kpi-label">Lượt xem streaming hôm nay</span>
+            <span class="dash-kpi-icon indigo"><i data-lucide="play-circle"></i></span>
           </div>
-          <div>
-            <div class="kpi-value" id="kpiTotalMovies">301,275 <span style="font-size:14px;color:#64748b;font-weight:600;">tập</span></div>
-            <div class="kpi-catalog-chips">
-              <span class="kpi-chip">Phim Lẻ (12.4K)</span>
-              <span class="kpi-chip">Phim Bộ (8.9K)</span>
-              <span class="kpi-chip">Anime (4.2K)</span>
+          <div class="dash-kpi-value accent-indigo" id="kpiLiveViews">14,850+</div>
+          <div class="dash-kpi-foot">
+            <div class="dash-kpi-breakdown">
+              <span>Đỉnh: <strong>~128 CCU</strong></span>
+              <span class="sep">·</span>
+              <span><strong>48.6 MB/s</strong></span>
             </div>
-          </div>
-          <div class="kpi-footer">
-            <span class="kpi-trend positive"><i data-lucide="check-circle"></i> 100% HLS m3u8</span>
-            <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/movies" class="kpi-subtext" style="color:#0284c7;font-weight:700;text-decoration:none;">Kho phim ➔</a>
+            <span class="dash-delta-pill">+22.4%</span>
           </div>
         </div>
 
-        <!-- KPI 4: Lượt xem streaming ước tính -->
-        <div class="kpi-card-stream indigo">
-          <div class="kpi-top">
-            <div class="kpi-meta">
-              <span class="kpi-label">LƯỢT XEM STREAMING HÔM NAY</span>
-              <span class="kpi-badge badge-purple">Realtime Feed</span>
-            </div>
-            <div class="kpi-icon icon-purple"><i data-lucide="play-circle"></i></div>
+        <!-- KPI 4: Kho nội dung -->
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-top">
+            <span class="dash-kpi-label">Kho nội dung Streaming</span>
+            <span class="dash-kpi-icon sky"><i data-lucide="film"></i></span>
           </div>
-          <div>
-            <div class="kpi-value" id="kpiLiveViews" style="color:#4f46e5;">14,850+</div>
-            <div class="kpi-sub-breakdown">
-              <span>Đỉnh điểm: <strong>~128 CCU</strong></span>
-              <span>•</span>
-              <span>Băng thông: <strong>48.6 MB/s</strong></span>
+          <div class="dash-kpi-value" id="kpiTotalMovies">301,275 <span class="dash-kpi-unit">tập</span></div>
+          <div class="dash-kpi-foot">
+            <div class="dash-kpi-breakdown">
+              <span>Lẻ <strong>12.4K</strong></span>
+              <span class="sep">·</span>
+              <span>Bộ <strong>8.9K</strong></span>
+              <span class="sep">·</span>
+              <span>Anime <strong>4.2K</strong></span>
             </div>
-          </div>
-          <div class="kpi-footer">
-            <span class="kpi-trend positive"><i data-lucide="trending-up"></i> +22.4% hôm qua</span>
-            <span class="kpi-subtext">Peak 20:00 - 23:00</span>
+            <a href="<%= prefix %>/movies" class="dash-kpi-link">Kho phim <i data-lucide="arrow-right"></i></a>
           </div>
         </div>
 
-        <!-- KPI 5: Bình luận & Kiểm duyệt -->
-        <div class="kpi-card-stream purple">
-          <div class="kpi-top">
-            <div class="kpi-meta">
-              <span class="kpi-label">BÌNH LUẬN & ĐÁNH GIÁ</span>
-              <span class="kpi-badge badge-purple">MongoDB Cluster</span>
-            </div>
-            <div class="kpi-icon icon-purple"><i data-lucide="message-square"></i></div>
+        <!-- KPI 5: Bình luận -->
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-top">
+            <span class="dash-kpi-label">Bình luận &amp; Đánh giá</span>
+            <span class="dash-kpi-icon violet"><i data-lucide="message-square"></i></span>
           </div>
-          <div>
-            <div class="kpi-value" id="kpiComments">...</div>
-            <div class="kpi-sub-breakdown">
-              <span>Hàng đợi: <strong id="miniPendingComments">0 chờ</strong></span>
-              <span>•</span>
-              <span>Lọc bot: <strong>100%</strong></span>
+          <div class="dash-kpi-value" id="kpiComments">—</div>
+          <div class="dash-kpi-foot">
+            <div class="dash-kpi-breakdown">
+              <span>Duyệt: <strong id="miniApprovedComments">0</strong></span>
+              <span class="sep">·</span>
+              <span>Chờ: <strong id="miniPendingComments">0 chờ</strong></span>
             </div>
-          </div>
-          <div class="kpi-footer">
-            <span class="kpi-trend positive"><i data-lucide="shield-check"></i> Đã kiểm duyệt</span>
-            <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/comments" class="kpi-subtext" style="color:#7c3aed;font-weight:700;text-decoration:none;">Kiểm duyệt ➔</a>
+            <a href="<%= prefix %>/comments" class="dash-kpi-link">Kiểm duyệt <i data-lucide="arrow-right"></i></a>
           </div>
         </div>
 
-        <!-- KPI 6: Báo lỗi & Sự cố stream -->
-        <div class="kpi-card-stream rose">
-          <div class="kpi-top">
-            <div class="kpi-meta">
-              <span class="kpi-label">BÁO LỖI & SỰ CỐ STREAM</span>
-              <span class="kpi-badge" style="background:#ffe4e6;color:#e11d48;border:1px solid #fecdd3;">Ticket Center</span>
-            </div>
-            <div class="kpi-icon" style="background:rgba(225,29,72,0.1);color:#e11d48;border:1px solid rgba(225,29,72,0.2);"><i data-lucide="shield-alert"></i></div>
+        <!-- KPI 6: Báo lỗi & Sự cố -->
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-top">
+            <span class="dash-kpi-label">Báo lỗi &amp; Sự cố Stream</span>
+            <span class="dash-kpi-icon rose"><i data-lucide="shield-alert"></i></span>
           </div>
-          <div>
-            <div class="kpi-value" id="kpiFeedbacks">...</div>
-            <div class="kpi-sub-breakdown">
-              <span>Đã xử lý: <strong>100%</strong></span>
-              <span>•</span>
-              <span>Dự phòng: <strong>Tự động</strong></span>
+          <div class="dash-kpi-value" id="kpiFeedbacks">0 <span class="dash-kpi-unit">báo cáo</span></div>
+          <div class="dash-kpi-foot">
+            <div class="dash-kpi-breakdown">
+              <span>Xử lý: <strong>100%</strong></span>
+              <span class="sep">·</span>
+              <span><strong>Tự động</strong></span>
             </div>
-          </div>
-          <div class="kpi-footer">
-            <span class="kpi-trend positive"><i data-lucide="check-circle"></i> Hệ thống ổn định</span>
-            <span class="kpi-subtext">Cần xử lý: 0</span>
+            <a href="<%= prefix %>/security" class="dash-kpi-link">An ninh <i data-lucide="arrow-right"></i></a>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- Charts & Visual Analytics Section -->
-      <div class="analytics-grid">
-        <!-- Main Chart: Multi-Metric Traffic, Users & Revenue -->
-        <div class="glass-card chart-container-card">
-          <div class="card-header">
-            <div class="card-title-wrap">
-              <h3 class="card-title" id="chartMainTitle"><i data-lucide="bar-chart-3" class="text-primary"></i> Biểu Đồ Tăng Trưởng (7 Ngày)</h3>
-              <p class="card-desc" id="chartMainDesc">Thành viên mới, doanh thu & bình luận thời gian thực</p>
+      <!-- Main Analytics Chart + Live Hardware Health -->
+      <section class="dash-analytics-grid" aria-label="Biểu đồ tăng trưởng và tài nguyên máy chủ">
+        <!-- Main Multi-Metric Chart Panel -->
+        <div class="dash-panel">
+          <div class="dash-panel-head is-nowrap">
+            <div class="dash-panel-title-wrap">
+              <h2 class="dash-panel-title" id="chartMainTitle">
+                <i data-lucide="bar-chart-3" class="text-primary"></i>
+                Biểu Đồ Tăng Trưởng (7 Ngày)
+              </h2>
+              <p class="dash-panel-desc" id="chartMainDesc">Lưu lượng xem, doanh thu, thành viên &amp; bình luận thời gian thực</p>
             </div>
-            <div class="card-action-group">
-              <!-- Enterprise Time Range Selector (Ngày, Tháng, Năm) -->
-              <div class="time-range-segmented" id="chartTimeRangeSegment">
+            <div class="dash-panel-controls">
+              <div class="dash-time-segmented time-range-segmented" id="chartTimeRangeSegment">
                 <button type="button" class="time-btn" data-range="24h" onclick="AdminCore.changeChartTimeRange('24h', this)">24 Giờ</button>
                 <button type="button" class="time-btn active" data-range="7d" onclick="AdminCore.changeChartTimeRange('7d', this)">7 Ngày</button>
                 <button type="button" class="time-btn" data-range="30d" onclick="AdminCore.changeChartTimeRange('30d', this)">30 Ngày</button>
                 <button type="button" class="time-btn" data-range="month" onclick="AdminCore.changeChartTimeRange('month', this)">12 Tháng</button>
                 <button type="button" class="time-btn" data-range="year" onclick="AdminCore.changeChartTimeRange('year', this)">Theo Năm</button>
               </div>
-              <span class="badge badge-emerald"><i data-lucide="check-circle"></i> Live Feed</span>
             </div>
-          </div>
-          
-          <!-- Interactive Metric Filter Pills (Enterprise Dashboard Standard) -->
-          <div class="chart-filter-tabs">
-            <button type="button" class="chart-tab active" data-metric="all" onclick="AdminCore.filterChartMetric('all', this)">
-              Tất Cả Chỉ Số
-            </button>
-            <button type="button" class="chart-tab" data-metric="views" onclick="AdminCore.filterChartMetric('views', this)">
-              Lượt Xem Streaming
-            </button>
-            <button type="button" class="chart-tab" data-metric="revenue" onclick="AdminCore.filterChartMetric('revenue', this)">
-              Doanh Thu (VNĐ)
-            </button>
-            <button type="button" class="chart-tab" data-metric="users" onclick="AdminCore.filterChartMetric('users', this)">
-              Thành Viên Mới
-            </button>
-            <button type="button" class="chart-tab" data-metric="comments" onclick="AdminCore.filterChartMetric('comments', this)">
-              Bình Luận Mới
-            </button>
           </div>
 
-          <div class="chart-wrapper">
-            <canvas id="trafficAnalyticsChart" height="280"></canvas>
+          <!-- Metric Filter Pills -->
+          <div class="dash-chart-tabs">
+            <button type="button" class="chart-tab active" data-metric="all" onclick="AdminCore.filterChartMetric('all', this)">Tất Cả</button>
+            <button type="button" class="chart-tab" data-metric="views" onclick="AdminCore.filterChartMetric('views', this)">Lượt Xem</button>
+            <button type="button" class="chart-tab" data-metric="revenue" onclick="AdminCore.filterChartMetric('revenue', this)">Doanh Thu</button>
+            <button type="button" class="chart-tab" data-metric="users" onclick="AdminCore.filterChartMetric('users', this)">Thành Viên</button>
+            <button type="button" class="chart-tab" data-metric="comments" onclick="AdminCore.filterChartMetric('comments', this)">Bình Luận</button>
+            <span class="dash-live-pill" style="margin-left:auto;"><span class="dot"></span> LIVE</span>
           </div>
 
-          <!-- Streaming Audience & Platform Distribution Widget -->
-          <div class="platform-dist-widget">
-            <div class="dist-header">
-              <span class="dist-title"><i data-lucide="smartphone"></i> Phân Bố Nền Tảng Thiết Bị & Chất Lượng Stream</span>
-              <span class="badge badge-subtle">Telemetry 24h</span>
+          <div class="dash-chart-canvas-wrap">
+            <canvas id="trafficAnalyticsChart" height="265"></canvas>
+          </div>
+
+          <!-- Compact Audience Platform Distribution -->
+          <div class="dash-platform-strip">
+            <div class="dash-platform-top">
+              <span class="dash-platform-title"><i data-lucide="smartphone"></i> Phân bố thiết bị xem phim (24h)</span>
+              <span style="color:#047857;font-weight:700;font-size:11.5px;">⚡ Độ trễ trung bình: 12ms</span>
             </div>
-            <div class="dist-multi-bar">
-              <div class="dist-seg-mobile" title="Mobile Web & App: 68%"></div>
-              <div class="dist-seg-desktop" title="Web Desktop: 24%"></div>
-              <div class="dist-seg-tv" title="Smart TV / Tablet: 8%"></div>
+            <div class="dash-platform-bar">
+              <div class="dash-seg-mobile" title="Mobile Web & App: 68%"></div>
+              <div class="dash-seg-desktop" title="Desktop Web: 24%"></div>
+              <div class="dash-seg-tv" title="Smart TV / Tablet: 8%"></div>
             </div>
-            <div class="dist-legend">
-              <div class="dist-legend-item">
-                <span class="dot" style="background:#6366f1;"></span>
-                <span><strong>Mobile Web & App:</strong> 68% (10,098)</span>
-              </div>
-              <div class="dist-legend-item">
-                <span class="dot" style="background:#0ea5e9;"></span>
-                <span><strong>Desktop Web:</strong> 24% (3,564)</span>
-              </div>
-              <div class="dist-legend-item">
-                <span class="dot" style="background:#f59e0b;"></span>
-                <span><strong>Smart TV / Tablet:</strong> 8% (1,188)</span>
-              </div>
-              <div class="dist-legend-item" style="margin-left:auto;">
-                <span style="color:#059669;font-weight:700;"><i data-lucide="zap" style="width:12px;height:12px;"></i> Độ trễ: 12ms</span>
-              </div>
+            <div class="dash-platform-legend">
+              <span class="dash-legend-item"><span class="dash-legend-dot" style="background:#4f46e5;"></span><strong>Mobile:</strong> 68% (10,098)</span>
+              <span class="dash-legend-item"><span class="dash-legend-dot" style="background:#0284c7;"></span><strong>Desktop:</strong> 24% (3,564)</span>
+              <span class="dash-legend-item"><span class="dash-legend-dot" style="background:#d97706;"></span><strong>Smart TV / Tablet:</strong> 8% (1,188)</span>
             </div>
           </div>
         </div>
 
-        <!-- Secondary Chart / Live Hardware Health Gauge -->
-        <div class="glass-card live-status-card">
-          <div class="card-header">
-            <div class="card-title-wrap">
-              <h3 class="card-title"><i data-lucide="cpu" class="text-cyan"></i> Tài Nguyên Máy Chủ & HLS CDN</h3>
-              <p class="card-desc">Hiệu năng máy chủ Node.js & Cụm Cluster</p>
+        <!-- Secondary Panel: Live Server Resources & Crawler -->
+        <div class="dash-panel">
+          <div class="dash-panel-head">
+            <div class="dash-panel-title-wrap">
+              <h2 class="dash-panel-title">
+                <i data-lucide="cpu" class="text-cyan"></i>
+                Tài Nguyên &amp; CDN
+              </h2>
+              <p class="dash-panel-desc">Hiệu năng Node.js &amp; Cụm DB</p>
             </div>
-            <span class="status-live-pill"><span class="status-dot pinging"></span> OPTIMAL</span>
-          </div>
-          
-          <div class="system-metrics-list">
-            <div class="metric-row">
-              <div class="metric-label-wrap">
-                <span>Node.js Heap Memory</span>
-                <span class="metric-val text-emerald" id="serverHeapMem">Loading...</span>
-              </div>
-              <div class="progress-track"><div class="progress-fill" id="serverHeapBar" style="width: 25%; background: var(--emerald);"></div></div>
-            </div>
-
-            <div class="metric-row">
-              <div class="metric-label-wrap">
-                <span>Process RSS Memory</span>
-                <span class="metric-val text-cyan" id="serverRssMem">Loading...</span>
-              </div>
-              <div class="progress-track"><div class="progress-fill" id="serverRssBar" style="width: 35%; background: var(--cyan);"></div></div>
-            </div>
-
-            <div class="metric-row">
-              <div class="metric-label-wrap">
-                <span>Database Response Latency</span>
-                <span class="metric-val text-emerald">12ms Supabase • 20ms Mongo</span>
-              </div>
-              <div class="progress-track"><div class="progress-fill" style="width: 14%; background: var(--emerald);"></div></div>
-            </div>
-
-            <div class="metric-row">
-              <div class="metric-label-wrap">
-                <span>Băng Thông CDN Streaming</span>
-                <span class="metric-val text-cyan">48.6 MB/s (Throttling Normal)</span>
-              </div>
-              <div class="progress-track"><div class="progress-fill" style="width: 38%; background: #0284c7;"></div></div>
-            </div>
-
-            <div class="metric-row">
-              <div class="metric-label-wrap">
-                <span>Server Uptime</span>
-                <span class="metric-val text-gold" id="serverUptime">Active</span>
-              </div>
-              <div class="progress-track"><div class="progress-fill" style="width: 100%; background: var(--gold);"></div></div>
-            </div>
+            <span class="dash-live-pill"><span class="dot"></span> OPTIMAL</span>
           </div>
 
-          <div class="crawler-status-box" style="margin-top: 14px;">
-            <div class="crawler-icon"><i data-lucide="bot"></i></div>
-            <div class="crawler-info">
-              <div class="crawler-title">Tự động đồng bộ nguồn PhimAPI / Ophim</div>
-              <div class="crawler-time">Trạng thái: Realtime Multi-CDN Synchronized</div>
+          <div class="dash-telemetry-body">
+            <div class="dash-meters-list">
+              <div class="dash-meter-item">
+                <div class="dash-meter-head">
+                  <span class="dash-meter-name">Node.js Heap Memory</span>
+                  <span class="dash-meter-val text-emerald" id="serverHeapMem">Đang đo...</span>
+                </div>
+                <div class="dash-meter-track">
+                  <div class="dash-meter-fill" id="serverHeapBar" style="width: 24%; background: #10b981;"></div>
+                </div>
+              </div>
+
+              <div class="dash-meter-item">
+                <div class="dash-meter-head">
+                  <span class="dash-meter-name">Process RSS Memory</span>
+                  <span class="dash-meter-val text-cyan" id="serverRssMem">Đang đo...</span>
+                </div>
+                <div class="dash-meter-track">
+                  <div class="dash-meter-fill" id="serverRssBar" style="width: 34%; background: #0284c7;"></div>
+                </div>
+              </div>
+
+              <div class="dash-meter-item">
+                <div class="dash-meter-head">
+                  <span class="dash-meter-name">Độ trễ Cơ sở dữ liệu</span>
+                  <span class="dash-meter-val text-emerald">12ms Supabase · 20ms Mongo</span>
+                </div>
+                <div class="dash-meter-track">
+                  <div class="dash-meter-fill" style="width: 14%; background: #10b981;"></div>
+                </div>
+              </div>
+
+              <div class="dash-meter-item">
+                <div class="dash-meter-head">
+                  <span class="dash-meter-name">Băng thông CDN Streaming</span>
+                  <span class="dash-meter-val text-cyan">48.6 MB/s (Ổn định)</span>
+                </div>
+                <div class="dash-meter-track">
+                  <div class="dash-meter-fill" style="width: 38%; background: #4f46e5;"></div>
+                </div>
+              </div>
+
+              <div class="dash-meter-item">
+                <div class="dash-meter-head">
+                  <span class="dash-meter-name">Thời gian chạy (Uptime)</span>
+                  <span class="dash-meter-val" style="color:#b45309;" id="serverUptime">Active</span>
+                </div>
+                <div class="dash-meter-track">
+                  <div class="dash-meter-fill" style="width: 100%; background: #d97706;"></div>
+                </div>
+              </div>
             </div>
-            <span class="badge badge-emerald">ACTIVE</span>
+
+            <div class="dash-node-mini-grid">
+              <div class="dash-node-tile">
+                <span class="dash-node-tile-label"><span class="dot"></span> Supabase Cloud</span>
+                <span class="dash-node-tile-val">Connected · 12ms</span>
+              </div>
+              <div class="dash-node-tile">
+                <span class="dash-node-tile-label"><span class="dot"></span> MongoDB Atlas</span>
+                <span class="dash-node-tile-val">Cluster-0 Ready</span>
+              </div>
+              <div class="dash-node-tile">
+                <span class="dash-node-tile-label"><span class="dot"></span> HLS Multi-CDN</span>
+                <span class="dash-node-tile-val">99.98% SLA</span>
+              </div>
+              <div class="dash-node-tile">
+                <span class="dash-node-tile-label"><span class="dot"></span> SWR RAM Cache</span>
+                <span class="dash-node-tile-val">98.8% Hit Ratio</span>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <div class="dash-service-box">
+                <span class="dash-service-icon"><i data-lucide="bot"></i></span>
+                <div class="dash-service-info">
+                  <div class="dash-service-title">Crawler API / Ophim</div>
+                  <div class="dash-service-sub">Multi-CDN Sync</div>
+                </div>
+                <span class="badge badge-emerald" style="font-size:10.5px;">ACTIVE</span>
+              </div>
+
+              <a href="<%= prefix %>/trends" class="dash-service-box">
+                <span class="dash-service-icon indigo"><i data-lucide="flame"></i></span>
+                <div class="dash-service-info">
+                  <div class="dash-service-title">Quản lý Google Trends 24h</div>
+                  <div class="dash-service-sub">Điều phối slider phim đề cử trang chủ</div>
+                </div>
+                <i data-lucide="chevron-right" style="width:15px;height:15px;color:var(--text-muted);flex-shrink:0;"></i>
+              </a>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- Live Realtime Activity Stream & Top Trending Movies -->
-      <div class="dashboard-split-grid">
-        <!-- Realtime Activity Feed with Category Tabs -->
-        <div class="glass-card" style="display:flex;flex-direction:column;">
-          <div class="card-header">
-            <div class="card-title-wrap">
-              <h3 class="card-title"><i data-lucide="activity" class="text-rose"></i> Trung Tâm Điều Hành & Luồng Hoạt Động</h3>
-              <p class="card-desc">Cập nhật tương tác thành viên, nạp Xu, VIP và bình luận</p>
+      <!-- Lower Operational Split: Live Activity Feed & Top Trending Movies -->
+      <section class="dash-ops-grid" aria-label="Luồng hoạt động và bảng xếp hạng phim">
+        <!-- Left: Realtime Activity Stream -->
+        <div class="dash-panel">
+          <div class="dash-panel-head">
+            <div class="dash-panel-title-wrap">
+              <h2 class="dash-panel-title">
+                <i data-lucide="activity" class="text-rose"></i>
+                Luồng Hoạt Động Thời Gian Thực
+              </h2>
+              <p class="dash-panel-desc">Giao dịch nạp Xu/VIP, thành viên mới, bình luận &amp; nhật ký</p>
             </div>
-            <span class="status-live-pill"><span class="status-dot pinging"></span> REALTIME</span>
+            <span class="dash-live-pill"><span class="dot"></span> REALTIME</span>
           </div>
 
-          <!-- Activity Filter Category Tabs -->
-          <div class="activity-filter-tabs">
+          <div class="dash-activity-tabs">
             <button type="button" class="activity-tab-btn active" data-filter="all" onclick="AdminCore.filterActivityFeed('all', this)">Tất Cả</button>
             <button type="button" class="activity-tab-btn" data-filter="transactions" onclick="AdminCore.filterActivityFeed('transactions', this)">Giao Dịch</button>
             <button type="button" class="activity-tab-btn" data-filter="users" onclick="AdminCore.filterActivityFeed('users', this)">Thành Viên</button>
             <button type="button" class="activity-tab-btn" data-filter="comments" onclick="AdminCore.filterActivityFeed('comments', this)">Bình Luận</button>
-            <button type="button" class="activity-tab-btn" data-filter="logs" onclick="AdminCore.filterActivityFeed('logs', this)">Nhật Ký Quản Trị</button>
+            <button type="button" class="activity-tab-btn" data-filter="logs" onclick="AdminCore.filterActivityFeed('logs', this)">Nhật Ký</button>
           </div>
 
           <div class="activity-feed" id="liveActivityFeed">
-            <div style="padding: 24px; text-align: center; color: var(--text-dim);">
-              <i data-lucide="loader-2" class="spin" style="width: 20px; height: 20px; margin-bottom: 6px;"></i>
-              <div>Đang tải luồng hoạt động thực tế...</div>
+            <div class="dash-feed-skeleton">
+              <% for (let i = 0; i < 4; i++) { %>
+                <div class="dash-feed-skel-item">
+                  <div class="skeleton-circle" style="width:30px;height:30px;flex-shrink:0;"></div>
+                  <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+                    <div class="skeleton-bar md" style="width:66%;"></div>
+                    <div class="skeleton-bar sm" style="width:88%;"></div>
+                    <div class="skeleton-bar sm" style="width:42%;"></div>
+                  </div>
+                </div>
+              <% } %>
             </div>
           </div>
         </div>
 
-        <!-- Top Trending Movies Table with Search Bar -->
-        <div class="glass-card" style="display:flex;flex-direction:column;">
-          <div class="card-header">
-            <div class="card-title-wrap">
-              <h3 class="card-title"><i data-lucide="flame" class="text-gold"></i> Bảng Xếp Hạng Phim Đang Chiếu & Hot Nhất</h3>
-              <p class="card-desc">Danh sách phim stream trực tiếp từ CDN</p>
+        <!-- Right: Top Trending Movies Table -->
+        <div class="dash-panel">
+          <div class="dash-panel-head">
+            <div class="dash-panel-title-wrap">
+              <h2 class="dash-panel-title">
+                <i data-lucide="flame" style="color:#ea580c;"></i>
+                Bảng Xếp Hạng Phim Hot Nhất
+              </h2>
+              <p class="dash-panel-desc">Cập nhật liên tục từ luồng CDN</p>
             </div>
-            <div style="display:flex;align-items:center;gap:10px;">
-              <div class="table-search-box">
-                <i data-lucide="search" style="width:13px;height:13px;color:#94a3b8;"></i>
-                <input type="text" id="inputTrendingSearch" placeholder="Tìm kiếm phim..." oninput="AdminCore.searchTrendingMovies(this.value)">
+            <div class="dash-panel-controls">
+              <div class="dash-movies-search">
+                <i data-lucide="search"></i>
+                <input type="text" id="inputTrendingSearch" placeholder="Tìm nhanh phim..." autocomplete="off" oninput="AdminCore.searchTrendingMovies(this.value)">
               </div>
-              <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/movies" class="btn-text">Xem tất cả <i data-lucide="chevron-right"></i></a>
+              <a href="<%= prefix %>/movies" class="dash-view-all-link">Tất cả <i data-lucide="chevron-right"></i></a>
             </div>
           </div>
 
-          <div class="table-responsive" style="flex:1;">
+          <div class="dash-table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
                   <th>PHIM / TÊN GỐC</th>
                   <th>PHÂN LOẠI</th>
                   <th>CHẤT LƯỢNG</th>
-                  <th>LƯỢT XEM HÔM NAY</th>
+                  <th class="num-col">LƯỢT XEM</th>
                   <th style="text-align:right;">THAO TÁC</th>
                 </tr>
               </thead>
               <tbody id="topMoviesList">
-                <tr>
-                  <td colspan="5" class="text-center" style="padding: 24px; color: var(--text-dim);">
-                    <i data-lucide="loader-2" class="spin" style="width: 20px; height: 20px; margin-bottom: 6px;"></i>
-                    <div>Đang tải danh sách phim...</div>
-                  </td>
-                </tr>
+                <% for (let i = 0; i < 5; i++) { %>
+                  <tr class="skeleton-row">
+                    <td>
+                      <div style="display:flex;align-items:center;gap:10px;">
+                        <div class="skeleton-bar" style="width:34px;height:46px;border-radius:6px;flex-shrink:0;"></div>
+                        <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+                          <div class="skeleton-bar md" style="width:78%;"></div>
+                          <div class="skeleton-bar sm" style="width:54%;"></div>
+                        </div>
+                      </div>
+                    </td>
+                    <td><div class="skeleton-bar sm" style="width:62px;"></div></td>
+                    <td><div class="skeleton-bar sm" style="width:54px;"></div></td>
+                    <td><div class="skeleton-bar sm" style="width:66px;margin-left:auto;"></div></td>
+                    <td><div class="skeleton-bar sm" style="width:52px;margin-left:auto;"></div></td>
+                  </tr>
+                <% } %>
               </tbody>
             </table>
           </div>
         </div>
-      </div>
+      </section>
 
       <!-- ==============================================
            MODAL 1: ĐỒNG BỘ NGUỒN PHIM NHANH (QUICK SYNC)
            ============================================== -->
-      <div id="modalQuickSync" class="admin-modal-backdrop" style="position:fixed;inset:0;background:rgba(0,0,0,0.8);backdrop-filter:blur(8px);z-index:999999;display:none;align-items:center;justify-content:center;padding:16px;">
-        <div class="glass-card" style="width:100%;max-width:480px;background:#0f172a;border:1.5px solid rgba(56,189,248,0.3);border-radius:18px;padding:24px;box-shadow:0 25px 50px rgba(0,0,0,0.85);color:#fff;">
-          <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:14px;margin-bottom:18px;">
+      <div id="modalQuickSync" class="admin-modal-backdrop" onclick="if(event.target===this)AdminCore.closeQuickSyncModal()" style="display:none;">
+        <div class="admin-modal-light" style="width:100%;max-width:480px;">
+          <div class="admin-modal-header">
             <div style="display:flex;align-items:center;gap:10px;">
-              <div style="width:36px;height:36px;border-radius:10px;background:rgba(56,189,248,0.15);display:flex;align-items:center;justify-content:center;color:#38bdf8;">
+              <div style="width:36px;height:36px;border-radius:10px;background:#e0f2fe;border:1px solid #bae6fd;display:flex;align-items:center;justify-content:center;color:#0284c7;">
                 <i data-lucide="zap"></i>
               </div>
-              <h3 style="font-size:16px;font-weight:800;color:#fff;margin:0;">Đồng Bộ Nguồn Phim Nhanh</h3>
+              <h3 style="font-size:16px;font-weight:800;color:var(--text-primary);margin:0;">Đồng Bộ Nguồn Phim Nhanh</h3>
             </div>
-            <button type="button" onclick="AdminCore.closeQuickSyncModal()" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:20px;padding:4px 8px;">✕</button>
+            <button type="button" onclick="AdminCore.closeQuickSyncModal()" style="background:var(--bg-secondary);border:1px solid var(--border-default);border-radius:8px;color:var(--text-secondary);cursor:pointer;font-size:16px;padding:4px 10px;">✕</button>
           </div>
 
-          <div style="margin-bottom:16px;">
-            <label style="display:block;font-size:12px;font-weight:700;color:#cbd5e1;margin-bottom:6px;">Chọn Nguồn API Đối Tác:</label>
-            <select id="selectSyncSource" class="form-control" style="background:#1e293b;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px 12px;border-radius:8px;width:100%;">
-              <option value="phimapi">PhimAPI.com (Chính - Khuyên dùng)</option>
-              <option value="ophim">Ophim1.com (Dự phòng)</option>
-              <option value="nguonc">Phim.NguonC.com (Đa dạng)</option>
-            </select>
-          </div>
+          <div class="admin-modal-body">
+            <div style="margin-bottom:16px;">
+              <label style="display:block;font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">Chọn Nguồn API Đối Tác:</label>
+              <select id="selectSyncSource" class="form-control" style="width:100%;">
+                <option value="phimapi">PhimAPI.com (Chính - Khuyên dùng)</option>
+                <option value="ophim">Ophim1.com (Dự phòng)</option>
+                <option value="nguonc">Phim.NguonC.com (Đa dạng)</option>
+              </select>
+            </div>
 
-          <div style="margin-bottom:20px;">
-            <label style="display:block;font-size:12px;font-weight:700;color:#cbd5e1;margin-bottom:6px;">Số Lượng Trang Cần Quét (Page Limit):</label>
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
-              <button type="button" class="btn btn-outline sync-page-opt active" data-pages="1" onclick="AdminCore.selectSyncPages(1, this)" style="border-color:#38bdf8;color:#38bdf8;">1 Trang (Mới nhất)</button>
-              <button type="button" class="btn btn-outline sync-page-opt" data-pages="5" onclick="AdminCore.selectSyncPages(5, this)">5 Trang (~120 phim)</button>
-              <button type="button" class="btn btn-outline sync-page-opt" data-pages="10" onclick="AdminCore.selectSyncPages(10, this)">10 Trang (~240 phim)</button>
+            <div style="margin-bottom:16px;">
+              <label style="display:block;font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">Số Lượng Trang Cần Quét (Page Limit):</label>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+                <button type="button" class="btn btn-outline sync-page-opt active" data-pages="1" onclick="AdminCore.selectSyncPages(1, this)" style="border-color:var(--primary);color:var(--primary);background:var(--primary-subtle);">1 Trang (Mới nhất)</button>
+                <button type="button" class="btn btn-outline sync-page-opt" data-pages="5" onclick="AdminCore.selectSyncPages(5, this)">5 Trang (~120 phim)</button>
+                <button type="button" class="btn btn-outline sync-page-opt" data-pages="10" onclick="AdminCore.selectSyncPages(10, this)">10 Trang (~240 phim)</button>
+              </div>
+            </div>
+
+            <div id="syncProgressWrap" style="display:none;background:var(--bg-secondary);padding:12px;border-radius:10px;border:1px solid var(--border-default);">
+              <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;">
+                <span style="color:#0284c7;font-weight:700;" id="syncProgressStatus">⏳ Đang kết nối API...</span>
+                <span id="syncProgressPct" style="color:var(--text-primary);font-weight:800;">0%</span>
+              </div>
+              <div style="height:6px;background:var(--border-default);border-radius:4px;overflow:hidden;">
+                <div id="syncProgressBar" class="progress-fill" style="width:0%;height:100%;background:linear-gradient(90deg, #0ea5e9, #10b981);transform-origin:left center;transition:transform 0.16s ease;"></div>
+              </div>
             </div>
           </div>
 
-          <div id="syncProgressWrap" style="display:none;margin-bottom:18px;background:rgba(255,255,255,0.05);padding:12px;border-radius:10px;border:1px solid rgba(255,255,255,0.1);">
-            <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;">
-              <span style="color:#38bdf8;font-weight:700;" id="syncProgressStatus">⏳ Đang kết nối API...</span>
-              <span id="syncProgressPct" style="color:#fff;font-weight:800;">0%</span>
-            </div>
-            <div style="height:6px;background:rgba(255,255,255,0.1);border-radius:4px;overflow:hidden;">
-              <div id="syncProgressBar" style="width:0%;height:100%;background:linear-gradient(90deg, #0ea5e9, #10b981);transition:width 0.3s ease;"></div>
-            </div>
-          </div>
-
-          <div style="display:flex;justify-content:flex-end;gap:10px;border-top:1px solid rgba(255,255,255,0.1);padding-top:14px;">
+          <div class="admin-modal-footer">
             <button type="button" class="btn btn-outline" onclick="AdminCore.closeQuickSyncModal()">Hủy</button>
-            <button type="button" class="btn btn-primary" id="btnStartSync" onclick="AdminCore.runQuickSync()" style="background:linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);cursor:pointer;">
+            <button type="button" class="btn btn-primary" id="btnStartSync" onclick="AdminCore.runQuickSync()">
               <i data-lucide="play"></i> Bắt Đầu Đồng Bộ
             </button>
           </div>
@@ -490,41 +492,43 @@
       <!-- ==============================================
            MODAL 2: GỬI THÔNG BÁO TOÀN SÀN (BROADCAST)
            ============================================== -->
-      <div id="modalBroadcastNotice" class="admin-modal-backdrop" style="position:fixed;inset:0;background:rgba(0,0,0,0.8);backdrop-filter:blur(8px);z-index:999999;display:none;align-items:center;justify-content:center;padding:16px;">
-        <div class="glass-card" style="width:100%;max-width:500px;background:#0f172a;border:1.5px solid rgba(245,158,11,0.35);border-radius:18px;padding:24px;box-shadow:0 25px 50px rgba(0,0,0,0.85);color:#fff;">
-          <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:14px;margin-bottom:18px;">
+      <div id="modalBroadcastNotice" class="admin-modal-backdrop" onclick="if(event.target===this)AdminCore.closeBroadcastModal()" style="display:none;">
+        <div class="admin-modal-light" style="width:100%;max-width:500px;">
+          <div class="admin-modal-header">
             <div style="display:flex;align-items:center;gap:10px;">
-              <div style="width:36px;height:36px;border-radius:10px;background:rgba(245,158,11,0.15);display:flex;align-items:center;justify-content:center;color:#f59e0b;">
+              <div style="width:36px;height:36px;border-radius:10px;background:#fef3c7;border:1px solid #fde68a;display:flex;align-items:center;justify-content:center;color:#b45309;">
                 <i data-lucide="megaphone"></i>
               </div>
-              <h3 style="font-size:16px;font-weight:800;color:#fff;margin:0;">Phát Sóng Thông Báo Toàn Sàn</h3>
+              <h3 style="font-size:16px;font-weight:800;color:var(--text-primary);margin:0;">Phát Sóng Thông Báo Toàn Sàn</h3>
             </div>
-            <button type="button" onclick="AdminCore.closeBroadcastModal()" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:20px;padding:4px 8px;">✕</button>
+            <button type="button" onclick="AdminCore.closeBroadcastModal()" style="background:var(--bg-secondary);border:1px solid var(--border-default);border-radius:8px;color:var(--text-secondary);cursor:pointer;font-size:16px;padding:4px 10px;">✕</button>
           </div>
 
-          <div style="margin-bottom:14px;">
-            <label style="display:block;font-size:12px;font-weight:700;color:#cbd5e1;margin-bottom:6px;">Phân Loại Thông Báo:</label>
-            <select id="selectNoticeType" class="form-control" style="background:#1e293b;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px 12px;border-radius:8px;width:100%;">
-              <option value="event">🎉 Sự Kiện & Khuyến Mãi Nạp Xu</option>
-              <option value="maintenance">🛠️ Lịch Bảo Trì Hệ Thống Streaming</option>
-              <option value="hot">🔥 Công Chiếu Siêu Phẩm Bom Tấn Mới</option>
-              <option value="general">📢 Thông Báo Chung Từ Ban Quản Trị</option>
-            </select>
+          <div class="admin-modal-body">
+            <div style="margin-bottom:14px;">
+              <label style="display:block;font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">Phân Loại Thông Báo:</label>
+              <select id="selectNoticeType" class="form-control" style="width:100%;">
+                <option value="event">🎉 Sự Kiện &amp; Khuyến Mãi Nạp Xu</option>
+                <option value="maintenance">🛠️ Lịch Bảo Trì Hệ Thống Streaming</option>
+                <option value="hot">🔥 Công Chiếu Siêu Phẩm Bom Tấn Mới</option>
+                <option value="general">📢 Thông Báo Chung Từ Ban Quản Trị</option>
+              </select>
+            </div>
+
+            <div style="margin-bottom:14px;">
+              <label style="display:block;font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">Tiêu Đề Thông Báo:</label>
+              <input type="text" id="inputNoticeTitle" placeholder="Ví dụ: Tặng ngay +20% Xu khi nạp qua MoMo..." class="form-control" style="width:100%;">
+            </div>
+
+            <div>
+              <label style="display:block;font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">Nội Dung Chi Tiết (Hiển thị Banner trên Header web):</label>
+              <textarea id="textareaNoticeContent" rows="3" placeholder="Nhập nội dung ngắn gọn để người xem nắm được thông tin..." class="form-control" style="width:100%;resize:none;"></textarea>
+            </div>
           </div>
 
-          <div style="margin-bottom:14px;">
-            <label style="display:block;font-size:12px;font-weight:700;color:#cbd5e1;margin-bottom:6px;">Tiêu Đề Thông Báo:</label>
-            <input type="text" id="inputNoticeTitle" placeholder="Ví dụ: Tặng ngay +20% Xu khi nạp qua MoMo..." class="form-control" style="background:#1e293b;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px 12px;border-radius:8px;width:100%;">
-          </div>
-
-          <div style="margin-bottom:20px;">
-            <label style="display:block;font-size:12px;font-weight:700;color:#cbd5e1;margin-bottom:6px;">Nội Dung Chi Tiết (Hiển thị Banner trên Header web):</label>
-            <textarea id="textareaNoticeContent" rows="3" placeholder="Nhập nội dung ngắn gọn để người xem nắm được thông tin..." class="form-control" style="background:#1e293b;border:1px solid rgba(255,255,255,0.15);color:#fff;padding:8px 12px;border-radius:8px;width:100%;resize:none;"></textarea>
-          </div>
-
-          <div style="display:flex;justify-content:flex-end;gap:10px;border-top:1px solid rgba(255,255,255,0.1);padding-top:14px;">
+          <div class="admin-modal-footer">
             <button type="button" class="btn btn-outline" onclick="AdminCore.closeBroadcastModal()">Hủy</button>
-            <button type="button" class="btn btn-primary" onclick="AdminCore.sendBroadcastNotice()" style="background:linear-gradient(135deg, #f59e0b 0%, #d97706 100%);cursor:pointer;">
+            <button type="button" class="btn btn-primary" onclick="AdminCore.sendBroadcastNotice()" style="background:linear-gradient(135deg, #f59e0b 0%, #d97706 100%);border-color:#d97706;color:#1c1917;font-weight:700;cursor:pointer;">
               <i data-lucide="send"></i> Phát Sóng Ngay
             </button>
           </div>

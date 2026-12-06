@@ -5,16 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
 
-    <!-- Immediate Authentication Guard (Synchronously runs before DOM paints to prevent unauthorized view) -->
+    <!-- Immediate Authentication Guard & Static Asset Version -->
     <script>
       window.ADMIN_PREFIX = '<%= typeof adminPrefix !== "undefined" ? adminPrefix : "/aphim-quan-tri-2026" %>';
+      window.__ADMIN_ASSET_V__ = '20261205admin15';
     </script>
     <% if (typeof activePage === 'undefined' || activePage !== 'login') { %>
     <script>
       (function() {
         var token = localStorage.getItem('aphim_admin_token') || sessionStorage.getItem('aphim_admin_token') || localStorage.getItem('cinestream_admin_token') || localStorage.getItem('adminToken');
         var cookieToken = (document.cookie.match(/(?:^|;\s*)(?:aphim_admin_token|cinestream_admin_token|adminToken)=([^;]+)/) || [])[1];
-        
+
         // Chỉ xóa cookie nếu quá lớn (> 3800 ký tự) để chống lỗi 400 Header Too Large trên web server
         if (cookieToken && cookieToken.length > 3800) {
           document.cookie = 'aphim_admin_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT';
@@ -28,21 +29,24 @@
           window.location.replace((window.ADMIN_PREFIX || '/aphim-quan-tri-2026') + '/login?redirect=' + encodeURIComponent(window.location.pathname));
           return;
         }
-        // Dọn dẹp cookie rác hoặc cookie tracking cồng kềnh tránh lỗi 400 Header Too Large trên Nginx
+        // Dọn dẹp cookie rác tối đa 1 lần mỗi phiên (hoặc khi header cookie > 1500 ký tự)
         try {
-          var cookiesToClean = [
-            'aphim_user_interests', 
-            'aphim_watched_reels', 
-            'sb-aphim-super-auth-token', 
-            'sb-aphim-super-auth-token.0', 
-            'sb-aphim-super-auth-token.1',
-            'sb-access-token',
-            'sb-refresh-token'
-          ];
-          cookiesToClean.forEach(function(ck) {
-            document.cookie = ck + '=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT';
-            document.cookie = ck + '=; path=/reels; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT';
-          });
+          if (!sessionStorage.getItem('aphim_adm_ck_clean') || document.cookie.length > 1500) {
+            var cookiesToClean = [
+              'aphim_user_interests',
+              'aphim_watched_reels',
+              'sb-aphim-super-auth-token',
+              'sb-aphim-super-auth-token.0',
+              'sb-aphim-super-auth-token.1',
+              'sb-access-token',
+              'sb-refresh-token'
+            ];
+            cookiesToClean.forEach(function(ck) {
+              document.cookie = ck + '=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+              document.cookie = ck + '=; path=/reels; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+            });
+            sessionStorage.setItem('aphim_adm_ck_clean', '1');
+          }
         } catch(e) {}
       })();
     </script>
@@ -62,24 +66,26 @@
 
     <title><%= typeof title !== 'undefined' ? title : 'Admin Suite' %> | APhim Super Enterprise</title>
 
-    <!-- Google Fonts -->
+    <!-- Google Fonts (Async non-blocking, trimmed to used weights only) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@600;700;800&family=Montserrat:wght@800;900&display=swap">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@600;700;800&family=Montserrat:wght@800;900&display=swap" media="print" onload="this.media='all'">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" media="print" onload="this.media='all'">
     <noscript>
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@600;700;800&family=Montserrat:wght@800;900&display=swap">
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap">
     </noscript>
 
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Lucide Icons (Pinned 1.88.0 for { root } scoping support + defer) -->
+    <script src="https://unpkg.com/lucide@1.88.0/dist/umd/lucide.min.js" defer></script>
 
-    <!-- Chart.js for Pro Analytics -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <% if (typeof activePage !== 'undefined' && activePage === 'dashboard') { %>
+    <!-- Chart.js for Pro Analytics (Dashboard only + defer) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+    <% } %>
 
     <!-- Enterprise Master Admin Stylesheet -->
-    <link rel="stylesheet" href="/css/admin-enterprise.css?v=133">
-    
+    <link rel="stylesheet" href="/css/admin-enterprise.css?v=20261205admin10">
+
     <script>
       (function() {
         try {
@@ -89,13 +95,5 @@
         } catch(e) {}
       })();
     </script>
-    
-    <style>
-      /* Smooth transitions and warm cream custom scrollbar */
-      ::-webkit-scrollbar { width: 6px; height: 6px; }
-      ::-webkit-scrollbar-track { background: #f5f0e6; }
-      ::-webkit-scrollbar-thumb { background: #dcd3c4; border-radius: 4px; }
-      ::-webkit-scrollbar-thumb:hover { background: #4f46e5; }
-    </style>
 </head>
 <body data-page="<%= typeof activePage !== 'undefined' ? activePage : 'dashboard' %>">

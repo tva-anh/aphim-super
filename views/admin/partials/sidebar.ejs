@@ -1,4 +1,4 @@
-<aside class="admin-sidebar" id="adminSidebar">
+<aside class="admin-sidebar" id="adminSidebar" aria-label="Điều hướng quản trị">
   <!-- Brand Logo & Collapse Toggle -->
   <div class="sidebar-header">
     <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>" class="sidebar-brand" title="APhim Super Enterprise">
@@ -10,8 +10,11 @@
         <span class="brand-badge">ENTERPRISE</span>
       </div>
     </a>
-    <button type="button" class="sidebar-collapse-toggle-btn" id="btnToggleSidebarCollapse" title="Thu gọn / Mở rộng Menu (Ctrl + B)">
+    <button type="button" class="sidebar-collapse-toggle-btn" id="btnToggleSidebarCollapse" title="Thu gọn / Mở rộng Menu (Ctrl + B)" aria-label="Thu gọn hoặc mở rộng menu">
       <i data-lucide="panel-left-close" id="sidebarCollapseIcon"></i>
+    </button>
+    <button type="button" class="sidebar-mobile-close-btn" id="btnCloseMobileSidebar" title="Đóng menu điều hướng" aria-label="Đóng menu điều hướng" onclick="if(window.closeMobileSidebar){window.closeMobileSidebar();}else{var s=document.getElementById('adminSidebar');var b=document.getElementById('adminSidebarBackdrop');var t=document.getElementById('mobileMenuToggle');if(s)s.classList.remove('mobile-open');if(b)b.classList.remove('open');document.body.classList.remove('mobile-sidebar-open');if(t)t.setAttribute('aria-expanded','false');}">
+      <i data-lucide="x"></i>
     </button>
   </div>
 
@@ -91,16 +94,18 @@
   <div class="sidebar-footer">
     <div class="admin-user-card">
       <div class="user-avatar-wrap" title="Super Admin Pro (ROOT ACCESS)">
-        <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80" alt="Super Admin" class="user-avatar" id="currentAdminAvatar">
+        <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80" alt="Super Admin" class="user-avatar" id="currentAdminAvatar" decoding="async">
         <div class="status-indicator online"></div>
       </div>
       <div class="user-info">
         <div class="user-name" id="currentAdminName">Super Admin Pro</div>
         <div class="user-role">ROOT ACCESS</div>
       </div>
-      <button class="icon-btn" id="btnAdminLogout" title="Đăng Xuất">
+      <button type="button" class="icon-btn" id="btnAdminLogout" title="Đăng Xuất" aria-label="Đăng xuất khỏi hệ thống">
         <i data-lucide="log-out"></i>
       </button>
     </div>
   </div>
 </aside>
+<!-- Mobile Off-Canvas Sidebar Backdrop -->
+<div class="admin-sidebar-backdrop" id="adminSidebarBackdrop" aria-hidden="true"></div>

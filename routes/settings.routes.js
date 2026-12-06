@@ -7,11 +7,28 @@ const router  = express.Router();
 const { requireAdmin } = require('../middleware/adminAuth.middleware');
 const { supabaseAdmin } = require('../lib/supabase');
 const AdminLog = require('../models/AdminLog');
+const { uploadAdminInterestImage } = require('../lib/adminMediaStorage');
 
-// ── In-Memory SWR Cache cho các public settings endpoints (0ms RAM + single-flight) ──
+// ── In-Memory SWR Cache cho các settings & backdrops endpoints (0ms RAM + single-flight + bounded) ──
+const fs = require('fs');
+const path = require('path');
 const SETTINGS_SWR_TTL = 5 * 60 * 1000;
+const ADMIN_SETTINGS_SWR_TTL = 30 * 1000;
+const MOVIE_BACKDROPS_SWR_TTL = 30 * 60 * 1000;
+const MAX_SETTINGS_CACHE_ENTRIES = 250;
 const _settingsCache = new Map();
 const _settingsInFlight = new Map();
+let _settingsCacheEpoch = 0;
+
+function setSettingsCacheValue(cacheKey, value) {
+    if (_settingsCache.has(cacheKey)) {
+        _settingsCache.delete(cacheKey);
+    } else if (_settingsCache.size >= MAX_SETTINGS_CACHE_ENTRIES) {
+        const oldestKey = _settingsCache.keys().next().value;
+        if (oldestKey !== undefined) _settingsCache.delete(oldestKey);
+    }
+    _settingsCache.set(cacheKey, { value, ts: Date.now() });
+}
 
 function withSettingsTimeout(promise, ms, fallbackValue) {
     return Promise.race([
@@ -24,22 +41,30 @@ async function getCachedSettingEntry(cacheKey, ttlMs, loaderFn, timeoutMs = 3500
     const now = Date.now();
     const cached = _settingsCache.get(cacheKey);
     if (cached && (now - cached.ts < ttlMs)) {
+        // Touch recency for LRU ordering
+        _settingsCache.delete(cacheKey);
+        _settingsCache.set(cacheKey, cached);
         return { value: cached.value, state: 'HIT' };
     }
 
     const triggerRefresh = () => {
-        if (_settingsInFlight.has(cacheKey)) return _settingsInFlight.get(cacheKey);
+        const reqEpoch = _settingsCacheEpoch;
+        const existing = _settingsInFlight.get(cacheKey);
+        if (existing && existing.epoch === reqEpoch) return existing.promise;
         const p = Promise.resolve()
             .then(() => withSettingsTimeout(loaderFn(), timeoutMs, null))
             .then((fresh) => {
-                if (fresh !== null && fresh !== undefined) {
-                    _settingsCache.set(cacheKey, { value: fresh, ts: Date.now() });
+                if (fresh !== null && fresh !== undefined && reqEpoch === _settingsCacheEpoch) {
+                    setSettingsCacheValue(cacheKey, fresh);
                 }
                 return fresh;
             })
             .catch(() => null)
-            .finally(() => { _settingsInFlight.delete(cacheKey); });
-        _settingsInFlight.set(cacheKey, p);
+            .finally(() => {
+                const cur = _settingsInFlight.get(cacheKey);
+                if (cur && cur.promise === p) _settingsInFlight.delete(cacheKey);
+            });
+        _settingsInFlight.set(cacheKey, { epoch: reqEpoch, promise: p });
         return p;
     };
 
@@ -56,13 +81,20 @@ async function getCachedSettingEntry(cacheKey, ttlMs, loaderFn, timeoutMs = 3500
 }
 
 function invalidateSettingsCache(prefix = '') {
+    _settingsCacheEpoch++;
     if (!prefix) {
         _settingsCache.clear();
+        _settingsInFlight.clear();
         return;
     }
     for (const key of _settingsCache.keys()) {
         if (key === prefix || key.startsWith(prefix)) {
             _settingsCache.delete(key);
+        }
+    }
+    for (const key of _settingsInFlight.keys()) {
+        if (key === prefix || key.startsWith(prefix)) {
+            _settingsInFlight.delete(key);
         }
     }
 }
@@ -437,6 +469,8 @@ router.put('/desktop-hero-showcase', requireAdmin, async (req, res) => {
             updated_at: new Date().toISOString()
         }, { onConflict: 'key' });
 
+        invalidateSettingsCache('desktop-hero-showcase');
+        invalidateSettingsCache('admin:all-settings');
         if (typeof global.invalidateHeroCache === 'function') {
             global.invalidateHeroCache();
         }
@@ -518,6 +552,8 @@ router.put('/desktop-hero-autoslide', requireAdmin, async (req, res) => {
             updated_at: new Date().toISOString()
         }, { onConflict: 'key' });
 
+        invalidateSettingsCache('desktop-hero-autoslide');
+        invalidateSettingsCache('admin:all-settings');
         if (typeof global.invalidateHeroCache === 'function') {
             global.invalidateHeroCache();
         }
@@ -636,6 +672,8 @@ router.put('/desktop-interests', requireAdmin, async (req, res) => {
             updated_at: new Date().toISOString()
         }, { onConflict: 'key' });
 
+        invalidateSettingsCache('desktop-interests');
+        invalidateSettingsCache('admin:all-settings');
         if (typeof global.invalidateInterestsCache === 'function') {
             global.invalidateInterestsCache();
         }
@@ -647,69 +685,140 @@ router.put('/desktop-interests', requireAdmin, async (req, res) => {
     }
 });
 
-// ── GET /api/settings/movie-backdrops — Tìm kiếm & Tải tất cả Backdrop & Logo TMDB cho phim ──
+// ── POST /api/settings/upload-interest-image — Nén ảnh PNG/WebP xóa phông siêu nhẹ lên Cloudflare R2 ──
+router.post('/upload-interest-image', requireAdmin, async (req, res) => {
+    try {
+        const { dataUrl, cardId, cardIndex, trimTransparent = true } = req.body || {};
+        if (!dataUrl || typeof dataUrl !== 'string') {
+            return res.status(400).json({ success: false, message: 'Thiếu dữ liệu ảnh tải lên.' });
+        }
+
+        const slotSlug = cardId
+            ? `interest-${cardId}`
+            : `interest-slot-${Number.isInteger(Number(cardIndex)) && Number(cardIndex) >= 0 ? Number(cardIndex) + 1 : Date.now()}`;
+
+        const result = await uploadAdminInterestImage({
+            dataUrl,
+            slotKey: slotSlug,
+            trimTransparent: trimTransparent !== false,
+            maxWidth: 760,
+            maxHeight: 440
+        });
+
+        if (AdminLog && typeof AdminLog.create === 'function') {
+            AdminLog.create({
+                admin_id: req.admin.id,
+                admin_name: req.admin.profile?.name || 'Admin',
+                action: 'upload_interest_image',
+                target_type: 'setting',
+                target_id: slotSlug,
+                after: {
+                    url: result.url,
+                    provider: result.provider,
+                    originalBytes: result.originalBytes,
+                    optimizedBytes: result.optimizedBytes,
+                    hasTransparency: result.hasTransparency
+                },
+                note: `Tải ảnh thẻ "Bạn đang quan tâm gì?" (${Math.round(result.originalBytes / 1024)}KB → ${Math.round(result.optimizedBytes / 1024)}KB WebP)`,
+                ip: req.ip
+            }).catch(() => {});
+        }
+
+        return res.json({
+            success: true,
+            url: result.url,
+            provider: result.provider,
+            originalBytes: result.originalBytes,
+            optimizedBytes: result.optimizedBytes,
+            savedPercent: result.savedPercent,
+            hasTransparency: result.hasTransparency,
+            width: result.width,
+            height: result.height,
+            message: `Đã nén ảnh thành công (${Math.round(result.originalBytes / 1024)}KB → ${Math.round(result.optimizedBytes / 1024)}KB WebP)!`
+        });
+    } catch (err) {
+        console.error('[Upload Interest Image Error]', err);
+        return res.status(400).json({
+            success: false,
+            message: err.message || 'Lỗi khi nén và tải ảnh lên đám mây.'
+        });
+    }
+});
+
+// ── GET /api/settings/movie-backdrops — Tìm kiếm & Tải tất cả Backdrop & Logo TMDB cho phim (Parallel + 30m SWR RAM Cache) ──
+async function fetchJsonWithTimeout(url, timeoutMs = 4500) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) return null;
+        return await res.json();
+    } catch (_) {
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 router.get('/movie-backdrops', async (req, res) => {
     try {
         const { query = '', name = '', origin_name = '', tmdbId, mediaType, slug = '' } = req.query;
-        const TMDB_KEY = process.env.TMDB_API_KEY || '5fb3c8d9ad2ca4cd2029836befcc3ab5';
+        const cleanSlugKey = String(slug || '').trim().toLowerCase();
+        const cleanTmdbIdKey = tmdbId ? String(tmdbId).trim() : '';
+        const fallbackKey = (!cleanSlugKey && !cleanTmdbIdKey)
+            ? String(origin_name || name || query || '').trim().toLowerCase()
+            : '';
+        const cacheKey = `movie-backdrops:${cleanSlugKey || fallbackKey}|${cleanTmdbIdKey}`;
 
-        let targetId = tmdbId ? parseInt(tmdbId, 10) : null;
-        let targetType = mediaType || null;
-        let movieDetail = null;
+        const loadMovieBackdrops = async () => {
+            const TMDB_KEY = process.env.TMDB_API_KEY || '5fb3c8d9ad2ca4cd2029836befcc3ab5';
 
-        // 1. Nếu có slug, trước tiên lấy thông tin chi tiết từ PhimAPI để trích xuất TMDB ID chuẩn xác nhất
-        if (slug) {
-            try {
-                const pRes = await fetch(`https://phimapi.com/phim/${encodeURIComponent(slug)}`);
-                const pData = await pRes.json();
-                if (pData.status === true && pData.movie) {
+            let targetId = tmdbId ? parseInt(tmdbId, 10) : null;
+            let targetType = mediaType || null;
+            let movieDetail = null;
+
+            // 1. Nếu có slug, truy vấn SONG SONG PhimAPI + OPhim + MoMo Cinema (đã cache RAM) thay vì nối tiếp
+            if (slug) {
+                const movieRoutes = (() => {
+                    try { return require('./movie.routes'); } catch (_) { return null; }
+                })();
+
+                const [pRes, oRes, momoRes] = await Promise.allSettled([
+                    (movieRoutes && typeof movieRoutes.fetchPhimApiCached === 'function')
+                        ? movieRoutes.fetchPhimApiCached(`/phim/${encodeURIComponent(slug)}`)
+                        : fetchJsonWithTimeout(`https://phimapi.com/phim/${encodeURIComponent(slug)}`, 3500),
+                    fetchJsonWithTimeout(`https://ophim1.com/phim/${encodeURIComponent(slug)}`, 3500),
+                    (movieRoutes && typeof movieRoutes.fetchFromMoMoCinema === 'function')
+                        ? movieRoutes.fetchFromMoMoCinema()
+                        : Promise.resolve(null)
+                ]);
+
+                const pData = pRes.status === 'fulfilled' ? pRes.value : null;
+                if (pData && pData.status === true && pData.movie) {
                     movieDetail = pData.movie;
                     if (!targetId && movieDetail.tmdb && movieDetail.tmdb.id) {
                         targetId = parseInt(movieDetail.tmdb.id, 10);
                         targetType = movieDetail.tmdb.type || (movieDetail.type === 'series' || movieDetail.type === 'hoathinh' || movieDetail.type === 'tvshows' ? 'tv' : 'movie');
                     }
                 }
-            } catch (e) {}
 
-            if (!targetId && !movieDetail) {
-                try {
-                    const ophimRes = await fetch(`https://ophim1.com/phim/${encodeURIComponent(slug)}`);
-                    const ophimData = await ophimRes.json();
-                    if (ophimData.status === 'success' && ophimData.data?.item) {
+                if (!targetId && !movieDetail) {
+                    const ophimData = oRes.status === 'fulfilled' ? oRes.value : null;
+                    if (ophimData && ophimData.status === 'success' && ophimData.data?.item) {
                         movieDetail = ophimData.data.item;
                         if (movieDetail.tmdb && movieDetail.tmdb.id) {
                             targetId = parseInt(movieDetail.tmdb.id, 10);
                             targetType = movieDetail.tmdb.type || (movieDetail.type === 'series' ? 'tv' : 'movie');
                         }
                     }
-                } catch (e) {}
-            }
+                }
 
-            // 1.3 Kiểm tra tiếp từ nguồn MoMo Cinema (Phim Chiếu Rạp)
-            if (!targetId && !movieDetail) {
-                try {
-                    let momoItems = null;
-                    try {
-                        const movieRoutes = require('./movie.routes');
-                        if (typeof movieRoutes.fetchFromMoMoCinema === 'function') {
-                            momoItems = await movieRoutes.fetchFromMoMoCinema();
-                        }
-                    } catch (errLocal) {}
-
-                    if (!momoItems) {
-                        const momoRes = await fetch(`http://127.0.0.1:${process.env.PORT || 3005}/api/movies/cinema-hot`).catch(() => null);
-                        if (momoRes && momoRes.ok) {
-                            const momoData = await momoRes.json();
-                            if (momoData.success && Array.isArray(momoData.items)) {
-                                momoItems = momoData.items;
-                            }
-                        }
-                    }
-
+                if (!targetId && !movieDetail) {
+                    const momoItems = momoRes.status === 'fulfilled' ? momoRes.value : null;
                     if (Array.isArray(momoItems)) {
                         const cleanTargetSlug = (slug || '').trim().toLowerCase();
                         const cleanTargetName = (name || query || '').trim().toLowerCase();
-                        const mFound = momoItems.find(m => 
+                        const mFound = momoItems.find(m =>
                             (cleanTargetSlug && m.slug === cleanTargetSlug) ||
                             (cleanTargetName && m.name && m.name.toLowerCase().includes(cleanTargetName)) ||
                             (cleanTargetName && m.slug && cleanTargetName.includes(m.slug))
@@ -724,60 +833,58 @@ router.get('/movie-backdrops', async (req, res) => {
                             };
                         }
                     }
-                } catch (e) {}
+                }
             }
-        }
 
-        // 2. Tìm kiếm qua TMDB Multi Search nếu vẫn chưa có TMDB ID
-        if (!targetId) {
-            const searchTerms = [origin_name, name, query, slug.replace(/-/g, ' ')].filter(Boolean);
-            for (const term of searchTerms) {
-                if (targetId) break;
-                try {
-                    const multiRes = await fetch(`https://api.tmdb.org/3/search/multi?api_key=${TMDB_KEY}&query=${encodeURIComponent(term)}&include_adult=false`);
-                    const multiData = await multiRes.json();
-                    if (multiData.results && multiData.results.length > 0) {
-                        const validResults = multiData.results.filter(r => r.media_type === 'movie' || r.media_type === 'tv');
-                        if (validResults.length > 0) {
-                            const bestMatch = validResults.sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))[0];
-                            targetId = bestMatch.id;
-                            targetType = bestMatch.media_type;
-                            break;
+            // 2. Song song hóa TMDB Multi Search cho tất cả từ khóa thay vì vòng for tuần tự
+            if (!targetId) {
+                const rawTerms = [origin_name, name, query, slug.replace(/-/g, ' ')].filter(Boolean);
+                const searchTerms = Array.from(new Set(rawTerms.map(t => String(t).trim()).filter(Boolean)));
+                if (searchTerms.length > 0) {
+                    const searchResults = await Promise.allSettled(
+                        searchTerms.map(term =>
+                            fetchJsonWithTimeout(`https://api.tmdb.org/3/search/multi?api_key=${TMDB_KEY}&query=${encodeURIComponent(term)}&include_adult=false`, 4000)
+                        )
+                    );
+                    for (const resItem of searchResults) {
+                        const multiData = resItem.status === 'fulfilled' ? resItem.value : null;
+                        if (multiData && Array.isArray(multiData.results) && multiData.results.length > 0) {
+                            const validResults = multiData.results.filter(r => r.media_type === 'movie' || r.media_type === 'tv');
+                            if (validResults.length > 0) {
+                                const bestMatch = validResults.sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))[0];
+                                targetId = bestMatch.id;
+                                targetType = bestMatch.media_type;
+                                break;
+                            }
                         }
                     }
-                } catch (e) {}
-            }
-        }
-
-        if (!targetType) {
-            targetType = 'movie';
-        }
-
-        const backdrops = [];
-        const posters = [];
-        const logos = [];
-
-        // 3. Fetch images từ TMDB nếu có targetId
-        if (targetId) {
-            try {
-                let imgRes = await fetch(`https://api.tmdb.org/3/${targetType}/${targetId}/images?api_key=${TMDB_KEY}&include_image_language=vi,en,zh,ja,ko,null`);
-                let imgData = await imgRes.json();
-
-                // Nếu không có kết quả ảnh, thử đảo ngược giữa tv <-> movie
-                if ((!imgData.backdrops || !imgData.backdrops.length) && (!imgData.logos || !imgData.logos.length)) {
-                    const altType = targetType === 'tv' ? 'movie' : 'tv';
-                    const altRes = await fetch(`https://api.tmdb.org/3/${altType}/${targetId}/images?api_key=${TMDB_KEY}&include_image_language=vi,en,zh,ja,ko,null`);
-                    const altData = await altRes.json();
-                    if ((altData.backdrops && altData.backdrops.length) || (altData.logos && altData.logos.length)) {
-                        targetType = altType;
-                        imgData = altData;
-                    }
                 }
+            }
 
-                if (imgData.posters && Array.isArray(imgData.posters)) {
-                    imgData.posters
-                        .slice(0, 24)
-                        .forEach(p => {
+            if (!targetType) {
+                targetType = 'movie';
+            }
+
+            const backdrops = [];
+            const posters = [];
+            const logos = [];
+
+            // 3. Fetch images từ TMDB nếu có targetId
+            if (targetId) {
+                try {
+                    let imgData = await fetchJsonWithTimeout(`https://api.tmdb.org/3/${targetType}/${targetId}/images?api_key=${TMDB_KEY}&include_image_language=vi,en,zh,ja,ko,null`, 4500);
+
+                    if (!imgData || ((!imgData.backdrops || !imgData.backdrops.length) && (!imgData.logos || !imgData.logos.length))) {
+                        const altType = targetType === 'tv' ? 'movie' : 'tv';
+                        const altData = await fetchJsonWithTimeout(`https://api.tmdb.org/3/${altType}/${targetId}/images?api_key=${TMDB_KEY}&include_image_language=vi,en,zh,ja,ko,null`, 4500);
+                        if (altData && ((altData.backdrops && altData.backdrops.length) || (altData.logos && altData.logos.length))) {
+                            targetType = altType;
+                            imgData = altData;
+                        }
+                    }
+
+                    if (imgData && Array.isArray(imgData.posters)) {
+                        imgData.posters.slice(0, 24).forEach(p => {
                             posters.push({
                                 url: `https://image.tmdb.org/t/p/original${p.file_path}`,
                                 previewUrl: `https://image.tmdb.org/t/p/w500${p.file_path}`,
@@ -787,86 +894,90 @@ router.get('/movie-backdrops', async (req, res) => {
                                 voteAverage: p.vote_average
                             });
                         });
-                }
+                    }
 
-                if (imgData.backdrops && Array.isArray(imgData.backdrops)) {
-                    imgData.backdrops
-                        .filter(b => (!b.aspect_ratio || b.aspect_ratio >= 1.2) && (!b.width || !b.height || b.width > b.height))
-                        .slice(0, 24)
-                        .forEach(b => {
-                            backdrops.push({
-                                url: `https://image.tmdb.org/t/p/original${b.file_path}`,
-                                previewUrl: `https://image.tmdb.org/t/p/w780${b.file_path}`,
-                                width: b.width,
-                                height: b.height,
-                                aspectRatio: b.aspect_ratio,
-                                voteAverage: b.vote_average
+                    if (imgData && Array.isArray(imgData.backdrops)) {
+                        imgData.backdrops
+                            .filter(b => (!b.aspect_ratio || b.aspect_ratio >= 1.2) && (!b.width || !b.height || b.width > b.height))
+                            .slice(0, 24)
+                            .forEach(b => {
+                                backdrops.push({
+                                    url: `https://image.tmdb.org/t/p/original${b.file_path}`,
+                                    previewUrl: `https://image.tmdb.org/t/p/w780${b.file_path}`,
+                                    width: b.width,
+                                    height: b.height,
+                                    aspectRatio: b.aspect_ratio,
+                                    voteAverage: b.vote_average
+                                });
+                            });
+                    }
+
+                    if (imgData && Array.isArray(imgData.logos)) {
+                        imgData.logos.slice(0, 20).forEach(l => {
+                            logos.push({
+                                url: `https://image.tmdb.org/t/p/w500${l.file_path}`,
+                                previewUrl: `https://image.tmdb.org/t/p/w300${l.file_path}`,
+                                lang: l.iso_639_1 || 'en',
+                                aspectRatio: l.aspect_ratio
                             });
                         });
+                    }
+                } catch (e) {
+                    console.warn('[TMDB Image Fetch Warning]', e);
                 }
+            }
 
-                if (imgData.logos && Array.isArray(imgData.logos)) {
-                    imgData.logos.slice(0, 20).forEach(l => {
-                        logos.push({
-                            url: `https://image.tmdb.org/t/p/w500${l.file_path}`,
-                            previewUrl: `https://image.tmdb.org/t/p/w300${l.file_path}`,
-                            lang: l.iso_639_1 || 'en',
-                            aspectRatio: l.aspect_ratio
+            // 4. Bổ sung ảnh từ movieDetail nếu có
+            if (movieDetail) {
+                if (movieDetail.poster_url) {
+                    const fullPoster = movieDetail.poster_url.startsWith('http') ? movieDetail.poster_url : `https://phimimg.com/${movieDetail.poster_url.replace(/^\//, '')}`;
+                    if (!posters.some(p => p.url === fullPoster)) {
+                        posters.unshift({
+                            url: fullPoster,
+                            previewUrl: fullPoster,
+                            width: 800,
+                            height: 1200,
+                            isPrimary: true
                         });
-                    });
+                    }
                 }
-            } catch (e) {
-                console.warn('[TMDB Image Fetch Warning]', e);
-            }
-        }
-
-        // 4. Bổ sung ảnh từ movieDetail nếu có
-        if (movieDetail) {
-            if (movieDetail.poster_url) {
-                const fullPoster = movieDetail.poster_url.startsWith('http') ? movieDetail.poster_url : `https://phimimg.com/${movieDetail.poster_url.replace(/^\//, '')}`;
-                if (!posters.some(p => p.url === fullPoster)) {
-                    posters.unshift({
-                        url: fullPoster,
-                        previewUrl: fullPoster,
-                        width: 800,
-                        height: 1200,
-                        isPrimary: true
-                    });
+                if (movieDetail.thumb_url) {
+                    const fullThumb = movieDetail.thumb_url.startsWith('http') ? movieDetail.thumb_url : `https://phimimg.com/${movieDetail.thumb_url.replace(/^\//, '')}`;
+                    if (!backdrops.some(b => b.url === fullThumb)) {
+                        backdrops.unshift({
+                            url: fullThumb,
+                            previewUrl: fullThumb,
+                            width: 1920,
+                            height: 1080,
+                            isPrimary: true
+                        });
+                    }
                 }
             }
-            if (movieDetail.thumb_url) {
-                const fullThumb = movieDetail.thumb_url.startsWith('http') ? movieDetail.thumb_url : `https://phimimg.com/${movieDetail.thumb_url.replace(/^\//, '')}`;
-                if (!backdrops.some(b => b.url === fullThumb)) {
-                    backdrops.unshift({
-                        url: fullThumb,
-                        previewUrl: fullThumb,
-                        width: 1920,
-                        height: 1080,
-                        isPrimary: true
-                    });
-                }
-            }
-        }
 
-        // 5. Bổ sung Logo Tiếng Việt (Local Assets & Curated Calligraphy Logos)
-        try {
-            const fs = require('fs');
-            const path = require('path');
-            const localLogosDir = path.join(__dirname, '..', 'public', 'images', 'logos');
-            const cleanSlug = (slug || '').trim().toLowerCase();
-            const cleanName = (name || '').trim().toLowerCase();
+            // 5. Bổ sung Logo Tiếng Việt (Async fs.promises.access, không block event loop)
+            try {
+                const localLogosDir = path.join(__dirname, '..', 'public', 'images', 'logos');
+                const cleanSlug = (slug || '').trim().toLowerCase();
+                const cleanName = (name || '').trim().toLowerCase();
 
-            if (cleanSlug) {
-                const possibleFiles = [
-                    `${cleanSlug}.png`,
-                    `${cleanSlug}.webp`,
-                    `${cleanSlug}-logo.png`,
-                    `${cleanSlug}-logo.webp`
-                ];
-                for (const file of possibleFiles) {
-                    const fullPath = path.join(localLogosDir, file);
-                    if (fs.existsSync(fullPath)) {
-                        const localUrl = `/images/logos/${file}`;
+                if (cleanSlug) {
+                    const possibleFiles = [
+                        `${cleanSlug}.png`,
+                        `${cleanSlug}.webp`,
+                        `${cleanSlug}-logo.png`,
+                        `${cleanSlug}-logo.webp`
+                    ];
+                    const checks = await Promise.all(
+                        possibleFiles.map(file =>
+                            fs.promises.access(path.join(localLogosDir, file))
+                                .then(() => file)
+                                .catch(() => null)
+                        )
+                    );
+                    const matchedFile = checks.find(Boolean);
+                    if (matchedFile) {
+                        const localUrl = `/images/logos/${matchedFile}`;
                         if (!logos.some(l => l.url === localUrl)) {
                             logos.unshift({
                                 url: localUrl,
@@ -875,44 +986,49 @@ router.get('/movie-backdrops', async (req, res) => {
                                 isVietnamese: true,
                                 name: 'Logo Tiếng Việt'
                             });
-                            break;
                         }
                     }
                 }
-            }
 
-            // Đặc biệt bổ sung cho phim Thập Vạn Cuồng Hoa Nhập Mộng Lai
-            if (cleanSlug.includes('thap-van-cuong-hoa') || cleanName.includes('thập vạn cuồng hoa') || (origin_name && origin_name.toLowerCase().includes('blossom in darkness'))) {
-                const tvLogoUrl = '/images/logos/thap-van-cuong-hoa-nhap-mong-lai.png';
-                if (!logos.some(l => l.url === tvLogoUrl || l.url === '/images/logos/thap-van-cuong-hoa-nhap-mong-lai.webp')) {
-                    logos.unshift({
-                        url: tvLogoUrl,
-                        previewUrl: '/images/logos/thap-van-cuong-hoa-nhap-mong-lai.webp',
-                        lang: 'vi',
-                        isVietnamese: true,
-                        name: 'Logo Tiếng Việt (Thập Vạn Cuồng Hoa Nhập Mộng Lai)'
-                    });
+                // Đặc biệt bổ sung cho phim Thập Vạn Cuồng Hoa Nhập Mộng Lai
+                if (cleanSlug.includes('thap-van-cuong-hoa') || cleanName.includes('thập vạn cuồng hoa') || (origin_name && origin_name.toLowerCase().includes('blossom in darkness'))) {
+                    const tvLogoUrl = '/images/logos/thap-van-cuong-hoa-nhap-mong-lai.png';
+                    if (!logos.some(l => l.url === tvLogoUrl || l.url === '/images/logos/thap-van-cuong-hoa-nhap-mong-lai.webp')) {
+                        logos.unshift({
+                            url: tvLogoUrl,
+                            previewUrl: '/images/logos/thap-van-cuong-hoa-nhap-mong-lai.webp',
+                            lang: 'vi',
+                            isVietnamese: true,
+                            name: 'Logo Tiếng Việt (Thập Vạn Cuồng Hoa Nhập Mộng Lai)'
+                        });
+                    }
                 }
+
+                logos.sort((a, b) => {
+                    if (a.isVietnamese || a.lang === 'vi') return -1;
+                    if (b.isVietnamese || b.lang === 'vi') return 1;
+                    return 0;
+                });
+            } catch (eLogo) {
+                console.warn('[Logo VN Enrichment Warning]', eLogo.message);
             }
 
-            // Ưu tiên Logo tiếng Việt lên đầu danh sách
-            logos.sort((a, b) => {
-                if (a.isVietnamese || a.lang === 'vi') return -1;
-                if (b.isVietnamese || b.lang === 'vi') return 1;
-                return 0;
-            });
-        } catch (eLogo) {
-            console.warn('[Logo VN Enrichment Warning]', eLogo.message);
-        }
+            return {
+                success: true,
+                tmdbId: targetId,
+                mediaType: targetType,
+                posters,
+                backdrops,
+                logos
+            };
+        };
 
-        return res.json({
-            success: true,
-            tmdbId: targetId,
-            mediaType: targetType,
-            posters,
-            backdrops,
-            logos
-        });
+        const result = await getCachedSettingEntry(cacheKey, MOVIE_BACKDROPS_SWR_TTL, loadMovieBackdrops, 12000);
+        res.setHeader('X-Settings-Cache', result.state);
+        if (result.value) {
+            return res.json(result.value);
+        }
+        return res.json({ success: true, tmdbId: null, mediaType: 'movie', posters: [], backdrops: [], logos: [] });
     } catch (err) {
         return res.status(500).json({ success: false, message: err.message, posters: [], backdrops: [], logos: [] });
     }
@@ -933,6 +1049,8 @@ router.put('/mobile-3d-showcase', requireAdmin, async (req, res) => {
             updated_at: new Date().toISOString()
         }, { onConflict: 'key' });
 
+        invalidateSettingsCache('mobile-3d-showcase');
+        invalidateSettingsCache('admin:all-settings');
         if (typeof global.invalidateMobile3DShowcaseCache === 'function') {
             global.invalidateMobile3DShowcaseCache();
         }
@@ -957,21 +1075,25 @@ router.put('/mobile-3d-showcase', requireAdmin, async (req, res) => {
     }
 });
 
-// ── GET /api/settings — Admin, toàn bộ settings ──────────────────────────────
+// ── GET /api/settings — Admin, toàn bộ settings (30s SWR RAM Cache) ──────────
 router.get('/', requireAdmin, async (req, res) => {
     try {
-        const { data: rows } = await supabaseAdmin
-            .from('system_settings')
-            .select('*')
-            .order('category');
-
-        return res.json({ success: true, data: rows || [] });
+        const result = await getCachedSettingEntry('admin:all-settings', ADMIN_SETTINGS_SWR_TTL, async () => {
+            const { data: rows, error } = await supabaseAdmin
+                .from('system_settings')
+                .select('*')
+                .order('category');
+            if (error) return null;
+            return rows || [];
+        });
+        res.setHeader('X-Settings-Cache', result.state);
+        return res.json({ success: true, data: result.value || [] });
     } catch (err) {
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
     }
 });
 
-// ── PUT /api/settings — Admin, cập nhật setting ──────────────────────────────
+// ── PUT /api/settings — Admin, cập nhật setting (Single Bulk Upsert) ─────────
 router.put('/', requireAdmin, async (req, res) => {
     try {
         const { updates } = req.body; // [{ key, value, category }]
@@ -979,22 +1101,41 @@ router.put('/', requireAdmin, async (req, res) => {
             return res.status(400).json({ success: false, message: 'Dữ liệu cập nhật không hợp lệ.' });
         }
 
+        const nowIso = new Date().toISOString();
+        // Deduplicate by key (last value wins) để tránh lỗi Postgres SQLSTATE 21000 khi bulk upsert
+        const dedupedByKey = new Map();
         for (const u of updates) {
-            await supabaseAdmin.from('system_settings').upsert({
-                key: u.key, value: u.value,
+            if (!u || !u.key) continue;
+            const cleanKey = String(u.key).trim();
+            if (!cleanKey) continue;
+            dedupedByKey.set(cleanKey, {
+                key: cleanKey,
+                value: u.value,
                 category: u.category || 'general',
-                updated_at: new Date().toISOString()
-            }, { onConflict: 'key' });
+                updated_at: nowIso
+            });
         }
+        const rows = Array.from(dedupedByKey.values());
+
+        if (rows.length === 0) {
+            return res.status(400).json({ success: false, message: 'Dữ liệu cập nhật không hợp lệ.' });
+        }
+
+        const { error: upsertErr } = await supabaseAdmin
+            .from('system_settings')
+            .upsert(rows, { onConflict: 'key' });
+        if (upsertErr) throw upsertErr;
 
         invalidateSettingsCache();
         if (typeof global.invalidateHomepageCache === 'function') global.invalidateHomepageCache();
 
-        await AdminLog.create({
-            admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
-            action: 'update_settings', target_type: 'setting',
-            after: updates, ip: req.ip
-        });
+        if (AdminLog && typeof AdminLog.create === 'function') {
+            AdminLog.create({
+                admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
+                action: 'update_settings', target_type: 'setting',
+                after: updates, ip: req.ip
+            }).catch(() => {});
+        }
 
         return res.json({ success: true, message: 'Đã cập nhật cài đặt hệ thống.' });
     } catch (err) {
@@ -1028,12 +1169,17 @@ router.get('/banners', async (req, res) => {
     }
 });
 
-// ── GET /api/banners/all — Admin ──────────────────────────────────────────────
+// ── GET /api/banners/all — Admin (30s SWR RAM Cache) ─────────────────────────
 router.get('/banners/all', requireAdmin, async (req, res) => {
     try {
-        const { data: banners } = await supabaseAdmin
-            .from('banners').select('*').order('type').order('position');
-        return res.json({ success: true, data: banners || [] });
+        const result = await getCachedSettingEntry('banners:admin-all', ADMIN_SETTINGS_SWR_TTL, async () => {
+            const { data: banners, error } = await supabaseAdmin
+                .from('banners').select('*').order('type').order('position');
+            if (error) return null;
+            return banners || [];
+        });
+        res.setHeader('X-Settings-Cache', result.state);
+        return res.json({ success: true, data: result.value || [] });
     } catch (err) {
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
     }
