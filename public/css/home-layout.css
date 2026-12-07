@@ -2693,4 +2693,274 @@ html.light-mode .landscape-poster-wrap.aphim-poster-loaded,
 html.light-mode .grid-poster-wrap.aphim-poster-loaded,
 html.light-mode .de-cu-poster-wrap.aphim-poster-loaded {
     animation: none !important;
-}
+}
+
+/* ============================================================================
+   MOBILE HOMEPAGE UNIFIED SIZING STANDARD (max-width: 767px)
+   Reference benchmark: "PHIM MỚI ĐỀ CỬ"
+   - Heading: 14.5px / 800 / UPPERCASE / lh 1.2 / ls 0.29px / left 12px
+   - Movie card width: 160px (148px on <=360px) · gap: 10px · radius: 13px
+   - Vertical section rhythm: 22px · Left/right content edge flush at 12px
+   - EXCLUDES #homeCommentsSection (left 100% untouched per user request)
+   - Desktop (>= 768px) completely untouched
+   ============================================================================ */
+@media (max-width: 767px) {
+    :root {
+        --ap-mob-title-size: 14.5px;
+        --ap-mob-title-lh: 1.2;
+        --ap-mob-title-ls: 0.29px;
+        --ap-mob-card-w: 160px;
+        --ap-mob-gap: 10px;
+        --ap-mob-rad: 13px;
+        --ap-mob-sec-gap: 22px;
+    }
+
+    /* Reference alignment guard on PHIM MỚI ĐỀ CỬ poster radius */
+    html body .de-cu-poster-wrap {
+        border-radius: var(--ap-mob-rad) !important;
+    }
+
+    /* ── 1. PHIM SONG NGỮ (#snCountrySection) ── */
+    html body #snCountrySection.sn-country-section {
+        margin-top: var(--ap-mob-sec-gap) !important;
+        margin-bottom: 0 !important;
+    }
+    html body #snCountrySection .sn-frame-head {
+        padding: 0 0 6px !important;
+        align-items: center !important;
+    }
+    html body #snCountrySection .sn-frame-line1 {
+        font-size: var(--ap-mob-title-size) !important;
+        font-weight: 800 !important;
+        line-height: var(--ap-mob-title-lh) !important;
+        letter-spacing: var(--ap-mob-title-ls) !important;
+        text-transform: uppercase !important;
+    }
+    html body #snCountrySection .sn-frame-line2 {
+        font-size: 11px !important;
+        line-height: 1.3 !important;
+        margin-top: 2px !important;
+    }
+    html body #snCountrySection .sn-frame-link {
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        line-height: 1.2 !important;
+    }
+    html body #snCountrySection .sn-country-row {
+        padding: 6px 0 !important;
+        gap: 5px !important;
+    }
+    html body #snCountrySection .sn-country-row + .sn-country-row {
+        padding-top: 6px !important;
+    }
+    html body #snCountrySection .sn-title {
+        font-size: 13px !important;
+        font-weight: 800 !important;
+        line-height: 1.25 !important;
+    }
+    html body #snCountrySection .sn-nav-arrow-btn {
+        width: 26px !important;
+        height: 26px !important;
+    }
+    /* Remove extra 2px left padding so cards align strictly flush at left: 12px */
+    html body #snCountrySection .sn-track {
+        gap: var(--ap-mob-gap) !important;
+        padding: 2px 0 4px !important;
+    }
+    html body #snCountrySection .sn-country-frame .sn-track .sn-row-card {
+        flex: 0 0 var(--ap-mob-card-w) !important;
+        width: var(--ap-mob-card-w) !important;
+        max-width: var(--ap-mob-card-w) !important;
+        border-radius: var(--ap-mob-rad) !important;
+    }
+    html body #snCountrySection .sn-row-card .landscape-poster-wrap {
+        border-radius: var(--ap-mob-rad) !important;
+        height: 100px !important;
+        aspect-ratio: 16 / 10 !important;
+    }
+
+    /* ── 2. PHIM RẠP ĐANG CHIẾU (#cinemaHotSection) ── */
+    html body #cinemaHotSection.cinema-hot-section {
+        margin-top: var(--ap-mob-sec-gap) !important;
+        margin-bottom: 0 !important;
+    }
+    html body #cinemaHotSection .cinema-hot-header-bar {
+        margin-bottom: 8px !important;
+        min-height: 28px !important;
+        align-items: center !important;
+    }
+    html body #cinemaHotSection .cinema-hot-header-link {
+        gap: 6px !important;
+        align-items: center !important;
+    }
+    html body #cinemaHotSection .cinema-hot-cam-icon {
+        width: 19px !important;
+        height: 19px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        flex-shrink: 0 !important;
+    }
+    html body #cinemaHotSection .cinema-hot-cam-icon svg {
+        width: 19px !important;
+        height: 19px !important;
+    }
+    html body #cinemaHotSection .cinema-hot-header-title,
+    html body #cinemaHotSection .cinema-hot-header-title > span:first-child {
+        font-size: var(--ap-mob-title-size) !important;
+        font-weight: 800 !important;
+        line-height: var(--ap-mob-title-lh) !important;
+        letter-spacing: var(--ap-mob-title-ls) !important;
+        text-transform: uppercase !important;
+    }
+    html body #cinemaHotSection .cinema-hot-fire-icon {
+        font-size: 13.5px !important;
+        line-height: 1 !important;
+    }
+    html body #cinemaHotSection .cinema-hot-nav-btn {
+        width: 28px !important;
+        height: 28px !important;
+    }
+    /* Match center poster rendered size directly to PHIM MỚI ĐỀ CỬ (160×237px) */
+    html body #cinemaHotSection #slider-cinema-hot.cinema-hot-stage-mobile {
+        height: 312px !important;
+        min-height: 312px !important;
+    }
+    html body #cinemaHotSection .cinema-hot-slider.cinema-hot-stage-mobile .cinema-hot-card {
+        top: 10px !important;
+        width: 144px !important;
+        max-width: 144px !important;
+    }
+    html body #cinemaHotSection .cinema-hot-poster-wrap {
+        border-radius: var(--ap-mob-rad) !important;
+    }
+    html body #cinemaHotSection .cinema-hot-title {
+        font-size: 13px !important;
+        line-height: 1.25 !important;
+    }
+    html body #cinemaHotSection .cinema-hot-meta-row,
+    html body #cinemaHotSection .cinema-hot-rating-row {
+        font-size: 11px !important;
+    }
+
+    /* ── 3. PHIM BỘ MỚI CẬP NHẬT (GIỮ NGUYÊN bố cục dọc gốc: 1 featured + lưới 2 cột — chỉ đồng bộ tiêu đề, lề, gap & bo góc 13px) ── */
+    html body section.home-cv-section:has(#grid-phim-bo) {
+        margin-top: var(--ap-mob-sec-gap) !important;
+        margin-bottom: 0 !important;
+    }
+    html body section.home-cv-section:has(#grid-phim-bo) .section-header-title {
+        font-size: var(--ap-mob-title-size) !important;
+        font-weight: 800 !important;
+        line-height: var(--ap-mob-title-lh) !important;
+        letter-spacing: var(--ap-mob-title-ls) !important;
+        text-transform: uppercase !important;
+    }
+    html body #grid-phim-bo.phimmoi-section-grid {
+        gap: var(--ap-mob-gap) !important;
+    }
+    html body #grid-phim-bo .featured-card-item,
+    html body #grid-phim-bo .normal-card-item,
+    html body #grid-phim-bo .featured-card-item .landscape-poster-wrap,
+    html body #grid-phim-bo .normal-card-item .landscape-poster-wrap {
+        border-radius: var(--ap-mob-rad) !important;
+    }
+
+    /* ── 4. TOP #10 (GIỮ NGUYÊN lưới dọc 2×5 gốc — chỉ đồng bộ tiêu đề 14.5px/800, gap 10px, bo góc 13px & fix gọn badge) ── */
+    html body #top10Section.top10-container {
+        margin-top: var(--ap-mob-sec-gap) !important;
+        margin-bottom: 0 !important;
+    }
+    html body #top10Section .top10-brand-title {
+        font-size: var(--ap-mob-title-size) !important;
+        font-weight: 800 !important;
+        line-height: var(--ap-mob-title-lh) !important;
+        letter-spacing: var(--ap-mob-title-ls) !important;
+    }
+    html body #grid-top-10.top10-grid {
+        gap: var(--ap-mob-gap) !important;
+    }
+    html body #grid-top-10 .top10-card,
+    html body #grid-top-10 .top10-card .landscape-poster-wrap {
+        border-radius: var(--ap-mob-rad) !important;
+    }
+    html body #grid-top-10 .top10-card .card-top-badges span,
+    html body #grid-top-10 .top10-card .top10-rank-badge,
+    html body #grid-top-10 .top10-card .badge-star-score {
+        white-space: nowrap !important;
+    }
+
+    /* ── 5. PHIM CHIẾU RẠP MỚI (GIỮ NGUYÊN bố cục & chiều cao gốc — chỉ đồng bộ tiêu đề, nhịp dọc & bo góc 13px) ── */
+    html body section.rap-showcase-section {
+        margin-top: var(--ap-mob-sec-gap) !important;
+        margin-bottom: 0 !important;
+    }
+    html body section.rap-showcase-section .section-header-title {
+        font-size: var(--ap-mob-title-size) !important;
+        font-weight: 800 !important;
+        line-height: var(--ap-mob-title-lh) !important;
+        letter-spacing: var(--ap-mob-title-ls) !important;
+        text-transform: uppercase !important;
+    }
+    html body section.rap-showcase-section .rap-hero {
+        border-radius: var(--ap-mob-rad) !important;
+    }
+
+    /* ── 6. TỪ KHÓA XU HƯỚNG (GIỮ NGUYÊN lưới 3 cột gốc — chỉ đồng bộ tiêu đề 14.5px/800 & chống cắt mép phải badge) ── */
+    html body section.trending-keywords-section {
+        margin-top: var(--ap-mob-sec-gap) !important;
+        margin-bottom: 0 !important;
+    }
+    html body section.trending-keywords-section .trending-kw-header {
+        gap: 6px !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+    }
+    html body section.trending-keywords-section .trending-kw-title {
+        font-size: var(--ap-mob-title-size) !important;
+        font-weight: 800 !important;
+        line-height: var(--ap-mob-title-lh) !important;
+        letter-spacing: var(--ap-mob-title-ls) !important;
+        text-transform: uppercase !important;
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+    }
+    html body section.trending-keywords-section .trending-kw-divider {
+        min-width: 4px !important;
+        flex: 1 1 4px !important;
+    }
+    html body section.trending-keywords-section .trending-kw-badge {
+        font-size: 9px !important;
+        min-width: 0 !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+    }
+
+    /* ── 7. CÂU HỎI THƯỜNG GẶP (FAQ) (GIỮ NGUYÊN bố cục & chiều cao gốc — chỉ đồng bộ tiêu đề 14.5px/800, nhịp dọc & bo góc 13px) ── */
+    html body section.faq-section {
+        margin-top: var(--ap-mob-sec-gap) !important;
+        margin-bottom: 14px !important;
+    }
+    html body section.faq-section .faq-header-title {
+        font-size: var(--ap-mob-title-size) !important;
+        font-weight: 800 !important;
+        line-height: var(--ap-mob-title-lh) !important;
+        letter-spacing: var(--ap-mob-title-ls) !important;
+        text-transform: uppercase !important;
+    }
+    html body section.faq-section .faq-item {
+        border-radius: var(--ap-mob-rad) !important;
+    }
+}
+
+@media (max-width: 360px) {
+    :root {
+        --ap-mob-card-w: 148px;
+    }
+    html body .de-cu-card {
+        flex: 0 0 148px !important;
+        width: 148px !important;
+        max-width: 148px !important;
+    }
+}
+
