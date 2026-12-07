@@ -12754,7 +12754,7 @@
           #tabPanel > .settings-panel-wrap,
           #tabPanel .settings-panel-wrap {
             min-height: 520px !important;
-            padding: 8px 12px 14px !important;
+            padding: 8px 14px 14px !important;
             gap: 12px !important;
           }
           .panel-sub-title {
@@ -12921,6 +12921,76 @@
           .settings-card h4 { font-size: 13.5px !important; font-weight: 700 !important; }
           .settings-row-desc,
           .settings-card p { font-size: 11.5px !important; font-weight: 500 !important; }
+        }
+
+        /* ─── UNIFIED 14PX SIDE GUTTER ACROSS ALL MOBILE & TABLET PROFILE TABS (<= 1023px) ─── */
+        /* Matches .sidebar-level-box, .sidebar-stats, .profile-quick-actions & Cửa hàng */
+        @media (max-width: 1023px) {
+          #tabPanel {
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+          }
+          #tabPanel > .panel-card,
+          #tabPanel > .shop-main-panel,
+          #tabPanel > .notif-panel-card,
+          #tabPanel > .ach26-shell,
+          #tabPanel > .achievements-panel-card,
+          #tabPanel > .playlist-detail-panel,
+          #tabPanel > .empty-state {
+            padding: 10px 14px 14px !important;
+            box-sizing: border-box !important;
+          }
+          #tabPanel > .settings-panel-wrap,
+          #tabPanel .settings-panel-wrap {
+            padding: 8px 14px 14px !important;
+            box-sizing: border-box !important;
+          }
+          #tabPanel > .mobile-subview-return-bar {
+            padding: 10px 14px 4px !important;
+            box-sizing: border-box !important;
+          }
+
+          /* Strip redundant inner horizontal double-padding so every tab snaps flush to 14px */
+          #tabPanel .ach26-wrap {
+            padding: 2px 0 12px !important;
+            gap: 12px !important;
+          }
+          #tabPanel .notif-kpi-bar {
+            padding: 2px 0 10px !important;
+          }
+          #tabPanel .notif-toolbar {
+            padding: 4px 0 10px !important;
+          }
+          #tabPanel .notif-filter-tabs {
+            padding: 2px 0 4px !important;
+          }
+          #tabPanel .notif-list-container {
+            padding: 6px 0 8px !important;
+            overflow: visible !important;
+          }
+          #tabPanel .notif-pagination-bar {
+            padding: 10px 0 4px !important;
+            background: transparent !important;
+            flex-wrap: wrap !important;
+          }
+          #tabPanel .panel-sub-header,
+          #tabPanel .cinema-sub-header {
+            padding: 4px 0 8px !important;
+            margin-bottom: 4px !important;
+          }
+          #tabPanel .cine-genre-scroll-bar {
+            padding: 6px 0 10px !important;
+          }
+          #tabPanel .movie-grid,
+          #tabPanel .cinema-movie-grid {
+            padding: 6px 0 !important;
+          }
+          #tabPanel .playlists-grid {
+            padding: 8px 0 !important;
+          }
+          #tabPanel .account-grid {
+            padding: 4px 0 !important;
+          }
         }
 
 /* ═══════════════════════════════════════════════════════════════════════

@@ -480,46 +480,107 @@
     object-position: center center !important;
 }
 
+/* Desktop: nhóm .aph-popup-group trong suốt về layout để 5 ô nằm chung 1 hàng ngang liền mạch */
+.aph-popup-group,
+.aph-popup-group-inner {
+    display: contents;
+}
+
 @media (max-width: 768px) {
+    #aphim-popup-overlay {
+        z-index: 100090;
+    }
     .aph-popup-wrapper.aph-popup-triple-mode {
-        width: calc(100vw - 16px);
+        --mob-tile: calc((min(378px, 100vw - 24px) - 20px) / 3);
+        width: fit-content;
         max-width: calc(100vw - 16px);
     }
+    /* Bỏ khung chữ nhật thừa bên ngoài trên mobile — mỗi hàng tự bo viền sáng ôm khít đúng số banner! */
     .aph-popup-card {
-        padding: 2.5px;
-        border-radius: 7px;
+        padding: 0;
+        border-radius: 0;
+        background: transparent;
+        box-shadow: none;
+        overflow: visible;
     }
-    /* Mobile: 5 ô vuông cân đối (hàng trên SC88 | OK9 | FLY88, hàng dưới QQ88 | HI88 căn giữa, nền tối gọn không loang trắng) */
+    .aph-popup-card::before {
+        display: none;
+    }
     .aph-popup-triple-row {
-        flex-wrap: wrap;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding: 0;
+        background: transparent;
+        border-radius: 0;
+    }
+    /* Mỗi hàng (3 ô trên / 2 ô dưới) là 1 khung bo tròn ôm sát có viền ánh sáng nạp năng lượng */
+    .aph-popup-group {
+        position: relative;
+        display: block;
+        width: fit-content;
+        padding: 2.5px;
+        border-radius: 12px;
+        background: #000000;
+        overflow: hidden;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+    }
+    .aph-popup-group::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 400%;
+        height: 400%;
+        transform: translate(-50%, -50%) rotate(0deg);
+        background: conic-gradient(
+            from 0deg,
+            transparent 0deg,
+            transparent 190deg,
+            rgba(0, 240, 255, 0.35) 230deg,
+            rgba(0, 240, 255, 0.8) 270deg,
+            #00f0ff 305deg,
+            #f59e0b 330deg,
+            #ffffff 348deg,
+            #ffffff 358deg,
+            #00f0ff 360deg
+        );
+        animation: aphEnergyCharging 2.5s linear infinite;
+        pointer-events: none;
+        z-index: 1;
+    }
+    .aph-popup-group.is-row-bot::before {
+        animation-delay: -1.25s;
+    }
+    .aph-popup-group-inner {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
         justify-content: center;
-        gap: 3px;
+        gap: 4px;
         padding: 3px;
-        border-radius: 5px;
-        background: #0a0f1c;
+        border-radius: 9.5px;
+        background: #0b1120;
     }
+    /* Cả 5 ô banner bằng nhau tuyệt đối 1:1 */
     .aph-popup-box {
-        flex: 0 0 calc((100% - 6px) / 3);
-        max-width: calc((100% - 6px) / 3);
-        border-radius: 3px;
-    }
-    .aph-popup-box:nth-child(2),
-    .aph-popup-box:nth-child(3),
-    .aph-popup-box:nth-child(4) {
-        order: 1;
-    }
-    .aph-popup-box:nth-child(1) {
-        order: 2;
-    }
-    .aph-popup-box:nth-child(5) {
-        order: 3;
+        flex: 0 0 var(--mob-tile);
+        width: var(--mob-tile);
+        height: var(--mob-tile);
+        aspect-ratio: 1 / 1;
+        border-radius: 7px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
     }
     #aphim-popup-close-btn {
-        top: -9px;
+        top: -11px;
         right: -9px;
-        width: 23px;
-        height: 23px;
-        font-size: 12.5px;
+        width: 26px;
+        height: 26px;
+        font-size: 13px;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
     }
 }
 

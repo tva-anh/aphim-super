@@ -43,18 +43,13 @@
             ]
         },
 
-        // 2. 5 POPUP (Desktop: 5 ngang QQ88 | SC88 | OK9 | FLY88 | HI88; Mobile: 3 trên + 2 dưới cân đối)
+        // 2. 5 POPUP (Desktop: 5 ngang SC88 | OK9 | FLY88 | QQ88 | HI88; Mobile: 5 ô bằng nhau, khung bo sát 3 trên + 2 dưới)
         popup: {
             enabled: true,
             showAfterMs: 1500,
-            sessionKey: 'aphim_popup_session_v3',
+            sessionKey: 'aphim_popup_session_v5',
             excludePaths: ['/admin'],
             banners: [
-                {
-                    img: '/quangcao/q88/E-QQ88-500x500.webp',
-                    url: 'https://shortlink.linkroyal.workers.dev/booking471',
-                    label: 'QQ88 — Giải Trí Đỉnh Cao'
-                },
                 {
                     img: '/quangcao/sc88/400x400.webp',
                     fallbackImg: '/quangcao/sc88/400x400.gif',
@@ -74,6 +69,11 @@
                     label: 'FLY88 — Đỉnh Cao Giải Trí'
                 },
                 {
+                    img: '/quangcao/q88/E-QQ88-500x500.webp',
+                    url: 'https://shortlink.linkroyal.workers.dev/booking471',
+                    label: 'QQ88 — Giải Trí Đỉnh Cao'
+                },
+                {
                     img: '/quangcao/hi88/R-Hi88-giff--SN-bk-500x500.webp',
                     url: 'https://shortlink.linkroyal.workers.dev/book1418',
                     label: 'HI88 — Nhà Cái Uy Tín Hàng Đầu'
@@ -81,17 +81,12 @@
             ]
         },
 
-        // 3. 5 TOP (QQ88 | SC88 | OK9 | FLY88 | HI88 — Desktop 5 ngang phủ đều 2 bên, Mobile xếp gọn)
+        // 3. 5 TOP (SC88 | OK9 | FLY88 | QQ88 | HI88 — QQ88 & HI88 đặt liền kề nhau trên Desktop & Mobile)
         catfishTop: {
             enabled: true,
             sessionKey: 'aphim_top_closed_v6',
             excludePaths: ['/admin'],
             banners: [
-                {
-                    img: '/quangcao/q88/E-QQ88-728x90.webp',
-                    url: 'https://shortlink.linkroyal.workers.dev/booking471',
-                    label: 'QQ88 — Thưởng Nạp Siêu Khủng'
-                },
                 {
                     img: '/quangcao/sc88/728x90.webp',
                     fallbackImg: '/quangcao/sc88/728x90.gif',
@@ -109,6 +104,11 @@
                     fallbackImg: '/quangcao/fly88/FLY88_banner_gif_728x90.gif',
                     url: 'https://fly88a1.site/aphim',
                     label: 'FLY88 — Thưởng Nạp Siêu Khủng'
+                },
+                {
+                    img: '/quangcao/q88/E-QQ88-728x90.webp',
+                    url: 'https://shortlink.linkroyal.workers.dev/booking471',
+                    label: 'QQ88 — Thưởng Nạp Siêu Khủng'
                 },
                 {
                     img: '/quangcao/hi88/R-Hi88-giff--SN-bk-728x90.webp',
@@ -385,14 +385,23 @@
         if (!shouldShowPopup()) return;
 
         var banners = CONFIG.popup.banners;
-        var colsHTML = '';
-        for (var i = 0; i < banners.length; i++) {
-            var b = banners[i];
-            colsHTML +=
+        var buildBox = function (b) {
+            return (
                 '<a class="aph-popup-box" href="' + b.url + '" target="_blank" rel="noopener nofollow" aria-label="' + b.label + '">' +
                     renderMedia(b) +
-                '</a>';
+                '</a>'
+            );
+        };
+        var row1HTML = '';
+        var row2HTML = '';
+        for (var i = 0; i < banners.length; i++) {
+            if (i < 3) row1HTML += buildBox(banners[i]);
+            else row2HTML += buildBox(banners[i]);
         }
+        var colsHTML = row2HTML
+            ? '<div class="aph-popup-group is-row-top"><div class="aph-popup-group-inner">' + row1HTML + '</div></div>' +
+              '<div class="aph-popup-group is-row-bot"><div class="aph-popup-group-inner">' + row2HTML + '</div></div>'
+            : row1HTML;
 
         var overlay = document.createElement('div');
         overlay.id = 'aphim-popup-overlay';
