@@ -214,12 +214,12 @@
         user-select: none !important;
         -webkit-user-select: none !important;
         z-index: 10 !important;
-        cursor: grab !important;
+        cursor: pointer !important;
     }
 
     #desktopHeroShowcase:active,
     #desktopHeroShowcase.is-dragging {
-        cursor: grabbing !important;
+        cursor: pointer !important;
     }
 
     /* Đảm bảo các phần tử tương tác vẫn giữ cursor pointer riêng biệt */
@@ -709,13 +709,13 @@
         scrollbar-width: none !important;
         -ms-overflow-style: none !important;
         padding: 4px 2px !important;
-        cursor: grab;
+        cursor: pointer;
         touch-action: pan-x pan-y !important;
-        scroll-snap-type: x proximity;
+        scroll-snap-type: none;
     }
 
     #heroThumbnails:active {
-        cursor: grabbing;
+        cursor: pointer;
     }
 
     #heroThumbnails::-webkit-scrollbar {

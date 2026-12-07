@@ -82,47 +82,37 @@
 
       function applyEquippedBanner(coverEl, u) {
         const targets = coverEl ? [coverEl] : Array.from(document.querySelectorAll('#sidebarCoverEl, .sidebar-cover, #rightCoverEl, .avatar-panel-cover'));
-        if (!targets || targets.length === 0) return;
-        const bannerId = (u && u.equippedBanner) || localStorage.getItem('ap_equipped_banner') || 'banner_default';
-        const banner = BANNERS_MAP[bannerId] || BANNERS_MAP['banner_default'];
-        const isLight = typeof document !== 'undefined' && document.documentElement && document.documentElement.classList.contains('light-mode');
-
-        let activeBgStyle = (banner && banner.bgStyle) || '';
-        if (bannerId === 'banner_default' || bannerId === 'none') {
-          activeBgStyle = isLight
-            ? 'background: linear-gradient(180deg, #f1f5f9 0%, #ffffff 100%) !important;'
-            : 'background: linear-gradient(180deg, #1e293b 0%, #0b0f19 100%) !important;';
-        }
+        const bannerId = (u && (u.equippedBanner || u.equipped_banner)) || localStorage.getItem('ap_equipped_banner') || 'banner_default';
+        const validMap = window.BANNERS_MAP || BANNERS_MAP;
+        const cleanId = validMap[bannerId] ? bannerId : 'banner_default';
 
         targets.forEach(el => {
           if (!el) return;
-          Array.from(el.classList).forEach(c => {
-            if (c.startsWith('ap-banner-')) el.classList.remove(c);
-          });
-          el.classList.add(`ap-banner-${bannerId}`);
-          if (bannerId !== 'banner_default' && bannerId !== 'none') {
-            el.classList.add('has-custom-banner');
-          } else {
-            el.classList.remove('has-custom-banner');
-          }
-
           const isSidebar = el.id === 'sidebarCoverEl' || el.classList.contains('sidebar-cover');
           const isRight = el.classList.contains('avatar-panel-cover') || el.id === 'rightCoverEl';
-          if (activeBgStyle) {
-            if (isSidebar) {
-              el.setAttribute('style', `${activeBgStyle} position: absolute; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; min-height: 100%; border-radius: inherit; z-index: 1; overflow: hidden; transition: all 0.3s ease;`);
-            } else {
-              const h = isRight ? '105px' : '120px';
-              el.setAttribute('style', `${activeBgStyle} height: ${h}; min-height: ${h}; position: relative; overflow: hidden; flex-shrink: 0; transition: all 0.3s ease;`);
-            }
+          if (typeof window.applyBannerSurfaceClass === 'function') {
+            window.applyBannerSurfaceClass(el, cleanId, isSidebar ? 'sidebar' : (isRight ? 'right' : ''));
+            return;
+          }
+          Array.from(el.classList).forEach(c => {
+            if (c.startsWith('ap-banner-') || c.startsWith('ap-bn-')) el.classList.remove(c);
+          });
+          el.classList.add('ap-banner-surface', `ap-banner-${cleanId}`, `ap-bn-${cleanId}`);
+          el.classList.toggle('has-custom-banner', cleanId !== 'banner_default' && cleanId !== 'none');
+          el.style.removeProperty('background');
+          el.style.removeProperty('background-image');
+          if (isSidebar) {
+            el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;min-height:100%;border-radius:inherit;z-index:1;overflow:hidden;';
+          } else if (isRight) {
+            el.style.cssText = 'height:105px;min-height:105px;position:relative;overflow:hidden;flex-shrink:0;';
           }
         });
 
-        // Tự động đồng bộ ánh xạ hào quang ở mép dưới header
+        // Đồng bộ ánh xạ hào quang toàn trang & dropdown
         if (typeof window.applyProfileBannerAura === 'function') {
-          window.applyProfileBannerAura(bannerId);
+          window.applyProfileBannerAura(cleanId);
         }
-        window.dispatchEvent(new CustomEvent('aphim:banner-equipped', { detail: { bannerId } }));
+        window.dispatchEvent(new CustomEvent('aphim:banner-equipped', { detail: { bannerId: cleanId } }));
       }
       window.applyEquippedBanner = applyEquippedBanner;
 
@@ -160,6 +150,12 @@
               }
             } catch (e) { console.warn('[Profile] NameColor apply warning:', e); }
           }
+          const flairEl = document.getElementById('sidebarFlairEl');
+          if (flairEl && typeof renderUserFlairHtml === 'function') {
+            const gVal = typeof getUserGender === 'function' ? getUserGender(u) : (u.gender || '');
+            const iVal = typeof getUserNameIcon === 'function' ? getUserNameIcon(u) : (u.nameIcon || u.name_icon || '');
+            flairEl.innerHTML = renderUserFlairHtml(iVal, gVal, { size: 'md' });
+          }
           if (emailEl) {
             if (u.email) {
               emailEl.textContent = u.email;
@@ -173,10 +169,13 @@
           const frameInfo = typeof getEquippedFrameInfo === 'function' ? getEquippedFrameInfo(u) : { type: 'none', value: '' };
 
           const uid = (u && (u.id || u._id || u.email)) || '';
-          const savedAvatar = (u && (u.avatar || u.avatar_url))
+          const rawSavedAvatar = (u && (u.avatar || u.avatar_url))
             || (uid ? localStorage.getItem(`avatar_${uid}`) : null)
             || localStorage.getItem('user_avatar')
             || '';
+          const savedAvatar = (rawSavedAvatar && !/api\.dicebear\.com/i.test(rawSavedAvatar))
+            ? rawSavedAvatar
+            : (typeof getDefaultAnimeAvatar === 'function' ? getDefaultAnimeAvatar(uid || displayName, u && u.gender) : '/images/avatars/anime-girl-1.webp');
 
           const avatarWrap = document.getElementById('sidebarAvatarWrap');
           if (avatarWrap) {
@@ -247,14 +246,12 @@
         }
         window.updateSidebarBio = updateSidebarBio;
 
-        // ── Hàm cập nhật danh hiệu đang trang bị (Thay thế ô Thành viên VIP) ──
+        // ── Hàm cập nhật danh hiệu đang trang bị (Thay thế ô Thành viên VIP — Đồng bộ Engine 2026) ──
         function updateSidebarEquippedTitle(u) {
           if (!u) u = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : (typeof getUser === 'function' ? getUser() : {});
           const vipBadge = document.getElementById('sidebarVipBadge');
           const titleEl = document.getElementById('sidebarEquippedTitle');
-          const titleText = document.getElementById('sidebarEquippedTitleText');
 
-          // Ưu tiên: user object > localStorage
           let equipped = '';
           if (u && (u.equippedBadge || u.badge)) {
             equipped = u.equippedBadge || u.badge || '';
@@ -266,41 +263,25 @@
             equipped = 'ADMIN TOP 1';
           }
 
-          // Lọc bỏ badge mặc định (LV.15 là badge mặc định khi chưa trang bị)
-          const isDefault = !equipped || equipped === 'LV.15' || equipped === '' || equipped === 'Thành viên VIP';
+          const isDefault = !equipped || /^lv\.\d+$/i.test(equipped.trim()) || equipped === 'Thành viên VIP';
 
           if (!isDefault && titleEl) {
-            // Đã có danh hiệu -> Ẩn ô "Thành viên VIP" và hiển thị danh hiệu thay thế
             if (vipBadge) {
-              vipBadge.style.display = 'none';
+              vipBadge.classList.add('is-hidden-by-title');
+              vipBadge.style.setProperty('display', 'none', 'important');
             }
             titleEl.classList.add('show');
-            titleEl.style.display = 'inline-flex';
             titleEl.title = 'Danh hiệu đang trang bị: ' + equipped;
-
-            const textLower = equipped.toLowerCase();
-            if (textLower.includes('admin')) {
-              titleEl.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;"><path d="M2 19h20v2H2v-2zm1-3l2.5-9 4.5 4 4-7 4 7 4.5-4L21 16H3z" fill="#ffffff"/><circle cx="12" cy="5" r="1.5" fill="#fde047"/></svg><span id="sidebarEquippedTitleText">${equipped}</span>`;
-              titleEl.style.cssText = 'display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px; font-size:10.5px; font-weight:900; background:linear-gradient(135deg, #ef4444 0%, #b91c1c 100%); color:#ffffff; border:1px solid rgba(255,255,255,0.4); box-shadow:0 0 12px rgba(239,68,68,0.5); cursor:default;';
-            } else if (textLower.includes('vvip')) {
-              titleEl.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;"><path d="M12 2L2 9l10 13L22 9L12 2zm0 3.2L18.4 9H5.6L12 5.2z" fill="#60a5fa"/></svg><span id="sidebarEquippedTitleText">${equipped}</span>`;
-              titleEl.style.cssText = 'display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px; font-size:10.5px; font-weight:900; background:linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%); color:#93c5fd; border:1px solid rgba(96,165,250,0.5); box-shadow:0 0 12px rgba(37,99,235,0.5); cursor:default;';
-            } else if (textLower.includes('vip')) {
-              titleEl.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;"><path d="M2 19h20v2H2v-2zm1-3l2.5-9 4.5 4 4-7 4 7 4.5-4L21 16H3z" fill="#1a1000"/></svg><span id="sidebarEquippedTitleText">${equipped}</span>`;
-              titleEl.style.cssText = 'display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px; font-size:10.5px; font-weight:900; background:linear-gradient(135deg, #fcd576 0%, #d97706 100%); color:#1a1000; border:1px solid rgba(252,213,118,0.7); box-shadow:0 0 12px rgba(252,213,118,0.45); cursor:default;';
-            } else if (textLower.includes('mọt phim') || textLower.includes('pink') || textLower.includes('sakura')) {
-              titleEl.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;"><path d="M12 2a4 4 0 0 1 4 4c0 3-4 7-4 7s-4-4-4-7a4 4 0 0 1 4-4zm-7 7a4 4 0 0 1 4 4c0 3-4 7-4 7s-4-4-4-7a4 4 0 0 1 4-4zm14 0a4 4 0 0 1 4 4c0 3-4 7-4 7s-4-4-4-7a4 4 0 0 1 4-4z" fill="#f472b6"/></svg><span id="sidebarEquippedTitleText">${equipped}</span>`;
-              titleEl.style.cssText = 'display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px; font-size:10.5px; font-weight:800; background:linear-gradient(135deg, rgba(244,114,182,0.25), rgba(219,39,119,0.25)); color:#f472b6; border:1px solid rgba(244,114,182,0.5); box-shadow:0 0 10px rgba(244,114,182,0.35); cursor:default;';
-            } else if (textLower.includes('cinephile') || textLower.includes('cyber') || textLower.includes('lôi')) {
-              titleEl.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;"><path d="M11 21l1-7H7l7-12-1 7h5l-7 12z" fill="#38bdf8"/></svg><span id="sidebarEquippedTitleText">${equipped}</span>`;
-              titleEl.style.cssText = 'display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px; font-size:10.5px; font-weight:800; background:linear-gradient(135deg, rgba(56,189,248,0.25), rgba(2,132,199,0.25)); color:#38bdf8; border:1px solid rgba(56,189,248,0.5); box-shadow:0 0 10px rgba(56,189,248,0.35); cursor:default;';
+            if (typeof renderUserBadgeHtml === 'function') {
+              titleEl.style.cssText = 'display:inline-flex; align-items:center; justify-content:center; background:transparent; border:none; padding:0; box-shadow:none; cursor:default;';
+              titleEl.innerHTML = renderUserBadgeHtml(equipped, '', { size: 'sidebar' });
             } else {
-              titleEl.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;"><path d="M12 2l2.4 7.4H22l-6 4.5 2.3 7.1-6.3-4.6-6.3 4.6 2.3-7.1-6-4.5h7.6z" fill="#fcd576"/></svg><span id="sidebarEquippedTitleText">${equipped}</span>`;
-              titleEl.style.cssText = 'display:inline-flex; align-items:center; gap:5px; padding:3px 10px; border-radius:999px; font-size:10.5px; font-weight:800; background:linear-gradient(135deg, rgba(139,92,246,0.22), rgba(99,102,241,0.12)); border:1px solid rgba(139,92,246,0.35); color:#a78bfa; cursor:default;';
+              titleEl.style.display = 'inline-flex';
+              titleEl.textContent = equipped;
             }
           } else {
-            // Không có danh hiệu -> Hiển thị lại "Thành viên VIP"
             if (vipBadge) {
+              vipBadge.classList.remove('is-hidden-by-title');
               vipBadge.style.display = 'inline-flex';
             }
             if (titleEl) {
@@ -421,9 +402,9 @@
         window.handleBioInput = handleBioInput;
         window.handleBioInput = handleBioInput;
 
-        function saveBioFromModal() {
+        async function saveBioFromModal() {
           const input = document.getElementById('bioModalInput');
-          const newBio = input ? input.value.trim() : '';
+          const newBio = input ? input.value.trim().slice(0, 240) : '';
 
           if (!currentUser) currentUser = (typeof getUser === 'function' ? getUser() : {}) || {};
           currentUser.bio = newBio;
@@ -431,27 +412,39 @@
           try {
             localStorage.setItem('cinestream_user', JSON.stringify(currentUser));
             localStorage.setItem('user_bio', newBio);
+            localStorage.setItem('ap_last_profile_save_ts', String(Date.now()));
           } catch (e) { }
-
-          if (typeof authService !== 'undefined') {
-            if (authService.currentUser) authService.currentUser.bio = newBio;
-            if (typeof authService.updateProfile === 'function') {
-              authService.updateProfile({ bio: newBio });
-            }
-          }
 
           // Đồng bộ với textarea Giới thiệu bản thân ở mục Sửa hồ sơ
           const accBio = document.getElementById('accBio');
-          if (accBio) accBio.value = newBio;
-
-          // Cập nhật giao diện thanh Bio ngay lập tức
+          if (accBio) {
+            accBio.value = newBio;
+            if (typeof updateAccountBioCounter === 'function') updateAccountBioCounter(accBio);
+          }
           updateSidebarBio(currentUser);
           closeBioModal();
 
+          let cloudRes = { success: true };
+          if (typeof authService !== 'undefined') {
+            if (authService.currentUser) authService.currentUser.bio = newBio;
+            if (typeof authService.updateProfile === 'function') {
+              cloudRes = await authService.updateProfile({ bio: newBio });
+              if (cloudRes && cloudRes.user) {
+                currentUser = { ...currentUser, ...cloudRes.user };
+                updateSidebarBio(currentUser);
+              }
+            }
+          }
+
+          if (cloudRes && cloudRes.success === false && cloudRes.tokenExpired) {
+            if (typeof showToast === 'function') showToast('⚠️ Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại để đồng bộ tiểu sử!', 'error');
+            return;
+          }
+
           if (typeof showToast === 'function') {
-            showToast('✨ Đã cập nhật tiểu sử thành công!', 'success');
+            showToast('✅ Đã lưu & đồng bộ tiểu sử thành công!', 'success');
           } else {
-            alert('✨ Đã cập nhật tiểu sử thành công!');
+            alert('✅ Đã lưu & đồng bộ tiểu sử thành công!');
           }
         }
         window.saveBioFromModal = saveBioFromModal;
@@ -752,6 +745,25 @@
         playlists_list: 1
       };
 
+      function _isMobileProfileView() {
+        return typeof window !== 'undefined' && window.innerWidth <= 768;
+      }
+
+      // Auto re-render active tab when crossing the 768px mobile/desktop pagination breakpoint
+      if (typeof window !== 'undefined' && window.matchMedia && !window._apProfBpBound) {
+        window._apProfBpBound = true;
+        try {
+          const mq = window.matchMedia('(max-width: 768px)');
+          const onBpChange = function () {
+            if (typeof currentTab !== 'undefined' && currentTab && typeof renderTab === 'function') {
+              renderTab(currentTab);
+            }
+          };
+          if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onBpChange);
+          else if (typeof mq.addListener === 'function') mq.addListener(onBpChange);
+        } catch (_) { }
+      }
+
       function setTabMoviePage(tabKey, p) {
         window._movieTabPages = window._movieTabPages || {};
         window._movieTabPages[tabKey] = Math.max(1, p);
@@ -759,6 +771,11 @@
           renderTab(tabKey);
         } else if (tabKey === 'watchlist' || tabKey === 'playlists' || tabKey === 'playlist_movies' || tabKey === 'playlists_list') {
           renderTab('watchlist');
+        } else if (tabKey === 'ach_badges' || tabKey === 'ach_lb') {
+          const panelEl = document.getElementById('tabPanel');
+          if (panelEl && typeof renderAchievements === 'function') {
+            panelEl.innerHTML = renderAchievements(currentUser);
+          }
         }
 
         const panel = document.getElementById('tabPanel');
@@ -771,50 +788,55 @@
       }
       window.setTabMoviePage = setTabMoviePage;
 
+      function _buildPaginationSequence(curPage, totalPages, radius) {
+        if (totalPages <= (radius * 2 + 3)) {
+          return Array.from({ length: totalPages }, (_, i) => i + 1);
+        }
+        const seq = [1];
+        let start = Math.max(2, curPage - radius);
+        let end = Math.min(totalPages - 1, curPage + radius);
+        // Keep balanced minimum window at edges so Page 1 shows [1][2][3][4]…[N] without giant empty voids
+        const minEdgeSpan = radius + 2;
+        if (curPage <= minEdgeSpan) {
+          start = 2;
+          end = Math.min(totalPages - 1, radius * 2 + 2);
+        } else if (curPage >= totalPages - minEdgeSpan + 1) {
+          end = totalPages - 1;
+          start = Math.max(2, totalPages - (radius * 2 + 1));
+        }
+        if (start === 3) start = 2;
+        if (end === totalPages - 2) end = totalPages - 1;
+        if (start > 2) seq.push('...');
+        for (let p = start; p <= end; p++) seq.push(p);
+        if (end < totalPages - 1) seq.push('...');
+        seq.push(totalPages);
+        return seq;
+      }
+
+      const _AP_PAGE_DOTS_SVG = '<svg width="12" height="4" viewBox="0 0 12 4" fill="currentColor" aria-hidden="true"><circle cx="1.8" cy="2" r="1.25"/><circle cx="6" cy="2" r="1.25"/><circle cx="10.2" cy="2" r="1.25"/></svg>';
+
       function renderMoviePagination(tabKey, curPage, totalPages, totalItems) {
         if (totalPages <= 1) return '';
-
-        let pagePills = '';
-        for (let p = 1; p <= totalPages; p++) {
-          if (p === 1 || p === totalPages || (p >= curPage - 2 && p <= curPage + 2)) {
-            const isCur = p === curPage;
-            pagePills += `
-                <button onclick="setTabMoviePage('${tabKey}', ${p})" class="shop-pill-btn ${isCur ? 'active' : ''}" style="
-                    min-width: 32px; height: 32px; padding: 0 8px; border-radius: 9px; font-size: 12px; font-weight: ${isCur ? '900' : '700'}; cursor: pointer; transition: all 0.2s ease;
-                    background: ${isCur ? 'linear-gradient(135deg, #fcd576 0%, #f59e0b 50%, #d97706 100%)' : 'rgba(255,255,255,0.05)'};
-                    border: ${isCur ? 'none' : '1px solid rgba(255,255,255,0.09)'};
-                    color: ${isCur ? '#1a1000' : '#94a3b8'};
-                    box-shadow: ${isCur ? '0 4px 12px rgba(245, 158, 11, 0.35)' : 'none'};
-                    display: inline-flex; align-items: center; justify-content: center;
-                ">
-                    ${p}
-                </button>
-            `;
-          } else if (p === curPage - 3 || p === curPage + 3) {
-            pagePills += `<span style="color: #64748b; font-weight: 800; padding: 0 4px; font-size: 12px;">...</span>`;
+        const isMob = _isMobileProfileView();
+        const seq = _buildPaginationSequence(curPage, totalPages, isMob ? 1 : 2);
+        const pagePills = seq.map(item => {
+          if (item === '...') {
+            return `<span class="shop-page-ellipsis" aria-hidden="true">${_AP_PAGE_DOTS_SVG}</span>`;
           }
-        }
+          const isCur = item === curPage;
+          return `<button type="button" onclick="setTabMoviePage('${tabKey}', ${item})" class="shop-pill-btn ${isCur ? 'active' : ''}" aria-current="${isCur ? 'page' : 'false'}">${item}</button>`;
+        }).join('');
 
         return `
-            <div class="shop-pagination-bar tab-movies-pagination-bar" style="display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: auto; padding: 14px 6px 10px; flex-wrap: nowrap; width: 100%; box-sizing: border-box; border-top: none;">
-                <button onclick="setTabMoviePage('${tabKey}', ${curPage - 1})" class="shop-page-nav-btn shop-page-prev-btn" ${curPage <= 1 ? 'disabled' : ''} style="
-                    display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 9px;
-                    font-size: 11.5px; font-weight: 700; cursor: ${curPage <= 1 ? 'not-allowed' : 'pointer'}; transition: all 0.2s ease; flex-shrink: 0; white-space: nowrap;
-                ">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><path d="M15 18l-6-6 6-6"/></svg>
-                    <span>Trang trước</span>
+            <div class="shop-pagination-bar tab-movies-pagination-bar">
+                <button type="button" onclick="setTabMoviePage('${tabKey}', ${curPage - 1})" class="shop-page-nav-btn shop-page-prev-btn" ${curPage <= 1 ? 'disabled' : ''} aria-label="Trang trước">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                    <span>${isMob ? 'Trước' : 'Trang trước'}</span>
                 </button>
-                
-                <div style="display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; flex-shrink: 0;">
-                    ${pagePills}
-                </div>
-
-                <button onclick="setTabMoviePage('${tabKey}', ${curPage + 1})" class="shop-page-nav-btn shop-page-next-btn" ${curPage >= totalPages ? 'disabled' : ''} style="
-                    display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 9px;
-                    font-size: 11.5px; font-weight: 700; cursor: ${curPage >= totalPages ? 'not-allowed' : 'pointer'}; transition: all 0.2s ease; flex-shrink: 0; white-space: nowrap;
-                ">
-                    <span>Trang sau</span>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><path d="M9 18l6-6-6-6"/></svg>
+                <div class="shop-page-pills">${pagePills}</div>
+                <button type="button" onclick="setTabMoviePage('${tabKey}', ${curPage + 1})" class="shop-page-nav-btn shop-page-next-btn" ${curPage >= totalPages ? 'disabled' : ''} aria-label="Trang sau">
+                    <span>${isMob ? 'Sau' : 'Trang sau'}</span>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
                 </button>
             </div>
         `;
@@ -895,7 +917,7 @@
 
             if (!items || !items.length) { panel.innerHTML = renderEmpty('Chưa có phim yêu thích', 'Nhấn vào biểu tượng tim khi xem phim để lưu vào bộ sưu tập cá nhân.', 'favorites'); return; }
 
-            const ITEMS_PER_PAGE = 12;
+            const ITEMS_PER_PAGE = _isMobileProfileView() ? 6 : 12;
             const totalPages = Math.max(1, Math.ceil(items.length / ITEMS_PER_PAGE));
             let curPage = Math.min(Math.max(1, (window._movieTabPages && window._movieTabPages.favorites) || 1), totalPages);
             if (!window._movieTabPages) window._movieTabPages = {};
@@ -921,7 +943,7 @@
             } catch (e) { }
             if (!items.length) { panel.innerHTML = renderEmpty('Chưa có lịch sử xem phim', 'Bạn chưa xem bộ phim nào. Hãy khám phá ngay kho phim bom tấn!', 'history'); return; }
 
-            const ITEMS_PER_PAGE = 12;
+            const ITEMS_PER_PAGE = _isMobileProfileView() ? 6 : 12;
             const totalPages = Math.max(1, Math.ceil(items.length / ITEMS_PER_PAGE));
             let curPage = Math.min(Math.max(1, (window._movieTabPages && window._movieTabPages.history) || 1), totalPages);
             if (!window._movieTabPages) window._movieTabPages = {};
@@ -968,7 +990,7 @@
             const activeGenre = window._cineGenre || 'Tất cả';
             const filtered = activeGenre === 'Tất cả' ? movies : movies.filter(m => (m.category || []).some(c => c && c.name === activeGenre));
 
-            const ITEMS_PER_PAGE = 12;
+            const ITEMS_PER_PAGE = _isMobileProfileView() ? 6 : 12;
             const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
             let curPage = Math.min(Math.max(1, (window._movieTabPages && window._movieTabPages.cinema) || 1), totalPages);
             if (!window._movieTabPages) window._movieTabPages = {};
@@ -1222,7 +1244,10 @@
         const letter = (u && (u.displayName || u.name || u.email || 'U')).charAt(0).toUpperCase();
         const frameInfo = typeof getEquippedFrameInfo === 'function' ? getEquippedFrameInfo(u) : { type: 'none', value: '' };
         const uid = (u && (u.id || u._id || u.email)) || '';
-        const savedAvatar = (u && (u.avatar || u.avatar_url)) || (uid ? localStorage.getItem(`avatar_${uid}`) : null) || localStorage.getItem('user_avatar') || '';
+        const rawSavedAvatar = (u && (u.avatar || u.avatar_url)) || (uid ? localStorage.getItem(`avatar_${uid}`) : null) || localStorage.getItem('user_avatar') || '';
+        const savedAvatar = (rawSavedAvatar && !/api\.dicebear\.com/i.test(rawSavedAvatar))
+          ? rawSavedAvatar
+          : (typeof getDefaultAnimeAvatar === 'function' ? getDefaultAnimeAvatar(uid || letter, u && u.gender) : '/images/avatars/anime-girl-1.webp');
         const innerContent = savedAvatar
           ? `<img src="${_safeUrl(savedAvatar, '')}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;" onerror="this.outerHTML='<span style=\\'width:100%;height:100%;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#fde68a,#f59e0b);font-size:26px;font-weight:900;color:#1a1000;\\'>${_escHtml(letter)}</span>'">`
           : `<span style="width:100%;height:100%;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#fde68a 0%,#f59e0b 100%);font-size:26px;font-weight:900;color:#1a1000;box-shadow:0 4px 14px rgba(245,158,11,0.32),inset 0 1px 2px rgba(255,255,255,0.55);">${_escHtml(letter)}</span>`;
@@ -1242,7 +1267,7 @@
                             </div>
                             <div class="form-group" style="margin-bottom:0;">
                                 <label class="form-label" style="font-size:11px; margin-bottom:5px;">Tên hiển thị</label>
-                                <input type="text" id="accDisplayName" class="form-input" value="${_escHtml(u.displayName || u.name || '')}" placeholder="Nhập tên của bạn" oninput="previewDisplayName(this.value)" style="padding:9px 13px;width:100%;box-sizing:border-box;">
+                                <input type="text" id="accDisplayName" class="form-input" value="${_escHtml(u.displayName || u.name || '')}" placeholder="Nhập tên của bạn" oninput="previewDisplayName(this.value); previewIdentityFlair();" style="padding:9px 13px;width:100%;box-sizing:border-box;">
                             </div>
                             <div class="form-group" style="margin-bottom:0;">
                                 <label class="form-label" style="font-size:11px; margin-bottom:5px;">Số điện thoại</label>
@@ -1253,21 +1278,35 @@
                                 <input type="date" id="accBirthday" class="form-input" value="${_escHtml(u.birthday || '2000-01-01')}" style="padding:9px 13px;width:100%;box-sizing:border-box;">
                             </div>
                             <div class="form-group" style="margin-bottom:0;">
-                                <label class="form-label" style="font-size:11px; margin-bottom:5px;">Giới tính</label>
-                                <div class="gender-group" style="display:flex; gap:6px;">
-                                    <label class="gender-option" style="flex:1; padding:8px 4px;">
-                                        <input type="radio" name="accGender" value="male" ${u.gender === 'male' || !u.gender ? 'checked' : ''}>
-                                        <span class="gender-badge">Nam</span>
-                                    </label>
-                                    <label class="gender-option" style="flex:1; padding:8px 4px;">
-                                        <input type="radio" name="accGender" value="female" ${u.gender === 'female' ? 'checked' : ''}>
-                                        <span class="gender-badge">Nữ</span>
-                                    </label>
-                                    <label class="gender-option" style="flex:1; padding:8px 4px;">
-                                        <input type="radio" name="accGender" value="other" ${u.gender === 'other' ? 'checked' : ''}>
-                                        <span class="gender-badge">Khác</span>
-                                    </label>
-                                </div>
+                                <label class="form-label" style="font-size:11px; margin-bottom:5px;">Giới tính (Ký hiệu cạnh tên)</label>
+                                ${(function () {
+                                  const normG = typeof normalizeUserGender === 'function' ? (normalizeUserGender(u.gender) || 'other') : (u.gender || 'other');
+                                  const svgM = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="14" r="5.5"/><path d="M14 10l6-6M15.5 4H20v4.5"/></svg>`;
+                                  const svgF = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9.5" r="5.5"/><path d="M12 15v6M9.2 18.5h5.6"/></svg>`;
+                                  const svgO = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/></svg>`;
+                                  const chk = `<span class="ap26-g-check" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>`;
+                                  return `
+                                  <div class="ap26-gender-seg" role="radiogroup" aria-label="Chọn giới tính">
+                                      <label class="ap26-gender-pill is-male ${normG === 'male' ? 'is-selected' : ''}">
+                                          <input type="radio" class="sr-only" name="accGender" value="male" ${normG === 'male' ? 'checked' : ''} onchange="syncAccountGenderUI(); previewIdentityFlair()">
+                                          <span class="ap26-g-sym is-male">${svgM}</span>
+                                          <span>Nam</span>
+                                          ${chk}
+                                      </label>
+                                      <label class="ap26-gender-pill is-female ${normG === 'female' ? 'is-selected' : ''}">
+                                          <input type="radio" class="sr-only" name="accGender" value="female" ${normG === 'female' ? 'checked' : ''} onchange="syncAccountGenderUI(); previewIdentityFlair()">
+                                          <span class="ap26-g-sym is-female">${svgF}</span>
+                                          <span>Nữ</span>
+                                          ${chk}
+                                      </label>
+                                      <label class="ap26-gender-pill is-other ${normG === 'other' ? 'is-selected' : ''}">
+                                          <input type="radio" class="sr-only" name="accGender" value="other" ${normG === 'other' ? 'checked' : ''} onchange="syncAccountGenderUI(); previewIdentityFlair()">
+                                          <span class="ap26-g-sym is-other">${svgO}</span>
+                                          <span>Bí mật</span>
+                                          ${chk}
+                                      </label>
+                                  </div>`;
+                                })()}
                             </div>
                             <div class="form-group" style="margin-bottom:0;">
                                 <label class="form-label" style="font-size:11px; margin-bottom:5px;">Công khai hồ sơ</label>
@@ -1282,8 +1321,66 @@
                                 </div>
                             </div>
                             <div class="form-group form-group-full" style="margin-bottom:0;">
-                                <label class="form-label" style="font-size:11px; margin-bottom:5px;">Giới thiệu bản thân</label>
-                                <textarea id="accBio" class="form-input form-textarea" style="resize:none; padding:10px 13px; width:100%; box-sizing:border-box;" placeholder="Giới thiệu ngắn về thể loại phim yêu thích...">${_escHtml(u.bio || '')}</textarea>
+                                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:7px;">
+                                    <label class="form-label" style="font-size:11px; margin:0;">Icon 3D đi kèm tên hiển thị</label>
+                                    <span id="accIdentityLivePreview" class="ap-flair-live-preview">
+                                        <span class="${typeof getEquippedNameColorClass === 'function' ? getEquippedNameColorClass(u) : ''}">${_escHtml(u.displayName || u.name || 'Người dùng')}</span>${typeof renderUserFlairHtml === 'function' ? renderUserFlairHtml(typeof getUserNameIcon === 'function' ? getUserNameIcon(u) : '', typeof getUserGender === 'function' ? getUserGender(u) : (u.gender || 'other'), { size: 'sm' }) : ''}
+                                    </span>
+                                </div>
+                                ${(function () {
+                                  const curIcon = typeof getUserNameIcon === 'function' ? getUserNameIcon(u) : (u.nameIcon || u.name_icon || '');
+                                  const metaList = (typeof USER_NAME_ICONS_META !== 'undefined' && Array.isArray(USER_NAME_ICONS_META))
+                                    ? USER_NAME_ICONS_META
+                                    : (typeof USER_NAME_ICONS !== 'undefined' ? USER_NAME_ICONS.map(k => ({ key: k, label: k, accent: '#f59e0b' })) : []);
+                                  const isExpanded = Boolean(window._flairPickerExpanded);
+                                  const activeIdx = curIcon ? metaList.findIndex(m => m.key === curIcon) : -1;
+                                  const mobFirstLimit = activeIdx >= 5 ? 4 : 5;
+                                  const extraCount = Math.max(0, metaList.length - 5);
+                                  return `
+                                    <input type="hidden" id="accNameIcon" value="${_escHtml(curIcon)}">
+                                    <div class="ap26-flair-grid ${isExpanded ? 'is-expanded' : 'is-collapsed-mobile'}" id="accNameIconGrid">
+                                      <button type="button" class="ap26-flair-btn is-none ${!curIcon ? 'active' : ''}" data-icon="" onclick="selectAccountNameIcon('')" title="Không dùng icon">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                                      </button>
+                                      ${metaList.map((m, idx) => {
+                                        const svgHtml = typeof renderFlairIconSvg === 'function' ? renderFlairIconSvg(m.key, 20) : m.key;
+                                        const isAct = curIcon === m.key;
+                                        const isExtraMob = !isAct && idx >= mobFirstLimit;
+                                        const pinCls = (isAct && activeIdx >= 5) ? 'is-mob-pinned' : '';
+                                        return `<button type="button" class="ap26-flair-btn ${isAct ? 'active' : ''} ${pinCls}" ${isExtraMob ? 'data-mob-extra="1"' : ''} style="--flair-accent:${m.accent || '#f59e0b'};" data-icon="${m.key}" onclick="selectAccountNameIcon('${m.key}')" title="${_escHtml(m.label)}">${svgHtml}</button>`;
+                                      }).join('')}
+                                    </div>
+                                    ${extraCount > 0 ? `
+                                      <button type="button" id="accFlairMoreBtn" class="ap26-flair-more-btn ${isExpanded ? 'is-expanded' : ''}" data-extra-count="${extraCount}" onclick="toggleAccountFlairExpand()" aria-expanded="${isExpanded ? 'true' : 'false'}">
+                                        <span>${isExpanded ? 'Thu gọn' : `Xem thêm ${extraCount} icon`}</span>
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                                      </button>
+                                    ` : ''}
+                                  `;
+                                })()}
+                            </div>
+                            <div class="form-group form-group-full" style="margin-bottom:0;">
+                                ${(function () {
+                                  const initialBio = (typeof u.bio === 'string' && u.bio) ? u.bio : (localStorage.getItem('user_bio') || '');
+                                  const bioPresets = [
+                                    { label: 'Mọt phim bộ', text: 'Mọt phim bộ chính hiệu, thích cày xuyên đêm' },
+                                    { label: 'Fan phim chiếu rạp', text: 'Fan cứng phim chiếu rạp & bom tấn điện ảnh' },
+                                    { label: 'Cày Anime', text: 'Tín đồ Anime & Hoạt hình Nhật Bản' },
+                                    { label: 'Mê hành động', text: 'Đam mê phim hành động, trinh thám & viễn tưởng' },
+                                    { label: 'Fan ngôn tình', text: 'Yêu thích phim tình cảm, lãng mạn & chữa lành' }
+                                  ];
+                                  return `
+                                    <div class="ap26-bio-header">
+                                      <label class="form-label" for="accBio" style="font-size:11px; margin:0;">Giới thiệu bản thân</label>
+                                      <span id="accBioCounter" class="ap26-bio-counter">${initialBio.length} / 240</span>
+                                    </div>
+                                    <textarea id="accBio" maxlength="240" rows="3" class="form-input form-textarea ap26-bio-textarea" oninput="updateAccountBioCounter(this)" placeholder="Chia sẻ đôi chút về gu xem phim hoặc câu nói yêu thích của bạn...">${_escHtml(initialBio)}</textarea>
+                                    <div class="ap26-bio-chips">
+                                      <span class="ap26-bio-chips-lbl">Gợi ý nhanh:</span>
+                                      ${bioPresets.map(p => `<button type="button" class="ap26-bio-chip" onclick="applyAccountBioPreset('${p.text.replace(/'/g, "\\'")}')">+ ${p.label}</button>`).join('')}
+                                    </div>
+                                  `;
+                                })()}
                             </div>
                         </div>
                         <div class="form-actions" style="display:flex; align-items:center; gap:12px; margin-top:16px; margin-bottom:0; flex-wrap:wrap;">
@@ -1374,7 +1471,10 @@
                     <div class="avatar-panel-cover" id="rightCoverEl"></div>
                     <div class="avatar-panel-body">
                         <div class="avatar-large">${avatarHtml}</div>
-                        <div class="avatar-label ${typeof getEquippedNameColorClass === 'function' ? getEquippedNameColorClass(u) : ''}" style="${typeof getEquippedNameColorStyle === 'function' ? getEquippedNameColorStyle(u) : ''}">${_escHtml(u.displayName || u.name || 'Người dùng')}</div>
+                        <div class="avatar-label-row">
+                            <div class="avatar-label ${typeof getEquippedNameColorClass === 'function' ? getEquippedNameColorClass(u) : ''}">${_escHtml(u.displayName || u.name || 'Người dùng')}</div>
+                            <span id="rightFlairEl">${typeof renderUserFlairHtml === 'function' ? renderUserFlairHtml(typeof getUserNameIcon === 'function' ? getUserNameIcon(u) : '', typeof getUserGender === 'function' ? getUserGender(u) : (u.gender || ''), { size: 'md' }) : ''}</span>
+                        </div>
                         <div class="avatar-sublabel">${_escHtml(u.email || '')}</div>
                         <div style="display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:4px;">
                             <label class="btn-avatar-compact" style="position:relative;overflow:hidden;cursor:pointer;" title="Tải ảnh từ máy tính hoặc điện thoại">
@@ -1529,6 +1629,7 @@
         const pillsEl = panel.querySelector('.shop-rarity-pills');
         const tabsEl = panel.querySelector('.shop-tabs-bar');
         const coinEl = panel.querySelector('.shop-coin-amount');
+        const stageSlotEl = panel.querySelector('.shop-stage-switcher-slot');
 
         // If key elements are missing we need a full render
         if (!gridEl) { renderTab('shop'); return; }
@@ -1546,11 +1647,15 @@
         const newPills = tmpDiv.querySelector('.shop-rarity-pills');
         const newTabs = tmpDiv.querySelector('.shop-tabs-bar');
         const newCoin = tmpDiv.querySelector('.shop-coin-amount');
+        const newStageSlot = tmpDiv.querySelector('.shop-stage-switcher-slot');
 
         if (!newGrid) { renderTab('shop'); return; }
 
         // Update coin balance if changed
         if (newCoin && coinEl) coinEl.innerHTML = newCoin.innerHTML;
+        if (newStageSlot && stageSlotEl) stageSlotEl.innerHTML = newStageSlot.innerHTML;
+        gridEl.className = newGrid.className;
+        gridEl.setAttribute('style', newGrid.getAttribute('style') || '');
 
         // Swap category tabs in-place (updates active tab indicator & badges)
         if (newTabs && tabsEl) {
@@ -1674,7 +1779,7 @@
         if (window._apShopDataLoading) return;
         window._apShopDataLoading = true;
         const s = document.createElement('script');
-        s.src = '/js/profile-shop-data.js?v=20261130a';
+        s.src = '/js/profile-shop-data.js?v=20261207pro3';
         s.async = true;
         s.onload = function () {
           window._apShopDataLoading = false;
@@ -1711,6 +1816,9 @@
         const equippedFrame = localStorage.getItem('ap_equipped_frame') || 'frame_none';
         const equippedColor = localStorage.getItem('ap_equipped_color') || 'color_default';
         const equippedBanner = localStorage.getItem('ap_equipped_banner') || 'banner_default';
+        const equippedBadgeText = typeof getEquippedBadge === 'function' ? getEquippedBadge(u) : (localStorage.getItem('ap_equipped_badge') || 'LV.15');
+        const shopStageMode = window._shopPreviewStage || 'dark';
+        const isStageDark = shopStageMode === 'dark';
 
         if (!window.AP_PROFILE_SHOP_DATA || !window.AP_PROFILE_SHOP_DATA.allShopData) {
           ensureShopCatalogLoaded(function () {
@@ -1749,11 +1857,17 @@
         const rawSearchQuery = window._shopRawSearchQuery != null ? window._shopRawSearchQuery : (window._shopSearchQuery || '');
         const searchQuery = window._shopSearchQuery || '';
 
-        let catItems = allShopData[curCat] || allShopData.frame;
+        let catItems = (allShopData[curCat] || allShopData.frame).slice();
+
+        const isBadgeItemEquipped = (it) => {
+          if (!it || curCat !== 'badge') return false;
+          if (it.id === 'badge_default') return /^lv\.\d+$/i.test(String(equippedBadgeText || '').trim());
+          return String(equippedBadgeText || '').toLowerCase() === String(it.badgeText || '').toLowerCase();
+        };
 
         // 1. Filter by Rarity / Owned status
         if (curRarity === 'owned') {
-          catItems = catItems.filter(it => userItems.includes(it.id) || it.price === 0 || equippedFrame === it.id || equippedColor === it.id || equippedBanner === it.id);
+          catItems = catItems.filter(it => userItems.includes(it.id) || it.price === 0 || equippedFrame === it.id || equippedColor === it.id || equippedBanner === it.id || isBadgeItemEquipped(it));
         } else if (curRarity !== 'all') {
           catItems = catItems.filter(it => it.rarity === curRarity);
         }
@@ -1769,8 +1883,8 @@
 
         // 3. Sort items: Currently Equipped FIRST -> Owned items (newest to oldest) -> Unowned items
         catItems.sort((a, b) => {
-          const isEquippedA = (curCat === 'frame' && equippedFrame === a.id) || (curCat === 'name_color' && equippedColor === a.id) || (curCat === 'banner' && equippedBanner === a.id);
-          const isEquippedB = (curCat === 'frame' && equippedFrame === b.id) || (curCat === 'name_color' && equippedColor === b.id) || (curCat === 'banner' && equippedBanner === b.id);
+          const isEquippedA = (curCat === 'frame' && equippedFrame === a.id) || (curCat === 'name_color' && equippedColor === a.id) || (curCat === 'banner' && equippedBanner === a.id) || isBadgeItemEquipped(a);
+          const isEquippedB = (curCat === 'frame' && equippedFrame === b.id) || (curCat === 'name_color' && equippedColor === b.id) || (curCat === 'banner' && equippedBanner === b.id) || isBadgeItemEquipped(b);
           if (isEquippedA && !isEquippedB) return -1;
           if (!isEquippedA && isEquippedB) return 1;
 
@@ -1789,8 +1903,9 @@
           return 0;
         });
 
-        // 3. Ultra Fast Pagination (24 items for name_color, 20 for frames/banners = 4 rows × 5 cols exactly, no empty cells)
-        const ITEMS_PER_PAGE = curCat === 'name_color' ? 24 : 20;
+        // 3. Ultra Fast Pagination (Desktop: 28 name_color / 20 others; Mobile: uniform 6/page so every tab has steady length)
+        const isMobShop = _isMobileProfileView();
+        const ITEMS_PER_PAGE = isMobShop ? 6 : (curCat === 'name_color' ? 28 : 20);
         const totalPages = Math.max(1, Math.ceil(catItems.length / ITEMS_PER_PAGE));
         let curPage = Math.min(Math.max(1, window._shopPage || 1), totalPages);
         window._shopPage = curPage;
@@ -1804,82 +1919,18 @@
           legendary: 'HUYỀN THOẠI'
         };
 
-        // Render Page Number Pills
-        let pagePills = '';
-        for (let p = 1; p <= totalPages; p++) {
-          if (p === 1 || p === totalPages || (p >= curPage - 2 && p <= curPage + 2)) {
-            const isCur = p === curPage;
-            pagePills += `
-                <button onclick="setShopPage(${p})" class="shop-pill-btn ${isCur ? 'active' : ''}" style="
-                    min-width: 34px; height: 34px; padding: 0 10px; border-radius: 10px; font-size: 13px; font-weight: ${isCur ? '900' : '700'}; cursor: pointer; transition: all 0.2s ease;
-                    background: ${isCur ? 'linear-gradient(135deg, #fcd576 0%, #f59e0b 50%, #d97706 100%)' : 'rgba(255,255,255,0.04)'};
-                    border: ${isCur ? 'none' : '1px solid rgba(255,255,255,0.08)'};
-                    color: ${isCur ? '#1a1000' : '#94a3b8'};
-                    box-shadow: ${isCur ? '0 4px 14px rgba(245, 158, 11, 0.4)' : 'none'};
-                    display: inline-flex; align-items: center; justify-content: center;
-                ">
-                    ${p}
-                </button>
-            `;
-          } else if (p === curPage - 3 || p === curPage + 3) {
-            pagePills += `<span style="color: #64748b; font-weight: 800; padding: 0 4px;">...</span>`;
+        // Render Page Number Pills (never replace a single digit with ellipsis; compact on mobile!)
+        const shopSeq = _buildPaginationSequence(curPage, totalPages, isMobShop ? 1 : 2);
+        const pagePills = shopSeq.map(item => {
+          if (item === '...') {
+            return `<span class="shop-page-ellipsis" aria-hidden="true">${_AP_PAGE_DOTS_SVG}</span>`;
           }
-        }
+          const isCur = item === curPage;
+          return `<button type="button" onclick="setShopPage(${item})" class="shop-pill-btn ${isCur ? 'active' : ''}" aria-current="${isCur ? 'page' : 'false'}">${item}</button>`;
+        }).join('');
 
         const shopRenderOutput = `
         <style>
-            @keyframes nameGradientWave {
-                0%   { background-position: 0% 50%; }
-                50%  { background-position: 100% 50%; }
-                100% { background-position: 0% 50%; }
-            }
-            @keyframes nameShimmerGlint {
-                0%   { background-position: -250% 0; }
-                100% { background-position: 250% 0; }
-            }
-            @keyframes nameHueShift {
-                0%   { filter: hue-rotate(0deg) saturate(1.8); }
-                100% { filter: hue-rotate(360deg) saturate(1.8); }
-            }
-            @keyframes nameGlitchCut {
-                0%, 85%, 100% { transform: translate(0,0) skewX(0deg); filter: saturate(1.4) brightness(1); }
-                87% { transform: translate(-2px, 0.5px) skewX(-5deg); filter: saturate(2) brightness(1.5) contrast(1.3); }
-                91% { transform: translate(2px, -0.5px) skewX(5deg);  filter: saturate(2) brightness(1.6) contrast(1.3); }
-                95% { transform: translate(0,0) skewX(0deg); filter: saturate(1.4) brightness(1); }
-            }
-            @keyframes nameFlameFlicker {
-                0%,100% { background-position: 0% 50%;   filter: saturate(1.6) brightness(1.05); }
-                25%  { background-position: 35% 50%;  filter: saturate(2)   brightness(1.3) contrast(1.2); }
-                50%  { background-position: 70% 50%;  filter: saturate(1.7) brightness(1.1); }
-                75%  { background-position: 100% 50%; filter: saturate(2.1) brightness(1.4) contrast(1.25); }
-            }
-            @keyframes nameLightningFlash {
-                0%, 80%, 100% { background-position: 0% 50%;   filter: saturate(1.7) brightness(1.05); }
-                83%  { background-position: 50% 50%;  filter: saturate(2.5) brightness(1.8) contrast(1.4); }
-                86%  { background-position: 20% 50%;  filter: saturate(1.7) brightness(1.1); }
-                90%  { background-position: 100% 50%; filter: saturate(2.5) brightness(2.0) contrast(1.5); }
-                95%  { background-position: 100% 50%; filter: saturate(1.7) brightness(1.1); }
-            }
-            @keyframes nameDivineGlow {
-                0%,100% { filter: saturate(2)   brightness(1.05) drop-shadow(0 0 8px rgba(253,211,77,0.8)); }
-                50%  { filter: saturate(2.2) brightness(1.4)  drop-shadow(0 0 18px rgba(253,211,77,1)); }
-            }
-            @keyframes nameFrostSparkle {
-                0%,100% { filter: saturate(1.5) brightness(1.05); }
-                50%  { filter: saturate(1.9) brightness(1.35) contrast(1.2); }
-            }
-            @keyframes nameNeonPulse {
-                0%,100% { filter: saturate(1.5) brightness(1.05) drop-shadow(0 0 6px rgba(236,72,153,0.7)); }
-                50%  { filter: saturate(2)   brightness(1.4)  drop-shadow(0 0 14px rgba(236,72,153,1)); }
-            }
-            @keyframes nameVoidPulse {
-                0%,100% { filter: saturate(1.7) brightness(1.05) drop-shadow(0 0 8px rgba(139,92,246,0.8)); }
-                50%  { filter: saturate(2.2) brightness(1.45) drop-shadow(0 0 18px rgba(139,92,246,1)); }
-            }
-            @keyframes nameMatrixPulse {
-                0%,100% { filter: saturate(1.9) brightness(1.05) drop-shadow(0 0 8px rgba(74,222,128,0.85)); }
-                50%  { filter: saturate(2.4) brightness(1.5)  drop-shadow(0 0 20px rgba(74,222,128,1)); }
-            }
             @keyframes shopSkeletonPulse {
                 0%, 100% { opacity: 0.35; transform: translate(-50%, -50%) scale(0.96); }
                 50% { opacity: 0.75; transform: translate(-50%, -50%) scale(1.02); }
@@ -1902,13 +1953,6 @@
             .shop-frame-img {
                 opacity: 1 !important;
                 display: block !important;
-            }
-            .shop-name-text-render {
-                font-family: 'Montserrat', 'Oswald', 'Be Vietnam Pro', system-ui, sans-serif !important;
-                font-weight: 900 !important;
-                letter-spacing: 0.04em !important;
-                text-transform: none !important;
-                line-height: 1.2 !important;
             }
         </style>
         <div class="panel-card shop-main-panel" style="padding: 14px 18px; display: flex; flex-direction: column; gap: 10px;">
@@ -1937,49 +1981,73 @@
                 </div>
             </div>
 
-            <!-- Level 1 Segmented Tabs (Khung avatar / Màu tên / Banner / Danh hiệu) -->
-            <div class="shop-tabs-bar">
-                <button type="button" onclick="setShopCategory('frame')" class="shop-cat-tab ${curCat === 'frame' ? 'active' : ''}">
-                    <span class="shop-tab-icon">🖼️</span>
+            <!-- Level 1 Segmented Tabs (Khung avatar / Màu tên / Banner / Danh hiệu) — 2026 Studio SVG Tiles -->
+            <div class="shop-tabs-bar" role="tablist" aria-label="Danh mục cửa hàng">
+                <button type="button" role="tab" aria-selected="${curCat === 'frame'}" data-cat="frame" onclick="setShopCategory('frame')" class="shop-cat-tab is-cat-frame ${curCat === 'frame' ? 'active' : ''}">
+                    <span class="shop-tab-icon is-t-frame" aria-hidden="true">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/><path d="m12 7 1.3 3.2L16.5 11.5l-3.2 1.3L12 16l-1.3-3.2-3.2-1.3 3.2-1.3L12 7z"/></svg>
+                    </span>
                     <span class="shop-tab-title">Khung avatar</span>
                     <span class="shop-tab-badge">${allShopData.frame.length}</span>
                 </button>
-                <button type="button" onclick="setShopCategory('name_color')" class="shop-cat-tab ${curCat === 'name_color' ? 'active' : ''}">
-                    <span class="shop-tab-icon">🎨</span>
+                <button type="button" role="tab" aria-selected="${curCat === 'name_color'}" data-cat="name_color" onclick="setShopCategory('name_color')" class="shop-cat-tab is-cat-color ${curCat === 'name_color' ? 'active' : ''}">
+                    <span class="shop-tab-icon is-t-color" aria-hidden="true">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2z"/><path d="M5 3v4M3 5h4M19 17v4M17 19h4"/></svg>
+                    </span>
                     <span class="shop-tab-title">Màu tên</span>
                     <span class="shop-tab-badge">${allShopData.name_color.length}</span>
                 </button>
-                <button type="button" onclick="setShopCategory('banner')" class="shop-cat-tab ${curCat === 'banner' ? 'active' : ''}">
-                    <span class="shop-tab-icon">🚩</span>
+                <button type="button" role="tab" aria-selected="${curCat === 'banner'}" data-cat="banner" onclick="setShopCategory('banner')" class="shop-cat-tab is-cat-banner ${curCat === 'banner' ? 'active' : ''}">
+                    <span class="shop-tab-icon is-t-banner" aria-hidden="true">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 15-4.5-4.5L9 18"/></svg>
+                    </span>
                     <span class="shop-tab-title">Banner</span>
                     <span class="shop-tab-badge">${allShopData.banner.length}</span>
                 </button>
-                <button type="button" onclick="setShopCategory('badge')" class="shop-cat-tab ${curCat === 'badge' ? 'active' : ''}">
-                    <span class="shop-tab-icon">🏅</span>
+                <button type="button" role="tab" aria-selected="${curCat === 'badge'}" data-cat="badge" onclick="setShopCategory('badge')" class="shop-cat-tab is-cat-badge ${curCat === 'badge' ? 'active' : ''}">
+                    <span class="shop-tab-icon is-t-badge" aria-hidden="true">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="5.5"/><path d="M8.2 13.8 7 21.5l5-2.5 5 2.5-1.2-7.7"/></svg>
+                    </span>
                     <span class="shop-tab-title">Danh hiệu</span>
                     <span class="shop-tab-badge">${(allShopData.badge || []).length}</span>
                 </button>
             </div>
 
             <!-- Level 2 Sub-filter Pills & Search Bar -->
-            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+            <div class="shop-controls-row" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
                 <div class="shop-rarity-pills" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                     ${['all', 'owned', 'common', 'rare', 'epic', 'legendary'].map(rar => {
           const isActive = curRarity === rar;
           const isOwnedBtn = rar === 'owned';
           const labels = { all: 'Tất cả', owned: 'Đã sở hữu', common: 'Phổ thông', rare: 'Hiếm', epic: 'Sử thi', legendary: 'Huyền thoại' };
           return `
-                            <button onclick="setShopRarity('${rar}')" class="shop-pill-btn ${isActive ? 'active' : ''} ${isOwnedBtn ? 'pill-owned' : ''}">
-                                ${labels[rar]}
+                            <button type="button" data-rarity="${rar}" onclick="setShopRarity('${rar}')" class="shop-pill-btn is-rar-${rar} ${isActive ? 'active' : ''} ${isOwnedBtn ? 'pill-owned' : ''}">
+                                ${rar !== 'all' ? `<span class="shop-rar-dot" aria-hidden="true"></span>` : ''}<span>${labels[rar]}</span>
                             </button>
                         `;
         }).join('')}
                 </div>
 
-                <!-- Instant Search Box -->
-                <div style="position: relative; width: 220px;">
-                    <svg style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #94a3b8; pointer-events: none;" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-                    <input id="shop-search-input" class="shop-search-input" type="text" value="${_escHtml(rawSearchQuery)}" oninput="onShopSearch(this)" placeholder="Tìm vật phẩm..." style="width: 100%; padding: 4px 10px 4px 30px; border-radius: 16px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09); color: #ffffff; font-size: 11.5px; outline: none; box-sizing: border-box;">
+                <!-- Instant Search Box + Live Dark/Light Preview Stage Switcher (for Name Color & Title tabs) -->
+                <div class="shop-tools-row" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <div class="shop-stage-switcher-slot" style="display:inline-flex; align-items:center;">
+                    ${(curCat === 'name_color' || curCat === 'badge') ? `
+                        <div class="shop-stage-switcher" role="group" aria-label="Xem thử nền tối / sáng">
+                            <button type="button" onclick="setShopPreviewStage('dark')" class="shop-stage-btn ${isStageDark ? 'active' : ''}" title="Xem thử trên nền tối (Dark Mode / Bình luận trang chủ)">
+                                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                                <span>Nền tối</span>
+                            </button>
+                            <button type="button" onclick="setShopPreviewStage('light')" class="shop-stage-btn ${!isStageDark ? 'active' : ''}" title="Xem thử trên nền sáng (Light Mode)">
+                                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+                                <span>Nền sáng</span>
+                            </button>
+                        </div>
+                    ` : ''}
+                    </div>
+                    <div class="shop-search-wrap" style="position: relative; width: 210px;">
+                        <svg class="shop-search-ico" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #94a3b8; pointer-events: none;" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                        <input id="shop-search-input" class="shop-search-input" type="text" value="${_escHtml(rawSearchQuery)}" oninput="onShopSearch(this)" placeholder="Tìm vật phẩm..." style="width: 100%; padding: 4px 10px 4px 30px; border-radius: 16px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09); color: #ffffff; font-size: 11.5px; outline: none; box-sizing: border-box;">
+                    </div>
                 </div>
             </div>
 
@@ -1989,8 +2057,8 @@
                 <div>Trang <span style="color: #ffffff; font-weight: 800;">${curPage}</span> / ${totalPages}</div>
             </div>
 
-            <!-- Product Grid (Responsive Desktop/Tablet/Mobile) -->
-            <div class="shop-items-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 10px;">
+            <!-- Product Grid (Responsive Desktop/Tablet/Mobile — roomy 5-col grid for Name Colors so full name + flair never clips) -->
+            <div class="shop-items-grid is-cat-${curCat}" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(${curCat === 'name_color' ? '186px' : (curCat === 'badge' ? '176px' : '156px')}, 1fr)); gap: 10px;">
                 ${pagedItems.length === 0 ? `
                     <div class="shop-empty-search" style="grid-column: 1 / -1; padding: 42px 16px; text-align: center; color: #94a3b8; font-size: 13.5px; font-weight: 600; display: flex; flex-direction: column; align-items: center; gap: 10px;">
                         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.6;"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
@@ -2053,31 +2121,37 @@
               `;
             }
           } else if (curCat === 'name_color') {
-            const isLight = typeof document !== 'undefined' && document.documentElement && document.documentElement.classList.contains('light-mode');
-            let nameStyle = (item.textStyle || '').replace(/animation\s*:([^;]+)!\s*important/gi, 'animation:$1');
-            if (item.id === 'color_default') {
-              nameStyle = isLight ? 'color: #1c1917 !important; -webkit-text-fill-color: #1c1917 !important;' : 'color: #ffffff !important; -webkit-text-fill-color: #ffffff !important;';
-            }
+            const ncCls = (item.id === 'color_default' ? 'ap-nc-color_default' : ('ap-nc-' + item.id + ' has-custom-name-color')) + (isStageDark ? ' ap-nc-dark-surface' : ' ap-nc-light-stage');
+            const previewFlair = typeof renderUserFlairHtml === 'function'
+              ? renderUserFlairHtml(
+                  typeof getUserNameIcon === 'function' ? getUserNameIcon(freshUser) : '',
+                  typeof getUserGender === 'function' ? getUserGender(freshUser) : '',
+                  { size: 'xs' }
+                )
+              : '';
             previewContent = `
-              <div class="shop-name-preview-chip" style="display:inline-flex; align-items:center; justify-content:center; padding:10px 14px; min-height:48px; max-width:98%; overflow:visible;">
-                  <span class="shop-name-text-render ap-nc-${item.id} ${item.id === 'color_default' ? '' : 'has-custom-name-color'}" style="font-family:'Montserrat', 'Oswald', 'Be Vietnam Pro', system-ui, sans-serif !important; font-size:18px; font-weight:900 !important; letter-spacing:0.04em !important; text-transform:none !important; text-align:center; display:inline-block; white-space:nowrap; text-overflow:ellipsis; max-width:150px; ${nameStyle}">${_escHtml(previewName)}</span>
+              <div class="shop-name-preview-chip">
+                  <span class="shop-name-text-render ${ncCls}" title="${_escHtml(previewName)}">${_escHtml(previewName)}</span>${previewFlair}
               </div>
             `;
           } else if (curCat === 'banner') {
-            const isLight = typeof document !== 'undefined' && document.documentElement && document.documentElement.classList.contains('light-mode');
-            let bannerBg = item.bgStyle || '';
-            if (item.id === 'banner_default') {
-              bannerBg = isLight
-                ? 'background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 50%, #e2e8f0 100%); border: 1px solid rgba(0,0,0,0.08);'
-                : 'background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); border: 1px solid rgba(255,255,255,0.08);';
-            }
+            const safeBnId = String(item.id || 'banner_default').replace(/[^a-z0-9_-]/gi, '');
+            const metaBn = (window.BANNERS_MAP && window.BANNERS_MAP[safeBnId]) || item;
+            const fxLabel = metaBn.fxLabel || item.fxLabel || '';
+            const showTry = safeBnId !== 'banner_default' && !isEquipped;
             previewContent = `
-              <div style="width: 100%; height: 60px; border-radius: 8px; ${bannerBg}"></div>
+              <div class="ap-banner-surface ap-bn-${safeBnId} shop-banner-stage" title="${_escHtml(itemDisplayName)}">
+                ${fxLabel ? `<span class="shop-banner-fx-tag"><span class="fx-dot"></span>${_escHtml(fxLabel)}</span>` : '<span></span>'}
+                ${showTry ? `<button type="button" class="shop-banner-try-btn" data-try-banner="${safeBnId}" onclick="window.previewProfileBannerAura && window.previewProfileBannerAura('${safeBnId}', event)" title="Xem thử hiệu ứng ánh xạ lên đầu trang & ảnh bìa">Thử</button>` : ''}
+              </div>
             `;
           } else if (curCat === 'badge') {
+            const dynamicBadgeText = item.id === 'badge_default'
+              ? ('LV.' + Math.max(1, Number(freshUser && freshUser.level) || 15))
+              : item.badgeText;
             previewContent = typeof renderUserBadgeHtml === 'function'
-              ? renderUserBadgeHtml(item.badgeText, item.badgeClass)
-              : `<span class="user-badge ${item.badgeClass}">${item.badgeText}</span>`;
+              ? renderUserBadgeHtml(dynamicBadgeText, item.badgeClass, { size: 'shop', darkSurface: isStageDark })
+              : `<span class="user-badge ${item.badgeClass}">${_escHtml(dynamicBadgeText)}</span>`;
           }
 
           // Button Renderer
@@ -2136,7 +2210,7 @@
                 ` : ''}
 
                 <!-- Preview Box -->
-                <div class="shop-preview-box">
+                <div class="shop-preview-box ${(curCat === 'name_color' || curCat === 'badge') ? (isStageDark ? 'is-stage-dark' : 'is-stage-light') : ''} ${curCat === 'name_color' ? 'is-nc-stage' : (curCat === 'badge' ? 'is-badge-stage' : '')}">
                     ${previewContent}
                 </div>
 
@@ -2161,25 +2235,15 @@
 
             <!-- Pagination Navigation Footer Bar -->
             ${totalPages > 1 ? `
-                <div class="shop-pagination-bar" style="display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; flex-wrap: wrap;">
-                    <button onclick="setShopPage(${curPage - 1})" class="shop-page-nav-btn shop-page-prev-btn" ${curPage <= 1 ? 'disabled' : ''} style="
-                        display: inline-flex; align-items: center; gap: 5px; padding: 7px 14px; border-radius: 10px;
-                        font-size: 12.5px; font-weight: 700; transition: all 0.2s ease;
-                    ">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><path d="M15 18l-6-6 6-6"/></svg>
-                        Trang trước
+                <div class="shop-pagination-bar">
+                    <button type="button" onclick="setShopPage(${curPage - 1})" class="shop-page-nav-btn shop-page-prev-btn" ${curPage <= 1 ? 'disabled' : ''} aria-label="Trang trước">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                        <span>${isMobShop ? 'Trước' : 'Trang trước'}</span>
                     </button>
-                    
-                    <div style="display: flex; align-items: center; gap: 6px;">
-                        ${pagePills}
-                    </div>
-
-                    <button onclick="setShopPage(${curPage + 1})" class="shop-page-nav-btn shop-page-next-btn" ${curPage >= totalPages ? 'disabled' : ''} style="
-                        display: inline-flex; align-items: center; gap: 5px; padding: 7px 14px; border-radius: 10px;
-                        font-size: 12.5px; font-weight: 700; transition: all 0.2s ease;
-                    ">
-                        Trang sau
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0;"><path d="M9 18l6-6-6-6"/></svg>
+                    <div class="shop-page-pills">${pagePills}</div>
+                    <button type="button" onclick="setShopPage(${curPage + 1})" class="shop-page-nav-btn shop-page-next-btn" ${curPage >= totalPages ? 'disabled' : ''} aria-label="Trang sau">
+                        <span>${isMobShop ? 'Sau' : 'Trang sau'}</span>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
                     </button>
                 </div>
             ` : ''}
@@ -2245,9 +2309,23 @@
             applyEquippedBanner(document.getElementById('sidebarCoverEl'), dummyUser);
             applyEquippedBanner(document.getElementById('rightCoverEl'), dummyUser);
           }
+        } else if (cat === 'badge') {
+          const item = (window._apShopBadges || []).find(b => b.id === id);
+          const badgeText = item
+            ? (item.id === 'badge_default' ? ('LV.' + Math.max(1, Number(u && u.level) || 15)) : item.badgeText)
+            : id;
+          if (typeof updateSidebarEquippedTitle === 'function') {
+            updateSidebarEquippedTitle(Object.assign({}, u, { equippedBadge: badgeText, badge: badgeText }));
+          }
         }
       }
       window.previewShopItem = previewShopItem;
+
+      function setShopPreviewStage(mode) {
+        window._shopPreviewStage = mode === 'light' ? 'light' : 'dark';
+        _shopFastRefresh(null);
+      }
+      window.setShopPreviewStage = setShopPreviewStage;
 
       function equipShopItem(cat, id) {
         if (cat === 'frame') {
@@ -2325,7 +2403,14 @@
             if (typeof authService.saveUser === 'function' && currentUser) authService.saveUser(currentUser);
             if (typeof authService.updateProfile === 'function') authService.updateProfile({ equippedBanner: id });
           }
-          applyEquippedBanner(document.getElementById('sidebarCoverEl') || null, currentUser);
+          applyEquippedBanner(null, currentUser);
+          try {
+            if (typeof BroadcastChannel !== 'undefined') {
+              const bc = new BroadcastChannel('ap_user_sync');
+              bc.postMessage({ type: 'banner_updated', bannerId: id });
+              bc.close();
+            }
+          } catch (_) { }
         }
         if (cat === 'badge') {
           const item = (window._apShopBadges || []).find(b => b.id === id);
@@ -2617,27 +2702,51 @@
         document.body.style.overflow = 'hidden';
         document.documentElement.style.overflow = 'hidden';
 
-        const streakData = (window.GamificationCore && typeof window.GamificationCore.getDailyStreakData === 'function')
-          ? window.GamificationCore.getDailyStreakData()
-          : { streak: 1, isClaimedToday: false, todayDayIndex: 1, streakRewards: [] };
+        const core = window.GamificationCore || {};
+        const streakData = (typeof core.getDailyStreakData === 'function')
+          ? core.getDailyStreakData()
+          : { streak: 0, isClaimedToday: false, todayDayIndex: 1, streakRewards: [] };
 
-        const missionsData = (window.GamificationCore && typeof window.GamificationCore.getDailyMissionsData === 'function')
-          ? window.GamificationCore.getDailyMissionsData()
+        const missionsData = (typeof core.getDailyMissionsData === 'function')
+          ? core.getDailyMissionsData()
           : [];
 
-        const curXu = (window.GamificationCore ? window.GamificationCore.getXu() : Number(localStorage.getItem('cinestream_xu') || 150));
-        const curXP = (window.GamificationCore ? window.GamificationCore.getXP() : 0);
+        const curXu = (typeof core.getXu === 'function' ? core.getXu() : Number(localStorage.getItem('cinestream_xu') || 0));
+        const curXP = (typeof core.getXP === 'function' ? core.getXP() : Number(localStorage.getItem('cinestream_xp') || 0));
+        const lvlInfo = (typeof core.calculateLevel === 'function')
+          ? core.calculateLevel(curXP)
+          : { level: Math.floor(curXP / 150) + 1, currentLvlXP: curXP % 150, nextLvlXP: 150, progressPct: Math.round(((curXP % 150) / 150) * 100), rankTitle: 'Thành viên', rankIcon: '🎬' };
 
-        const missionSvgIcons = {
-          'm_watch_15': '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg>',
-          'm_watch_45': '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fcd576" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
-          'm_comment_1': '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
-          'm_fav_1': '<svg width="18" height="18" viewBox="0 0 24 24" fill="#f43f5e" stroke="#f43f5e" stroke-width="1"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
-          'm_share_1': '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>'
+        const missionMeta = {
+          watch15: {
+            tone: 'sky',
+            svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.5"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg>'
+          },
+          watch45: {
+            tone: 'amber',
+            svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>'
+          },
+          comment: {
+            tone: 'violet',
+            svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>'
+          },
+          favorite: {
+            tone: 'rose',
+            svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'
+          },
+          share: {
+            tone: 'emerald',
+            svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>'
+          }
         };
+        missionMeta.m_watch_15 = missionMeta.watch15;
+        missionMeta.m_watch_45 = missionMeta.watch45;
+        missionMeta.m_comment_1 = missionMeta.comment;
+        missionMeta.m_fav_1 = missionMeta.favorite;
+        missionMeta.m_share_1 = missionMeta.share;
 
         const coinSvg = `
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" style="filter:drop-shadow(0 2px 5px rgba(245,158,11,0.45));">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" class="ap-gamify-svg-coin">
             <circle cx="12" cy="12" r="10" fill="url(#gCoinBg)" stroke="#fcd576" stroke-width="1.2"/>
             <circle cx="12" cy="12" r="7.5" fill="url(#gCoinIn)" stroke="#f59e0b" stroke-width="0.8"/>
             <polygon points="12 6.5 13.5 10 17 10.5 14.5 13 15.2 16.5 12 14.7 8.8 16.5 9.5 13 7 10.5 10.5 10" fill="#ffffff" opacity="0.95"/>
@@ -2645,7 +2754,7 @@
         `;
 
         const chestSvg = `
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" style="filter:drop-shadow(0 0 8px rgba(245,158,11,0.6));">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" class="ap-gamify-svg-chest">
             <rect x="3" y="10" width="18" height="11" rx="2.5" fill="url(#gChestBody)" stroke="#fcd576" stroke-width="1.2"/>
             <path d="M2 9.5C2 7 5 5 12 5C19 5 22 7 22 9.5V10.5H2V9.5Z" fill="url(#gChestLid)" stroke="#fcd576" stroke-width="1.2"/>
             <rect x="10.5" y="9" width="3" height="4.5" rx="1" fill="#fef08a" stroke="#78350f" stroke-width="0.8"/>
@@ -2655,11 +2764,172 @@
         `;
 
         const checkSvg = `
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="filter:drop-shadow(0 2px 6px rgba(16,185,129,0.4));">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" class="ap-gamify-svg-check">
             <circle cx="12" cy="12" r="10" fill="url(#gCheckBg)" stroke="#4ade80" stroke-width="1.2"/>
             <polyline points="7.5 12 10.5 15 16.5 9" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         `;
+
+        const rewardsList = streakData.streakRewards || [];
+        const completedCount = missionsData.filter(m => m.isCompleted).length;
+        const claimedMissionsCount = missionsData.filter(m => m.isClaimed).length;
+        const allMissionsClaimed = missionsData.length > 0 && claimedMissionsCount === missionsData.length;
+
+        const streakDotsHtml = rewardsList.map((_, idx) => {
+          const dayNum = idx + 1;
+          const isClaimed = streakData.isClaimedToday ? (dayNum <= streakData.todayDayIndex) : (dayNum < streakData.todayDayIndex);
+          const isCurrent = !streakData.isClaimedToday && (dayNum === streakData.todayDayIndex);
+          return `<span class="ap-streak-dot ${isClaimed ? 'is-done' : (isCurrent ? 'is-today' : '')}" title="Ngày ${dayNum}"></span>`;
+        }).join('');
+
+        const streakCardsHtml = rewardsList.map((r, idx) => {
+          const dayNum = idx + 1;
+          const isClaimed = streakData.isClaimedToday ? (dayNum <= streakData.todayDayIndex) : (dayNum < streakData.todayDayIndex);
+          const isCurrent = !streakData.isClaimedToday && (dayNum === streakData.todayDayIndex);
+          const isDay7 = dayNum === 7;
+          const stateCls = isClaimed ? 'is-claimed' : (isCurrent ? 'is-current ap-streak-card-active' : 'is-upcoming');
+          const iconElement = isClaimed ? checkSvg : (isDay7 ? chestSvg : coinSvg);
+          const stateCaption = isClaimed ? 'Đã nhận' : (isCurrent ? 'Hôm nay' : (isDay7 ? 'Rương tuần' : 'Chờ mở'));
+
+          return `
+            <div class="ap-streak-card ${isDay7 ? 'ap-streak-card-day7' : ''} ${stateCls}" data-day="${dayNum}" data-current="${isCurrent ? 'true' : 'false'}">
+              <div class="ap-streak-card-top">
+                <span class="ap-streak-day-num">${isDay7 ? '👑 N.7' : 'N.' + dayNum}</span>
+                ${isCurrent ? '<span class="ap-streak-live-dot" aria-hidden="true"></span>' : ''}
+              </div>
+              <div class="ap-streak-icon-wrap">${iconElement}</div>
+              <div class="ap-streak-card-info">
+                <div class="ap-streak-reward-xu">+${r.xu} Xu</div>
+                <div class="ap-streak-reward-xp">+${r.xp} XP</div>
+                <div class="ap-streak-state-tag">${stateCaption}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const missionCardsHtml = missionsData.map(m => {
+          const meta = missionMeta[m.id] || {
+            tone: 'sky',
+            svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="5"/></svg>'
+          };
+          const progressPct = Math.min(100, Math.round((m.current / m.target) * 100));
+          const stateCls = m.isClaimed ? 'is-claimed' : (m.isCompleted ? 'is-ready' : 'is-pending');
+
+          const actionHtml = m.isClaimed
+            ? `<div class="ap-mission-status is-claimed">
+                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                 <span>Đã Nhận</span>
+               </div>`
+            : (m.isCompleted
+              ? `<button type="button" onclick="handleClaimMission('${m.id}')" class="ap-mission-claim-btn">
+                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                   <span>Nhận Quà</span>
+                 </button>`
+              : `<div class="ap-mission-status is-pending">Đang Làm</div>`);
+
+          return `
+            <div class="ap-mission-card ${stateCls}">
+              <div class="ap-mission-head-row">
+                <div class="ap-mission-icon-wrap tone-${meta.tone}">${meta.svg}</div>
+                <div class="ap-mission-copy">
+                  <div class="ap-mission-title-line">
+                    <span class="ap-mission-title">${m.title}</span>
+                    <div class="ap-mission-rewards">
+                      <span class="ap-reward-chip is-xp">+${m.xp} XP</span>
+                      <span class="ap-reward-chip is-xu">+${m.xu} Xu</span>
+                    </div>
+                  </div>
+                  <div class="ap-mission-desc">${m.desc}</div>
+                </div>
+                <div class="ap-mission-action-slot">${actionHtml}</div>
+              </div>
+              <div class="ap-mission-progress-row">
+                <div class="ap-mission-bar-track">
+                  <div class="ap-mission-bar-fill ${m.isCompleted ? 'is-complete' : ''}" style="width:${progressPct}%;"></div>
+                </div>
+                <span class="ap-mission-counter">${m.current}/${m.target} ${m.unit}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const vipPackages = [
+          {
+            days: 1,
+            cost: 100,
+            tierCls: 'tier-1',
+            badge: 'Trải Nghiệm',
+            title: 'VIP 1 Ngày',
+            desc: 'Không quảng cáo 24h & mở khóa Full HD 1080p.',
+            label: 'Gói VIP 1 Ngày',
+            icon: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>'
+          },
+          {
+            days: 3,
+            cost: 250,
+            tierCls: 'tier-3',
+            badge: 'Tiết kiệm 50 Xu',
+            title: 'VIP 3 Ngày',
+            desc: 'Cuối tuần cày phim trọn vẹn, máy chủ Fast CDN.',
+            label: 'Gói VIP 3 Ngày',
+            icon: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>'
+          },
+          {
+            days: 7,
+            cost: 500,
+            tierCls: 'tier-7',
+            badge: '🔥 Bán Chạy',
+            title: 'VIP 7 Ngày',
+            desc: 'Trọn tuần giải trí cao cấp, xem trước phim mới.',
+            label: 'Gói VIP 7 Ngày',
+            icon: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>'
+          },
+          {
+            days: 30,
+            cost: 1800,
+            tierCls: 'tier-30',
+            badge: '👑 Hoàng Gia',
+            title: 'VIP 30 Ngày',
+            desc: 'Trọn tháng thả ga + Tặng Huy hiệu VIP Vàng.',
+            label: 'Gói VIP 30 Ngày',
+            icon: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9v3a6 6 0 0012 0V9M6 9H4a2 2 0 01-2-2V5a2 2 0 012-2h2m12 6h2a2 2 0 002-2V5a2 2 0 00-2-2h-2M12 18v3m-4 0h8"/></svg>'
+          }
+        ];
+
+        const vipCardsHtml = vipPackages.map(pkg => {
+          const canAfford = curXu >= pkg.cost;
+          const missingXu = Math.max(0, pkg.cost - curXu);
+          return `
+            <div class="ap-vip-pkg-card ${pkg.tierCls}">
+              <div>
+                <div class="ap-vip-card-head">
+                  <div class="ap-vip-card-icon">${pkg.icon}</div>
+                  <span class="ap-vip-card-badge">${pkg.badge}</span>
+                </div>
+                <div class="ap-vip-card-title">${pkg.title}</div>
+                <div class="ap-vip-card-desc">${pkg.desc}</div>
+              </div>
+              <div class="ap-vip-card-foot">
+                <button type="button" onclick="handleModalRedeemVip(${pkg.days}, ${pkg.cost}, '${pkg.label}')" class="ap-vip-cta ${canAfford ? 'can-afford' : 'is-locked'}">
+                  <span>💎 Đổi ${pkg.cost.toLocaleString()} Xu</span>
+                </button>
+                ${!canAfford ? `<div class="ap-vip-missing">Thiếu ${missingXu.toLocaleString()} Xu</div>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const localVipExp = localStorage.getItem('ap_vip_expires');
+        let vipStatusHtml = '🛡️ Chưa kích hoạt VIP · Đổi Xu để thưởng thức phim không quảng cáo & Full HD 1080p!';
+        let isVipActiveNow = false;
+        if (localVipExp) {
+          const expDate = new Date(localVipExp);
+          if (expDate > new Date()) {
+            isVipActiveNow = true;
+            const daysLeft = Math.ceil((expDate - new Date()) / (1000 * 60 * 60 * 24));
+            vipStatusHtml = `<span class="ap-vip-active-tag">👑 Đang kích hoạt VIP PRO</span> · Hết hạn: ${expDate.toLocaleDateString('vi-VN')} (Còn ${daysLeft} ngày)`;
+          }
+        }
 
         modal = document.createElement('div');
         modal.id = 'ap-gamify-modal';
@@ -2694,385 +2964,14 @@
             </defs>
           </svg>
 
-          <style>
-            #ap-gamify-modal {
-              position: fixed;
-              inset: 0;
-              background: rgba(4, 7, 15, 0.88);
-              z-index: 999999;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              padding: 12px;
-              backdrop-filter: blur(16px);
-              -webkit-backdrop-filter: blur(16px);
-              animation: apGamifyFadeIn .22s ease-out;
-              box-sizing: border-box;
-            }
-            #ap-gamify-modal * {
-              box-sizing: border-box;
-            }
-            #ap-gamify-modal .ap-gamify-content::-webkit-scrollbar { width: 5px; }
-            #ap-gamify-modal .ap-gamify-content::-webkit-scrollbar-track { background: rgba(0,0,0,0.25); border-radius: 8px; margin: 8px 0; }
-            #ap-gamify-modal .ap-gamify-content::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #fcd576 0%, #f59e0b 100%); border-radius: 8px; }
-            #ap-gamify-modal .ap-gamify-content::-webkit-scrollbar-thumb:hover { background: #d97706; }
-            @keyframes apGamifyFadeIn {
-              from { opacity: 0; transform: scale(0.96) translateY(6px); }
-              to { opacity: 1; transform: scale(1) translateY(0); }
-            }
+          <div class="ap-gamify-box" role="dialog" aria-modal="true" aria-labelledby="apGamifyModalTitle">
+            <div class="ap-gamify-drag-pill" aria-hidden="true"><span></span></div>
 
-            .ap-gamify-box {
-              background: #0d111d;
-              background-image: radial-gradient(circle at 50% -10%, rgba(245,158,11,0.18) 0%, transparent 60%), radial-gradient(circle at 100% 100%, rgba(99,102,241,0.08) 0%, transparent 50%);
-              border: 1px solid rgba(245,158,11,0.35);
-              border-radius: 22px;
-              width: 100%;
-              max-width: 580px;
-              max-height: 88vh;
-              overflow: hidden !important;
-              box-shadow: 0 25px 65px rgba(0,0,0,0.9), 0 0 40px rgba(245,158,11,0.15), inset 0 1px 0 rgba(255,255,255,0.1);
-              display: flex;
-              flex-direction: column;
-              position: relative;
-            }
-
-            .ap-gamify-header {
-              display: flex;
-              align-items: center;
-              justify-content: space-between;
-              padding: 18px 22px 14px;
-              border-bottom: 1px solid rgba(255,255,255,0.08);
-              position: relative;
-              gap: 10px;
-            }
-            .ap-gamify-header-left {
-              display: flex;
-              align-items: center;
-              gap: 12px;
-              flex: 1;
-              min-width: 0;
-            }
-            .ap-gamify-icon {
-              width: 42px;
-              height: 42px;
-              border-radius: 12px;
-              background: linear-gradient(135deg, #fcd576 0%, #f59e0b 60%, #b45309 100%);
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              box-shadow: 0 6px 18px rgba(245,158,11,0.35);
-              flex-shrink: 0;
-              border: 1px solid rgba(255,255,255,0.4);
-            }
-            .ap-gamify-title-wrap {
-              flex: 1;
-              min-width: 0;
-            }
-            .ap-gamify-title-row {
-              display: flex;
-              align-items: center;
-              gap: 6px;
-              flex-wrap: wrap;
-            }
-            .ap-gamify-title {
-              font-size: 17.5px;
-              font-weight: 900;
-              color: #ffffff !important;
-              -webkit-text-fill-color: #ffffff !important;
-              margin: 0;
-              letter-spacing: -0.01em;
-              text-shadow: 0 2px 10px rgba(0,0,0,0.8);
-              line-height: 1.25;
-            }
-            .ap-gamify-badge {
-              font-size: 9.5px;
-              font-weight: 800;
-              padding: 2px 7px;
-              border-radius: 6px;
-              background: rgba(245,158,11,0.2) !important;
-              color: #fcd576 !important;
-              -webkit-text-fill-color: #fcd576 !important;
-              border: 1px solid rgba(245,158,11,0.4);
-              text-transform: uppercase;
-              letter-spacing: 0.5px;
-              white-space: nowrap;
-            }
-            .ap-gamify-sub {
-              font-size: 12px;
-              color: #cbd5e1 !important;
-              -webkit-text-fill-color: #cbd5e1 !important;
-              margin-top: 3px;
-              font-weight: 500;
-              line-height: 1.3;
-            }
-            .ap-gamify-close {
-              background: rgba(255,255,255,0.06);
-              border: 1px solid rgba(255,255,255,0.1);
-              width: 32px;
-              height: 32px;
-              border-radius: 9px;
-              color: #cbd5e1;
-              font-size: 13px;
-              cursor: pointer;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              transition: all .2s ease;
-              flex-shrink: 0;
-            }
-            .ap-gamify-close:hover {
-              background: rgba(239,68,68,0.2);
-              color: #ef4444;
-              border-color: rgba(239,68,68,0.4);
-            }
-
-            .ap-gamify-statusbar {
-              display: flex;
-              align-items: center;
-              justify-content: space-between;
-              padding: 10px 22px;
-              background: rgba(255,255,255,0.02);
-              border-bottom: 1px solid rgba(255,255,255,0.05);
-              gap: 8px;
-            }
-            .ap-gamify-chip {
-              display: flex;
-              align-items: center;
-              gap: 6px;
-              padding: 5px 12px;
-              border-radius: 999px;
-              font-size: 12.5px;
-              flex: 1;
-              min-width: 0;
-              white-space: nowrap;
-            }
-            .ap-gamify-chip-xu {
-              background: rgba(245,158,11,0.08);
-              border: 1px solid rgba(245,158,11,0.22);
-            }
-            .ap-gamify-chip-xp {
-              background: rgba(56,189,248,0.08);
-              border: 1px solid rgba(56,189,248,0.22);
-            }
-
-            .ap-gamify-tabs-wrap {
-              padding: 14px 22px 6px;
-            }
-            .ap-gamify-tabs {
-              display: grid;
-              grid-template-columns: repeat(3, 1fr);
-              background: rgba(0,0,0,0.35);
-              border: 1px solid rgba(255,255,255,0.08);
-              border-radius: 13px;
-              padding: 3.5px;
-              gap: 5px;
-              width: 100%;
-              box-sizing: border-box;
-            }
-            .ap-gamify-tab-btn {
-              min-width: 0;
-              padding: 8px 6px;
-              border-radius: 10px;
-              font-size: 12px;
-              font-weight: 700;
-              cursor: pointer;
-              border: 1px solid transparent;
-              background: transparent;
-              color: #94a3b8;
-              transition: all .2s ease;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              gap: 5px;
-              white-space: nowrap;
-              overflow: hidden;
-            }
-            .ap-gamify-tab-btn .tab-text-label {
-              white-space: nowrap;
-              overflow: hidden;
-              text-overflow: ellipsis;
-            }
-            .ap-gamify-tab-btn.active {
-              border-color: #f59e0b;
-              background: linear-gradient(135deg, rgba(245,158,11,0.25), rgba(217,119,6,0.12));
-              color: #fcd576;
-            }
-            .ap-gamify-tab-pill {
-              font-size: 10px;
-              font-weight: 800;
-              padding: 1px 5px;
-              border-radius: 999px;
-              background: rgba(255,255,255,0.06);
-              color: #94a3b8;
-              flex-shrink: 0;
-            }
-            .ap-gamify-tab-btn.active .ap-gamify-tab-pill {
-              background: rgba(245,158,11,0.3);
-              color: #ffffff;
-            }
-
-            .ap-gamify-content {
-              padding: 16px 22px 22px;
-              overflow-y: auto !important;
-              max-height: calc(88vh - 175px) !important;
-              box-sizing: border-box !important;
-            }
-
-            .ap-gamify-streak-grid {
-              display: grid;
-              grid-template-columns: repeat(7, 1fr);
-              gap: 8px;
-              margin-bottom: 18px;
-            }
-            .ap-streak-card {
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              padding: 9px 4px;
-              border-radius: 13px;
-              position: relative;
-              transition: all .2s ease;
-            }
-
-            .ap-gamify-cta {
-              width: 100%;
-              padding: 14px;
-              border-radius: 13px;
-              font-size: 14px;
-              font-weight: 900;
-              border: none;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              gap: 7px;
-              transition: all .2s ease;
-            }
-
-            /* ─── MOBILE RESPONSIVE TWEAKS (<= 520px) ─── */
-            @media (max-width: 520px) {
-              #ap-gamify-modal {
-                padding: 8px;
-              }
-              .ap-gamify-box {
-                border-radius: 18px;
-                max-height: 92vh;
-              }
-              .ap-gamify-header {
-                padding: 12px 14px 10px;
-                gap: 8px;
-              }
-              .ap-gamify-icon {
-                width: 34px;
-                height: 34px;
-                border-radius: 10px;
-              }
-              .ap-gamify-title {
-                font-size: 14.5px;
-              }
-              .ap-gamify-sub {
-                font-size: 11px;
-                margin-top: 1px;
-              }
-              .ap-gamify-close {
-                width: 28px;
-                height: 28px;
-                font-size: 12px;
-              }
-              .ap-gamify-statusbar {
-                padding: 8px 12px;
-                gap: 6px;
-              }
-              .ap-gamify-chip {
-                padding: 5px 8px;
-                font-size: 11px;
-                gap: 4px;
-              }
-              .ap-gamify-tabs-wrap {
-                padding: 8px 10px 4px !important;
-              }
-              .ap-gamify-tabs {
-                display: grid !important;
-                grid-template-columns: repeat(3, 1fr) !important;
-                gap: 4px !important;
-                padding: 3px !important;
-                border-radius: 11px !important;
-                width: 100% !important;
-                box-sizing: border-box !important;
-              }
-              .ap-gamify-tab-btn {
-                padding: 7px 3px !important;
-                font-size: 11px !important;
-                gap: 3px !important;
-                min-width: 0 !important;
-              }
-              .ap-gamify-tab-btn svg {
-                width: 12px !important;
-                height: 12px !important;
-                flex-shrink: 0 !important;
-              }
-              .ap-gamify-tab-pill {
-                font-size: 9px !important;
-                padding: 1px 4px !important;
-                flex-shrink: 0 !important;
-              }
-              
-              /* 4 Columns for Mobile: Row 1 = D1, D2, D3, D4 | Row 2 = D5, D6, D7 (span 2) */
-              .ap-gamify-streak-grid {
-                grid-template-columns: repeat(4, 1fr) !important;
-                gap: 6px !important;
-                margin-bottom: 14px !important;
-              }
-              .ap-streak-card-day7 {
-                grid-column: span 2 !important;
-                flex-direction: row !important;
-                justify-content: space-around !important;
-                padding: 8px 10px !important;
-              }
-              .ap-streak-card-day7 .ap-streak-card-info {
-                display: flex;
-                flex-direction: column;
-                align-items: flex-start;
-              }
-
-              .ap-gamify-content {
-                padding: 12px 12px 18px !important;
-              }
-              .ap-gamify-cta {
-                padding: 12px 10px !important;
-                font-size: 13px !important;
-              }
-
-              /* Missions item compact */
-              .ap-mission-card {
-                padding: 10px 12px !important;
-                gap: 10px !important;
-                border-radius: 12px !important;
-              }
-              .ap-mission-icon-wrap {
-                width: 32px !important;
-                height: 32px !important;
-              }
-              .ap-mission-title {
-                font-size: 12.5px !important;
-              }
-              .ap-mission-desc {
-                font-size: 10.5px !important;
-                margin: 2px 0 6px !important;
-              }
-              .ap-perfect-chest-banner {
-                padding: 10px 12px !important;
-                gap: 8px !important;
-              }
-            }
-          </style>
-
-          <div class="ap-gamify-box">
-            
             <!-- Modal Header -->
             <div class="ap-gamify-header">
               <div class="ap-gamify-header-left">
                 <div class="ap-gamify-icon">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1a1000" stroke-width="2.3">
+                  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#1a1000" stroke-width="2.3">
                     <path d="M20 12v10H4V12"/>
                     <path d="M22 7H2v5h20V7z"/>
                     <path d="M12 22V7"/>
@@ -3082,265 +2981,117 @@
                 </div>
                 <div class="ap-gamify-title-wrap">
                   <div class="ap-gamify-title-row">
-                    <h3 class="ap-gamify-title">Điểm Danh & Nhiệm Vụ</h3>
-                    <span class="ap-gamify-badge">Super VIP</span>
+                    <h3 id="apGamifyModalTitle" class="ap-gamify-title">Điểm Danh & Nhiệm Vụ</h3>
+                    <span class="ap-gamify-badge">${lvlInfo.rankIcon || '👑'} Cấp ${lvlInfo.level}</span>
                   </div>
-                  <div class="ap-gamify-sub">Tích lũy XP thăng hạng & nhận Xu đổi VIP</div>
+                  <div class="ap-gamify-sub">${lvlInfo.rankTitle} · Tích lũy XP thăng hạng & nhận Xu đổi VIP</div>
                 </div>
               </div>
-              <button onclick="closeGamifyModal()" class="ap-gamify-close">✕</button>
+              <button type="button" onclick="closeGamifyModal()" class="ap-gamify-close" aria-label="Đóng cửa sổ">✕</button>
             </div>
 
-            <!-- Balance Quick Status Bar -->
+            <!-- Balance & XP KPI Strip -->
             <div class="ap-gamify-statusbar">
               <div class="ap-gamify-chip ap-gamify-chip-xu">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fcd576" stroke-width="2.3"><circle cx="12" cy="12" r="9"/><path d="M12 6v12M15 9.5a3 3 0 0 0-6 0c0 3 6 2 6 5a3 3 0 0 1-6 0"/></svg>
-                <span style="color:#cbd5e1; font-weight:600;">Ví:</span>
-                <span id="modalChipXuVal" style="font-weight:800; color:#fcd576;">${curXu.toLocaleString()} Xu</span>
+                <div class="ap-chip-ico is-xu">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="9"/><path d="M12 6v12M15 9.5a3 3 0 0 0-6 0c0 3 6 2 6 5a3 3 0 0 1-6 0"/></svg>
+                </div>
+                <div class="ap-chip-meta">
+                  <span class="ap-chip-label">Ví Xu khả dụng</span>
+                  <span id="modalChipXuVal" class="ap-chip-value is-xu">${curXu.toLocaleString()} Xu</span>
+                </div>
               </div>
               <div class="ap-gamify-chip ap-gamify-chip-xp">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.3"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                <span style="color:#cbd5e1; font-weight:600;">XP:</span>
-                <span id="modalChipXpVal" style="font-weight:800; color:#38bdf8;">${curXP.toLocaleString()} XP</span>
+                <div class="ap-chip-ico is-xp">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                </div>
+                <div class="ap-chip-meta">
+                  <div class="ap-chip-label-row">
+                    <span class="ap-chip-label" id="modalXpLvlLabel">Cấp ${lvlInfo.level} (${lvlInfo.currentLvlXP}/${lvlInfo.nextLvlXP})</span>
+                    <span id="modalChipXpVal" class="ap-chip-value is-xp">${curXP.toLocaleString()} XP</span>
+                  </div>
+                  <div class="ap-chip-xp-track">
+                    <div id="modalXpBarFill" class="ap-chip-xp-fill" style="width:${Math.max(4, lvlInfo.progressPct)}%;"></div>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <!-- Tab Switcher -->
+            <!-- Segmented Tab Switcher -->
             <div class="ap-gamify-tabs-wrap">
-              <div class="ap-gamify-tabs">
-                <button onclick="switchGamifySubTab('streak')" id="gamifyTabStreak" class="ap-gamify-tab-btn ${activeSubTab === 'streak' ? 'active' : ''}">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+              <div class="ap-gamify-tabs" role="tablist">
+                <button type="button" role="tab" onclick="switchGamifySubTab('streak')" id="gamifyTabStreak" class="ap-gamify-tab-btn ${activeSubTab === 'streak' ? 'active' : ''}">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
                   <span class="tab-text-label">Chuỗi 7N</span>
                   <span id="gamifyStreakTabPill" class="ap-gamify-tab-pill">${streakData.streak}N</span>
                 </button>
-                <button onclick="switchGamifySubTab('missions')" id="gamifyTabMissions" class="ap-gamify-tab-btn ${activeSubTab === 'missions' ? 'active' : ''}">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+                <button type="button" role="tab" onclick="switchGamifySubTab('missions')" id="gamifyTabMissions" class="ap-gamify-tab-btn ${activeSubTab === 'missions' ? 'active' : ''}">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
                   <span class="tab-text-label">Nhiệm Vụ</span>
-                  <span class="ap-gamify-tab-pill">${missionsData.filter(m => m.isCompleted).length}/${missionsData.length}</span>
+                  <span class="ap-gamify-tab-pill">${completedCount}/${missionsData.length}</span>
                 </button>
-                <button onclick="switchGamifySubTab('vip')" id="gamifyTabVip" class="ap-gamify-tab-btn ${activeSubTab === 'vip' ? 'active' : ''}">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                <button type="button" role="tab" onclick="switchGamifySubTab('vip')" id="gamifyTabVip" class="ap-gamify-tab-btn ${activeSubTab === 'vip' ? 'active' : ''}">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                   <span class="tab-text-label">Đổi VIP</span>
-                  <span class="ap-gamify-tab-pill" style="background:rgba(245,158,11,0.25); color:#fcd576;">HOT</span>
+                  <span class="ap-gamify-tab-pill is-hot">HOT</span>
                 </button>
               </div>
             </div>
 
             <!-- Content Tab 1: Streak -->
             <div id="gamifyContentStreak" class="ap-gamify-content" style="display:${activeSubTab === 'streak' ? 'block' : 'none'};">
-              <div class="ap-gamify-streak-grid" id="gamifyStreakGrid">
-                ${(streakData.streakRewards || []).map((r, idx) => {
-          const dayNum = idx + 1;
-          const isClaimed = streakData.isClaimedToday ? (dayNum <= streakData.todayDayIndex) : (dayNum < streakData.todayDayIndex);
-          const isCurrent = !streakData.isClaimedToday && (dayNum === streakData.todayDayIndex);
-          const isDay7 = dayNum === 7;
-
-          let cardBg = 'rgba(255,255,255,0.03)';
-          let cardBorder = '1px solid rgba(255,255,255,0.08)';
-          let cardShadow = 'none';
-          let iconElement = isDay7 ? chestSvg : coinSvg;
-
-          if (isClaimed) {
-            cardBg = 'linear-gradient(180deg, rgba(16,185,129,0.16) 0%, rgba(5,150,105,0.06) 100%)';
-            cardBorder = '1px solid rgba(16,185,129,0.4)';
-            iconElement = checkSvg;
-          } else if (isCurrent) {
-            cardBg = 'linear-gradient(180deg, rgba(245,158,11,0.3) 0%, rgba(217,119,6,0.15) 100%)';
-            cardBorder = '1.5px solid #f59e0b';
-            cardShadow = '0 0 16px rgba(245,158,11,0.4), inset 0 0 10px rgba(245,158,11,0.2)';
-          } else if (isDay7) {
-            cardBg = 'linear-gradient(180deg, rgba(245,158,11,0.14) 0%, rgba(180,83,9,0.06) 100%)';
-            cardBorder = '1px dashed rgba(245,158,11,0.45)';
-          }
-
-          return `
-                    <div class="ap-streak-card ${isDay7 ? 'ap-streak-card-day7' : ''} ${isCurrent ? 'ap-streak-card-active' : ''}" data-day="${dayNum}" data-current="${isCurrent ? 'true' : 'false'}" style="background:${cardBg}; border:${cardBorder}; box-shadow:${cardShadow};">
-                      <span class="ap-streak-day-num" style="font-size:10px; font-weight:800; color:${isClaimed ? '#4ade80' : (isCurrent ? '#fcd576' : '#94a3b8')}; text-transform:uppercase;">${isDay7 ? '👑 N.7' : 'N.' + dayNum}</span>
-                      
-                      <div class="ap-streak-icon-wrap" style="width:28px; height:28px; border-radius:50%; margin:4px 0; display:flex; align-items:center; justify-content:center;">
-                        ${iconElement}
-                      </div>
-                      
-                      <div class="ap-streak-card-info" style="text-align:center;">
-                        <div class="ap-streak-reward-xu" style="font-size:11px; font-weight:800; color:${isClaimed ? '#4ade80' : '#fcd576'}; line-height:1.2;">+${r.xu} Xu</div>
-                        <div class="ap-streak-reward-xp" style="font-size:9.5px; color:#38bdf8; font-weight:700; line-height:1.2; margin-top:2px;">+${r.xp} XP</div>
-                      </div>
-                    </div>
-                  `;
-        }).join('')}
+              <div class="ap-streak-summary">
+                <div class="ap-streak-summary-left">
+                  <span class="ap-streak-summary-label">Chuỗi hiện tại: <strong>${streakData.streak} ngày</strong></span>
+                  <div class="ap-streak-dots">${streakDotsHtml}</div>
+                </div>
+                <span class="ap-streak-summary-status ${streakData.isClaimedToday ? 'is-done' : 'is-ready'}">
+                  ${streakData.isClaimedToday ? '✓ Đã điểm danh hôm nay' : '✨ Sẵn sàng nhận quà'}
+                </span>
               </div>
 
-              <!-- Streak Claim Button -->
-              <button id="btnModalClaimStreak" onclick="handleModalClaimStreak(event)" class="ap-gamify-cta" style="cursor:${streakData.isClaimedToday ? 'not-allowed' : 'pointer'}; background:${streakData.isClaimedToday ? 'rgba(255,255,255,0.06)' : 'linear-gradient(135deg, #fcd576 0%, #f59e0b 50%, #d97706 100%)'}; color:${streakData.isClaimedToday ? '#64748b' : '#111827'}; border:${streakData.isClaimedToday ? '1px solid rgba(255,255,255,0.08)' : 'none'}; box-shadow:${streakData.isClaimedToday ? 'none' : '0 8px 24px rgba(245,158,11,0.35)'};" ${streakData.isClaimedToday ? 'disabled' : ''}>
+              <div class="ap-gamify-streak-grid" id="gamifyStreakGrid">${streakCardsHtml}</div>
+
+              <button type="button" id="btnModalClaimStreak" onclick="handleModalClaimStreak(event)" class="ap-gamify-cta ${streakData.isClaimedToday ? 'is-claimed' : 'is-ready'}" ${streakData.isClaimedToday ? 'disabled' : ''}>
                 ${streakData.isClaimedToday ? `
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
                   <span>Hôm nay bạn đã điểm danh rồi</span>
                 ` : `
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#111827" stroke-width="2.3"><path d="M20 12v10H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M20 12v10H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
                   <span>Điểm Danh Ngay (+Xu, +XP)</span>
                 `}
               </button>
             </div>
 
             <!-- Content Tab 2: Missions -->
-            <div id="gamifyContentMissions" class="ap-gamify-content" style="display:${activeSubTab === 'missions' ? 'flex' : 'none'}; flex-direction:column; gap:10px;">
-              ${missionsData.map(m => {
-          const iconSvg = missionSvgIcons[m.id] || '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/></svg>';
-          const progressPct = Math.min(100, Math.round((m.current / m.target) * 100));
+            <div id="gamifyContentMissions" class="ap-gamify-content ap-gamify-missions-list" style="display:${activeSubTab === 'missions' ? 'flex' : 'none'};">
+              ${missionCardsHtml}
 
-          return `
-                  <div class="ap-mission-card" style="display:flex; align-items:center; justify-content:space-between; padding:12px 14px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:14px; gap:12px; transition:all .2s ease;">
-                    <div class="ap-mission-icon-wrap" style="width:36px; height:36px; border-radius:11px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.08); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-                      ${iconSvg}
-                    </div>
-
-                    <div style="flex:1; min-width:0;">
-                      <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-                        <span class="ap-mission-title" style="font-size:13.5px; font-weight:700; color:#ffffff !important; -webkit-text-fill-color:#ffffff !important;">${m.title}</span>
-                        <div style="display:flex; gap:5px;">
-                          <span style="font-size:10px; font-weight:800; color:#38bdf8 !important; -webkit-text-fill-color:#38bdf8 !important; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.25); padding:1px 5px; border-radius:5px;">+${m.xp} XP</span>
-                          <span style="font-size:10px; font-weight:800; color:#fcd576 !important; -webkit-text-fill-color:#fcd576 !important; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.25); padding:1px 5px; border-radius:5px;">+${m.xu} Xu</span>
-                        </div>
-                      </div>
-                      <div class="ap-mission-desc" style="font-size:11.5px; color:#cbd5e1 !important; -webkit-text-fill-color:#cbd5e1 !important; margin:2px 0 7px;">${m.desc}</div>
-                      
-                      <!-- Progress Bar -->
-                      <div style="display:flex; align-items:center; gap:8px;">
-                        <div style="flex:1; height:5px; background:rgba(255,255,255,0.08); border-radius:999px; overflow:hidden;">
-                          <div style="width:${progressPct}%; height:100%; background:${m.isCompleted ? 'linear-gradient(90deg, #22c55e, #10b981)' : 'linear-gradient(90deg, #38bdf8, #6366f1)'}; border-radius:999px; box-shadow:0 0 8px ${m.isCompleted ? 'rgba(34,197,94,0.5)' : 'rgba(56,189,248,0.4)'};"></div>
-                        </div>
-                        <span style="font-size:11px; font-weight:700; color:#cbd5e1; flex-shrink:0;">${m.current}/${m.target} ${m.unit}</span>
-                      </div>
-                    </div>
-
-                    <div style="display:flex; flex-direction:column; align-items:flex-end; flex-shrink:0; margin-left:2px;">
-                      ${m.isClaimed ? `
-                        <div style="font-size:11px; font-weight:800; color:#4ade80 !important; -webkit-text-fill-color:#4ade80 !important; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); padding:5px 10px; border-radius:8px; display:flex; align-items:center; gap:4px; white-space:nowrap;">
-                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-                          <span>Đã Nhận</span>
-                        </div>
-                      ` : (m.isCompleted ? `
-                        <button onclick="handleClaimMission('${m.id}')" style="padding:6px 12px; font-size:11.5px; font-weight:800; border-radius:8px; border:none; cursor:pointer; background:linear-gradient(135deg, #22c55e, #16a34a); color:#ffffff; box-shadow:0 4px 14px rgba(34,197,94,0.4); display:flex; align-items:center; gap:4px; white-space:nowrap;">
-                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                          <span>Nhận Quà</span>
-                        </button>
-                      ` : `
-                        <div style="padding:5px 10px; font-size:11px; font-weight:700; border-radius:8px; background:rgba(255,255,255,0.06); color:#64748b; border:1px solid rgba(255,255,255,0.08); white-space:nowrap;">
-                          Đang Làm
-                        </div>
-                      `)}
-                    </div>
-                  </div>
-                `;
-        }).join('')}
-
-              <div class="ap-perfect-chest-banner" style="margin-top:4px; padding:10px 14px; border-radius:12px; background:linear-gradient(135deg, rgba(245,158,11,0.1) 0%, rgba(99,102,241,0.08) 100%); border:1px dashed rgba(245,158,11,0.35); display:flex; align-items:center; justify-content:space-between;">
-                <div style="display:flex; align-items:center; gap:10px;">
-                  <div style="width:32px; height:32px; border-radius:8px; background:rgba(245,158,11,0.15); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-                    ${chestSvg}
-                  </div>
+              <div class="ap-perfect-chest-banner ${allMissionsClaimed ? 'is-unlocked' : ''}">
+                <div class="ap-perfect-chest-left">
+                  <div class="ap-perfect-chest-icon">${chestSvg}</div>
                   <div>
-                    <div style="font-size:12px; font-weight:800; color:#fcd576 !important; -webkit-text-fill-color:#fcd576 !important;">Rương Hoàn Hảo Ngày</div>
-                    <div style="font-size:10.5px; color:#cbd5e1 !important; -webkit-text-fill-color:#cbd5e1 !important;">Hoàn thành 5/5 nhiệm vụ ngày để nhận thêm quà!</div>
+                    <div class="ap-perfect-chest-title">Rương Hoàn Hảo Ngày</div>
+                    <div class="ap-perfect-chest-sub">${allMissionsClaimed ? 'Đã hoàn thành 5/5 nhiệm vụ & mở khóa rương!' : `Hoàn thành 5/5 nhiệm vụ ngày (${claimedMissionsCount}/5 đã nhận)`}</div>
                   </div>
                 </div>
-                <div style="font-size:11px; font-weight:800; color:#38bdf8 !important; -webkit-text-fill-color:#38bdf8 !important; background:rgba(56,189,248,0.12); padding:3px 8px; border-radius:7px; border:1px solid rgba(56,189,248,0.25); white-space:nowrap;">
-                  +50 XP | +15 Xu
-                </div>
+                <div class="ap-perfect-chest-reward">+80 XP · +5 Xu</div>
               </div>
             </div>
 
-            <!-- Content Tab 3: VIP Exchange (4 Luxury Tier Packages) -->
-            <div id="gamifyContentVip" class="ap-gamify-content" style="display:${activeSubTab === 'vip' ? 'flex' : 'none'}; flex-direction:column; gap:14px;">
-              <!-- VIP Status Card -->
-              <div style="background: linear-gradient(135deg, rgba(245,158,11,0.12) 0%, rgba(168,85,247,0.08) 100%); border: 1px solid rgba(245,158,11,0.3); border-radius: 16px; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-                <div style="display:flex; align-items:center; gap:12px;">
-                  <div style="width:40px; height:40px; border-radius:12px; background:linear-gradient(135deg, #fcd576, #f59e0b); display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:0 4px 14px rgba(245,158,11,0.4);">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1a1000" stroke-width="2.3"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                  </div>
-                  <div>
-                    <div style="font-size:14px; font-weight:800; color:#ffffff;">Đặc Quyền Thành Viên VIP</div>
-                    <div id="vipStatusText" style="font-size:12px; color:#cbd5e1; margin-top:2px;">
-                      ${(() => {
-            const localVipExp = localStorage.getItem('ap_vip_expires');
-            if (localVipExp) {
-              const expDate = new Date(localVipExp);
-              if (expDate > new Date()) {
-                const daysLeft = Math.ceil((expDate - new Date()) / (1000 * 60 * 60 * 24));
-                return `<span style="color:#4ade80; font-weight:700;">👑 Đang kích hoạt VIP PRO</span> · Hết hạn: ${expDate.toLocaleDateString('vi-VN')} (Còn ${daysLeft} ngày)`;
-              }
-            }
-            return '🛡️ Chưa kích hoạt VIP · Đổi Xu để thưởng thức phim không quảng cáo & Full HD 1080p!';
-          })()}
-                    </div>
-                  </div>
+            <!-- Content Tab 3: VIP Exchange -->
+            <div id="gamifyContentVip" class="ap-gamify-content ap-gamify-vip-wrap" style="display:${activeSubTab === 'vip' ? 'flex' : 'none'};">
+              <div class="ap-vip-status-banner ${isVipActiveNow ? 'is-active' : ''}">
+                <div class="ap-vip-status-icon">
+                  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#1a1000" stroke-width="2.3"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                </div>
+                <div class="ap-vip-status-body">
+                  <div class="ap-vip-status-title">Đặc Quyền Thành Viên VIP</div>
+                  <div id="vipStatusText" class="ap-vip-status-sub">${vipStatusHtml}</div>
                 </div>
               </div>
 
-              <!-- 4 VIP Packages Grid (2x2) -->
-              <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap:12px;">
-                
-                <!-- Gói 1: 1 Ngày -->
-                <div class="ap-vip-pkg-card" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(56,189,248,0.3); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; transition: all .2s ease;">
-                  <div style="position:absolute; top:8px; right:8px; font-size:9.5px; font-weight:800; background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.3); color:#38bdf8; padding:2px 6px; border-radius:6px; text-transform:uppercase;">Trải Nghiệm</div>
-                  <div>
-                    <div style="width:36px; height:36px; border-radius:10px; background:rgba(56,189,248,0.1); display:flex; align-items:center; justify-content:center; margin-bottom:10px; border:1px solid rgba(56,189,248,0.25);">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-                    </div>
-                    <div style="font-size:15px; font-weight:900; color:#ffffff;">VIP 1 Ngày</div>
-                    <div style="font-size:11.5px; color:#94a3b8; margin:3px 0 10px; line-height:1.3;">Không quảng cáo 24h & mở khóa Full HD 1080p.</div>
-                  </div>
-                  <button onclick="handleModalRedeemVip(1, 100, 'Gói VIP 1 Ngày')" style="width:100%; padding:10px; border-radius:10px; border:none; cursor:pointer; font-size:12.5px; font-weight:800; background:${curXu >= 100 ? 'linear-gradient(135deg, #38bdf8, #0284c7)' : 'rgba(255,255,255,0.06)'}; color:${curXu >= 100 ? '#ffffff' : '#64748b'}; box-shadow:${curXu >= 100 ? '0 4px 14px rgba(56,189,248,0.35)' : 'none'}; transition:all .2s ease;">
-                    💎 Đổi 100 Xu
-                  </button>
-                </div>
-
-                <!-- Gói 2: 3 Ngày (Tiết kiệm 50 Xu) -->
-                <div class="ap-vip-pkg-card" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(168,85,247,0.35); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; transition: all .2s ease;">
-                  <div style="position:absolute; top:8px; right:8px; font-size:9.5px; font-weight:800; background:rgba(168,85,247,0.18); border:1px solid rgba(168,85,247,0.35); color:#c084fc; padding:2px 6px; border-radius:6px; text-transform:uppercase;">-50 Xu</div>
-                  <div>
-                    <div style="width:36px; height:36px; border-radius:10px; background:rgba(168,85,247,0.12); display:flex; align-items:center; justify-content:center; margin-bottom:10px; border:1px solid rgba(168,85,247,0.3);">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                    </div>
-                    <div style="font-size:15px; font-weight:900; color:#ffffff;">VIP 3 Ngày</div>
-                    <div style="font-size:11.5px; color:#94a3b8; margin:3px 0 10px; line-height:1.3;">Cuối tuần cày phim trọn vẹn, máy chủ Fast CDN.</div>
-                  </div>
-                  <button onclick="handleModalRedeemVip(3, 250, 'Gói VIP 3 Ngày')" style="width:100%; padding:10px; border-radius:10px; border:none; cursor:pointer; font-size:12.5px; font-weight:800; background:${curXu >= 250 ? 'linear-gradient(135deg, #a855f7, #7e22ce)' : 'rgba(255,255,255,0.06)'}; color:${curXu >= 250 ? '#ffffff' : '#64748b'}; box-shadow:${curXu >= 250 ? '0 4px 14px rgba(168,85,247,0.35)' : 'none'}; transition:all .2s ease;">
-                    💎 Đổi 250 Xu
-                  </button>
-                </div>
-
-                <!-- Gói 3: 7 Ngày (Tiết kiệm 200 Xu) -->
-                <div class="ap-vip-pkg-card" style="background: rgba(255,255,255,0.03); border: 1.5px solid rgba(245,158,11,0.45); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; transition: all .2s ease; box-shadow: 0 0 16px rgba(245,158,11,0.12);">
-                  <div style="position:absolute; top:8px; right:8px; font-size:9.5px; font-weight:800; background:rgba(245,158,11,0.22); border:1px solid rgba(245,158,11,0.45); color:#fcd576; padding:2px 6px; border-radius:6px; text-transform:uppercase;">🔥 Bán Chạy</div>
-                  <div>
-                    <div style="width:36px; height:36px; border-radius:10px; background:rgba(245,158,11,0.15); display:flex; align-items:center; justify-content:center; margin-bottom:10px; border:1px solid rgba(245,158,11,0.35);">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fcd576" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-                    </div>
-                    <div style="font-size:15px; font-weight:900; color:#fcd576;">VIP 7 Ngày</div>
-                    <div style="font-size:11.5px; color:#cbd5e1; margin:3px 0 10px; line-height:1.3;">Trọn tuần giải trí cao cấp, xem trước phim mới.</div>
-                  </div>
-                  <button onclick="handleModalRedeemVip(7, 500, 'Gói VIP 7 Ngày')" style="width:100%; padding:10px; border-radius:10px; border:none; cursor:pointer; font-size:12.5px; font-weight:800; background:${curXu >= 500 ? 'linear-gradient(135deg, #fcd576, #f59e0b)' : 'rgba(255,255,255,0.06)'}; color:${curXu >= 500 ? '#111827' : '#64748b'}; box-shadow:${curXu >= 500 ? '0 4px 14px rgba(245,158,11,0.4)' : 'none'}; transition:all .2s ease;">
-                    💎 Đổi 500 Xu
-                  </button>
-                </div>
-
-                <!-- Gói 4: 30 Ngày (Tiết kiệm 1.200 Xu) -->
-                <div class="ap-vip-pkg-card" style="background: linear-gradient(135deg, rgba(236,72,153,0.1) 0%, rgba(245,158,11,0.08) 100%); border: 1.5px solid rgba(236,72,153,0.5); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; transition: all .2s ease; box-shadow: 0 0 20px rgba(236,72,153,0.18);">
-                  <div style="position:absolute; top:8px; right:8px; font-size:9.5px; font-weight:800; background:linear-gradient(135deg, rgba(236,72,153,0.3), rgba(245,158,11,0.3)); border:1px solid rgba(236,72,153,0.5); color:#f472b6; padding:2px 6px; border-radius:6px; text-transform:uppercase;">👑 Hoàng Gia</div>
-                  <div>
-                    <div style="width:36px; height:36px; border-radius:10px; background:linear-gradient(135deg, #ec4899, #f59e0b); display:flex; align-items:center; justify-content:center; margin-bottom:10px; box-shadow:0 4px 12px rgba(236,72,153,0.4);">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.3"><path d="M6 9v3a6 6 0 0012 0V9M6 9H4a2 2 0 01-2-2V5a2 2 0 012-2h2m12 6h2a2 2 0 002-2V5a2 2 0 00-2-2h-2M12 18v3m-4 0h8"/></svg>
-                    </div>
-                    <div style="font-size:15px; font-weight:900; color:#ffffff;">VIP 30 Ngày</div>
-                    <div style="font-size:11.5px; color:#cbd5e1; margin:3px 0 10px; line-height:1.3;">Trọn tháng thả ga + Tặng Huy hiệu VIP Vàng.</div>
-                  </div>
-                  <button onclick="handleModalRedeemVip(30, 1800, 'Gói VIP 30 Ngày')" style="width:100%; padding:10px; border-radius:10px; border:none; cursor:pointer; font-size:12.5px; font-weight:800; background:${curXu >= 1800 ? 'linear-gradient(135deg, #ec4899 0%, #f59e0b 100%)' : 'rgba(255,255,255,0.06)'}; color:${curXu >= 1800 ? '#ffffff' : '#64748b'}; box-shadow:${curXu >= 1800 ? '0 4px 16px rgba(236,72,153,0.45)' : 'none'}; transition:all .2s ease;">
-                    💎 Đổi 1.800 Xu
-                  </button>
-                </div>
-
-              </div>
+              <div class="ap-vip-grid">${vipCardsHtml}</div>
             </div>
 
           </div>
@@ -3380,30 +3131,27 @@
             if (vTab) vTab.classList.add('active');
             if (vCont) vCont.style.display = 'flex';
           }
+
+          const scrollArea = document.querySelector('#ap-gamify-modal .ap-gamify-content');
+          if (scrollArea) scrollArea.scrollTop = 0;
         };
 
         window.handleModalClaimStreak = function (e) {
           if (e && e.preventDefault) e.preventDefault();
           if (e && e.stopPropagation) e.stopPropagation();
 
-          // 1. Chống spam click liên tục (in-flight debounce lock)
           if (window._isClaimingCheckinLock) return;
 
           const btn = document.getElementById('btnModalClaimStreak') || (e && e.currentTarget) || document.querySelector('.ap-gamify-cta');
 
-          // Kiểm tra xem đã điểm danh hôm nay chưa
           if (window.GamificationCore && typeof window.GamificationCore.getDailyStreakData === 'function') {
             const dataNow = window.GamificationCore.getDailyStreakData();
             if (dataNow.isClaimedToday) {
               if (btn) {
                 btn.disabled = true;
-                btn.style.pointerEvents = 'none';
-                btn.style.cursor = 'not-allowed';
-                btn.style.background = 'rgba(255,255,255,0.06)';
-                btn.style.color = '#64748b';
-                btn.style.border = '1px solid rgba(255,255,255,0.08)';
-                btn.style.boxShadow = 'none';
-                btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg><span>Hôm nay bạn đã điểm danh rồi</span>`;
+                btn.classList.remove('is-ready');
+                btn.classList.add('is-claimed');
+                btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg><span>Hôm nay bạn đã điểm danh rồi</span>`;
               }
               if (typeof showGamificationToast === 'function') {
                 showGamificationToast('⚠️ Bạn đã điểm danh hôm nay rồi! Hãy quay lại vào ngày mai nhé.', 'info');
@@ -3412,73 +3160,77 @@
             }
           }
 
-          // 2. KHÓA TỨC THÌ (OPTIMISTIC LOCK 0ms) - Ngay lập tức vô hiệu hóa nút, đổi chữ & icon để user không thể bấm tiếp
           window._isClaimingCheckinLock = true;
           if (btn) {
             btn.disabled = true;
-            btn.style.pointerEvents = 'none';
-            btn.style.cursor = 'not-allowed';
-            btn.style.background = 'rgba(255,255,255,0.06)';
-            btn.style.color = '#64748b';
-            btn.style.border = '1px solid rgba(255,255,255,0.08)';
-            btn.style.boxShadow = 'none';
+            btn.classList.remove('is-ready');
+            btn.classList.add('is-claimed');
             btn.innerHTML = `
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-              <span style="color:#cbd5e1; font-weight:700;">Hôm nay bạn đã điểm danh rồi</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              <span>Hôm nay bạn đã điểm danh rồi</span>
             `;
           }
 
-          // 3. CẬP NHẬT Ô NGÀY ĐANG ĐIỂM DANH THÀNH ĐÃ HOÀN THÀNH REALTIME (không cần reload/F5)
           const activeCard = document.querySelector('.ap-streak-card[data-current="true"]') || document.querySelector('.ap-streak-card-active');
           if (activeCard) {
             activeCard.setAttribute('data-current', 'false');
-            activeCard.classList.remove('ap-streak-card-active');
-            activeCard.style.background = 'linear-gradient(180deg, rgba(16,185,129,0.16) 0%, rgba(5,150,105,0.06) 100%)';
-            activeCard.style.border = '1px solid rgba(16,185,129,0.4)';
-            activeCard.style.boxShadow = 'none';
+            activeCard.classList.remove('ap-streak-card-active', 'is-current', 'is-upcoming');
+            activeCard.classList.add('is-claimed');
 
-            const dayTag = activeCard.querySelector('.ap-streak-day-num');
-            if (dayTag) dayTag.style.color = '#4ade80';
+            const liveDot = activeCard.querySelector('.ap-streak-live-dot');
+            if (liveDot) liveDot.remove();
+
+            const stateTag = activeCard.querySelector('.ap-streak-state-tag');
+            if (stateTag) stateTag.textContent = 'Đã nhận';
 
             const iconWrap = activeCard.querySelector('.ap-streak-icon-wrap');
             if (iconWrap) {
               iconWrap.innerHTML = `
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="filter:drop-shadow(0 2px 6px rgba(16,185,129,0.4));">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" class="ap-gamify-svg-check">
                   <defs><linearGradient id="gCK_dyn" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse"><stop stop-color="#34d399"/><stop offset="1" stop-color="#059669"/></linearGradient></defs>
                   <circle cx="12" cy="12" r="10" fill="url(#gCK_dyn)" stroke="#4ade80" stroke-width="1.2"/>
                   <polyline points="7.5 12 10.5 15 16.5 9" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
               `;
             }
-
-            const rewardXu = activeCard.querySelector('.ap-streak-reward-xu');
-            if (rewardXu) rewardXu.style.color = '#4ade80';
           }
 
-          // 4. TIẾN HÀNH ĐIỂM DANH HỆ THỐNG
+          const summaryStatus = modal.querySelector('.ap-streak-summary-status');
+          if (summaryStatus) {
+            summaryStatus.classList.remove('is-ready');
+            summaryStatus.classList.add('is-done');
+            summaryStatus.textContent = '✓ Đã điểm danh hôm nay';
+          }
+
           if (window.GamificationCore && typeof window.GamificationCore.claimDailyCheckin === 'function') {
             const ok = window.GamificationCore.claimDailyCheckin();
             if (ok) {
-              // Cập nhật số dư Xu và XP trên thanh tiêu đề Modal realtime
               const xuEl = document.getElementById('modalChipXuVal');
               const xpEl = document.getElementById('modalChipXpVal');
+              const xpLbl = document.getElementById('modalXpLvlLabel');
+              const xpBar = document.getElementById('modalXpBarFill');
+
               if (xuEl && window.GamificationCore.getXu) {
-                const newXuVal = window.GamificationCore.getXu();
-                xuEl.textContent = `${newXuVal.toLocaleString()} Xu`;
-                xuEl.style.transition = 'color 0.3s, transform 0.3s';
-                xuEl.style.color = '#4ade80';
-                setTimeout(() => { xuEl.style.color = '#fcd576'; }, 1000);
+                xuEl.textContent = `${window.GamificationCore.getXu().toLocaleString()} Xu`;
               }
               if (xpEl && window.GamificationCore.getXP) {
                 const newXpVal = window.GamificationCore.getXP();
                 xpEl.textContent = `${newXpVal.toLocaleString()} XP`;
+                if (window.GamificationCore.calculateLevel) {
+                  const nLvl = window.GamificationCore.calculateLevel(newXpVal);
+                  if (xpLbl) xpLbl.textContent = `Cấp ${nLvl.level} (${nLvl.currentLvlXP}/${nLvl.nextLvlXP})`;
+                  if (xpBar) xpBar.style.width = `${Math.max(4, nLvl.progressPct)}%`;
+                }
               }
 
-              // Cập nhật nhãn pill chuỗi ngày
               const streakPill = document.getElementById('gamifyStreakTabPill');
               const sData = window.GamificationCore.getDailyStreakData();
               if (streakPill && sData) {
                 streakPill.textContent = `${sData.streak}N`;
+              }
+              const summaryStrong = modal.querySelector('.ap-streak-summary-label strong');
+              if (summaryStrong && sData) {
+                summaryStrong.textContent = `${sData.streak} ngày`;
               }
 
               if (typeof currentTab !== 'undefined' && currentTab === 'achievements' && typeof renderTab === 'function') {
@@ -3488,7 +3240,6 @@
             }
           }
 
-          // Khóa nút tối thiểu 3 giây
           setTimeout(() => {
             window._isClaimingCheckinLock = false;
           }, 3000);
@@ -3693,7 +3444,7 @@
           if (pl) {
             const plMovies = pl.movies || [];
             const count = plMovies.length;
-            const ITEMS_PER_PAGE = 12;
+            const ITEMS_PER_PAGE = _isMobileProfileView() ? 6 : 12;
             const totalPages = Math.max(1, Math.ceil(count / ITEMS_PER_PAGE));
             let curPage = Math.min(Math.max(1, (window._movieTabPages && window._movieTabPages.playlist_movies) || 1), totalPages);
             if (!window._movieTabPages) window._movieTabPages = {};
@@ -3761,7 +3512,7 @@
           }
         }
 
-        const PL_PER_PAGE = 6;
+        const PL_PER_PAGE = _isMobileProfileView() ? 4 : 6;
         const totalPlPages = Math.max(1, Math.ceil(playlists.length / PL_PER_PAGE));
         let curPlPage = Math.min(Math.max(1, (window._movieTabPages && window._movieTabPages.playlists_list) || 1), totalPlPages);
         if (!window._movieTabPages) window._movieTabPages = {};
@@ -3934,6 +3685,7 @@
         window.setLeaderboardTf = function (tf) {
           if (window._leaderboardTf === tf) return;
           window._leaderboardTf = tf;
+          if (window._movieTabPages) window._movieTabPages.ach_lb = 1;
           const panel = document.getElementById('tabPanel');
           const prevScroll = window.scrollY;
           if (panel) {
@@ -3966,26 +3718,26 @@
         if (window.GamificationCore && typeof window.GamificationCore.getAchievementsList === 'function') {
           badges = window.GamificationCore.getAchievementsList();
         } else {
-          let histCount = 0, favCount = 0;
+          let histCount = 0;
           try {
             histCount = JSON.parse(localStorage.getItem('cinestream_watch_history') || '[]').length;
-            favCount = JSON.parse(localStorage.getItem('cinestream_favorites') || '[]').length;
           } catch (e) { }
           badges = [
-            { id: 'ach_profile', code: 'ACH-01', title: 'Tân Thủ Nhập Môn', desc: 'Đã hoàn tất thông tin cá nhân', xp: 30, xu: 5, unlocked: true, icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="12" cy="10" r="3"/><path d="M7 21v-2a5 5 0 0 1 10 0v2"/></svg>` },
-            { id: 'ach_watch_5', code: 'ACH-02', title: 'Người Xem Phim', desc: `Đã xem ${Math.min(histCount, 5)}/5 phim`, xp: 50, xu: 10, unlocked: histCount >= 5, progress: { current: Math.min(histCount, 5), max: 5 }, icon: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/></svg>` }
+            { id: 'ach_profile', code: 'ACH-01', title: 'Tân Thủ Nhập Môn', desc: 'Đã hoàn tất thông tin cá nhân', xp: 30, xu: 5, badgeName: 'Tân Thủ', unlocked: true, progress: { current: 1, max: 1 }, icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="12" cy="10" r="3"/><path d="M7 21v-2a5 5 0 0 1 10 0v2"/></svg>` },
+            { id: 'ach_watch_5', code: 'ACH-02', title: 'Người Xem Phim', desc: `Đã xem ${Math.min(histCount, 5)}/5 phim bất kỳ`, xp: 50, xu: 10, badgeName: 'Mọt Phim Tập Sự', unlocked: histCount >= 5, progress: { current: Math.min(histCount, 5), max: 5 }, icon: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/></svg>` }
           ];
         }
 
         const unlockedBadges = badges.filter(b => b.unlocked);
         const unlockedCount = unlockedBadges.length;
-        const totalCount = badges.length;
+        const totalCount = badges.length || 12;
+        const completionPct = Math.round((unlockedCount / totalCount) * 100);
 
         let totalXP = (window.GamificationCore && typeof window.GamificationCore.getXP === 'function')
           ? window.GamificationCore.getXP()
           : unlockedBadges.reduce((sum, b) => sum + (b.xp || 0), 0);
 
-        let lvlInfo = { level: 1, currentLvlXP: totalXP, nextLvlXP: 150, progressPct: 0, rankTitle: 'Tân Thủ APhim' };
+        let lvlInfo = { level: 1, currentLvlXP: totalXP, nextLvlXP: 150, progressPct: 0, rankTitle: 'Tân Thủ APhim', rankTier: 'bronze' };
         if (window.GamificationCore && typeof window.GamificationCore.calculateLevel === 'function') {
           lvlInfo = window.GamificationCore.calculateLevel(totalXP);
         } else {
@@ -3996,36 +3748,54 @@
             currentLvlXP: currentLevelXP,
             nextLvlXP: 150,
             progressPct: Math.min(100, Math.round((currentLevelXP / 150) * 100)),
-            rankTitle: level <= 5 ? 'Tân Thủ APhim' : (level <= 15 ? 'Người Khám Phá' : (level <= 30 ? 'Tín Đồ Điện Ảnh' : 'Bậc Thầy Phim Ảnh'))
+            rankTitle: level <= 5 ? 'Tân Thủ APhim' : (level <= 15 ? 'Người Khám Phá' : (level <= 30 ? 'Tín Đồ Điện Ảnh' : (level <= 50 ? 'Bậc Thầy Phim Ảnh' : 'Huyền Thoại VIP'))),
+            rankTier: level >= 51 ? 'diamond' : (level >= 31 ? 'platinum' : (level >= 16 ? 'gold' : (level >= 6 ? 'silver' : 'bronze')))
           };
         }
 
-        // ─── NAV SWITCHER (BADGES vs LEADERBOARD) ───
-        const navSwitchHtml = `
-          <div class="lb-nav-switcher">
-            <button onclick="setAchieveSubView('badges')" class="lb-switch-btn ${subView === 'badges' ? 'active-badges' : 'inactive'}">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        // Helper: 2026 live player name + flair + optional name color on leaderboard
+        const renderLbIdentity = (entry, opts = {}) => {
+          const safeName = _escHtml(entry && entry.name ? entry.name : 'Thành viên');
+          const colorId = (entry && (entry.equippedColor || entry.equipped_color)) || '';
+          const hasCustomColor = colorId && colorId !== 'color_default';
+          const colorCls = hasCustomColor ? `ap-nc-${colorId} has-custom-name-color` : '';
+          const flairHtml = (typeof window.renderUserFlairHtml === 'function')
+            ? window.renderUserFlairHtml(entry && (entry.nameIcon || entry.name_icon), entry && entry.gender, { size: opts.flairSize || 'xs' })
+            : '';
+          return `<span class="hof26-name-wrap"><span class="hof26-name-txt ${colorCls}" title="${safeName}">${safeName}</span>${flairHtml}</span>`;
+        };
+
+        // ─── UNIFIED TOP CONTROL BAR (Zero Duplicate Headers!) ───
+        const filter = window._achievementFilter || 'all';
+        const segmentSwitcher = `
+          <div class="ach26-segment" role="tablist">
+            <button type="button" role="tab" aria-selected="${subView === 'badges'}" onclick="setAchieveSubView('badges')" class="ach26-seg-btn ${subView === 'badges' ? 'is-active' : ''}">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="8.5" r="5.5"/>
-                <path d="M12 5.8l.8 1.6 1.8.3-1.3 1.3.3 1.8-1.6-.8-1.6.8.3-1.8-1.3-1.3 1.8-.3.8-1.6z" fill="currentColor"/>
                 <path d="M8.2 13.8L7 21.5l5-2.5 5 2.5-1.2-7.7"/>
               </svg>
-              <span style="white-space:nowrap;">12 Danh Hiệu Thành Tựu</span>
+              <span>Danh hiệu thành tựu</span>
+              <span class="ach26-seg-count">${unlockedCount}/${totalCount}</span>
             </button>
-            <button onclick="setAchieveSubView('leaderboard')" class="lb-switch-btn ${subView === 'leaderboard' ? 'active-lb' : 'inactive'}">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M2 20h20M5 20v-7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v7M10 20V8a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v12M15 20v-5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v5"/>
-                <polygon points="12 2 13.5 5 17 5.5 14.5 8 15 11.5 12 10 9 11.5 9.5 8 7 5.5 10.5 5 12 2" fill="currentColor"/>
+            <button type="button" role="tab" aria-selected="${subView === 'leaderboard'}" onclick="setAchieveSubView('leaderboard')" class="ach26-seg-btn ${subView === 'leaderboard' ? 'is-active is-lb' : ''}">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/>
+                <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/>
+                <path d="M4 22h16"/>
+                <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/>
+                <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/>
+                <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>
               </svg>
-              <span style="white-space:nowrap;">Bảng Xếp Hạng Cao Thủ</span>
+              <span>Bảng xếp hạng cao thủ</span>
             </button>
           </div>
         `;
 
         // ════════════════════════════════════════════════════════════
-        // VIEW 1: BẢNG XẾP HẠNG (LEADERBOARD)
+        // VIEW 1: BẢNG XẾP HẠNG CAO THỦ 2026 (HALL OF FAME)
         // ════════════════════════════════════════════════════════════
         if (subView === 'leaderboard') {
-          let lbData = { top3: [], rest: [], myRank: 1, myEntry: {} };
+          let lbData = { top3: [], rest: [], myRank: 1, myEntry: null, all: [] };
           if (window.GamificationCore && typeof window.GamificationCore.getLeaderboardData === 'function') {
             lbData = window.GamificationCore.getLeaderboardData(lbTf);
           }
@@ -4033,399 +3803,206 @@
           const top1 = lbData.top3[0] || {};
           const top2 = lbData.top3[1] || {};
           const top3 = lbData.top3[2] || {};
+          const maxXp = Math.max(1, Number(top1.xp) || 1);
+
+          const isCurrentAdmin = u && (u.role === 'admin') && !lbData.myEntry;
+          const nextAbove = (!isCurrentAdmin && lbData.myRank > 1 && Array.isArray(lbData.all))
+            ? lbData.all[lbData.myRank - 2]
+            : null;
+          const xpGap = nextAbove ? Math.max(1, (Number(nextAbove.xp) || 0) - totalXP + 1) : 0;
+
+          const tfLabelMap = { weekly: 'Tuần Này', monthly: 'Tháng Này', all: 'Mọi Thời Đại' };
+          const prizeHtml = lbTf === 'weekly'
+            ? `<span class="hof26-prize-chip is-coin">+100 Xu</span><span class="hof26-prize-chip is-vip">VIP 3 Ngày</span>`
+            : (lbTf === 'monthly'
+              ? `<span class="hof26-prize-chip is-coin">+300 Xu</span><span class="hof26-prize-chip is-vip">VIP 7 Ngày</span>`
+              : `<span class="hof26-prize-chip is-legend">Vinh Danh Huyền Thoại</span>`);
+
+          const renderPodiumCard = (player, rankNum) => {
+            if (!player || !player.name) {
+              return `
+                <div class="hof26-podium-card is-rank-${rankNum} is-empty">
+                  <div class="hof26-rank-pill is-r${rankNum}">#${rankNum}</div>
+                  <div class="hof26-empty-slot">Đang chờ cao thủ</div>
+                </div>
+              `;
+            }
+            const roleTitle = rankNum === 1 ? 'QUÁN QUÂN' : (rankNum === 2 ? 'Á QUÂN' : 'QUÝ QUÂN');
+            const avatarFallback = typeof getDefaultAnimeAvatar === 'function'
+              ? getDefaultAnimeAvatar(player.id || player.name || ('Top' + rankNum), player.gender)
+              : `/images/avatars/anime-boy-${rankNum}.webp`;
+            const frameMap = {
+              1: 'https://cdn.jsdelivr.net/gh/AlanTran-IT/static-assets@main/frames/a_0e839cd79500e7b68e2bbbed54790c28.png',
+              2: 'https://cdn.jsdelivr.net/gh/AlanTran-IT/static-assets@main/frames/a_98cf94e029ac79c5b377413d1a2bd82f.png',
+              3: 'https://cdn.jsdelivr.net/gh/AlanTran-IT/static-assets@main/frames/a_fcb0de14da228879b455f1f1d3919749.png'
+            };
+            const pLevel = player.level || Math.floor((Number(player.xp) || 0) / 150) + 1;
+            const rankIcon = rankNum === 1
+              ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg>`
+              : `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="8" r="5.5"/><path d="M8.5 13.5 7 21l5-2.5L17 21l-1.5-7.5"/></svg>`;
+            return `
+              <div class="hof26-podium-card is-rank-${rankNum} ${player.isMe ? 'is-me' : ''}">
+                <div class="hof26-card-topline"></div>
+                <div class="hof26-rank-pill is-r${rankNum}">
+                  ${rankIcon}
+                  <span>#${rankNum} ${roleTitle}</span>
+                </div>
+                <div class="hof26-avatar-stage is-r${rankNum}">
+                  <div class="hof26-avatar-ring is-r${rankNum}"></div>
+                  <div class="hof26-avatar-core">
+                    <img src="${_safeUrl(player.avatar, avatarFallback)}" alt="${_escHtml(player.name)}" loading="lazy" decoding="async" onerror="this.src='${avatarFallback}'">
+                  </div>
+                  <img class="hof26-avatar-frame" src="${frameMap[rankNum]}" alt="" loading="lazy" decoding="async">
+                </div>
+                <div class="hof26-podium-name">${renderLbIdentity(player, { flairSize: 'xs' })}</div>
+                <div class="hof26-podium-lvl">Lv.${pLevel.toLocaleString()} · ${_escHtml(player.rank || 'Thành viên')}</div>
+                <div class="hof26-podium-xp is-r${rankNum}">${(Number(player.xp) || 0).toLocaleString()} <small>XP</small></div>
+                <div class="hof26-podium-stats">
+                  <span class="hof26-mini-stat is-hours">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+                    <span>${player.hours || 0}h</span>
+                  </span>
+                  <span class="hof26-stat-dot">·</span>
+                  <span class="hof26-mini-stat is-streak">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c-.5 2.5-2.5 4.5-4 6-2 2-3 4.5-3 7.5a7 7 0 0014 0c0-3-1-5.5-3-7.5-1.5-1.5-3.5-3.5-4-6z"/></svg>
+                    <span>${player.streak || 1}d</span>
+                  </span>
+                </div>
+              </div>
+            `;
+          };
 
           return `
-          <div class="panel-card achievements-panel-card" style="min-height: 520px; display: flex; flex-direction: column;">
-            <div class="achievements-container lb-wrapper">
-              
-              <!-- Header Sub-Header -->
-              <div class="achievements-sub-header">
-                <div class="achievements-sub-header-left">
-                  <h3 class="achievements-sub-title">Thành tựu tài khoản</h3>
-                  <span class="achievements-sub-badge">${unlockedCount}/${totalCount} đã mở khóa</span>
-                </div>
-                <button onclick="openGamificationModal()" class="achieve-bonus-btn">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 12v10H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
-                  <span>Điểm Danh & Nhiệm Vụ</span>
-                </button>
-              </div>
-
-              ${navSwitchHtml}
-
-              <!-- Timeframe Filters & Top 1 Reward -->
-              <div class="lb-filter-bar">
-                <div class="lb-tf-group">
-                  <button onclick="setLeaderboardTf('weekly')" class="lb-tf-btn ${lbTf === 'weekly' ? 'active' : ''}">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                      <defs>
-                        <linearGradient id="lbTfFireGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-                          <stop offset="0%" stop-color="#ef4444"/>
-                          <stop offset="55%" stop-color="#f97316"/>
-                          <stop offset="100%" stop-color="#fde047"/>
-                        </linearGradient>
-                      </defs>
-                      <path d="M12 2c-.5 2.5-2.5 4.5-4 6-2 2-3 4.5-3 7.5a7 7 0 0014 0c0-3-1-5.5-3-7.5-1.5-1.5-3.5-3.5-4-6z" fill="url(#lbTfFireGrad)"/>
-                      <path d="M12 11c-.5 1-1.5 2-2 3-.5 1-.5 2 0 3a2.5 2.5 0 004 0c.5-1 .5-2 0-3-.5-1-1.5-2-2-3z" fill="#ffffff" opacity="0.9"/>
-                    </svg>
-                    <span>Tuần Này</span>
-                  </button>
-                  <button onclick="setLeaderboardTf('monthly')" class="lb-tf-btn ${lbTf === 'monthly' ? 'active' : ''}">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                      <defs>
-                        <linearGradient id="lbTfCalGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stop-color="#38bdf8"/>
-                          <stop offset="100%" stop-color="#818cf8"/>
-                        </linearGradient>
-                      </defs>
-                      <rect x="3" y="4" width="18" height="17" rx="3.5" stroke="url(#lbTfCalGrad)" stroke-width="2" fill="rgba(56,189,248,0.15)"/>
-                      <path d="M3 9.5h18" stroke="url(#lbTfCalGrad)" stroke-width="1.8"/>
-                      <path d="M8 2.2v3.6M16 2.2v3.6" stroke="url(#lbTfCalGrad)" stroke-width="2" stroke-linecap="round"/>
-                      <circle cx="8" cy="13.5" r="1.3" fill="#38bdf8"/>
-                      <circle cx="12" cy="13.5" r="1.3" fill="#38bdf8"/>
-                      <circle cx="16" cy="13.5" r="1.3" fill="#38bdf8"/>
-                      <circle cx="8" cy="17" r="1.3" fill="#818cf8"/>
-                      <circle cx="12" cy="17" r="1.3" fill="#818cf8"/>
-                    </svg>
-                    <span>Tháng Này</span>
-                  </button>
-                  <button onclick="setLeaderboardTf('all')" class="lb-tf-btn ${lbTf === 'all' ? 'active' : ''}">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                      <defs>
-                        <linearGradient id="lbTfStarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stop-color="#fffbeb"/>
-                          <stop offset="40%" stop-color="#facc15"/>
-                          <stop offset="100%" stop-color="#d97706"/>
-                        </linearGradient>
-                      </defs>
-                      <path d="M12 2l2.6 6.8 6.9 1.5-5.2 4.6 1.6 7-5.9-3.5-5.9 3.5 1.6-7-5.2-4.6 6.9-1.5L12 2z" fill="url(#lbTfStarGrad)" stroke="#b45309" stroke-width="0.8"/>
-                      <circle cx="12" cy="12" r="2.2" fill="#ffffff" opacity="0.9"/>
-                    </svg>
-                    <span>Mọi Thời Đại</span>
-                  </button>
-                </div>
-                <div class="lb-reward-tag">
-                  <span style="font-weight:800; font-size:11.5px; color:#fcd576; display:flex; align-items:center; gap:4px;">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                      <path d="M6 9V4h12v5c0 3.3-2.7 6-6 6s-6-2.7-6-6z" fill="#f59e0b"/>
-                      <path d="M6 5H3.5C2.7 5 2 5.7 2 6.5V7c0 2.2 1.8 4 4 4h.5M18 5h2.5c.8 0 1.5.7 1.5 1.5V7c0 2.2-1.8 4-4 4h-.5" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round"/>
-                      <path d="M12 15v4m-4 3h8" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
-                    </svg>
-                    Thưởng Quán Quân:
-                  </span>
-                  <span class="lb-reward-chip">
-                    ${lbTf === 'weekly' ? `
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;">
-                        <circle cx="12" cy="12" r="10" fill="#f59e0b" stroke="#d97706" stroke-width="1"/>
-                        <text x="12" y="16" font-size="11" font-weight="900" text-anchor="middle" fill="#78350f">C</text>
-                      </svg>
-                      <span>+100 Xu</span>
-                      <span style="opacity:0.35;">•</span>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="#a855f7" style="flex-shrink:0;">
-                        <path d="M3 18h18v2.5H3zM4 16l2.5-9 4.5 4.5 2-6 2 6 4.5-4.5 2.5 9H4z"/>
-                      </svg>
-                      <span>VIP 3 Ngày</span>
-                    ` : (lbTf === 'monthly' ? `
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;">
-                        <circle cx="12" cy="12" r="10" fill="#f59e0b" stroke="#d97706" stroke-width="1"/>
-                        <text x="12" y="16" font-size="11" font-weight="900" text-anchor="middle" fill="#78350f">C</text>
-                      </svg>
-                      <span>+300 Xu</span>
-                      <span style="opacity:0.35;">•</span>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="#a855f7" style="flex-shrink:0;">
-                        <path d="M3 18h18v2.5H3zM4 16l2.5-9 4.5 4.5 2-6 2 6 4.5-4.5 2.5 9H4z"/>
-                      </svg>
-                      <span>VIP 7 Ngày</span>
-                    ` : `
-                      <span>Vinh Danh Hoàng Gia</span>
-                    `)}
-                  </span>
+          <div class="panel-card achievements-panel-card ach26-shell">
+            <div class="ach26-wrap">
+              <!-- Unified Single Toolbar -->
+              <div class="ach26-toolbar">
+                ${segmentSwitcher}
+                <div class="hof26-tf-group" role="tablist">
+                  <button type="button" onclick="setLeaderboardTf('weekly')" class="hof26-tf-btn ${lbTf === 'weekly' ? 'is-active' : ''}">Tuần này</button>
+                  <button type="button" onclick="setLeaderboardTf('monthly')" class="hof26-tf-btn ${lbTf === 'monthly' ? 'is-active' : ''}">Tháng này</button>
+                  <button type="button" onclick="setLeaderboardTf('all')" class="hof26-tf-btn ${lbTf === 'all' ? 'is-active' : ''}">Mọi thời đại</button>
                 </div>
               </div>
 
-              <!-- 🏆 THE GRAND 3D PODIUM BLOCK -->
-              <div class="lb-podium-grid">
-                
-                <!-- TOP 2 (SILVER MASTER - Á QUÂN) -->
-                <div class="lb-card-top2">
-                  <div class="lb-podium-medal top2-medal" style="position:absolute; top:-18px; width:36px; height:36px; filter:drop-shadow(0 4px 14px rgba(148,163,184,0.85)); z-index:4;">
-                    <svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <defs>
-                        <linearGradient id="silverRim3D_v" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stop-color="#FFFFFF"/>
-                          <stop offset="25%" stop-color="#E2E8F0"/>
-                          <stop offset="50%" stop-color="#94A3B8"/>
-                          <stop offset="75%" stop-color="#64748B"/>
-                          <stop offset="100%" stop-color="#334155"/>
-                        </linearGradient>
-                        <linearGradient id="silverCore3D_v" x1="0%" y1="0%" x2="0%" y2="100%">
-                          <stop offset="0%" stop-color="#FFFFFF"/>
-                          <stop offset="40%" stop-color="#CBD5E1"/>
-                          <stop offset="80%" stop-color="#94A3B8"/>
-                          <stop offset="100%" stop-color="#64748B"/>
-                        </linearGradient>
-                        <linearGradient id="silverNum3D_v" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stop-color="#0F172A"/>
-                          <stop offset="100%" stop-color="#1E293B"/>
-                        </linearGradient>
-                        <linearGradient id="silverSheen_v" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.8"/>
-                          <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0"/>
-                        </linearGradient>
-                      </defs>
-                      <circle cx="18" cy="18" r="16.5" fill="url(#silverRim3D_v)" stroke="#1E293B" stroke-width="1"/>
-                      <circle cx="18" cy="18" r="14.5" fill="none" stroke="#FFFFFF" stroke-width="1.2" opacity="0.9"/>
-                      <circle cx="18" cy="18" r="12.5" fill="url(#silverCore3D_v)" stroke="#475569" stroke-width="0.8"/>
-                      <circle cx="18" cy="18" r="11" fill="none" stroke="#FFFFFF" stroke-width="0.75" stroke-dasharray="2 1.5" opacity="0.7"/>
-                      <path d="M7 14C9 8 27 8 29 14C24 16 12 16 7 14Z" fill="url(#silverSheen_v)"/>
-                      <text x="18" y="23.5" font-size="16" font-weight="900" font-family="'Outfit', system-ui, -apple-system, sans-serif" text-anchor="middle" fill="url(#silverNum3D_v)" style="filter:drop-shadow(0 1px 0 rgba(255,255,255,0.85)); letter-spacing:-0.5px;">2</text>
-                      <path d="M12 7L13 9L15 10L13 11L12 13L11 11L9 10L11 9L12 7Z" fill="#FFFFFF" opacity="0.9"/>
-                    </svg>
-                  </div>
-                  <!-- Khung Á Quân with Aura -->
-                  <div class="lb-podium-avatar-wrap top2-avatar-wrap" style="position:relative; margin:2px auto 6px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-                    <div class="lb-aura-ring aura-silver"></div>
-                    <div class="lb-podium-avatar-inner" style="width:50px; height:50px; border-radius:50%; overflow:hidden; box-shadow:0 0 16px rgba(203,213,225,0.45); z-index:1;">
-                      <img src="${_safeUrl(top2.avatar, 'https://api.dicebear.com/7.x/bottts/svg?seed=Top2')}" style="width:100%; height:100%; border-radius:50%; object-fit:cover; display:block;" loading="lazy" decoding="async">
-                    </div>
-                    <img src="https://cdn.jsdelivr.net/gh/AlanTran-IT/static-assets@main/frames/a_98cf94e029ac79c5b377413d1a2bd82f.png" alt="Khung Á Quân - Magic Portal Blue" style="position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none; z-index:2; filter:drop-shadow(0 3px 12px rgba(56,189,248,0.7));" loading="lazy" decoding="async">
-                  </div>
-                  <div class="lb-player-name">${_escHtml(top2.name || 'Thành viên')}</div>
-                  <div class="lb-rank-badge lb-rank-badge-top2">
-                    <span style="display:inline-flex;align-items:center;gap:4px;"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>Á Quân</span>
-                  </div>
-                  <div class="lb-xp-txt">${(top2.xp || 0).toLocaleString()} XP</div>
-                  <div class="lb-sub-meta" style="display:flex; align-items:center; justify-content:center; gap:5px; flex-wrap:wrap; margin-top:5px;">
-                    <span class="lb-chip-hours">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="13" r="8"></circle><polyline points="12 9 12 13 15 14"></polyline><path d="M10 2h4"></path><path d="M12 2v2"></path></svg>
-                      <span class="hours-txt-full">${top2.hours || 0}h xem</span>
-                      <span class="hours-txt-short">${top2.hours || 0}h</span>
-                    </span>
-                    <span class="lb-chip-streak">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink:0;"><path d="M12 2c-.5 2.5-2.5 4.5-4 6-2 2-3 4.5-3 7.5a7 7 0 0014 0c0-3-1-5.5-3-7.5-1.5-1.5-3.5-3.5-4-6z"/></svg>
-                      <span>${top2.streak || 1}d</span>
-                    </span>
-                  </div>
-                  <div class="lb-pedestal-base top2-pedestal">#2 Á QUÂN</div>
+              <!-- Compact Season Reward Strip -->
+              <div class="hof26-prize-bar">
+                <div class="hof26-prize-left">
+                  <span class="hof26-live-dot"></span>
+                  <span class="hof26-prize-title">Bảng vàng ${tfLabelMap[lbTf] || 'Tuần Này'}</span>
                 </div>
-
-                <!-- TOP 1 (GOLD CHAMPION - QUÁN QUÂN) -->
-                <div class="lb-card-top1">
-                  <div class="lb-podium-crown top1-crown" style="position:absolute; top:-22px; width:46px; height:38px; filter:drop-shadow(0 6px 18px rgba(245,158,11,0.95)); z-index:4;">
-                    <svg width="46" height="38" viewBox="0 0 46 38" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <defs>
-                        <linearGradient id="crownBody3D_v" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stop-color="#FFFBEB"/>
-                          <stop offset="25%" stop-color="#FDE68A"/>
-                          <stop offset="50%" stop-color="#F59E0B"/>
-                          <stop offset="80%" stop-color="#D97706"/>
-                          <stop offset="100%" stop-color="#78350F"/>
-                        </linearGradient>
-                        <linearGradient id="crownRim3D_v" x1="0%" y1="0%" x2="100%" y2="0%">
-                          <stop offset="0%" stop-color="#B45309"/>
-                          <stop offset="30%" stop-color="#FDE68A"/>
-                          <stop offset="60%" stop-color="#F59E0B"/>
-                          <stop offset="100%" stop-color="#78350F"/>
-                        </linearGradient>
-                        <linearGradient id="rubyGemGrad_v" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stop-color="#FCA5A5"/>
-                          <stop offset="35%" stop-color="#EF4444"/>
-                          <stop offset="70%" stop-color="#DC2626"/>
-                          <stop offset="100%" stop-color="#7F1D1D"/>
-                        </linearGradient>
-                        <linearGradient id="sapphireGemGrad_v" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stop-color="#BAE6FD"/>
-                          <stop offset="35%" stop-color="#38BDF8"/>
-                          <stop offset="70%" stop-color="#0284C7"/>
-                          <stop offset="100%" stop-color="#075985"/>
-                        </linearGradient>
-                        <linearGradient id="goldSpecular_v" x1="20%" y1="0%" x2="80%" y2="100%">
-                          <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.85"/>
-                          <stop offset="50%" stop-color="#FFFBEB" stop-opacity="0.3"/>
-                          <stop offset="100%" stop-color="#F59E0B" stop-opacity="0"/>
-                        </linearGradient>
-                      </defs>
-                      <path d="M7 29C15 31.5 31 31.5 39 29V32C31 34.5 15 34.5 7 32V29Z" fill="url(#crownRim3D_v)" stroke="#5A2E05" stroke-width="0.8"/>
-                      <path d="M5 29L9 11L16 20L23 5L30 20L37 11L41 29C33 32 13 32 5 29Z" fill="url(#crownBody3D_v)" stroke="#78350F" stroke-width="1.2" stroke-linejoin="round"/>
-                      <path d="M23 5L16 20L23 27L30 20L23 5Z" fill="url(#goldSpecular_v)"/>
-                      <path d="M9 11L16 20L11 28L5 29L9 11Z" fill="#B45309" fill-opacity="0.4"/>
-                      <path d="M37 11L30 20L35 28L41 29L37 11Z" fill="#B45309" fill-opacity="0.4"/>
-                      <rect x="8" y="27" width="30" height="4" rx="2" fill="url(#crownRim3D_v)" stroke="#78350F" stroke-width="0.8"/>
-                      <circle cx="14" cy="29" r="1.3" fill="url(#sapphireGemGrad_v)"/>
-                      <circle cx="23" cy="29" r="1.8" fill="url(#rubyGemGrad_v)"/>
-                      <circle cx="32" cy="29" r="1.3" fill="url(#sapphireGemGrad_v)"/>
-                      <polygon points="23,1.5 25.5,5 23,8.5 20.5,5" fill="url(#rubyGemGrad_v)" stroke="#FFF" stroke-width="0.7"/>
-                      <circle cx="22.2" cy="4" r="0.8" fill="#FFF" opacity="0.9"/>
-                      <polygon points="9,8 10.8,11 9,14 7.2,11" fill="url(#sapphireGemGrad_v)" stroke="#FFF" stroke-width="0.6"/>
-                      <polygon points="37,8 38.8,11 37,14 35.2,11" fill="url(#sapphireGemGrad_v)" stroke="#FFF" stroke-width="0.6"/>
-                      <circle cx="16" cy="19.5" r="1.3" fill="#FFFBEB" stroke="#D97706" stroke-width="0.7"/>
-                      <circle cx="30" cy="19.5" r="1.3" fill="#FFFBEB" stroke="#D97706" stroke-width="0.7"/>
-                      <path d="M28 2L29 4.5L31.5 5.5L29 6.5L28 9L27 6.5L24.5 5.5L27 4.5L28 2Z" fill="#FFF" opacity="0.85"/>
-                    </svg>
-                  </div>
-                  <!-- Khung Quán Quân with Rotating Halo -->
-                  <div class="lb-podium-avatar-wrap top1-avatar-wrap" style="position:relative; margin:0 auto 6px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-                    <div class="lb-aura-ring aura-gold"></div>
-                    <div class="lb-podium-avatar-inner" style="width:60px; height:60px; border-radius:50%; overflow:hidden; box-shadow:0 0 24px rgba(245,158,11,0.65); z-index:1;">
-                      <img src="${_safeUrl(top1.avatar, 'https://api.dicebear.com/7.x/bottts/svg?seed=Top1')}" style="width:100%; height:100%; border-radius:50%; object-fit:cover; display:block;" loading="lazy" decoding="async">
-                    </div>
-                    <img src="https://cdn.jsdelivr.net/gh/AlanTran-IT/static-assets@main/frames/a_0e839cd79500e7b68e2bbbed54790c28.png" alt="Khung Quán Quân - Phoenix Wings" style="position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none; z-index:2; filter:drop-shadow(0 4px 18px rgba(245,158,11,0.95));" loading="lazy" decoding="async">
-                  </div>
-                  <div class="lb-player-name top1-name">${_escHtml(top1.name || 'Quán Quân')}</div>
-                  <div class="lb-rank-badge lb-rank-badge-top1">
-                    <span style="display:inline-flex;align-items:center;gap:4px;"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg>Quán Quân</span>
-                  </div>
-                  <div class="lb-xp-txt top1-xp">${(top1.xp || 0).toLocaleString()} XP</div>
-                  <div class="lb-sub-meta" style="display:flex; align-items:center; justify-content:center; gap:6px; flex-wrap:wrap; margin-top:5px;">
-                    <span class="lb-chip-streak">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink:0;"><path d="M12 2c-.5 2.5-2.5 4.5-4 6-2 2-3 4.5-3 7.5a7 7 0 0014 0c0-3-1-5.5-3-7.5-1.5-1.5-3.5-3.5-4-6z"/></svg>
-                      <span class="streak-txt-full">${top1.streak || 1} ngày streak</span>
-                      <span class="streak-txt-short">${top1.streak || 1}d</span>
-                    </span>
-                    <span class="lb-chip-hours">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="13" r="8"></circle><polyline points="12 9 12 13 15 14"></polyline><path d="M10 2h4"></path><path d="M12 2v2"></path></svg>
-                      <span class="hours-txt-full">${top1.hours || 0}h xem</span>
-                      <span class="hours-txt-short">${top1.hours || 0}h</span>
-                    </span>
-                  </div>
-                  <div class="lb-pedestal-base top1-pedestal">#1 QUÁN QUÂN</div>
+                <div class="hof26-prize-right">
+                  <span class="hof26-prize-lbl">Thưởng Quán Quân:</span>
+                  ${prizeHtml}
                 </div>
-
-                <!-- TOP 3 (BRONZE MASTER - QUÝ QUÂN) -->
-                <div class="lb-card-top3">
-                  <div class="lb-podium-medal top3-medal" style="position:absolute; top:-18px; width:36px; height:36px; filter:drop-shadow(0 4px 14px rgba(217,119,6,0.75)); z-index:4;">
-                    <svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <defs>
-                        <linearGradient id="bronzeRim3D_v" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stop-color="#FFEDD5"/>
-                          <stop offset="25%" stop-color="#FB923C"/>
-                          <stop offset="50%" stop-color="#EA580C"/>
-                          <stop offset="75%" stop-color="#9A3412"/>
-                          <stop offset="100%" stop-color="#431407"/>
-                        </linearGradient>
-                        <linearGradient id="bronzeCore3D_v" x1="0%" y1="0%" x2="0%" y2="100%">
-                          <stop offset="0%" stop-color="#FED7AA"/>
-                          <stop offset="40%" stop-color="#FDBA74"/>
-                          <stop offset="80%" stop-color="#C2410C"/>
-                          <stop offset="100%" stop-color="#7C2D12"/>
-                        </linearGradient>
-                        <linearGradient id="bronzeNum3D_v" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stop-color="#270901"/>
-                          <stop offset="100%" stop-color="#431407"/>
-                        </linearGradient>
-                        <linearGradient id="bronzeSheen_v" x1="0%" y1="0%" x2="100%" y2="100%">
-                          <stop offset="0%" stop-color="#FFF" stop-opacity="0.75"/>
-                          <stop offset="60%" stop-color="#FFF" stop-opacity="0"/>
-                        </linearGradient>
-                      </defs>
-                      <circle cx="18" cy="18" r="16.5" fill="url(#bronzeRim3D_v)" stroke="#270901" stroke-width="1"/>
-                      <circle cx="18" cy="18" r="14.5" fill="none" stroke="#FFEDD5" stroke-width="1.2" opacity="0.9"/>
-                      <circle cx="18" cy="18" r="12.5" fill="url(#bronzeCore3D_v)" stroke="#7C2D12" stroke-width="0.8"/>
-                      <circle cx="18" cy="18" r="11" fill="none" stroke="#FFEDD5" stroke-width="0.75" stroke-dasharray="2 1.5" opacity="0.7"/>
-                      <path d="M7 14C9 8 27 8 29 14C24 16 12 16 7 14Z" fill="url(#bronzeSheen_v)"/>
-                      <text x="18" y="23.5" font-size="16" font-weight="900" font-family="'Outfit', system-ui, -apple-system, sans-serif" text-anchor="middle" fill="url(#bronzeNum3D_v)" style="filter:drop-shadow(0 1px 0 rgba(254,215,170,0.85)); letter-spacing:-0.5px;">3</text>
-                      <path d="M12 7L13 9L15 10L13 11L12 13L11 11L9 10L11 9L12 7Z" fill="#FFF" opacity="0.85"/>
-                    </svg>
-                  </div>
-                  <!-- Khung Quý Quân with Aura -->
-                  <div class="lb-podium-avatar-wrap top3-avatar-wrap" style="position:relative; margin:2px auto 6px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-                    <div class="lb-aura-ring aura-bronze"></div>
-                    <div class="lb-podium-avatar-inner" style="width:50px; height:50px; border-radius:50%; overflow:hidden; box-shadow:0 0 16px rgba(205,127,50,0.45); z-index:1;">
-                      <img src="${_safeUrl(top3.avatar, 'https://api.dicebear.com/7.x/bottts/svg?seed=Top3')}" style="width:100%; height:100%; border-radius:50%; object-fit:cover; display:block;" loading="lazy" decoding="async">
-                    </div>
-                    <img src="https://cdn.jsdelivr.net/gh/AlanTran-IT/static-assets@main/frames/a_fcb0de14da228879b455f1f1d3919749.png" alt="Khung Quý Quân - Gold Laurel Wreath" style="position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none; z-index:2; filter:drop-shadow(0 3px 12px rgba(217,119,6,0.75));" loading="lazy" decoding="async">
-                  </div>
-                  <div class="lb-player-name">${_escHtml(top3.name || 'Thành viên')}</div>
-                  <div class="lb-rank-badge lb-rank-badge-top3">
-                    <span style="display:inline-flex;align-items:center;gap:4px;"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>Quý Quân</span>
-                  </div>
-                  <div class="lb-xp-txt top3-xp">${(top3.xp || 0).toLocaleString()} XP</div>
-                  <div class="lb-sub-meta" style="display:flex; align-items:center; justify-content:center; gap:5px; flex-wrap:wrap; margin-top:5px;">
-                    <span class="lb-chip-hours">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="13" r="8"></circle><polyline points="12 9 12 13 15 14"></polyline><path d="M10 2h4"></path><path d="M12 2v2"></path></svg>
-                      <span class="hours-txt-full">${top3.hours || 0}h xem</span>
-                      <span class="hours-txt-short">${top3.hours || 0}h</span>
-                    </span>
-                    <span class="lb-chip-streak">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink:0;"><path d="M12 2c-.5 2.5-2.5 4.5-4 6-2 2-3 4.5-3 7.5a7 7 0 0014 0c0-3-1-5.5-3-7.5-1.5-1.5-3.5-3.5-4-6z"/></svg>
-                      <span>${top3.streak || 1}d</span>
-                    </span>
-                  </div>
-                  <div class="lb-pedestal-base top3-pedestal">#3 QUÝ QUÂN</div>
-                </div>
-
               </div>
 
-              <!-- 📋 CONTENDERS ROWS (#4 - #10) -->
-              <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:22px;">
-                ${lbData.rest.map(item => `
-                  <div class="lb-row-item ${item.isMe ? 'is-me' : ''}">
-                    <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
-                      <div class="lb-row-pos ${item.position <= 5 ? 'top5' : ''}">
-                        #${item.position}
-                      </div>
-                      <div style="position:relative; width:40px; height:40px; flex-shrink:0;">
-                        <img src="${_safeUrl(item.avatar, 'https://api.dicebear.com/7.x/bottts/svg?seed=Member')}" style="width:100%; height:100%; border-radius:50%; object-fit:cover; border:1.5px solid rgba(255,255,255,0.18); display:block;" loading="lazy" decoding="async">
-                      </div>
-                      <div style="min-width:0; flex:1;">
-                        <div class="lb-row-name ${item.isMe ? 'is-me' : ''}">
-                          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${_escHtml(item.name || 'Thành viên')}</span>
-                          ${item.isMe ? '<span style="font-size:9.5px; background:linear-gradient(135deg,#fcd576,#f59e0b); color:#111827; padding:1px 6px; border-radius:5px; font-weight:900; letter-spacing:0.3px; flex-shrink:0;">BẠN</span>' : ''}
+              <!-- Architectural 3-Column Olympic Podium (#2 | #1 | #3) -->
+              <div class="hof26-podium">
+                ${renderPodiumCard(top2, 2)}
+                ${renderPodiumCard(top1, 1)}
+                ${renderPodiumCard(top3, 3)}
+              </div>
+
+              <!-- Modern Hairline Contenders Table (#4 - #10) -->
+              ${lbData.rest && lbData.rest.length ? `
+                <div class="hof26-table">
+                  <div class="hof26-table-head">
+                    <span>Hạng &amp; Cao thủ</span>
+                    <span class="hof26-th-bar">Tỷ lệ so với #1</span>
+                    <span class="hof26-th-right">Điểm XP</span>
+                  </div>
+                  ${(function () {
+                    const restAll = Array.isArray(lbData.rest) ? lbData.rest : [];
+                    const isMobLb = _isMobileProfileView();
+                    const lbPerPage = isMobLb ? 3 : Math.max(1, restAll.length);
+                    const totalLbPages = Math.max(1, Math.ceil(restAll.length / lbPerPage));
+                    window._movieTabPages = window._movieTabPages || {};
+                    const curLbPage = Math.min(Math.max(1, window._movieTabPages.ach_lb || 1), totalLbPages);
+                    window._movieTabPages.ach_lb = curLbPage;
+                    const slicedRest = isMobLb ? restAll.slice((curLbPage - 1) * lbPerPage, curLbPage * lbPerPage) : restAll;
+                    const rowsHtml = slicedRest.map(item => {
+                      const relPct = Math.max(4, Math.min(100, Math.round(((Number(item.xp) || 0) / maxXp) * 100)));
+                      const iLvl = item.level || Math.floor((Number(item.xp) || 0) / 150) + 1;
+                      const fb = typeof getDefaultAnimeAvatar === 'function'
+                        ? getDefaultAnimeAvatar(item.id || item.name || 'Member', item.gender)
+                        : '/images/avatars/anime-girl-1.webp';
+                      return `
+                        <div class="hof26-row ${item.isMe ? 'is-me' : ''}">
+                          <div class="hof26-row-left">
+                            <span class="hof26-pos ${item.position <= 5 ? 'is-top5' : ''}">#${item.position}</span>
+                            <img class="hof26-row-avatar" src="${_safeUrl(item.avatar, fb)}" alt="${_escHtml(item.name || '')}" loading="lazy" decoding="async" onerror="this.src='${fb}'">
+                            <div class="hof26-row-info">
+                              <div class="hof26-row-name-line">
+                                ${renderLbIdentity(item, { flairSize: 'xs' })}
+                                ${item.isMe ? '<span class="hof26-me-tag">BẠN</span>' : ''}
+                              </div>
+                              <div class="hof26-row-sub">
+                                <span>Lv.${iLvl.toLocaleString()}</span>
+                                <span class="hof26-dot">·</span>
+                                <span class="hof26-row-rank-txt">${_escHtml(item.rank || 'Thành viên')}</span>
+                                <span class="hof26-dot">·</span>
+                                <span class="hof26-row-streak">🔥 ${item.streak || 1}d</span>
+                              </div>
+                            </div>
+                          </div>
+                          <div class="hof26-row-bar-col">
+                            <div class="hof26-rel-track"><div class="hof26-rel-fill" style="width:${relPct}%;"></div></div>
+                          </div>
+                          <div class="hof26-row-right">
+                            <div class="hof26-row-xp">${(Number(item.xp) || 0).toLocaleString()} <small>XP</small></div>
+                            <div class="hof26-row-hours">${item.hours || 0} giờ xem</div>
+                          </div>
                         </div>
-                        <div style="font-size:11.5px; color:#94a3b8; display:flex; align-items:center; gap:6px; margin-top:3px;">
-                          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#cbd5e1;">${_escHtml(item.rank || '')}</span>
-                          <span style="opacity:0.4;">•</span>
-                          <span style="flex-shrink:0; display:inline-flex; align-items:center; gap:3px; color:#f97316; font-weight:700;">
-                            <svg width="11" height="11" viewBox="0 0 24 24" fill="#f97316"><path d="M12 2c-.5 2.5-2.5 4.5-4 6-2 2-3 4.5-3 7.5a7 7 0 0014 0c0-3-1-5.5-3-7.5-1.5-1.5-3.5-3.5-4-6z"/></svg>
-                            ${item.streak || 1}d
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <div style="text-align:right; flex-shrink:0; margin-left:12px;">
-                      <div class="lb-xp-txt" style="display:flex; align-items:center; justify-content:flex-end; gap:5px;">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="#fcd576" stroke="#f59e0b" stroke-width="1"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                        <span>${(item.xp || 0).toLocaleString()} XP</span>
-                      </div>
-                      <div class="lb-sub-meta" style="margin-top:3px;display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>${item.hours || 0} giờ xem</div>
-                    </div>
-                  </div>
-                `).join('')}
-              </div>
+                      `;
+                    }).join('');
+                    return rowsHtml + (isMobLb && totalLbPages > 1 ? renderMoviePagination('ach_lb', curLbPage, totalLbPages, restAll.length) : '');
+                  })()}
+                </div>
+              ` : ''}
 
-              <!-- 🎯 STICKY USER POSITION HUD BAR -->
-              <div class="lb-my-rank-bar">
-                <div style="display:flex; align-items:center; gap:12px;">
-                  <div style="width:42px; height:42px; border-radius:14px; background:linear-gradient(135deg,#fcd576 0%,#f59e0b 100%); display:flex; align-items:center; justify-content:center; color:#111827; font-size:15px; font-weight:900; box-shadow:0 4px 16px rgba(245,158,11,0.45); flex-shrink:0; border:1px solid rgba(255,255,255,0.4);">
-                    #${lbData.myRank}
+              <!-- Sticky User Position HUD -->
+              <div class="hof26-my-hud">
+                <div class="hof26-hud-left">
+                  <div class="hof26-hud-badge ${isCurrentAdmin ? 'is-admin' : ''}">
+                    ${isCurrentAdmin
+                      ? `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg>`
+                      : `#${lbData.myRank}`}
                   </div>
-                  <div>
-                    <div class="lb-my-rank-title">Vị trí của bạn: <strong>Hạng #${lbData.myRank}</strong></div>
-                    <div class="lb-my-rank-sub">Đang có <strong>${totalXP.toLocaleString()} XP</strong> · Cày thêm phim để bứt phá Top 3!</div>
+                  <div class="hof26-hud-copy">
+                    <div class="hof26-hud-title">
+                      ${isCurrentAdmin
+                        ? `Quản trị viên · <strong>${totalXP.toLocaleString()} XP</strong>`
+                        : `Vị trí của bạn: <strong>Hạng #${lbData.myRank}</strong>`}
+                    </div>
+                    <div class="hof26-hud-sub">
+                      ${isCurrentAdmin
+                        ? `Bảng xếp hạng cộng đồng chỉ vinh danh thành viên thường.`
+                        : (xpGap > 0
+                          ? `Đang có <strong>${totalXP.toLocaleString()} XP</strong> · Cần thêm <strong>${xpGap.toLocaleString()} XP</strong> để vượt hạng #${lbData.myRank - 1}`
+                          : `Đang có <strong>${totalXP.toLocaleString()} XP</strong> · Phong độ dẫn đầu bảng xếp hạng!`)}
+                    </div>
                   </div>
                 </div>
-                <button onclick="openGamificationModal('missions')" style="padding:9px 18px; border-radius:12px; background:linear-gradient(135deg,#fcd576 0%,#f59e0b 100%); color:#111827; border:none; font-size:12.5px; font-weight:900; letter-spacing:-0.2px; cursor:pointer; display:flex; align-items:center; gap:6px; box-shadow:0 4px 16px rgba(245,158,11,0.4); flex-shrink:0; transition:transform 0.2s ease;" onmouseover="this.style.transform='scale(1.04)'" onmouseout="this.style.transform='scale(1)'">
+                <button type="button" onclick="openGamificationModal('missions')" class="hof26-hud-cta">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                  <span>Kiếm Thêm XP</span>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"/></svg>
+                  <span>Kiếm thêm XP</span>
                 </button>
               </div>
-
             </div>
           </div>
           `;
         }
 
         // ════════════════════════════════════════════════════════════
-        // VIEW 2: 12 DANH HIỆU THÀNH TỰU (DEFAULT)
+        // VIEW 2: 12 DANH HIỆU THÀNH TỰU 2026 (TROPHY COLLECTIBLES)
         // ════════════════════════════════════════════════════════════
-        const filter = window._achievementFilter || 'all';
         let visibleBadges = badges.filter(b => {
           if (filter === 'unlocked') return b.unlocked;
           if (filter === 'locked') return !b.unlocked;
           return true;
         });
 
-        // Sắp xếp Đã mở lên đầu như hình mẫu
         if (filter === 'all') {
           visibleBadges = [...visibleBadges].sort((a, b) => (b.unlocked ? 1 : 0) - (a.unlocked ? 1 : 0));
         }
@@ -4433,6 +4010,7 @@
         window.setAchievementFilter = function (f) {
           if (window._achievementFilter === f) return;
           window._achievementFilter = f;
+          if (window._movieTabPages) window._movieTabPages.ach_badges = 1;
           const panel = document.getElementById('tabPanel');
           const prevScroll = window.scrollY;
           if (panel) {
@@ -4445,144 +4023,167 @@
           }
         };
 
+        const ACH26_META = {
+          ach_profile:     { accent: 'emerald', tier: 'Phổ thông' },
+          ach_watch_5:     { accent: 'sky',     tier: 'Phổ thông' },
+          ach_watch_30:    { accent: 'indigo',  tier: 'Hiếm' },
+          ach_watch_100:   { accent: 'amber',   tier: 'Huyền thoại' },
+          ach_fav_10:      { accent: 'rose',    tier: 'Phổ thông' },
+          ach_fav_50:      { accent: 'fuchsia', tier: 'Sử thi' },
+          ach_comment_10:  { accent: 'teal',    tier: 'Hiếm' },
+          ach_night_owl:   { accent: 'violet',  tier: 'Hiếm' },
+          ach_marathon:    { accent: 'orange',  tier: 'Sử thi' },
+          ach_style_5:     { accent: 'cyan',    tier: 'Sử thi' },
+          ach_vip:         { accent: 'gold',    tier: 'Huyền thoại' },
+          ach_millionaire: { accent: 'jade',    tier: 'Huyền thoại' }
+        };
+
+        // SVG progress ring geometry (r = 26 -> circumference = 163.36)
+        const ringCirc = 163.36;
+        const ringOffset = ringCirc - (ringCirc * Math.max(4, Math.min(100, lvlInfo.progressPct || 0))) / 100;
+        const compactLvl = lvlInfo.level >= 1000 ? `${lvlInfo.level.toLocaleString()}` : `${lvlInfo.level}`;
+
         return `
-        <div class="panel-card achievements-panel-card" style="min-height: 520px; display: flex; flex-direction: column;">
-            <div class="achievements-container">
-                <!-- Header Sub-Header (Clean 1-line title & badge on Desktop, stack cleanly on Mobile) -->
-                <div class="achievements-sub-header">
-                    <div class="achievements-sub-header-left">
-                        <h3 class="achievements-sub-title">Thành tựu tài khoản</h3>
-                        <span class="achievements-sub-badge">${unlockedCount}/${totalCount} đã mở khóa</span>
-                    </div>
-                    <button onclick="openGamificationModal()" class="achieve-bonus-btn">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 12v10H4V12"/><path d="M22 7H2v5h20V7z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
-                        <span>Điểm Danh & Nhiệm Vụ</span>
-                    </button>
-                </div>
-
-                ${navSwitchHtml}
-
-                <!-- 🏆 Hero Trophy & Level Progress Banner -->
-                <div class="achievements-hero-card">
-                    <div class="hero-card-left">
-                        <div class="hero-level-emblem">
-                            <svg class="hero-crown-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                            <span class="hero-level-txt">Lv.${lvlInfo.level}</span>
-                        </div>
-                        <div class="hero-user-rank">
-                            <div class="hero-rank-name">${lvlInfo.rankTitle}</div>
-                            <div class="hero-xp-counter">${totalXP} XP tích lũy</div>
-                        </div>
-                    </div>
-                    <div class="hero-card-right">
-                        <div class="hero-progress-meta">
-                            <span>Tiến độ lên Cấp ${lvlInfo.level + 1}</span>
-                            <span class="hero-progress-nums"><strong>${lvlInfo.currentLvlXP}</strong> / ${lvlInfo.nextLvlXP} XP</span>
-                        </div>
-                        <div class="hero-progress-track">
-                            <div class="hero-progress-fill" style="width: ${lvlInfo.progressPct}%;"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 📊 3 Summary Stat Cards in Horizontal Row -->
-                <div class="achievements-stats-row">
-                    <!-- Stat Card 1: THÀNH TỰU -->
-                    <div class="achievement-stat-card">
-                        <div class="stat-card-icon purple">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
-                        </div>
-                        <div class="stat-card-content">
-                            <div class="stat-card-label">THÀNH TỰU</div>
-                            <div class="stat-card-val"><span class="achievement-val-text">${unlockedCount}</span><span class="achievement-total-text">/${totalCount}</span></div>
-                        </div>
-                    </div>
-
-                    <!-- Stat Card 2: CẤP ĐỘ -->
-                    <div class="achievement-stat-card">
-                        <div class="stat-card-icon gold">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                        </div>
-                        <div class="stat-card-content">
-                            <div class="stat-card-label">BẬC RANK</div>
-                            <div class="stat-card-val" style="color:#fcd576; font-size:14px; font-weight:800;">Lv.${lvlInfo.level}</div>
-                        </div>
-                    </div>
-
-                    <!-- Stat Card 3: TÍCH LŨY -->
-                    <div class="achievement-stat-card">
-                        <div class="stat-card-icon green">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M12 6v12M15 9.5H10.5a2.5 2.5 0 0 1 0-5H14M9.5 14.5H14a2.5 2.5 0 0 1 0 5H10"/></svg>
-                        </div>
-                        <div class="stat-card-content">
-                            <div class="stat-card-label">TỔNG XP</div>
-                            <div class="stat-card-val" style="color:#22c55e;">${totalXP} XP</div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 🎛️ Filter Pills Row -->
-                <div class="achievements-filter-row">
-                    <button onclick="setAchievementFilter('all')" class="achieve-filter-pill ${filter === 'all' ? 'active' : ''}">
-                        Tất cả <span class="achieve-pill-count">${totalCount}</span>
-                    </button>
-                    <button onclick="setAchievementFilter('unlocked')" class="achieve-filter-pill ${filter === 'unlocked' ? 'active' : ''}">
-                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-                        Đã mở <span class="achieve-pill-count">${unlockedCount}</span>
-                    </button>
-                    <button onclick="setAchievementFilter('locked')" class="achieve-filter-pill ${filter === 'locked' ? 'active' : ''}">
-                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                        Chưa mở <span class="achieve-pill-count">${totalCount - unlockedCount}</span>
-                    </button>
-                </div>
-
-                <!-- 🏅 Responsive Achievement Cards Grid -->
-                <div class="achievement-grid">
-                    ${visibleBadges.length === 0 ? `
-                        <div class="achievement-empty-filter" style="grid-column:1 / -1; text-align:center; padding:38px 20px; border-radius:16px; border:1px dashed rgba(148,163,184,0.28);">
-                            <div style="width:48px;height:48px;border-radius:14px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.28);color:#f59e0b;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;">
-                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
-                            </div>
-                            <div class="achievement-empty-title" style="font-size:15px;font-weight:800;margin-bottom:4px;">Chưa có thành tựu nào trong bộ lọc này</div>
-                            <div class="achievement-empty-sub" style="font-size:12.5px;color:#94a3b8;">Hãy tiếp tục xem phim, điểm danh và hoàn thành nhiệm vụ để mở khóa danh hiệu mới!</div>
-                        </div>
-                    ` : visibleBadges.map(b => `
-                        <div class="achievement-card ${b.unlocked ? 'unlocked' : 'locked'}">
-                            <div class="achievement-icon-box ${b.unlocked ? 'unlocked' : 'locked'}">
-                                ${b.icon}
-                            </div>
-                            <div class="achievement-content-col">
-                                <div class="achievement-top-row">
-                                    <h4 class="achievement-title" title="${_escHtml(b.title)}">${_escHtml(b.title)}</h4>
-                                    <span class="badge-status-tag ${b.unlocked ? 'unlocked' : 'locked'}">
-                                        ${b.unlocked ? 'Đã mở' : 'Chưa mở'}
-                                    </span>
-                                </div>
-                                <div class="achievement-desc">${_escHtml(b.desc)}</div>
-                                ${!b.unlocked && b.progress && b.progress.max > 1 ? `
-                                  <div class="achievement-progress-box">
-                                    <div class="achievement-progress-track">
-                                      <div class="achievement-progress-fill" style="width: ${Math.round((b.progress.current / b.progress.max) * 100)}%;"></div>
-                                    </div>
-                                    <div class="achievement-progress-meta">
-                                      <span>Tiến độ</span>
-                                      <span style="font-weight: 700; color: #f59e0b;">${b.progress.current}/${b.progress.max}</span>
-                                    </div>
-                                  </div>
-                                ` : ''}
-                                <div class="achievement-reward-row">
-                                    <span class="reward-label">Phần thưởng:</span>
-                                    <span class="reward-xp">+${b.xp} XP</span>
-                                    ${b.xu ? `<span class="reward-xu">+${b.xu} Xu</span>` : ''}
-                                    ${b.badgeName ? `<span class="reward-badge-name">• ${_escHtml(b.badgeName)}</span>` : ''}
-                                </div>
-                            </div>
-                        </div>
-                    `).join('')}
-                </div>
+        <div class="panel-card achievements-panel-card ach26-shell">
+          <div class="ach26-wrap">
+            <!-- Unified Single Toolbar (Switcher + Inline Filter Chips) -->
+            <div class="ach26-toolbar">
+              ${segmentSwitcher}
+              <div class="ach26-filter-group">
+                <button type="button" onclick="setAchievementFilter('all')" class="ach26-filter-pill ${filter === 'all' ? 'is-active' : ''}">
+                  <span>Tất cả</span><span class="ach26-fp-num">${totalCount}</span>
+                </button>
+                <button type="button" onclick="setAchievementFilter('unlocked')" class="ach26-filter-pill ${filter === 'unlocked' ? 'is-active' : ''}">
+                  <span>Đã mở</span><span class="ach26-fp-num">${unlockedCount}</span>
+                </button>
+                <button type="button" onclick="setAchievementFilter('locked')" class="ach26-filter-pill ${filter === 'locked' ? 'is-active' : ''}">
+                  <span>Chưa mở</span><span class="ach26-fp-num">${totalCount - unlockedCount}</span>
+                </button>
+              </div>
             </div>
+
+            <!-- Unified Rank Mastery Banner (Replaces Old Hero + 3 Redundant Stat Cards) -->
+            <div class="ach26-hero">
+              <div class="ach26-hero-identity">
+                <div class="ach26-ring-wrap">
+                  <svg class="ach26-ring-svg" viewBox="0 0 60 60" aria-hidden="true">
+                    <circle class="ach26-ring-bg" cx="30" cy="30" r="26" />
+                    <circle class="ach26-ring-fg" cx="30" cy="30" r="26" stroke-dasharray="${ringCirc}" stroke-dashoffset="${ringOffset.toFixed(1)}" />
+                  </svg>
+                  <div class="ach26-ring-center">
+                    <span class="ach26-ring-lbl">LV</span>
+                    <span class="ach26-ring-num">${compactLvl}</span>
+                  </div>
+                </div>
+                <div class="ach26-rank-meta">
+                  <div class="ach26-rank-top">
+                    <span class="ach26-rank-title">${_escHtml(lvlInfo.rankTitle || 'Thành viên APhim')}</span>
+                    <span class="ach26-tier-pill is-${lvlInfo.rankTier || 'bronze'}">${lvlInfo.rankIcon || '★'} Bậc ${lvlInfo.level.toLocaleString()}</span>
+                  </div>
+                  <div class="ach26-rank-sub">Đã chinh phục <strong>${unlockedCount}/${totalCount}</strong> danh hiệu (${completionPct}%) · <strong>${totalXP.toLocaleString()} XP</strong> tích lũy</div>
+                </div>
+              </div>
+
+              <div class="ach26-hero-telemetry">
+                <div class="ach26-kpi-strip">
+                  <div class="ach26-kpi-item">
+                    <span class="ach26-kpi-lbl">Thành tựu</span>
+                    <span class="ach26-kpi-val">${unlockedCount}<small>/${totalCount}</small></span>
+                  </div>
+                  <div class="ach26-kpi-div"></div>
+                  <div class="ach26-kpi-item">
+                    <span class="ach26-kpi-lbl">Cấp hiện tại</span>
+                    <span class="ach26-kpi-val is-gold">Lv.${lvlInfo.level.toLocaleString()}</span>
+                  </div>
+                  <div class="ach26-kpi-div"></div>
+                  <div class="ach26-kpi-item">
+                    <span class="ach26-kpi-lbl">Tổng XP</span>
+                    <span class="ach26-kpi-val is-emerald">${totalXP.toLocaleString()}</span>
+                  </div>
+                </div>
+                <div class="ach26-xp-bar-wrap">
+                  <div class="ach26-xp-bar-meta">
+                    <span>Tiến độ lên Cấp ${(lvlInfo.level + 1).toLocaleString()}</span>
+                    <span class="ach26-xp-bar-nums"><strong>${lvlInfo.currentLvlXP}</strong> / ${lvlInfo.nextLvlXP} XP (${lvlInfo.progressPct}%)</span>
+                  </div>
+                  <div class="ach26-xp-track">
+                    <div class="ach26-xp-fill" style="width:${Math.max(3, lvlInfo.progressPct)}%;"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 12 Collectible Achievement Cards Grid (Mobile paginated 4/page for consistent height!) -->
+            ${(function () {
+              const isMobAch = _isMobileProfileView();
+              const achPerPage = isMobAch ? 3 : Math.max(1, visibleBadges.length);
+              const totalAchPages = Math.max(1, Math.ceil(visibleBadges.length / achPerPage));
+              window._movieTabPages = window._movieTabPages || {};
+              const curAchPage = Math.min(Math.max(1, window._movieTabPages.ach_badges || 1), totalAchPages);
+              window._movieTabPages.ach_badges = curAchPage;
+              const pagedBadges = isMobAch ? visibleBadges.slice((curAchPage - 1) * achPerPage, curAchPage * achPerPage) : visibleBadges;
+              const gridBody = pagedBadges.length === 0 ? `
+                <div class="ach26-empty">
+                  <div class="ach26-empty-icon">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
+                  </div>
+                  <div class="ach26-empty-title">Chưa có thành tựu nào trong mục này</div>
+                  <div class="ach26-empty-sub">Xem phim, điểm danh hằng ngày và hoàn thành nhiệm vụ để mở khóa huy hiệu mới!</div>
+                </div>
+              ` : pagedBadges.map(b => {
+                const meta = ACH26_META[b.id] || { accent: 'indigo', tier: 'Phổ thông' };
+                const curP = b.progress ? Number(b.progress.current || 0) : (b.unlocked ? 1 : 0);
+                const maxP = b.progress ? Math.max(1, Number(b.progress.max || 1)) : 1;
+                const pct = b.unlocked ? 100 : Math.min(100, Math.round((curP / maxP) * 100));
+                const progressLabel = b.unlocked
+                  ? 'Đã hoàn thành'
+                  : (maxP > 1 ? `${curP.toLocaleString()} / ${maxP.toLocaleString()}` : 'Chưa đạt mốc');
+
+                return `
+                  <article class="ach26-card ${b.unlocked ? 'is-unlocked' : 'is-locked'} accent-${meta.accent}">
+                    <div class="ach26-card-head">
+                      <div class="ach26-emblem accent-${meta.accent}">
+                        ${b.icon}
+                      </div>
+                      <div class="ach26-card-title-wrap">
+                        <div class="ach26-title-row">
+                          <h4 class="ach26-card-title" title="${_escHtml(b.title)}">${_escHtml(b.title)}</h4>
+                          <span class="ach26-status ${b.unlocked ? 'is-done' : 'is-pending'}">
+                            ${b.unlocked ? '✓ Đã mở' : 'Chưa mở'}
+                          </span>
+                        </div>
+                        <p class="ach26-card-desc">${_escHtml(b.desc)}</p>
+                      </div>
+                    </div>
+
+                    <div class="ach26-card-prog">
+                      <div class="ach26-prog-meta">
+                        <span class="ach26-tier-tag">${meta.tier}</span>
+                        <span class="ach26-prog-val ${b.unlocked ? 'is-done' : ''}">${progressLabel}</span>
+                      </div>
+                      <div class="ach26-prog-track">
+                        <div class="ach26-prog-fill" style="width:${pct}%;"></div>
+                      </div>
+                    </div>
+
+                    <div class="ach26-card-footer">
+                      <div class="ach26-reward-chips">
+                        <span class="ach26-chip-xp">+${b.xp} XP</span>
+                        ${b.xu ? `<span class="ach26-chip-xu">+${b.xu} Xu</span>` : ''}
+                      </div>
+                      ${b.badgeName ? `<span class="ach26-chip-title" title="Danh hiệu: ${_escHtml(b.badgeName)}">${_escHtml(b.badgeName)}</span>` : ''}
+                    </div>
+                  </article>
+                `;
+              }).join('');
+              const pagerHtml = (isMobAch && totalAchPages > 1)
+                ? renderMoviePagination('ach_badges', curAchPage, totalAchPages, visibleBadges.length)
+                : '';
+              return `<div class="ach26-grid">${gridBody}</div>${pagerHtml}`;
+            })()}
+          </div>
         </div>
-    `;
+        `;
       }
 
       // ─── SETTINGS TAB RENDERER ───
@@ -5025,13 +4626,14 @@
           return true;
         });
 
-        // Calculate pagination
-        const totalPages = Math.max(1, Math.ceil(filtered.length / PROFILE_NOTIFS_PER_PAGE));
+        // Calculate pagination (Mobile: 4/page to match fixed compact tab height)
+        const notifsPerPage = _isMobileProfileView() ? 4 : PROFILE_NOTIFS_PER_PAGE;
+        const totalPages = Math.max(1, Math.ceil(filtered.length / notifsPerPage));
         if (profileNotifCurrentPage > totalPages) profileNotifCurrentPage = totalPages;
         if (profileNotifCurrentPage < 1) profileNotifCurrentPage = 1;
 
-        const startIndex = (profileNotifCurrentPage - 1) * PROFILE_NOTIFS_PER_PAGE;
-        const endIndex = Math.min(startIndex + PROFILE_NOTIFS_PER_PAGE, filtered.length);
+        const startIndex = (profileNotifCurrentPage - 1) * notifsPerPage;
+        const endIndex = Math.min(startIndex + notifsPerPage, filtered.length);
         const pagedNotifs = filtered.slice(startIndex, endIndex);
 
         const listHtml = pagedNotifs.length > 0
@@ -5820,74 +5422,31 @@
         }
       }
 
-      const PRESET_AVATAR_CATEGORIES = [
-        {
-          id: 'official',
-          name: '🌟 APhim VIP',
-          avatars: [
-            { name: 'APhim Official', url: '/android-chrome-512x512.png' },
-            { name: 'VIP Gold Trophy', url: 'https://api.dicebear.com/7.x/bottts/svg?seed=APhimVIPGold&backgroundColor=ffd700' },
-            { name: 'Cyber Neon Shield', url: 'https://api.dicebear.com/7.x/bottts/svg?seed=APhimCyber&backgroundColor=06b6d4' },
-            { name: 'Crown Master', url: 'https://api.dicebear.com/7.x/bottts/svg?seed=CrownMaster&backgroundColor=f59e0b' },
-            { name: 'Star Prime', url: 'https://api.dicebear.com/7.x/shapes/svg?seed=StarPrime&backgroundColor=d97706' },
-            { name: 'Galaxy Core', url: 'https://api.dicebear.com/7.x/shapes/svg?seed=GalaxyCore&backgroundColor=8b5cf6' }
-          ]
-        },
-        {
-          id: 'anime',
-          name: '🎬 Anime & Manga',
-          avatars: [
-            { name: 'Luffy Vua Hải Tặc', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Luffy&backgroundColor=b6e3f4' },
-            { name: 'Zoro Kiếm Sĩ', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Zoro&backgroundColor=c0aede' },
-            { name: 'Naruto Hokage', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Naruto&backgroundColor=ffd5dc' },
-            { name: 'Goku Siêu Xayda', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Goku&backgroundColor=ffdfbf' },
-            { name: 'Anya Điệp Viên', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=AnyaForger&backgroundColor=ffd5dc' },
-            { name: 'Gojo Satoru', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=GojoSatoru&backgroundColor=b6e3f4' },
-            { name: 'Tanjiro Sát Quỷ', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Tanjiro&backgroundColor=d1d4f9' },
-            { name: 'Nezuko Dễ Thương', url: 'https://api.dicebear.com/7.x/adventurer/svg?seed=Nezuko&backgroundColor=ffd5dc' }
-          ]
-        },
-        {
-          id: 'movies',
-          name: '🍿 Điện Ảnh & Heroes',
-          avatars: [
-            { name: 'Iron Man', url: 'https://api.dicebear.com/7.x/bottts/svg?seed=IronManTony&backgroundColor=ef4444' },
-            { name: 'Batman Bóng Đêm', url: 'https://api.dicebear.com/7.x/bottts/svg?seed=BatmanKnight&backgroundColor=1f2937' },
-            { name: 'Spider-Man Nhện', url: 'https://api.dicebear.com/7.x/bottts/svg?seed=SpiderManPeter&backgroundColor=dc2626' },
-            { name: 'Deadpool Hài Hước', url: 'https://api.dicebear.com/7.x/bottts/svg?seed=DeadpoolWade&backgroundColor=b91c1c' },
-            { name: 'John Wick Sát Thủ', url: 'https://api.dicebear.com/7.x/micah/svg?seed=JohnWick&backgroundColor=1e293b' },
-            { name: 'Wednesday Bí Ẩn', url: 'https://api.dicebear.com/7.x/micah/svg?seed=WednesdayAddams&backgroundColor=0f172a' },
-            { name: 'Doctor Strange', url: 'https://api.dicebear.com/7.x/micah/svg?seed=DoctorStrange&backgroundColor=4338ca' },
-            { name: 'Joker Gã Hề', url: 'https://api.dicebear.com/7.x/micah/svg?seed=JokerChaos&backgroundColor=7e22ce' }
-          ]
-        },
-        {
-          id: 'gaming',
-          name: '🎮 Gaming & Cyber',
-          avatars: [
-            { name: 'Cyber Samurai', url: 'https://api.dicebear.com/7.x/bottts/svg?seed=CyberSamurai99&backgroundColor=06b6d4' },
-            { name: 'Neon Hacker', url: 'https://api.dicebear.com/7.x/bottts/svg?seed=NeonHacker404&backgroundColor=10b981' },
-            { name: 'Mecha Knight', url: 'https://api.dicebear.com/7.x/bottts/svg?seed=MechaTitan&backgroundColor=8b5cf6' },
-            { name: 'Pixel Pro', url: 'https://api.dicebear.com/7.x/bottts/svg?seed=PixelGamer&backgroundColor=ec4899' },
-            { name: 'Ghost Rider X', url: 'https://api.dicebear.com/7.x/bottts/svg?seed=GhostRiderX&backgroundColor=f97316' },
-            { name: 'Vortex Bot', url: 'https://api.dicebear.com/7.x/bottts/svg?seed=VortexBot7&backgroundColor=3b82f6' }
-          ]
-        },
-        {
-          id: 'modern',
-          name: '👤 3D & Chibi',
-          avatars: [
-            { name: 'Chàng Trai Năng Động', url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=FelixCool&backgroundColor=b6e3f4' },
-            { name: 'Cô Nàng Ngọt Ngào', url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=AnekaSweet&backgroundColor=ffd5dc' },
-            { name: 'Leo Thông Thái', url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=LeoSmart&backgroundColor=d1d4f9' },
-            { name: 'Mia Cá Tính', url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=MiaArtist&backgroundColor=c0aede' },
-            { name: 'Max Gamer', url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=MaxPlayer&backgroundColor=ffdfbf' },
-            { name: 'Luna Xinh Đẹp', url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=LunaStar&backgroundColor=ffd5dc' }
-          ]
+      function getPresetAvatarCategories() {
+        if (typeof window.AP_AVATAR_GALLERY !== 'undefined' && Array.isArray(window.AP_AVATAR_GALLERY) && window.AP_AVATAR_GALLERY.length) {
+          return window.AP_AVATAR_GALLERY;
         }
-      ];
+        return [
+          {
+            id: 'anime',
+            name: 'Anime Tuyển Chọn',
+            badge: 'Đề xuất',
+            icon: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2z"/></svg>',
+            avatars: [
+              { name: 'Sora Băng Giá', tag: 'Nam', url: '/images/avatars/anime-boy-1.webp' },
+              { name: 'Sakura Mùa Xuân', tag: 'Nữ', url: '/images/avatars/anime-girl-1.webp' },
+              { name: 'Ren Kiếm Sĩ', tag: 'Nam', url: '/images/avatars/anime-boy-2.webp' },
+              { name: 'Luna Pháp Sư', tag: 'Nữ', url: '/images/avatars/anime-girl-2.webp' },
+              { name: 'Kaito Lửa Đỏ', tag: 'Nam', url: '/images/avatars/anime-boy-3.webp' },
+              { name: 'Yuki Màn Đêm', tag: 'Nữ', url: '/images/avatars/anime-girl-3.webp' },
+              { name: 'Haru Chill Nhạc', tag: 'Nam', url: '/images/avatars/anime-boy-4.webp' },
+              { name: 'Hana Nắng Mai', tag: 'Nữ', url: '/images/avatars/anime-girl-4.webp' }
+            ]
+          }
+        ];
+      }
 
-      let activePresetCategory = 'official';
+      let activePresetCategory = 'anime';
 
       function compressAndResizeAvatar(file, maxDimension = 320, quality = 0.85) {
         return new Promise((resolve, reject) => {
@@ -6082,84 +5641,196 @@
         try { input.value = ''; } catch (e) { }
       }
 
-      function openPresetAvatarModal() {
+      function _normalizeAvatarPath(rawUrl) {
+        const s = String(rawUrl || '').trim();
+        if (!s) return '';
+        if (/^data:/i.test(s)) return s;
+        try {
+          if (/^https?:\/\//i.test(s)) {
+            const parsed = new URL(s);
+            if (parsed.origin === window.location.origin || /^\/(images\/avatars\/|android-chrome-)/i.test(parsed.pathname)) {
+              return parsed.pathname.replace(/\/+/g, '/').toLowerCase();
+            }
+            return (parsed.origin + parsed.pathname).toLowerCase();
+          }
+        } catch (_) { }
+        return ('/' + s.replace(/[?#].*$/, '').replace(/^\/+/, '')).toLowerCase();
+      }
+
+      function openPresetAvatarModal(opts) {
+        const keepTab = Boolean(opts && opts.keepTab);
         let modal = document.getElementById('presetAvatarModal');
         if (!modal) {
           modal = document.createElement('div');
           modal.id = 'presetAvatarModal';
-          modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.75);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:999999;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+          modal.className = 'av26-backdrop';
           modal.onclick = function (e) {
             if (e.target === modal) closePresetAvatarModal();
           };
           document.body.appendChild(modal);
         }
 
+        const categories = getPresetAvatarCategories();
+        const totalAvatars = categories.reduce((sum, c) => sum + (c.avatars ? c.avatars.length : 0), 0);
         const u = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : (typeof getUser === 'function' ? getUser() : {});
-        const currentAvatar = u.avatar || localStorage.getItem('user_avatar') || '';
+        const defaultAvatarUrl = (typeof window.AP_DEFAULT_AVATAR === 'string' && window.AP_DEFAULT_AVATAR)
+          ? window.AP_DEFAULT_AVATAR
+          : '/images/avatars/anime-girl-1.webp';
+        const defaultNorm = _normalizeAvatarPath(defaultAvatarUrl);
 
-        let tabsHtml = PRESET_AVATAR_CATEGORIES.map(cat => `
-          <button class="preset-tab-btn ${cat.id === activePresetCategory ? 'active' : ''}" onclick="switchPresetCategory('${cat.id}')" style="padding:6px 12px;border-radius:12px;font-size:12px;font-weight:700;border:1px solid ${cat.id === activePresetCategory ? '#f59e0b' : 'rgba(255,255,255,0.1)'};background:${cat.id === activePresetCategory ? 'linear-gradient(135deg, rgba(245,158,11,0.25), rgba(245,158,11,0.08))' : 'rgba(255,255,255,0.04)'};color:${cat.id === activePresetCategory ? '#fcd576' : '#94a3b8'};cursor:pointer;white-space:nowrap;transition:all 0.2s ease;flex-shrink:0;">
-            ${cat.name}
-          </button>
-        `).join('');
+        const rawCurrentAvatar = (u && (u.avatar || u.avatar_url))
+          || localStorage.getItem('user_avatar')
+          || localStorage.getItem('ap_chosen_avatar')
+          || '';
+        const isImplicitDefault = !rawCurrentAvatar || /api\.dicebear\.com/i.test(rawCurrentAvatar);
+        const currentAvatar = !isImplicitDefault
+          ? rawCurrentAvatar
+          : (typeof getDefaultAnimeAvatar === 'function' ? getDefaultAnimeAvatar(u.id || u.name || 'user', u.gender) : defaultAvatarUrl);
+        const currentNorm = _normalizeAvatarPath(currentAvatar);
 
-        const currentCat = PRESET_AVATAR_CATEGORIES.find(c => c.id === activePresetCategory) || PRESET_AVATAR_CATEGORIES[0];
-        let itemsHtml = currentCat.avatars.map(av => {
-          const isEquipped = (currentAvatar === av.url);
+        // Locate which category & preset matches user's currently equipped avatar
+        let equippedMatch = null;
+        for (let ci = 0; ci < categories.length; ci++) {
+          const cat = categories[ci];
+          const found = (cat.avatars || []).find(av => _normalizeAvatarPath(av.url) === currentNorm);
+          if (found) {
+            equippedMatch = { catId: cat.id, catName: cat.name, avatar: found, isDefault: _normalizeAvatarPath(found.url) === defaultNorm };
+            break;
+          }
+        }
+        const isCustomUploaded = !equippedMatch;
+
+        // Auto-focus the tab holding user's active avatar on fresh modal open
+        if (!keepTab && equippedMatch) {
+          activePresetCategory = equippedMatch.catId;
+        }
+
+        const currentCat = categories.find(c => c.id === activePresetCategory) || categories[0];
+        const isFiveCol = currentCat.avatars.length === 5;
+        const checkSvg = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+
+        const tabsHtml = categories.map(cat => {
+          const hasEquippedInTab = Boolean(equippedMatch && equippedMatch.catId === cat.id);
           return `
-            <div class="preset-avatar-card" onclick="selectPresetAvatar('${av.url}', '${av.name.replace(/'/g, "\\'")}')" style="position:relative;display:flex;flex-direction:column;align-items:center;padding:10px 6px;border-radius:14px;background:rgba(255,255,255,0.03);border:1.5px solid ${isEquipped ? '#22c55e' : 'rgba(255,255,255,0.08)'};cursor:pointer;transition:all 0.2s ease;text-align:center;">
-              <div style="position:relative;width:56px;height:56px;border-radius:50%;overflow:hidden;background:#1e293b;box-shadow:0 4px 12px rgba(0,0,0,0.3);margin-bottom:6px;border:2px solid ${isEquipped ? '#22c55e' : 'rgba(255,255,255,0.15)'};">
-                <img src="${av.url}" alt="${av.name}" style="width:100%;height:100%;object-fit:cover;display:block;" loading="lazy">
+          <button type="button" class="av26-tab ${cat.id === currentCat.id ? 'is-active' : ''} ${hasEquippedInTab ? 'has-equipped' : ''}" onclick="switchPresetCategory('${cat.id}')" title="${hasEquippedInTab ? 'Chứa ảnh bạn đang dùng' : _escHtml(cat.name)}">
+            <span class="av26-tab-ico">${cat.icon || ''}</span>
+            <span>${_escHtml(cat.name)}</span>
+            ${hasEquippedInTab ? '<span class="av26-tab-dot" aria-label="Đang dùng"></span>' : ''}
+            <span class="av26-tab-cnt">${cat.avatars.length}</span>
+          </button>
+        `;
+        }).join('');
+
+        // Header status chip identifying currently equipped / default / custom avatar
+        let curChipHtml = '';
+        if (equippedMatch) {
+          const onOtherTab = equippedMatch.catId !== currentCat.id;
+          const defLabel = equippedMatch.isDefault ? '<span class="av26-chip-sub">Mặc định</span>' : '';
+          const jumpHint = onOtherTab ? `<span class="av26-chip-jump">Xem →</span>` : '';
+          if (onOtherTab) {
+            curChipHtml = `<button type="button" class="av26-cur-chip is-preset is-clickable" onclick="switchPresetCategory('${equippedMatch.catId}')" title="Chuyển tới mục ${_escHtml(equippedMatch.catName)} để xem ảnh đang dùng"><span class="av26-chip-dot"></span><span>Đang dùng: <strong>${_escHtml(equippedMatch.avatar.name)}</strong></span>${defLabel}${jumpHint}</button>`;
+          } else {
+            curChipHtml = `<span class="av26-cur-chip is-preset"><span class="av26-chip-dot"></span><span>Đang dùng: <strong>${_escHtml(equippedMatch.avatar.name)}</strong></span>${defLabel}</span>`;
+          }
+        } else {
+          curChipHtml = `<span class="av26-cur-chip is-custom"><span class="av26-chip-dot"></span><span>Đang dùng: <strong>Ảnh tải lên</strong></span></span>`;
+        }
+
+        const itemsHtml = currentCat.avatars.map(av => {
+          const avNorm = _normalizeAvatarPath(av.url);
+          const isEquipped = (currentNorm && avNorm === currentNorm);
+          const isDefaultAv = (avNorm === defaultNorm);
+          const safeName = _escHtml(av.name);
+          const safeTag = av.tag ? _escHtml(av.tag) : '';
+          return `
+            <button type="button" class="av26-card ${isEquipped ? 'is-active' : ''} ${isDefaultAv ? 'is-default-av' : ''}" aria-pressed="${isEquipped ? 'true' : 'false'}" onclick="selectPresetAvatar('${av.url}', '${av.name.replace(/'/g, "\\'")}')">
+              ${isDefaultAv
+                ? `<span class="av26-corner-badge is-default" title="Ảnh đại diện mặc định cho thành viên mới">Mặc định</span>`
+                : ''}
+              ${isEquipped
+                ? `<span class="av26-status-pill is-used">${checkSvg}<span>Đang dùng</span></span>`
+                : (safeTag ? `<span class="av26-status-pill is-tag">${safeTag}</span>` : '')}
+              <div class="av26-thumb-wrap">
+                <div class="av26-thumb-ring">
+                  <img src="${av.url}" alt="${safeName}" loading="lazy" decoding="async">
+                </div>
+                ${isEquipped ? `<span class="av26-thumb-check" aria-hidden="true">${checkSvg}</span>` : ''}
               </div>
-              <div class="preset-avatar-name" style="font-size:11px;font-weight:700;color:${isEquipped ? '#4ade80' : '#e2e8f0'};max-width:85px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${av.name}">${av.name}</div>
-              ${isEquipped ? '<div style="position:absolute;top:4px;right:4px;background:#22c55e;color:#0b1d11;font-size:8.5px;font-weight:900;padding:2px 4px;border-radius:5px;">✓ Đang dùng</div>' : ''}
-            </div>
+              <span class="av26-card-name" title="${safeName}">${safeName}</span>
+            </button>
           `;
         }).join('');
 
         modal.innerHTML = `
-          <div class="preset-modal-content" style="background:#0f172a;border:1px solid rgba(255,255,255,0.12);border-radius:20px;width:100%;max-width:540px;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 25px 60px rgba(0,0,0,0.7);overflow:hidden;position:relative;box-sizing:border-box;">
-            <div style="padding:14px 18px;border-bottom:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,0.02);box-sizing:border-box;">
-              <div style="display:flex;align-items:center;gap:10px;">
-                <div style="width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg, #f59e0b, #d97706);display:flex;align-items:center;justify-content:center;color:#111;flex-shrink:0;">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+          <div class="av26-dialog" role="dialog" aria-modal="true" aria-label="Kho Ảnh Đại Diện APhim">
+            <div class="av26-header">
+              <div class="av26-head-left">
+                <div class="av26-cur-preview-wrap">
+                  <div class="av26-cur-preview ${isCustomUploaded ? 'is-custom' : ''}">
+                    <img src="${_safeUrl(equippedMatch ? equippedMatch.avatar.url : currentAvatar, defaultAvatarUrl)}" alt="Avatar hiện tại">
+                  </div>
+                  <span class="av26-cur-badge-dot" title="Đang mang" aria-hidden="true">${checkSvg}</span>
                 </div>
-                <div>
-                  <div class="preset-modal-title" style="font-size:15px;font-weight:900;color:#f8fafc;letter-spacing:-0.02em;">Kho Ảnh Đại Diện APhim</div>
-                  <div class="preset-modal-sub" style="font-size:11.5px;color:#94a3b8;">Chọn ảnh đại diện có sẵn độc quyền trên hệ thống</div>
+                <div class="av26-head-copy">
+                  <div class="av26-title-row">
+                    <div class="av26-title">Kho Ảnh Đại Diện APhim</div>
+                    ${curChipHtml}
+                  </div>
+                  <div class="av26-sub">${totalAvatars} ảnh Anime, Chibi, Cyber &amp; VIP độ nét cao · Chọn 1 chạm</div>
                 </div>
               </div>
-              <button class="preset-modal-close-btn" onclick="closePresetAvatarModal()" style="background:rgba(255,255,255,0.06);border:none;color:#94a3b8;width:32px;height:32px;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all 0.2s;flex-shrink:0;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              <button type="button" class="av26-close" onclick="closePresetAvatarModal()" aria-label="Đóng">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
               </button>
             </div>
 
-            <!-- Categories Tab bar -->
-            <div class="preset-modal-tabs-bar" style="padding:10px 18px;display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid rgba(255,255,255,0.06);box-sizing:border-box;align-items:center;">
+            <div class="av26-tabs" role="tablist">
               ${tabsHtml}
             </div>
 
-            <!-- Avatars Grid -->
-            <div class="preset-modal-grid" style="padding:14px 18px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill, minmax(88px, 1fr));gap:10px;max-height:48vh;-webkit-overflow-scrolling:touch;box-sizing:border-box;">
+            <div class="av26-grid ${isFiveCol ? 'is-five' : ''}">
               ${itemsHtml}
             </div>
 
-            <!-- Footer -->
-            <div class="preset-modal-footer" style="padding:12px 16px;border-top:1px solid rgba(255,255,255,0.08);background:rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:nowrap;">
-              <div class="preset-footer-sync" style="font-size:11px;color:#94a3b8;display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2" style="flex-shrink:0;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                <span style="font-weight:600;">Đồng bộ Realtime</span>
+            <div class="av26-footer">
+              <div class="av26-sync-note">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+                <span>Đồng bộ Realtime đa thiết bị</span>
               </div>
-              <label class="preset-btn-upload-custom" style="position:relative;overflow:hidden;background:linear-gradient(135deg, #2563eb, #1d4ed8);border:none;color:#ffffff;padding:7px 13px;border-radius:9px;font-size:11.5px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0;box-shadow:0 2px 8px rgba(37,99,235,0.35);">
-                <input type="file" id="presetAvatarFileInput" accept="image/*" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;z-index:5;" onchange="handleModalAvatarUpload(this)">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                <span>Tải ảnh từ máy</span>
-              </label>
+              <div class="av26-footer-actions">
+                <button type="button" class="av26-btn-random" onclick="pickRandomPresetAvatar()">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                  <span>Ngẫu nhiên</span>
+                </button>
+                <label class="av26-btn-upload">
+                  <input type="file" id="presetAvatarFileInput" accept="image/*" class="sr-only" onchange="handleModalAvatarUpload(this)">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <span>Tải ảnh từ máy</span>
+                </label>
+              </div>
             </div>
           </div>
         `;
         modal.style.display = 'flex';
+        requestAnimationFrame(() => {
+          const act = modal.querySelector('.av26-tab.is-active');
+          if (act && typeof act.scrollIntoView === 'function') {
+            act.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+          }
+        });
       }
+
+      function pickRandomPresetAvatar() {
+        const categories = getPresetAvatarCategories();
+        const allAvatars = categories.flatMap(c => c.avatars || []);
+        if (!allAvatars.length) return;
+        const u = (typeof currentUser !== 'undefined' && currentUser) ? currentUser : (typeof getUser === 'function' ? getUser() : {});
+        const cur = (u && u.avatar) || '';
+        const candidates = allAvatars.filter(a => a.url !== cur && a.url !== '/android-chrome-512x512.png');
+        const chosen = candidates[Math.floor(Math.random() * candidates.length)] || allAvatars[0];
+        if (chosen) selectPresetAvatar(chosen.url, chosen.name);
+      }
+      window.pickRandomPresetAvatar = pickRandomPresetAvatar;
 
       function closePresetAvatarModal() {
         const modal = document.getElementById('presetAvatarModal');
@@ -6168,7 +5839,7 @@
 
       function switchPresetCategory(catId) {
         activePresetCategory = catId;
-        openPresetAvatarModal();
+        openPresetAvatarModal({ keepTab: true });
       }
 
       async function selectPresetAvatar(url, name) {
@@ -6217,11 +5888,112 @@
         return false;
       }
 
-      function saveAccount() {
+      function previewIdentityFlair() {
+        const u = currentUser || (typeof getUser === 'function' ? getUser() : null) || {};
+        const nameInput = document.getElementById('accDisplayName');
+        const displayName = (nameInput && nameInput.value.trim()) || u.displayName || u.name || 'Người dùng';
+        const genderInput = document.querySelector('input[name="accGender"]:checked');
+        const gender = genderInput ? genderInput.value : (u.gender || 'other');
+        const iconInput = document.getElementById('accNameIcon');
+        const icon = iconInput ? iconInput.value : (u.nameIcon || '');
+        const flairHtml = typeof renderUserFlairHtml === 'function' ? renderUserFlairHtml(icon, gender, { size: 'sm' }) : '';
+        const liveEl = document.getElementById('accIdentityLivePreview');
+        if (liveEl) {
+          const ncCls = typeof getEquippedNameColorClass === 'function' ? getEquippedNameColorClass(u) : '';
+          liveEl.innerHTML = `<span class="${ncCls}">${_escHtml(displayName)}</span>${flairHtml}`;
+        }
+        const sidebarFlair = document.getElementById('sidebarFlairEl');
+        if (sidebarFlair && typeof renderUserFlairHtml === 'function') {
+          sidebarFlair.innerHTML = renderUserFlairHtml(icon, gender, { size: 'md' });
+        }
+        const rightFlair = document.getElementById('rightFlairEl');
+        if (rightFlair && typeof renderUserFlairHtml === 'function') {
+          rightFlair.innerHTML = renderUserFlairHtml(icon, gender, { size: 'md' });
+        }
+      }
+      window.previewIdentityFlair = previewIdentityFlair;
+
+      function syncAccountGenderUI() {
+        document.querySelectorAll('.ap26-gender-pill').forEach(pill => {
+          const inp = pill.querySelector('input[name="accGender"]');
+          pill.classList.toggle('is-selected', Boolean(inp && inp.checked));
+        });
+      }
+      window.syncAccountGenderUI = syncAccountGenderUI;
+
+      function updateAccountBioCounter(el) {
+        const counter = document.getElementById('accBioCounter');
+        if (!counter || !el) return;
+        const len = (el.value || '').length;
+        counter.textContent = `${len} / 240`;
+        counter.classList.toggle('is-near-limit', len >= 210);
+      }
+      window.updateAccountBioCounter = updateAccountBioCounter;
+
+      function applyAccountBioPreset(text) {
+        const ta = document.getElementById('accBio');
+        if (!ta) return;
+        ta.value = String(text || '').slice(0, 240);
+        updateAccountBioCounter(ta);
+        ta.focus();
+      }
+      window.applyAccountBioPreset = applyAccountBioPreset;
+
+      function selectAccountNameIcon(icon) {
+        const hidden = document.getElementById('accNameIcon');
+        if (hidden) hidden.value = icon || '';
+        const grid = document.getElementById('accNameIconGrid');
+        if (grid) {
+          const allBtns = Array.from(grid.querySelectorAll('.ap26-flair-btn, .ap-flair-btn'));
+          const iconBtns = allBtns.filter(b => !b.classList.contains('is-none'));
+          const activeIdx = icon ? iconBtns.findIndex(b => (b.getAttribute('data-icon') || '') === icon) : -1;
+          const mobFirstLimit = activeIdx >= 5 ? 4 : 5;
+          allBtns.forEach(btn => {
+            const isAct = (btn.getAttribute('data-icon') || '') === (icon || '');
+            btn.classList.toggle('active', isAct);
+            btn.classList.remove('is-mob-pinned');
+            if (!btn.classList.contains('is-none')) {
+              const idx = iconBtns.indexOf(btn);
+              if (isAct && idx >= 5) {
+                btn.classList.add('is-mob-pinned');
+                btn.removeAttribute('data-mob-extra');
+              } else if (!isAct && idx >= mobFirstLimit) {
+                btn.setAttribute('data-mob-extra', '1');
+              } else {
+                btn.removeAttribute('data-mob-extra');
+              }
+            }
+          });
+        }
+        previewIdentityFlair();
+      }
+      window.selectAccountNameIcon = selectAccountNameIcon;
+
+      function toggleAccountFlairExpand() {
+        window._flairPickerExpanded = !window._flairPickerExpanded;
+        const expanded = Boolean(window._flairPickerExpanded);
+        const grid = document.getElementById('accNameIconGrid');
+        const btn = document.getElementById('accFlairMoreBtn');
+        if (grid) {
+          grid.classList.toggle('is-expanded', expanded);
+          grid.classList.toggle('is-collapsed-mobile', !expanded);
+        }
+        if (btn) {
+          const extra = btn.getAttribute('data-extra-count') || '18';
+          btn.classList.toggle('is-expanded', expanded);
+          btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+          const lbl = btn.querySelector('span');
+          if (lbl) lbl.textContent = expanded ? 'Thu gọn' : `Xem thêm ${extra} icon`;
+        }
+      }
+      window.toggleAccountFlairExpand = toggleAccountFlairExpand;
+
+      async function saveAccount() {
         const nameInput = document.getElementById('accDisplayName');
         const bioInput = document.getElementById('accBio');
         const phoneInput = document.getElementById('accPhone');
         const bdayInput = document.getElementById('accBirthday');
+        const saveBtn = document.querySelector('.btn-save-profile');
         const newName = (nameInput ? nameInput.value.trim() : '') || 'Người dùng';
 
         if (!currentUser) currentUser = getUser() || {};
@@ -6241,15 +6013,27 @@
           return;
         }
 
+        const cleanBio = bioInput ? bioInput.value.trim().slice(0, 240) : (currentUser.bio || '');
         currentUser.displayName = newName;
         currentUser.name = newName;
         currentUser.fullName = newName;
-        if (bioInput) currentUser.bio = bioInput.value;
+        currentUser.bio = cleanBio;
+        try { localStorage.setItem('user_bio', cleanBio); } catch (e) { }
         if (phoneInput) currentUser.phone = phoneInput.value.trim();
         if (bdayInput) currentUser.birthday = bdayInput.value;
 
-        const genderInput = document.querySelector('input[name="gender"]:checked') || document.querySelector('input[name="accGender"]:checked');
-        if (genderInput) currentUser.gender = genderInput.value;
+        const genderInput = document.querySelector('input[name="accGender"]:checked') || document.querySelector('input[name="gender"]:checked');
+        if (genderInput) {
+          currentUser.gender = genderInput.value;
+          try { localStorage.setItem('ap_user_gender', genderInput.value); } catch (e) { }
+        }
+        const iconInput = document.getElementById('accNameIcon');
+        if (iconInput) {
+          const pickedIcon = String(iconInput.value || '').trim();
+          currentUser.nameIcon = pickedIcon;
+          currentUser.name_icon = pickedIcon;
+          try { localStorage.setItem('ap_user_name_icon', pickedIcon); } catch (e) { }
+        }
         const privacyEl = document.getElementById('privacyToggle');
         if (privacyEl) {
           currentUser.isPublic = Boolean(privacyEl.checked);
@@ -6258,50 +6042,21 @@
 
         try {
           localStorage.setItem('cinestream_user', JSON.stringify(currentUser));
+          localStorage.setItem('ap_last_profile_save_ts', String(Date.now()));
         } catch (e) { }
 
-        // Đồng bộ AuthService và persistent cookies
-        if (typeof authService !== 'undefined') {
-          if (authService.currentUser) {
-            authService.currentUser.displayName = newName;
-            authService.currentUser.name = newName;
-            authService.currentUser.fullName = newName;
-            authService.currentUser.bio = currentUser.bio || '';
-            if (currentUser.gender) authService.currentUser.gender = currentUser.gender;
-            authService.currentUser.phone = currentUser.phone || '';
-            if (currentUser.birthday) authService.currentUser.birthday = currentUser.birthday;
-            if (typeof currentUser.isPublic === 'boolean') authService.currentUser.isPublic = currentUser.isPublic;
-          }
-          if (typeof authService.saveUser === 'function') {
-            authService.saveUser(currentUser);
-          } else {
-            authService.currentUser = currentUser;
-          }
-          const currentAva = currentUser.avatar || currentUser.avatar_url || localStorage.getItem('user_avatar') || '';
-          if (typeof authService.updateProfile === 'function') {
-            authService.updateProfile({
-              displayName: newName,
-              name: newName,
-              fullName: newName,
-              bio: currentUser.bio || '',
-              gender: currentUser.gender,
-              phone: currentUser.phone || '',
-              birthday: currentUser.birthday,
-              isPublic: typeof currentUser.isPublic === 'boolean' ? currentUser.isPublic : true,
-              avatar: currentAva,
-              avatar_url: currentAva
-            });
-          }
-        }
-
-        // 1. Cập nhật Sidebar bên trái
+        // Cập nhật UI cục bộ tức thì (Sidebar, Bio, Right Card, Header)
         initSidebar();
+        if (typeof updateSidebarBio === 'function') updateSidebarBio(currentUser);
 
-        // 2. Cập nhật Panel bên phải
         const rightNameEl = document.querySelector('.avatar-panel .avatar-label');
         if (rightNameEl) {
           rightNameEl.textContent = newName;
           if (typeof applyEquippedNameColor === 'function') applyEquippedNameColor(rightNameEl, currentUser);
+        }
+        const rightFlairEl = document.getElementById('rightFlairEl');
+        if (rightFlairEl && typeof renderUserFlairHtml === 'function') {
+          rightFlairEl.innerHTML = renderUserFlairHtml(currentUser.nameIcon || '', currentUser.gender || '', { size: 'md' });
         }
         const rightAvatarEl = document.querySelector('.avatar-panel .avatar-large');
         if (rightAvatarEl && !currentUser.avatar) {
@@ -6309,21 +6064,82 @@
           const frameInfo = typeof getEquippedFrameInfo === 'function' ? getEquippedFrameInfo(currentUser) : { type: 'none', value: '' };
           rightAvatarEl.innerHTML = typeof renderAvatarWithFrame === 'function' ? renderAvatarWithFrame(letter, 68, frameInfo) : letter;
         }
+        if (typeof updateUserUI === 'function') updateUserUI();
+        if (typeof rebuildMobileMenu === 'function') rebuildMobileMenu();
 
-        // 3. Cập nhật Header trên cùng (vẽ lại toàn bộ đầy đủ)
-        if (typeof updateUserUI === 'function') {
-          updateUserUI();
+        // Đồng bộ Cloud thực sự và chờ xác nhận từ Server (MongoDB + Supabase)
+        const origBtnHtml = saveBtn ? saveBtn.innerHTML : '';
+        if (saveBtn) {
+          saveBtn.disabled = true;
+          saveBtn.innerHTML = 'Đang lưu...';
         }
 
-        // 4. Cập nhật Mobile menu drawer
-        if (typeof rebuildMobileMenu === 'function') {
-          rebuildMobileMenu();
+        let cloudRes = { success: true };
+        try {
+          if (typeof authService !== 'undefined') {
+            if (authService.currentUser) {
+              authService.currentUser.displayName = newName;
+              authService.currentUser.name = newName;
+              authService.currentUser.fullName = newName;
+              authService.currentUser.bio = cleanBio;
+              if (currentUser.gender) authService.currentUser.gender = currentUser.gender;
+              if (currentUser.nameIcon !== undefined) {
+                authService.currentUser.nameIcon = currentUser.nameIcon;
+                authService.currentUser.name_icon = currentUser.nameIcon;
+              }
+              authService.currentUser.phone = currentUser.phone || '';
+              if (currentUser.birthday) authService.currentUser.birthday = currentUser.birthday;
+              if (typeof currentUser.isPublic === 'boolean') authService.currentUser.isPublic = currentUser.isPublic;
+            }
+            if (typeof authService.saveUser === 'function') {
+              authService.saveUser(currentUser);
+            } else {
+              authService.currentUser = currentUser;
+            }
+            const currentAva = currentUser.avatar || currentUser.avatar_url || localStorage.getItem('user_avatar') || '';
+            if (typeof authService.updateProfile === 'function') {
+              cloudRes = await authService.updateProfile({
+                displayName: newName,
+                name: newName,
+                fullName: newName,
+                bio: cleanBio,
+                gender: currentUser.gender,
+                nameIcon: currentUser.nameIcon || '',
+                name_icon: currentUser.nameIcon || '',
+                phone: currentUser.phone || '',
+                birthday: currentUser.birthday,
+                isPublic: typeof currentUser.isPublic === 'boolean' ? currentUser.isPublic : true,
+                avatar: currentAva,
+                avatar_url: currentAva
+              });
+              if (cloudRes && cloudRes.user) {
+                currentUser = { ...currentUser, ...cloudRes.user, bio: cloudRes.user.bio !== undefined ? cloudRes.user.bio : cleanBio };
+                if (typeof updateSidebarBio === 'function') updateSidebarBio(currentUser);
+              }
+            }
+          }
+        } catch (err) {
+          cloudRes = { success: false, message: 'Lỗi kết nối máy chủ khi lưu thông tin.' };
+        } finally {
+          if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = origBtnHtml || 'Lưu thay đổi';
+          }
+        }
+
+        if (cloudRes && cloudRes.success === false) {
+          const warnMsg = cloudRes.tokenExpired
+            ? '⚠️ Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để đồng bộ vĩnh viễn lên tài khoản!'
+            : (cloudRes.message || '⚠️ Đã lưu tạm trên máy, chưa thể đồng bộ lên máy chủ.');
+          if (typeof showToast === 'function') showToast(warnMsg, 'error');
+          else alert(warnMsg);
+          return;
         }
 
         if (typeof showToast === 'function') {
-          showToast('🎉 Thông tin cá nhân đã được lưu thành công!', 'success');
+          showToast('✅ Đã lưu & đồng bộ thông tin tài khoản thành công!', 'success');
         } else {
-          alert('🎉 Thông tin cá nhân đã được lưu thành công!');
+          alert('✅ Đã lưu & đồng bộ thông tin tài khoản thành công!');
         }
       }
 
@@ -6686,6 +6502,17 @@
               const curXP = window.GamificationCore.getXP();
               const lvlInfo = window.GamificationCore.calculateLevel(curXP);
               userLvl.textContent = `Lv.${lvlInfo.level}`;
+            }
+          } else if (currentTab === 'account') {
+            const active = document.activeElement;
+            const panelEl = document.getElementById('tabPanel');
+            const isTypingInForm = active && panelEl && panelEl.contains(active) && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
+            if (!isTypingInForm) {
+              const prevScroll = window.scrollY;
+              renderTab('account');
+              if (prevScroll > 0) {
+                requestAnimationFrame(() => window.scrollTo({ top: prevScroll, behavior: 'instant' }));
+              }
             }
           } else {
             const prevScroll = window.scrollY;

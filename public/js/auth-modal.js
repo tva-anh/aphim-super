@@ -85,6 +85,10 @@
                 height: 520px !important;
                 max-width: 94vw !important;
                 max-height: 92vh !important;
+                transition: height 0.2s ease;
+            }
+            #ap-auth-modal[data-mode="register"] {
+                height: 615px !important;
             }
             .ap-auth-left {
                 width: 380px !important;
@@ -92,7 +96,7 @@
             }
             .ap-auth-right {
                 height: 100% !important;
-                padding: 40px 36px 28px 36px !important;
+                padding: 36px 34px 24px 34px !important;
                 justify-content: flex-start !important;
             }
         }
@@ -517,6 +521,150 @@
             background: #dfd7c6 !important;
             color: #d97706 !important;
         }
+        /* ── Register Identity Picker: Gender (♂ / ♀ / ∞) + Flair Icon ── */
+        .ap-reg-identity-box {
+            margin-bottom: 12px;
+            padding: 10px 12px;
+            border-radius: 14px;
+            background: rgba(0, 0, 0, 0.26);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .ap-reg-id-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .ap-reg-id-label {
+            font-size: 11.5px;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.72);
+            letter-spacing: 0.01em;
+        }
+        .ap-reg-id-preview {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            font-size: 12.5px;
+            font-weight: 800;
+            color: #ffffff;
+            max-width: 190px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .ap-reg-gender-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+        }
+        .ap-reg-gender-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            height: 32px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.11);
+            background: rgba(255, 255, 255, 0.04);
+            color: rgba(255, 255, 255, 0.78);
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+            font-family: inherit;
+        }
+        .ap-reg-gender-btn:hover {
+            border-color: rgba(252, 213, 118, 0.45);
+            color: #ffffff;
+        }
+        .ap-reg-gender-btn.active {
+            background: rgba(252, 213, 118, 0.16);
+            border-color: #fcd576;
+            color: #ffffff;
+        }
+        .ap-reg-gender-sym {
+            font-size: 14px;
+            font-weight: 800;
+            line-height: 1;
+        }
+        .ap-reg-gender-sym.is-male { color: #38bdf8; }
+        .ap-reg-gender-sym.is-female { color: #f472b6; }
+        .ap-reg-gender-sym.is-other { color: #94a3b8; }
+
+        .ap-reg-icons-strip {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            overflow-x: auto;
+            padding-bottom: 2px;
+            scrollbar-width: none;
+        }
+        .ap-reg-icons-strip::-webkit-scrollbar { display: none; }
+        .ap-reg-icon-btn {
+            flex: 0 0 auto;
+            min-width: 32px;
+            height: 30px;
+            padding: 0 6px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(255, 255, 255, 0.04);
+            color: rgba(255, 255, 255, 0.75);
+            font-size: 14.5px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: border-color 0.14s ease, background-color 0.14s ease;
+        }
+        .ap-reg-icon-btn.is-none {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 0 9px;
+        }
+        .ap-reg-icon-btn:hover {
+            border-color: rgba(252, 213, 118, 0.5);
+            background: rgba(252, 213, 118, 0.1);
+        }
+        .ap-reg-icon-btn.active {
+            border-color: #fcd576;
+            background: rgba(252, 213, 118, 0.22);
+            color: #fde68a;
+        }
+
+        html.light-mode .ap-reg-identity-box {
+            background: #f3ede2 !important;
+            border-color: #dfd5c4 !important;
+        }
+        html.light-mode .ap-reg-id-label { color: #57534e !important; }
+        html.light-mode .ap-reg-id-preview {
+            background: #ffffff !important;
+            border-color: #dcd1be !important;
+            color: #1c1917 !important;
+        }
+        html.light-mode .ap-reg-gender-btn,
+        html.light-mode .ap-reg-icon-btn {
+            background: #ffffff !important;
+            border-color: #dcd1be !important;
+            color: #44403c !important;
+        }
+        html.light-mode .ap-reg-gender-btn.active,
+        html.light-mode .ap-reg-icon-btn.active {
+            background: #fef3c7 !important;
+            border-color: #d97706 !important;
+            color: #92400e !important;
+        }
+        html.light-mode .ap-reg-gender-sym.is-male { color: #0284c7 !important; }
+        html.light-mode .ap-reg-gender-sym.is-female { color: #db2777 !important; }
+        html.light-mode .ap-reg-gender-sym.is-other { color: #64748b !important; }
+
         html.light-mode .ap-auth-submit-btn {
             background: linear-gradient(135deg, #fcd576 0%, #f59e0b 100%) !important;
             color: #0d0f1a !important;
@@ -708,6 +856,43 @@
                         <input class="ap-auth-input" type="text" id="ap-field-name" name="name" autocomplete="name" placeholder="Tên hiển thị" spellcheck="false" autocorrect="off" autocapitalize="none" data-gramm="false">
                     </div>
 
+                    <!-- Chọn ảnh Anime mặc định + ký hiệu giới tính (♂ / ♀ / ∞) & Icon 3D (Chỉ hiện khi Đăng ký) -->
+                    <div class="ap-mode-register" id="ap-field-identity-wrap">
+                        <div class="ap-reg-identity-box">
+                            <div class="ap-reg-id-head">
+                                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                                    <img id="ap-reg-avatar-preview" src="${typeof getDefaultAnimeAvatar === 'function' ? getDefaultAnimeAvatar() : '/images/avatars/anime-girl-1.webp'}" alt="Avatar Sakura" style="width:34px;height:34px;border-radius:50%;object-fit:cover;border:1.5px solid rgba(252,213,118,0.65);flex-shrink:0;background:#1e293b;">
+                                    <div style="display:flex;flex-direction:column;gap:1px;min-width:0;">
+                                        <span class="ap-reg-id-preview" id="ap-reg-id-preview"><span>Tên của bạn</span>${typeof renderUserFlairHtml === 'function' ? renderUserFlairHtml('', 'other', { size: 'sm' }) : '<span class="ap-reg-gender-sym is-other">∞</span>'}</span>
+                                        <span style="font-size:10px;opacity:0.68;">Avatar mặc định Sakura · Bấm Đổi ảnh nếu thích</span>
+                                    </div>
+                                </div>
+                                <button type="button" class="ap-reg-icon-btn" id="ap-reg-shuffle-avatar" data-reg-shuffle="1" title="Đổi ảnh Anime khác" style="padding:0 9px;gap:4px;font-size:11px;font-weight:700;">
+                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                                    <span>Đổi ảnh</span>
+                                </button>
+                            </div>
+                            <input type="hidden" id="ap-field-avatar" value="${typeof getDefaultAnimeAvatar === 'function' ? getDefaultAnimeAvatar() : '/images/avatars/anime-girl-1.webp'}">
+                            <input type="hidden" id="ap-field-gender" value="other">
+                            <input type="hidden" id="ap-field-name-icon" value="">
+                            <div class="ap-reg-gender-row" id="ap-reg-gender-row">
+                                <button type="button" class="ap-reg-gender-btn" data-reg-gender="male"><span class="ap-reg-gender-sym is-male"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="14" r="5.5"/><path d="M14 10l6-6M15.5 4H20v4.5"/></svg></span><span>Nam</span></button>
+                                <button type="button" class="ap-reg-gender-btn" data-reg-gender="female"><span class="ap-reg-gender-sym is-female"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9.5" r="5.5"/><path d="M12 15v6M9.2 18.5h5.6"/></svg></span><span>Nữ</span></button>
+                                <button type="button" class="ap-reg-gender-btn active" data-reg-gender="other"><span class="ap-reg-gender-sym is-other"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/></svg></span><span>Bí mật</span></button>
+                            </div>
+                            <div class="ap-reg-icons-strip" id="ap-reg-icons-strip">
+                                <button type="button" class="ap-reg-icon-btn is-none active" data-reg-icon="" title="Không dùng icon">Không</button>
+                                ${((typeof USER_NAME_ICONS_META !== 'undefined' && Array.isArray(USER_NAME_ICONS_META))
+                                    ? USER_NAME_ICONS_META
+                                    : ((typeof USER_NAME_ICONS !== 'undefined' && Array.isArray(USER_NAME_ICONS)) ? USER_NAME_ICONS : ['🍑','🔥','⚡','👑','💎','🦋','🌸','✨']).map(k => ({ key: k, label: k }))
+                                ).map(m => {
+                                    const svgHtml = typeof renderFlairIconSvg === 'function' ? renderFlairIconSvg(m.key, 18) : m.key;
+                                    return `<button type="button" class="ap-reg-icon-btn" data-reg-icon="${m.key}" title="${m.label || m.key}">${svgHtml}</button>`;
+                                }).join('')}
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Email (Luôn hiện) -->
                     <div class="ap-auth-field" id="ap-field-email-wrap">
                         <input class="ap-auth-input" type="email" id="ap-field-email" name="email" autocomplete="username email" placeholder="${currentAuthMode === 'forgot' ? 'hungcao993@gmail.com' : (currentAuthMode === 'login' ? 'Nhập email của bạn' : 'Email')}" spellcheck="false" autocorrect="off" autocapitalize="none" data-gramm="false" required>
@@ -773,9 +958,68 @@
         };
 
         backdrop.addEventListener('pointerdown', handleTabTrigger, { passive: false });
+        // Live Identity Preview for Register Tab (Name + Flair Icon + Gender Symbol)
+        const updateRegIdentityPreview = () => {
+            const pv = backdrop.querySelector('#ap-reg-id-preview');
+            if (!pv) return;
+            const rawName = (backdrop.querySelector('#ap-field-name')?.value || '').trim() || 'Tên của bạn';
+            const gVal = backdrop.querySelector('#ap-field-gender')?.value || 'other';
+            const iVal = backdrop.querySelector('#ap-field-name-icon')?.value || '';
+            const safeName = rawName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            if (typeof renderUserFlairHtml === 'function') {
+                pv.innerHTML = `<span>${safeName}</span>${renderUserFlairHtml(iVal, gVal, { size: 'sm' })}`;
+            } else {
+                const symHtml = gVal === 'male'
+                    ? '<span class="ap-reg-gender-sym is-male">♂</span>'
+                    : (gVal === 'female' ? '<span class="ap-reg-gender-sym is-female">♀</span>' : '<span class="ap-reg-gender-sym is-other">∞</span>');
+                pv.innerHTML = `<span>${safeName}</span>${iVal ? `<span>${iVal}</span>` : ''}${symHtml}`;
+            }
+        };
+
+        const regNameInput = backdrop.querySelector('#ap-field-name');
+        if (regNameInput) {
+            regNameInput.addEventListener('input', updateRegIdentityPreview);
+        }
+
         backdrop.addEventListener('click', (e) => {
             if (e.target === backdrop) {
                 removeModal(backdrop);
+                return;
+            }
+            const shuffleBtn = e.target.closest('[data-reg-shuffle]');
+            if (shuffleBtn) {
+                e.preventDefault();
+                const gVal = backdrop.querySelector('#ap-field-gender')?.value || 'other';
+                const pool = typeof getAnimeAvatarsByGender === 'function'
+                    ? getAnimeAvatarsByGender(gVal)
+                    : ['/images/avatars/anime-girl-1.webp', '/images/avatars/anime-boy-1.webp', '/images/avatars/anime-cute-1.webp'];
+                const avInput = backdrop.querySelector('#ap-field-avatar');
+                const avImg = backdrop.querySelector('#ap-reg-avatar-preview');
+                const cur = avInput ? avInput.value : '';
+                const curIdx = pool.indexOf(cur);
+                const nextUrl = pool[(curIdx + 1) % pool.length];
+                if (avInput) avInput.value = nextUrl;
+                if (avImg) avImg.src = nextUrl;
+                return;
+            }
+            const gBtn = e.target.closest('[data-reg-gender]');
+            if (gBtn) {
+                e.preventDefault();
+                const val = gBtn.getAttribute('data-reg-gender') || 'other';
+                const hidden = backdrop.querySelector('#ap-field-gender');
+                if (hidden) hidden.value = val;
+                backdrop.querySelectorAll('[data-reg-gender]').forEach(b => b.classList.toggle('active', b === gBtn));
+                updateRegIdentityPreview();
+                return;
+            }
+            const iBtn = e.target.closest('[data-reg-icon]');
+            if (iBtn) {
+                e.preventDefault();
+                const val = iBtn.getAttribute('data-reg-icon') || '';
+                const hidden = backdrop.querySelector('#ap-field-name-icon');
+                if (hidden) hidden.value = val;
+                backdrop.querySelectorAll('[data-reg-icon]').forEach(b => b.classList.toggle('active', b === iBtn));
+                updateRegIdentityPreview();
                 return;
             }
             const closeBtn = e.target.closest('#ap-auth-close-btn');
@@ -902,8 +1146,11 @@
                     return;
                 }
 
+                const regGender = backdrop.querySelector('#ap-field-gender')?.value || 'other';
+                const regNameIcon = backdrop.querySelector('#ap-field-name-icon')?.value || '';
+                const regAvatar = backdrop.querySelector('#ap-field-avatar')?.value || '';
                 if (typeof authService !== 'undefined' && authService.register) {
-                    result = await authService.register(email, password, name, '');
+                    result = await authService.register(email, password, name, '', true, { gender: regGender, nameIcon: regNameIcon, avatar: regAvatar });
                 } else {
                     result = { success: true, message: 'Đăng ký thành công!' };
                 }

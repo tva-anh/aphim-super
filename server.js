@@ -35,6 +35,7 @@ const reelsRoutes = require('./routes/reels.routes');
 const notificationRoutes = require('./routes/notification.routes');
 const phimNganRoutes = require('./routes/phimNgan.routes');
 const streamRoutes = require('./routes/stream.routes');
+const communityRoutes = require('./routes/community.routes');
 const { submitUrlsToIndexNow, queueUrlsForIndexNow, autoSubmitRecentMovies } = require('./lib/indexnow.service');
 const trendsControl = require('./lib/trendsControl');
 const { requireAdmin } = require('./middleware/adminAuth.middleware');
@@ -282,6 +283,7 @@ app.use('/api/reels', reelsRoutes);
 app.use('/phim-ngan', phimNganRoutes); // Mini player + fast dub hls proxy
 app.use('/api/phim-ngan', phimNganRoutes);
 app.use('/api/stream', streamRoutes); // Enterprise video streaming proxy (giấu R2, hỗ trợ 206 Range)
+app.use('/api/community', communityRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
@@ -809,6 +811,132 @@ app.get('/api/comments/stream/:slug', (req, res) => {
 });
 
 // 2. Fetch comments for a movie
+// ⚡ 60s Live User Aesthetics Cache for Movie Comments (syncs upgraded Name Colors, Titles, Frames, Icons, Gender across all pages)
+const commentAuthorProfileCache = new Map(); // userId -> { data, ts }
+const COMMENT_PROFILE_TTL_MS = 60 * 1000;
+
+global.clearCommentProfileCache = function (userId) {
+    if (userId) commentAuthorProfileCache.delete(String(userId));
+    else commentAuthorProfileCache.clear();
+};
+
+async function enrichCommentsWithLiveProfiles(list) {
+    if (!Array.isArray(list) || list.length === 0) return list;
+    try {
+        const { supabaseAdmin } = require('./lib/supabase');
+        if (!supabaseAdmin) return list;
+
+        const now = Date.now();
+        const missingIds = new Set();
+        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+        for (const c of list) {
+            const uid = c && c.user && typeof c.user.id === 'string' ? c.user.id.trim() : '';
+            if (!uid || !uuidRegex.test(uid)) continue;
+            const cached = commentAuthorProfileCache.get(uid);
+            if (!cached || (now - cached.ts) >= COMMENT_PROFILE_TTL_MS) {
+                missingIds.add(uid);
+            }
+        }
+
+        const idsToFetch = Array.from(missingIds).slice(0, 20);
+        const { pickDefaultAnimeAvatar, isLegacyDicebearUrl } = require('./lib/defaultAvatars');
+        if (idsToFetch.length > 0) {
+            const Gamification = require('./models/Gamification');
+            const [{ data: profRows }, gamifDocs, authSettled] = await Promise.all([
+                supabaseAdmin
+                    .from('profiles')
+                    .select('id, name, avatar_url, equipped_frame, role, level')
+                    .in('id', idsToFetch)
+                    .catch(() => ({ data: [] })),
+                Gamification.find({ user_id: { $in: idsToFetch } })
+                    .select('user_id gender name_icon equipped_color equipped_badge level -_id')
+                    .maxTimeMS(1500)
+                    .lean()
+                    .catch(() => []),
+                Promise.allSettled(
+                    idsToFetch.map((uid) =>
+                        Promise.race([
+                            supabaseAdmin.auth.admin.getUserById(uid),
+                            new Promise((resolve) => {
+                                const t = setTimeout(() => resolve(null), 1500);
+                                if (typeof t.unref === 'function') t.unref();
+                            })
+                        ])
+                    )
+                )
+            ]);
+
+            const profById = new Map();
+            for (const p of profRows || []) {
+                if (p && p.id) profById.set(String(p.id), p);
+            }
+            const gamifById = new Map();
+            for (const g of gamifDocs || []) {
+                if (g && g.user_id) gamifById.set(String(g.user_id), g);
+            }
+
+            idsToFetch.forEach((uid, idx) => {
+                const p = profById.get(uid) || {};
+                const g = gamifById.get(uid) || {};
+                const authRes = authSettled[idx];
+                const meta = (authRes && authRes.status === 'fulfilled' && authRes.value?.data?.user?.user_metadata) || {};
+                const resolvedGender = g.gender !== undefined ? g.gender : (meta.gender || '');
+                const resolvedIcon = g.name_icon !== undefined ? g.name_icon : (meta.nameIcon || meta.name_icon || '');
+                const rawAva = p.avatar_url || meta.avatar_url || '';
+                const resolvedAva = (rawAva && !isLegacyDicebearUrl(rawAva))
+                    ? rawAva
+                    : pickDefaultAnimeAvatar(uid || p.name || meta.name, resolvedGender);
+                commentAuthorProfileCache.set(uid, {
+                    ts: Date.now(),
+                    data: {
+                        name: p.name || meta.name || meta.displayName || '',
+                        avatarUrl: resolvedAva,
+                        role: p.role || meta.role || '',
+                        level: Math.max(Number(g.level) || 0, Number(p.level || meta.level) || 0),
+                        equippedFrame: p.equipped_frame || meta.equipped_frame || meta.equippedFrame || '',
+                        equippedFrameUrl: meta.equipped_frame_url || meta.equippedFrameUrl || '',
+                        equippedFrameClass: meta.equipped_frame_class || meta.equippedFrameClass || '',
+                        equippedColor: g.equipped_color || meta.equipped_color || meta.equippedColor || '',
+                        equippedBadge: g.equipped_badge || meta.equipped_badge || meta.equippedBadge || meta.badge || '',
+                        gender: resolvedGender,
+                        nameIcon: resolvedIcon
+                    }
+                });
+            });
+        }
+
+        return list.map((c) => {
+            const uid = c && c.user && typeof c.user.id === 'string' ? c.user.id.trim() : '';
+            const cached = uid ? commentAuthorProfileCache.get(uid) : null;
+            const u = { ...(c.user || {}) };
+            if (cached && cached.data) {
+                const live = cached.data;
+                if (live.name) { u.displayName = live.name; u.name = live.name; }
+                if (live.avatarUrl) { u.avatarUrl = live.avatarUrl; u.avatar = live.avatarUrl; }
+                if (live.role) u.role = live.role;
+                if (live.level > 0) u.level = live.level;
+                if (live.equippedFrame) u.equippedFrame = live.equippedFrame;
+                if (live.equippedFrameUrl) u.equippedFrameUrl = live.equippedFrameUrl;
+                if (live.equippedFrameClass) u.equippedFrameClass = live.equippedFrameClass;
+                if (live.equippedColor) u.equippedColor = live.equippedColor;
+                if (live.equippedBadge) { u.equippedBadge = live.equippedBadge; u.badge = live.equippedBadge; }
+                if (live.gender) u.gender = live.gender;
+                if (live.nameIcon !== undefined) u.nameIcon = live.nameIcon;
+            }
+            const curAva = u.avatarUrl || u.avatar || '';
+            if (!curAva || isLegacyDicebearUrl(curAva)) {
+                const animeAva = pickDefaultAnimeAvatar(uid || u.displayName || u.name, u.gender);
+                u.avatarUrl = animeAva;
+                u.avatar = animeAva;
+            }
+            return { ...c, user: u };
+        });
+    } catch (_) {
+        return list;
+    }
+}
+
 app.get('/api/comments/movie/:slug', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
@@ -842,7 +970,8 @@ app.get('/api/comments/movie/:slug', async (req, res) => {
             }
         });
 
-        const list = Array.from(mapById.values());
+        const rawList = Array.from(mapById.values());
+        const list = await enrichCommentsWithLiveProfiles(rawList);
         res.json({
             success: true,
             data: list,
@@ -1037,6 +1166,8 @@ app.post('/api/comments', async (req, res) => {
             equippedFrameUrl: userObj.equippedFrameUrl || '',
             equippedFrameClass: userObj.equippedFrameClass || '',
             equippedColor: userObj.equippedColor || 'color_default',
+            gender: typeof userObj.gender === 'string' ? userObj.gender.slice(0, 24) : '',
+            nameIcon: typeof userObj.nameIcon === 'string' ? userObj.nameIcon.slice(0, 12) : '',
             role: userObj.role || req.user?.role || 'user',
             level: Number(userObj.level) || 15,
             badge: userObj.equippedBadge || userObj.badge || (userObj.role === 'admin' || req.user?.role === 'admin' ? 'ADMIN TOP 1' : (userObj.isVip ? 'VIP PRO' : 'LV.' + (Number(userObj.level) || 15))),
@@ -1092,6 +1223,12 @@ app.post('/api/comments', async (req, res) => {
         // Realtime Broadcast to all connected clients on this movie
         broadcastCommentSSE(slug, 'new_comment', newCmtData);
         invalidateHomeShowcaseCommentsCache();
+        try {
+            const communityHub = require('./lib/communityHub.service');
+            if (communityHub && typeof communityHub.invalidateCommunityHubCache === 'function') {
+                communityHub.invalidateCommunityHubCache();
+            }
+        } catch (_) {}
 
         res.json({ success: true, data: newCmtData });
     } catch (e) {

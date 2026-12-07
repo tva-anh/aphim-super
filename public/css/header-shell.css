@@ -1559,6 +1559,7 @@
             gap: 8px !important;
         }
 
+        .ap-user-bar-trigger .ap-user-name-wrap,
         .ap-user-bar-trigger .ap-user-name-text,
         span.ap-user-name-text {
             display: none !important;

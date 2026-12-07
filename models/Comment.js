@@ -24,6 +24,9 @@ const CommentSchema = new mongoose.Schema({
         equippedFrameUrl: { type: String, default: '' },
         equippedFrameClass: { type: String, default: '' },
         equippedColor: { type: String, default: 'color_default' },
+        equippedBadge: { type: String, default: '' },
+        gender: { type: String, default: '' },
+        nameIcon: { type: String, default: '' },
         role: { type: String, default: 'user' },
         level: { type: Number, default: 15 },
         badge: { type: String, default: '' }

@@ -33,10 +33,10 @@
 
   const RANKS_DEF = [
     { minLvl: 1, maxLvl: 5, rank: 'Tân Thủ APhim', tier: 'bronze', icon: '🥉', color: '#cd7f32' },
-    { minLvl: 6, maxLvl: 15, rank: 'Người Khám Phá', tier: 'silver', icon: '🥈', color: '#cbd5e1' },
+    { minLvl: 6, maxLvl: 15, rank: 'Người Khám Phá', tier: 'silver', icon: '🥈', color: '#94a3b8' },
     { minLvl: 16, maxLvl: 30, rank: 'Tín Đồ Điện Ảnh', tier: 'gold', icon: '🥇', color: '#f59e0b' },
     { minLvl: 31, maxLvl: 50, rank: 'Bậc Thầy Phim Ảnh', tier: 'platinum', icon: '💎', color: '#38bdf8' },
-    { minLvl: 51, maxLvl: 999, rank: 'Huyền Thoại VIP', tier: 'diamond', icon: '👑', color: '#ec4899' }
+    { minLvl: 51, maxLvl: Infinity, rank: 'Huyền Thoại VIP', tier: 'diamond', icon: '👑', color: '#ec4899' }
   ];
 
   // ─── 2. CÁC HÀM GETTER / SETTER DỮ LIỆU CỐT LÕI ───
@@ -1041,7 +1041,11 @@
     const curXP = getXP();
     const u = getUser() || { displayName: 'Thành viên', name: 'Thành viên' };
     const myName = u.displayName || u.name || 'Thành viên';
-    const myAvatar = u.avatar || ('https://api.dicebear.com/7.x/bottts/svg?seed=' + encodeURIComponent(myName));
+    const myAvatar = (u.avatar && !/api\.dicebear\.com/i.test(u.avatar))
+      ? u.avatar
+      : (typeof window.getDefaultAnimeAvatar === 'function'
+        ? window.getDefaultAnimeAvatar(u._id || u.id || myName, u.gender)
+        : '/images/avatars/anime-girl-1.webp');
     const myLvl = calculateLevel(curXP);
 
     const myEntry = {
@@ -1055,6 +1059,10 @@
       tier: myLvl.level >= 51 ? 'diamond' : (myLvl.level >= 31 ? 'platinum' : (myLvl.level >= 16 ? 'gold' : (myLvl.level >= 6 ? 'silver' : 'bronze'))),
       level: myLvl.level,
       streak: Number(localStorage.getItem('cinestream_streak') || 1),
+      equippedColor: u.equippedColor || u.equipped_color || localStorage.getItem('ap_equipped_color') || 'color_default',
+      equippedBadge: u.equippedBadge || u.equipped_badge || localStorage.getItem('ap_equipped_badge') || '',
+      gender: u.gender || localStorage.getItem('ap_user_gender') || '',
+      nameIcon: u.nameIcon || u.name_icon || localStorage.getItem('ap_user_name_icon') || '',
       position: 1
     };
 

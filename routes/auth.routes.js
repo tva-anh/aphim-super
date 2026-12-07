@@ -6,6 +6,7 @@ const express = require('express');
 const router = express.Router();
 const { supabase, supabaseAdmin } = require('../lib/supabase');
 const { isBase64ImageDataUrl, uploadAvatarIfBase64, stripBase64FromMetadata } = require('../lib/avatarStorage');
+const { pickDefaultAnimeAvatar, isLegacyDicebearUrl, sanitizePresetAvatarUrl } = require('../lib/defaultAvatars');
 const { requireAuth } = require('../middleware/auth.middleware');
 const rateLimit = require('express-rate-limit');
 const logger = require('../lib/logger');
@@ -35,6 +36,29 @@ function getClientIp(req) {
            req.ip || 
            req.socket?.remoteAddress || 
            'Unknown';
+}
+
+const ALLOWED_NAME_ICONS = new Set([
+    '🍑', '🔥', '⚡', '👑', '🎬', '🍿', '💎', '🦋',
+    '🌸', '🦊', '🐱', '🐻', '🌙', '⭐', '❄️', '🍓',
+    '🍒', '🍀', '🎧', '🎮', '🖤', '✨', '🐉', '🪽'
+]);
+
+function normalizeGenderValue(raw) {
+    if (typeof raw !== 'string') return '';
+    const v = raw.trim().toLowerCase();
+    if (!v) return '';
+    if (v === 'male' || v === 'nam' || v === 'm' || v === '♂') return 'male';
+    if (v === 'female' || v === 'nữ' || v === 'nu' || v === 'f' || v === '♀') return 'female';
+    if (v === 'other' || v === 'khác' || v === 'khac' || v === 'secret' || v === 'bí mật' || v === 'không xác định' || v === '∞') return 'other';
+    return '';
+}
+
+function sanitizeNameIconValue(raw) {
+    if (typeof raw !== 'string') return '';
+    const clean = raw.trim();
+    if (!clean) return '';
+    return ALLOWED_NAME_ICONS.has(clean) ? clean : '';
 }
 
 /**
@@ -93,6 +117,10 @@ function isReservedAdminName(name) {
 router.post('/register', registerLimiter, async (req, res) => {
     try {
         const { email, password, name, phone = '' } = req.body;
+        const gender = normalizeGenderValue(req.body.gender) || 'other';
+        const nameIcon = sanitizeNameIconValue(req.body.nameIcon ?? req.body.name_icon ?? '');
+        const defaultAvatar = sanitizePresetAvatarUrl(req.body.avatar || req.body.avatar_url)
+            || pickDefaultAnimeAvatar(String(email || name || Date.now()).trim().toLowerCase(), gender);
 
         if (!email || !password || !name) {
             return res.status(400).json({ success: false, message: 'Vui lòng điền đầy đủ: email, mật khẩu, tên.' });
@@ -115,7 +143,15 @@ router.post('/register', registerLimiter, async (req, res) => {
             email: email.trim().toLowerCase(),
             password,
             email_confirm: true,
-            user_metadata: { name: name.trim(), phone }
+            user_metadata: {
+                name: name.trim(),
+                displayName: name.trim(),
+                phone,
+                gender,
+                nameIcon,
+                name_icon: nameIcon,
+                avatar_url: defaultAvatar
+            }
         });
 
         if (error) {
@@ -125,13 +161,27 @@ router.post('/register', registerLimiter, async (req, res) => {
             return res.status(400).json({ success: false, message: error.message });
         }
 
-        // Trigger trong Supabase sẽ tự động tạo profile
-        // Lấy lại profile vừa tạo
-        const { data: profile } = await supabaseAdmin
+        // Lưu avatar Anime mặc định trực tiếp vào bảng profiles ngay khi tạo tài khoản
+        let { data: profile } = await supabaseAdmin
             .from('profiles')
+            .upsert({
+                id: data.user.id,
+                name: name.trim(),
+                email: email.trim().toLowerCase(),
+                avatar_url: defaultAvatar,
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'id' })
             .select('*')
-            .eq('id', data.user.id)
             .single();
+
+        if (!profile) {
+            const pRes = await supabaseAdmin
+                .from('profiles')
+                .select('*')
+                .eq('id', data.user.id)
+                .single();
+            profile = pRes.data || { id: data.user.id, name: name.trim(), avatar_url: defaultAvatar };
+        }
 
         const clientIp = getClientIp(req);
         logger.info(`New user registered: ${email}`, { ip: clientIp });
@@ -152,11 +202,25 @@ router.post('/register', registerLimiter, async (req, res) => {
             }
         } catch (e) {}
 
+        // Lưu bền vững gender & name_icon ban đầu sang MongoDB Gamification
+        let mongoDoc = null;
+        try {
+            const Gamification = require('../models/Gamification');
+            mongoDoc = await Gamification.findOneAndUpdate(
+                { user_id: data.user.id },
+                { $set: { gender, name_icon: nameIcon, updated_at: new Date() } },
+                { upsert: true, new: true, setDefaultsOnInsert: true }
+            ).lean();
+        } catch (gerr) {
+            console.warn('[Auth] Register MongoDB profile mirror warn:', gerr.message);
+        }
+
         return res.status(201).json({
             success: true,
             message: 'Đăng ký thành công!',
             token: data.session?.access_token || null,
-            user: buildUserResponse(data.user, profile)
+            refresh_token: data.session?.refresh_token || null,
+            user: buildUserResponse(data.user, profile, null, mongoDoc)
         });
 
     } catch (err) {
@@ -244,13 +308,29 @@ router.post('/login', loginLimiter, async (req, res) => {
             status: 'success'
         }).catch(err => console.error('[SecurityLog] Error:', err.message));
 
+        // Đọc hồ sơ bền vững từ MongoDB (bio, birthday, gender, name_icon, equipped_color, equipped_badge, xu, xp...)
+        let loginMongoDoc = null;
+        try {
+            const Gamification = require('../models/Gamification');
+            loginMongoDoc = await Gamification.findOne({ user_id: data.user.id }).lean();
+            if (loginMongoDoc) {
+                if (loginMongoDoc.xu != null) profile.xu = loginMongoDoc.xu;
+                if (loginMongoDoc.xp != null) profile.xp = loginMongoDoc.xp;
+                if (loginMongoDoc.level != null) profile.level = loginMongoDoc.level;
+                profile.streak_current = loginMongoDoc.streak_current || 0;
+                profile.streak_last_claimed = loginMongoDoc.streak_last_claimed || '';
+            }
+        } catch (gerr) {
+            console.warn('[Auth] Login MongoDB profile read warn:', gerr.message);
+        }
+
         return res.json({
             success: true,
             message: 'Đăng nhập thành công!',
             token: data.session.access_token,
             refresh_token: data.session.refresh_token,
             expiresIn: '30d',
-            user: buildUserResponse(data.user, profile, subscription)
+            user: buildUserResponse(data.user, profile, subscription, loginMongoDoc)
         });
 
     } catch (err) {
@@ -336,10 +416,12 @@ router.get('/me', requireAuth, async (req, res) => {
             .limit(1)
             .single();
 
+        let meMongoDoc = null;
         try {
             const Gamification = require('../models/Gamification');
             const gamif = await Gamification.findOne({ user_id: userId }).lean();
             if (gamif) {
+                meMongoDoc = gamif;
                 if (gamif.xu != null) profile.xu = gamif.xu;
                 if (gamif.xp != null) profile.xp = gamif.xp;
                 if (gamif.level != null) profile.level = gamif.level;
@@ -350,7 +432,7 @@ router.get('/me', requireAuth, async (req, res) => {
             console.warn('[Auth] MongoDB Gamification fetch error:', gerr.message);
         }
 
-        const responseData = buildUserResponse(req.user, profile, subscription);
+        const responseData = buildUserResponse(req.user, profile, subscription, meMongoDoc);
         userProfileMicroCache.set(userId, { data: responseData, time: Date.now() });
         res.setHeader('X-Profile-Cache', 'MISS');
         return res.json({
@@ -386,7 +468,9 @@ const handleUpdateProfile = async (req, res) => {
         const phone = body.phone || body.phoneNumber;
         const bio = typeof body.bio === 'string' ? body.bio.slice(0, 400) : undefined;
         const birthday = typeof body.birthday === 'string' ? body.birthday.slice(0, 32) : undefined;
-        const gender = typeof body.gender === 'string' ? body.gender.slice(0, 24) : undefined;
+        const gender = typeof body.gender === 'string' ? (normalizeGenderValue(body.gender) || 'other') : undefined;
+        const rawNameIcon = body.nameIcon !== undefined ? body.nameIcon : body.name_icon;
+        const name_icon = rawNameIcon !== undefined ? sanitizeNameIconValue(String(rawNameIcon || '')) : undefined;
         const isPublic = typeof body.isPublic === 'boolean' ? body.isPublic : undefined;
         const rawAvatar = body.avatar || body.avatar_url || body.avatarUrl;
         const isSafeAvatar = (val) => {
@@ -510,6 +594,7 @@ const handleUpdateProfile = async (req, res) => {
                 ...(bio !== undefined ? { bio } : {}),
                 ...(birthday !== undefined ? { birthday } : {}),
                 ...(gender !== undefined ? { gender } : {}),
+                ...(name_icon !== undefined ? { nameIcon: name_icon, name_icon } : {}),
                 ...(isPublic !== undefined ? { isPublic } : {}),
                 ...(inventory !== undefined ? { inventory } : {}),
                 ...(ownedFrames !== undefined ? { ownedFrames, owned_frames: ownedFrames } : {}),
@@ -533,21 +618,34 @@ const handleUpdateProfile = async (req, res) => {
             console.warn('[Auth] user_metadata sync warning:', metaErr.message);
         }
 
-        // 3. Đồng bộ Xu, XP sang MongoDB (Gamification) để đảm bảo đồng bộ hoàn toàn
-        if (xu !== undefined || xp !== undefined || level !== undefined) {
-            try {
-                const Gamification = require('../models/Gamification');
-                let gamif = await Gamification.findOne({ user_id: userId });
-                if (!gamif) gamif = new Gamification({ user_id: userId });
+        // 3. Đồng bộ bền vững Xu, XP, Level + Bio, Birthday, Gender, Flair Icon, Màu tên, Danh hiệu sang MongoDB
+        let savedMongoDoc = null;
+        const mongoPatch = {};
+        if (xu !== undefined) mongoPatch.xu = xu;
+        if (xp !== undefined) mongoPatch.xp = xp;
+        if (level !== undefined) mongoPatch.level = level;
+        if (bio !== undefined) mongoPatch.bio = bio;
+        if (birthday !== undefined) mongoPatch.birthday = birthday;
+        if (gender !== undefined) mongoPatch.gender = gender;
+        if (name_icon !== undefined) mongoPatch.name_icon = name_icon;
+        if (isPublic !== undefined) mongoPatch.is_public = isPublic;
+        if (equipped_color !== undefined) mongoPatch.equipped_color = equipped_color;
+        if (equipped_badge !== undefined) mongoPatch.equipped_badge = equipped_badge;
 
-                if (xu !== undefined) gamif.xu = xu;
-                if (xp !== undefined) gamif.xp = xp;
-                if (level !== undefined) gamif.level = level;
-
-                await gamif.save();
-            } catch (gerr) {
-                console.error('[Auth] MongoDB Gamification sync error:', gerr.message);
+        try {
+            const Gamification = require('../models/Gamification');
+            if (Object.keys(mongoPatch).length > 0) {
+                mongoPatch.updated_at = new Date();
+                savedMongoDoc = await Gamification.findOneAndUpdate(
+                    { user_id: userId },
+                    { $set: mongoPatch },
+                    { upsert: true, new: true, setDefaultsOnInsert: true }
+                ).lean();
+            } else {
+                savedMongoDoc = await Gamification.findOne({ user_id: userId }).lean();
             }
+        } catch (gerr) {
+            console.error('[Auth] MongoDB profile/gamification sync error:', gerr.message);
         }
 
         // 4. Chỉ cho phép ghi log trừ xu mua vật phẩm (chặn client tự tạo giao dịch cộng xu giả)
@@ -580,7 +678,18 @@ const handleUpdateProfile = async (req, res) => {
             .single();
 
         clearUserProfileCache(userId);
-        const userResponse = buildUserResponse(authUser, profile, subscription);
+        // Immediately invalidate cross-page comment/community caches when user updates aesthetics (name color, title, icon, gender, avatar, frame)
+        if (name !== undefined || avatar !== undefined || equipped_frame !== undefined || equipped_color !== undefined || equipped_badge !== undefined || gender !== undefined || name_icon !== undefined) {
+            try { if (typeof global.clearCommentProfileCache === 'function') global.clearCommentProfileCache(userId); } catch (_) {}
+            try { if (typeof global.invalidateHomeShowcaseCommentsCache === 'function') global.invalidateHomeShowcaseCommentsCache(); } catch (_) {}
+            try {
+                const communityHub = require('../lib/communityHub.service');
+                if (communityHub && typeof communityHub.invalidateCommunityHubCache === 'function') {
+                    communityHub.invalidateCommunityHubCache();
+                }
+            } catch (_) {}
+        }
+        const userResponse = buildUserResponse(authUser, profile, subscription, savedMongoDoc);
         return res.json({ success: true, data: userResponse, user: userResponse });
 
     } catch (err) {
@@ -758,16 +867,41 @@ router.post('/refresh', async (req, res) => {
 });
 
 // ── Helper: Build user response object ──────────────────────────────────────
-function buildUserResponse(authUser, profile, subscription = null) {
+function buildUserResponse(authUser, profile, subscription = null, mongoDoc = null) {
     const meta = authUser?.user_metadata || {};
-    const avatar = profile?.avatar_url || meta.avatar || meta.avatar_url || '';
+    const resolvedGenderForAvatar = normalizeGenderValue(
+        (mongoDoc && mongoDoc.gender) || profile?.gender || meta.gender
+    ) || 'other';
+    const rawAvatar = profile?.avatar_url || meta.avatar || meta.avatar_url || '';
+    const avatar = (rawAvatar && !isLegacyDicebearUrl(rawAvatar))
+        ? rawAvatar
+        : pickDefaultAnimeAvatar(authUser?.id || authUser?.email || profile?.name, resolvedGenderForAvatar);
     const frame = profile?.equipped_frame || meta.equipped_frame || meta.equippedFrame || 'frame_none';
     const frameUrl = profile?.equipped_frame_url || meta.equipped_frame_url || meta.equippedFrameUrl || '';
     const frameClass = profile?.equipped_frame_class || meta.equipped_frame_class || meta.equippedFrameClass || '';
     const banner = profile?.equipped_banner || meta.equipped_banner || meta.equippedBanner || 'banner_default';
-    const color = profile?.equipped_color || meta.equipped_color || meta.equippedColor || 'color_default';
-    const badge = profile?.equipped_badge || meta.equipped_badge || meta.equippedBadge || '';
+    const color = mongoDoc?.equipped_color || profile?.equipped_color || meta.equipped_color || meta.equippedColor || 'color_default';
+    const badge = (mongoDoc && mongoDoc.equipped_badge !== undefined)
+        ? mongoDoc.equipped_badge
+        : (profile?.equipped_badge || meta.equipped_badge || meta.equippedBadge || '');
     const cover = profile?.profile_cover || meta.profile_cover || meta.profileCover || '';
+    const resolvedBio = (mongoDoc && typeof mongoDoc.bio === 'string')
+        ? mongoDoc.bio
+        : (typeof profile?.bio === 'string' ? profile.bio : (typeof meta.bio === 'string' ? meta.bio : ''));
+    const resolvedBirthday = (mongoDoc && typeof mongoDoc.birthday === 'string')
+        ? mongoDoc.birthday
+        : (meta.birthday || '');
+    const resolvedGender = normalizeGenderValue(
+        (mongoDoc && mongoDoc.gender) || profile?.gender || meta.gender
+    ) || 'other';
+    const resolvedNameIcon = sanitizeNameIconValue(
+        (mongoDoc && mongoDoc.name_icon !== undefined)
+            ? mongoDoc.name_icon
+            : (profile?.name_icon || meta.nameIcon || meta.name_icon || '')
+    );
+    const resolvedIsPublic = (mongoDoc && typeof mongoDoc.is_public === 'boolean')
+        ? mongoDoc.is_public
+        : (meta.isPublic !== undefined ? meta.isPublic : true);
 
     const favorites = meta.favorites || [];
     const watchHistory = meta.watchHistory || meta.watch_history || [];
@@ -786,10 +920,12 @@ function buildUserResponse(authUser, profile, subscription = null) {
         email: authUser.email,
         name: profile?.name || meta.name || (authUser.email ? authUser.email.split('@')[0] : 'User'),
         phone: profile?.phone || meta.phone || '',
-        bio: meta.bio || '',
-        birthday: meta.birthday || '',
-        gender: meta.gender || 'Nam',
-        isPublic: meta.isPublic !== undefined ? meta.isPublic : true,
+        bio: resolvedBio,
+        birthday: resolvedBirthday,
+        gender: resolvedGender,
+        nameIcon: resolvedNameIcon,
+        name_icon: resolvedNameIcon,
+        isPublic: resolvedIsPublic,
         avatar: avatar,
         avatar_url: avatar,
         role: profile?.role || meta.role || 'user',

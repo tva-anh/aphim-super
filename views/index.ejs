@@ -76,11 +76,12 @@
                 <link rel="preconnect" href="https://static-cgv.vncdn.vn" crossorigin>
                 <style>@media (min-width: 769px){#mobile3DShowcaseSection{display:none!important}} @media (max-width: 1023px){#desktopHeroShowcase{display:none!important}}</style>
                 <link rel="stylesheet" href="/css/mobile-3d-showcase.css?v=31" media="(max-width: 768px)">
-                <link rel="stylesheet" href="/css/hero-banner.css?v=199" media="(min-width: 1024px)">
+                <link rel="stylesheet" href="/css/hero-banner.css?v=200" media="(min-width: 1024px)">
                 <link rel="stylesheet" href="/css/interests-section.css?v=173">
-                <link rel="stylesheet" href="/css/home-layout.css?v=20261201a">
+                <link rel="stylesheet" href="/css/home-layout.css?v=20261207a">
+                <link rel="stylesheet" href="/css/top-comments.css?v=20261207pro23">
                 <style id="home-cls-perf-stabilizer">
-                    /* Prevent post-scroll CLS across lazy sections & comment avatar frames */
+                    /* Prevent post-scroll CLS across lazy sections & Community Hub */
                     #slider-de-cu { min-height: 298px; }
                     @media (min-width: 640px) { #slider-de-cu { min-height: 368px; } }
                     @media (max-width: 639px) {
@@ -88,8 +89,6 @@
                         .rap-hero-skeleton .rap-hero-body { min-height: 196px; }
                     }
                     @media (max-width: 1023px) {
-                        #homeCommentsSection,
-                        .home-comments-section,
                         #top10Section,
                         .top10-container {
                             content-visibility: visible !important;
@@ -97,16 +96,9 @@
                         }
                     }
                     @media (min-width: 1024px) {
-                        #homeCommentsSection, .home-comments-section { contain-intrinsic-size: auto 248px !important; }
                         #top10Section, .top10-container { contain-intrinsic-size: auto 420px !important; }
                     }
-                    #homeCommentsTrack { min-height: 157px; }
-                    @media (min-width: 640px) { #homeCommentsTrack { min-height: 165px; } }
-                    .home-card-avatar-wrap { width: 44px; height: 44px; flex: 0 0 44px; aspect-ratio: 1 / 1; }
-                    .home-card-avatar-circle { width: 35px; height: 35px; aspect-ratio: 1 / 1; }
-                    .home-card-frame-img { width: 49px; height: 49px; aspect-ratio: 1 / 1; }
-                    .home-card-gif-preview { width: 100px; height: 56px; aspect-ratio: 100 / 56; }
-                    .home-comment-mascot-img { aspect-ratio: 180 / 220; }
+                    #tcFeaturedCarousel { min-height: 192px; }
                 </style>
 </head>
 
@@ -1077,11 +1069,12 @@
                         -webkit-overflow-scrolling: touch !important;
                         touch-action: pan-x pan-y !important;
                         scroll-behavior: auto !important;
-                        cursor: grab;
+                        scroll-snap-type: none !important;
+                        cursor: pointer;
                         user-select: none !important;
                         -webkit-user-select: none !important;
                     }
-                    .sn-track:active { cursor: grabbing; }
+                    .sn-track:active { cursor: pointer; }
                     .sn-track::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
 
                     /* Khóa kéo ảnh trên Mobile để vuốt lướt ngang mượt mà 100% không bị vấp */
@@ -1351,47 +1344,203 @@
                 </script>
 
                 <!-- ==============================================
-             SECTION 0.5: COMMUNITY COMMENTS SHOWCASE (MATCHING PHOTO EXACTLY)
+             SECTION 0.5: COMMUNITY HUB (BÌNH LUẬN MỚI & BẢNG XẾP HẠNG THỐNG KÊ)
              ============================================== -->
-                <section class="home-comments-section" id="homeCommentsSection">
-                    <div class="home-comments-box" id="homeCommentsBox">
-                        <div class="home-comments-layout">
-                            <!-- Left Mascot Illustration (Stands tall from bottom) -->
-                            <div class="home-comment-mascot-col">
-                                <img src="/images/comment-mascot.webp" alt="Cặp Đôi Bình Luận Phim"
-                                    width="180" height="220"
-                                    class="home-comment-mascot-img" loading="lazy" decoding="async"
-                                    onerror="this.onerror=null; this.src='https://res.cloudinary.com/ththhwm2/image/upload/f_webp,q_auto/v1789573118/comment-mascot.webp';">
-                            </div>
-
-                            <!-- Right Main Column: Header (aligned with cards) + Slider Track -->
-                            <div class="home-comments-main-col">
-                                <!-- Header: Tabs on Left, Switch on Right -->
-                                <div class="home-comments-header">
-                                    <div class="home-comments-tabs">
-                                        <button type="button" class="home-comment-tab-btn active"
-                                            id="homeCommentTabLatest" onclick="switchHomeCommentTab('latest')">
-                                            Bình Luận Mới
-                                        </button>
-                                        <button type="button" class="home-comment-tab-btn" id="homeCommentTabFeatured"
-                                            onclick="switchHomeCommentTab('featured')">
-                                            Nổi Bật
-                                        </button>
-                                    </div>
-                                    <div class="home-comment-toggle-wrap" id="homeCommentToggleWrap" onclick="toggleHomeComments(event)" role="button" tabindex="0">
-                                        <span>Mở Bình Luận</span>
-                                        <div class="comment-switch" id="homeCommentSwitch"></div>
-                                    </div>
+                <section class="top-comments-section" id="homeCommentsSection" aria-label="Cộng đồng bình luận và bảng xếp hạng phim">
+                    <div class="tc-hub-shell">
+                        <!-- TOP ZONE: BÌNH LUẬN MỚI (Horizontal Spotlight Carousel) -->
+                        <div class="tc-top-zone">
+                            <div class="tc-top-header">
+                                <div class="tc-top-title-group">
+                                    <span class="tc-header-icon-badge" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="currentColor">
+                                            <path d="M12 3C6.9 3 3 6.58 3 11c0 2.02.82 3.87 2.18 5.28-.14 1.38-.66 2.7-1.44 3.74a.5.5 0 0 0 .45.8c2.04-.18 3.92-.82 5.38-1.82.78.18 1.6.28 2.43.28 5.1 0 9-3.58 9-8.28S17.1 3 12 3zm-3.25 9.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm3.25 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm3.25 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/>
+                                        </svg>
+                                    </span>
+                                    <h2 class="tc-heading-main">BÌNH LUẬN MỚI</h2>
                                 </div>
 
-                                <!-- Cards Slider Track -->
-                                <div class="home-comments-slider-wrap" id="homeCommentsBody">
-                                    <div class="home-comments-track" id="homeCommentsTrack"></div>
+                                <div class="tc-top-controls">
+                                    <div id="tcStatsSummary" class="tc-stats-summary" aria-live="polite"></div>
+                                    <div class="tc-carousel-nav-group">
+                                        <button type="button" id="tcCarouselPrev" class="tc-nav-btn" aria-label="Bình luận trước" title="Trước">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                                                <polyline points="15 18 9 12 15 6"></polyline>
+                                            </svg>
+                                        </button>
+                                        <button type="button" id="tcCarouselNext" class="tc-nav-btn" aria-label="Bình luận tiếp theo" title="Tiếp theo">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                                                <polyline points="9 18 15 12 9 6"></polyline>
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
 
-                                    <!-- Right Arrow Button -->
-                                    <button type="button" class="home-comments-scroll-btn"
-                                        onclick="scrollHomeComments(260)" title="Xem thêm bình luận">
-                                        <span class="material-icons-round text-sm">chevron_right</span>
+                            <div class="tc-carousel-wrap">
+                                <div id="tcFeaturedCarousel" class="tc-carousel-track">
+                                    <% for (let sk = 0; sk < 5; sk++) { %>
+                                    <div class="tc-comment-skeleton" aria-hidden="true">
+                                        <div class="tc-skel-head">
+                                            <div class="tc-skel-author">
+                                                <div class="tc-skel-block tc-skel-avatar"></div>
+                                                <div class="tc-skel-lines">
+                                                    <div class="tc-skel-block" style="width: 68%; height: 12px;"></div>
+                                                    <div class="tc-skel-block" style="width: 44%; height: 10px;"></div>
+                                                </div>
+                                            </div>
+                                            <div class="tc-skel-block tc-skel-poster"></div>
+                                        </div>
+                                        <div class="tc-skel-lines">
+                                            <div class="tc-skel-block" style="width: 94%; height: 11px;"></div>
+                                            <div class="tc-skel-block" style="width: 72%; height: 11px;"></div>
+                                            <div class="tc-skel-block" style="width: 52%; height: 22px; border-radius: 999px; margin-top: 4px;"></div>
+                                        </div>
+                                        <div style="display:flex; gap:12px; padding-top:6px;">
+                                            <div class="tc-skel-block" style="width: 34px; height: 12px;"></div>
+                                            <div class="tc-skel-block" style="width: 34px; height: 12px;"></div>
+                                            <div class="tc-skel-block" style="width: 34px; height: 12px;"></div>
+                                        </div>
+                                    </div>
+                                    <% } %>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="tc-hub-divider" aria-hidden="true"></div>
+
+                        <!-- BOTTOM ZONE: 3-COLUMN ANALYTICS LEADERBOARD GRID (Horizontal Swipe on Mobile) -->
+                        <div class="tc-mob-board-tabs" id="tcMobBoardTabs" role="tablist" aria-label="Chuyển bảng xếp hạng">
+                            <button type="button" class="tc-mob-board-tab is-fire is-active" data-tc-board-tab="0" role="tab" aria-selected="true">
+                                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.9 2.3c.3 2.5-.9 4.5-2.3 5.9-1.5 1.5-2.5 2.7-2.5 4.6 0 1.4.8 2.6 2 3.2-.6-.9-.7-2.1-.1-3.1.5-.8 1.4-1.5 2.2-2.2.2 1.6 1.2 2.7 2.2 3.7.8.8 1.3 1.8 1.3 2.9 0 1.4-.7 2.7-1.9 3.5 2.7-.7 4.7-3.2 4.7-6.2 0-3.2-1.8-5.4-3.4-7.4-.9-1.1-1.7-2.2-2.2-4.9zM9.2 18.8c-1.8-1-3-2.9-3-5.1 0-1.9.8-3.6 2-5C6.3 10 5 12.4 5 15c0 3.7 2.9 6.7 6.6 6.9-1-.7-1.9-1.8-2.4-3.1z"/></svg>
+                                <span>Sôi nổi</span>
+                            </button>
+                            <button type="button" class="tc-mob-board-tab is-heart" data-tc-board-tab="1" role="tab" aria-selected="false">
+                                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                                <span>Yêu thích</span>
+                            </button>
+                            <button type="button" class="tc-mob-board-tab is-genre" data-tc-board-tab="2" role="tab" aria-selected="false">
+                                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
+                                <span>Thể loại</span>
+                            </button>
+                        </div>
+
+                        <div class="tc-boards-grid" id="tcBoardsGrid">
+                            <!-- Column 1: SÔI NỔI NHẤT -->
+                            <div class="tc-board-col" data-tc-board-idx="0">
+                                <div class="tc-board-head">
+                                    <span class="tc-col-icon is-fire" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="currentColor">
+                                            <path d="M12.9 2.3c.3 2.5-.9 4.5-2.3 5.9-1.5 1.5-2.5 2.7-2.5 4.6 0 1.4.8 2.6 2 3.2-.6-.9-.7-2.1-.1-3.1.5-.8 1.4-1.5 2.2-2.2.2 1.6 1.2 2.7 2.2 3.7.8.8 1.3 1.8 1.3 2.9 0 1.4-.7 2.7-1.9 3.5 2.7-.7 4.7-3.2 4.7-6.2 0-3.2-1.8-5.4-3.4-7.4-.9-1.1-1.7-2.2-2.2-4.9zM9.2 18.8c-1.8-1-3-2.9-3-5.1 0-1.9.8-3.6 2-5C6.3 10 5 12.4 5 15c0 3.7 2.9 6.7 6.6 6.9-1-.7-1.9-1.8-2.4-3.1z"/>
+                                        </svg>
+                                    </span>
+                                    <h3 class="tc-board-title">SÔI NỔI NHẤT</h3>
+                                    <span class="tc-board-step" aria-hidden="true">1/3</span>
+                                </div>
+
+                                <div id="tcListActive" class="tc-rank-list">
+                                    <% for (let r = 0; r < 5; r++) { %>
+                                    <div class="tc-rank-skeleton" aria-hidden="true">
+                                        <div class="tc-skel-block" style="width: 20px; height: 14px;"></div>
+                                        <div class="tc-skel-block" style="width: 14px; height: 14px;"></div>
+                                        <div class="tc-skel-block" style="width: 32px; height: 46px; border-radius: 6px;"></div>
+                                        <div class="tc-skel-lines">
+                                            <div class="tc-skel-block" style="width: 78%; height: 13px;"></div>
+                                            <div class="tc-skel-block" style="width: 45%; height: 10px;"></div>
+                                        </div>
+                                        <div class="tc-skel-block" style="width: 58px; height: 22px; border-radius: 999px;"></div>
+                                    </div>
+                                    <% } %>
+                                </div>
+
+                                <div class="tc-board-foot">
+                                    <button type="button" class="tc-expand-btn" data-tc-expand="active">
+                                        <span>Xem thêm</span>
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="9 18 15 12 9 6"></polyline>
+                                        </svg>
+                                    </button>
+                                    <button type="button" class="tc-mob-next-board" data-tc-board-goto="1">
+                                        <span>Yêu thích</span>
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Column 2: YÊU THÍCH NHẤT -->
+                            <div class="tc-board-col" data-tc-board-idx="1">
+                                <div class="tc-board-head">
+                                    <span class="tc-col-icon is-heart" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="currentColor">
+                                            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                                        </svg>
+                                    </span>
+                                    <h3 class="tc-board-title">YÊU THÍCH NHẤT</h3>
+                                    <span class="tc-board-step" aria-hidden="true">2/3</span>
+                                </div>
+
+                                <div id="tcListFavorite" class="tc-rank-list">
+                                    <% for (let r = 0; r < 5; r++) { %>
+                                    <div class="tc-rank-skeleton" aria-hidden="true">
+                                        <div class="tc-skel-block" style="width: 20px; height: 14px;"></div>
+                                        <div class="tc-skel-block" style="width: 14px; height: 14px;"></div>
+                                        <div class="tc-skel-block" style="width: 32px; height: 46px; border-radius: 6px;"></div>
+                                        <div class="tc-skel-lines">
+                                            <div class="tc-skel-block" style="width: 74%; height: 13px;"></div>
+                                            <div class="tc-skel-block" style="width: 42%; height: 10px;"></div>
+                                        </div>
+                                        <div class="tc-skel-block" style="width: 58px; height: 22px; border-radius: 999px;"></div>
+                                    </div>
+                                    <% } %>
+                                </div>
+
+                                <div class="tc-board-foot">
+                                    <button type="button" class="tc-expand-btn" data-tc-expand="favorite">
+                                        <span>Xem thêm</span>
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="9 18 15 12 9 6"></polyline>
+                                        </svg>
+                                    </button>
+                                    <button type="button" class="tc-mob-next-board" data-tc-board-goto="2">
+                                        <span>Thể loại</span>
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Column 3: THỂ LOẠI HOT -->
+                            <div class="tc-board-col" data-tc-board-idx="2">
+                                <div class="tc-board-head">
+                                    <span class="tc-col-icon is-genre" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="currentColor">
+                                            <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+                                        </svg>
+                                    </span>
+                                    <h3 class="tc-board-title">THỂ LOẠI HOT</h3>
+                                    <span class="tc-board-step" aria-hidden="true">3/3</span>
+                                </div>
+
+                                <div id="tcListGenres" class="tc-genre-list">
+                                    <% for (let g = 0; g < 5; g++) { %>
+                                    <div class="tc-genre-skeleton" aria-hidden="true">
+                                        <div class="tc-skel-block" style="width: 20px; height: 14px;"></div>
+                                        <div class="tc-skel-block" style="width: 14px; height: 14px;"></div>
+                                        <div class="tc-skel-block" style="width: 96px; height: 30px; border-radius: 999px;"></div>
+                                        <div class="tc-skel-block" style="width: 84px; height: 12px; margin-left: auto;"></div>
+                                    </div>
+                                    <% } %>
+                                </div>
+
+                                <div class="tc-board-foot">
+                                    <button type="button" class="tc-expand-btn" data-tc-expand="genres">
+                                        <span>Xem thêm</span>
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <polyline points="9 18 15 12 9 6"></polyline>
+                                        </svg>
+                                    </button>
+                                    <button type="button" class="tc-mob-next-board is-back" data-tc-board-goto="0">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                                        <span>Sôi nổi</span>
                                     </button>
                                 </div>
                             </div>
@@ -2091,6 +2240,28 @@
             </main>
 
             <%- include('partials/footer') %>
+
+            <!-- Expanded Community Leaderboard Modal (Top 15 Real Analytics) -->
+            <div id="tcRankModal" class="tc-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tcRankModalTitle" aria-hidden="true" hidden>
+                <div class="tc-modal-panel" role="document">
+                    <div class="tc-modal-header">
+                        <div class="tc-modal-title-group">
+                            <span id="tcRankModalIcon" class="tc-modal-icon" aria-hidden="true"></span>
+                            <div>
+                                <h3 id="tcRankModalTitle" class="tc-modal-title">Bảng Xếp Hạng</h3>
+                                <p id="tcRankModalSubtitle" class="tc-modal-subtitle">Thống kê thực tế mới nhất trên APhim</p>
+                            </div>
+                        </div>
+                        <button type="button" id="tcRankModalClose" class="tc-modal-close" aria-label="Đóng bảng xếp hạng" title="Đóng">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="18" y1="6" x2="6" y2="18"></line>
+                                <line x1="6" y1="6" x2="18" y2="18"></line>
+                            </svg>
+                        </button>
+                    </div>
+                    <div id="tcRankModalBody" class="tc-modal-body"></div>
+                </div>
+            </div>
 
                 <!-- Dynamic PhimMoi Render Script -->
                 <script>
@@ -4236,298 +4407,7 @@
                         });
 
 
-                        // ==========================================
-                        // 💬 HOMEPAGE COMMUNITY COMMENTS SHOWCASE (0ms Instant Cache + SWR)
-                        // ==========================================
-                        const HOME_COMMENTS_CACHE_KEY = 'aphim_home_comments_cache_v9';
-                        try {
-                            localStorage.removeItem('aphim_home_comments_cache_v6');
-                            localStorage.removeItem('aphim_home_comments_cache_v5');
-                            localStorage.removeItem('aphim_home_comments_cache_v2');
-                            localStorage.removeItem('aphim_home_comments_cache_v1');
-                            localStorage.removeItem('aphim_home_comments_cache');
-                        } catch (e) { }
-                        let allHomeComments = [];
-                        let currentCommentTab = 'latest';
-
-                        // ⚡ Nạp tức thì từ bộ nhớ đệm LocalStorage trong 0ms (Không bao giờ chờ đợi hay hiện loading)
-                        try {
-                            const cachedComments = localStorage.getItem(HOME_COMMENTS_CACHE_KEY);
-                            if (cachedComments) {
-                                const parsed = JSON.parse(cachedComments);
-                                if (Array.isArray(parsed) && parsed.length > 0) {
-                                    allHomeComments = parsed;
-                                }
-                            }
-                        } catch (e) { }
-
-                        window.scrollHomeComments = function (delta) {
-                            const track = document.getElementById('homeCommentsTrack');
-                            if (track) {
-                                track.scrollBy({ left: delta, behavior: 'smooth' });
-                            }
-                        };
-
-                        window.toggleHomeComments = function (e) {
-                            if (e && e.preventDefault) {
-                                e.preventDefault();
-                            }
-                            const switchEl = document.getElementById('homeCommentSwitch');
-                            const boxEl = document.getElementById('homeCommentsBox');
-                            if (!switchEl || !boxEl) return;
-
-                            const isCurrentlyActive = switchEl.classList.contains('active') || boxEl.classList.contains('expanded');
-                            if (isCurrentlyActive) {
-                                switchEl.classList.remove('active');
-                                boxEl.classList.remove('expanded');
-                            } else {
-                                switchEl.classList.add('active');
-                                boxEl.classList.add('expanded');
-                            }
-                        };
-
-                        window.switchHomeCommentTab = function (tab) {
-                            currentCommentTab = tab;
-                            const tabLatest = document.getElementById('homeCommentTabLatest');
-                            const tabFeatured = document.getElementById('homeCommentTabFeatured');
-
-                            if (tab === 'latest') {
-                                tabLatest?.classList.add('active');
-                                tabFeatured?.classList.remove('active');
-                            } else {
-                                tabFeatured?.classList.add('active');
-                                tabLatest?.classList.remove('active');
-                            }
-                            renderHomeComments();
-                        };
-
-                        const HOME_EMOJI_3D_MAP = {
-                            '😊': { code: '1f60a', file: 'smile.webp', name: 'Vui vẻ' },
-                            '😂': { code: '1f602', file: 'laugh.webp', name: 'Cười ra nước mắt' },
-                            '🤣': { code: '1f923', file: 'rofl.webp', name: 'Cười vỡ bụng' },
-                            '🥰': { code: '1f970', file: 'love.webp', name: 'Mê mẩn' },
-                            '😍': { code: '1f60d', file: 'love.webp', name: 'Đáng yêu' },
-                            '🤩': { code: '1f929', file: 'star.webp', name: 'Mê ly' },
-                            '😘': { code: '1f618', file: 'love.webp', name: 'Hôn gió' },
-                            '🥺': { code: '1f97a', file: 'cry.webp', name: 'Xúc động' },
-                            '😭': { code: '1f62d', file: 'cry.webp', name: 'Khóc cảm động' },
-                            '😱': { code: '1f631', file: 'scared.webp', name: 'Kinh ngạc' },
-                            '🤯': { code: '1f92f', file: 'mindblown.webp', name: 'Xoắn não' },
-                            '🤔': { code: '1f914', file: 'think.webp', name: 'Suy ngẫm' },
-                            '😎': { code: '1f60e', file: 'cool.webp', name: 'Ngầu đét' },
-                            '🥳': { code: '1f973', file: 'party.webp', name: 'Ăn mừng' },
-                            '🎉': { code: '1f389', file: 'party.webp', name: 'Ăn mừng' },
-                            '👍': { code: '1f44d', file: 'like.webp', name: 'Thích' },
-                            '👎': { code: '1f44e', file: 'dislike.webp', name: 'Chưa hay' },
-                            '🔥': { code: '1f525', file: 'fire.webp', name: 'Siêu phẩm' },
-                            '😡': { code: '1f621', file: 'fire.webp', name: 'Tức giận' },
-                            '👏': { code: '1f44f', file: 'clap.webp', name: 'Vỗ tay' },
-                            '✨': { code: '2728', file: 'sparkles.webp', name: 'Lung linh' },
-                            '❤️': { code: '2764_fe0f', file: 'heart.webp', name: 'Trái tim' },
-                            '❤':  { code: '2764_fe0f', file: 'heart.webp', name: 'Trái tim' },
-                            '💖': { code: '1f496', file: 'sparkle_heart.webp', name: 'Yêu thích' },
-                            '💗': { code: '1f497', file: 'sparkle_heart.webp', name: 'Trái tim lớn' },
-                            '💓': { code: '1f493', file: 'sparkle_heart.webp', name: 'Tim đập' },
-                            '💕': { code: '1f495', file: 'sparkle_heart.webp', name: 'Yêu thương' },
-                            '💘': { code: '1f498', file: 'sparkle_heart.webp', name: 'Trúng tim' },
-                            '💝': { code: '1f49d', file: 'sparkle_heart.webp', name: 'Quà tim' },
-                            '🙏': { code: '1f64f', file: 'pray.webp', name: 'Cảm ơn' },
-                            '🍿': { code: '1f37f', file: 'popcorn.webp', name: 'Hóng phim' },
-                            '🎬': { code: '1f3ac', file: 'cinema.webp', name: 'Điện ảnh' },
-                            '💯': { code: '1f4af', file: 'hundred.webp', name: '100 Điểm' },
-                            '👑': { code: '1f451', file: 'crown.webp', name: 'Hoàng gia' },
-                            '⚡': { code: '26a1', file: 'lightning.webp', name: 'Cuốn hút' },
-                            '🚀': { code: '1f680', file: 'rocket.webp', name: 'Đỉnh nóc' },
-                            '💣': { code: '1f4a3', file: 'bomb.webp', name: 'Bom tấn' },
-                            '🏆': { code: '1f3c6', file: 'trophy.webp', name: 'Tuyệt tác' },
-                            '🌟': { code: '1f31f', file: 'star.webp', name: 'Ngôi sao' },
-                            '👀': { code: '1f440', file: 'eyes.webp', name: 'Hóng kịch tính' }
-                        };
-                        const HOME_EMOJI_3D_REGEX = new RegExp(
-                            Object.keys(HOME_EMOJI_3D_MAP)
-                                .sort((a, b) => b.length - a.length)
-                                .map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-                                .join('|'),
-                            'g'
-                        );
-
-                        function escapeHomeHtml(str) {
-                            return String(str || '')
-                                .replace(/&/g, '&amp;')
-                                .replace(/</g, '&lt;')
-                                .replace(/>/g, '&gt;')
-                                .replace(/"/g, '&quot;')
-                                .replace(/'/g, '&#39;');
-                        }
-
-                        function formatHomeCardContent(raw) {
-                            if (!raw || typeof raw !== 'string') return { text: '', plainText: '', gifUrl: null };
-                            let plainText = raw;
-                            let gifUrl = null;
-                            try {
-                                const gifMatch = raw.match(/\[gif:(https?:\/\/[^\]\s]+)\]/i);
-                                if (gifMatch) {
-                                    gifUrl = gifMatch[1];
-                                    plainText = raw.replace(/\[gif:(https?:\/\/[^\]\s]+)\]/gi, '').trim();
-                                }
-                            } catch (e) { }
-
-                            let htmlText = escapeHomeHtml(plainText);
-                            htmlText = htmlText.replace(HOME_EMOJI_3D_REGEX, (ch) => {
-                                const info = HOME_EMOJI_3D_MAP[ch];
-                                if (!info) return ch;
-                                return `<img class="ap-inline-emoji" src="https://cdn.jsdelivr.net/gh/AlanTran-IT/static-assets@emojis/${info.code}.webp" onerror="this.onerror=null;this.src='/images/emojis/${info.file}';" alt="${ch}" title="${info.name}" loading="lazy">`;
-                            });
-
-                            return { text: htmlText, plainText, gifUrl };
-                        }
-
-                        function renderHomeComments() {
-                            const track = document.getElementById('homeCommentsTrack');
-                            if (!track) return;
-
-                            let items = Array.isArray(allHomeComments) ? [...allHomeComments] : [];
-                            if (!items.length) {
-                                return; // Giữ nguyên các thẻ ban đầu đã dựng sẵn trong HTML
-                            }
-
-                            try {
-                                if (currentCommentTab === 'featured') {
-                                    const isInfluential = (c) => {
-                                        const badge = String(c?.badge || '').toLowerCase();
-                                        const name = String(c?.userName || '').toLowerCase();
-                                        return !!(c?.isAdmin ||
-                                            c?.isVip ||
-                                            name.includes('admin') ||
-                                            badge.includes('admin') ||
-                                            badge.includes('vip') ||
-                                            badge.includes('fan cứng') ||
-                                            badge.includes('cày phim') ||
-                                            badge.includes('top') ||
-                                            (c?.reactionsCount && c.reactionsCount > 0) ||
-                                            (c?.level && c.level >= 10));
-                                    };
-
-                                    const influentialOnly = items.filter(isInfluential);
-                                    if (influentialOnly.length > 0) {
-                                        items = influentialOnly;
-                                    }
-
-                                    items.sort((a, b) => {
-                                        const getScore = (item) => {
-                                            const bName = String(item?.badge || '').toLowerCase();
-                                            const uName = String(item?.userName || '').toLowerCase();
-                                            let score = 0;
-                                            if (item?.isAdmin || uName.includes('admin') || bName.includes('admin')) score += 100000;
-                                            if (item?.isVip || bName.includes('vip')) score += 50000;
-                                            if (bName.includes('fan cứng') || bName.includes('cày phim') || bName.includes('top')) score += 10000;
-                                            score += (Number(item?.level) || 0) * 100;
-                                            score += (Number(item?.reactionsCount) || 0) * 50;
-                                            return score;
-                                        };
-                                        return getScore(b) - getScore(a);
-                                    });
-                                }
-
-                                track.innerHTML = items.map((c, idx) => {
-                                    if (!c) return '';
-                                    const uName = String(c.userName || 'Thành viên APhim');
-                                    const uAvatarRaw = c.userAvatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(uName)}`;
-                                    const uAvatar = getImgUrl(uAvatarRaw, null, 120, 80);
-                                    const rawFrameUrl = (c.equippedFrameUrl && typeof c.equippedFrameUrl === 'string' && c.equippedFrameUrl.trim())
-                                        ? c.equippedFrameUrl.trim()
-                                        : (c.frameUrl && typeof c.frameUrl === 'string' && c.frameUrl.trim())
-                                            ? c.frameUrl.trim()
-                                            : '';
-                                    // Convert heavy 2.7MB animated PNG Discord frames into compact 120px animated WebP (~10-40KB)
-                                    const frameUrl = (rawFrameUrl && rawFrameUrl.startsWith('http') && !rawFrameUrl.includes('wsrv.nl') && !rawFrameUrl.includes('i0.wp.com'))
-                                        ? ('https://wsrv.nl/?url=' + encodeURIComponent(rawFrameUrl) + '&w=120&q=80&output=webp&we')
-                                        : rawFrameUrl;
-
-                                    const badgeHtml = c.badge ? (typeof renderUserBadgeHtml === 'function' ? renderUserBadgeHtml(c.badge) : `<span class="home-card-badge">${c.badge}</span>`) : '';
-                                    const { text: cleanText, plainText, gifUrl } = formatHomeCardContent(c.content);
-                                    const gifHtml = gifUrl
-                                        ? `<div class="home-card-gif-preview"><img src="${gifUrl}" width="100" height="56" loading="lazy" decoding="async" alt="GIF"></div>`
-                                        : '';
-                                    const textHtml = cleanText ? `<div class="home-card-text">${cleanText}</div>` : '';
-                                    const titleTooltip = escapeHomeHtml(plainText || (gifUrl ? 'Đã gửi một GIF' : ''));
-                                    const nameColorCls = c.nameColor && c.nameColor !== 'color_default' ? `ap-nc-${c.nameColor} has-custom-name-color` : '';
-                                    const mSlug = c.movieSlug || 'phim';
-                                    const mName = c.movieName || 'Xem phim';
-                                    const timeAgoStr = c.timeAgo || 'Gần đây';
-
-                                    return `
-                        <div class="home-comment-card">
-                            <div>
-                                <div class="home-card-user-row">
-                                    <div class="home-card-avatar-wrap">
-                                        <div class="home-card-avatar-circle">
-                                            <img src="${uAvatar}" width="35" height="35" alt="Avatar ${(uName || 'Thành viên').replace(/"/g, '&quot;')}" loading="lazy" decoding="async" onerror="this.src='https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(uName)}';">
-                                        </div>
-                                        ${frameUrl ? `<img src="${frameUrl}" data-original-src="${rawFrameUrl}" width="49" height="49" class="home-card-frame-img" alt="Khung Avatar" loading="lazy" decoding="async" onerror="if(!this.dataset.triedDirect && this.dataset.originalSrc && this.src !== this.dataset.originalSrc){this.dataset.triedDirect='1';this.src=this.dataset.originalSrc;}else{this.style.display='none';}">` : ''}
-                                    </div>
-                                    <div class="home-card-user-info">
-                                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; line-height: 1.2;">
-                                            <span class="home-card-username ${nameColorCls}" title="${uName}">${uName}</span>
-                                            ${badgeHtml}
-                                        </div>
-                                        <span class="home-card-time">- ${timeAgoStr}</span>
-                                    </div>
-                                </div>
-
-                                <div class="home-card-content" title="${titleTooltip}">
-                                    ${textHtml}
-                                    ${gifHtml}
-                                </div>
-                            </div>
-
-                            <a href="/phim/${mSlug}" class="home-card-movie-link" title="Xem phim ${mName}">
-                                <svg class="home-card-movie-icon" viewBox="0 0 24 24" fill="currentColor">
-                                    <path d="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4zm2 14H4V8h16v10z"/>
-                                </svg>
-                                <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${mName}</span>
-                            </a>
-                        </div>
-                    `;
-                                }).join('');
-                            } catch (renderErr) {
-                                console.warn('Lỗi hiển thị bình luận:', renderErr);
-                            }
-                        }
-
-                        // Tạm dừng animation chạy nền ở tên user khi mục Bình luận cuộn khuất khỏi khung nhìn (tiết kiệm CPU/pin Mobile)
-                        (function bindHomeCommentsOffscreenPause() {
-                            const sec = document.getElementById('homeCommentsSection');
-                            if (!sec || !('IntersectionObserver' in window)) return;
-                            const io = new IntersectionObserver(function (entries) {
-                                entries.forEach(function (en) {
-                                    sec.classList.toggle('is-offscreen', !en.isIntersecting);
-                                });
-                            }, { rootMargin: '80px 0px' });
-                            io.observe(sec);
-                        })();
-
-                        async function loadHomeCommentsShowcase() {
-                            // Render tức thì nếu đã có cache
-                            if (allHomeComments.length > 0) {
-                                renderHomeComments();
-                            }
-
-                            // Đồng bộ ngầm trong nền (SWR Background Fetch) không làm chậm hay hiện loading
-                            try {
-                                const res = await fetch('/api/comments/home-showcase');
-                                const data = await res.json();
-                                if (data && data.success && Array.isArray(data.data) && data.data.length > 0) {
-                                    allHomeComments = data.data;
-                                    try {
-                                        localStorage.setItem(HOME_COMMENTS_CACHE_KEY, JSON.stringify(data.data));
-                                    } catch (e) { }
-                                    renderHomeComments();
-                                }
-                            } catch (err) {
-                                console.warn('Lỗi đồng bộ bình luận ngầm:', err);
-                            }
-                        }
+                        // Community Hub (Bình Luận Mới & Bảng Xếp Hạng) được điều khiển độc lập bởi /js/top-comments.js?v=20261206pro1
 
                         function loadWhenNearViewport(containerId, loadSection) {
                             const container = document.getElementById(containerId);
@@ -4992,8 +4872,6 @@
                                     loadMobile3DShowcase();
                                 }
 
-                                setTimeout(loadHomeCommentsShowcase, 140);
-
                                 // ✅ Các section dưới màn dùng IntersectionObserver + hard-timeout
                                 setTimeout(function () {
                                     loadWhenNearViewport('grid-phim-bo', () => loadUnifiedSection('list', 'phim-bo', 'grid-phim-bo', 12));
@@ -5005,6 +4883,7 @@
                     })();
                 </script>
                 <script src="/js/hero-banner.js?v=20261206c" defer></script>
+                <script src="/js/top-comments.js?v=20261207pro18" defer></script>
 </body>
 
 </html>

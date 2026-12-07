@@ -57,12 +57,12 @@
         box-shadow: 0 3px 14px rgba(239, 68, 68, 0.5) !important;
     }
 
-    /* 📺 Desktop Grid: 3 banner cân đối */
+    /* 📺 Desktop Grid: 5 banner cân đối (QQ88 | VSBet | ColaTV | ColaScore | HI88) */
     .aphim-catfish-grid {
         display: grid !important;
-        grid-template-columns: repeat(3, 1fr) !important;
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
         gap: 2px !important;
-        width: min(1080px, 96vw) !important;
+        width: min(1440px, 98vw) !important;
         background: rgba(0, 0, 0, 0.5) !important;
         padding: 2px !important;
         border-radius: 6px !important;
@@ -83,12 +83,11 @@
     .aphim-catfish-link:hover {
         opacity: 0.92 !important;
     }
-    /* Toàn bộ 5 banner (hàng trên & hàng dưới) đều đồng bộ tỷ lệ chuẩn 728x90 (1456x180) */
+    /* Toàn bộ 5 banner đồng bộ chiều cao & tỷ lệ chuẩn 728x90 */
     .aphim-catfish-img {
         display: block !important;
         width: 100% !important;
-        height: auto !important;
-        aspect-ratio: 728 / 90 !important;
+        height: 44px !important;
         object-fit: fill !important;
         margin: 0 !important;
         padding: 0 !important;
@@ -96,7 +95,7 @@
         border-radius: 4px !important;
     }
 
-    /* 📱 Mobile View: Xếp chồng dọc các banner + Nâng lên trên Bottom Nav */
+    /* 📱 Mobile View: 5 banner xếp gọn gàng (QQ88 · VSBet · ColaTV · ColaScore · HI88) + Nâng lên trên Bottom Nav */
     @media (max-width: 1023px) {
         .aphim-catfish-wrapper {
             bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
@@ -107,6 +106,9 @@
             gap: 2px !important;
             padding: 2px !important;
             border-radius: 6px !important;
+        }
+        .aphim-catfish-img {
+            height: 33px !important;
         }
         .aphim-catfish-close {
             top: -11px !important;
@@ -142,8 +144,18 @@
             </svg>
         </button>
 
-        <!-- 📺 Banner đáy: 3 Banner VSBet, ColaTV, ColaScore (Animated WebP nhẹ ~52% + fallback GIF, nạp sau Splash) -->
+        <!-- 📺 Banner đáy: 5 Banner (QQ88 | VSBet | ColaTV | ColaScore | HI88 — Animated WebP + fallback GIF, nạp sau Splash) -->
         <div class="aphim-catfish-grid">
+            <a href="https://shortlink.linkroyal.workers.dev/booking471" target="_blank" rel="noopener noreferrer nofollow" title="QQ88 — Giải Trí Đỉnh Cao" class="aphim-catfish-link">
+                <img 
+                    src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+                    data-ad-src="/quangcao/q88/E-QQ88-728x90.webp"
+                    alt="QQ88" 
+                    class="aphim-catfish-img"
+                    decoding="async"
+                />
+            </a>
+
             <a href="http://178.128.49.112/vsthethao.html" target="_blank" rel="noopener noreferrer nofollow" title="VSBet - Đăng ký nạp 1X thưởng 10X" class="aphim-catfish-link">
                 <img 
                     src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
@@ -175,6 +187,16 @@
                     data-ad-fallback="/images/ads/ColaScore.gif?v=4"
                     onerror="if(this.dataset.adFallback&&!this.dataset.fbd){this.dataset.fbd='1';this.src=this.dataset.adFallback;}"
                     alt="ColaScore" 
+                    class="aphim-catfish-img"
+                    decoding="async"
+                />
+            </a>
+
+            <a href="https://shortlink.linkroyal.workers.dev/book1418" target="_blank" rel="noopener noreferrer nofollow" title="HI88 — Nhà Cái Uy Tín Hàng Đầu" class="aphim-catfish-link">
+                <img 
+                    src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+                    data-ad-src="/quangcao/hi88/R-Hi88-giff--SN-bk-728x90.webp"
+                    alt="HI88" 
                     class="aphim-catfish-img"
                     decoding="async"
                 />

@@ -1,41 +1,448 @@
-/* ═══════════════════════════════════════════════════════════════════
-   APhim Profile Banner Aura Signature
-   Delicate, soft ambient reflection positioned strictly BEHIND all content.
-   No harsh lines, no overlay on top of cards or user text.
-   ═══════════════════════════════════════════════════════════════════ */
+/* ═══════════════════════════════════════════════════════════════════════════
+   APhim 2026 Studio Animated Profile Banners & Site-Wide Ambient Reflection
+   Single Source of Truth for:
+   - 18 Live Multi-Layer Animated Banners (.ap-banner-surface.ap-bn-*)
+   - Global Reflective Top Ambient Aura (#ap-banner-aura) across ALL pages
+   - Header User Pill Subtle Aura Accent & Dropdown Top Animated Banner Strip
+   - Shop Live Preview Stage + "Thử" Instant Aura Preview Button
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Shared Banner Surface Container ── */
+.ap-banner-surface {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    background: #0f172a;
+}
+.ap-banner-surface::before,
+.ap-banner-surface::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+/* ── Banner Keyframes (GPU Transform / Background-Position Only) ── */
+@keyframes apBnSheen {
+    0%   { transform: translate3d(-135%, 0, 0) skewX(-24deg); opacity: 0; }
+    18%  { opacity: 0.72; }
+    52%  { transform: translate3d(230%, 0, 0) skewX(-24deg); opacity: 0; }
+    100% { transform: translate3d(230%, 0, 0) skewX(-24deg); opacity: 0; }
+}
+@keyframes apBnDrift {
+    0%, 100% { transform: translate3d(-4%, -2%, 0) scale(1.06); }
+    50%      { transform: translate3d(4%, 3%, 0) scale(1.12); }
+}
+@keyframes apBnWave {
+    0%   { background-position: 0% 50%; }
+    50%  { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+}
+@keyframes apBnAurora {
+    0%, 100% { transform: translate3d(-8%, 0, 0) skewX(-12deg) scaleY(1); opacity: 0.72; }
+    50%      { transform: translate3d(8%, -4%, 0) skewX(12deg) scaleY(1.16); opacity: 0.96; }
+}
+@keyframes apBnMeteor {
+    0%   { transform: translate3d(90%, -95%, 0) rotate(-32deg); opacity: 0; }
+    12%  { opacity: 1; }
+    46%  { transform: translate3d(-120%, 110%, 0) rotate(-32deg); opacity: 0; }
+    100% { transform: translate3d(-120%, 110%, 0) rotate(-32deg); opacity: 0; }
+}
+@keyframes apBnStars {
+    0%, 100% { opacity: 0.55; transform: scale(1); }
+    50%      { opacity: 1; transform: scale(1.04); }
+}
+@keyframes apBnGridScroll {
+    0%   { background-position: 0 0, 0 0; }
+    100% { background-position: 0 24px, 24px 0; }
+}
+@keyframes apBnMatrixFall {
+    0%   { background-position: 0 0, 12px -18px; }
+    100% { background-position: 0 48px, 12px 30px; }
+}
+@keyframes apBnPetalFall {
+    0%   { background-position: 100% 0%, 0% 0%; }
+    100% { background-position: 0% 100%, 40% 100%; }
+}
+@keyframes apBnSpotlight {
+    0%, 100% { transform: rotate(-20deg) scaleY(1.25); opacity: 0.72; }
+    50%      { transform: rotate(22deg) scaleY(1.3); opacity: 0.96; }
+}
+@keyframes apBnSpotlightRev {
+    0%, 100% { transform: rotate(20deg) scaleY(1.25); opacity: 0.65; }
+    50%      { transform: rotate(-22deg) scaleY(1.3); opacity: 0.92; }
+}
+@keyframes apBnHoloHue {
+    0%   { background-position: 0% 50%; filter: hue-rotate(0deg) saturate(1.15); }
+    50%  { background-position: 100% 50%; filter: hue-rotate(28deg) saturate(1.32); }
+    100% { background-position: 0% 50%; filter: hue-rotate(0deg) saturate(1.15); }
+}
+@keyframes apBnPulse {
+    0%, 100% { opacity: 0.52; transform: scale(0.96); }
+    50%      { opacity: 0.96; transform: scale(1.08); }
+}
+@keyframes apBnSpinSlow {
+    from { transform: translate(-50%, -50%) rotate(0deg); }
+    to   { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   18 LIVING 2026 CINEMATIC BANNER SURFACES (.ap-bn-*)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* 1. Mặc định */
+.ap-bn-banner_default {
+    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%) !important;
+}
+html.light-mode .ap-bn-banner_default {
+    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 55%, #e2e8f0 100%) !important;
+}
+.ap-bn-banner_default::before,
+.ap-bn-banner_default::after { display: none; }
+
+/* 2. Hoàng Gia Gold — Molten amber + specular luxury sheen */
+.ap-bn-banner_gold {
+    background: linear-gradient(125deg, #451a03 0%, #92400e 28%, #d97706 58%, #fbbf24 85%, #fef08a 100%) !important;
+    background-size: 180% 180% !important;
+    animation: apBnWave 6.5s ease-in-out infinite;
+}
+.ap-bn-banner_gold::before {
+    background: radial-gradient(circle at 22% 30%, rgba(254, 240, 138, 0.42), transparent 55%),
+                radial-gradient(circle at 82% 75%, rgba(251, 191, 36, 0.35), transparent 55%);
+    animation: apBnDrift 5.5s ease-in-out infinite;
+}
+.ap-bn-banner_gold::after {
+    width: 48%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+    animation: apBnSheen 3.8s ease-in-out infinite;
+}
+
+/* 3. Rừng Đêm Dạ Quang — Deep emerald + firefly bokeh */
+.ap-bn-banner_forest {
+    background: linear-gradient(130deg, #022c22 0%, #065f46 38%, #059669 72%, #34d399 100%) !important;
+}
+.ap-bn-banner_forest::before {
+    background:
+        radial-gradient(circle at 18% 68%, rgba(167, 243, 208, 0.85) 0 2px, transparent 5px),
+        radial-gradient(circle at 44% 28%, rgba(254, 240, 138, 0.9) 0 1.8px, transparent 5px),
+        radial-gradient(circle at 68% 64%, rgba(110, 231, 183, 0.85) 0 2.2px, transparent 6px),
+        radial-gradient(circle at 84% 30%, rgba(209, 250, 229, 0.9) 0 1.6px, transparent 4px),
+        radial-gradient(circle at 32% 52%, rgba(52, 211, 153, 0.28), transparent 45%);
+    animation: apBnDrift 5s ease-in-out infinite;
+}
+.ap-bn-banner_forest::after {
+    background: radial-gradient(ellipse 65% 90% at 80% 15%, rgba(167, 243, 208, 0.28), transparent 65%);
+    animation: apBnPulse 4.2s ease-in-out infinite;
+}
+
+/* 4. Đại Dương Pha Lê (NEW) — Sapphire rolling caustic wave */
+.ap-bn-banner_ocean {
+    background: linear-gradient(125deg, #082f49 0%, #0369a1 34%, #0284c7 64%, #22d3ee 100%) !important;
+    background-size: 200% 200% !important;
+    animation: apBnWave 5.4s ease-in-out infinite;
+}
+.ap-bn-banner_ocean::before {
+    background:
+        radial-gradient(ellipse 55% 35% at 25% 35%, rgba(186, 230, 253, 0.44), transparent 70%),
+        radial-gradient(ellipse 60% 40% at 75% 68%, rgba(103, 232, 249, 0.42), transparent 70%);
+    animation: apBnDrift 4.4s ease-in-out infinite;
+}
+.ap-bn-banner_ocean::after {
+    width: 44%;
+    background: linear-gradient(90deg, transparent, rgba(224, 242, 254, 0.36), transparent);
+    animation: apBnSheen 4.4s ease-in-out infinite;
+}
+
+/* 5. Cyberpunk Neon 2026 — Synthwave laser grid */
+.ap-bn-banner_cyber {
+    background: linear-gradient(125deg, #1e0536 0%, #581c87 34%, #9333ea 64%, #06b6d4 100%) !important;
+}
+.ap-bn-banner_cyber::before {
+    background-image:
+        linear-gradient(rgba(34, 211, 238, 0.22) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(232, 121, 249, 0.2) 1px, transparent 1px);
+    background-size: 16px 16px;
+    animation: apBnGridScroll 3.2s linear infinite;
+}
+.ap-bn-banner_cyber::after {
+    width: 36%;
+    background: linear-gradient(90deg, transparent, rgba(103, 232, 249, 0.58), rgba(244, 114, 182, 0.42), transparent);
+    animation: apBnSheen 2.9s ease-in-out infinite;
+}
+
+/* 6. Hoa Anh Đào Sakura — Blossom twilight + drifting petals */
+.ap-bn-banner_sakura {
+    background: linear-gradient(130deg, #500724 0%, #9d174d 32%, #ec4899 68%, #fbcfe8 100%) !important;
+}
+.ap-bn-banner_sakura::before {
+    background-image:
+        radial-gradient(ellipse 4px 2.4px at 20% 25%, rgba(255, 241, 242, 0.92), transparent 72%),
+        radial-gradient(ellipse 3.5px 2px at 56% 18%, rgba(254, 205, 211, 0.9), transparent 72%),
+        radial-gradient(ellipse 4.2px 2.5px at 82% 48%, rgba(255, 255, 255, 0.88), transparent 72%),
+        radial-gradient(ellipse 3.2px 2px at 38% 72%, rgba(251, 207, 232, 0.9), transparent 72%),
+        radial-gradient(ellipse 3.6px 2.2px at 70% 80%, rgba(255, 241, 242, 0.85), transparent 72%);
+    background-size: 160% 160%;
+    animation: apBnPetalFall 5.6s linear infinite;
+}
+.ap-bn-banner_sakura::after {
+    background: radial-gradient(circle at 86% 24%, rgba(255, 228, 230, 0.42), transparent 52%);
+    animation: apBnPulse 4.6s ease-in-out infinite;
+}
+
+/* 7. Sóng Biển Hoàng Hôn — Warm dusk horizon glow */
+.ap-bn-banner_sunset {
+    background: linear-gradient(135deg, #1e1b4b 0%, #7c2d12 32%, #ea580c 66%, #fde047 100%) !important;
+    background-size: 190% 190% !important;
+    animation: apBnWave 6s ease-in-out infinite;
+}
+.ap-bn-banner_sunset::before {
+    background: radial-gradient(circle at 72% 72%, rgba(254, 240, 138, 0.65) 0%, rgba(251, 146, 60, 0.25) 36%, transparent 64%);
+    animation: apBnPulse 4.2s ease-in-out infinite;
+}
+.ap-bn-banner_sunset::after {
+    background: repeating-linear-gradient(180deg, transparent 0 8px, rgba(255, 255, 255, 0.08) 9px, transparent 10px);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 48%, #000 100%);
+    mask-image: linear-gradient(to bottom, transparent 48%, #000 100%);
+}
+
+/* 8. Băng Tuyết Bắc Cực (NEW) — Glacial crystal shimmer */
+.ap-bn-banner_frost {
+    background: linear-gradient(130deg, #0c4a6e 0%, #0284c7 34%, #38bdf8 66%, #e0f2fe 100%) !important;
+}
+.ap-bn-banner_frost::before {
+    background-image:
+        radial-gradient(circle at 18% 24%, #ffffff 0 1.5px, transparent 3.5px),
+        radial-gradient(circle at 46% 62%, #e0f2fe 0 1.8px, transparent 4px),
+        radial-gradient(circle at 72% 28%, #ffffff 0 1.4px, transparent 3.5px),
+        radial-gradient(circle at 86% 72%, #bae6fd 0 2px, transparent 4.5px),
+        radial-gradient(circle at 30% 80%, #ffffff 0 1.2px, transparent 3px);
+    background-size: 100% 150%;
+    animation: apBnMatrixFall 4.8s linear infinite;
+}
+.ap-bn-banner_frost::after {
+    width: 40%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.62), transparent);
+    animation: apBnSheen 3.2s ease-in-out infinite;
+}
+
+/* 9. Nhung Tím Huyền Ảo (NEW) — Amethyst silk wave */
+.ap-bn-banner_velvet {
+    background: linear-gradient(125deg, #1e0a3c 0%, #4c1d95 34%, #7c3aed 66%, #e879f9 100%) !important;
+    background-size: 200% 200% !important;
+    animation: apBnWave 5.2s ease-in-out infinite;
+}
+.ap-bn-banner_velvet::before {
+    background: radial-gradient(ellipse 65% 85% at 24% 40%, rgba(240, 171, 252, 0.36), transparent 60%),
+                radial-gradient(ellipse 55% 75% at 80% 60%, rgba(167, 139, 250, 0.34), transparent 60%);
+    animation: apBnDrift 4.8s ease-in-out infinite;
+}
+.ap-bn-banner_velvet::after {
+    width: 45%;
+    background: linear-gradient(90deg, transparent, rgba(250, 232, 255, 0.35), transparent);
+    animation: apBnSheen 4.2s ease-in-out infinite;
+}
+
+/* 10. Vũ Trụ Starry Night — Twinkling starfield + nebula */
+.ap-bn-banner_space {
+    background: linear-gradient(135deg, #020617 0%, #1e1b4b 38%, #3730a3 72%, #6366f1 100%) !important;
+}
+.ap-bn-banner_space::before {
+    background:
+        radial-gradient(circle at 12% 28%, #fff 0 1.2px, transparent 2.8px),
+        radial-gradient(circle at 28% 70%, #c7d2fe 0 1.4px, transparent 3.2px),
+        radial-gradient(circle at 46% 22%, #fff 0 1.6px, transparent 3.5px),
+        radial-gradient(circle at 62% 58%, #e0e7ff 0 1.1px, transparent 2.5px),
+        radial-gradient(circle at 76% 24%, #fde68a 0 1.5px, transparent 3.5px),
+        radial-gradient(circle at 88% 68%, #fff 0 1.3px, transparent 3px),
+        radial-gradient(circle at 36% 48%, #a5b4fc 0 1px, transparent 2.4px),
+        radial-gradient(circle at 92% 22%, #fff 0 1.1px, transparent 2.4px);
+    animation: apBnStars 2.4s ease-in-out infinite;
+}
+.ap-bn-banner_space::after {
+    background:
+        radial-gradient(ellipse 60% 80% at 25% 25%, rgba(192, 132, 252, 0.34), transparent 62%),
+        radial-gradient(ellipse 55% 75% at 78% 80%, rgba(56, 189, 248, 0.32), transparent 62%);
+    animation: apBnDrift 6s ease-in-out infinite;
+}
+
+/* 11. Thiên Thạch Rực Rỡ — Blazing shooting meteor streaks! */
+.ap-bn-banner_meteor {
+    background: linear-gradient(128deg, #2a0404 0%, #7f1d1d 28%, #dc2626 54%, #ea580c 78%, #facc15 100%) !important;
+    background-size: 160% 160% !important;
+    animation: apBnWave 5s ease-in-out infinite;
+}
+.ap-bn-banner_meteor::before {
+    background:
+        radial-gradient(circle at 16% 32%, rgba(254, 240, 138, 0.85) 0 1.3px, transparent 3px),
+        radial-gradient(circle at 66% 22%, rgba(255, 255, 255, 0.85) 0 1.2px, transparent 3px),
+        radial-gradient(circle at 82% 72%, rgba(253, 186, 116, 0.9) 0 1.5px, transparent 4px),
+        radial-gradient(circle at 88% 20%, rgba(254, 240, 138, 0.42), transparent 52%);
+    animation: apBnPulse 3.2s ease-in-out infinite;
+}
+.ap-bn-banner_meteor::after {
+    inset: -30%;
+    background:
+        linear-gradient(90deg, transparent 0%, rgba(254, 240, 138, 0.92) 48%, #ffffff 52%, transparent 56%) 0 28% / 100% 2.5px no-repeat,
+        linear-gradient(90deg, transparent 18%, rgba(253, 186, 116, 0.85) 64%, #ffffff 68%, transparent 72%) 0 64% / 100% 2px no-repeat;
+    animation: apBnMeteor 2.8s ease-out infinite;
+}
+
+/* 12. Cực Quang Bắc Đẩu (NEW) — Dancing Aurora Borealis curtains */
+.ap-bn-banner_aurora {
+    background: linear-gradient(135deg, #041326 0%, #0f172a 32%, #064e3b 68%, #1e1b4b 100%) !important;
+}
+.ap-bn-banner_aurora::before {
+    inset: -18%;
+    background:
+        radial-gradient(ellipse 46% 90% at 24% 35%, rgba(52, 211, 153, 0.72), transparent 65%),
+        radial-gradient(ellipse 44% 95% at 54% 48%, rgba(34, 211, 238, 0.68), transparent 65%),
+        radial-gradient(ellipse 46% 85% at 82% 35%, rgba(168, 85, 247, 0.66), transparent 65%);
+    filter: blur(8px);
+    animation: apBnAurora 4.8s ease-in-out infinite;
+}
+.ap-bn-banner_aurora::after {
+    background:
+        radial-gradient(circle at 18% 22%, #fff 0 1px, transparent 2.5px),
+        radial-gradient(circle at 52% 16%, #fff 0 1.2px, transparent 2.8px),
+        radial-gradient(circle at 84% 26%, #cffafe 0 1.1px, transparent 2.6px);
+    animation: apBnStars 2.8s ease-in-out infinite;
+}
+
+/* 13. Huyết Nguyệt Ma Pháp (NEW) — Crimson eclipse halo */
+.ap-bn-banner_bloodmoon {
+    background: linear-gradient(130deg, #09040c 0%, #3b0718 40%, #881337 74%, #e11d48 100%) !important;
+}
+.ap-bn-banner_bloodmoon::before {
+    background:
+        radial-gradient(circle at 74% 46%, #0c0409 0 16%, rgba(251, 113, 133, 0.92) 19%, rgba(225, 29, 72, 0.45) 32%, transparent 56%);
+    animation: apBnPulse 3.6s ease-in-out infinite;
+}
+.ap-bn-banner_bloodmoon::after {
+    width: 38%;
+    background: linear-gradient(90deg, transparent, rgba(253, 164, 175, 0.34), transparent);
+    animation: apBnSheen 4.5s ease-in-out infinite;
+}
+
+/* 14. Ngọc Bích Đế Đô (NEW) — Imperial jade + molten gold */
+.ap-bn-banner_jade {
+    background: linear-gradient(125deg, #042f2e 0%, #0f766e 38%, #14b8a6 70%, #fde68a 100%) !important;
+    background-size: 190% 190% !important;
+    animation: apBnWave 5.4s ease-in-out infinite;
+}
+.ap-bn-banner_jade::before {
+    background: radial-gradient(circle at 78% 28%, rgba(254, 240, 138, 0.52), transparent 52%),
+                radial-gradient(circle at 20% 78%, rgba(94, 234, 212, 0.4), transparent 50%);
+    animation: apBnDrift 5s ease-in-out infinite;
+}
+.ap-bn-banner_jade::after {
+    width: 42%;
+    background: linear-gradient(90deg, transparent, rgba(254, 249, 195, 0.56), transparent);
+    animation: apBnSheen 3.1s ease-in-out infinite;
+}
+
+/* 15. Bom Tấn Rạp Phim — Premiere crimson-gold dual searchlights! */
+.ap-bn-banner_cinema {
+    background: linear-gradient(125deg, #1f0507 0%, #7f1d1d 34%, #b91c1c 62%, #d97706 90%, #fde68a 100%) !important;
+}
+.ap-bn-banner_cinema::before {
+    left: -10%;
+    width: 42%;
+    bottom: -35%;
+    top: -35%;
+    transform-origin: 50% 100%;
+    background: linear-gradient(90deg, transparent, rgba(254, 240, 138, 0.52), transparent);
+    animation: apBnSpotlight 3.8s ease-in-out infinite;
+}
+.ap-bn-banner_cinema::after {
+    left: auto;
+    right: -10%;
+    width: 42%;
+    bottom: -35%;
+    top: -35%;
+    transform-origin: 50% 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.44), transparent);
+    animation: apBnSpotlightRev 4.3s ease-in-out infinite;
+}
+
+/* 16. Hologram Prism 2026 (NEW) — Iridescent pearl foil */
+.ap-bn-banner_holo {
+    background: linear-gradient(118deg, #06b6d4 0%, #818cf8 26%, #f472b6 52%, #fde047 76%, #2dd4bf 100%) !important;
+    background-size: 260% 260% !important;
+    animation: apBnHoloHue 4.6s ease-in-out infinite;
+}
+.ap-bn-banner_holo::before {
+    background: repeating-linear-gradient(125deg, rgba(255,255,255,0.14) 0 3px, transparent 3px 10px);
+    mix-blend-mode: overlay;
+}
+.ap-bn-banner_holo::after {
+    width: 46%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.72), transparent);
+    animation: apBnSheen 2.4s ease-in-out infinite;
+}
+
+/* 17. Matrix Cyber Storm (NEW) — Falling luminous code rain */
+.ap-bn-banner_matrix {
+    background: linear-gradient(180deg, #020e07 0%, #052e16 55%, #065f46 100%) !important;
+}
+.ap-bn-banner_matrix::before {
+    background-image:
+        repeating-linear-gradient(90deg, transparent 0 9px, rgba(74, 222, 128, 0.42) 10px, transparent 11px),
+        repeating-linear-gradient(180deg, rgba(187, 247, 208, 0.55) 0 4px, transparent 4px 16px);
+    background-size: 24px 48px, 24px 48px;
+    animation: apBnMatrixFall 1.8s linear infinite;
+}
+.ap-bn-banner_matrix::after {
+    background: radial-gradient(ellipse 80% 60% at 50% 100%, rgba(34, 197, 94, 0.46), transparent 72%);
+    animation: apBnPulse 2.6s ease-in-out infinite;
+}
+
+/* 18. Thiên Đường Thần Thánh (NEW) — Celestial golden rays */
+.ap-bn-banner_divine {
+    background: linear-gradient(130deg, #451a03 0%, #b45309 28%, #f59e0b 58%, #fef08a 84%, #ffffff 100%) !important;
+}
+.ap-bn-banner_divine::before {
+    left: 50%;
+    top: 50%;
+    width: 240%;
+    height: 240%;
+    background: repeating-conic-gradient(from 0deg, rgba(255,255,255,0.34) 0deg 10deg, transparent 10deg 26deg);
+    animation: apBnSpinSlow 16s linear infinite;
+}
+.ap-bn-banner_divine::after {
+    background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.65) 0%, rgba(254, 240, 138, 0.25) 40%, transparent 72%);
+    animation: apBnPulse 2.8s ease-in-out infinite;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   GLOBAL SITE-WIDE REFLECTIVE BANNER AURA (#ap-banner-aura)
+   Flows seamlessly from viewport top (y = 0) RIGHT BEHIND #sofa-header down
+   into every page — ZERO hard horizontal cut-off line beneath the header!
+   ═══════════════════════════════════════════════════════════════════════════ */
 
 #ap-banner-aura {
     --aura-primary: transparent;
     --aura-secondary: transparent;
     --aura-accent: transparent;
-    --aura-glow-top: transparent;
+    --aura-edge: transparent;
     position: fixed !important;
-    top: 64px !important; /* Always sits flush directly below the 64px header across all pages */
+    top: 0 !important;
     left: 0 !important;
     width: 100% !important;
-    height: 175px !important;
+    height: 235px !important;
     pointer-events: none !important;
-    z-index: 1 !important; /* Strictly behind content containers (z-index: 5) */
+    z-index: 38 !important; /* Above page/hero backgrounds, strictly below sticky Header (9999) & modals */
     overflow: hidden !important;
     opacity: 0;
-    transition: opacity 400ms cubic-bezier(0.16, 1, 0.3, 1);
-    -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.8) 30%, rgba(0, 0, 0, 0.3) 65%, transparent 100%);
-    mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.8) 30%, rgba(0, 0, 0, 0.3) 65%, transparent 100%);
+    transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1);
+    mix-blend-mode: screen;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.92) 26%, rgba(0,0,0,0.52) 54%, rgba(0,0,0,0.14) 78%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.92) 26%, rgba(0,0,0,0.52) 54%, rgba(0,0,0,0.14) 78%, transparent 100%);
 }
-
-/* Page /phim: Header is transparent, hero image spans from absolute top 0 -> Aura light beam sits flush at top: 0 */
-body.page-phim-detail #ap-banner-aura,
-html body.page-phim-detail #ap-banner-aura {
-    top: 0 !important;
-    height: 240px !important;
-}
-
 #ap-banner-aura.is-active {
     opacity: 1;
     display: block !important;
     visibility: visible !important;
 }
-
 #ap-banner-aura:not(.is-active),
 #ap-banner-aura[data-banner='banner_default'],
 #ap-banner-aura[data-banner='none'],
@@ -45,219 +452,335 @@ html body.page-phim-detail #ap-banner-aura {
     visibility: hidden !important;
 }
 
-/* ─── SOFT AMBIENT GLOW (BEHIND CONTENT ONLY) ─── */
+/* Multi-orb slowly breathing ambient wash anchored flush at viewport top (y = 0) */
 #ap-banner-aura::before {
     content: '';
     position: absolute;
-    inset: 0;
+    inset: -12% -6% 0 -6%;
     background:
-        radial-gradient(ellipse 55% 120% at 18% 0%, var(--aura-accent) 0%, transparent 68%),
-        radial-gradient(ellipse 60% 120% at 82% 0%, var(--aura-secondary) 0%, transparent 70%),
-        radial-gradient(ellipse 70% 100% at 50% 0%, var(--aura-primary) 0%, transparent 75%),
-        linear-gradient(180deg, var(--aura-glow-top) 0%, transparent 60%);
-    opacity: 0.85;
-    animation: apAuraBreathing 7s ease-in-out infinite alternate;
+        radial-gradient(ellipse 46% 108% at 16% 0%, var(--aura-accent) 0%, transparent 68%),
+        radial-gradient(ellipse 50% 112% at 84% 0%, var(--aura-secondary) 0%, transparent 70%),
+        radial-gradient(ellipse 72% 96% at 50% 0%, var(--aura-primary) 0%, transparent 76%);
+    animation: apAuraFloat 7.5s ease-in-out infinite alternate;
 }
 
-/* ─── REMOVE HORIZONTAL LINE COMPLETELY ─── */
+/* Soft diffuse crown bloom at very top edge (y = 0) — NO harsh seam below header */
 #ap-banner-aura::after {
-    display: none !important;
-    content: none !important;
-}
-
-@keyframes apAuraBreathing {
-    0% {
-        opacity: 0.72;
-        transform: scaleY(0.97);
-    }
-    50% {
-        opacity: 0.92;
-        transform: scaleY(1.02);
-    }
-    100% {
-        opacity: 0.72;
-        transform: scaleY(0.97);
-    }
-}
-
-/* ═══════════════════════════════════════════════════════════════════
-   THEME COLOR PALETTES (DARK MODE: SOFT & ELEGANT)
-   ═══════════════════════════════════════════════════════════════════ */
-
-/* 1. Hoàng Kim Vương Giả */
-#ap-banner-aura[data-banner='banner_gold'] {
-    --aura-primary: rgba(217, 119, 6, 0.25);
-    --aura-secondary: rgba(245, 158, 11, 0.18);
-    --aura-accent: rgba(253, 224, 71, 0.30);
-    --aura-glow-top: rgba(217, 119, 6, 0.22);
-}
-
-/* 2. Rừng Nguyên Sinh Dạ Quang */
-#ap-banner-aura[data-banner='banner_forest'] {
-    --aura-primary: rgba(5, 150, 105, 0.24);
-    --aura-secondary: rgba(16, 185, 129, 0.18);
-    --aura-accent: rgba(52, 211, 153, 0.28);
-    --aura-glow-top: rgba(16, 185, 129, 0.20);
-}
-
-/* 3. Cyberpunk Neon 2026 */
-#ap-banner-aura[data-banner='banner_cyber'] {
-    --aura-primary: rgba(126, 34, 206, 0.25);
-    --aura-secondary: rgba(6, 182, 212, 0.20);
-    --aura-accent: rgba(192, 132, 252, 0.28);
-    --aura-glow-top: rgba(147, 51, 234, 0.20);
-}
-
-/* 4. Hoa Anh Đào Sakura */
-#ap-banner-aura[data-banner='banner_sakura'] {
-    --aura-primary: rgba(190, 24, 93, 0.24);
-    --aura-secondary: rgba(244, 114, 182, 0.18);
-    --aura-accent: rgba(251, 113, 133, 0.28);
-    --aura-glow-top: rgba(236, 72, 153, 0.20);
-}
-
-/* 5. Hoàng Hôn Rực Rỡ */
-#ap-banner-aura[data-banner='banner_sunset'] {
-    --aura-primary: rgba(234, 88, 12, 0.26);
-    --aura-secondary: rgba(249, 115, 22, 0.18);
-    --aura-accent: rgba(251, 146, 60, 0.30);
-    --aura-glow-top: rgba(234, 88, 12, 0.22);
-}
-
-/* 6. Vũ Trụ Starry Night */
-#ap-banner-aura[data-banner='banner_space'] {
-    --aura-primary: rgba(67, 56, 202, 0.26);
-    --aura-secondary: rgba(124, 58, 237, 0.18);
-    --aura-accent: rgba(165, 180, 252, 0.30);
-    --aura-glow-top: rgba(79, 70, 229, 0.22);
-}
-
-/* 7. Thiên Thạch Rực Rỡ */
-#ap-banner-aura[data-banner='banner_meteor'] {
-    --aura-primary: rgba(220, 38, 38, 0.26);
-    --aura-secondary: rgba(234, 88, 12, 0.20);
-    --aura-accent: rgba(250, 204, 21, 0.30);
-    --aura-glow-top: rgba(220, 38, 38, 0.22);
-}
-
-/* 8. Bom Tấn Rạp Phim (Cinema VIP) */
-#ap-banner-aura[data-banner='banner_cinema'] {
-    --aura-primary: rgba(185, 28, 28, 0.28);
-    --aura-secondary: rgba(245, 158, 11, 0.22);
-    --aura-accent: rgba(254, 240, 138, 0.32);
-    --aura-glow-top: rgba(220, 38, 38, 0.24);
-}
-
-/* ═══════════════════════════════════════════════════════════════════
-   LIGHT MODE: ULTRA-SOFT PASTEL AMBIENT WASH
-   Extremely light, gentle warmth that never overwhelms or clouds content
-   ═══════════════════════════════════════════════════════════════════ */
-
-html.light-mode #ap-banner-aura {
-    -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.7) 25%, rgba(0, 0, 0, 0.2) 55%, transparent 100%);
-    mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.7) 25%, rgba(0, 0, 0, 0.2) 55%, transparent 100%);
-}
-
-html.light-mode #ap-banner-aura::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent 4%, var(--aura-accent) 24%, var(--aura-edge) 50%, var(--aura-secondary) 76%, transparent 96%);
+    background-size: 200% 100%;
     opacity: 0.65;
+    filter: blur(0.8px);
+    animation: apBnWave 6s ease-in-out infinite;
 }
 
-/* 1. Hoàng Kim (Light Mode: Soft Honey Gold) */
-html.light-mode #ap-banner-aura[data-banner='banner_gold'] {
-    --aura-primary: rgba(245, 158, 11, 0.12);
-    --aura-secondary: rgba(251, 191, 36, 0.08);
-    --aura-accent: rgba(217, 119, 6, 0.14);
-    --aura-glow-top: rgba(245, 158, 11, 0.13);
+@keyframes apAuraFloat {
+    0%   { opacity: 0.80; transform: translate3d(-2%, 0, 0) scaleY(0.97); }
+    50%  { opacity: 1;    transform: translate3d(1.5%, 0, 0) scaleY(1.04); }
+    100% { opacity: 0.84; transform: translate3d(2.5%, 0, 0) scaleY(0.99); }
 }
 
-/* 2. Rừng Nguyên Sinh (Light Mode: Soft Mint) */
-html.light-mode #ap-banner-aura[data-banner='banner_forest'] {
-    --aura-primary: rgba(5, 150, 105, 0.10);
-    --aura-secondary: rgba(16, 185, 129, 0.07);
-    --aura-accent: rgba(4, 120, 87, 0.12);
-    --aura-glow-top: rgba(5, 150, 105, 0.11);
+/* Light Mode: Soft translucent ambient wash from y = 0 behind header, zero harsh edge */
+html.light-mode #ap-banner-aura {
+    mix-blend-mode: normal;
+    height: 190px !important;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.88) 28%, rgba(0,0,0,0.44) 56%, rgba(0,0,0,0.10) 80%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.88) 28%, rgba(0,0,0,0.44) 56%, rgba(0,0,0,0.10) 80%, transparent 100%);
+}
+html.light-mode #ap-banner-aura::before {
+    opacity: 0.62;
+}
+html.light-mode #ap-banner-aura::after {
+    opacity: 0.48;
 }
 
-/* 3. Cyberpunk Neon (Light Mode: Soft Lavender Mist) */
-html.light-mode #ap-banner-aura[data-banner='banner_cyber'] {
-    --aura-primary: rgba(126, 34, 206, 0.10);
-    --aura-secondary: rgba(14, 165, 233, 0.08);
-    --aura-accent: rgba(147, 51, 234, 0.13);
-    --aura-glow-top: rgba(126, 34, 206, 0.11);
+/* Seamless Header Reflection on SOLID / SCROLLED pages (/profile, inner pages, scrolled home)
+   Uses matching radial-gradient sized to exact aura height from y = 0 so header & aura fuse into 1 wash! */
+html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) #sofa-header,
+html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) header#sofa-header {
+    background-image:
+        radial-gradient(ellipse 46% 108% at 16% 0%, color-mix(in srgb, var(--ap-aura-a, transparent) 72%, transparent) 0%, transparent 68%),
+        radial-gradient(ellipse 50% 112% at 84% 0%, color-mix(in srgb, var(--ap-aura-s, transparent) 72%, transparent) 0%, transparent 70%),
+        radial-gradient(ellipse 72% 96% at 50% 0%, color-mix(in srgb, var(--ap-aura-p, transparent) 68%, transparent) 0%, transparent 76%) !important;
+    background-size: 100% 235px !important;
+    background-position: 0 0 !important;
+    background-repeat: no-repeat !important;
+    border-bottom-color: color-mix(in srgb, var(--ap-aura-e, transparent) 18%, rgba(255, 255, 255, 0.06)) !important;
+}
+html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) #sofa-header,
+html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) header#sofa-header {
+    background-image:
+        radial-gradient(ellipse 46% 108% at 16% 0%, color-mix(in srgb, var(--ap-aura-a, transparent) 58%, transparent) 0%, transparent 68%),
+        radial-gradient(ellipse 50% 112% at 84% 0%, color-mix(in srgb, var(--ap-aura-s, transparent) 58%, transparent) 0%, transparent 70%),
+        radial-gradient(ellipse 72% 96% at 50% 0%, color-mix(in srgb, var(--ap-aura-p, transparent) 54%, transparent) 0%, transparent 76%) !important;
+    background-size: 100% 190px !important;
+    background-position: 0 0 !important;
+    background-repeat: no-repeat !important;
+    border-bottom-color: color-mix(in srgb, var(--ap-aura-e, transparent) 22%, rgba(231, 224, 211, 0.72)) !important;
 }
 
-/* 4. Hoa Anh Đào (Light Mode: Soft Pastel Pink) */
-html.light-mode #ap-banner-aura[data-banner='banner_sakura'] {
-    --aura-primary: rgba(190, 24, 93, 0.09);
-    --aura-secondary: rgba(236, 72, 153, 0.07);
-    --aura-accent: rgba(159, 18, 57, 0.12);
-    --aura-glow-top: rgba(219, 39, 119, 0.10);
+/* Keep transparent full-bleed hero headers crystal-clear (so #ap-banner-aura at top:0 paints once cleanly behind!) */
+html[data-ap-banner] body.has-desktop-hero #sofa-header:not(.scrolled),
+html[data-ap-banner] body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled),
+html[data-ap-banner] body.page-phim-detail #sofa-header:not(.scrolled),
+html[data-ap-banner] body.page-watch #sofa-header:not(.scrolled),
+html[data-ap-banner] body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled),
+html[data-ap-banner] body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled),
+html[data-ap-banner] body:has(#asHeroSection) #sofa-header:not(.scrolled),
+html[data-ap-banner] body:has(#asDramaDetailView) #sofa-header:not(.scrolled),
+html.light-mode[data-ap-banner] body.has-desktop-hero #sofa-header:not(.scrolled),
+html.light-mode[data-ap-banner] body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled),
+html.light-mode[data-ap-banner] body.page-phim-detail #sofa-header:not(.scrolled),
+html.light-mode[data-ap-banner] body.page-watch #sofa-header:not(.scrolled),
+html.light-mode[data-ap-banner] body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled),
+html.light-mode[data-ap-banner] body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled),
+html.light-mode[data-ap-banner] body:has(#asHeroSection) #sofa-header:not(.scrolled),
+html.light-mode[data-ap-banner] body:has(#asDramaDetailView) #sofa-header:not(.scrolled) {
+    background-image: none !important;
+    border-bottom-color: transparent !important;
 }
 
-/* 5. Hoàng Hôn (Light Mode: Soft Peach Glow) */
-html.light-mode #ap-banner-aura[data-banner='banner_sunset'] {
-    --aura-primary: rgba(234, 88, 12, 0.11);
-    --aura-secondary: rgba(217, 119, 6, 0.08);
-    --aura-accent: rgba(194, 65, 12, 0.14);
-    --aura-glow-top: rgba(234, 88, 12, 0.12);
+/* Preview Mode pulse cue when user clicks "Thử" in Shop */
+#ap-banner-aura.is-previewing {
+    opacity: 1 !important;
+}
+html.light-mode #ap-banner-aura.is-previewing::before {
+    opacity: 0.80;
 }
 
-/* 6. Vũ Trụ (Light Mode: Soft Periwinkle) */
-html.light-mode #ap-banner-aura[data-banner='banner_space'] {
-    --aura-primary: rgba(67, 56, 202, 0.10);
-    --aura-secondary: rgba(109, 40, 217, 0.07);
-    --aura-accent: rgba(79, 70, 229, 0.12);
-    --aura-glow-top: rgba(67, 56, 202, 0.11);
+/* ── Global Header User Pill Subtle Tinted Aura (ALL Pages!) ── */
+html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) .ap-user-bar-trigger {
+    box-shadow: 0 0 0 1px var(--ap-bn-ring, rgba(245, 158, 11, 0.32)), 0 4px 14px -4px var(--ap-bn-glow, rgba(245, 158, 11, 0.32)) !important;
 }
 
-/* 7. Thiên Thạch (Light Mode: Soft Coral Amber) */
-html.light-mode #ap-banner-aura[data-banner='banner_meteor'] {
-    --aura-primary: rgba(220, 38, 38, 0.11);
-    --aura-secondary: rgba(234, 88, 12, 0.08);
-    --aura-accent: rgba(185, 28, 28, 0.14);
-    --aura-glow-top: rgba(220, 38, 38, 0.12);
+/* ── Header Dropdown Animated Mini Banner Strip (ALL Pages!) ── */
+.ap-user-dropdown-menu.has-ap-banner {
+    overflow: hidden;
+}
+.ap-dm-banner-strip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 54px;
+    border-radius: 20px 20px 0 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.42;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.55) 48%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, rgba(0,0,0,0.55) 48%, transparent 100%);
+}
+html.light-mode .ap-dm-banner-strip {
+    opacity: 0.34;
+}
+.ap-user-dropdown-menu.has-ap-banner > *:not(.ap-dm-banner-strip) {
+    position: relative;
+    z-index: 1;
 }
 
-/* 8. Bom Tấn Rạp Phim (Light Mode: Soft Champagne Crimson) */
-html.light-mode #ap-banner-aura[data-banner='banner_cinema'] {
-    --aura-primary: rgba(185, 28, 28, 0.12);
-    --aura-secondary: rgba(217, 119, 6, 0.09);
-    --aura-accent: rgba(153, 27, 27, 0.14);
-    --aura-glow-top: rgba(185, 28, 28, 0.13);
+/* ── Shop Banner Card Live Preview Stage + "Thử" Button ── */
+/* Prevent background-size > 100% gradients from wrapping/tiling a 1px bright sliver into edges */
+.ap-banner-surface[class*="ap-bn-"] {
+    background-repeat: no-repeat !important;
+    background-origin: border-box !important;
+    background-clip: border-box !important;
 }
 
-/* ═══════════════════════════════════════════════════════════════════
-   RESPONSIVE
-   ═══════════════════════════════════════════════════════════════════ */
+/* Strip redundant outer double-frame on Banner preview boxes so the banner fills 100% flush */
+html .shop-items-grid.is-cat-banner .shop-item-card .shop-preview-box,
+html.light-mode .shop-items-grid.is-cat-banner .shop-item-card .shop-preview-box,
+html .shop-items-grid.is-cat-banner .shop-item-card:hover .shop-preview-box,
+html.light-mode .shop-items-grid.is-cat-banner .shop-item-card:hover .shop-preview-box {
+    width: 100% !important;
+    height: 82px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 11px !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+}
+html.light-mode .shop-items-grid.is-cat-banner .shop-item-card .shop-preview-box,
+html.light-mode .shop-items-grid.is-cat-banner .shop-item-card:hover .shop-preview-box {
+    border-radius: 10px !important;
+}
+/* Align top-right owned checkmark circle concentrically with card corner & banner edge */
+html .shop-items-grid.is-cat-banner .shop-item-card > .shop-corner-badge {
+    top: 5px !important;
+    right: 5px !important;
+    z-index: 6 !important;
+}
 
+.shop-banner-stage {
+    position: relative;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 64px;
+    border-radius: inherit !important;
+    border: none !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 7px 8px;
+    box-sizing: border-box;
+    transition: box-shadow 0.2s ease;
+}
+.shop-item-card:hover .shop-banner-stage {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+html.light-mode .shop-banner-stage {
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+html.light-mode .shop-item-card:hover .shop-banner-stage {
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+.shop-banner-stage.ap-bn-banner_default {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+html.light-mode .shop-banner-stage.ap-bn-banner_default,
+html.light-mode .shop-item-card:hover .shop-banner-stage.ap-bn-banner_default {
+    box-shadow: inset 0 0 0 1px #e2d8c7;
+}
+.shop-banner-fx-tag {
+    position: relative;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+    color: #ffffff;
+    background: rgba(9, 13, 24, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    white-space: nowrap;
+}
+.shop-banner-fx-tag .fx-dot {
+    width: 4.5px;
+    height: 4.5px;
+    border-radius: 50%;
+    background: #fde047;
+    box-shadow: 0 0 5px #fde047;
+}
+.shop-banner-try-btn {
+    position: relative;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 9.5px;
+    font-weight: 800;
+    line-height: 1.25;
+    color: #ffffff;
+    background: rgba(9, 13, 24, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, transform 0.14s ease, border-color 0.15s ease;
+}
+.shop-banner-try-btn:hover {
+    background: rgba(245, 158, 11, 0.92);
+    border-color: #fde68a;
+    color: #1c1000;
+    transform: scale(1.05);
+}
+.shop-banner-try-btn.is-active {
+    background: #10b981;
+    border-color: #a7f3d0;
+    color: #ffffff;
+}
+
+/* ── Profile Preview Cover Floating Pill Indicator during Preview ── */
+#ap-banner-preview-toast {
+    position: fixed;
+    top: 74px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    z-index: 99999;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    color: #fef3c7;
+    font-family: 'Be Vietnam Pro', system-ui, sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+    backdrop-filter: blur(12px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    white-space: nowrap;
+}
+#ap-banner-preview-toast.is-show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+    pointer-events: auto;
+}
+#ap-banner-preview-toast button {
+    background: rgba(255, 255, 255, 0.14);
+    border: none;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+/* ── Responsive Aura Heights (Always flush at top: 0 behind #sofa-header!) ── */
 @media (max-width: 1380px) {
-    #ap-banner-aura {
-        top: 60px !important;
-        height: 150px !important;
-    }
-    body.page-phim-detail #ap-banner-aura,
-    html body.page-phim-detail #ap-banner-aura {
-        top: 0 !important;
-        height: 210px !important;
-    }
+    #ap-banner-aura { top: 0 !important; height: 210px !important; }
+    html.light-mode #ap-banner-aura { height: 170px !important; }
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) #sofa-header { background-size: 100% 210px !important; }
+    html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) #sofa-header { background-size: 100% 170px !important; }
 }
-
 @media (max-width: 767px) {
-    #ap-banner-aura {
-        top: 60px !important;
-        height: 110px !important;
+    #ap-banner-aura { top: 0 !important; height: 160px !important; }
+    html.light-mode #ap-banner-aura { height: 132px !important; }
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) #sofa-header { background-size: 100% 160px !important; }
+    html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) #sofa-header { background-size: 100% 132px !important; }
+    html .shop-items-grid.is-cat-banner .shop-item-card .shop-preview-box,
+    html.light-mode .shop-items-grid.is-cat-banner .shop-item-card .shop-preview-box,
+    html .shop-items-grid.is-cat-banner .shop-item-card:hover .shop-preview-box,
+    html.light-mode .shop-items-grid.is-cat-banner .shop-item-card:hover .shop-preview-box {
+        height: 74px !important;
+        border-radius: 9px !important;
     }
-    body.page-phim-detail #ap-banner-aura,
-    html body.page-phim-detail #ap-banner-aura {
-        top: 0 !important;
-        height: 170px !important;
-    }
+    .shop-banner-stage { padding: 6px; }
+    .shop-banner-fx-tag { font-size: 8.5px; padding: 1.5px 5px; }
+    .shop-banner-try-btn { font-size: 8.5px; padding: 1.5px 6px; }
 }
 
+/* Gentle motion slowdown under OS reduced-motion (keeps subtle ambient presence alive!) */
 @media (prefers-reduced-motion: reduce) {
-    #ap-banner-aura,
-    #ap-banner-aura::before {
-        transition: none !important;
-        animation: none !important;
+    .ap-banner-surface,
+    .ap-banner-surface::before,
+    .ap-banner-surface::after,
+    #ap-banner-aura::before,
+    #ap-banner-aura::after {
+        animation-duration: 12s;
     }
 }

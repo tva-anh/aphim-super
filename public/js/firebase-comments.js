@@ -252,6 +252,8 @@
                     equippedFrameUrl: userFrameInfo.type === 'url' ? userFrameInfo.value : (user.equippedFrameUrl || localStorage.getItem('ap_frame_url') || ''),
                     equippedFrameClass: userFrameInfo.type === 'class' ? userFrameInfo.value : (user.equippedFrameClass || localStorage.getItem('ap_frame_class') || ''),
                     equippedColor: typeof getEquippedColorId === 'function' ? getEquippedColorId(user) : (user.equippedColor || localStorage.getItem('ap_equipped_color') || 'color_default'),
+                    gender: typeof getUserGender === 'function' ? getUserGender(user) : (user.gender || localStorage.getItem('ap_user_gender') || ''),
+                    nameIcon: typeof getUserNameIcon === 'function' ? getUserNameIcon(user) : (user.nameIcon || user.name_icon || localStorage.getItem('ap_user_name_icon') || ''),
                     role: user.role || 'user',
                     level: user.level || 15,
                     badge: userBadge,
@@ -277,6 +279,8 @@
                 equippedFrameUrl: commentPayload.user.equippedFrameUrl,
                 equippedFrameClass: commentPayload.user.equippedFrameClass,
                 equippedColor: commentPayload.user.equippedColor,
+                gender: commentPayload.user.gender,
+                nameIcon: commentPayload.user.nameIcon,
                 userRole: commentPayload.user.role,
                 level: commentPayload.user.level,
                 badge: commentPayload.user.badge,
@@ -369,6 +373,8 @@
                             equippedFrameUrl: d.user ? (d.user.equippedFrameUrl || '') : '',
                             equippedFrameClass: d.user ? (d.user.equippedFrameClass || '') : '',
                             equippedColor: d.user ? (d.user.equippedColor || 'color_default') : 'color_default',
+                            gender: d.user ? (d.user.gender || '') : '',
+                            nameIcon: d.user ? (d.user.nameIcon || '') : '',
                             userRole: d.user ? (d.user.role || 'user') : 'user',
                             level: d.user ? (d.user.level || 15) : 15,
                             badge: d.user ? (d.user.equippedBadge || d.user.badge || (d.user.role === 'admin' ? 'ADMIN TOP 1' : (d.user.isVip ? 'VIP PRO' : 'LV.' + (d.user.level || 15)))) : '',
@@ -1426,8 +1432,15 @@
             transform: translateY(2px) !important;
         }
         .ap-cmt-name.has-custom-name-color {
-            font-size: 13px !important;
-            transform: translateY(-1px) !important;
+            font-size: 13.5px !important;
+            line-height: 1.3 !important;
+            padding: 1px 3px 2px 1px;
+            margin: -1px -3px -2px -1px;
+        }
+        @media (max-width: 640px) {
+            .ap-cmt-name.has-custom-name-color {
+                font-size: 13px !important;
+            }
         }
 
         /* ── FACEBOOK REACTION POPOVER & BUTTONS (SILKY SMOOTH + INSTANT TOOLTIP) ── */
@@ -2456,12 +2469,16 @@
             return `<div class="ap-cmt-gif-wrap" style="margin: 8px 0 4px 0; max-width: 260px; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 4px 16px rgba(0,0,0,0.35);"><img src="${url}" loading="lazy" style="width: 100%; height: auto; display: block; object-fit: cover;" alt="GIF"></div>`;
         });
 
-        // Upgrade inline Unicode emojis to 3D Animated Emoji images
-        formatted = formatted.replace(INLINE_EMOJI_REGEX, (matchedChar) => {
-            const info = INLINE_EMOJI_LOOKUP[matchedChar];
-            if (!info) return matchedChar;
-            return `<img class="ap-inline-emoji" src="${getAnimatedEmojiUrl(info.code)}" onerror="this.onerror=null;this.src='/images/emojis/${info.file}';" alt="${matchedChar}" title="${info.name}" loading="lazy">`;
-        });
+        // Upgrade inline Unicode emojis to 3D Animated Emoji images (unified 3-tier fallback)
+        if (typeof window.renderAnimatedTextEmojis === 'function') {
+            formatted = window.renderAnimatedTextEmojis(formatted, { className: 'ap-inline-emoji ap-anim-emoji' });
+        } else {
+            formatted = formatted.replace(INLINE_EMOJI_REGEX, (matchedChar) => {
+                const info = INLINE_EMOJI_LOOKUP[matchedChar];
+                if (!info) return matchedChar;
+                return `<img class="ap-inline-emoji" src="${getAnimatedEmojiUrl(info.code)}" onerror="this.onerror=null;this.src='/images/emojis/${info.file}';" alt="${matchedChar}" title="${info.name}" loading="lazy">`;
+            });
+        }
 
         formatted = formatted.replace(/\n/g, '<br>');
         return formatted;
@@ -2635,23 +2652,53 @@
             }
         }
 
-        // Custom Name Colors for Comment Author
+        // Custom Name Colors for Comment Author (2026 Dual-Mode CSS Class Driven — Auto Light/Dark!)
         const currentUser = getCurrentUser();
-        let nameColorClass = c.nameColorClass || '';
-        let nameColorStyle = c.nameColorStyle || '';
-        if (!nameColorClass && c.equippedColor && c.equippedColor !== 'color_default' && c.equippedColor !== 'none') {
-            nameColorClass = `ap-nc-${c.equippedColor} has-custom-name-color`;
-            if (typeof NAME_COLORS_MAP !== 'undefined' && NAME_COLORS_MAP[c.equippedColor]) {
-                nameColorStyle = NAME_COLORS_MAP[c.equippedColor].textStyle || '';
+        const isOwnAuthor = Boolean(
+            currentUser &&
+            currentUser.email &&
+            c.email &&
+            String(currentUser.email).toLowerCase() === String(c.email).toLowerCase()
+        );
+        let resolvedColorId = c.equippedColor || '';
+        if (isOwnAuthor && typeof getEquippedColorId === 'function') {
+            const liveColor = getEquippedColorId(currentUser);
+            if (liveColor) resolvedColorId = liveColor;
+        }
+        const cleanColorId = (resolvedColorId && resolvedColorId !== 'color_default' && resolvedColorId !== 'none')
+            ? String(resolvedColorId).replace(/[^a-z0-9_-]/gi, '')
+            : '';
+        const nameColorClass = cleanColorId
+            ? `ap-nc-${cleanColorId} has-custom-name-color`
+            : (c.nameColorClass || 'ap-nc-color_default');
+
+        // Flair Icon + Gender Symbol (plinh 🍑 ∞) — Rendered outside gradient text clip!
+        let resolvedGender = c.gender || '';
+        let resolvedNameIcon = c.nameIcon || '';
+        if (isOwnAuthor) {
+            if (typeof getUserGender === 'function') {
+                const liveGender = getUserGender(currentUser);
+                if (liveGender) resolvedGender = liveGender;
+            }
+            const hasLocalIconKey = (
+                currentUser.nameIcon !== undefined ||
+                currentUser.name_icon !== undefined ||
+                (typeof localStorage !== 'undefined' && localStorage.getItem('ap_user_name_icon') !== null)
+            );
+            if (hasLocalIconKey && typeof getUserNameIcon === 'function') {
+                resolvedNameIcon = getUserNameIcon(currentUser);
             }
         }
-        if (!nameColorClass && currentUser && currentUser.email === c.email) {
-            nameColorClass = typeof getEquippedNameColorClass === 'function' ? getEquippedNameColorClass(currentUser) : '';
-            nameColorStyle = typeof getEquippedNameColorStyle === 'function' ? getEquippedNameColorStyle(currentUser) : '';
-        }
+        const flairHtml = typeof renderUserFlairHtml === 'function'
+            ? renderUserFlairHtml(resolvedNameIcon, resolvedGender, { size: 'xs' })
+            : '';
 
         // Badge / Level / Role rendering via modern SVG badge helper
-        const authorBadgeText = c.badge || (c.userRole === 'admin' ? 'ADMIN TOP 1' : (c.level ? ('LV.' + c.level) : 'LV.15'));
+        let liveOwnBadge = '';
+        if (isOwnAuthor && typeof getEquippedBadge === 'function') {
+            liveOwnBadge = getEquippedBadge(currentUser) || '';
+        }
+        const authorBadgeText = liveOwnBadge || c.badge || (c.userRole === 'admin' ? 'ADMIN TOP 1' : (c.level ? ('LV.' + c.level) : 'LV.15'));
         const badgeHtml = typeof renderUserBadgeHtml === 'function' 
             ? renderUserBadgeHtml(authorBadgeText, c.badgeClass) 
             : `<span class="ap-cmt-badge">${sanitize(authorBadgeText)}</span>`;
@@ -2721,9 +2768,12 @@
             frameInfo = typeof getEquippedFrameInfo === 'function' ? getEquippedFrameInfo(currentUser) : { type: 'none', value: '' };
         }
 
-        const avaInnerList = c.avatarUrl 
-            ? `<img src="${sanitize(c.avatarUrl)}" style="width:100% !important; height:100% !important; border-radius:50% !important; object-fit:cover !important; display:block !important; position:relative; z-index:2;">` 
-            : `<div style="width:100%; height:100%; border-radius:50%; background:${sanitize(c.color || '#3b82f6')}; display:flex; align-items:center; justify-content:center; font-weight:700; color:#fff; position:relative; z-index:2; font-size:${isChild ? '12px' : '15px'};">${initial}</div>`;
+        const rawCmtAva = (c.avatarUrl && !/api\.dicebear\.com/i.test(c.avatarUrl))
+            ? c.avatarUrl
+            : (typeof getDefaultAnimeAvatar === 'function'
+                ? getDefaultAnimeAvatar(c.userId || c.email || c.name || 'user', resolvedGender)
+                : '/images/avatars/anime-girl-1.webp');
+        const avaInnerList = `<img src="${sanitize(rawCmtAva)}" alt="${sanitize(c.name || 'User')}" loading="lazy" decoding="async" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/images/avatars/anime-girl-1.webp';}" style="width:100% !important; height:100% !important; border-radius:50% !important; object-fit:cover !important; display:block !important; position:relative; z-index:2;">`;
 
         // Render avatar: no gold frame/ring for normal users without equipped shop frame
         const userAva = (frameInfo && frameInfo.type !== 'none' && typeof renderAvatarWithFrame === 'function')
@@ -2739,7 +2789,7 @@
                 <div class="ap-cmt-body">
                     <div class="ap-cmt-info">
                         ${badgeHtml}
-                        <span class="ap-cmt-name ${nameColorClass}" style="${nameColorStyle}">${sanitize(c.name)} ${cosmicStarIconHtml}</span>
+                        <span class="ap-cmt-name ${nameColorClass}">${sanitize(c.name)}</span>${flairHtml}
                         ${!isChild && c.episodeInfo ? `<span class="ap-ep-tag"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> ${sanitize(c.episodeInfo)}</span>` : ''}
                     </div>
                     

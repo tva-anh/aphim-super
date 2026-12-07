@@ -25,6 +25,8 @@
         '.cinema-hot-slider',
         '#homeCommentsTrack',
         '.home-comments-track',
+        '#tcFeaturedCarousel',
+        '.tc-carousel-track',
         '#heroThumbnails',
         '.interests-wrapper',
         '.ranking-grid-container',
@@ -55,7 +57,7 @@
         if (!target || typeof target.closest !== 'function') return null;
 
         // Bỏ qua nếu bấm vào các phần tử điều khiển chuyên biệt
-        if (target.closest('input, textarea, select, .hero-thumb-item, .home-comments-scroll-btn, .section-header-nav, .comment-switch, .top10-type-btn, .top10-region-capsule, [data-no-drag]')) {
+        if (target.closest('input, textarea, select, .hero-thumb-item, .home-comments-scroll-btn, .tc-nav-btn, .tc-expand-btn, .section-header-nav, .comment-switch, .top10-type-btn, .top10-region-capsule, [data-no-drag]')) {
             return null;
         }
 
@@ -84,7 +86,7 @@
             if (matched.scrollWidth > matched.clientWidth || 
                 matched.id === 'slider-de-cu' || matched.classList.contains('de-cu-slider') || 
                 matched.id === 'slider-cinema-hot' || matched.classList.contains('cinema-hot-slider') ||
-                matched.id === 'homeCommentsTrack') {
+                matched.id === 'homeCommentsTrack' || matched.id === 'tcFeaturedCarousel') {
                 return matched;
             }
         }
@@ -503,8 +505,11 @@
             #actor-list,
             .actor-track,
             .similar-movies-track,
-            .season-tabs-track {
-                cursor: grab;
+            .season-tabs-track,
+            #tcFeaturedCarousel,
+            .tc-carousel-track {
+                cursor: pointer !important;
+                scroll-snap-type: none !important;
                 user-select: none !important;
                 -webkit-user-select: none !important;
                 scrollbar-width: none !important;
@@ -522,8 +527,10 @@
             .ranking-grid-container:active,
             .top-movies-scroll:active,
             .country-scroll-container:active,
-            .top10-platforms-scroll:active {
-                cursor: grabbing;
+            .top10-platforms-scroll:active,
+            #tcFeaturedCarousel:active,
+            .tc-carousel-track:active {
+                cursor: pointer !important;
             }
 
             .is-smooth-dragging,
@@ -533,7 +540,8 @@
             }
 
             .is-smooth-dragging {
-                cursor: grabbing !important;
+                cursor: pointer !important;
+                scroll-snap-type: none !important;
             }
 
             /* Khóa click link và đóng băng toàn bộ transition/transform hover CHỈ KHI ĐANG KÉO CHUỘT (drag) */
@@ -544,6 +552,7 @@
             .is-smooth-dragging .de-cu-card,
             .is-smooth-dragging .cinema-hot-card,
             .is-smooth-dragging .sn-row-card,
+            .is-smooth-dragging .tc-comment-card,
             .is-smooth-dragging .de-cu-poster-wrap,
             .is-smooth-dragging .cinema-hot-poster-wrap,
             .is-smooth-dragging .sn-row-card .landscape-poster-wrap {
@@ -570,6 +579,8 @@
             .cinema-hot-card img,
             .cinema-hot-card a,
             .home-comments-track img,
+            .tc-carousel-track img,
+            .tc-comment-card img,
             .interests-wrapper img,
             #heroThumbnails img,
             .top10-platforms-scroll img,
@@ -583,6 +594,8 @@
             .cinema-hot-slider a,
             #slider-cinema-hot a,
             .home-comment-card,
+            .tc-comment-card,
+            .tc-carousel-track a,
             .interests-wrapper a {
                 -webkit-user-drag: none !important;
                 user-drag: none !important;

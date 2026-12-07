@@ -3,16 +3,16 @@
    Glassmorphism + Ambient Glow + Micro-interactions
    ========================================== */
 
-/* Movie Slider - Drag to Scroll Cursor */
+/* Movie Slider - Unified Pointer Cursor for Smooth Horizontal Scrolling */
 .overflow-x-auto.scrollbar-hide {
-    cursor: grab;
+    cursor: pointer;
     /* Hardware acceleration and smooth mobile scrolling */
     -webkit-overflow-scrolling: touch;
     touch-action: pan-x pan-y !important; /* Cho phép cả scroll ngang trong mục lẫn vuốt dọc cả trang tự nhiên */
 }
 .overflow-x-auto.scrollbar-hide:active,
 .overflow-x-auto.scrollbar-hide.active {
-    cursor: grabbing;
+    cursor: pointer;
 }
 
 /* 1. COLOR SCHEME - Deep Space / Midnight Blue */

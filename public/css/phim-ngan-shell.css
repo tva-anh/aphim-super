@@ -913,7 +913,7 @@
            👆 HERO CÓ THỂ LƯỚT (vuốt tay / kéo chuột)
            ======================================================= */
             .as-hero-section {
-                cursor: grab;
+                cursor: pointer;
                 touch-action: pan-y;
                 /* cho phép vuốt ngang, giữ cuộn dọc */
                 -webkit-user-select: none;
@@ -921,7 +921,7 @@
             }
 
             .as-hero-section.as-hero-dragging {
-                cursor: grabbing;
+                cursor: pointer;
             }
 
             /* Ảnh trong hero không bị trình duyệt kéo thả */

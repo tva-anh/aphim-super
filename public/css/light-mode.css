@@ -1126,26 +1126,26 @@ html.light-mode span.ap-user-name-text:not(.has-custom-name-color) {
     }
 }
 
-/* Light mode custom equipped name colors contrast boost (clean & crisp, no muddy blur) */
-html.light-mode .has-custom-name-color:not(.ap-nc-color_default),
-html.light-mode .ap-user-name-text.has-custom-name-color:not(.ap-nc-color_default),
-html.light-mode .ap-dropdown-user-name.has-custom-name-color:not(.ap-nc-color_default),
-html.light-mode .mm-user-name-text.has-custom-name-color:not(.ap-nc-color_default),
-html.light-mode .sidebar-username.has-custom-name-color:not(.ap-nc-color_default),
-html.light-mode .avatar-label.has-custom-name-color:not(.ap-nc-color_default),
-html.light-mode .shop-name-text-render:not(.ap-nc-color_default) {
-    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.12)) !important;
+/* Light mode custom equipped name colors: scoped ONLY to light surfaces so dark-surface stages (homepage comment cards, Shop dark stage) preserve vibrant luminous dark-mode palettes! All 28 dual-mode color gradients & lightweight GPU-friendly animations are owned by public/js/user-ui.js */
+html.light-mode .has-custom-name-color:not(.ap-nc-color_default):not(.ap-nc-dark-surface),
+html.light-mode .ap-user-name-text.has-custom-name-color:not(.ap-nc-color_default):not(.ap-nc-dark-surface),
+html.light-mode .ap-dropdown-user-name.has-custom-name-color:not(.ap-nc-color_default):not(.ap-nc-dark-surface),
+html.light-mode .mm-user-name-text.has-custom-name-color:not(.ap-nc-color_default):not(.ap-nc-dark-surface),
+html.light-mode .sidebar-username.has-custom-name-color:not(.ap-nc-color_default):not(.ap-nc-dark-surface),
+html.light-mode .avatar-label.has-custom-name-color:not(.ap-nc-color_default):not(.ap-nc-dark-surface),
+html.light-mode .shop-name-text-render:not(.ap-nc-color_default):not(.ap-nc-dark-surface) {
+    filter: none !important;
     font-weight: 850 !important;
 }
 
-/* Light mode default white name becomes solid dark charcoal */
-html.light-mode .ap-nc-color_default,
-html.light-mode .ap-user-name-text.ap-nc-color_default,
-html.light-mode .ap-dropdown-user-name.ap-nc-color_default,
-html.light-mode .mm-user-name-text.ap-nc-color_default,
-html.light-mode .sidebar-username.ap-nc-color_default,
-html.light-mode .avatar-label.ap-nc-color_default,
-html.light-mode .shop-name-text-render.ap-nc-color_default {
+/* Light mode default white name becomes solid dark charcoal (never overrides explicit dark-surface stages) */
+html.light-mode .ap-nc-color_default:not(.ap-nc-dark-surface),
+html.light-mode .ap-user-name-text.ap-nc-color_default:not(.ap-nc-dark-surface),
+html.light-mode .ap-dropdown-user-name.ap-nc-color_default:not(.ap-nc-dark-surface),
+html.light-mode .mm-user-name-text.ap-nc-color_default:not(.ap-nc-dark-surface),
+html.light-mode .sidebar-username.ap-nc-color_default:not(.ap-nc-dark-surface),
+html.light-mode .avatar-label.ap-nc-color_default:not(.ap-nc-dark-surface),
+html.light-mode .shop-name-text-render.ap-nc-color_default:not(.ap-nc-dark-surface) {
     background: none !important;
     -webkit-background-clip: initial !important;
     background-clip: initial !important;
@@ -1185,217 +1185,8 @@ html.light-mode .shop-item-name {
     padding: 0 2px !important;
 }
 
-/* Light mode vibrant luminous gradients with active animations for all 24 equipped name colors */
-/* Phổ thông (5) */
-html.light-mode .ap-nc-color_gold {
-    background-image: linear-gradient(90deg, #b45309, #d97706, #f59e0b, #fef08a, #f59e0b, #d97706, #b45309) !important;
-    background-size: 200% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameShimmerGlint 3s linear infinite !important;
-}
-
-html.light-mode .ap-nc-color_silver {
-    background-image: linear-gradient(90deg, #475569, #64748b, #94a3b8, #cbd5e1, #94a3b8, #64748b, #475569) !important;
-    background-size: 200% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameShimmerGlint 2.8s linear infinite !important;
-}
-
-html.light-mode .ap-nc-color_cyan {
-    background-image: linear-gradient(90deg, #0284c7, #0ea5e9, #38bdf8, #67e8f9, #38bdf8, #0ea5e9, #0284c7) !important;
-    background-size: 200% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameGradientWave 2.2s linear infinite !important;
-}
-
-html.light-mode .ap-nc-color_pink {
-    background-image: linear-gradient(90deg, #be185d, #db2777, #ec4899, #f472b6, #ec4899, #db2777, #be185d) !important;
-    background-size: 200% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameGradientWave 2s linear infinite, nameNeonPulse 2.5s ease-in-out infinite !important;
-}
-
-/* Hiếm (7) */
-html.light-mode .ap-nc-color_purple {
-    background-image: linear-gradient(90deg, #6b21a8, #7e22ce, #a855f7, #c084fc, #a855f7, #7e22ce, #6b21a8) !important;
-    background-size: 200% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameGradientWave 2.4s linear infinite !important;
-}
-
-html.light-mode .ap-nc-color_fire {
-    background-image: linear-gradient(90deg, #b91c1c, #dc2626, #ea580c, #f97316, #ea580c, #dc2626, #b91c1c) !important;
-    background-size: 250% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameFlameFlicker 2s ease-in-out infinite !important;
-}
-
-html.light-mode .ap-nc-color_amber {
-    background-image: linear-gradient(90deg, #b45309, #d97706, #f59e0b, #fbbf24, #f59e0b, #d97706, #b45309) !important;
-    background-size: 200% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameShimmerGlint 2.5s linear infinite !important;
-}
-
-html.light-mode .ap-nc-color_ocean {
-    background-image: linear-gradient(90deg, #1d4ed8, #2563eb, #3b82f6, #60a5fa, #3b82f6, #2563eb, #1d4ed8) !important;
-    background-size: 250% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameGradientWave 2.5s linear infinite !important;
-}
-
-html.light-mode .ap-nc-color_sakura {
-    background-image: linear-gradient(90deg, #9d174d, #be185d, #ec4899, #f472b6, #ec4899, #be185d, #9d174d) !important;
-    background-size: 200% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameGradientWave 2.2s linear infinite !important;
-}
-
-html.light-mode .ap-nc-color_frost {
-    background-image: linear-gradient(90deg, #0369a1, #0284c7, #38bdf8, #bae6fd, #38bdf8, #0284c7, #0369a1) !important;
-    background-size: 200% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameGradientWave 2.2s linear infinite, nameFrostSparkle 3s ease-in-out infinite !important;
-}
-
-html.light-mode .ap-nc-color_lime {
-    background-image: linear-gradient(90deg, #4d7c0f, #65a30d, #84cc16, #a3e635, #84cc16, #65a30d, #4d7c0f) !important;
-    background-size: 200% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameGradientWave 2.1s linear infinite !important;
-}
-
-/* Sử Thi (7) */
-html.light-mode .ap-nc-color_emerald {
-    background-image: linear-gradient(90deg, #047857, #059669, #10b981, #34d399, #10b981, #059669, #047857) !important;
-    background-size: 200% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameGradientWave 2s linear infinite !important;
-}
-
-html.light-mode .ap-nc-color_aurora {
-    background-image: linear-gradient(90deg, #dc2626, #ea580c, #e11d48, #f43f5e, #e11d48, #ea580c, #dc2626) !important;
-    background-size: 250% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameGradientWave 1.6s linear infinite !important;
-}
-
-html.light-mode .ap-nc-color_thunder {
-    background-image: linear-gradient(90deg, #0284c7, #38bdf8, #eab308, #facc15, #38bdf8, #0284c7) !important;
-    background-size: 250% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameLightningFlash 2.5s infinite !important;
-}
-
-html.light-mode .ap-nc-color_dark_magic {
-    background-image: linear-gradient(90deg, #4c1d95, #6d28d9, #8b5cf6, #c084fc, #8b5cf6, #6d28d9, #4c1d95) !important;
-    background-size: 200% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameVoidPulse 3s ease-in-out infinite !important;
-}
-
-html.light-mode .ap-nc-color_mythic_plat {
-    background-image: linear-gradient(90deg, #334155, #475569, #94a3b8, #cbd5e1, #94a3b8, #475569, #334155) !important;
-    background-size: 200% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameGradientWave 2s linear infinite, nameGlitchCut 3.5s infinite !important;
-}
-
-html.light-mode .ap-nc-color_ruby {
-    background-image: linear-gradient(90deg, #881337, #be123c, #e11d48, #fb7185, #e11d48, #be123c, #881337) !important;
-    background-size: 200% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameShimmerGlint 2.4s linear infinite !important;
-}
-
-html.light-mode .ap-nc-color_gradient_sunset {
-    background-image: linear-gradient(90deg, #d97706, #dc2626, #ec4899, #8b5cf6, #ec4899, #dc2626, #d97706) !important;
-    background-size: 300% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameGradientWave 2s linear infinite !important;
-}
-
-/* Huyền Thoại (5) */
-html.light-mode .ap-nc-color_rainbow {
-    background-image: linear-gradient(90deg, #dc2626, #d97706, #16a34a, #0284c7, #2563eb, #7c3aed, #db2777, #dc2626) !important;
-    background-size: 300% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameGradientWave 1.8s linear infinite, nameHueShift 6s linear infinite !important;
-}
-
-html.light-mode .ap-nc-color_galaxy_shift {
-    background-image: linear-gradient(90deg, #7c3aed, #0284c7, #db2777, #f43f5e, #6366f1, #7c3aed) !important;
-    background-size: 300% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameGradientWave 1.5s linear infinite !important;
-}
-
-html.light-mode .ap-nc-color_matrix {
-    background-image: linear-gradient(90deg, #15803d, #22c55e, #4ade80, #86efac, #4ade80, #22c55e, #15803d) !important;
-    background-size: 200% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameGradientWave 1.4s linear infinite, nameMatrixPulse 2.2s ease-in-out infinite !important;
-}
-
-html.light-mode .ap-nc-color_emperor {
-    background-image: linear-gradient(90deg, #78350f, #b45309, #f59e0b, #fde047, #f59e0b, #b45309, #78350f) !important;
-    background-size: 250% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameShimmerGlint 2s linear infinite, nameDivineGlow 2.5s ease-in-out infinite !important;
-}
-
-html.light-mode .ap-nc-color_divine_light {
-    background-image: linear-gradient(90deg, #b45309, #d97706, #f59e0b, #fef08a, #f59e0b, #d97706, #b45309) !important;
-    background-size: 300% auto !important;
-    -webkit-background-clip: text !important;
-    background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    animation: nameShimmerGlint 1.8s linear infinite, nameDivineGlow 2.2s ease-in-out infinite !important;
-}
+/* Legacy duplicate html.light-mode .ap-nc-* rules removed: all 28 dual-mode 2026 name colors
+   (with proper :not(.ap-nc-dark-surface) isolation & GPU-friendly animations) are generated by public/js/user-ui.js. */
 
 html.light-mode .ap-user-chevron-icon {
     color: #78716c !important;
@@ -1409,23 +1200,30 @@ html.light-mode .nav-profile-dropdown.is-open .ap-user-chevron-icon {
 }
 
 html.light-mode .ap-user-dropdown-menu {
-    background: #faf7f2 !important;
-    border: 1px solid #e7e0d3 !important;
-    box-shadow: 0 20px 60px rgba(78, 64, 45, 0.2) !important;
+    background: #faf6ee !important;
+    border: 1px solid #e2d8c5 !important;
+    box-shadow: 0 20px 56px rgba(78, 64, 45, 0.22) !important;
 }
 
-html.light-mode .ap-user-dropdown-menu span,
-html.light-mode .ap-user-dropdown-menu a span {
+/* Scope light-mode dropdown text strictly so badges (.ap-user-badge-tag), jewel icon tiles (.ap-dm-ico),
+   gender symbols (.ap-gender-sym), and logout red label (.ap-dm-logout-label) NEVER lose contrast! */
+html.light-mode .ap-user-dropdown-menu .ap-dm-label {
     color: #1c1917 !important;
 }
 
-html.light-mode .ap-user-dropdown-menu a {
-    background: #eae3d5 !important;
-    border-color: #d6cebf !important;
+html.light-mode .ap-user-dropdown-menu .ap-dropdown-identity-block {
+    background: transparent !important;
+    border-color: transparent !important;
 }
 
-html.light-mode .ap-user-dropdown-menu a:hover {
-    background: #dfd7c6 !important;
+html.light-mode .ap-user-dropdown-menu a.ap-dm-item {
+    background: #ffffff !important;
+    border-color: rgba(196, 178, 150, 0.45) !important;
+}
+
+html.light-mode .ap-user-dropdown-menu a.ap-dm-item:hover {
+    background: #fdf6ea !important;
+    border-color: rgba(217, 119, 6, 0.48) !important;
 }
 
 html.light-mode .ap-user-dropdown-menu .ap-user-menu-close {
@@ -5282,19 +5080,26 @@ html.light-mode .level-progress-bar {
 
     html.light-mode .nav-icon-badge,
     html.light-mode .sidebar-nav-item .nav-icon-badge {
-        width: 28px !important;
-        height: 28px !important;
-        border-radius: 8px !important;
-        transform: none !important;
+        width: 30px !important;
+        height: 30px !important;
+        border-radius: 9px !important;
+        border: none !important;
+        color: #ffffff !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 3px 9px -2px var(--snav-glow, rgba(28, 25, 23, 0.24)) !important;
+        transition: transform 0.16s ease, filter 0.16s ease !important;
     }
 
     html.light-mode .sidebar-nav-item .nav-icon {
-        width: 14px !important;
-        height: 14px !important;
+        width: 15px !important;
+        height: 15px !important;
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+        stroke-width: 2.15 !important;
+        filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.18)) !important;
     }
 
     html.light-mode .sidebar-nav-item:hover {
-        background: rgba(0, 0, 0, 0.04) !important;
+        background: rgba(180, 140, 80, 0.09) !important;
         color: #0c0a09 !important;
         border-color: transparent !important;
         box-shadow: none !important;
@@ -5307,8 +5112,8 @@ html.light-mode .level-progress-bar {
 
     html.light-mode .sidebar-nav-item:hover .nav-icon-badge,
     html.light-mode .sidebar-nav-item.active .nav-icon-badge {
-        transform: none !important;
-        box-shadow: none !important;
+        transform: scale(1.06) !important;
+        filter: brightness(1.06) !important;
     }
 
     html.light-mode .sidebar-nav-item.active {
@@ -5322,166 +5127,114 @@ html.light-mode .level-progress-bar {
         font-weight: 800 !important;
     }
 
-    /* Light Mode Individual Themed Active States (Matching Icon Badge Colors) */
+    /* Light Mode Individual Themed Active Row Highlights (Icon Tiles Stay Rich Jewel-Tone!) */
     html.light-mode #snav-account.active {
         background: #eef2ff !important;
         border: 1px solid #c7d2fe !important;
-        color: #4338ca !important;
-    }
-
-    html.light-mode #snav-account.active .nav-icon-badge {
-        background: #e0e7ff !important;
-        border-color: #a5b4fc !important;
-        color: #4f46e5 !important;
+        color: #3730a3 !important;
     }
 
     html.light-mode #snav-shop.active {
         background: #fef3c7 !important;
-        border: 1px solid #fde68a !important;
-        color: #b45309 !important;
-    }
-
-    html.light-mode #snav-shop.active .nav-icon-badge {
-        background: #fde68a !important;
-        border-color: #fcd34d !important;
-        color: #b45309 !important;
+        border: 1px solid #fcd34d !important;
+        color: #92400e !important;
     }
 
     html.light-mode #snav-favorites.active {
         background: #ffe4e6 !important;
-        border: 1px solid #fecdd3 !important;
-        color: #be123c !important;
-    }
-
-    html.light-mode #snav-favorites.active .nav-icon-badge {
-        background: #fecdd3 !important;
-        border-color: #fda4af !important;
-        color: #e11d48 !important;
+        border: 1px solid #fda4af !important;
+        color: #9f1239 !important;
     }
 
     html.light-mode #snav-history.active {
         background: #dcfce7 !important;
-        border: 1px solid #bbf7d0 !important;
-        color: #15803d !important;
-    }
-
-    html.light-mode #snav-history.active .nav-icon-badge {
-        background: #bbf7d0 !important;
-        border-color: #86efac !important;
-        color: #16a34a !important;
+        border: 1px solid #86efac !important;
+        color: #065f46 !important;
     }
 
     html.light-mode #snav-watchlist.active {
         background: #e0f2fe !important;
-        border: 1px solid #bae6fd !important;
-        color: #0369a1 !important;
-    }
-
-    html.light-mode #snav-watchlist.active .nav-icon-badge {
-        background: #bae6fd !important;
-        border-color: #7dd3fc !important;
-        color: #0284c7 !important;
+        border: 1px solid #7dd3fc !important;
+        color: #075985 !important;
     }
 
     html.light-mode #snav-cinema.active {
         background: #f3e8ff !important;
-        border: 1px solid #e9d5ff !important;
-        color: #7e22ce !important;
-    }
-
-    html.light-mode #snav-cinema.active .nav-icon-badge {
-        background: #e9d5ff !important;
-        border-color: #d8b4fe !important;
-        color: #9333ea !important;
+        border: 1px solid #d8b4fe !important;
+        color: #6b21a8 !important;
     }
 
     html.light-mode #snav-achievements.active {
         background: #ffedd5 !important;
-        border: 1px solid #fed7aa !important;
-        color: #c2410c !important;
-    }
-
-    html.light-mode #snav-achievements.active .nav-icon-badge {
-        background: #fed7aa !important;
-        border-color: #fdba74 !important;
-        color: #ea580c !important;
+        border: 1px solid #fdba74 !important;
+        color: #9a3412 !important;
     }
 
     html.light-mode #snav-settings.active {
-        background: #f1f5f9 !important;
-        border: 1px solid #e2e8f0 !important;
-        color: #334155 !important;
-    }
-
-    html.light-mode #snav-settings.active .nav-icon-badge {
         background: #e2e8f0 !important;
-        border-color: #cbd5e1 !important;
-        color: #475569 !important;
+        border: 1px solid #cbd5e1 !important;
+        color: #1e293b !important;
     }
 
-    /* Light Mode Nav Icon Badges (Synchronized 100% with Image 1 Dropdown Menu) */
-    html.light-mode #snav-account .nav-icon-badge {
-        background: #e0e7ff !important;
-        border: 1px solid #c7d2fe !important;
-        color: #6366f1 !important;
+    /* 2026 Studio Jewel-Tone Glossy Icon Tiles (100% Synced with Header Dropdown Menu!) */
+    html.light-mode #snav-account .nav-icon-badge,
+    html.light-mode #snav-account.active .nav-icon-badge {
+        background: linear-gradient(135deg, #6366f1 0%, #4338ca 100%) !important;
+        --snav-glow: rgba(79, 70, 229, 0.45);
     }
 
-    html.light-mode #snav-shop .nav-icon-badge {
-        background: #fef3c7 !important;
-        border: 1px solid #fde68a !important;
-        color: #d97706 !important;
+    html.light-mode #snav-notifications .nav-icon-badge,
+    html.light-mode #snav-notifications.active .nav-icon-badge {
+        background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%) !important;
+        --snav-glow: rgba(37, 99, 235, 0.45);
     }
 
-    html.light-mode #snav-favorites .nav-icon-badge {
-        background: #ffe4e6 !important;
-        border: 1px solid #fecdd3 !important;
-        color: #f43f5e !important;
+    html.light-mode #snav-shop .nav-icon-badge,
+    html.light-mode #snav-shop.active .nav-icon-badge {
+        background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+        --snav-glow: rgba(217, 119, 6, 0.45);
     }
 
-    html.light-mode #snav-history .nav-icon-badge {
-        background: #dcfce7 !important;
-        border: 1px solid #bbf7d0 !important;
-        color: #10b981 !important;
+    html.light-mode #snav-favorites .nav-icon-badge,
+    html.light-mode #snav-favorites.active .nav-icon-badge {
+        background: linear-gradient(135deg, #f43f5e 0%, #be123c 100%) !important;
+        --snav-glow: rgba(225, 29, 72, 0.45);
     }
 
-    html.light-mode #snav-watchlist .nav-icon-badge {
-        background: #e0f2fe !important;
-        border: 1px solid #bae6fd !important;
-        color: #0284c7 !important;
+    html.light-mode #snav-history .nav-icon-badge,
+    html.light-mode #snav-history.active .nav-icon-badge {
+        background: linear-gradient(135deg, #10b981 0%, #047857 100%) !important;
+        --snav-glow: rgba(5, 150, 105, 0.42);
     }
 
-    html.light-mode #snav-cinema .nav-icon-badge {
-        background: #f3e8ff !important;
-        border: 1px solid #e9d5ff !important;
-        color: #a855f7 !important;
+    html.light-mode #snav-watchlist .nav-icon-badge,
+    html.light-mode #snav-watchlist.active .nav-icon-badge {
+        background: linear-gradient(135deg, #06b6d4 0%, #0284c7 100%) !important;
+        --snav-glow: rgba(2, 132, 199, 0.42);
     }
 
-    html.light-mode #snav-achievements .nav-icon-badge {
-        background: #ffedd5 !important;
-        border: 1px solid #fed7aa !important;
-        color: #f59e0b !important;
+    html.light-mode #snav-cinema .nav-icon-badge,
+    html.light-mode #snav-cinema.active .nav-icon-badge {
+        background: linear-gradient(135deg, #a855f7 0%, #7e22ce 100%) !important;
+        --snav-glow: rgba(147, 51, 234, 0.45);
     }
 
-    html.light-mode #snav-settings .nav-icon-badge {
-        background: #f1f5f9 !important;
-        border: 1px solid #e2e8f0 !important;
-        color: #64748b !important;
+    html.light-mode #snav-achievements .nav-icon-badge,
+    html.light-mode #snav-achievements.active .nav-icon-badge {
+        background: linear-gradient(135deg, #fb923c 0%, #ea580c 100%) !important;
+        --snav-glow: rgba(234, 88, 12, 0.45);
     }
 
-    html.light-mode #snav-notifications .nav-icon-badge {
-        background: #e0e7ff !important;
-        border: 1px solid #c7d2fe !important;
-        color: #6366f1 !important;
+    html.light-mode #snav-settings .nav-icon-badge,
+    html.light-mode #snav-settings.active .nav-icon-badge {
+        background: linear-gradient(135deg, #64748b 0%, #334155 100%) !important;
+        --snav-glow: rgba(51, 65, 85, 0.40);
     }
 
     html.light-mode .logout-badge {
-        background: #fee2e2 !important;
-        border: 1px solid #fca5a5 !important;
-        color: #dc2626 !important;
-    }
-
-    html.light-mode .sidebar-nav-item .nav-icon {
-        color: inherit !important;
+        background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%) !important;
+        --snav-glow: rgba(220, 38, 38, 0.45);
+        color: #ffffff !important;
     }
 
     html.light-mode #snav-logout:hover,

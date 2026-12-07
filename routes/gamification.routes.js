@@ -327,7 +327,26 @@ router.post('/redeem-vip', requireAuth, async (req, res) => {
     }
 });
 
+const { pickDefaultAnimeAvatar, isLegacyDicebearUrl } = require('../lib/defaultAvatars');
+
 // ── GET /api/gamification/leaderboard ──────────────────────────────────────
+const _lbAuthMetaCache = new Map(); // userId -> { ts, meta }
+const LB_META_TTL_MS = 5 * 60 * 1000;
+
+async function _resolveLbAuthMeta(userId) {
+    if (!userId || !supabaseAdmin || !supabaseAdmin.auth || !supabaseAdmin.auth.admin) return {};
+    const hit = _lbAuthMetaCache.get(userId);
+    if (hit && (Date.now() - hit.ts) < LB_META_TTL_MS) return hit.meta;
+    try {
+        const { data } = await supabaseAdmin.auth.admin.getUserById(userId);
+        const meta = (data && data.user && data.user.user_metadata) ? data.user.user_metadata : {};
+        _lbAuthMetaCache.set(userId, { ts: Date.now(), meta });
+        return meta;
+    } catch (_) {
+        return {};
+    }
+}
+
 router.get('/leaderboard', async (req, res) => {
     try {
         const timeframe = req.query.timeframe || 'weekly';
@@ -336,7 +355,7 @@ router.get('/leaderboard', async (req, res) => {
         // Lấy danh sách thành viên thực tế từ Supabase profiles
         const { data: profiles, error } = await supabaseAdmin
             .from('profiles')
-            .select('id, name, avatar_url, xp, xu, level, equipped_frame, created_at, role')
+            .select('*')
             .order('xp', { ascending: false })
             .limit(50);
 
@@ -381,10 +400,15 @@ router.get('/leaderboard', async (req, res) => {
             const realXP = (g.xp !== undefined && g.xp !== null) ? Math.max(g.xp, p.xp || 0) : (p.xp || 0);
             const watchHours = historyMap.get(p.id) || Math.max(0, Math.round(realXP / 35));
             const streak = g.streak_current || 1;
-            const level = p.level || g.level || calcLevel(realXP);
-            const rank = g.rank || calcRank(level);
+            const computedLevel = calcLevel(realXP);
+            const level = Math.max(Number(p.level) || 1, Number(g.level) || 1, computedLevel);
+            const rank = calcRank(level);
             const name = p.name || 'Thành viên APhim';
-            const avatar = p.avatar_url || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(p.id || name)}`;
+            const resolvedGender = g.gender || p.gender || '';
+            const rawAva = p.avatar_url || '';
+            const avatar = (rawAva && !isLegacyDicebearUrl(rawAva))
+                ? rawAva
+                : pickDefaultAnimeAvatar(p.id || name, resolvedGender);
             const isMe = currentUserId && (p.id === currentUserId);
 
             return {
@@ -397,6 +421,10 @@ router.get('/leaderboard', async (req, res) => {
                 level,
                 streak,
                 equipped_frame: p.equipped_frame || 'frame_none',
+                equippedColor: p.equipped_color || p.equippedColor || '',
+                equippedBadge: p.equipped_badge || p.equippedBadge || '',
+                gender: p.gender || '',
+                nameIcon: p.name_icon || p.nameIcon || '',
                 isMe: !!isMe
             };
         });
@@ -406,6 +434,24 @@ router.get('/leaderboard', async (req, res) => {
         fullList.forEach((item, index) => {
             item.position = index + 1;
         });
+
+        // Enrich Top 10 với màu tên, danh hiệu, icon & giới tính live từ auth metadata (cached 5m)
+        const top10 = fullList.slice(0, 10);
+        await Promise.all(top10.map(async (item) => {
+            if (!item.equippedColor || !item.nameIcon || !item.gender) {
+                const meta = await _resolveLbAuthMeta(item.id);
+                if (!item.equippedColor && (meta.equipped_color || meta.equippedColor)) {
+                    item.equippedColor = meta.equipped_color || meta.equippedColor;
+                }
+                if (!item.equippedBadge && (meta.equipped_badge || meta.equippedBadge)) {
+                    item.equippedBadge = meta.equipped_badge || meta.equippedBadge;
+                }
+                if (!item.gender && meta.gender) item.gender = meta.gender;
+                if (!item.nameIcon && (meta.name_icon || meta.nameIcon)) {
+                    item.nameIcon = meta.name_icon || meta.nameIcon;
+                }
+            }
+        }));
 
         let myRankItem = null;
         if (currentUserId) {

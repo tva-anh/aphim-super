@@ -347,7 +347,7 @@
                         /* 🚀 CHỐNG GIẬT LAG 120FPS KHI ĐANG KÉO / CUỘN TRÊN DESKTOP */
                         .is-smooth-dragging {
                             scroll-snap-type: none !important;
-                            cursor: grabbing !important;
+                            cursor: pointer !important;
                         }
                         .is-smooth-dragging a,
                         .de-cu-slider.is-scrolling a,

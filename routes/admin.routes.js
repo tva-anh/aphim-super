@@ -938,7 +938,23 @@ const KNOWN_SHOP_ITEMS = {
     'disc_frame_1352687418418921532': { name: 'Cầu Vồng Hugh', img: 'https://cdn.jsdelivr.net/gh/AlanTran-IT/static-assets@main/frames/a_0c0eeb351ae2cf48c6e1eee2cae49d40.png', price: 150 },
     'disc_frame_1352687609780113562': { name: 'Tô Mì Ramen', img: 'https://cdn.jsdelivr.net/gh/AlanTran-IT/static-assets@main/frames/a_001e956faa73bd0410c455234c62818f.png', price: 150 },
     'color_divine_light': { name: 'Màu Tên: Divine Light (Hào Quang)', price: 500 },
-    'banner_cinema': { name: 'Banner: Bom Tấn Rạp Phim', price: 500 }
+    'banner_gold': { name: 'Banner: Hoàng Gia Gold', price: 200 },
+    'banner_forest': { name: 'Banner: Rừng Đêm Dạ Quang', price: 300 },
+    'banner_ocean': { name: 'Banner: Đại Dương Pha Lê', price: 350 },
+    'banner_cyber': { name: 'Banner: Cyberpunk Neon 2026', price: 400 },
+    'banner_sakura': { name: 'Banner: Hoa Anh Đào Sakura', price: 600 },
+    'banner_frost': { name: 'Banner: Băng Tuyết Bắc Cực', price: 650 },
+    'banner_sunset': { name: 'Banner: Sóng Biển Hoàng Hôn', price: 700 },
+    'banner_velvet': { name: 'Banner: Nhung Tím Huyền Ảo', price: 750 },
+    'banner_space': { name: 'Banner: Vũ Trụ Starry Night', price: 900 },
+    'banner_aurora': { name: 'Banner: Cực Quang Bắc Đẩu', price: 1100 },
+    'banner_meteor': { name: 'Banner: Thiên Thạch Rực Rỡ', price: 1200 },
+    'banner_bloodmoon': { name: 'Banner: Huyết Nguyệt Ma Pháp', price: 1300 },
+    'banner_jade': { name: 'Banner: Ngọc Bích Đế Đô', price: 1350 },
+    'banner_cinema': { name: 'Banner: Bom Tấn Rạp Phim', price: 1500 },
+    'banner_holo': { name: 'Banner: Hologram Prism 2026', price: 1800 },
+    'banner_matrix': { name: 'Banner: Matrix Cyber Storm', price: 1900 },
+    'banner_divine': { name: 'Banner: Thiên Đường Thần Thánh', price: 2200 }
 };
 
 // Đồng bộ vật phẩm đã mua bất đồng bộ ngoài luồng GET (1 bulk query + 1 bulk insert, không N+1)
@@ -2182,6 +2198,9 @@ router.post('/trends', requireAdmin, async (req, res) => {
         const movieRoutes = require('./movie.routes');
         if (typeof movieRoutes.invalidateTrendingCache === 'function') {
             movieRoutes.invalidateTrendingCache();
+        }
+        if (typeof global.invalidateCommunityHubCache === 'function') {
+            global.invalidateCommunityHubCache();
         }
         if (typeof movieRoutes.refreshTrending24hInBackground === 'function') {
             setImmediate(() => {

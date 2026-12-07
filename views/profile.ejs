@@ -9,7 +9,7 @@
   metaDescription: (typeof metaDescription !== 'undefined' && metaDescription) ? metaDescription : 'Quản lý thông tin tài khoản, lịch sử xem phim, danh sách yêu thích và tiện ích cá nhân tại APhim.',
   canonicalUrl: (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/profile'
 }) %>
-<link rel="stylesheet" href="/css/profile-page.css?v=20261130a">
+<link rel="stylesheet" href="/css/profile-page.css?v=20261207pro30">
 </head>
 <body class="bg-[#1f2331] text-white antialiased page-profile">
   <%- include('partials/header') %>
@@ -152,8 +152,9 @@
 
                 <!-- User info on card background -->
                 <div class="sidebar-user-info">
-                  <div class="sidebar-username-wrap" style="display:flex; align-items:center; gap:6px; width:100%;">
+                  <div class="sidebar-username-wrap" style="display:flex; align-items:center; justify-content:center; gap:2px; width:100%; flex-wrap:nowrap;">
                     <div class="sidebar-username" id="sidebarNameEl">Đang tải...</div>
+                    <span id="sidebarFlairEl" style="display:inline-flex; align-items:center; flex-shrink:0;"></span>
                   </div>
                   <div class="sidebar-email" id="sidebarEmailEl" style="display:none;"></div>
                   <div class="sidebar-badge-row" id="sidebarBadgeRow">
@@ -418,6 +419,6 @@
     <script src="/js/playlist-modal.js?v=215" defer></script>
 
     <%- include('partials/footer') %>
-    <script src="/js/profile-page.js?v=20261204a" defer></script>
+    <script src="/js/profile-page.js?v=20261207pro15" defer></script>
 </body>
 </html>

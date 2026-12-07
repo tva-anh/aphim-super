@@ -155,10 +155,22 @@ class AuthService {
 
         this.isSyncing = true;
         try {
-            const response = await fetch(`${this.backendURL}/auth/me`, {
-                headers: { 'Authorization': `Bearer ${token}` },
+            let activeToken = token;
+            let response = await fetch(`${this.backendURL}/auth/me`, {
+                headers: { 'Authorization': `Bearer ${activeToken}` },
                 cache: 'no-store'
             });
+
+            if (response.status === 401 && localStorage.getItem('cinestream_refresh_token')) {
+                const refreshed = await this.refreshToken();
+                if (refreshed) {
+                    activeToken = localStorage.getItem(STORAGE_KEYS.TOKEN);
+                    response = await fetch(`${this.backendURL}/auth/me`, {
+                        headers: { 'Authorization': `Bearer ${activeToken}` },
+                        cache: 'no-store'
+                    });
+                }
+            }
 
             if (!response.ok) {
                 if (response.status === 401) {
@@ -264,6 +276,38 @@ class AuthService {
                     pushPayload.badge = localBadge;
                     serverUser.equippedBadge = localBadge;
                     serverUser.badge = localBadge;
+                    needPush = true;
+                }
+
+                // 6.1 Protect freshly saved bio / gender / nameIcon / birthday within last 15s from stale /auth/me cache
+                const lastProfileSaveTs = Number(localStorage.getItem('ap_last_profile_save_ts') || 0);
+                if (Date.now() - lastProfileSaveTs < 15000) {
+                    if (localUser.bio !== undefined && !serverUser.bio && localUser.bio) {
+                        serverUser.bio = localUser.bio;
+                        pushPayload.bio = localUser.bio;
+                        needPush = true;
+                    }
+                    if (localUser.birthday && !serverUser.birthday) {
+                        serverUser.birthday = localUser.birthday;
+                        pushPayload.birthday = localUser.birthday;
+                        needPush = true;
+                    }
+                    if (localUser.gender && serverUser.gender !== localUser.gender) {
+                        serverUser.gender = localUser.gender;
+                        pushPayload.gender = localUser.gender;
+                        needPush = true;
+                    }
+                    if (localUser.nameIcon !== undefined && serverUser.nameIcon !== localUser.nameIcon) {
+                        serverUser.nameIcon = localUser.nameIcon;
+                        serverUser.name_icon = localUser.nameIcon;
+                        pushPayload.nameIcon = localUser.nameIcon;
+                        pushPayload.name_icon = localUser.nameIcon;
+                        needPush = true;
+                    }
+                } else if (!serverUser.bio && localUser.bio && localUser.bio.trim()) {
+                    // Nếu thiết bị cũ đang có bio chưa đẩy lên server, tự động đồng bộ 1 lần
+                    serverUser.bio = localUser.bio.trim();
+                    pushPayload.bio = serverUser.bio;
                     needPush = true;
                 }
 
@@ -541,6 +585,17 @@ class AuthService {
             localStorage.setItem('ap_equipped_title', badge);
         }
 
+        if (typeof user.bio === 'string') {
+            localStorage.setItem('user_bio', user.bio);
+        }
+        if (user.gender) {
+            localStorage.setItem('ap_user_gender', user.gender);
+        }
+        const nameIcon = user.nameIcon !== undefined ? user.nameIcon : user.name_icon;
+        if (nameIcon !== undefined) {
+            localStorage.setItem('ap_user_name_icon', String(nameIcon || ''));
+        }
+
         const cover = user.profileCover || user.profile_cover;
         if (cover) localStorage.setItem('ap_profile_cover', cover);
 
@@ -561,22 +616,30 @@ class AuthService {
     }
 
     // Register new user
-    async register(email, password, name, phone = '', rememberMe = false) {
+    async register(email, password, name, phone = '', rememberMe = false, extraProfile = {}) {
+        const gender = (extraProfile && extraProfile.gender) || 'other';
+        const nameIcon = (extraProfile && (extraProfile.nameIcon || extraProfile.name_icon)) || '';
+        const chosenAvatar = (extraProfile && extraProfile.avatar)
+            || (typeof window.getDefaultAnimeAvatar === 'function' ? window.getDefaultAnimeAvatar(email || name, gender) : '/images/avatars/anime-girl-1.webp');
         if (this.useBackend) {
             try {
                 console.log('📝 Registering via backend:', email);
                 const response = await fetch(`${this.backendURL}/auth/register`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email, password, name, phone, rememberMe })
+                    body: JSON.stringify({ email, password, name, phone, rememberMe, gender, nameIcon, avatar: chosenAvatar })
                 });
 
                 const data = await response.json();
                 console.log('📊 Backend response:', data);
 
                 if (data.success) {
+                    this._tokenExpired = false;
                     this.saveUser(data.user);
-                    this.saveToken(data.token, data.expiresIn);
+                    if (data.token) this.saveToken(data.token, data.expiresIn || '30d');
+                    if (data.refresh_token) {
+                        try { localStorage.setItem('cinestream_refresh_token', data.refresh_token); } catch (e) { }
+                    }
                     this.saveRememberMe(rememberMe);
                     this.startTokenRefresh();
                     console.log('✅ Registration successful');
@@ -637,8 +700,12 @@ class AuthService {
                 console.log('📊 Backend response:', data);
 
                 if (data.success) {
+                    this._tokenExpired = false;
                     this.saveUser(data.user);
                     this.saveToken(data.token, data.expiresIn);
+                    if (data.refresh_token) {
+                        try { localStorage.setItem('cinestream_refresh_token', data.refresh_token); } catch (e) { }
+                    }
                     this.saveRememberMe(rememberMe);
                     this.startTokenRefresh();
                     console.log('✅ Login successful, token saved with expiry:', data.expiresIn);
@@ -709,7 +776,10 @@ class AuthService {
             STORAGE_KEYS.PLAYLISTS,
             'cinestream_user',
             'cinestream_token',
+            'cinestream_refresh_token',
             'cinestream_token_expiry',
+            'user_bio',
+            'ap_last_profile_save_ts',
             'cinestream_remember_me',
             'cinestream_subscription',
             'cinestream_payment_history',
@@ -731,6 +801,8 @@ class AuthService {
             'ap_equipped_color',
             'ap_equipped_badge',
             'ap_equipped_title',
+            'ap_user_gender',
+            'ap_user_name_icon',
             'ap_name_color',
             'cinestream_xu',
             'cinestream_watch_history',
@@ -807,7 +879,10 @@ class AuthService {
             STORAGE_KEYS.PLAYLISTS,
             'cinestream_user',
             'cinestream_token',
+            'cinestream_refresh_token',
             'cinestream_token_expiry',
+            'user_bio',
+            'ap_last_profile_save_ts',
             'cinestream_remember_me',
             'cinestream_subscription',
             'cinestream_payment_history',
@@ -829,6 +904,8 @@ class AuthService {
             'ap_equipped_color',
             'ap_equipped_badge',
             'ap_equipped_title',
+            'ap_user_gender',
+            'ap_user_name_icon',
             'ap_name_color',
             'cinestream_xu',
             'cinestream_watch_history',
@@ -891,19 +968,14 @@ class AuthService {
 
     // Update profile
     async updateProfile(updates) {
+        if (!this.currentUser) this.currentUser = this.loadUser();
         if (!this.currentUser) return { success: false, message: 'Chưa đăng nhập' };
 
-        if (this._tokenExpired) {
-            const updated = { ...this.currentUser, ...updates };
-            this.currentUser = updated;
-            this.saveUser(updated);
-            if (typeof window.updateUserUI === 'function') {
-                try { window.updateUserUI(); } catch (e) { }
-            }
-            return { success: true, user: updated };
+        if (updates && (updates.bio !== undefined || updates.gender !== undefined || updates.nameIcon !== undefined || updates.name_icon !== undefined || updates.birthday !== undefined || updates.name !== undefined || updates.phone !== undefined)) {
+            try { localStorage.setItem('ap_last_profile_save_ts', String(Date.now())); } catch (e) { }
         }
 
-        const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
+        let token = localStorage.getItem(STORAGE_KEYS.TOKEN);
         if (!token || token.startsWith('demo_') || token.startsWith('mock-') || token.startsWith('token_') || (this.currentUser && this.currentUser.email === 'testuser@aphim.vn')) {
             const updated = { ...this.currentUser, ...updates };
             this.currentUser = updated;
@@ -916,14 +988,25 @@ class AuthService {
 
         if (this.useBackend) {
             try {
-                const response = await fetch(`${this.backendURL}/auth/updatedetails`, {
+                const doPut = (bearer) => fetch(`${this.backendURL}/auth/updatedetails`, {
                     method: 'PUT',
                     headers: {
                         'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${token}`
+                        'Authorization': `Bearer ${bearer}`
                     },
                     body: JSON.stringify(updates)
                 });
+
+                let response = await doPut(token);
+
+                // Tự động làm mới Supabase JWT bằng refresh_token nếu access_token đã hết hạn sau 1 giờ
+                if (response.status === 401 && localStorage.getItem('cinestream_refresh_token')) {
+                    const refreshed = await this.refreshToken();
+                    if (refreshed) {
+                        token = localStorage.getItem(STORAGE_KEYS.TOKEN);
+                        response = await doPut(token);
+                    }
+                }
 
                 if (response.status === 401) {
                     this._tokenExpired = true;
@@ -933,11 +1016,18 @@ class AuthService {
                     if (typeof window.updateUserUI === 'function') {
                         try { window.updateUserUI(); } catch (e) { }
                     }
-                    return { success: true, user: updated };
+                    return {
+                        success: false,
+                        tokenExpired: true,
+                        savedLocalOnly: true,
+                        user: updated,
+                        message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại để lưu vĩnh viễn lên tài khoản!'
+                    };
                 }
 
                 const data = await response.json();
                 if (data.success) {
+                    this._tokenExpired = false;
                     const updatedUser = data.data || data.user;
                     this.saveUser(updatedUser);
                     if (typeof window.updateUserUI === 'function') {
@@ -957,14 +1047,13 @@ class AuthService {
                 }
                 return { success: false, message: data.message };
             } catch (error) {
-                // Network or parse error fallback
                 const updated = { ...this.currentUser, ...updates };
                 this.currentUser = updated;
                 this.saveUser(updated);
                 if (typeof window.updateUserUI === 'function') {
                     try { window.updateUserUI(); } catch (e) { }
                 }
-                return { success: true, user: updated };
+                return { success: false, savedLocalOnly: true, user: updated, message: 'Không thể kết nối máy chủ để đồng bộ.' };
             }
         }
 
@@ -1090,8 +1179,12 @@ class AuthService {
 
         try {
             const rememberMe = this.getRememberMe();
+            const refreshTokenVal = localStorage.getItem('cinestream_refresh_token');
+            if (!refreshTokenVal) {
+                return false;
+            }
 
-            console.log('🔄 Refreshing token... Remember Me:', rememberMe);
+            console.log('🔄 Refreshing Supabase session token...');
 
             const response = await fetch(`${this.backendURL}/auth/refresh`, {
                 method: 'POST',
@@ -1099,31 +1192,24 @@ class AuthService {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${token}`
                 },
-                body: JSON.stringify({ rememberMe })
+                body: JSON.stringify({ refresh_token: refreshTokenVal, rememberMe })
             });
 
-            // Handle 401 - token expired, logout user
-            if (response.status === 401) {
-                console.warn('⚠️ Token expired, logging out...');
-                this.stopTokenRefresh();
-                localStorage.removeItem(STORAGE_KEYS.USER);
-                localStorage.removeItem(STORAGE_KEYS.TOKEN);
-                localStorage.removeItem(STORAGE_KEYS.TOKEN_EXPIRY);
-                localStorage.removeItem(STORAGE_KEYS.REMEMBER_ME);
-
-                // Erase Cookies on force expired 401
-                this.eraseCookie(STORAGE_KEYS.TOKEN);
-                this.eraseCookie(STORAGE_KEYS.USER);
-
-                this.currentUser = null;
+            if (response.status === 401 || response.status === 400) {
+                console.warn('⚠️ Refresh token expired or invalid');
+                this._tokenExpired = true;
                 return false;
             }
 
             const data = await response.json();
 
-            if (data.success) {
-                this.saveToken(data.token, data.expiresIn);
-                console.log('✅ Token refreshed successfully, new expiry:', data.expiresIn);
+            if (data.success && data.token) {
+                this._tokenExpired = false;
+                this.saveToken(data.token, data.expiresIn || '30d');
+                if (data.refresh_token) {
+                    try { localStorage.setItem('cinestream_refresh_token', data.refresh_token); } catch (e) { }
+                }
+                console.log('✅ Token refreshed successfully');
                 return true;
             } else {
                 console.warn('⚠️ Token refresh failed:', data.message);

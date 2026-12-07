@@ -1,316 +1,1572 @@
-// js/top-comments.js
+/* public/js/top-comments.js
+ * Homepage Community Hub Engine ("Bình Luận Mới" + Real Analytics Leaderboards)
+ * 100% real data from GET /api/community/hub (& ?expanded=1), zero fake/mock data.
+ * Renders frosted cinema photo-glass cards with user avatar frames & custom name colors.
+ */
+(() => {
+    'use strict';
 
-document.addEventListener('DOMContentLoaded', () => {
-    initTopCommentsDashboard();
-});
+    const HUB_ENDPOINT = '/api/community/hub';
+    const HUB_EXPANDED_ENDPOINT = '/api/community/hub?expanded=1';
+    const FETCH_TIMEOUT_MS = 12000;
+    const IDLE_FALLBACK_MS = 1200;
 
-function generateSlug(str) {
-    return str.toLowerCase()
-        .replace(/à|á|ạ|ả|ã|â|ầ|ấ|ậ|ẩ|ẫ|ă|ằ|ắ|ặ|ẳ|ẵ/g, "a")
-        .replace(/è|é|ẹ|ẻ|ẽ|ê|ề|ế|ệ|ể|ễ/g, "e")
-        .replace(/ì|í|ị|ỉ|ĩ/g, "i")
-        .replace(/ò|ó|ọ|ỏ|õ|ô|ồ|ố|ộ|ổ|ỗ|ơ|ờ|ớ|ợ|ở|ỡ/g, "o")
-        .replace(/ù|ú|ụ|ủ|ũ|ư|ừ|ứ|ự|ử|ữ/g, "u")
-        .replace(/ỳ|ý|ỵ|ỷ|ỹ/g, "y")
-        .replace(/đ/g, "d")
-        .replace(/[^a-z0-9 -]/g, "")
-        .replace(/\s+/g, "-")
-        .replace(/-+/g, "-")
-        .replace(/^-+/, "")
-        .replace(/-+$/, "");
-}
-
-const FAKE_USERS = [
-    "Huy", "Tâm", "Diên Diên", "Cuong Dinh", "Tuan Pham", "phy", "Jane", 
-    "Minh Nhật", "Hoàng Quân", "Lan Anh", "Quốc Bảo", "Hải Đăng", "user_9921",
-    "Mọt Phim 2k", "Châu", "Tuấn Khải", "Bảo Châu", "Trần Kiên"
-];
-
-const FAKE_COMMENTS = [
-    "Hay", "Hay?", "Phim này xem cuốn thật sự nha", 
-    "lần trc đọc đã là 17 năm trước rồi bây h mới ra phim",
-    "Sao hông sub mấy cái tên nhân vật luôn nhỉ",
-    "7:48 Tùy Nguyện Thanh giết Mãn Đa trả thù vì đã tuột quần ảnh đó =)))))",
-    "chi tiết rất hay, từ đầu đến cuối...",
-    "cũng không thấy đề cập đến Alfi...",
-    "jane kla má ơi",
-    "Phim đỉnh thật sự, xem không rời mắt 1 giây nào 😍",
-    "Ae cho hỏi phần 2 khi nào ra vậy?",
-    "Nam chính đẹp trai xỉu ngang xỉu dọc",
-    "Cốt truyện hơi dễ đoán nhưng bù lại kỹ xảo quá tuyệt",
-    "Nhạc phim hay dã man, ai xin link OST với",
-    "Kết thúc buồn quá, khóc hết nước mắt luôn 😭",
-    "Tầm này cày lại lần 3 vẫn thấy hay",
-    "Voice diễn viên lồng tiếng nghe êm tai thế",
-    "10 điểm không có nhưng!",
-    "Chờ đợi mỏi mòn cuối cùng cũng có vietsub"
-];
-
-const MOCK_MOVIES = [
-    "Bóng Ma Anh Quốc: Người Bất Tử", "Trục Ngọc", 
-    "Monarch: Thế Giới Quái Thú (Phần 2)", "Trận Chiến Sau Trận Chiến", 
-    "Cỗ máy chiến tranh", "One Piece Live Action", "Mùa Rực Rỡ Của Em",
-    "Đếm Ngày Xa Mẹ", "Thiếu Niên Ca Hành", "Loki Season 2"
-];
-
-
-
-async function initTopCommentsDashboard() {
-    renderTheLoaiHot();
-    startRealtimeComments();
-    
-    // Lấy phim từ nhiều danh mục khác nhau của OPhim
-    try {
-        const endpoints = [
-            '/danh-sach/phim-bo?page=1',
-            '/danh-sach/phim-le?page=1',
-            '/danh-sach/hoat-hinh?page=1',
-            '/danh-sach/tv-shows?page=1',
-            '/danh-sach/phim-chieu-rap?page=1'
-        ];
-        
-        const responses = await Promise.all(
-            endpoints.map(ep => movieAPI.fetchWithFallback(ep).then(res => res.json()).then(data => movieAPI.normalizeResponse(data)).catch(() => null))
+    // Clean static dark cinema poster placeholder (never triggers network requests)
+    const POSTER_PLACEHOLDER =
+        'data:image/svg+xml;charset=UTF-8,' +
+        encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 116" width="80" height="116">' +
+                '<rect width="80" height="116" fill="#151928"/>' +
+                '<rect x="22" y="42" width="36" height="26" rx="4" fill="none" stroke="#3b4561" stroke-width="2.5"/>' +
+                '<polygon points="36,49 36,61 47,55" fill="#4b5778"/>' +
+            '</svg>'
         );
-        
-        let allMixedMovies = [];
-        let featuredMovies = [];
-        
-        // Mỗi danh mục chọn 3 bộ phim HOT NHẤT đưa lên thẻ bình luận lớn ở trên (Featured)
-        responses.forEach(data => {
-            if (data && data.data && data.data.items && data.data.items.length > 0) {
-                const sortedList = data.data.items.sort((a,b) => (b.view || 0) - (a.view || 0));
-                
-                if (sortedList.length > 0) {
-                    featuredMovies.push(...sortedList.slice(0, 3));
+
+    // Matches public/js/user-ui.js CSS frame ID -> class mapping (zero localStorage bleed)
+    const FRAME_ID_TO_CLASS = {
+        vien_don: 'av-frame-simple',
+        dut_doan: 'av-frame-dash',
+        vien_kep: 'av-frame-double',
+        hao_quang: 'av-frame-glow',
+        neon: 'av-frame-neon',
+        film: 'av-frame-film',
+        vhs: 'av-frame-vhs',
+        gradient: 'av-frame-gradient',
+        trai_tim: 'av-frame-heart',
+        tai_tho: 'av-frame-bunny',
+        canh_than: 'av-frame-angel-wings',
+        sung_quy: 'av-frame-devil',
+        ech_xanh: 'av-frame-frog',
+        meo_hong: 'av-frame-cat_pink',
+        cao_cam: 'av-frame-fox_orange',
+        meo_lam: 'av-frame-cat_blue',
+        rotate: 'av-frame-rotate',
+        sam_chop: 'av-frame-lightning',
+        lap_lanh: 'av-frame-sparkle',
+        hologram: 'av-frame-hologram-v2',
+        hoang_gia: 'av-frame-royal-v2',
+        vang_oscar: 'av-frame-oscar-v2',
+        cau_vong: 'av-frame-rainbow-v2',
+        rong_bay: 'av-frame-dragon',
+        meo_den: 'av-frame-purple_glow',
+        meo_canh: 'av-frame-rose',
+        phu_thuy: 'av-frame-witch-v2',
+        thien_than: 'av-frame-angel-v2',
+        fire: 'av-frame-fire-mythic',
+        ice: 'av-frame-ice-v2',
+        lightning2: 'av-frame-lightning-mythic',
+        gold_oscar: 'av-frame-oscar-v2',
+        sakura: 'av-frame-sakura',
+        matrix: 'av-frame-matrix',
+        cyber: 'av-frame-cyber',
+        galaxy: 'av-frame-galaxy-v2',
+        phoenix: 'av-frame-phoenix',
+        diamond: 'av-frame-diamond-v2',
+        winter: 'av-frame-snow',
+        dragon_v2: 'av-frame-dragon-v2',
+        king_crown: 'av-frame-king',
+        storm_v2: 'av-frame-storm'
+    };
+
+    const ICON_SVG = {
+        trendUp:
+            '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M2.5 11.25 6.4 7.35l2.45 2.45L13.5 5.15"/>' +
+                '<path d="M10.2 5.15h3.3v3.3"/>' +
+            '</svg>',
+        trendDown:
+            '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M2.5 4.75 6.4 8.65l2.45-2.45L13.5 10.85"/>' +
+                '<path d="M10.2 10.85h3.3v-3.3"/>' +
+            '</svg>',
+        trendSame:
+            '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
+                '<path d="M3.5 8h9"/>' +
+            '</svg>',
+        film:
+            '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<rect x="2" y="3" width="12" height="10" rx="2"/>' +
+                '<polygon points="6.6,5.8 10.6,8 6.6,10.2" fill="currentColor" stroke="none"/>' +
+            '</svg>',
+        upvote:
+            '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<circle cx="8" cy="8" r="6.2"/>' +
+                '<path d="M5.4 8.6 8 6l2.6 2.6"/>' +
+                '<path d="M8 6.4v4"/>' +
+            '</svg>',
+        downvote:
+            '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<circle cx="8" cy="8" r="6.2"/>' +
+                '<path d="M5.4 7.4 8 10l2.6-2.6"/>' +
+                '<path d="M8 9.6v-4"/>' +
+            '</svg>',
+        reply:
+            '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M3 4.2A1.7 1.7 0 0 1 4.7 2.5h6.6A1.7 1.7 0 0 1 13 4.2v4.6a1.7 1.7 0 0 1-1.7 1.7H7.2L4.2 13v-2.5H4.7A1.7 1.7 0 0 1 3 8.8V4.2Z"/>' +
+            '</svg>',
+        eye:
+            '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8Z"/>' +
+                '<circle cx="8" cy="8" r="2"/>' +
+            '</svg>',
+        commentMini:
+            '<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-1px;flex-shrink:0;" aria-hidden="true">' +
+                '<path d="M2.8 4.2A1.7 1.7 0 0 1 4.5 2.5h7a1.7 1.7 0 0 1 1.7 1.7v4.6a1.7 1.7 0 0 1-1.7 1.7H7.2L4 13v-2.5h.5a1.7 1.7 0 0 1-1.7-1.7V4.2Z"/>' +
+            '</svg>',
+        heartMini:
+            '<svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor" style="display:inline-block;vertical-align:-1px;flex-shrink:0;" aria-hidden="true">' +
+                '<path d="M8 13.8s-5.3-3.2-5.3-7.1A3.1 3.1 0 0 1 8 4.4a3.1 3.1 0 0 1 5.3 2.3c0 3.9-5.3 7.1-5.3 7.1Z"/>' +
+            '</svg>',
+        starMini:
+            '<svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor" style="display:inline-block;vertical-align:-1px;flex-shrink:0;" aria-hidden="true">' +
+                '<path d="m8 1.8 1.9 3.85 4.25.62-3.07 3 .72 4.23L8 11.5l-3.8 2 .72-4.23-3.07-3 4.25-.62L8 1.8Z"/>' +
+            '</svg>',
+        modalActive:
+            '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M12 2c.9 3.2-1.8 5.2-1.8 7.5 0 1.3.9 2.2 2 2.2 1.4 0 2.3-1.2 2.3-2.9 2.2 1.8 3.5 4.3 3.5 6.8A6 6 0 0 1 6 15.6c0-4 2.5-7.4 6-13.6Z"/>' +
+            '</svg>',
+        modalFavorite:
+            '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M12 21s-7.5-4.6-7.5-10.2A4.4 4.4 0 0 1 12 7.5a4.4 4.4 0 0 1 7.5 3.3C19.5 16.4 12 21 12 21Z"/>' +
+            '</svg>',
+        modalGenres:
+            '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>' +
+            '</svg>'
+    };
+
+    const MODAL_META = {
+        active: {
+            title: 'Sôi Nổi Nhất',
+            subtitle: 'Top 15 phim được xem & thảo luận nhiều nhất',
+            icon: ICON_SVG.modalActive
+        },
+        favorite: {
+            title: 'Yêu Thích Nhất',
+            subtitle: 'Top 15 phim được yêu thích & đánh giá cao nhất',
+            icon: ICON_SVG.modalFavorite
+        },
+        genres: {
+            title: 'Thể Loại Hot',
+            subtitle: 'Top 15 thể loại được xem nhiều nhất',
+            icon: ICON_SVG.modalGenres
+        }
+    };
+
+    const state = {
+        initialized: false,
+        hubLoaded: false,
+        hubLoading: false,
+        hubData: null,
+        expandedData: null,
+        expandedPromise: null,
+        activeModalType: null,
+        lastFocusedEl: null,
+        carouselUpdateFn: null
+    };
+
+    // -------------------------------------------------------------------------
+    // Security & Sanitization Helpers
+    // -------------------------------------------------------------------------
+    function escapeHtml(val) {
+        if (val === null || val === undefined) return '';
+        return String(val)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function escapeAttr(val) {
+        if (val === null || val === undefined) return '';
+        return String(val)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;')
+            .replace(/`/g, '&#96;');
+    }
+
+    function sanitizeUrl(raw) {
+        if (typeof raw !== 'string') return '';
+        const trimmed = raw.trim();
+        if (!trimmed) return '';
+        if (/[\u0000-\u001F\u007F]/.test(trimmed)) return '';
+
+        // Allow safe root-relative paths (reject protocol-relative "//")
+        if (trimmed.startsWith('/')) {
+            if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) return '';
+            return trimmed;
+        }
+
+        // Only allow http:// and https:// absolute URLs (blocks javascript:, data:, vbscript:, etc.)
+        if (/^https?:\/\//i.test(trimmed)) {
+            try {
+                const parsed = new URL(trimmed);
+                if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                    return parsed.href;
                 }
-                
-                if (sortedList.length >= 6) {
-                    allMixedMovies.push(...sortedList.slice(3, 6));
+            } catch (_) {
+                return '';
+            }
+        }
+        return '';
+    }
+
+    function sanitizeCssUrl(raw) {
+        const safe = sanitizeUrl(raw);
+        if (!safe) return '';
+        return safe
+            .replace(/\\/g, '%5C')
+            .replace(/'/g, '%27')
+            .replace(/"/g, '%22')
+            .replace(/\(/g, '%28')
+            .replace(/\)/g, '%29');
+    }
+
+    function sanitizeFrameUrl(raw) {
+        if (typeof raw !== 'string') return '';
+        const trimmed = raw.trim();
+        if (!trimmed) return '';
+        if (
+            trimmed.includes('cdn.discordapp.com') ||
+            trimmed.includes('aphim-super@cdn-frames') ||
+            trimmed.includes('/images/frames/')
+        ) {
+            const match = trimmed.match(/a_[a-f0-9]{32}/i);
+            if (match) {
+                return (
+                    'https://cdn.jsdelivr.net/gh/AlanTran-IT/static-assets@main/frames/' +
+                    match[0] +
+                    '.png'
+                );
+            }
+        }
+        return trimmed;
+    }
+
+    function sanitizeHexColor(raw, fallback) {
+        const defaultHex = fallback || '#6366f1';
+        if (typeof raw !== 'string') return defaultHex;
+        const trimmed = raw.trim();
+        return /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(trimmed) ? trimmed : defaultHex;
+    }
+
+    function buildMovieUrl(slug) {
+        if (typeof slug !== 'string') return '/';
+        const clean = slug.trim().replace(/^\/+/, '');
+        if (!clean) return '/';
+        return '/phim/' + encodeURIComponent(clean);
+    }
+
+    function buildGenreUrl(slug) {
+        if (typeof slug !== 'string') return '/categories';
+        const clean = slug.trim();
+        if (!clean) return '/categories';
+        return '/categories?category=' + encodeURIComponent(clean);
+    }
+
+    // -------------------------------------------------------------------------
+    // Avatar Frame & Custom Name Color Resolvers (Isolated per Comment Author)
+    // -------------------------------------------------------------------------
+    function resolveCommentFrame(c) {
+        if (!c || typeof c !== 'object') return { type: 'none', value: '' };
+
+        const rawId = typeof c.equippedFrame === 'string' ? c.equippedFrame.trim() : '';
+        const frameId = rawId === 'frame_none' || rawId === 'none' ? '' : rawId;
+        let url = typeof c.equippedFrameUrl === 'string' ? c.equippedFrameUrl.trim() : '';
+        let cls = typeof c.equippedFrameClass === 'string' ? c.equippedFrameClass.trim() : '';
+
+        if (!url && frameId && (/^https?:\/\//i.test(frameId) || frameId.startsWith('/'))) {
+            url = frameId;
+        }
+
+        if (!url && !cls && frameId) {
+            if (typeof window.resolveFrameUrl === 'function') {
+                const resolved = window.resolveFrameUrl(frameId);
+                if (typeof resolved === 'string' && resolved.trim()) {
+                    url = resolved.trim();
                 }
             }
-        });
-        
-        // Trộn ngẫu nhiên slider ở trên để phim các danh mục đan xen nhau
-        featuredMovies = featuredMovies.sort(() => 0.5 - Math.random());
-        
-        // Cập nhật khung Featured Comments bằng 15 bộ đỉnh nhất (mỗi danh mục 3 bộ)
-        renderFeaturedComments(featuredMovies);
-        
-        // Trộn ngẫu nhiên lại lần cuối và chia đều ra 2 cột (Sôi Nổi Nhất và Yêu Thích Nhất)
-        allMixedMovies = allMixedMovies.sort(() => 0.5 - Math.random());
-        
-        if (allMixedMovies.length >= 10) {
-            const soiNoi = allMixedMovies.slice(0, 5);
-            const yeuThich = allMixedMovies.slice(5, 10);
-            
-            renderMovieList('tc-soi-noi', soiNoi, 'views');
-            renderMovieList('tc-yeu-thich', yeuThich, 'rating'); // Yêu thích sẽ hiển thị Rate 10 sao
+            if (!url && window.DISCORD_FRAMES_MAP && typeof window.DISCORD_FRAMES_MAP[frameId] === 'string') {
+                url = window.DISCORD_FRAMES_MAP[frameId];
+            }
+            if (!url && !cls && window._shopFramesMap && window._shopFramesMap[frameId]) {
+                const shopItem = window._shopFramesMap[frameId];
+                if (typeof shopItem.frameImg === 'string' && shopItem.frameImg.trim()) {
+                    url = shopItem.frameImg.trim();
+                }
+                if (typeof shopItem.class === 'string' && shopItem.class.trim()) {
+                    cls = shopItem.class.trim();
+                }
+            }
         }
-    } catch(err) {
-        console.error("Failed to fetch top comments movies", err);
+
+        if (url) {
+            const safeFrameUrl = sanitizeUrl(sanitizeFrameUrl(url));
+            if (safeFrameUrl) {
+                return { type: 'url', value: safeFrameUrl };
+            }
+        }
+
+        if (cls && /^av-frame-[a-z0-9_-]+$/i.test(cls)) {
+            return { type: 'class', value: cls };
+        }
+
+        if (frameId) {
+            if (Object.prototype.hasOwnProperty.call(FRAME_ID_TO_CLASS, frameId)) {
+                return { type: 'class', value: FRAME_ID_TO_CLASS[frameId] };
+            }
+            if (/^av-frame-[a-z0-9_-]+$/i.test(frameId)) {
+                return { type: 'class', value: frameId };
+            }
+        }
+
+        return { type: 'none', value: '' };
     }
-    
-    // Setup scroll arrows
-    const featuredWrapper = document.getElementById('tc-featured-container');
-    const btnLeft = document.getElementById('tc-scroll-left');
-    const btnRight = document.getElementById('tc-scroll-right');
-    
-    if (featuredWrapper && btnLeft && btnRight) {
-        btnLeft.addEventListener('click', () => {
-            featuredWrapper.scrollBy({ left: -320, behavior: 'smooth' });
-        });
-        btnRight.addEventListener('click', () => {
-            featuredWrapper.scrollBy({ left: 320, behavior: 'smooth' });
-        });
-        
-        // Tự động chuyển qua bài viết kế tiếp (Auto-play / auto scroll) sau mỗi 4 giây
-        setInterval(() => {
-            if (featuredWrapper.scrollLeft + featuredWrapper.clientWidth >= featuredWrapper.scrollWidth - 10) {
-                featuredWrapper.scrollTo({ left: 0, behavior: 'smooth' });
+
+    function resolveNameColorStyle(colorId) {
+        if (typeof colorId !== 'string') return '';
+        const cleanId = colorId.trim();
+        if (!cleanId || cleanId === 'color_default' || cleanId === 'none') return '';
+        const map = window.NAME_COLORS_MAP;
+        if (!map || typeof map !== 'object') return '';
+        if (!Object.prototype.hasOwnProperty.call(map, cleanId)) return '';
+        const entry = map[cleanId];
+        if (!entry || typeof entry.textStyle !== 'string') return '';
+        return entry.textStyle.trim();
+    }
+
+    // -------------------------------------------------------------------------
+    // Formatting Helpers
+    // -------------------------------------------------------------------------
+    function formatCompactNumber(value) {
+        const num = Number(value);
+        if (!Number.isFinite(num) || num <= 0) return '0';
+        if (num >= 1000000) {
+            const m = num / 1000000;
+            return (m >= 10 ? m.toFixed(0) : m.toFixed(1).replace(/\.0$/, '')) + 'M';
+        }
+        if (num >= 1000) {
+            const k = num / 1000;
+            return (k >= 100 ? k.toFixed(0) : k.toFixed(1).replace(/\.0$/, '')) + 'K';
+        }
+        return Math.round(num).toLocaleString('vi-VN');
+    }
+
+    function formatRelativeTimeVi(isoStr) {
+        if (!isoStr) return '';
+        const ts = Date.parse(isoStr);
+        if (!Number.isFinite(ts)) return '';
+        const diffSec = Math.floor((Date.now() - ts) / 1000);
+        if (diffSec < 60) return 'Vừa xong';
+        if (diffSec < 3600) return Math.floor(diffSec / 60) + ' phút trước';
+        if (diffSec < 86400) return Math.floor(diffSec / 3600) + ' giờ trước';
+        if (diffSec < 86400 * 7) return Math.floor(diffSec / 86400) + ' ngày trước';
+        const d = new Date(ts);
+        const day = String(d.getDate()).padStart(2, '0');
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        return day + '/' + month;
+    }
+
+    function getUserInitial(name) {
+        if (typeof name !== 'string') return '?';
+        const clean = name.trim();
+        if (!clean) return '?';
+        const chars = Array.from(clean);
+        return (chars[0] || '?').toUpperCase();
+    }
+
+    function getRankClass(rank) {
+        if (rank === 1) return ' rank-1';
+        if (rank === 2) return ' rank-2';
+        if (rank === 3) return ' rank-3';
+        return '';
+    }
+
+    function renderTrendIcon(trend) {
+        if (trend === 'up') {
+            return '<span class="tc-trend is-up" aria-hidden="true">' + ICON_SVG.trendUp + '</span>';
+        }
+        if (trend === 'down') {
+            return '<span class="tc-trend is-down" aria-hidden="true">' + ICON_SVG.trendDown + '</span>';
+        }
+        return '<span class="tc-trend is-same" aria-hidden="true">' + ICON_SVG.trendSame + '</span>';
+    }
+
+    // -------------------------------------------------------------------------
+    // Network Helper (Timeout-safe, Zero Uncaught Errors)
+    // -------------------------------------------------------------------------
+    async function fetchJsonSafe(url) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timerId = controller
+            ? window.setTimeout(() => {
+                  try {
+                      controller.abort();
+                  } catch (_) {
+                      // ignore abort errors
+                  }
+              }, FETCH_TIMEOUT_MS)
+            : null;
+
+        try {
+            const res = await fetch(url, {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                signal: controller ? controller.signal : undefined
+            });
+            if (!res.ok) return null;
+            const json = await res.json();
+            if (!json || json.success === false || !json.data) return null;
+            return json.data;
+        } catch (_) {
+            return null;
+        } finally {
+            if (timerId !== null) window.clearTimeout(timerId);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Delegated Image Error Handling (Zero Broken Icons & Zero Inline JS)
+    // -------------------------------------------------------------------------
+    function bindImageErrorDelegation(rootEl) {
+        if (!rootEl || rootEl.dataset.tcImgErrBound === '1') return;
+        rootEl.dataset.tcImgErrBound = '1';
+
+        rootEl.addEventListener(
+            'error',
+            (e) => {
+                const target = e.target;
+                if (!target || target.tagName !== 'IMG') return;
+
+                if (target.classList.contains('tc-avatar-frame-overlay')) {
+                    const wrap = target.closest('.tc-avatar-wrap');
+                    if (wrap) {
+                        wrap.classList.remove('has-frame');
+                        const av = wrap.querySelector('.tc-avatar');
+                        if (av) av.classList.remove('is-framed');
+                    }
+                    target.remove();
+                    return;
+                }
+
+                if (target.classList.contains('tc-avatar-img')) {
+                    if (target.dataset.tcAvatarFallback !== '1') {
+                        target.dataset.tcAvatarFallback = '1';
+                        target.src = '/images/avatars/anime-girl-1.webp';
+                        return;
+                    }
+                    const initial = target.getAttribute('data-tc-fallback') || '?';
+                    const fallbackSpan = document.createElement('span');
+                    fallbackSpan.className = 'tc-avatar-fallback';
+                    fallbackSpan.textContent = initial;
+                    if (target.parentNode) {
+                        target.parentNode.replaceChild(fallbackSpan, target);
+                    }
+                    return;
+                }
+
+                if (target.classList.contains('ap-anim-emoji')) {
+                    if (typeof window.__apEmojiFallback === 'function') {
+                        window.__apEmojiFallback(target);
+                    } else if (target.parentNode) {
+                        target.parentNode.replaceChild(document.createTextNode(target.alt || ''), target);
+                    }
+                    return;
+                }
+
+                if (
+                    (target.classList.contains('tc-card-poster') ||
+                        target.classList.contains('tc-rank-poster')) &&
+                    target.dataset.tcFallbackApplied !== '1'
+                ) {
+                    target.dataset.tcFallbackApplied = '1';
+                    target.src = POSTER_PLACEHOLDER;
+                }
+            },
+            true
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Renderers
+    // -------------------------------------------------------------------------
+    function renderStatsSummary(summary) {
+        const el = document.getElementById('tcStatsSummary');
+        if (!el || !summary || typeof summary !== 'object') return;
+
+        const totalViews = Math.max(0, Number(summary.totalViews) || 0);
+        const totalComments = Math.max(0, Number(summary.totalComments) || 0);
+        const totalFavorites = Math.max(0, Number(summary.totalFavorites) || 0);
+
+        const chips = [];
+        if (totalViews > 0) {
+            chips.push(
+                '<span class="tc-stat-chip" title="Tổng lượt xem thực tế">' +
+                    ICON_SVG.eye +
+                    ' <strong>' +
+                    escapeHtml(formatCompactNumber(totalViews)) +
+                    '</strong> lượt xem</span>'
+            );
+        }
+        if (totalComments > 0) {
+            chips.push(
+                '<span class="tc-stat-chip" title="Tổng bình luận cộng đồng">' +
+                    ICON_SVG.reply +
+                    ' <strong>' +
+                    escapeHtml(formatCompactNumber(totalComments)) +
+                    '</strong> bình luận</span>'
+            );
+        }
+        if (chips.length < 2 && totalFavorites > 0) {
+            chips.push(
+                '<span class="tc-stat-chip" title="Tổng lượt yêu thích">' +
+                    ICON_SVG.heartMini +
+                    ' <strong>' +
+                    escapeHtml(formatCompactNumber(totalFavorites)) +
+                    '</strong> yêu thích</span>'
+            );
+        }
+
+        if (chips.length > 0) {
+            el.innerHTML = chips.join('');
+            el.classList.add('is-ready');
+        }
+    }
+
+    function getLocalCurrentUserSync() {
+        try {
+            const raw = localStorage.getItem('cinestream_user') || localStorage.getItem('user');
+            if (!raw) return null;
+            const u = JSON.parse(raw);
+            return (u && typeof u === 'object') ? u : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function resolveCommentAvatarUrl(rawAvatar, seed, gender) {
+        const clean = sanitizeUrl(rawAvatar);
+        if (clean && !/api\.dicebear\.com/i.test(clean)) return clean;
+        if (typeof window.getDefaultAnimeAvatar === 'function') {
+            return window.getDefaultAnimeAvatar(seed || 'member', gender || '');
+        }
+        return '/images/avatars/anime-girl-1.webp';
+    }
+
+    function renderRecentComments(comments) {
+        const track = document.getElementById('tcFeaturedCarousel');
+        if (!track) return;
+
+        const list = Array.isArray(comments) ? comments : [];
+        if (list.length === 0) {
+            track.innerHTML =
+                '<div class="tc-empty-state">Chưa có bình luận mới nào. Hãy là người đầu tiên chia sẻ cảm nhận!</div>';
+            if (typeof state.carouselUpdateFn === 'function') {
+                window.requestAnimationFrame(state.carouselUpdateFn);
+            }
+            return;
+        }
+
+        const localUser = getLocalCurrentUserSync();
+        const localUid = localUser ? String(localUser.id || localUser._id || '').trim() : '';
+        const localName = localUser ? String(localUser.name || localUser.displayName || '').trim().toLowerCase() : '';
+
+        const html = list
+            .map((rawItem) => {
+                if (!rawItem || typeof rawItem !== 'object') return '';
+                // Instant 0ms local aesthetic sync when a card belongs to the currently signed-in user
+                let c = rawItem;
+                const itemUid = typeof rawItem.userId === 'string' ? rawItem.userId.trim() : '';
+                const itemNameLow = String(rawItem.userName || '').trim().toLowerCase();
+                const isOwnComment = Boolean(
+                    localUser && (
+                        (localUid && itemUid && localUid === itemUid) ||
+                        ((!localUid || !itemUid) && localName && itemNameLow && localName === itemNameLow)
+                    )
+                );
+                if (isOwnComment) {
+                    const localColor = typeof window.getEquippedColorId === 'function'
+                        ? window.getEquippedColorId(localUser)
+                        : (localUser.equipped_color || localUser.equippedColor || '');
+                    const localBadge = typeof window.getEquippedBadge === 'function'
+                        ? window.getEquippedBadge(localUser)
+                        : (localUser.equipped_badge || localUser.equippedBadge || '');
+                    const localGender = typeof window.getUserGender === 'function'
+                        ? window.getUserGender(localUser)
+                        : (localUser.gender || '');
+                    const localIcon = typeof window.getUserNameIcon === 'function'
+                        ? window.getUserNameIcon(localUser)
+                        : (localUser.nameIcon || localUser.name_icon || '');
+                    const localAvatar = localUser.avatar || localUser.avatar_url || localStorage.getItem('user_avatar') || '';
+                    const hasLocalIconKey = (
+                        localUser.nameIcon !== undefined ||
+                        localUser.name_icon !== undefined ||
+                        localStorage.getItem('ap_user_name_icon') !== null
+                    );
+                    c = Object.assign({}, rawItem, {
+                        userAvatar: (localAvatar && !/api\.dicebear\.com/i.test(localAvatar)) ? localAvatar : rawItem.userAvatar,
+                        equippedColor: localColor || rawItem.equippedColor,
+                        equippedBadge: localBadge || rawItem.equippedBadge,
+                        gender: localGender || rawItem.gender,
+                        nameIcon: hasLocalIconKey ? localIcon : rawItem.nameIcon,
+                        equippedFrame: localUser.equipped_frame || localUser.equippedFrame || rawItem.equippedFrame
+                    });
+                }
+
+                const userName = String(c.userName || 'Thành viên').trim() || 'Thành viên';
+                const initial = getUserInitial(userName);
+                const isAdmin = Boolean(c.isAdmin || c.userRole === 'admin');
+                const isVip = !isAdmin && Boolean(c.isVip || c.userRole === 'vip');
+                const avatarRoleCls = isAdmin ? 'is-admin' : isVip ? 'is-vip' : 'is-member';
+
+                const safeAvatar = resolveCommentAvatarUrl(c.userAvatar, c.userId || userName, c.gender);
+                const avatarInner =
+                    '<img class="tc-avatar-img" src="' +
+                    escapeAttr(safeAvatar) +
+                    '" alt="' +
+                    escapeAttr(userName) +
+                    '" width="38" height="38" loading="eager" decoding="async" referrerpolicy="no-referrer" data-tc-fallback="' +
+                    escapeAttr(initial) +
+                    '">';
+
+                const frameInfo = resolveCommentFrame(c);
+                let avatarWrapHtml = '';
+                if (frameInfo.type === 'url') {
+                    avatarWrapHtml =
+                        '<div class="tc-avatar-wrap has-frame">' +
+                            '<div class="tc-avatar is-framed ' + avatarRoleCls + '">' +
+                                avatarInner +
+                            '</div>' +
+                            '<img class="tc-avatar-frame-overlay" src="' +
+                                escapeAttr(frameInfo.value) +
+                                '" alt="" loading="eager" decoding="async" referrerpolicy="no-referrer">' +
+                        '</div>';
+                } else if (frameInfo.type === 'class') {
+                    avatarWrapHtml =
+                        '<div class="tc-avatar-wrap has-css-frame">' +
+                            '<div class="tc-avatar shop-frame-wrap size-xs ' +
+                                escapeAttr(frameInfo.value) +
+                                ' ' +
+                                avatarRoleCls +
+                                '">' +
+                                avatarInner +
+                            '</div>' +
+                        '</div>';
+                } else {
+                    avatarWrapHtml =
+                        '<div class="tc-avatar-wrap">' +
+                            '<div class="tc-avatar ' + avatarRoleCls + '">' +
+                                avatarInner +
+                            '</div>' +
+                        '</div>';
+                }
+
+                const cleanColorId = (typeof c.equippedColor === 'string' && c.equippedColor.trim() && c.equippedColor !== 'color_default' && c.equippedColor !== 'none')
+                    ? c.equippedColor.trim().replace(/[^a-z0-9_-]/gi, '')
+                    : '';
+                const hasCustomColor = Boolean(cleanColorId && window.NAME_COLORS_MAP && window.NAME_COLORS_MAP[cleanColorId]);
+                const nameClass = hasCustomColor
+                    ? ('tc-author-name ap-nc-' + cleanColorId + ' has-custom-name-color ap-nc-dark-surface')
+                    : 'tc-author-name';
+
+                const flairHtml = typeof window.renderUserFlairHtml === 'function'
+                    ? window.renderUserFlairHtml(c.nameIcon || '', c.gender || '', { size: 'xs' })
+                    : '';
+
+                const rawBadgeText = String(c.equippedBadge || c.userBadge || '').trim();
+                const isCustomBadge = Boolean(rawBadgeText && !/^lv\.\d+$/i.test(rawBadgeText));
+                let roleBadgeHtml = '';
+                if (typeof window.renderUserBadgeHtml === 'function' && (isCustomBadge || isAdmin || isVip)) {
+                    const displayBadge = isCustomBadge ? rawBadgeText : (isAdmin ? 'ADMIN TOP 1' : 'VIP PRO');
+                    roleBadgeHtml = window.renderUserBadgeHtml(displayBadge, 'tc-modern-title-badge', { darkSurface: true });
+                } else if (isAdmin) {
+                    roleBadgeHtml = '<span class="tc-role-badge is-admin">ADMIN</span>';
+                } else if (isVip) {
+                    roleBadgeHtml = '<span class="tc-role-badge is-vip">VIP</span>';
+                }
+
+                const movieHref = buildMovieUrl(c.movieSlug);
+                const movieName = String(c.movieName || 'Xem phim').trim() || 'Xem phim';
+                const episodeName = typeof c.episodeName === 'string' ? c.episodeName.trim() : '';
+
+                const rawBackdrop = c.movieBackdrop || c.moviePoster || '';
+                const safeBackdropCss = sanitizeCssUrl(rawBackdrop);
+                const backdropStyle = safeBackdropCss
+                    ? ' style="background-image:url(\'' + escapeAttr(safeBackdropCss) + '\')"'
+                    : '';
+
+                const safePoster = sanitizeUrl(c.moviePoster || c.movieBackdrop || '');
+                const posterSrc = safePoster || POSTER_PLACEHOLDER;
+
+                const rawContent = typeof c.content === 'string' ? c.content.trim() : '';
+                let displayContent = rawContent;
+                if (c.isSpoiler) {
+                    displayContent = 'Bình luận có tiết lộ nội dung — nhấn để xem chi tiết';
+                } else if (!displayContent && c.gifUrl) {
+                    displayContent = '[Đã gửi một ảnh GIF]';
+                } else if (!displayContent) {
+                    displayContent = 'Đã chia sẻ cảm nhận về bộ phim này';
+                }
+
+                const relTime = formatRelativeTimeVi(c.createdAt);
+                const isoAttr = typeof c.createdAt === 'string' ? c.createdAt : '';
+                const likes = Math.max(0, Number(c.likes) || 0);
+                const dislikes = Math.max(0, Number(c.dislikes) || 0);
+                const replies = Math.max(0, Number(c.repliesCount) || 0);
+
+                return (
+                    '<article class="tc-comment-card">' +
+                        '<div class="tc-card-backdrop"' + backdropStyle + '></div>' +
+                        '<div class="tc-card-scrim"></div>' +
+                        '<div class="tc-card-inner">' +
+                            '<div class="tc-card-head">' +
+                                '<div class="tc-card-head-left">' +
+                                    '<div class="tc-card-author">' +
+                                        avatarWrapHtml +
+                                        '<div class="tc-author-meta">' +
+                                            '<div class="tc-author-name-row">' +
+                                                '<span class="' + nameClass + '" title="' + escapeAttr(userName) + '">' +
+                                                    escapeHtml(userName) +
+                                                '</span>' +
+                                                flairHtml +
+                                            '</div>' +
+                                            '<div class="tc-author-sub-row">' +
+                                                roleBadgeHtml +
+                                                '<time class="tc-author-time"' +
+                                                    (isoAttr ? ' datetime="' + escapeAttr(isoAttr) + '"' : '') +
+                                                '>' + escapeHtml(relTime) + '</time>' +
+                                            '</div>' +
+                                        '</div>' +
+                                    '</div>' +
+                                    '<a class="tc-card-text-link" href="' + escapeAttr(movieHref) + '">' +
+                                        '<p class="tc-card-text">' +
+                                            (typeof window.renderAnimatedTextEmojis === 'function'
+                                                ? window.renderAnimatedTextEmojis(escapeHtml(displayContent), { eager: true })
+                                                : escapeHtml(displayContent)) +
+                                        '</p>' +
+                                    '</a>' +
+                                '</div>' +
+                                '<a class="tc-card-poster-link" href="' + escapeAttr(movieHref) + '" title="' + escapeAttr(movieName) + '">' +
+                                    '<img class="tc-card-poster" src="' + escapeAttr(posterSrc) + '" alt="' + escapeAttr(movieName) + '" width="58" height="84" loading="eager" decoding="async" referrerpolicy="no-referrer">' +
+                                '</a>' +
+                            '</div>' +
+                            '<a class="tc-card-movie-pill" href="' + escapeAttr(movieHref) + '" title="' + escapeAttr(movieName) + '">' +
+                                '<span class="tc-movie-pill-icon" aria-hidden="true">' + ICON_SVG.film + '</span>' +
+                                '<span class="tc-card-movie-name">' + escapeHtml(movieName) + '</span>' +
+                                (episodeName
+                                    ? '<span class="tc-card-ep-tag">' + escapeHtml(episodeName) + '</span>'
+                                    : '') +
+                            '</a>' +
+                            '<div class="tc-card-footer">' +
+                                '<div class="tc-card-metrics">' +
+                                    '<span class="tc-metric-item tc-metric-up" title="Lượt thích">' +
+                                        ICON_SVG.upvote + ' <span>' + escapeHtml(formatCompactNumber(likes)) + '</span>' +
+                                    '</span>' +
+                                    '<span class="tc-metric-item tc-metric-down" title="Không thích">' +
+                                        ICON_SVG.downvote + ' <span>' + escapeHtml(formatCompactNumber(dislikes)) + '</span>' +
+                                    '</span>' +
+                                    '<span class="tc-metric-item tc-metric-reply" title="Phản hồi">' +
+                                        ICON_SVG.reply + ' <span>' + escapeHtml(formatCompactNumber(replies)) + '</span>' +
+                                    '</span>' +
+                                '</div>' +
+                                '<span class="tc-card-go-cue" aria-hidden="true">&rarr;</span>' +
+                            '</div>' +
+                        '</div>' +
+                    '</article>'
+                );
+            })
+            .join('');
+
+        track.innerHTML = html;
+        if (typeof state.carouselUpdateFn === 'function') {
+            window.requestAnimationFrame(state.carouselUpdateFn);
+        }
+    }
+
+    let sparkGradSeq = 0;
+
+    function renderSparklineSvg(trafficLabel, isDown, seed) {
+        // Sharp stock-ticker polyline chart optically centered in 54x22 (visible band y=3.5..18.5, mid=11)
+        const m = String(trafficLabel || '').match(/([+-]?\d+)/);
+        const pct = m ? parseInt(m[1], 10) : (/đột\s*biến/i.test(String(trafficLabel || '')) ? 250 : 60);
+        const variant = Math.abs(Number(seed) || 0) % 3;
+        const gradId = 'tcSpkG' + (++sparkGradSeq);
+        let strokePath;
+        let endY;
+        let baseY = 17;
+        if (isDown) {
+            strokePath = 'M1 4.5 L7 8 L13 5.5 L19 11.5 L25 9 L31 14.5 L37 12 L43 17 L47 15 L50.5 18.5';
+            endY = 18.5;
+            baseY = 6;
+        } else if (pct >= 160) {
+            strokePath = 'M1 18.5 L7 15 L12 17.5 L18 11.5 L23 14.5 L29 8.5 L34 11.5 L40 6 L45 8 L50.5 3.5';
+            endY = 3.5;
+        } else if (pct >= 120) {
+            strokePath = 'M1 17.5 L6 18.8 L12 13.8 L17 16.5 L23 10.8 L28 13.5 L34 8 L40 10.2 L45 6.2 L50.5 4.5';
+            endY = 4.5;
+        } else if (pct >= 80) {
+            if (variant === 0) {
+                strokePath = 'M1 17 L7 14.2 L13 18 L19 13 L25 16 L31 10 L37 12.8 L43 7.5 L47 9.5 L50.5 6';
+                endY = 6;
+            } else if (variant === 1) {
+                strokePath = 'M1 15.2 L6 18.5 L12 15 L18 17.5 L24 11.5 L30 14.2 L36 8.5 L42 11.2 L46 7.5 L50.5 5.5';
+                endY = 5.5;
             } else {
-                featuredWrapper.scrollBy({ left: 320, behavior: 'smooth' });
+                strokePath = 'M1 18 L7 13 L13 16.8 L19 11.2 L25 14.8 L31 12 L37 8 L43 11.2 L47 7.8 L50.5 6.2';
+                endY = 6.2;
             }
-        }, 4000);
-    }
-}
-
-function renderFeaturedComments(movies) {
-    const container = document.getElementById('tc-featured-container');
-    if (!container) return;
-    if (!movies || movies.length === 0) return;
-    
-    container.innerHTML = movies.map((m, i) => {
-        const user = FAKE_USERS[Math.floor(Math.random() * FAKE_USERS.length)];
-        const text = FAKE_COMMENTS[Math.floor(Math.random() * FAKE_COMMENTS.length)];
-        const rawImg = m.thumb_url || m.poster_url || '';
-        const thumbUrl = (typeof imageOptimizer !== 'undefined' && rawImg)
-            ? imageOptimizer.optimizeImageUrl(rawImg, 400, 80)
-            : (rawImg.startsWith('http') ? rawImg : `https://phimimg.com/${rawImg}`);
-        const avatarUrl = `https://i.pravatar.cc/150?img=${i + 10}`;
-        const genderIcons = ['all_inclusive', 'female', 'male'];
-        const gender = genderIcons[Math.floor(Math.random() * genderIcons.length)];
-        
-        return `
-        <a href="/phim/${m.slug}" class="tc-featured-card cursor-pointer">
-            <div class="tc-featured-bg-blur" style="background-image: url('${thumbUrl}')"></div>
-            <div class="tc-featured-bg-overlay"></div>
-            <img data-src="${thumbUrl}" alt="${m.name}" class="tc-featured-movie" 
-                 data-tmdb-slug="${m.slug}"
-                 data-tmdb-id="${m.tmdb?.id || ''}"
-                 data-tmdb-name="${(m.name || '').replace(/"/g, '&quot;')}"
-                 data-tmdb-year="${m.year || ''}"
-                 data-tmdb-type="poster"
-                 src="data:image/svg+xml;charset=UTF-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22600%22%3E%3Crect fill=%22%23111%22 width=%22400%22 height=%22600%22/%3E%3C/svg%3E"
-                 onerror="this.onerror=null; this.src='data:image/svg+xml;charset=UTF-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22600%22%3E%3Crect fill=%22%23111%22 width=%22400%22 height=%22600%22/%3E%3Ctext fill=%22%23555%22 x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 alignment-baseline=%22middle%22 font-family=%22sans-serif%22 font-size=%2220%22%3ENo Image%3C/text%3E%3C/svg%3E'"/>
-            
-            <div class="tc-featured-card-content">
-                <div class="tc-featured-user">
-                    <div class="tc-avatar-large">
-                        <img src="${avatarUrl}" alt="${user}" onerror="this.style.display='none'">
-                    </div>
-                    <div class="tc-featured-name">
-                        ${Math.random() > 0.5 ? '<span class="border border-[#10b981] text-white rounded px-1 text-[10px] mr-1 flex items-center justify-center bg-transparent">ROX</span>' : ''}
-                        ${user} <span class="material-icons-round gender-icon text-[14px] ml-1">${gender}</span>
-                    </div>
-                </div>
-                <div class="tc-featured-text">${text}</div>
-                
-                <div class="tc-metrics">
-                    <div class="tc-metric"><span class="material-icons-round">arrow_circle_up</span> ${Math.floor(Math.random() * 50)}</div>
-                    <div class="tc-metric"><span class="material-icons-round">arrow_circle_down</span> 0</div>
-                    <div class="tc-metric"><span class="material-icons-round">chat</span> ${Math.floor(Math.random() * 10)}</div>
-                </div>
-            </div>
-        </a>
-    `}).join('');
-}
-
-function renderMovieList(elementId, items, displayMode = 'views') {
-    const container = document.getElementById(elementId);
-    if (!container) return;
-    
-    container.innerHTML = items.map((item, index) => {
-        const rawImg = item.thumb_url || item.poster_url || '';
-        const thumbUrl = (typeof imageOptimizer !== 'undefined' && rawImg)
-            ? imageOptimizer.optimizeImageUrl(rawImg, 200, 75)
-            : (rawImg.startsWith('http') ? rawImg : `https://phimimg.com/${rawImg}`);
-        
-        // Giả lập view cao và rating 9.5-10
-        const views = Math.floor(Math.random() * 500) + 100; // 100k - 600k
-        const rating = (Math.random() * 0.5 + 9.5).toFixed(1); // 9.5 - 10 sao
-        
-        const metaHtml = displayMode === 'views' 
-            ? `<div class="tc-list-meta" style="color:#3b82f6;"><span class="material-icons-round" style="font-size:11px;vertical-align:-1px;">visibility</span> ${views}K bình luận</div>`
-            : `<div class="tc-list-meta" style="color:#ef4444;"><span class="material-icons-round" style="font-size:11px;vertical-align:-1px;">star</span> 10 / 10</div>`;
-
-        return `
-        <a href="/phim/${item.slug}" class="tc-list-item group">
-            <span class="tc-list-rank">${index + 1}.</span>
-            <span class="tc-list-dash material-icons-round">trending_up</span>
-            <img data-src="${thumbUrl}" class="tc-list-thumbnail" alt="${item.name}" 
-                 data-tmdb-slug="${item.slug}"
-                 data-tmdb-id="${item.tmdb?.id || ''}"
-                 data-tmdb-name="${(item.name || '').replace(/"/g, '&quot;')}"
-                 data-tmdb-year="${item.year || ''}"
-                 data-tmdb-type="poster"
-                 src="data:image/svg+xml;charset=UTF-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22600%22%3E%3Crect fill=%22%23111%22 width=%22400%22 height=%22600%22/%3E%3C/svg%3E"
-                 onerror="this.onerror=null; this.src='data:image/svg+xml;charset=UTF-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22600%22%3E%3Crect fill=%22%23111%22 width=%22400%22 height=%22600%22/%3E%3Ctext fill=%22%23555%22 x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 alignment-baseline=%22middle%22 font-family=%22sans-serif%22 font-size=%2220%22%3ENo Image%3C/text%3E%3C/svg%3E'">
-            <div class="tc-list-info">
-                <div class="tc-list-title">${item.name}</div>
-                ${metaHtml}
-            </div>
-        </a>
-    `}).join('');
-}
-
-function renderTheLoaiHot() {
-    const container = document.getElementById('tc-the-loai');
-    if (!container) return;
-    
-    const genres = [
-        { name: "Chính Kịch", colorCls: "tc-genre-c1", slug: "chinh-kich" },
-        { name: "Tâm Lý", colorCls: "tc-genre-c2", slug: "tam-ly" },
-        { name: "Tình Cảm", colorCls: "tc-genre-c3", slug: "tinh-cam" },
-        { name: "Hài Hước", colorCls: "tc-genre-c4", slug: "hai-huoc" },
-        { name: "Phiêu Lưu", colorCls: "tc-genre-c5", slug: "phieu-luu" },
-        { name: "Hành Động", colorCls: "tc-genre-c2", slug: "hanh-dong" },
-        { name: "Kinh Dị", colorCls: "tc-genre-c1", slug: "kinh-di" }
-    ];
-    
-    container.innerHTML = genres.map((g, index) => {
-        const trendIcon = index === 3 || index === 4 ? 'trending_down' : 'trending_up';
-        const trendColor = index === 3 || index === 4 ? 'text-pink-500' : 'text-green-400';
-        return `
-        <a href="/categories?category=${g.slug}" class="tc-genre-item hover:opacity-80 transition-opacity">
-            <span class="tc-list-rank">${index + 1}.</span>
-            <span class="tc-list-dash material-icons-round text-[14px] ${trendColor}">${trendIcon}</span>
-            <span class="tc-genre-pill ${g.colorCls}">${g.name}</span>
-        </a>
-    `}).join('');
-}
-
-function startRealtimeComments() {
-    const container = document.getElementById('tc-realtime-comments');
-    if (!container) return;
-    
-    // Initial populate
-    for(let i = 0; i < 4; i++) {
-        container.appendChild(createRandomCommentElement());
-    }
-    
-    // Interval loop
-    setInterval(() => {
-        const newEl = createRandomCommentElement();
-        container.insertBefore(newEl, container.firstChild);
-        
-        // Remove oldest if there are too many to save DOM
-        if (container.children.length > 5) {
-            const last = container.lastElementChild;
-            // Add fade out animation class if desired
-            last.classList.add('removing');
-            setTimeout(() => {
-                if(last.parentNode) {
-                    last.parentNode.removeChild(last);
-                }
-            }, 400); // 400ms match css transition
+        } else {
+            strokePath = 'M1 15.5 L8 13 L15 16 L22 11.8 L29 14 L36 10.5 L43 12.2 L50.5 9';
+            endY = 9;
         }
-    }, 3500); // Every 3.5 seconds
-}
+        const fillPath = strokePath + ' L50.5 21.5 L1 21.5 Z';
+        return (
+            '<svg class="tc-spark-svg" viewBox="0 0 54 22" fill="none" aria-hidden="true">' +
+                '<defs>' +
+                    '<linearGradient id="' + gradId + '" x1="0" y1="0" x2="0" y2="1">' +
+                        '<stop offset="0%" stop-color="currentColor" stop-opacity="0.34"></stop>' +
+                        '<stop offset="76%" stop-color="currentColor" stop-opacity="0.06"></stop>' +
+                        '<stop offset="100%" stop-color="currentColor" stop-opacity="0"></stop>' +
+                    '</linearGradient>' +
+                '</defs>' +
+                '<line class="tc-spark-base" x1="1" y1="' + baseY + '" x2="50.5" y2="' + baseY + '" stroke-dasharray="2 2.5"></line>' +
+                '<path d="' + fillPath + '" fill="url(#' + gradId + ')"></path>' +
+                '<path class="tc-spark-line" d="' + strokePath + '" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"></path>' +
+                '<circle cx="50.5" cy="' + endY + '" r="3.6" fill="currentColor" fill-opacity="0.18"></circle>' +
+                '<circle class="tc-spark-dot" cx="50.5" cy="' + endY + '" r="1.95" fill="currentColor"></circle>' +
+            '</svg>'
+        );
+    }
 
-function createRandomCommentElement() {
-    const user = FAKE_USERS[Math.floor(Math.random() * FAKE_USERS.length)];
-    const text = FAKE_COMMENTS[Math.floor(Math.random() * FAKE_COMMENTS.length)];
-    const movie = MOCK_MOVIES[Math.floor(Math.random() * MOCK_MOVIES.length)];
-    const avatarUrl = `https://i.pravatar.cc/150?img=${Math.floor(Math.random() * 50) + 20}`;
-    const genderIcons = ['all_inclusive', 'female', 'male'];
-    const gender = genderIcons[Math.floor(Math.random() * genderIcons.length)];
-    
-    const slug = generateSlug(movie);
-    const el = document.createElement('a');
-    el.href = `/phim/${slug}`;
-    el.className = 'tc-realtime-comment group cursor-pointer';
-    el.style.textDecoration = 'none';
-    
-    el.innerHTML = `
-        <div class="tc-realtime-avatar">
-            <img src="${avatarUrl}" alt="${user}" onerror="this.style.display='none'" style="width:100%; height:100%; object-fit:cover; border-radius:50%;">
-        </div>
-        <div class="tc-realtime-content">
-            <div class="tc-realtime-top">
-                <span class="tc-realtime-name">${user} <span class="material-icons-round gender-icon text-[14px]" style="color:#ffd700;">${gender}</span></span>
-            </div>
-            <div class="tc-realtime-text">${text}</div>
-            <div class="tc-realtime-movie group-hover:text-white transition-colors" style="display: flex; align-items: center; gap: 4px;">
-                <span class="material-icons-round" style="color:#ffd700; font-size: 10px;">play_arrow</span>
-                ${movie}
-            </div>
-        </div>
-    `;
-    return el;
-}
+    function renderRatingRingHtml(rating, titleAttr) {
+        const clamped = Math.max(0, Math.min(10, Number(rating) || 0));
+        const r = 13.5;
+        const circ = 2 * Math.PI * r;
+        const offset = circ * (1 - clamped / 10);
+        const tierCls = clamped >= 8.2 ? 'is-elite' : (clamped >= 7.5 ? 'is-great' : 'is-good');
+        return (
+            '<span class="tc-score-ring ' + tierCls + '" title="' + escapeAttr(titleAttr) + '">' +
+                '<svg class="tc-score-ring-svg" viewBox="0 0 34 34" aria-hidden="true">' +
+                    '<circle class="tc-score-ring-track" cx="17" cy="17" r="' + r + '"></circle>' +
+                    '<circle class="tc-score-ring-arc" cx="17" cy="17" r="' + r + '" stroke-dasharray="' + circ.toFixed(1) + '" stroke-dashoffset="' + offset.toFixed(1) + '"></circle>' +
+                '</svg>' +
+                '<span class="tc-score-ring-val">' + escapeHtml(clamped.toFixed(1)) + '</span>' +
+            '</span>'
+        );
+    }
 
-function getRandomColor() {
-    const colors = ['#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981'];
-    return colors[Math.floor(Math.random() * colors.length)];
-}
+    function buildMovieRankRowsHtml(items, mode, options) {
+        const list = Array.isArray(items) ? items : [];
+        if (list.length === 0) {
+            return '<div class="tc-empty-state">Đang cập nhật dữ liệu bảng xếp hạng.</div>';
+        }
+
+        const showMeta = Boolean(options && options.showMeta);
+        const posterW = 32;
+        const posterH = 46;
+
+        return list
+            .map((item, idx) => {
+                if (!item || typeof item !== 'object') return '';
+                const rank = Number(item.rank) > 0 ? Number(item.rank) : idx + 1;
+                const href = buildMovieUrl(item.slug);
+                const title = String(item.name || item.originName || 'Đang cập nhật').trim();
+                const safePoster = sanitizeUrl(item.poster || item.thumb || '');
+                const posterSrc = safePoster || POSTER_PLACEHOLDER;
+
+                let subHtml = '';
+                if (showMeta) {
+                    const subParts = [];
+                    if (item.year) subParts.push(String(item.year).trim());
+                    if (item.quality) subParts.push(String(item.quality).trim());
+                    if (subParts.length < 2 && item.episodeCurrent) {
+                        subParts.push(String(item.episodeCurrent).trim());
+                    }
+                    const subText = subParts.filter(Boolean).slice(0, 2).join(' • ');
+                    if (subText) {
+                        subHtml = '<div class="tc-rank-sub">' + escapeHtml(subText) + '</div>';
+                    }
+                }
+
+                // Signature Data-Driven Micro-Charts:
+                // - Sôi Nổi Nhất: live velocity sparkline curve + Google Trends 24h %
+                // - Yêu Thích Nhất: proportional SVG circular score ring gauge
+                let statHtml = '';
+                if (mode === 'favorite') {
+                    const favs = Math.max(0, Number(item.favoritesCount) || 0);
+                    const rating = Number(item.ratingAvg) || 0;
+                    const ratingCount = Math.max(0, Number(item.ratingCount) || 0);
+                    const views = Math.max(0, Number(item.views) || 0);
+                    const voteTitle = ratingCount >= 10
+                        ? 'Điểm ' + rating.toFixed(1) + '/10 từ ' + ratingCount.toLocaleString('vi-VN') + ' lượt đánh giá'
+                        : 'Điểm đánh giá ' + rating.toFixed(1) + '/10';
+
+                    if (showMeta && rating > 0 && ratingCount >= 10) {
+                        statHtml =
+                            '<span class="tc-stat-inline">' +
+                                '<span class="tc-stat-sub-num">' + escapeHtml(formatCompactNumber(ratingCount)) + ' đánh giá</span>' +
+                                renderRatingRingHtml(rating, voteTitle) +
+                            '</span>';
+                    } else if (rating > 0) {
+                        statHtml = renderRatingRingHtml(rating, voteTitle);
+                    } else if (favs > 0) {
+                        statHtml =
+                            '<span class="tc-stat-pill is-rose" title="' + escapeAttr(favs + ' lượt yêu thích') + '">' +
+                                ICON_SVG.heartMini + ' ' + escapeHtml(formatCompactNumber(favs)) +
+                            '</span>';
+                    } else if (views > 0) {
+                        statHtml =
+                            '<span class="tc-stat-pill is-neutral">' +
+                                escapeHtml(formatCompactNumber(views)) +
+                            '</span>';
+                    }
+                } else {
+                    const views = Math.max(0, Number(item.views) || 0);
+                    const trafficLabel = typeof item.trafficLabel === 'string' ? item.trafficLabel.trim() : '';
+                    const isDown = trafficLabel.startsWith('-');
+                    const trendTitle = trafficLabel
+                        ? 'Google Trends 24h: ' + trafficLabel + (views > 0 ? ' • ' + views.toLocaleString('vi-VN') + ' lượt xem' : '')
+                        : (views > 0 ? views.toLocaleString('vi-VN') + ' lượt xem' : '');
+
+                    if (trafficLabel) {
+                        statHtml =
+                            '<span class="tc-spark-badge ' + (isDown ? 'is-down' : 'is-up') + '" title="' + escapeAttr(trendTitle) + '">' +
+                                renderSparklineSvg(trafficLabel, isDown, idx) +
+                                '<span class="tc-spark-pct">' + escapeHtml(trafficLabel) + '</span>' +
+                            '</span>';
+                    } else if (views > 0) {
+                        statHtml =
+                            '<span class="tc-stat-pill is-neutral" title="' + escapeAttr(trendTitle) + '">' +
+                                escapeHtml(formatCompactNumber(views)) + ' xem' +
+                            '</span>';
+                    }
+                }
+
+                return (
+                    '<a class="tc-rank-item" href="' + escapeAttr(href) + '" title="' + escapeAttr(title) + '">' +
+                        '<span class="tc-rank-num' + getRankClass(rank) + '">' + rank + '.</span>' +
+                        renderTrendIcon(item.trend) +
+                        '<span class="tc-rank-poster-wrap">' +
+                            '<img class="tc-rank-poster" src="' + escapeAttr(posterSrc) + '" alt="' + escapeAttr(title) + '" width="' + posterW + '" height="' + posterH + '" loading="' + (showMeta ? 'lazy' : 'eager') + '" decoding="async" referrerpolicy="no-referrer">' +
+                        '</span>' +
+                        '<div class="tc-rank-info">' +
+                            '<div class="tc-rank-title">' + escapeHtml(title) + '</div>' +
+                            subHtml +
+                        '</div>' +
+                        '<div class="tc-rank-stat">' +
+                            statHtml +
+                        '</div>' +
+                    '</a>'
+                );
+            })
+            .join('');
+    }
+
+    function buildGenreRowsHtml(items, options) {
+        const list = Array.isArray(items) ? items : [];
+        if (list.length === 0) {
+            return '<div class="tc-empty-state">Đang cập nhật thể loại thịnh hành.</div>';
+        }
+        const showDetail = Boolean(options && options.showDetail);
+        const getDisplayCount = (g) => Math.max(0, Number(g && g.totalMovies) || Number(g && g.movieCount) || 0);
+        const maxCount = list.reduce((mx, g) => Math.max(mx, getDisplayCount(g)), 1);
+
+        return list
+            .map((genre, idx) => {
+                if (!genre || typeof genre !== 'object') return '';
+                const rank = Number(genre.rank) > 0 ? Number(genre.rank) : idx + 1;
+                const name = String(genre.name || 'Thể loại').trim();
+                const href = buildGenreUrl(genre.slug);
+                const safeColor = sanitizeHexColor(genre.color, '#6366f1');
+                const views = Math.max(0, Number(genre.views) || 0);
+                const hotCount = Math.max(0, Number(genre.movieCount) || 0);
+                const totalMovies = getDisplayCount(genre);
+                const barPct = Math.max(20, Math.min(100, Math.round((totalMovies / maxCount) * 100)));
+
+                const fullTooltip =
+                    name +
+                    (totalMovies > 0 ? ' • ' + totalMovies.toLocaleString('vi-VN') + ' phim trong kho' : '') +
+                    (hotCount > 0 && hotCount !== totalMovies ? ' • ' + hotCount + ' phim đang hot 24h' : '') +
+                    (views > 0 ? ' • ' + views.toLocaleString('vi-VN') + ' lượt xem' : '');
+                const countLabel = showDetail && hotCount > 0 && hotCount !== totalMovies
+                    ? formatCompactNumber(totalMovies) + ' phim · ' + hotCount + ' hot'
+                    : (totalMovies > 0 ? formatCompactNumber(totalMovies) + ' phim' : 'Hot');
+
+                return (
+                    '<a class="tc-genre-row" href="' + escapeAttr(href) + '" title="' + escapeAttr(fullTooltip) + '">' +
+                        '<span class="tc-rank-num' + getRankClass(rank) + '">' + rank + '.</span>' +
+                        renderTrendIcon(genre.trend) +
+                        '<span class="tc-genre-pill" style="--tc-genre-color:' + escapeAttr(safeColor) + '">' +
+                            escapeHtml(name) +
+                        '</span>' +
+                        '<span class="tc-genre-heat" style="--tc-genre-color:' + escapeAttr(safeColor) + '">' +
+                            '<span class="tc-heat-track" aria-hidden="true">' +
+                                '<span class="tc-heat-fill" style="width:' + barPct + '%"></span>' +
+                            '</span>' +
+                            '<span class="tc-genre-count">' + escapeHtml(countLabel) + '</span>' +
+                        '</span>' +
+                    '</a>'
+                );
+            })
+            .join('');
+    }
+
+    function renderHub(data) {
+        if (!data || typeof data !== 'object') return;
+        renderStatsSummary(data.statsSummary);
+        renderRecentComments(data.recentComments);
+
+        const activeEl = document.getElementById('tcListActive');
+        if (activeEl) {
+            activeEl.innerHTML = buildMovieRankRowsHtml(
+                Array.isArray(data.mostActive) ? data.mostActive.slice(0, 5) : [],
+                'active',
+                { showMeta: false }
+            );
+        }
+
+        const favEl = document.getElementById('tcListFavorite');
+        if (favEl) {
+            favEl.innerHTML = buildMovieRankRowsHtml(
+                Array.isArray(data.mostFavorited) ? data.mostFavorited.slice(0, 5) : [],
+                'favorite',
+                { showMeta: false }
+            );
+        }
+
+        const genresEl = document.getElementById('tcListGenres');
+        if (genresEl) {
+            genresEl.innerHTML = buildGenreRowsHtml(
+                Array.isArray(data.hotGenres) ? data.hotGenres.slice(0, 5) : []
+            );
+        }
+    }
+
+    function renderErrorFallback() {
+        const ids = ['tcFeaturedCarousel', 'tcListActive', 'tcListFavorite', 'tcListGenres'];
+        ids.forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.innerHTML =
+                    '<div class="tc-empty-state">Không thể tải dữ liệu cộng đồng lúc này. Vui lòng thử lại sau.</div>';
+            }
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Carousel Controls (Exact-Page Arrows, Disabled States, Shift-Wheel & Drag)
+    // -------------------------------------------------------------------------
+    function setupCarouselControls() {
+        const track = document.getElementById('tcFeaturedCarousel');
+        const prevBtn = document.getElementById('tcCarouselPrev');
+        const nextBtn = document.getElementById('tcCarouselNext');
+        if (!track) return;
+
+        const prefersReducedMotion = () =>
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        let cachedMaxScroll = 0;
+        let cachedStep = 320;
+        let isGliding = false;
+        let lastAtStart = null;
+        let lastAtEnd = null;
+
+        const setBtnDisabled = (btn, disabled) => {
+            if (!btn) return;
+            btn.disabled = disabled;
+            btn.classList.toggle('is-disabled', disabled);
+            btn.setAttribute('aria-disabled', disabled ? 'true' : 'false');
+        };
+
+        const applyButtonsFromScroll = (scrollLeft) => {
+            const atStart = scrollLeft <= 2;
+            const atEnd = cachedMaxScroll <= 2 || scrollLeft >= cachedMaxScroll - 2;
+            if (atStart !== lastAtStart) {
+                lastAtStart = atStart;
+                setBtnDisabled(prevBtn, atStart);
+            }
+            if (atEnd !== lastAtEnd) {
+                lastAtEnd = atEnd;
+                setBtnDisabled(nextBtn, atEnd);
+            }
+        };
+
+        // Measure layout metrics ONLY on render & resize — zero forced layout reads during scroll/glide!
+        const measureAndUpdate = () => {
+            cachedMaxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+            const firstCard = track.querySelector('.tc-comment-card');
+            if (firstCard) {
+                const gap = 12;
+                const cardW = firstCard.offsetWidth;
+                const stride = cardW + gap;
+                if (stride > 0) {
+                    const visibleCount = Math.max(1, Math.round((track.clientWidth + gap) / stride));
+                    cachedStep = Math.max(240, Math.round(stride * visibleCount));
+                }
+            } else {
+                cachedStep = Math.max(280, Math.round(track.clientWidth));
+            }
+            applyButtonsFromScroll(track.scrollLeft);
+        };
+
+        state.carouselUpdateFn = measureAndUpdate;
+
+        // Silky 60/120FPS zero-reflow easeOutCubic horizontal glide (zero DOM reads or class toggling mid-frame)
+        let animRafId = 0;
+        const cancelSmoothGlide = () => {
+            if (animRafId) {
+                window.cancelAnimationFrame(animRafId);
+                animRafId = 0;
+            }
+            isGliding = false;
+        };
+
+        const smoothGlideBy = (deltaX) => {
+            cancelSmoothGlide();
+            if (cachedMaxScroll <= 0) {
+                cachedMaxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+            }
+            const from = track.scrollLeft;
+            const to = Math.max(0, Math.min(cachedMaxScroll, Math.round(from + deltaX)));
+            const dist = to - from;
+            if (Math.abs(dist) < 1) {
+                applyButtonsFromScroll(from);
+                return;
+            }
+
+            if (prefersReducedMotion()) {
+                track.scrollLeft = to;
+                applyButtonsFromScroll(to);
+                return;
+            }
+
+            const duration = 360;
+            const startTime = performance.now();
+            isGliding = true;
+            // Optimistically update arrow states before first frame so zero DOM mutations happen mid-glide
+            applyButtonsFromScroll(to);
+
+            const tick = (now) => {
+                const elapsed = now - startTime;
+                const t = Math.min(1, elapsed / duration);
+                const eased = 1 - Math.pow(1 - t, 3);
+                track.scrollLeft = from + dist * eased;
+                if (t < 1) {
+                    animRafId = window.requestAnimationFrame(tick);
+                } else {
+                    animRafId = 0;
+                    isGliding = false;
+                    track.scrollLeft = to;
+                    applyButtonsFromScroll(to);
+                }
+            };
+            animRafId = window.requestAnimationFrame(tick);
+        };
+
+        if (prevBtn) {
+            prevBtn.addEventListener('click', () => {
+                smoothGlideBy(-cachedStep);
+            });
+        }
+
+        if (nextBtn) {
+            nextBtn.addEventListener('click', () => {
+                smoothGlideBy(cachedStep);
+            });
+        }
+
+        // Prevent native browser image/link ghost-drag from fighting smooth mouse swipe
+        track.addEventListener('dragstart', (e) => {
+            e.preventDefault();
+        });
+
+        let scrollRaf = 0;
+        let scrollSettleTimer = 0;
+        track.addEventListener(
+            'scroll',
+            () => {
+                if (isGliding) return;
+                if (track.classList.contains('is-smooth-dragging')) {
+                    if (scrollSettleTimer) window.clearTimeout(scrollSettleTimer);
+                    scrollSettleTimer = window.setTimeout(() => {
+                        scrollSettleTimer = 0;
+                        applyButtonsFromScroll(track.scrollLeft);
+                    }, 90);
+                    return;
+                }
+                if (scrollRaf) return;
+                scrollRaf = window.requestAnimationFrame(() => {
+                    scrollRaf = 0;
+                    applyButtonsFromScroll(track.scrollLeft);
+                });
+            },
+            { passive: true }
+        );
+
+        // Shift + vertical wheel maps smoothly to horizontal glide
+        track.addEventListener(
+            'wheel',
+            (e) => {
+                if (e.shiftKey && e.deltaY !== 0 && Math.abs(e.deltaX) === 0) {
+                    if (cachedMaxScroll > 2) {
+                        e.preventDefault();
+                        smoothGlideBy(e.deltaY * 1.4);
+                    }
+                }
+            },
+            { passive: false }
+        );
+
+        // Delegate mouse-drag + inertia entirely to site-wide 120fps section-swipe.js engine
+        // (avoids dual pointer handler conflict and preserves instant 0ms pointer-cursor clicks).
+        track.addEventListener('click', (e) => {
+            if (e.defaultPrevented) return;
+            if (e.target.closest('a, button')) return;
+            const card = e.target.closest('.tc-comment-card');
+            if (!card) return;
+            const primaryLink = card.querySelector('.tc-card-poster-link, .tc-card-movie-pill, .tc-card-text-link');
+            if (primaryLink && primaryLink.href) {
+                window.location.href = primaryLink.href;
+            }
+        });
+
+        if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(measureAndUpdate);
+            ro.observe(track);
+        } else {
+            window.addEventListener('resize', measureAndUpdate, { passive: true });
+        }
+
+        // Instant live sync if user updates avatar / color / title / flair in session or another tab
+        window.addEventListener('userProfileUpdated', () => {
+            if (state.hubData && Array.isArray(state.hubData.recentComments)) {
+                renderRecentComments(state.hubData.recentComments);
+            }
+        });
+
+        measureAndUpdate();
+    }
+
+    // -------------------------------------------------------------------------
+    // Interactive "Xem thêm" Modal (#tcRankModal) — Cached Top 15
+    // -------------------------------------------------------------------------
+    async function getExpandedHubData() {
+        if (state.expandedData) return state.expandedData;
+        if (!state.expandedPromise) {
+            state.expandedPromise = fetchJsonSafe(HUB_EXPANDED_ENDPOINT).then((data) => {
+                if (data) {
+                    state.expandedData = data;
+                }
+                state.expandedPromise = null;
+                return data;
+            });
+        }
+        return state.expandedPromise;
+    }
+
+    function renderModalContent(type, data) {
+        const bodyEl = document.getElementById('tcRankModalBody');
+        if (!bodyEl) return;
+
+        if (!data || typeof data !== 'object') {
+            bodyEl.innerHTML =
+                '<div class="tc-empty-state">Không thể tải danh sách mở rộng. Vui lòng thử lại sau.</div>';
+            return;
+        }
+
+        let innerHtml = '';
+        if (type === 'active') {
+            innerHtml = buildMovieRankRowsHtml(
+                Array.isArray(data.mostActive) ? data.mostActive.slice(0, 15) : [],
+                'active',
+                { showMeta: true }
+            );
+        } else if (type === 'favorite') {
+            innerHtml = buildMovieRankRowsHtml(
+                Array.isArray(data.mostFavorited) ? data.mostFavorited.slice(0, 15) : [],
+                'favorite',
+                { showMeta: true }
+            );
+        } else if (type === 'genres') {
+            innerHtml = buildGenreRowsHtml(
+                Array.isArray(data.hotGenres) ? data.hotGenres.slice(0, 15) : [],
+                { showDetail: true }
+            );
+        }
+
+        bodyEl.innerHTML = '<div class="tc-modal-list">' + innerHtml + '</div>';
+    }
+
+    function closeRankModal() {
+        const modal = document.getElementById('tcRankModal');
+        if (!modal) return;
+        state.activeModalType = null;
+        modal.classList.remove('is-open');
+        modal.setAttribute('aria-hidden', 'true');
+        modal.hidden = true;
+        document.body.classList.remove('tc-modal-lock');
+
+        if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === 'function') {
+            try {
+                state.lastFocusedEl.focus({ preventScroll: true });
+            } catch (_) {
+                // ignore focus errors if element detached
+            }
+        }
+        state.lastFocusedEl = null;
+    }
+
+    async function openRankModal(type) {
+        const modal = document.getElementById('tcRankModal');
+        const iconEl = document.getElementById('tcRankModalIcon');
+        const titleEl = document.getElementById('tcRankModalTitle');
+        const subtitleEl = document.getElementById('tcRankModalSubtitle');
+        const bodyEl = document.getElementById('tcRankModalBody');
+        const closeBtn = document.getElementById('tcRankModalClose');
+
+        const meta = MODAL_META[type];
+        if (!modal || !meta) return;
+
+        bindImageErrorDelegation(modal);
+        state.activeModalType = type;
+        state.lastFocusedEl = document.activeElement;
+
+        if (iconEl) iconEl.innerHTML = meta.icon;
+        if (titleEl) titleEl.textContent = meta.title;
+        if (subtitleEl) subtitleEl.textContent = meta.subtitle;
+
+        modal.hidden = false;
+        modal.setAttribute('aria-hidden', 'false');
+        modal.classList.add('is-open');
+        document.body.classList.add('tc-modal-lock');
+
+        if (closeBtn && typeof closeBtn.focus === 'function') {
+            try {
+                closeBtn.focus({ preventScroll: true });
+            } catch (_) {
+                // ignore focus errors
+            }
+        }
+
+        if (state.expandedData) {
+            renderModalContent(type, state.expandedData);
+            return;
+        }
+
+        if (bodyEl) {
+            bodyEl.innerHTML =
+                '<div class="tc-modal-loading">Đang tải bảng xếp hạng Top 15...</div>';
+        }
+
+        const expanded = await getExpandedHubData();
+        // Guard against user closing or switching tab while fetch was in flight
+        if (state.activeModalType !== type) return;
+
+        renderModalContent(type, expanded || state.hubData);
+    }
+
+    function setupModalEvents(sectionEl) {
+        const modal = document.getElementById('tcRankModal');
+        const closeBtn = document.getElementById('tcRankModalClose');
+
+        if (sectionEl) {
+            sectionEl.addEventListener('click', (e) => {
+                const trigger = e.target && e.target.closest ? e.target.closest('[data-tc-expand]') : null;
+                if (!trigger) return;
+                const type = trigger.getAttribute('data-tc-expand');
+                if (type && MODAL_META[type]) {
+                    e.preventDefault();
+                    openRankModal(type);
+                }
+            });
+        }
+
+        if (closeBtn) {
+            closeBtn.addEventListener('click', closeRankModal);
+        }
+
+        if (modal) {
+            bindImageErrorDelegation(modal);
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    closeRankModal();
+                }
+            });
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && state.activeModalType !== null) {
+                closeRankModal();
+            }
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Lazy Viewport + Idle Fallback Bootstrap
+    // -------------------------------------------------------------------------
+    async function loadHubData() {
+        if (state.hubLoaded || state.hubLoading) return;
+        state.hubLoading = true;
+
+        const data = await fetchJsonSafe(HUB_ENDPOINT);
+        state.hubLoading = false;
+
+        if (data) {
+            state.hubLoaded = true;
+            state.hubData = data;
+            renderHub(data);
+        } else {
+            renderErrorFallback();
+        }
+    }
+
+    function setupMobileBoardCarousel(rootEl) {
+        const grid = document.getElementById('tcBoardsGrid') || (rootEl && rootEl.querySelector('.tc-boards-grid'));
+        const tabBar = document.getElementById('tcMobBoardTabs') || (rootEl && rootEl.querySelector('.tc-mob-board-tabs'));
+        if (!grid || !tabBar) return;
+
+        const cols = Array.prototype.slice.call(grid.querySelectorAll('.tc-board-col'));
+        const tabs = Array.prototype.slice.call(tabBar.querySelectorAll('[data-tc-board-tab]'));
+        if (!cols.length || !tabs.length) return;
+
+        let activeIdx = 0;
+        let rafId = 0;
+
+        const setActiveTab = (idx) => {
+            const safe = Math.max(0, Math.min(cols.length - 1, idx));
+            if (safe === activeIdx && tabs[safe].classList.contains('is-active')) return;
+            activeIdx = safe;
+            tabs.forEach((btn, i) => {
+                const on = i === safe;
+                btn.classList.toggle('is-active', on);
+                btn.setAttribute('aria-selected', on ? 'true' : 'false');
+            });
+        };
+
+        const scrollToBoard = (idx) => {
+            const safe = Math.max(0, Math.min(cols.length - 1, idx));
+            const target = cols[safe];
+            if (!target) return;
+            setActiveTab(safe);
+            const padLeft = parseFloat(window.getComputedStyle(grid).paddingLeft) || 14;
+            const maxLeft = Math.max(0, grid.scrollWidth - grid.clientWidth);
+            const dest = safe === cols.length - 1
+                ? maxLeft
+                : Math.min(maxLeft, Math.max(0, target.offsetLeft - padLeft));
+            grid.scrollTo({ left: dest, behavior: 'smooth' });
+        };
+
+        tabBar.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-tc-board-tab]');
+            if (!btn) return;
+            const idx = parseInt(btn.getAttribute('data-tc-board-tab'), 10);
+            if (!isNaN(idx)) scrollToBoard(idx);
+        });
+
+        grid.addEventListener('click', (e) => {
+            const jump = e.target.closest('[data-tc-board-goto]');
+            if (!jump) return;
+            e.preventDefault();
+            const idx = parseInt(jump.getAttribute('data-tc-board-goto'), 10);
+            if (!isNaN(idx)) scrollToBoard(idx);
+        });
+
+        grid.addEventListener('scroll', () => {
+            if (rafId || grid.scrollWidth <= grid.clientWidth + 4) return;
+            rafId = window.requestAnimationFrame(() => {
+                rafId = 0;
+                const sl = grid.scrollLeft;
+                const maxLeft = Math.max(1, grid.scrollWidth - grid.clientWidth);
+                if (sl >= maxLeft - 12) {
+                    setActiveTab(cols.length - 1);
+                    return;
+                }
+                const center = sl + grid.clientWidth * 0.45;
+                let best = 0;
+                let bestDist = Infinity;
+                for (let i = 0; i < cols.length; i++) {
+                    const colCenter = cols[i].offsetLeft + cols[i].offsetWidth * 0.5;
+                    const dist = Math.abs(colCenter - center);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        best = i;
+                    }
+                }
+                setActiveTab(best);
+            });
+        }, { passive: true });
+    }
+
+    function initCommunityHub() {
+        if (state.initialized) return;
+
+        const sectionEl =
+            document.querySelector('.top-comments-section') ||
+            document.getElementById('homeCommentsSection');
+        const carouselEl = document.getElementById('tcFeaturedCarousel');
+        if (!sectionEl && !carouselEl) return;
+
+        state.initialized = true;
+        const rootEl = sectionEl || carouselEl.parentElement;
+
+        bindImageErrorDelegation(rootEl);
+        setupCarouselControls();
+        setupMobileBoardCarousel(rootEl);
+        setupModalEvents(rootEl);
+
+        let triggered = false;
+        let observer = null;
+        let fallbackTimer = null;
+
+        const triggerLoad = () => {
+            if (triggered) return;
+            triggered = true;
+            if (observer) {
+                observer.disconnect();
+                observer = null;
+            }
+            if (fallbackTimer !== null) {
+                window.clearTimeout(fallbackTimer);
+                fallbackTimer = null;
+            }
+            loadHubData();
+        };
+
+        if (typeof IntersectionObserver !== 'undefined' && rootEl) {
+            observer = new IntersectionObserver(
+                (entries) => {
+                    for (let i = 0; i < entries.length; i++) {
+                        if (entries[i].isIntersecting) {
+                            triggerLoad();
+                            return;
+                        }
+                    }
+                },
+                { rootMargin: '400px 0px', threshold: 0.01 }
+            );
+            observer.observe(rootEl);
+
+            // 1200ms idle fallback so data is ready rapidly without competing with initial LCP
+            fallbackTimer = window.setTimeout(() => {
+                if (typeof window.requestIdleCallback === 'function') {
+                    window.requestIdleCallback(triggerLoad, { timeout: 300 });
+                } else {
+                    triggerLoad();
+                }
+            }, IDLE_FALLBACK_MS);
+        } else {
+            fallbackTimer = window.setTimeout(triggerLoad, 300);
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initCommunityHub, { once: true });
+    } else {
+        initCommunityHub();
+    }
+})();

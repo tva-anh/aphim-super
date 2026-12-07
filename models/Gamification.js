@@ -64,6 +64,15 @@ const GamificationSchema = new mongoose.Schema({
         ]
     },
 
+    // Durable Profile Extended Fields (Bio, Birthday, Gender, Flair Icon, Cosmetics)
+    bio:            { type: String, default: undefined },
+    birthday:       { type: String, default: undefined },
+    gender:         { type: String, default: undefined },
+    name_icon:      { type: String, default: undefined },
+    is_public:      { type: Boolean, default: undefined },
+    equipped_color: { type: String, default: undefined },
+    equipped_badge: { type: String, default: undefined },
+
     updated_at: { type: Date, default: Date.now }
 }, {
     timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }

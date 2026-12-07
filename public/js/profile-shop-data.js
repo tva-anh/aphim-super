@@ -1740,65 +1740,107 @@
               "frameImg": "https://cdn.jsdelivr.net/gh/AlanTran-IT/static-assets@main/frames/a_5d3c5c51ef1e53fc1db9aad9c1a3b6e3.png"
             }
           ],
-          name_color: [
-            // Phổ thông (5)
-            { id: 'color_default', name: 'Mặc định', rarity: 'common', price: 0, textStyle: '' },
-            { id: 'color_gold', name: 'Vàng Hoàng Kim', rarity: 'common', price: 100, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #fef08a 18%, #f59e0b 45%, #b45309 60%, #fef08a 75%, #ffffff 88%, #d97706 100%); background-size: 250% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #d97706) drop-shadow(0 2px 0 #b45309) drop-shadow(0 3px 0 #78350f) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 8px rgba(245,158,11,0.6)); font-weight: 900; animation: nameShimmerGlint 2.4s linear infinite;' },
-            { id: 'color_cyan', name: 'Xanh Cyberpunk', rarity: 'common', price: 150, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #cffafe 18%, #38bdf8 45%, #0284c7 65%, #a5f3fc 78%, #ffffff 88%, #0369a1 100%); background-size: 250% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #0284c7) drop-shadow(0 2px 0 #0369a1) drop-shadow(0 3px 0 #075985) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 8px rgba(56,189,248,0.6)); font-weight: 900; animation: nameGradientWave 2s linear infinite;' },
-            { id: 'color_pink', name: 'Hồng Neon', rarity: 'common', price: 180, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #fce7f3 18%, #f472b6 45%, #db2777 65%, #fbcfe8 78%, #ffffff 88%, #9d174d 100%); background-size: 250% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #db2777) drop-shadow(0 2px 0 #be185d) drop-shadow(0 3px 0 #831843) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 8px rgba(236,72,153,0.6)); font-weight: 900; animation: nameGradientWave 1.9s linear infinite, nameNeonPulse 2.2s ease-in-out infinite;' },
-            { id: 'color_silver', name: 'Bạc Platinum', rarity: 'common', price: 200, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #f8fafc 20%, #cbd5e1 45%, #64748b 65%, #ffffff 78%, #cbd5e1 88%, #475569 100%); background-size: 250% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #94a3b8) drop-shadow(0 2px 0 #64748b) drop-shadow(0 3px 0 #475569) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 6px rgba(203,213,225,0.6)); font-weight: 900; animation: nameShimmerGlint 2.6s linear infinite;' },
-
-            // Hiếm (7)
-            { id: 'color_purple', name: 'Tím Cyber', rarity: 'rare', price: 250, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #f3e8ff 18%, #c084fc 45%, #7e22ce 65%, #e9d5ff 78%, #ffffff 88%, #581c87 100%); background-size: 250% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #9333ea) drop-shadow(0 2px 0 #7e22ce) drop-shadow(0 3px 0 #581c87) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 8px rgba(192,132,252,0.6)); font-weight: 900; animation: nameGradientWave 2.2s linear infinite;' },
-            { id: 'color_amber', name: 'Cam Hổ Phách', rarity: 'rare', price: 350, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #fef3c7 18%, #fbbf24 45%, #d97706 65%, #fef08a 78%, #ffffff 88%, #92400e 100%); background-size: 250% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #d97706) drop-shadow(0 2px 0 #b45309) drop-shadow(0 3px 0 #78350f) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 8px rgba(245,158,11,0.6)); font-weight: 900; animation: nameShimmerGlint 2.3s linear infinite;' },
-            { id: 'color_fire', name: 'Đỏ Huyết Lửa', rarity: 'rare', price: 400, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #fef08a 15%, #f97316 35%, #ef4444 55%, #b91c1c 75%, #ffffff 85%, #7f1d1d 100%); background-size: 280% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #dc2626) drop-shadow(0 2px 0 #b91c1c) drop-shadow(0 3px 0 #7f1d1d) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 10px rgba(239,68,68,0.7)); font-weight: 900; animation: nameFlameFlicker 1.8s ease-in-out infinite;' },
-            { id: 'color_ocean', name: 'Xanh Đại Dương', rarity: 'rare', price: 450, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #dbeafe 18%, #60a5fa 45%, #2563eb 65%, #93c5fd 78%, #ffffff 88%, #1e3a8a 100%); background-size: 280% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #2563eb) drop-shadow(0 2px 0 #1d4ed8) drop-shadow(0 3px 0 #1e3a8a) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 8px rgba(59,130,246,0.6)); font-weight: 900; animation: nameGradientWave 2.3s linear infinite;' },
-            { id: 'color_sakura', name: 'Hồng Anh Đào', rarity: 'rare', price: 500, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #fce7f3 18%, #f472b6 45%, #ec4899 65%, #fbcfe8 78%, #ffffff 88%, #be185d 100%); background-size: 250% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #db2777) drop-shadow(0 2px 0 #be185d) drop-shadow(0 3px 0 #831843) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 8px rgba(244,114,182,0.6)); font-weight: 900; animation: nameGradientWave 2s linear infinite;' },
-            { id: 'color_frost', name: 'Băng Tuyết Cryo', rarity: 'rare', price: 500, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #f0f9ff 20%, #7dd3fc 45%, #0284c7 65%, #bae6fd 78%, #ffffff 88%, #0369a1 100%); background-size: 250% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #0284c7) drop-shadow(0 2px 0 #0369a1) drop-shadow(0 3px 0 #0c4a6e) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 10px rgba(56,189,248,0.7)); font-weight: 900; animation: nameGradientWave 2s linear infinite, nameFrostSparkle 2.8s ease-in-out infinite;' },
-            { id: 'color_lime', name: 'Xanh Chanh Lime', rarity: 'rare', price: 550, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #f7fee7 18%, #a3e635 45%, #65a30d 65%, #d9f99d 78%, #ffffff 88%, #365314 100%); background-size: 250% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #65a30d) drop-shadow(0 2px 0 #4d7c0f) drop-shadow(0 3px 0 #365314) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 8px rgba(163,230,53,0.6)); font-weight: 900; animation: nameGradientWave 1.9s linear infinite;' },
-
-            // Sử Thi (7)
-            { id: 'color_emerald', name: 'Xanh Ngọc Lục', rarity: 'epic', price: 600, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #ecfdf5 18%, #34d399 45%, #059669 65%, #a7f3d0 78%, #ffffff 88%, #064e3b 100%); background-size: 250% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #059669) drop-shadow(0 2px 0 #047857) drop-shadow(0 3px 0 #064e3b) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 10px rgba(52,211,153,0.6)); font-weight: 900; animation: nameGradientWave 1.8s linear infinite;' },
-            { id: 'color_aurora', name: 'Laser Aurora', rarity: 'epic', price: 750, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #fef08a 15%, #f97316 35%, #ef4444 55%, #ec4899 75%, #ffffff 85%, #be185d 100%); background-size: 280% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #ea580c) drop-shadow(0 2px 0 #c2410c) drop-shadow(0 3px 0 #7c2d12) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 10px rgba(249,115,22,0.7)); font-weight: 900; animation: nameGradientWave 1.5s linear infinite;' },
-            { id: 'color_thunder', name: 'Sấm Sét Lôi Điện', rarity: 'epic', price: 800, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #fef08a 18%, #60a5fa 40%, #2563eb 60%, #fde047 75%, #ffffff 88%, #1e3a8a 100%); background-size: 300% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #2563eb) drop-shadow(0 2px 0 #1d4ed8) drop-shadow(0 3px 0 #1e3a8a) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 12px rgba(96,165,250,0.75)); font-weight: 900; animation: nameLightningFlash 2.2s infinite;' },
-            { id: 'color_dark_magic', name: 'Ma Pháp Hắc Ám', rarity: 'epic', price: 850, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #f3e8ff 18%, #a855f7 45%, #6b21a8 65%, #c084fc 78%, #ffffff 88%, #3b0764 100%); background-size: 250% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #7c3aed) drop-shadow(0 2px 0 #581c87) drop-shadow(0 3px 0 #3b0764) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 12px rgba(168,85,247,0.75)); font-weight: 900; animation: nameVoidPulse 2.5s ease-in-out infinite;' },
-            { id: 'color_mythic_plat', name: 'Bạch Kim Glitch', rarity: 'epic', price: 900, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #f8fafc 18%, #cbd5e1 45%, #64748b 65%, #ffffff 78%, #cbd5e1 88%, #334155 100%); background-size: 250% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #64748b) drop-shadow(0 2px 0 #475569) drop-shadow(0 3px 0 #1e293b) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 8px rgba(226,232,240,0.6)); font-weight: 900; animation: nameGradientWave 1.8s linear infinite, nameGlitchCut 3s infinite;' },
-            { id: 'color_ruby', name: 'Hồng Ngọc Ruby', rarity: 'epic', price: 950, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #ffe4e6 18%, #fb7185 45%, #e11d48 65%, #fecdd3 78%, #ffffff 88%, #881337 100%); background-size: 250% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #e11d48) drop-shadow(0 2px 0 #be123c) drop-shadow(0 3px 0 #881337) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 10px rgba(251,113,133,0.7)); font-weight: 900; animation: nameShimmerGlint 2.2s linear infinite;' },
-            { id: 'color_gradient_sunset', name: 'Hoàng Hôn Sunset', rarity: 'epic', price: 1000, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #fed7aa 15%, #f97316 35%, #ec4899 55%, #8b5cf6 75%, #ffffff 85%, #4c1d95 100%); background-size: 350% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #ea580c) drop-shadow(0 2px 0 #be185d) drop-shadow(0 3px 0 #581c87) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 10px rgba(249,115,22,0.7)); font-weight: 900; animation: nameGradientWave 1.8s linear infinite;' },
-
-            // Huyền Thoại (5)
-            { id: 'color_rainbow', name: 'Cầu Vồng 7 Màu', rarity: 'legendary', price: 1200, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #ef4444 14%, #f59e0b 28%, #10b981 42%, #06b6d4 56%, #3b82f6 70%, #8b5cf6 84%, #ec4899 100%); background-size: 350% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #d97706) drop-shadow(0 2px 0 #059669) drop-shadow(0 3px 0 #2563eb) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 12px rgba(239,68,68,0.65)); font-weight: 900; animation: nameGradientWave 1.6s linear infinite, nameHueShift 5s linear infinite;' },
-            { id: 'color_galaxy_shift', name: 'Ngân Hà Galaxy', rarity: 'legendary', price: 1500, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #f3e8ff 15%, #c084fc 35%, #38bdf8 55%, #f472b6 75%, #ffffff 85%, #4f46e5 100%); background-size: 350% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #7c3aed) drop-shadow(0 2px 0 #0284c7) drop-shadow(0 3px 0 #312e81) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 12px rgba(168,85,247,0.75)); font-weight: 900; animation: nameGradientWave 1.4s linear infinite;' },
-            { id: 'color_matrix', name: 'Matrix Cyber', rarity: 'legendary', price: 1600, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #dcfce7 18%, #4ade80 45%, #16a34a 65%, #86efac 78%, #ffffff 88%, #14532d 100%); background-size: 250% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #16a34a) drop-shadow(0 2px 0 #15803d) drop-shadow(0 3px 0 #14532d) drop-shadow(0 4px 2px rgba(0,0,0,0.7)) drop-shadow(0 0 12px rgba(74,222,128,0.8)); font-weight: 900; animation: nameGradientWave 1.3s linear infinite, nameMatrixPulse 2s ease-in-out infinite;' },
-            { id: 'color_emperor', name: 'Đế Vương Hoàng Kim', rarity: 'legendary', price: 1800, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #fffbeb 14%, #fef08a 28%, #f59e0b 48%, #d97706 68%, #ffffff 82%, #78350f 100%); background-size: 300% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #d97706) drop-shadow(0 2px 0 #b45309) drop-shadow(0 3px 0 #78350f) drop-shadow(0 4px 2px rgba(0,0,0,0.75)) drop-shadow(0 0 14px rgba(253,211,77,0.85)); font-weight: 900; animation: nameShimmerGlint 1.8s linear infinite, nameDivineGlow 2.5s ease-in-out infinite;' },
-            { id: 'color_divine_light', name: 'Ánh Sáng Thần Thánh', rarity: 'legendary', price: 2000, textStyle: 'background-image: linear-gradient(135deg, #ffffff 0%, #fef9c3 14%, #ffffff 28%, #fcd34d 48%, #f59e0b 68%, #ffffff 82%, #b45309 100%); background-size: 300% 100%; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 1px 0 #f59e0b) drop-shadow(0 2px 0 #d97706) drop-shadow(0 3px 0 #78350f) drop-shadow(0 4px 3px rgba(0,0,0,0.8)) drop-shadow(0 0 16px rgba(253,211,77,0.95)); font-weight: 900; animation: nameShimmerGlint 1.5s linear infinite, nameDivineGlow 2s ease-in-out infinite;' }
-          ],
-          banner: [
-            // Common (3)
-            { id: 'banner_default', name: 'Mặc định', rarity: 'common', price: 0, bgStyle: '' },
-            { id: 'banner_gold', name: 'Hoàng Gia Gold', rarity: 'common', price: 200, bgStyle: 'background: linear-gradient(135deg, #78350f 0%, #b45309 35%, #f59e0b 70%, #fef08a 100%);' },
-            { id: 'banner_forest', name: 'Rừng Đêm Dạ Quang', rarity: 'common', price: 300, bgStyle: 'background: linear-gradient(135deg, #064e3b 0%, #047857 35%, #10b981 70%, #6ee7b7 100%);' },
-
-            // Rare (3)
-            { id: 'banner_cyber', name: 'Cyberpunk Neon 2026', rarity: 'rare', price: 400, bgStyle: 'background: linear-gradient(135deg, #3b0764 0%, #6b21a8 35%, #a855f7 70%, #38bdf8 100%);' },
-            { id: 'banner_sakura', name: 'Hoa Anh Đào Sakura', rarity: 'rare', price: 600, bgStyle: 'background: linear-gradient(135deg, #831843 0%, #be185d 35%, #ec4899 70%, #fbcfe8 100%);' },
-            { id: 'banner_sunset', name: 'Sóng Biển Hoàng Hôn', rarity: 'rare', price: 700, bgStyle: 'background: linear-gradient(135deg, #1e1b4b 0%, #431407 30%, #ea580c 70%, #fcd34d 100%);' },
-
-            // Epic (2)
-            { id: 'banner_space', name: 'Vũ Trụ Starry Night', rarity: 'epic', price: 900, bgStyle: 'background: linear-gradient(135deg, #020617 0%, #1e1b4b 35%, #4338ca 70%, #818cf8 100%);' },
-            { id: 'banner_meteor', name: 'Thiên Thạch Rực Rỡ', rarity: 'epic', price: 1200, bgStyle: 'background: linear-gradient(135deg, #450a0a 0%, #991b1b 35%, #ea580c 70%, #fde047 100%);' },
-
-            // Legendary (1)
-            { id: 'banner_cinema', name: 'Bom Tấn Rạp Phim', rarity: 'legendary', price: 1500, bgStyle: 'background: linear-gradient(135deg, #450a0a 0%, #b91c1c 30%, #f59e0b 70%, #fef08a 100%); background-size: 200% 200%; animation: shopRainbowShift 4s ease infinite;' }
-          ],
-          badge: [
-            { id: 'badge_default', name: 'LV.15 Mặc định', rarity: 'common', price: 0, badgeText: 'LV.15', badgeClass: '' },
-            { id: 'badge_motphim', name: 'Mọt Phim', rarity: 'rare', price: 200, badgeText: 'Mọt Phim', badgeClass: 'pink-cute' },
-            { id: 'badge_cinephile', name: 'Cinephile', rarity: 'rare', price: 250, badgeText: 'Cinephile', badgeClass: 'cyber-cyan' },
-            { id: 'badge_vip', name: 'VIP PRO Hoàng Kim', rarity: 'epic', price: 500, badgeText: 'VIP PRO', badgeClass: 'vip-gold' },
-            { id: 'badge_vvip', name: 'VVIP Lam Ngọc', rarity: 'legendary', price: 800, badgeText: 'VVIP', badgeClass: 'blue-vvip' },
-            { id: 'badge_admin', name: 'ADMIN TOP 1', rarity: 'legendary', price: 1200, badgeText: 'ADMIN TOP 1', badgeClass: 'admin-rainbow' }
-          ]
+          name_color: (function () {
+            if (typeof window !== 'undefined' && window.NAME_COLORS_MAP && Object.keys(window.NAME_COLORS_MAP).length > 5) {
+              return Object.keys(window.NAME_COLORS_MAP).map(function (id) {
+                var c = window.NAME_COLORS_MAP[id];
+                return {
+                  id: c.id,
+                  name: c.name,
+                  rarity: c.rarity || 'common',
+                  price: typeof c.price === 'number' ? c.price : 0,
+                  textStyle: c.textStyle || '',
+                  lightTextStyle: c.lightTextStyle || ''
+                };
+              });
+            }
+            return [
+              { id: 'color_default', name: 'Mặc định', rarity: 'common', price: 0, textStyle: '' },
+              { id: 'color_gold', name: 'Vàng Hoàng Kim', rarity: 'common', price: 100, textStyle: '' },
+              { id: 'color_cyan', name: 'Xanh Cyberpunk', rarity: 'common', price: 150, textStyle: '' },
+              { id: 'color_pink', name: 'Hồng Neon', rarity: 'common', price: 180, textStyle: '' },
+              { id: 'color_silver', name: 'Bạc Platinum', rarity: 'common', price: 200, textStyle: '' },
+              { id: 'color_purple', name: 'Tím Cyber', rarity: 'rare', price: 250, textStyle: '' },
+              { id: 'color_amber', name: 'Cam Hổ Phách', rarity: 'rare', price: 350, textStyle: '' },
+              { id: 'color_fire', name: 'Đỏ Huyết Lửa', rarity: 'rare', price: 400, textStyle: '' },
+              { id: 'color_ocean', name: 'Xanh Đại Dương', rarity: 'rare', price: 450, textStyle: '' },
+              { id: 'color_sakura', name: 'Hồng Anh Đào', rarity: 'rare', price: 500, textStyle: '' },
+              { id: 'color_frost', name: 'Băng Tuyết Cryo', rarity: 'rare', price: 500, textStyle: '' },
+              { id: 'color_lime', name: 'Xanh Chanh Lime', rarity: 'rare', price: 550, textStyle: '' },
+              { id: 'color_cyber_rose', name: 'Hồng Khói Obsidian', rarity: 'rare', price: 580, textStyle: '' },
+              { id: 'color_emerald', name: 'Xanh Ngọc Lục', rarity: 'epic', price: 600, textStyle: '' },
+              { id: 'color_aurora', name: 'Laser Aurora', rarity: 'epic', price: 750, textStyle: '' },
+              { id: 'color_thunder', name: 'Sấm Sét Lôi Điện', rarity: 'epic', price: 800, textStyle: '' },
+              { id: 'color_dark_magic', name: 'Ma Pháp Hắc Ám', rarity: 'epic', price: 850, textStyle: '' },
+              { id: 'color_mythic_plat', name: 'Bạch Kim Glitch', rarity: 'epic', price: 900, textStyle: '' },
+              { id: 'color_ruby', name: 'Hồng Ngọc Ruby', rarity: 'epic', price: 950, textStyle: '' },
+              { id: 'color_gradient_sunset', name: 'Hoàng Hôn Sunset', rarity: 'epic', price: 1000, textStyle: '' },
+              { id: 'color_jade_imperial', name: 'Ngọc Bích Hoàng Gia', rarity: 'epic', price: 1050, textStyle: '' },
+              { id: 'color_solar_flare', name: 'Bão Mặt Trời', rarity: 'epic', price: 1100, textStyle: '' },
+              { id: 'color_rainbow', name: 'Cầu Vồng 7 Màu', rarity: 'legendary', price: 1200, textStyle: '' },
+              { id: 'color_hologram', name: 'Hologram 2026', rarity: 'legendary', price: 1350, textStyle: '' },
+              { id: 'color_galaxy_shift', name: 'Ngân Hà Galaxy', rarity: 'legendary', price: 1500, textStyle: '' },
+              { id: 'color_matrix', name: 'Matrix Cyber', rarity: 'legendary', price: 1600, textStyle: '' },
+              { id: 'color_emperor', name: 'Đế Vương Hoàng Kim', rarity: 'legendary', price: 1800, textStyle: '' },
+              { id: 'color_divine_light', name: 'Ánh Sáng Thần Thánh', rarity: 'legendary', price: 2000, textStyle: '' }
+            ];
+          })(),
+          banner: (function () {
+            if (typeof window !== 'undefined' && Array.isArray(window.AP_BANNERS_CATALOG) && window.AP_BANNERS_CATALOG.length >= 9) {
+              return window.AP_BANNERS_CATALOG.map(function (b) {
+                return { id: b.id, name: b.name, rarity: b.rarity || 'common', price: typeof b.price === 'number' ? b.price : 0, fxLabel: b.fxLabel || '', bgStyle: '' };
+              });
+            }
+            return [
+              { id: 'banner_default', name: 'Mặc định', rarity: 'common', price: 0, fxLabel: '' },
+              { id: 'banner_gold', name: 'Hoàng Gia Gold', rarity: 'common', price: 200, fxLabel: 'Ánh kim' },
+              { id: 'banner_forest', name: 'Rừng Đêm Dạ Quang', rarity: 'common', price: 300, fxLabel: 'Đom đóm' },
+              { id: 'banner_ocean', name: 'Đại Dương Pha Lê', rarity: 'common', price: 350, fxLabel: 'Sóng biếc' },
+              { id: 'banner_cyber', name: 'Cyberpunk Neon 2026', rarity: 'rare', price: 400, fxLabel: 'Lưới Neon' },
+              { id: 'banner_sakura', name: 'Hoa Anh Đào Sakura', rarity: 'rare', price: 600, fxLabel: 'Cánh hoa' },
+              { id: 'banner_frost', name: 'Băng Tuyết Bắc Cực', rarity: 'rare', price: 650, fxLabel: 'Tuyết rơi' },
+              { id: 'banner_sunset', name: 'Sóng Biển Hoàng Hôn', rarity: 'rare', price: 700, fxLabel: 'Hoàng hôn' },
+              { id: 'banner_velvet', name: 'Nhung Tím Huyền Ảo', rarity: 'rare', price: 750, fxLabel: 'Lụa tím' },
+              { id: 'banner_space', name: 'Vũ Trụ Starry Night', rarity: 'epic', price: 900, fxLabel: 'Ngàn sao' },
+              { id: 'banner_aurora', name: 'Cực Quang Bắc Đẩu', rarity: 'epic', price: 1100, fxLabel: 'Cực quang' },
+              { id: 'banner_meteor', name: 'Thiên Thạch Rực Rỡ', rarity: 'epic', price: 1200, fxLabel: 'Sao băng' },
+              { id: 'banner_bloodmoon', name: 'Huyết Nguyệt Ma Pháp', rarity: 'epic', price: 1300, fxLabel: 'Nhật thực' },
+              { id: 'banner_jade', name: 'Ngọc Bích Đế Đô', rarity: 'epic', price: 1350, fxLabel: 'Ngọc quang' },
+              { id: 'banner_cinema', name: 'Bom Tấn Rạp Phim', rarity: 'legendary', price: 1500, fxLabel: 'Đèn rạp' },
+              { id: 'banner_holo', name: 'Hologram Prism 2026', rarity: 'legendary', price: 1800, fxLabel: 'Xà cừ 3D' },
+              { id: 'banner_matrix', name: 'Matrix Cyber Storm', rarity: 'legendary', price: 1900, fxLabel: 'Mưa mã' },
+              { id: 'banner_divine', name: 'Thiên Đường Thần Thánh', rarity: 'legendary', price: 2200, fxLabel: 'Hào quang' }
+            ];
+          })(),
+          badge: (function () {
+            if (typeof window !== 'undefined' && window.TITLE_BADGES_MAP && Object.keys(window.TITLE_BADGES_MAP).length > 4) {
+              return Object.keys(window.TITLE_BADGES_MAP).map(function (id) {
+                var b = window.TITLE_BADGES_MAP[id];
+                return {
+                  id: b.id,
+                  name: b.name,
+                  rarity: b.rarity || 'common',
+                  price: typeof b.price === 'number' ? b.price : 0,
+                  badgeText: b.badgeText,
+                  badgeClass: b.theme || ''
+                };
+              });
+            }
+            return [
+              { id: 'badge_default', name: 'Cấp độ mặc định', rarity: 'common', price: 0, badgeText: 'LV.15', badgeClass: 'level' },
+              { id: 'badge_night_owl', name: 'Cú Đêm Cày Phim', rarity: 'common', price: 150, badgeText: 'Cú Đêm', badgeClass: 'indigo' },
+              { id: 'badge_motphim', name: 'Mọt Phim', rarity: 'rare', price: 200, badgeText: 'Mọt Phim', badgeClass: 'sakura' },
+              { id: 'badge_cinephile', name: 'Cinephile', rarity: 'rare', price: 250, badgeText: 'Cinephile', badgeClass: 'cyan' },
+              { id: 'badge_critic', name: 'Nhà Phê Bình', rarity: 'rare', price: 300, badgeText: 'Nhà Phê Bình', badgeClass: 'emerald' },
+              { id: 'badge_box_office', name: 'Thợ Săn Phim Rạp', rarity: 'rare', price: 350, badgeText: 'Săn Phim Rạp', badgeClass: 'amber' },
+              { id: 'badge_vip', name: 'VIP PRO Hoàng Kim', rarity: 'epic', price: 500, badgeText: 'VIP PRO', badgeClass: 'gold' },
+              { id: 'badge_director', name: 'Đạo Diễn Tập Sự', rarity: 'epic', price: 550, badgeText: 'Đạo Diễn', badgeClass: 'violet' },
+              { id: 'badge_phantom', name: 'Bóng Ma Màn Ảnh', rarity: 'epic', price: 650, badgeText: 'Màn Ảnh Đêm', badgeClass: 'obsidian' },
+              { id: 'badge_vvip', name: 'VVIP Lam Ngọc', rarity: 'legendary', price: 800, badgeText: 'VVIP', badgeClass: 'sapphire' },
+              { id: 'badge_admin', name: 'ADMIN TOP 1', rarity: 'legendary', price: 1200, badgeText: 'ADMIN TOP 1', badgeClass: 'crimson' },
+              { id: 'badge_legend', name: 'Huyền Thoại Điện Ảnh', rarity: 'legendary', price: 1500, badgeText: 'Huyền Thoại', badgeClass: 'prism' }
+            ];
+          })()
         };
 
   window.AP_PROFILE_SHOP_DATA = {
