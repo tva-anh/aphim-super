@@ -47,7 +47,7 @@
         popup: {
             enabled: true,
             showAfterMs: 1500,
-            sessionKey: 'aphim_popup_session_v5',
+            sessionKey: 'aphim_popup_session_v6',
             excludePaths: ['/admin'],
             banners: [
                 {
@@ -57,10 +57,9 @@
                     label: 'SC88 — Tặng Thưởng Cực Khủng'
                 },
                 {
-                    img: '/quangcao/ok9/ok9-300x300.webp',
-                    fallbackImg: '/quangcao/ok9/ok9-300x300.gif',
+                    img: '/quangcao/ok9/banner_gif_ok9_300x300_1.webp',
                     url: 'https://ok999.me/aphim',
-                    label: 'OK9 — Nhà Cái Uy Tín Hàng Đầu'
+                    label: 'OK9 — Đăng Ký Tài Khoản 69K'
                 },
                 {
                     img: '/quangcao/fly88/FLY88_banner_gif_300x300.webp',
@@ -84,7 +83,7 @@
         // 3. 5 TOP (SC88 | OK9 | FLY88 | QQ88 | HI88 — QQ88 & HI88 đặt liền kề nhau trên Desktop & Mobile)
         catfishTop: {
             enabled: true,
-            sessionKey: 'aphim_top_closed_v6',
+            sessionKey: 'aphim_top_closed_v7',
             excludePaths: ['/admin'],
             banners: [
                 {
@@ -94,10 +93,9 @@
                     label: 'SC88 — Cược Đỉnh Thắng Lớn'
                 },
                 {
-                    img: '/quangcao/ok9/ok9-728x90.webp',
-                    fallbackImg: '/quangcao/ok9/ok9-728x90.gif',
+                    img: '/quangcao/ok9/banner_gif_ok9_728x90.webp',
                     url: 'https://ok999.me/aphim',
-                    label: 'OK9 — Uy Tín Hàng Đầu'
+                    label: 'OK9 — Đăng Ký Tài Khoản 69K'
                 },
                 {
                     img: '/quangcao/fly88/FLY88_banner_gif_728x90.webp',
@@ -130,10 +128,9 @@
                     label: 'SC88 — Thể Thao & Casino'
                 },
                 {
-                    img: '/quangcao/ok9/ok9-728x90.webp',
-                    fallbackImg: '/quangcao/ok9/ok9-728x90.gif',
+                    img: '/quangcao/ok9/banner_gif_ok9_728x90.webp',
                     url: 'https://ok999.me/aphim',
-                    label: 'OK9 — Cá Cược Đẳng Cấp'
+                    label: 'OK9 — Đăng Ký Tài Khoản 69K'
                 },
                 {
                     img: '/quangcao/fly88/FLY88_banner_gif_728x90.webp',
