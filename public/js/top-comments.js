@@ -8,6 +8,10 @@
 
     const HUB_ENDPOINT = '/api/community/hub';
     const HUB_EXPANDED_ENDPOINT = '/api/community/hub?expanded=1';
+    const COMMENTS_DIRTY_KEY = 'ap_comments_dirty_at';
+    const COMMENTS_DIRTY_WINDOW_MS = 2 * 60 * 1000;
+    const BG_SYNC_INTERVAL_MS = 45000;
+    const VISIBILITY_REFRESH_MS = 30000;
     const FETCH_TIMEOUT_MS = 12000;
     const IDLE_FALLBACK_MS = 1200;
 
@@ -157,7 +161,13 @@
         initialized: false,
         hubLoaded: false,
         hubLoading: false,
+        hubRefreshing: false,
         hubData: null,
+        lastFetchedAt: 0,
+        lastCommentsSig: '',
+        lastStatsSig: '',
+        syncDebounceTimer: null,
+        syncChannel: null,
         expandedData: null,
         expandedPromise: null,
         activeModalType: null,
@@ -275,7 +285,10 @@
         if (!c || typeof c !== 'object') return { type: 'none', value: '' };
 
         const rawId = typeof c.equippedFrame === 'string' ? c.equippedFrame.trim() : '';
-        const frameId = rawId === 'frame_none' || rawId === 'none' ? '' : rawId;
+        if (rawId === 'frame_none' || rawId === 'none') {
+            return { type: 'none', value: '' };
+        }
+        const frameId = rawId;
         let url = typeof c.equippedFrameUrl === 'string' ? c.equippedFrameUrl.trim() : '';
         let cls = typeof c.equippedFrameClass === 'string' ? c.equippedFrameClass.trim() : '';
 
@@ -362,9 +375,9 @@
         if (!Number.isFinite(ts)) return '';
         const diffSec = Math.floor((Date.now() - ts) / 1000);
         if (diffSec < 60) return 'Vừa xong';
-        if (diffSec < 3600) return Math.floor(diffSec / 60) + ' phút trước';
-        if (diffSec < 86400) return Math.floor(diffSec / 3600) + ' giờ trước';
-        if (diffSec < 86400 * 7) return Math.floor(diffSec / 86400) + ' ngày trước';
+        if (diffSec < 3600) return Math.floor(diffSec / 60) + ' phút';
+        if (diffSec < 86400) return Math.floor(diffSec / 3600) + ' giờ';
+        if (diffSec < 86400 * 7) return Math.floor(diffSec / 86400) + ' ngày';
         const d = new Date(ts);
         const day = String(d.getDate()).padStart(2, '0');
         const month = String(d.getMonth() + 1).padStart(2, '0');
@@ -399,7 +412,10 @@
     // -------------------------------------------------------------------------
     // Network Helper (Timeout-safe, Zero Uncaught Errors)
     // -------------------------------------------------------------------------
-    async function fetchJsonSafe(url) {
+    async function fetchJsonSafe(url, opts) {
+        const noStore = Boolean(opts && opts.noStore);
+        const noCache = Boolean(opts && opts.noCache);
+        const cacheMode = noStore ? 'no-store' : (noCache ? 'no-cache' : 'default');
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timerId = controller
             ? window.setTimeout(() => {
@@ -414,7 +430,10 @@
         try {
             const res = await fetch(url, {
                 method: 'GET',
-                headers: { Accept: 'application/json' },
+                cache: cacheMode,
+                headers: (noStore || noCache)
+                    ? { Accept: 'application/json', 'Cache-Control': 'no-cache' }
+                    : { Accept: 'application/json' },
                 credentials: 'same-origin',
                 signal: controller ? controller.signal : undefined
             });
@@ -426,6 +445,71 @@
             return null;
         } finally {
             if (timerId !== null) window.clearTimeout(timerId);
+        }
+    }
+
+    function getCommentsDirtyAt() {
+        try {
+            const raw = localStorage.getItem(COMMENTS_DIRTY_KEY);
+            const ts = Number(raw);
+            return Number.isFinite(ts) && ts > 0 ? ts : 0;
+        } catch (_) {
+            return 0;
+        }
+    }
+
+    function hasRecentDirtyComment() {
+        const dirtyAt = getCommentsDirtyAt();
+        if (!dirtyAt) return false;
+        if (state.lastFetchedAt > 0) return dirtyAt >= state.lastFetchedAt;
+        return (Date.now() - dirtyAt) <= COMMENTS_DIRTY_WINDOW_MS;
+    }
+
+    function computeCommentsSignature(list) {
+        if (!Array.isArray(list) || list.length === 0) return 'empty';
+        return list
+            .map((c) => {
+                if (!c) return '';
+                return [
+                    c.id || '',
+                    c.createdAt || '',
+                    c.likes || 0,
+                    c.dislikes || 0,
+                    c.repliesCount || 0,
+                    c.isReply ? '1' : '0',
+                    c.replyToName || '',
+                    c.userName || '',
+                    c.userAvatar || '',
+                    c.equippedColor || '',
+                    c.equippedFrame || '',
+                    c.equippedFrameUrl || '',
+                    c.equippedFrameClass || '',
+                    c.equippedBadge || c.userBadge || '',
+                    c.gender || '',
+                    c.nameIcon || '',
+                    c.content || ''
+                ].join('\x1f');
+            })
+            .join('\x1e');
+    }
+
+    function computeStatsSignature(s) {
+        if (!s || typeof s !== 'object') return '';
+        return [s.totalViews || 0, s.totalComments || 0, s.totalFavorites || 0].join('|');
+    }
+
+    function refreshRelativeTimesInPlace() {
+        const track = document.getElementById('tcFeaturedCarousel');
+        if (!track) return;
+        const nodes = track.querySelectorAll('time.tc-author-time[datetime]');
+        for (let i = 0; i < nodes.length; i++) {
+            const el = nodes[i];
+            const iso = el.getAttribute('datetime');
+            if (!iso) continue;
+            const next = formatRelativeTimeVi(iso);
+            if (next && el.textContent !== next) {
+                el.textContent = next;
+            }
         }
     }
 
@@ -574,15 +658,22 @@
         const localUser = getLocalCurrentUserSync();
         const localUid = localUser ? String(localUser.id || localUser._id || '').trim() : '';
         const localName = localUser ? String(localUser.name || localUser.displayName || '').trim().toLowerCase() : '';
+        const hasActiveAuthSession = Boolean(
+            window.authService &&
+            typeof window.authService.getToken === 'function' &&
+            window.authService.getToken() &&
+            !window.authService._tokenExpired
+        );
 
         const html = list
             .map((rawItem) => {
                 if (!rawItem || typeof rawItem !== 'object') return '';
-                // Instant 0ms local aesthetic sync when a card belongs to the currently signed-in user
+                // Instant 0ms local aesthetic sync ONLY when the signed-in user has an active non-expired token
                 let c = rawItem;
                 const itemUid = typeof rawItem.userId === 'string' ? rawItem.userId.trim() : '';
                 const itemNameLow = String(rawItem.userName || '').trim().toLowerCase();
                 const isOwnComment = Boolean(
+                    hasActiveAuthSession &&
                     localUser && (
                         (localUid && itemUid && localUid === itemUid) ||
                         ((!localUid || !itemUid) && localName && itemNameLow && localName === itemNameLow)
@@ -591,30 +682,66 @@
                 if (isOwnComment) {
                     const localColor = typeof window.getEquippedColorId === 'function'
                         ? window.getEquippedColorId(localUser)
-                        : (localUser.equipped_color || localUser.equippedColor || '');
+                        : (localUser.equippedColor !== undefined ? localUser.equippedColor : (localUser.equipped_color || ''));
                     const localBadge = typeof window.getEquippedBadge === 'function'
                         ? window.getEquippedBadge(localUser)
-                        : (localUser.equipped_badge || localUser.equippedBadge || '');
+                        : (localUser.equippedBadge || localUser.equipped_badge || '');
                     const localGender = typeof window.getUserGender === 'function'
                         ? window.getUserGender(localUser)
                         : (localUser.gender || '');
                     const localIcon = typeof window.getUserNameIcon === 'function'
                         ? window.getUserNameIcon(localUser)
-                        : (localUser.nameIcon || localUser.name_icon || '');
+                        : (localUser.nameIcon !== undefined ? localUser.nameIcon : (localUser.name_icon || ''));
                     const localAvatar = localUser.avatar || localUser.avatar_url || localStorage.getItem('user_avatar') || '';
                     const hasLocalIconKey = (
                         localUser.nameIcon !== undefined ||
                         localUser.name_icon !== undefined ||
                         localStorage.getItem('ap_user_name_icon') !== null
                     );
+
+                    // Sync frame atomically (clearing opposite frame type on switch or both on frame_none)
+                    const localFrameId = localUser.equippedFrame !== undefined
+                        ? localUser.equippedFrame
+                        : localUser.equipped_frame;
+                    const localFrameInfo = typeof window.getEquippedFrameInfo === 'function'
+                        ? window.getEquippedFrameInfo(localUser)
+                        : null;
+                    const framePatch = {};
+                    if (localFrameInfo) {
+                        if (localFrameInfo.type === 'none') {
+                            framePatch.equippedFrame = 'frame_none';
+                            framePatch.equippedFrameUrl = '';
+                            framePatch.equippedFrameClass = '';
+                        } else if (localFrameInfo.type === 'url') {
+                            framePatch.equippedFrame = localFrameId || rawItem.equippedFrame || '';
+                            framePatch.equippedFrameUrl = localFrameInfo.value;
+                            framePatch.equippedFrameClass = '';
+                        } else if (localFrameInfo.type === 'class') {
+                            framePatch.equippedFrame = localFrameId || rawItem.equippedFrame || '';
+                            framePatch.equippedFrameUrl = '';
+                            framePatch.equippedFrameClass = localFrameInfo.value;
+                        }
+                    } else if (localFrameId !== undefined) {
+                        if (localFrameId === 'frame_none' || localFrameId === 'none' || localFrameId === '') {
+                            framePatch.equippedFrame = 'frame_none';
+                            framePatch.equippedFrameUrl = '';
+                            framePatch.equippedFrameClass = '';
+                        } else {
+                            const localUrl = localUser.equippedFrameUrl || localUser.equipped_frame_url || '';
+                            const localCls = localUser.equippedFrameClass || localUser.equipped_frame_class || '';
+                            framePatch.equippedFrame = localFrameId;
+                            framePatch.equippedFrameUrl = localUrl;
+                            framePatch.equippedFrameClass = localUrl ? '' : localCls;
+                        }
+                    }
+
                     c = Object.assign({}, rawItem, {
                         userAvatar: (localAvatar && !/api\.dicebear\.com/i.test(localAvatar)) ? localAvatar : rawItem.userAvatar,
                         equippedColor: localColor || rawItem.equippedColor,
                         equippedBadge: localBadge || rawItem.equippedBadge,
                         gender: localGender || rawItem.gender,
-                        nameIcon: hasLocalIconKey ? localIcon : rawItem.nameIcon,
-                        equippedFrame: localUser.equipped_frame || localUser.equippedFrame || rawItem.equippedFrame
-                    });
+                        nameIcon: hasLocalIconKey ? localIcon : rawItem.nameIcon
+                    }, framePatch);
                 }
 
                 const userName = String(c.userName || 'Thành viên').trim() || 'Thành viên';
@@ -690,6 +817,7 @@
                 }
 
                 const movieHref = buildMovieUrl(c.movieSlug);
+                const commentHref = movieHref !== '/' ? (movieHref + '#comments-section') : '/';
                 const movieName = String(c.movieName || 'Xem phim').trim() || 'Xem phim';
                 const episodeName = typeof c.episodeName === 'string' ? c.episodeName.trim() : '';
 
@@ -712,6 +840,17 @@
                     displayContent = 'Đã chia sẻ cảm nhận về bộ phim này';
                 }
 
+                const replyToName = (c.isReply && typeof c.replyToName === 'string') ? c.replyToName.trim() : '';
+                const replyPrefixHtml = c.isReply
+                    ? (
+                        '<span class="tc-reply-tag" title="' +
+                        escapeAttr(replyToName ? ('Trả lời ' + replyToName) : 'Phản hồi bình luận') +
+                        '">&#8617; ' +
+                        escapeHtml(replyToName ? ('@' + replyToName) : 'Trả lời') +
+                        '</span> '
+                    )
+                    : '';
+
                 const relTime = formatRelativeTimeVi(c.createdAt);
                 const isoAttr = typeof c.createdAt === 'string' ? c.createdAt : '';
                 const likes = Math.max(0, Number(c.likes) || 0);
@@ -719,7 +858,7 @@
                 const replies = Math.max(0, Number(c.repliesCount) || 0);
 
                 return (
-                    '<article class="tc-comment-card">' +
+                    '<article class="tc-comment-card' + (c.isReply ? ' is-reply-card' : '') + '">' +
                         '<div class="tc-card-backdrop"' + backdropStyle + '></div>' +
                         '<div class="tc-card-scrim"></div>' +
                         '<div class="tc-card-inner">' +
@@ -742,8 +881,9 @@
                                             '</div>' +
                                         '</div>' +
                                     '</div>' +
-                                    '<a class="tc-card-text-link" href="' + escapeAttr(movieHref) + '">' +
+                                    '<a class="tc-card-text-link" href="' + escapeAttr(commentHref) + '">' +
                                         '<p class="tc-card-text">' +
+                                            replyPrefixHtml +
                                             (typeof window.renderAnimatedTextEmojis === 'function'
                                                 ? window.renderAnimatedTextEmojis(escapeHtml(displayContent), { eager: true })
                                                 : escapeHtml(displayContent)) +
@@ -1243,9 +1383,38 @@
         }
 
         // Instant live sync if user updates avatar / color / title / flair in session or another tab
-        window.addEventListener('userProfileUpdated', () => {
+        const getOwnProfileSig = () => {
+            const u = getLocalCurrentUserSync();
+            if (!u) return '';
+            return [
+                u.id || u._id || '',
+                u.name || u.displayName || '',
+                u.avatar || u.avatar_url || '',
+                u.equippedFrame || u.equipped_frame || '',
+                u.equippedFrameUrl || u.equipped_frame_url || '',
+                u.equippedFrameClass || u.equipped_frame_class || '',
+                u.equippedColor || u.equipped_color || '',
+                u.equippedBadge || u.equipped_badge || u.badge || '',
+                u.gender || '',
+                u.nameIcon !== undefined ? u.nameIcon : (u.name_icon || '')
+            ].join('|');
+        };
+        let lastOwnProfileSig = getOwnProfileSig();
+        const rerenderOwnComments = () => {
             if (state.hubData && Array.isArray(state.hubData.recentComments)) {
                 renderRecentComments(state.hubData.recentComments);
+            }
+        };
+        window.addEventListener('userProfileUpdated', rerenderOwnComments);
+        window.addEventListener('auth:profileSynced', rerenderOwnComments);
+        window.addEventListener('ap:user-updated', () => {
+            rerenderOwnComments();
+            const nextSig = getOwnProfileSig();
+            if (nextSig !== lastOwnProfileSig) {
+                lastOwnProfileSig = nextSig;
+                if (state.hubLoaded) {
+                    scheduleSilentSync(350, true);
+                }
             }
         });
 
@@ -1409,20 +1578,129 @@
     // -------------------------------------------------------------------------
     // Lazy Viewport + Idle Fallback Bootstrap
     // -------------------------------------------------------------------------
-    async function loadHubData() {
-        if (state.hubLoaded || state.hubLoading) return;
-        state.hubLoading = true;
+    async function loadHubData(opts) {
+        const silent = Boolean(opts && opts.silent);
+        const preferFresh = Boolean(opts && opts.preferFresh) || hasRecentDirtyComment();
 
-        const data = await fetchJsonSafe(HUB_ENDPOINT);
-        state.hubLoading = false;
+        if (!silent) {
+            if (state.hubLoaded || state.hubLoading) return;
+            state.hubLoading = true;
+        } else {
+            if (state.hubLoading || state.hubRefreshing) return;
+            state.hubRefreshing = true;
+        }
+
+        const reqUrl = preferFresh
+            ? (HUB_ENDPOINT + '?fresh=1&_t=' + Date.now())
+            : HUB_ENDPOINT;
+        const data = await fetchJsonSafe(reqUrl, { noStore: preferFresh, noCache: silent && !preferFresh });
+
+        if (!silent) {
+            state.hubLoading = false;
+        } else {
+            state.hubRefreshing = false;
+        }
 
         if (data) {
-            state.hubLoaded = true;
-            state.hubData = data;
-            renderHub(data);
-        } else {
+            state.lastFetchedAt = Date.now();
+            const nextCommentsSig = computeCommentsSignature(data.recentComments);
+            const nextStatsSig = computeStatsSignature(data.statsSummary);
+
+            if (!state.hubLoaded) {
+                state.hubLoaded = true;
+                state.hubData = data;
+                state.lastCommentsSig = nextCommentsSig;
+                state.lastStatsSig = nextStatsSig;
+                renderHub(data);
+            } else {
+                const commentsChanged = nextCommentsSig !== state.lastCommentsSig;
+                const statsChanged = nextStatsSig !== state.lastStatsSig;
+                state.hubData = data;
+                if (statsChanged) {
+                    state.lastStatsSig = nextStatsSig;
+                    renderStatsSummary(data.statsSummary);
+                }
+                if (commentsChanged) {
+                    state.lastCommentsSig = nextCommentsSig;
+                    state.expandedData = null;
+                    renderRecentComments(data.recentComments);
+                } else {
+                    refreshRelativeTimesInPlace();
+                }
+            }
+        } else if (!silent && !state.hubLoaded) {
             renderErrorFallback();
         }
+    }
+
+    function scheduleSilentSync(delayMs, preferFresh) {
+        if (state.syncDebounceTimer !== null) {
+            window.clearTimeout(state.syncDebounceTimer);
+        }
+        state.syncDebounceTimer = window.setTimeout(() => {
+            state.syncDebounceTimer = null;
+            if (!state.hubLoaded) {
+                loadHubData({ silent: false, preferFresh: Boolean(preferFresh) });
+            } else {
+                loadHubData({ silent: true, preferFresh: Boolean(preferFresh) });
+            }
+        }, Math.max(0, Number(delayMs) || 0));
+    }
+
+    function setupLiveCommentSync() {
+        // 1. Instant cross-tab sync when a comment/reply/reaction completes in another tab
+        if (typeof BroadcastChannel !== 'undefined') {
+            try {
+                state.syncChannel = new BroadcastChannel('ap_movie_comments');
+                state.syncChannel.onmessage = (e) => {
+                    const msg = e && e.data;
+                    if (!msg || !msg.type) return;
+                    if (msg.type === 'new_comment' || msg.type === 'reaction_updated' || msg.type === 'comment_deleted') {
+                        scheduleSilentSync(msg.synced ? 120 : 900, true);
+                    }
+                };
+            } catch (_) {}
+        }
+
+        // 2. Fallback cross-tab sync via localStorage timestamp signal
+        window.addEventListener('storage', (e) => {
+            if (e && e.key === COMMENTS_DIRTY_KEY) {
+                scheduleSilentSync(180, true);
+            }
+        });
+
+        // 3. Mobile / Safari bfcache back-navigation sync (when user comments on /watch or /phim then goes back to /)
+        window.addEventListener('pageshow', (e) => {
+            if (!state.hubLoaded) return;
+            const dirty = hasRecentDirtyComment();
+            const stale = (Date.now() - state.lastFetchedAt) >= 15000;
+            if (e.persisted || dirty || stale) {
+                scheduleSilentSync(dirty ? 80 : 250, dirty);
+            }
+        });
+
+        // 4. Refresh silently when returning to Home tab after commenting or after 30s idle
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState !== 'visible' || !state.hubLoaded) return;
+            const dirty = hasRecentDirtyComment();
+            const stale = (Date.now() - state.lastFetchedAt) >= VISIBILITY_REFRESH_MS;
+            if (dirty || stale) {
+                scheduleSilentSync(dirty ? 80 : 300, dirty);
+            } else {
+                refreshRelativeTimesInPlace();
+            }
+        });
+
+        // 5. Gentle background sync every 45s while tab is active (zero DOM touch unless data changed)
+        window.setInterval(() => {
+            if (document.visibilityState !== 'visible' || !state.hubLoaded) return;
+            const dirty = hasRecentDirtyComment();
+            if (dirty || (Date.now() - state.lastFetchedAt) >= BG_SYNC_INTERVAL_MS) {
+                loadHubData({ silent: true, preferFresh: dirty });
+            } else {
+                refreshRelativeTimesInPlace();
+            }
+        }, BG_SYNC_INTERVAL_MS);
     }
 
     function setupMobileBoardCarousel(rootEl) {
@@ -1518,6 +1796,7 @@
         setupCarouselControls();
         setupMobileBoardCarousel(rootEl);
         setupModalEvents(rootEl);
+        setupLiveCommentSync();
 
         let triggered = false;
         let observer = null;

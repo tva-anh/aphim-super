@@ -72,14 +72,205 @@ const io = new Server(server, {
 });
 app.set('io', io);
 
+async function verifySocketJwt(rawToken) {
+    if (!rawToken || typeof rawToken !== 'string') return null;
+    const token = rawToken.replace(/^Bearer\s+/i, '').trim();
+    if (!token || token.startsWith('demo_') || token.startsWith('mock-') || token.length < 20) {
+        return null;
+    }
+    try {
+        if (!supabaseAdmin || !supabaseAdmin.auth || typeof supabaseAdmin.auth.getUser !== 'function') {
+            return null;
+        }
+        const authRes = await Promise.race([
+            Promise.resolve(supabaseAdmin.auth.getUser(token)).catch(() => null),
+            new Promise((resolve) => {
+                const t = setTimeout(() => resolve(null), 2500);
+                if (typeof t.unref === 'function') t.unref();
+            })
+        ]);
+        if (authRes && !authRes.error && authRes.data && authRes.data.user && authRes.data.user.id) {
+            return String(authRes.data.user.id);
+        }
+    } catch (_) {}
+    return null;
+}
+
+// Authenticate Socket.IO handshake JWT if provided
+io.use(async (socket, next) => {
+    try {
+        const authToken =
+            (socket.handshake && socket.handshake.auth && socket.handshake.auth.token) ||
+            (socket.handshake && socket.handshake.headers && socket.handshake.headers.authorization) ||
+            (socket.handshake && socket.handshake.query && socket.handshake.query.token) ||
+            '';
+
+        if (!authToken) {
+            // Allow anonymous connection (e.g., SYSTEM_NOTIFICATION or deferred join_user_room({ token }))
+            return next();
+        }
+
+        const verifiedUid = await verifySocketJwt(String(authToken));
+        if (!verifiedUid) {
+            return next(new Error('AUTH_TOKEN_INVALID'));
+        }
+        socket.userId = verifiedUid;
+        return next();
+    } catch (_) {
+        return next(new Error('AUTH_ERROR'));
+    }
+});
+
 io.on('connection', (socket) => {
-    socket.on('join_user_room', (userId) => {
-        if (userId) {
-            socket.join(`user_${userId}`);
-            console.log(`👤 [Socket.io] User ${userId} joined room`);
+    if (socket.userId) {
+        socket.join(`user:${socket.userId}`);
+        socket.join(`user_${socket.userId}`);
+        socket.emit('auth_ok', { userId: socket.userId });
+    }
+
+    socket.on('join_user_room', async (payload, ack) => {
+        const respond = typeof ack === 'function' ? ack : () => {};
+        try {
+            let requestedUserId = '';
+            let providedToken = '';
+            if (typeof payload === 'string') {
+                requestedUserId = payload.trim();
+            } else if (payload && typeof payload === 'object') {
+                requestedUserId = String(payload.userId || payload.id || '').trim();
+                providedToken = String(payload.token || '').trim();
+            }
+
+            if (providedToken) {
+                const verifiedUid = await verifySocketJwt(providedToken);
+                if (!verifiedUid) {
+                    socket.emit('room_error', { code: 'UNAUTHORIZED', message: 'Invalid or expired token' });
+                    return respond({ ok: false, error: 'UNAUTHORIZED' });
+                }
+                if (socket.userId && socket.userId !== verifiedUid) {
+                    socket.leave(`user:${socket.userId}`);
+                    socket.leave(`user_${socket.userId}`);
+                }
+                socket.userId = verifiedUid;
+            }
+
+            if (!socket.userId) {
+                socket.emit('room_error', { code: 'UNAUTHORIZED', message: 'Authentication required' });
+                return respond({ ok: false, error: 'UNAUTHORIZED' });
+            }
+
+            // Strictly block joining another user's private room
+            if (requestedUserId && requestedUserId !== socket.userId) {
+                socket.emit('room_error', { code: 'FORBIDDEN', message: 'Cannot join another user room' });
+                return respond({ ok: false, error: 'FORBIDDEN' });
+            }
+
+            socket.join(`user:${socket.userId}`);
+            socket.join(`user_${socket.userId}`);
+            return respond({ ok: true, userId: socket.userId });
+        } catch (_) {
+            return respond({ ok: false, error: 'INTERNAL_ERROR' });
         }
     });
 });
+
+// Secure private-room realtime user update emitter (NO global PII broadcast!)
+function emitUserRealtimeUpdate(userId, payload = {}) {
+    if (!userId) return false;
+    const uid = String(userId).trim();
+    if (!uid) return false;
+    try {
+        const safePayload = (payload && typeof payload === 'object') ? { ...payload } : {};
+        safePayload.userId = uid;
+        safePayload.ts = Date.now();
+        io.to(`user:${uid}`).emit('USER_UPDATE', safePayload);
+        return true;
+    } catch (err) {
+        console.warn('[Socket.io] emitUserRealtimeUpdate warning:', err.message);
+        return false;
+    }
+}
+global.emitUserRealtimeUpdate = emitUserRealtimeUpdate;
+
+// Safe, optional cross-instance Supabase Realtime listener for public.profiles UPDATEs
+let crossInstanceProfileChannel = null;
+let crossInstanceRealtimeWarned = false;
+
+function initCrossInstanceProfileRealtime() {
+    try {
+        if (crossInstanceProfileChannel) return;
+        if (!supabaseAdmin || typeof supabaseAdmin.channel !== 'function') {
+            if (!crossInstanceRealtimeWarned) {
+                crossInstanceRealtimeWarned = true;
+                console.warn('[RealtimeBridge] supabaseAdmin.channel unavailable — cross-instance profile sync disabled.');
+            }
+            return;
+        }
+
+        const channel = supabaseAdmin
+            .channel('aphim-profiles-sync')
+            .on(
+                'postgres_changes',
+                { event: 'UPDATE', schema: 'public', table: 'profiles' },
+                (payload) => {
+                    try {
+                        const row = (payload && payload.new) || (payload && payload.old) || null;
+                        const uid = row && row.id ? String(row.id).trim() : '';
+                        if (!uid) return;
+
+                        if (typeof global.clearUserProfileCache === 'function') {
+                            global.clearUserProfileCache(uid);
+                        }
+                        if (typeof global.clearCommentProfileCache === 'function') {
+                            global.clearCommentProfileCache(uid);
+                        }
+                        if (typeof global.invalidateCommunityHubCache === 'function') {
+                            global.invalidateCommunityHubCache();
+                        }
+                        if (typeof global.invalidateHomeShowcaseCommentsCache === 'function') {
+                            global.invalidateHomeShowcaseCommentsCache();
+                        }
+                        if (typeof global.clearLeaderboardMetaCache === 'function') {
+                            global.clearLeaderboardMetaCache();
+                        }
+
+                        emitUserRealtimeUpdate(uid, {
+                            type: 'profile_updated',
+                            source: 'postgres_changes',
+                            name: row.name,
+                            avatar: row.avatar_url,
+                            equippedFrame: row.equipped_frame,
+                            equippedBanner: row.equipped_banner,
+                            profileCover: row.profile_cover,
+                            role: row.role,
+                            xu: row.xu,
+                            coins: row.xu,
+                            xp: row.xp,
+                            level: row.level
+                        });
+                    } catch (_) {}
+                }
+            );
+
+        crossInstanceProfileChannel = channel;
+        channel.subscribe((status, err) => {
+            if (status === 'SUBSCRIBED') {
+                console.log('⚡ [RealtimeBridge] Subscribed to Supabase public.profiles postgres_changes.');
+            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+                if (!crossInstanceRealtimeWarned) {
+                    crossInstanceRealtimeWarned = true;
+                    console.warn(
+                        `[RealtimeBridge] Supabase profiles realtime inactive (${status})${err && err.message ? ': ' + err.message : ''}. Falling back to API/Socket sync.`
+                    );
+                }
+            }
+        });
+    } catch (err) {
+        if (!crossInstanceRealtimeWarned) {
+            crossInstanceRealtimeWarned = true;
+            console.warn('[RealtimeBridge] Failed to initialize cross-instance profiles realtime:', err.message);
+        }
+    }
+}
 
 // Middleware
 // 0. Ghi Log mọi Request (Bỏ qua static files, assets và các endpoint polling nhẹ để không spam log)
@@ -774,6 +965,27 @@ function broadcastCommentSSE(slug, eventType, data) {
     }
 }
 
+function removeLocalComment(slug, commentId) {
+    if (!commentId) return;
+    const idStr = String(commentId);
+    if (slug && localCommentsStore.has(slug)) {
+        const list = localCommentsStore.get(slug).filter(c => String(c._id) !== idStr);
+        if (list.length > 0) localCommentsStore.set(slug, list);
+        else localCommentsStore.delete(slug);
+        return;
+    }
+    for (const [k, list] of localCommentsStore.entries()) {
+        const next = list.filter(c => String(c._id) !== idStr);
+        if (next.length !== list.length) {
+            if (next.length > 0) localCommentsStore.set(k, next);
+            else localCommentsStore.delete(k);
+        }
+    }
+}
+
+global.broadcastCommentSSE = broadcastCommentSSE;
+global.removeLocalComment = removeLocalComment;
+
 // 1. Realtime SSE endpoint for movie comments
 app.get('/api/comments/stream/:slug', (req, res) => {
     const slug = req.params.slug;
@@ -820,6 +1032,181 @@ global.clearCommentProfileCache = function (userId) {
     else commentAuthorProfileCache.clear();
 };
 
+function withTimeoutStatus(promiseLike, ms) {
+    return new Promise((resolve) => {
+        let settled = false;
+        const timer = setTimeout(() => {
+            if (!settled) {
+                settled = true;
+                resolve({ ok: false, timedOut: true, value: null });
+            }
+        }, ms);
+        if (typeof timer.unref === 'function') timer.unref();
+
+        Promise.resolve(promiseLike).then(
+            (value) => {
+                if (!settled) {
+                    settled = true;
+                    clearTimeout(timer);
+                    resolve({ ok: true, timedOut: false, value });
+                }
+            },
+            (err) => {
+                if (!settled) {
+                    settled = true;
+                    clearTimeout(timer);
+                    resolve({ ok: false, timedOut: false, error: err, value: null });
+                }
+            }
+        );
+    });
+}
+
+function isExplicitNoFrameId(val) {
+    if (typeof val !== 'string') return false;
+    const clean = val.trim().toLowerCase();
+    return clean === 'frame_none' || clean === 'none' || clean === 'default';
+}
+
+function resolveLiveCommentFrame(p, g, meta) {
+    let discordFramesMap = {};
+    let cssFrameClassMap = {};
+    let sanitizeFrameUrlFn = (u) => (typeof u === 'string' ? u.trim() : '');
+    let urlToFrameId = {};
+    try {
+        const communityHub = require('./lib/communityHub.service');
+        if (communityHub && communityHub._internal) {
+            const cat = typeof communityHub._internal.getFramesCatalog === 'function'
+                ? communityHub._internal.getFramesCatalog()
+                : null;
+            if (cat && cat.discordFramesMap) discordFramesMap = cat.discordFramesMap;
+            if (cat && cat.urlToFrameId) urlToFrameId = cat.urlToFrameId;
+            if (communityHub._internal.CSS_FRAME_CLASS_MAP) {
+                cssFrameClassMap = communityHub._internal.CSS_FRAME_CLASS_MAP;
+            }
+            if (typeof communityHub._internal.sanitizeFrameUrl === 'function') {
+                sanitizeFrameUrlFn = communityHub._internal.sanitizeFrameUrl;
+            }
+        }
+    } catch (_) {}
+
+    const resolveCssClass = (raw) => {
+        if (typeof raw !== 'string') return '';
+        const clean = raw.trim();
+        if (!clean || isExplicitNoFrameId(clean)) return '';
+        const lower = clean.toLowerCase();
+        if (cssFrameClassMap[clean]) return cssFrameClassMap[clean];
+        if (cssFrameClassMap[lower]) return cssFrameClassMap[lower];
+        if (/^av-frame-[a-z0-9_-]+$/i.test(clean)) return clean;
+        return '';
+    };
+
+    const rawIdCandidates = [
+        p && typeof p.equipped_frame === 'string' ? p.equipped_frame.trim() : '',
+        g && typeof g.equipped_frame === 'string' ? g.equipped_frame.trim() : '',
+        meta && typeof (meta.equipped_frame ?? meta.equippedFrame) === 'string'
+            ? String(meta.equipped_frame ?? meta.equippedFrame).trim()
+            : ''
+    ];
+    const liveFrameId = rawIdCandidates.find(Boolean) || '';
+
+    if (liveFrameId && isExplicitNoFrameId(liveFrameId)) {
+        return {
+            hasLiveFrame: true,
+            equippedFrame: 'frame_none',
+            equippedFrameUrl: '',
+            equippedFrameClass: ''
+        };
+    }
+
+    const liveDirectUrl = sanitizeFrameUrlFn(
+        (g && typeof g.equipped_frame_url === 'string' && g.equipped_frame_url.trim()) ||
+        (meta && typeof (meta.equipped_frame_url ?? meta.equippedFrameUrl) === 'string'
+            ? String(meta.equipped_frame_url ?? meta.equippedFrameUrl).trim()
+            : '')
+    );
+    const liveDirectClass = resolveCssClass(
+        (g && typeof g.equipped_frame_class === 'string' && g.equipped_frame_class.trim()) ||
+        (meta && typeof (meta.equipped_frame_class ?? meta.equippedFrameClass) === 'string'
+            ? String(meta.equipped_frame_class ?? meta.equippedFrameClass).trim()
+            : '')
+    );
+
+    if (liveFrameId) {
+        if (discordFramesMap[liveFrameId]) {
+            return {
+                hasLiveFrame: true,
+                equippedFrame: liveFrameId,
+                equippedFrameUrl: sanitizeFrameUrlFn(discordFramesMap[liveFrameId]),
+                equippedFrameClass: ''
+            };
+        }
+        if (/^https?:\/\//i.test(liveFrameId)) {
+            return {
+                hasLiveFrame: true,
+                equippedFrame: liveFrameId,
+                equippedFrameUrl: sanitizeFrameUrlFn(liveFrameId),
+                equippedFrameClass: ''
+            };
+        }
+        const mappedCss = resolveCssClass(liveFrameId);
+        if (mappedCss) {
+            return {
+                hasLiveFrame: true,
+                equippedFrame: liveFrameId,
+                equippedFrameUrl: '',
+                equippedFrameClass: mappedCss
+            };
+        }
+        if (liveDirectUrl) {
+            return {
+                hasLiveFrame: true,
+                equippedFrame: liveFrameId,
+                equippedFrameUrl: liveDirectUrl,
+                equippedFrameClass: ''
+            };
+        }
+        if (liveDirectClass) {
+            return {
+                hasLiveFrame: true,
+                equippedFrame: liveFrameId,
+                equippedFrameUrl: '',
+                equippedFrameClass: liveDirectClass
+            };
+        }
+        return {
+            hasLiveFrame: true,
+            equippedFrame: liveFrameId,
+            equippedFrameUrl: '',
+            equippedFrameClass: ''
+        };
+    }
+
+    if (liveDirectUrl) {
+        return {
+            hasLiveFrame: true,
+            equippedFrame: urlToFrameId[liveDirectUrl] || '',
+            equippedFrameUrl: liveDirectUrl,
+            equippedFrameClass: ''
+        };
+    }
+    if (liveDirectClass) {
+        return {
+            hasLiveFrame: true,
+            equippedFrame: '',
+            equippedFrameUrl: '',
+            equippedFrameClass: liveDirectClass
+        };
+    }
+
+    return {
+        hasLiveFrame: false,
+        equippedFrame: '',
+        equippedFrameUrl: '',
+        equippedFrameClass: ''
+    };
+}
+
 async function enrichCommentsWithLiveProfiles(list) {
     if (!Array.isArray(list) || list.length === 0) return list;
     try {
@@ -841,89 +1228,187 @@ async function enrichCommentsWithLiveProfiles(list) {
 
         const idsToFetch = Array.from(missingIds).slice(0, 20);
         const { pickDefaultAnimeAvatar, isLegacyDicebearUrl } = require('./lib/defaultAvatars');
+        const freshById = new Map();
+
         if (idsToFetch.length > 0) {
             const Gamification = require('./models/Gamification');
-            const [{ data: profRows }, gamifDocs, authSettled] = await Promise.all([
-                supabaseAdmin
-                    .from('profiles')
-                    .select('id, name, avatar_url, equipped_frame, role, level')
-                    .in('id', idsToFetch)
-                    .catch(() => ({ data: [] })),
-                Gamification.find({ user_id: { $in: idsToFetch } })
-                    .select('user_id gender name_icon equipped_color equipped_badge level -_id')
-                    .maxTimeMS(1500)
-                    .lean()
-                    .catch(() => []),
-                Promise.allSettled(
+            const [profResult, gamifResult, authResults] = await Promise.all([
+                withTimeoutStatus(
+                    Promise.resolve(
+                        supabaseAdmin
+                            .from('profiles')
+                            .select('id, name, avatar_url, equipped_frame, role, level')
+                            .in('id', idsToFetch)
+                    ).catch(() => ({ data: null, error: new Error('profiles query failed') })),
+                    1800
+                ),
+                withTimeoutStatus(
+                    Gamification.find({ user_id: { $in: idsToFetch } })
+                        .select('user_id gender name_icon equipped_color equipped_badge equipped_frame equipped_frame_url equipped_frame_class level -_id')
+                        .maxTimeMS(1800)
+                        .lean(),
+                    2000
+                ),
+                Promise.all(
                     idsToFetch.map((uid) =>
-                        Promise.race([
-                            supabaseAdmin.auth.admin.getUserById(uid),
-                            new Promise((resolve) => {
-                                const t = setTimeout(() => resolve(null), 1500);
-                                if (typeof t.unref === 'function') t.unref();
-                            })
-                        ])
+                        withTimeoutStatus(supabaseAdmin.auth.admin.getUserById(uid), 1800)
                     )
                 )
             ]);
 
+            const profilesOk = Boolean(
+                profResult.ok &&
+                profResult.value &&
+                !profResult.value.error &&
+                Array.isArray(profResult.value.data)
+            );
+            const gamifOk = Boolean(gamifResult.ok && Array.isArray(gamifResult.value));
+
             const profById = new Map();
-            for (const p of profRows || []) {
-                if (p && p.id) profById.set(String(p.id), p);
+            if (profilesOk) {
+                for (const p of profResult.value.data) {
+                    if (p && p.id) profById.set(String(p.id), p);
+                }
             }
             const gamifById = new Map();
-            for (const g of gamifDocs || []) {
-                if (g && g.user_id) gamifById.set(String(g.user_id), g);
+            if (gamifOk) {
+                for (const g of gamifResult.value) {
+                    if (g && g.user_id) gamifById.set(String(g.user_id), g);
+                }
             }
 
             idsToFetch.forEach((uid, idx) => {
-                const p = profById.get(uid) || {};
-                const g = gamifById.get(uid) || {};
-                const authRes = authSettled[idx];
-                const meta = (authRes && authRes.status === 'fulfilled' && authRes.value?.data?.user?.user_metadata) || {};
-                const resolvedGender = g.gender !== undefined ? g.gender : (meta.gender || '');
-                const resolvedIcon = g.name_icon !== undefined ? g.name_icon : (meta.nameIcon || meta.name_icon || '');
-                const rawAva = p.avatar_url || meta.avatar_url || '';
-                const resolvedAva = (rawAva && !isLegacyDicebearUrl(rawAva))
-                    ? rawAva
-                    : pickDefaultAnimeAvatar(uid || p.name || meta.name, resolvedGender);
-                commentAuthorProfileCache.set(uid, {
-                    ts: Date.now(),
-                    data: {
-                        name: p.name || meta.name || meta.displayName || '',
-                        avatarUrl: resolvedAva,
-                        role: p.role || meta.role || '',
-                        level: Math.max(Number(g.level) || 0, Number(p.level || meta.level) || 0),
-                        equippedFrame: p.equipped_frame || meta.equipped_frame || meta.equippedFrame || '',
-                        equippedFrameUrl: meta.equipped_frame_url || meta.equippedFrameUrl || '',
-                        equippedFrameClass: meta.equipped_frame_class || meta.equippedFrameClass || '',
-                        equippedColor: g.equipped_color || meta.equipped_color || meta.equippedColor || '',
-                        equippedBadge: g.equipped_badge || meta.equipped_badge || meta.equippedBadge || meta.badge || '',
-                        gender: resolvedGender,
-                        nameIcon: resolvedIcon
-                    }
-                });
+                const p = profilesOk ? (profById.get(uid) || null) : null;
+                const g = gamifOk ? (gamifById.get(uid) || null) : null;
+                const authRes = authResults[idx];
+                const authOk = Boolean(
+                    authRes &&
+                    authRes.ok &&
+                    authRes.value &&
+                    !authRes.value.error &&
+                    authRes.value.data &&
+                    authRes.value.data.user
+                );
+                const meta = authOk ? (authRes.value.data.user.user_metadata || {}) : null;
+
+                // If ALL lookups timed out/failed, do NOT cache or overwrite Comment.user
+                if (!profilesOk && !gamifOk && !authOk) return;
+
+                const hasGender = Boolean(
+                    (g && typeof g.gender === 'string') ||
+                    (meta && typeof meta.gender === 'string')
+                );
+                const resolvedGender = (g && typeof g.gender === 'string')
+                    ? g.gender.trim().slice(0, 24)
+                    : ((meta && typeof meta.gender === 'string') ? meta.gender.trim().slice(0, 24) : undefined);
+
+                const hasNameIcon = Boolean(
+                    (g && typeof g.name_icon === 'string') ||
+                    (meta && (typeof meta.nameIcon === 'string' || typeof meta.name_icon === 'string'))
+                );
+                const resolvedIcon = (g && typeof g.name_icon === 'string')
+                    ? g.name_icon.trim().slice(0, 12)
+                    : (meta && typeof meta.nameIcon === 'string')
+                        ? meta.nameIcon.trim().slice(0, 12)
+                        : (meta && typeof meta.name_icon === 'string')
+                            ? meta.name_icon.trim().slice(0, 12)
+                            : undefined;
+
+                const rawLiveAva = String(
+                    (p && p.avatar_url) ||
+                    (meta && (meta.avatar_url || meta.avatar)) ||
+                    ''
+                ).trim();
+                const liveAva = (rawLiveAva && !isLegacyDicebearUrl(rawLiveAva)) ? rawLiveAva : '';
+
+                const liveFrame = resolveLiveCommentFrame(p, g, meta);
+
+                const rawGamifColor = (g && typeof g.equipped_color === 'string') ? g.equipped_color.trim() : '';
+                const rawMetaColor = (meta && typeof (meta.equipped_color || meta.equippedColor || meta.equipped_name_color) === 'string')
+                    ? String(meta.equipped_color || meta.equippedColor || meta.equipped_name_color).trim()
+                    : '';
+                const resolvedColor = rawGamifColor || rawMetaColor || '';
+
+                const hasLiveBadge = Boolean(
+                    (g && typeof g.equipped_badge === 'string') ||
+                    (meta && (typeof meta.equipped_badge === 'string' || typeof meta.equippedBadge === 'string'))
+                );
+                const resolvedBadge = (g && typeof g.equipped_badge === 'string')
+                    ? g.equipped_badge.trim().slice(0, 40)
+                    : (meta && typeof meta.equipped_badge === 'string')
+                        ? meta.equipped_badge.trim().slice(0, 40)
+                        : (meta && typeof meta.equippedBadge === 'string')
+                            ? meta.equippedBadge.trim().slice(0, 40)
+                            : (meta && typeof meta.badge === 'string' ? meta.badge.trim().slice(0, 40) : '');
+
+                const liveData = {
+                    name: String((p && p.name) || (meta && (meta.name || meta.displayName)) || '').trim(),
+                    avatarUrl: liveAva,
+                    role: String((p && p.role) || (meta && meta.role) || '').trim(),
+                    level: Math.max(Number(g && g.level) || 0, Number((p && p.level) || (meta && meta.level)) || 0),
+                    hasLiveFrame: liveFrame.hasLiveFrame,
+                    equippedFrame: liveFrame.equippedFrame,
+                    equippedFrameUrl: liveFrame.equippedFrameUrl,
+                    equippedFrameClass: liveFrame.equippedFrameClass,
+                    equippedColor: resolvedColor,
+                    hasLiveBadge,
+                    equippedBadge: resolvedBadge,
+                    hasGender,
+                    gender: resolvedGender,
+                    hasNameIcon,
+                    nameIcon: resolvedIcon
+                };
+
+                freshById.set(uid, liveData);
+                // Only cache in the 60s cache when all 3 lookups succeeded cleanly (prevents timeout poisoning)
+                if (profilesOk && gamifOk && authOk) {
+                    commentAuthorProfileCache.set(uid, {
+                        ts: Date.now(),
+                        data: liveData
+                    });
+                }
             });
         }
 
         return list.map((c) => {
             const uid = c && c.user && typeof c.user.id === 'string' ? c.user.id.trim() : '';
             const cached = uid ? commentAuthorProfileCache.get(uid) : null;
+            const live = (uid && freshById.get(uid)) || (cached && cached.data) || null;
             const u = { ...(c.user || {}) };
-            if (cached && cached.data) {
-                const live = cached.data;
+            if (live) {
                 if (live.name) { u.displayName = live.name; u.name = live.name; }
                 if (live.avatarUrl) { u.avatarUrl = live.avatarUrl; u.avatar = live.avatarUrl; }
                 if (live.role) u.role = live.role;
                 if (live.level > 0) u.level = live.level;
-                if (live.equippedFrame) u.equippedFrame = live.equippedFrame;
-                if (live.equippedFrameUrl) u.equippedFrameUrl = live.equippedFrameUrl;
-                if (live.equippedFrameClass) u.equippedFrameClass = live.equippedFrameClass;
+                if (live.hasLiveFrame) {
+                    u.equippedFrame = live.equippedFrame;
+                    u.equippedFrameUrl = live.equippedFrameUrl;
+                    u.equippedFrameClass = live.equippedFrameClass;
+                }
                 if (live.equippedColor) u.equippedColor = live.equippedColor;
-                if (live.equippedBadge) { u.equippedBadge = live.equippedBadge; u.badge = live.equippedBadge; }
-                if (live.gender) u.gender = live.gender;
-                if (live.nameIcon !== undefined) u.nameIcon = live.nameIcon;
+                if (live.hasLiveBadge) {
+                    if (live.equippedBadge) {
+                        u.equippedBadge = live.equippedBadge;
+                        u.badge = live.equippedBadge;
+                    } else {
+                        u.equippedBadge = '';
+                        u.badge = u.role === 'admin'
+                            ? 'ADMIN TOP 1'
+                            : (u.role === 'vip' ? 'VIP PRO' : ('LV.' + (Number(u.level) || 1)));
+                    }
+                }
+                if (live.hasGender && live.gender !== undefined) u.gender = live.gender;
+                if (live.hasNameIcon && live.nameIcon !== undefined) u.nameIcon = live.nameIcon;
             }
+            // Enforce mutual exclusion on Comment.user frame fallback too (no ghost dual-frames)
+            if (isExplicitNoFrameId(u.equippedFrame)) {
+                u.equippedFrame = 'frame_none';
+                u.equippedFrameUrl = '';
+                u.equippedFrameClass = '';
+            } else if (u.equippedFrameUrl && typeof u.equippedFrameUrl === 'string' && u.equippedFrameUrl.trim()) {
+                u.equippedFrameClass = '';
+            }
+            // Only apply Anime avatar fallback if NEITHER live DB NOR Comment.user has a valid non-DiceBear avatar
             const curAva = u.avatarUrl || u.avatar || '';
             if (!curAva || isLegacyDicebearUrl(curAva)) {
                 const animeAva = pickDefaultAnimeAvatar(uid || u.displayName || u.name, u.gender);
@@ -982,13 +1467,15 @@ app.get('/api/comments/movie/:slug', async (req, res) => {
     }
 });
 
-// 2b. Fetch recent comments for homepage showcase (2m SWR RAM Cache + Single-Flight)
+// 2b. Fetch recent comments for homepage showcase (2m SWR RAM Cache + Single-Flight + Epoch Guard)
 const HOME_SHOWCASE_COMMENTS_TTL = 2 * 60 * 1000;        // 2 phút RAM cache tươi
 const HOME_SHOWCASE_COMMENTS_STALE_TTL = 15 * 60 * 1000; // 15 phút phục vụ stale tức thì khi refresh nền
 let homeShowcaseCommentsCache = null; // { data: Array, time: number }
-let homeShowcaseCommentsInFlight = null;
+let homeShowcaseCommentsInFlight = null; // { epoch: number, promise: Promise }
+let homeShowcaseCommentsEpoch = 0;
 
 function invalidateHomeShowcaseCommentsCache() {
+    homeShowcaseCommentsEpoch += 1;
     homeShowcaseCommentsCache = null;
 }
 global.invalidateHomeShowcaseCommentsCache = invalidateHomeShowcaseCommentsCache;
@@ -1022,8 +1509,12 @@ function formatShowcaseTimeAgo(dateStr) {
 }
 
 async function refreshHomeShowcaseComments() {
-    if (homeShowcaseCommentsInFlight) return homeShowcaseCommentsInFlight;
-    homeShowcaseCommentsInFlight = (async () => {
+    const startEpoch = homeShowcaseCommentsEpoch;
+    if (homeShowcaseCommentsInFlight && homeShowcaseCommentsInFlight.epoch === startEpoch) {
+        return homeShowcaseCommentsInFlight.promise;
+    }
+    const entry = { epoch: startEpoch, promise: null };
+    entry.promise = (async () => {
         let list = [];
         let dbOk = false;
         try {
@@ -1046,25 +1537,37 @@ async function refreshHomeShowcaseComments() {
             console.warn('[Comments] MongoDB read warning for showcase:', dbErr.message);
         }
 
-        const formattedList = (list || []).map((c) => {
+        const enrichedList = await enrichCommentsWithLiveProfiles(list || []);
+        const { pickDefaultAnimeAvatar, isLegacyDicebearUrl } = require('./lib/defaultAvatars');
+
+        const formattedList = (enrichedList || []).map((c) => {
             const userObj = c.user || {};
             const uName = userObj.displayName || userObj.name || c.userName || c.user_name || 'Khách xem phim';
-            const uAvatar = userObj.avatarUrl || userObj.avatar || c.avatar || c.avatarUrl || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(uName)}`;
-            const frameUrl = (userObj.equippedFrameUrl && typeof userObj.equippedFrameUrl === 'string' && userObj.equippedFrameUrl.trim())
-                ? userObj.equippedFrameUrl
-                : (c.equippedFrameUrl && typeof c.equippedFrameUrl === 'string' && c.equippedFrameUrl.trim())
-                    ? c.equippedFrameUrl
-                    : (c.frameUrl && typeof c.frameUrl === 'string' && c.frameUrl.trim())
-                        ? c.frameUrl
-                        : '';
-            const frameClass = userObj.equippedFrameClass || c.equippedFrameClass || c.frameClass || '';
+            const rawAva = userObj.avatarUrl || userObj.avatar || c.avatar || c.avatarUrl || '';
+            const uAvatar = (rawAva && !isLegacyDicebearUrl(rawAva))
+                ? rawAva
+                : pickDefaultAnimeAvatar(userObj.id || uName, userObj.gender);
+            const frameId = typeof userObj.equippedFrame === 'string' ? userObj.equippedFrame.trim() : '';
+            const frameUrl = isExplicitNoFrameId(frameId)
+                ? ''
+                : (userObj.equippedFrameUrl && typeof userObj.equippedFrameUrl === 'string' && userObj.equippedFrameUrl.trim())
+                    ? userObj.equippedFrameUrl.trim()
+                    : (c.equippedFrameUrl && typeof c.equippedFrameUrl === 'string' && c.equippedFrameUrl.trim())
+                        ? c.equippedFrameUrl.trim()
+                        : (c.frameUrl && typeof c.frameUrl === 'string' && c.frameUrl.trim())
+                            ? c.frameUrl.trim()
+                            : '';
+            const frameClass = (isExplicitNoFrameId(frameId) || frameUrl)
+                ? ''
+                : (userObj.equippedFrameClass || c.equippedFrameClass || c.frameClass || '');
             const isAdmin = (uName && (uName.toLowerCase().includes('admin') || uName === 'Super Admin')) || userObj.role === 'admin' || (userObj.email && userObj.email.toLowerCase().includes('admin'));
-            let badge = isAdmin ? 'ADMIN TOP 1' : (userObj.equippedBadge || userObj.badge || c.badge || (userObj.isVip ? 'VIP PRO' : 'LV.' + (userObj.level || 15)));
-            if (badge && (badge.toLowerCase().includes('admin') || badge.toLowerCase().includes('top 1'))) {
+            let badge = userObj.equippedBadge || userObj.badge || c.badge || (isAdmin ? 'ADMIN TOP 1' : (userObj.isVip ? 'VIP PRO' : 'LV.' + (userObj.level || 15)));
+            if (isAdmin && (!userObj.equippedBadge) && badge && (badge.toLowerCase().includes('admin') || badge.toLowerCase().includes('top 1'))) {
                 badge = 'ADMIN TOP 1';
             }
-            const isVip = !!(userObj.isVip || userObj.is_vip || (badge && badge.toLowerCase().includes('vip')));
-            const nameColor = isAdmin ? 'color_gold' : (userObj.equippedColor || c.equippedColor || (isVip ? 'color_gold' : 'color_default'));
+            const isVip = !!(userObj.isVip || userObj.is_vip || userObj.role === 'vip' || (badge && badge.toLowerCase().includes('vip')));
+            const rawColor = userObj.equippedColor || c.equippedColor || '';
+            const nameColor = rawColor || (isAdmin || isVip ? 'color_gold' : 'color_default');
             const mSlug = c.movieSlug || c.movieId || 'phim';
             const mName = c.movieName || c.movieTitle || SHOWCASE_KNOWN_MOVIE_NAMES[mSlug] || mSlug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
@@ -1078,12 +1581,16 @@ async function refreshHomeShowcaseComments() {
 
             return {
                 _id: String(c._id),
+                userId: userObj.id || '',
                 userName: uName,
                 userAvatar: uAvatar,
+                equippedFrame: frameId,
                 equippedFrameUrl: frameUrl,
                 equippedFrameClass: frameClass,
                 badge: badge,
                 nameColor: nameColor,
+                nameIcon: typeof userObj.nameIcon === 'string' ? userObj.nameIcon : '',
+                gender: typeof userObj.gender === 'string' ? userObj.gender : '',
                 isAdmin: !!isAdmin,
                 isVip: isVip,
                 level: Number(userObj.level || (isAdmin ? 99 : (isVip ? 30 : 10))),
@@ -1095,14 +1602,18 @@ async function refreshHomeShowcaseComments() {
             };
         });
 
-        if (dbOk) {
+        // Epoch guard: only write cache if no invalidation occurred while this query was in-flight
+        if (dbOk && homeShowcaseCommentsEpoch === startEpoch) {
             homeShowcaseCommentsCache = { data: formattedList, time: Date.now() };
         }
         return { data: formattedList, dbOk };
     })().finally(() => {
-        homeShowcaseCommentsInFlight = null;
+        if (homeShowcaseCommentsInFlight === entry) {
+            homeShowcaseCommentsInFlight = null;
+        }
     });
-    return homeShowcaseCommentsInFlight;
+    homeShowcaseCommentsInFlight = entry;
+    return entry.promise;
 }
 
 app.get('/api/comments/home-showcase', async (req, res) => {
@@ -1156,22 +1667,105 @@ app.post('/api/comments', async (req, res) => {
         const slug = movieSlug || movieId || 'general';
         const userObj = req.body.user || req.user || {};
 
+        // If an Authorization Bearer JWT is present, verify it safely so authenticated posts lock authoritative user.id & role
+        let verifiedAuthUser = null;
+        let verifiedProfile = null;
+        try {
+            const authHeader = req.headers.authorization || '';
+            const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+            if (
+                bearerToken &&
+                !bearerToken.startsWith('demo_') &&
+                !bearerToken.startsWith('mock-') &&
+                supabaseAdmin &&
+                supabaseAdmin.auth &&
+                typeof supabaseAdmin.auth.getUser === 'function'
+            ) {
+                const authRes = await withTimeoutStatus(
+                    Promise.resolve(supabaseAdmin.auth.getUser(bearerToken)).catch(() => null),
+                    1500
+                );
+                if (authRes.ok && authRes.value && !authRes.value.error && authRes.value.data && authRes.value.data.user && authRes.value.data.user.id) {
+                    verifiedAuthUser = authRes.value.data.user;
+                    const profRes = await withTimeoutStatus(
+                        Promise.resolve(
+                            supabaseAdmin
+                                .from('profiles')
+                                .select('id, name, email, role, level, avatar_url, equipped_frame')
+                                .eq('id', verifiedAuthUser.id)
+                                .maybeSingle()
+                        ).catch(() => null),
+                        1200
+                    );
+                    if (profRes.ok && profRes.value && !profRes.value.error && profRes.value.data) {
+                        verifiedProfile = profRes.value.data;
+                    }
+                }
+            }
+        } catch (_) {}
+
+        const authMeta = verifiedAuthUser?.user_metadata || {};
+        const authoritativeId = verifiedAuthUser ? String(verifiedAuthUser.id) : (userObj.id || userObj._id || '');
+        const authoritativeRole = verifiedAuthUser
+            ? String(verifiedProfile?.role || authMeta.role || 'user').trim().toLowerCase()
+            : (userObj.role || req.user?.role || 'user');
+        const resolvedName = (
+            (verifiedProfile && verifiedProfile.name) ||
+            userObj.displayName ||
+            userObj.name ||
+            authMeta.name ||
+            req.user?.displayName ||
+            req.user?.name ||
+            'Thành viên'
+        );
+        const resolvedAvatar = (
+            (verifiedProfile && verifiedProfile.avatar_url) ||
+            avatarUrl ||
+            avatar ||
+            userObj.avatarUrl ||
+            userObj.avatar ||
+            req.user?.avatar ||
+            ''
+        );
+        const rawFrameId = (userObj.equippedFrame !== undefined || userObj.equipped_frame !== undefined)
+            ? String(userObj.equippedFrame !== undefined ? userObj.equippedFrame : userObj.equipped_frame).trim().slice(0, 120)
+            : String((verifiedProfile && verifiedProfile.equipped_frame) || '').trim().slice(0, 120);
+        let resolvedFrameUrl = typeof (userObj.equippedFrameUrl ?? userObj.equipped_frame_url) === 'string'
+            ? String(userObj.equippedFrameUrl ?? userObj.equipped_frame_url).trim()
+            : '';
+        let resolvedFrameClass = typeof (userObj.equippedFrameClass ?? userObj.equipped_frame_class) === 'string'
+            ? String(userObj.equippedFrameClass ?? userObj.equipped_frame_class).trim()
+            : '';
+        if (isExplicitNoFrameId(rawFrameId)) {
+            resolvedFrameUrl = '';
+            resolvedFrameClass = '';
+        } else if (resolvedFrameUrl) {
+            resolvedFrameClass = '';
+        }
+        const resolvedLevel = Number(userObj.level) || Number(verifiedProfile?.level) || 15;
+        const resolvedBadge = userObj.equippedBadge || userObj.badge || (
+            authoritativeRole === 'admin'
+                ? 'ADMIN TOP 1'
+                : ((authoritativeRole === 'vip' || userObj.isVip) ? 'VIP PRO' : 'LV.' + resolvedLevel)
+        );
+
         const finalUser = {
-            id: userObj.id || userObj._id || '',
-            displayName: userObj.displayName || userObj.name || req.user?.displayName || req.user?.name || 'Thành viên',
-            name: userObj.name || userObj.displayName || req.user?.name || req.user?.displayName || 'Thành viên',
-            email: userObj.email || req.user?.email || '',
-            avatarUrl: avatarUrl || avatar || userObj.avatarUrl || userObj.avatar || req.user?.avatar || '',
-            avatar: avatar || avatarUrl || userObj.avatar || userObj.avatarUrl || req.user?.avatar || '',
-            equippedFrameUrl: userObj.equippedFrameUrl || '',
-            equippedFrameClass: userObj.equippedFrameClass || '',
-            equippedColor: userObj.equippedColor || 'color_default',
+            id: authoritativeId,
+            displayName: resolvedName,
+            name: resolvedName,
+            email: (verifiedProfile && verifiedProfile.email) || (verifiedAuthUser && verifiedAuthUser.email) || userObj.email || req.user?.email || '',
+            avatarUrl: resolvedAvatar,
+            avatar: resolvedAvatar,
+            equippedFrame: rawFrameId,
+            equippedFrameUrl: resolvedFrameUrl,
+            equippedFrameClass: resolvedFrameClass,
+            equippedColor: userObj.equippedColor || userObj.equipped_color || 'color_default',
             gender: typeof userObj.gender === 'string' ? userObj.gender.slice(0, 24) : '',
-            nameIcon: typeof userObj.nameIcon === 'string' ? userObj.nameIcon.slice(0, 12) : '',
-            role: userObj.role || req.user?.role || 'user',
-            level: Number(userObj.level) || 15,
-            badge: userObj.equippedBadge || userObj.badge || (userObj.role === 'admin' || req.user?.role === 'admin' ? 'ADMIN TOP 1' : (userObj.isVip ? 'VIP PRO' : 'LV.' + (Number(userObj.level) || 15))),
-            equippedBadge: userObj.equippedBadge || userObj.badge || (userObj.role === 'admin' || req.user?.role === 'admin' ? 'ADMIN TOP 1' : (userObj.isVip ? 'VIP PRO' : 'LV.' + (Number(userObj.level) || 15)))
+            nameIcon: typeof (userObj.nameIcon ?? userObj.name_icon) === 'string' ? String(userObj.nameIcon ?? userObj.name_icon).slice(0, 12) : '',
+            role: authoritativeRole,
+            level: resolvedLevel,
+            badge: resolvedBadge,
+            equippedBadge: resolvedBadge
         };
 
         const newCmtData = {
@@ -1210,15 +1804,16 @@ app.post('/api/comments', async (req, res) => {
             console.warn('[Comments] MongoDB save warning:', dbErr.message);
         }
 
-        if (!newCmtData._id) {
-            newCmtData._id = 'cmt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+        if (!savedDoc) {
+            if (!newCmtData._id) {
+                newCmtData._id = 'cmt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+            }
+            // Only keep in-memory fallback when MongoDB save fails (prevents deleted/hidden comments resurrecting)
+            if (!localCommentsStore.has(slug)) {
+                localCommentsStore.set(slug, []);
+            }
+            localCommentsStore.get(slug).push(newCmtData);
         }
-
-        // Store in local memory fallback
-        if (!localCommentsStore.has(slug)) {
-            localCommentsStore.set(slug, []);
-        }
-        localCommentsStore.get(slug).push(newCmtData);
 
         // Realtime Broadcast to all connected clients on this movie
         broadcastCommentSSE(slug, 'new_comment', newCmtData);
@@ -1262,6 +1857,7 @@ app.post('/api/comments/:id/react', async (req, res) => {
                         }
                     }
                     cmt.reactions = reactions;
+                    if (typeof cmt.markModified === 'function') cmt.markModified('reactions');
                     await cmt.save();
                 }
             }
@@ -1272,6 +1868,9 @@ app.post('/api/comments/:id/react', async (req, res) => {
             broadcastCommentSSE(slug, 'reaction_updated', { commentId, reactionType, userKey });
         }
         invalidateHomeShowcaseCommentsCache();
+        if (typeof global.invalidateCommunityHubCache === 'function') {
+            global.invalidateCommunityHubCache();
+        }
 
         res.json({ success: true });
     } catch (e) {
@@ -5973,6 +6572,11 @@ app.post('/api/admin/cache/clear', requireAdmin, (req, res) => {
     bilingualNegativeMissCache.clear();
     ssrListingCache.clear();
     invalidateHomeShowcaseCommentsCache();
+    if (typeof global.clearUserProfileCache === 'function') global.clearUserProfileCache();
+    if (typeof global.clearCommentProfileCache === 'function') global.clearCommentProfileCache();
+    if (typeof global.invalidateCommunityHubCache === 'function') global.invalidateCommunityHubCache();
+    if (typeof global.clearLeaderboardMetaCache === 'function') global.clearLeaderboardMetaCache();
+    if (typeof adminRoutes.invalidateAdminCache === 'function') adminRoutes.invalidateAdminCache();
     if (typeof global.invalidateHiddenListCache === 'function') global.invalidateHiddenListCache();
     if (typeof seoRoutes.clearSitemapCache === 'function') {
         seoRoutes.clearSitemapCache();
@@ -6001,6 +6605,13 @@ server.listen(PORT, () => {
         }
         refreshHomepageCacheBackground();
     }, 150);
+
+    // ⚡ Cross-instance Supabase Realtime bridge (optional, fail-silent if Realtime publication disabled)
+    setTimeout(() => {
+        try {
+            initCrossInstanceProfileRealtime();
+        } catch (_) {}
+    }, 1200);
 
     // 🔄 TỰ ĐỘNG ĐỒNG BỘ DANH MỤC PHIM SONG NGỮ (tránh catalog bị lỗi thời)
     // Lần 1: sau 30 giây kể từ khi server khởi động (tránh làm nặng lúc start)

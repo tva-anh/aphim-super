@@ -4,7 +4,7 @@
  * Features: Static Assets Cache + Ultra-Fast Movie Poster & Image Caching (Cache-First 0ms)
  */
 
-const STATIC_CACHE = 'aphim-static-v75';
+const STATIC_CACHE = 'aphim-static-v76';
 const IMAGE_CACHE = 'aphim-images-v2';
 const MAX_IMAGE_ENTRIES = 120;
 
@@ -90,10 +90,33 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 🚀 PIPELINE 1: MOVIE POSTER & THUMBNAIL IMAGES (Cache-First with Background Fallback)
+  // 🚀 PIPELINE 1A: USER AVATARS & COVERS (R2 /avatars/, /covers/, or cache-busted ?v= / ?t=)
+  // Use Network-First with cache fallback so newly uploaded avatars/banners appear immediately!
   const isImageHost = IMAGE_HOSTS.some(host => url.hostname.includes(host));
-  const isImageFile = /\.(?:jpg|jpeg|png|webp|avif)(?:\?.*)?$/i.test(url.pathname);
+  const isImageFile = /\.(?:jpg|jpeg|png|webp|avif|gif)(?:\?.*)?$/i.test(url.pathname);
+  const isUserMediaPath = /\/(?:avatars|covers)\//i.test(url.pathname);
+  const isCacheBustedImageQuery = url.searchParams.has('v') || url.searchParams.has('t');
 
+  if ((req.destination === 'image' || isImageFile) && (isUserMediaPath || isCacheBustedImageQuery)) {
+    event.respondWith(
+      caches.open(IMAGE_CACHE).then(async (cache) => {
+        try {
+          const networkResponse = await fetch(req);
+          if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
+            cache.put(req, networkResponse.clone()).catch(() => {});
+            setTimeout(() => trimCache(IMAGE_CACHE, MAX_IMAGE_ENTRIES), 2000);
+          }
+          return networkResponse;
+        } catch (fetchErr) {
+          const fallback = await cache.match(req);
+          return fallback || new Response('', { status: 408, statusText: 'Request Timeout' });
+        }
+      })
+    );
+    return;
+  }
+
+  // 🚀 PIPELINE 1B: MOVIE POSTER & THUMBNAIL IMAGES (Cache-First with Background Fallback)
   if (isImageHost || (req.destination === 'image' && isImageFile)) {
     event.respondWith(
       caches.open(IMAGE_CACHE).then(async (cache) => {

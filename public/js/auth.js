@@ -26,14 +26,20 @@ class AuthService {
         this.currentUser = this.loadUser();
         this.refreshInterval = null;
         this.isSyncing = false;
+        this._pendingForceSync = false;
+        this._tokenExpired = false;
+        this._refreshPromise = null;
+        this._updateQueue = Promise.resolve();
+        this._lastHiddenAt = 0;
+        this._whenReadyResolve = null;
+        this.whenReady = new Promise((resolve) => {
+            this._whenReadyResolve = resolve;
+        });
 
-        // Background auto-sync to pull latest avatar/favorites/history from Cloud
-        // Only sync if user is logged in
-        if (this.isLoggedIn()) {
-            setTimeout(() => this.syncProfile(false), 200);
-        }
+        // Startup auth bootstrap: refresh expired/missing access token via refresh_token BEFORE initial sync
+        this._initStartupAuth();
 
-        // Start auto token refresh ONLY if user is logged in
+        // Start proactive auto token refresh ONLY if user has a session
         if (this.isLoggedIn()) {
             this.startTokenRefresh();
         }
@@ -43,10 +49,21 @@ class AuthService {
             if (typeof BroadcastChannel !== 'undefined') {
                 this.syncChannel = new BroadcastChannel('aphim_cloud_sync_bus');
                 this.syncChannel.onmessage = (event) => {
-                    if (event.data && (event.data.type === 'cloud_data_synced' || event.data.type === 'profile_updated')) {
-                        // Ignore broadcasts from this same tab to prevent runaway ping-pong loops
-                        if (event.data.senderId === this.instanceId) return;
-                        this.syncProfile(false);
+                    const msg = event && event.data;
+                    if (!msg) return;
+                    // Ignore broadcasts from this same tab to prevent runaway ping-pong loops
+                    if (msg.senderId && msg.senderId === this.instanceId) return;
+                    if (msg.type === 'token_refreshed') {
+                        this._tokenExpired = false;
+                        try {
+                            window.dispatchEvent(new CustomEvent('auth:tokenRefreshed', {
+                                detail: { token: this.getToken(), fromBroadcast: true }
+                            }));
+                        } catch (e) { }
+                        return;
+                    }
+                    if (msg.type === 'cloud_data_synced' || msg.type === 'profile_updated') {
+                        this.syncProfile(true);
                     }
                 };
             }
@@ -54,6 +71,9 @@ class AuthService {
 
         // Listen for storage changes across tabs
         window.addEventListener('storage', (e) => {
+            if (e.key === STORAGE_KEYS.TOKEN && e.newValue) {
+                this._tokenExpired = false;
+            }
             if (e.key === STORAGE_KEYS.WATCH_HISTORY || e.key === STORAGE_KEYS.FAVORITES || e.key === STORAGE_KEYS.WATCH_PROGRESS || e.key === STORAGE_KEYS.USER) {
                 this.currentUser = this.loadUser();
                 window.dispatchEvent(new CustomEvent('ap:user-updated', { detail: this.currentUser }));
@@ -61,13 +81,42 @@ class AuthService {
             }
         });
 
-        // Throttled sync when user returns/focuses the window (cooldown protected)
+        // Throttled sync when user returns/focuses the window
         window.addEventListener('focus', () => {
-            if (this.isLoggedIn()) this.syncProfile(false);
-        });
-        document.addEventListener('visibilitychange', () => {
-            if (!document.hidden && this.isLoggedIn()) {
+            if (!this.isLoggedIn()) return;
+            const lastSync = Number(sessionStorage.getItem('ap_last_profile_sync_ts') || 0);
+            if ((Date.now() - lastSync) >= 20000) {
+                this.syncProfile(true);
+            } else {
                 this.syncProfile(false);
+            }
+        });
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                this._lastHiddenAt = Date.now();
+                return;
+            }
+            if (!this.isLoggedIn()) return;
+            const awayMs = this._lastHiddenAt ? (Date.now() - this._lastHiddenAt) : 0;
+            const lastSync = Number(sessionStorage.getItem('ap_last_profile_sync_ts') || 0);
+            const shouldForce = awayMs >= 20000 || (Date.now() - lastSync) >= 20000;
+            if (shouldForce) {
+                if (this.isTokenExpiringSoon() && this.getRefreshToken() && !this._isDemoSession(this.getToken(), this.currentUser)) {
+                    this.refreshToken().then(() => this.syncProfile(true));
+                } else {
+                    this.syncProfile(true);
+                }
+            } else {
+                this.syncProfile(false);
+            }
+        });
+
+        window.addEventListener('pageshow', (e) => {
+            if (!this.isLoggedIn()) return;
+            const lastSync = Number(sessionStorage.getItem('ap_last_profile_sync_ts') || 0);
+            if (e.persisted || (Date.now() - lastSync) >= 20000) {
+                this.syncProfile(true);
             }
         });
 
@@ -77,6 +126,108 @@ class AuthService {
                 this.syncProfile(false);
             }
         }, 90000);
+    }
+
+    async _initStartupAuth() {
+        try {
+            const u = this.loadUser();
+            const t = this.getToken();
+            const rt = this.getRefreshToken();
+            if (u && !this._isDemoSession(t, u)) {
+                const expiry = this.getTokenExpiry();
+                const needsRefresh = Boolean(rt && (!t || (expiry !== null && (expiry - Date.now()) < 5 * 60 * 1000)));
+                if (needsRefresh) {
+                    const refreshed = await this.refreshToken(t || '');
+                    if (refreshed) {
+                        this.startTokenRefresh();
+                        this.syncProfile(true);
+                        return;
+                    }
+                }
+                if (this.isLoggedIn()) {
+                    setTimeout(() => this.syncProfile(false), 200);
+                }
+            }
+        } catch (e) {
+            console.warn('[AuthService] Startup auth bootstrap warning:', e);
+        } finally {
+            if (this._whenReadyResolve) {
+                this._whenReadyResolve(true);
+                this._whenReadyResolve = null;
+            }
+        }
+    }
+
+    _isDemoSession(token, user) {
+        const t = token || '';
+        const u = user || this.currentUser;
+        return Boolean(
+            (t && (t.startsWith('demo_') || t.startsWith('mock-') || t.startsWith('token_')))
+            || (u && u.email === 'testuser@aphim.vn')
+        );
+    }
+
+    _decodeJwtExpMs(token) {
+        try {
+            if (!token || typeof token !== 'string') return null;
+            const parts = token.split('.');
+            if (parts.length !== 3) return null;
+            const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+            const pad = b64.length % 4 ? '='.repeat(4 - (b64.length % 4)) : '';
+            const payload = JSON.parse(atob(b64 + pad));
+            if (payload && typeof payload.exp === 'number' && Number.isFinite(payload.exp) && payload.exp > 0) {
+                return payload.exp * 1000;
+            }
+        } catch (e) { }
+        return null;
+    }
+
+    getToken() {
+        try {
+            return localStorage.getItem(STORAGE_KEYS.TOKEN) || '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    getRefreshToken() {
+        try {
+            return localStorage.getItem('cinestream_refresh_token') || '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    _postSyncBroadcast(payload) {
+        try {
+            const msg = Object.assign({ timestamp: Date.now() }, payload || {}, { senderId: this.instanceId });
+            if (this.syncChannel) {
+                this.syncChannel.postMessage(msg);
+            } else if (typeof BroadcastChannel !== 'undefined') {
+                const bc = new BroadcastChannel('aphim_cloud_sync_bus');
+                bc.postMessage(msg);
+                bc.close();
+            }
+        } catch (e) { }
+    }
+
+    _getValidPendingIconTs() {
+        try {
+            const raw = localStorage.getItem('ap_name_icon_pending');
+            if (!raw) return 0;
+            let ts = Number(raw);
+            if (!Number.isFinite(ts) || ts < 1e12) {
+                ts = Number(localStorage.getItem('ap_last_profile_save_ts') || 0);
+            }
+            const TTL_5M = 5 * 60 * 1000;
+            if (!ts || (Date.now() - ts) > TTL_5M) {
+                localStorage.removeItem('ap_name_icon_pending');
+                return 0;
+            }
+            return ts;
+        } catch (e) {
+            return 0;
+        }
     }
 
     // 🍪 SECURE COOKIE DOUBLE-LOCK MECHANISM
@@ -139,42 +290,61 @@ class AuthService {
     // Fetch latest user data from backend
     async syncProfile(force = false) {
         if (!this.useBackend || !this.isLoggedIn()) return;
-        if (this.isSyncing) return;
-
-        const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
-        if (!token || token.startsWith('demo_') || token.startsWith('mock-') || token.startsWith('token_')) return;
-
-        // Throttling: avoid duplicate calls within cooldown (3s for force, 45s for auto focus/tab switch)
-        const now = Date.now();
-        const lastSync = Number(sessionStorage.getItem('ap_last_profile_sync_ts') || 0);
-        const minCooldown = force ? 3000 : 45000;
-        if (now - lastSync < minCooldown) {
+        if (this.isSyncing) {
+            if (force) this._pendingForceSync = true;
             return;
         }
-        sessionStorage.setItem('ap_last_profile_sync_ts', String(now));
+
+        let token = this.getToken();
+        if (this._isDemoSession(token, this.currentUser)) return;
+
+        // If access token is missing but refresh token exists, recover session first
+        if (!token && this.getRefreshToken()) {
+            const recovered = await this.refreshToken('');
+            if (!recovered) return;
+            token = this.getToken();
+        }
+        if (!token || this._isDemoSession(token, this.currentUser)) return;
+
+        // Throttling: force=true bypasses cooldown; auto-sync waits 45s (or 3s only if a valid non-expired pending write exists)
+        const now = Date.now();
+        const pendingIconTs = this._getValidPendingIconTs();
+        const lastSync = Number(sessionStorage.getItem('ap_last_profile_sync_ts') || 0);
+        if (!force) {
+            const minCooldown = pendingIconTs > 0 ? 3000 : 45000;
+            if (now - lastSync < minCooldown) {
+                return;
+            }
+        }
 
         this.isSyncing = true;
         try {
             let activeToken = token;
-            let response = await fetch(`${this.backendURL}/auth/me`, {
+            const meUrl = force
+                ? `${this.backendURL}/auth/me?fresh=1&_t=${Date.now()}`
+                : `${this.backendURL}/auth/me`;
+            let response = await fetch(meUrl, {
                 headers: { 'Authorization': `Bearer ${activeToken}` },
                 cache: 'no-store'
             });
 
-            if (response.status === 401 && localStorage.getItem('cinestream_refresh_token')) {
-                const refreshed = await this.refreshToken();
+            if (response.status === 401) {
+                const refreshed = await this.refreshToken(activeToken);
                 if (refreshed) {
-                    activeToken = localStorage.getItem(STORAGE_KEYS.TOKEN);
-                    response = await fetch(`${this.backendURL}/auth/me`, {
-                        headers: { 'Authorization': `Bearer ${activeToken}` },
-                        cache: 'no-store'
-                    });
+                    activeToken = this.getToken();
+                    if (activeToken) {
+                        response = await fetch(meUrl, {
+                            headers: { 'Authorization': `Bearer ${activeToken}` },
+                            cache: 'no-store'
+                        });
+                    }
                 }
             }
 
             if (!response.ok) {
                 if (response.status === 401) {
-                    console.warn('[AuthService] Backend token sync 401. Giữ nguyên phiên cục bộ.');
+                    this._tokenExpired = true;
+                    console.warn('[AuthService] Backend token sync 401 after refresh attempt.');
                     return;
                 }
                 if (response.status === 431) {
@@ -185,62 +355,128 @@ class AuthService {
 
             const data = await response.json();
             if (data.success && data.data) {
+                this._tokenExpired = false;
+                // Record cooldown timestamp ONLY AFTER sync succeeds (never burn 45s cooldown on a failed call!)
+                try { sessionStorage.setItem('ap_last_profile_sync_ts', String(Date.now())); } catch (e) { }
+
                 const serverUser = data.data;
                 const localUser = this.loadUser() || {};
-                const userId = serverUser.id || serverUser._id || localUser.id;
 
-                // Check if local device has unsynced decorations that server is missing
-                const localAvatar = (userId ? localStorage.getItem(`avatar_${userId}`) : null) || localStorage.getItem('user_avatar') || localUser.avatar;
-                const localFrame = localStorage.getItem('ap_frame_id') || localStorage.getItem('ap_equipped_frame') || localUser.equippedFrame;
-                const localFrameClass = localStorage.getItem('ap_frame_class') || localUser.equippedFrameClass;
-                const localFrameUrl = localStorage.getItem('ap_frame_url') || localUser.equippedFrameUrl;
-                const localBanner = localStorage.getItem('ap_equipped_banner') || localUser.equippedBanner;
-                const localColor = localStorage.getItem('ap_equipped_color') || localStorage.getItem('ap_name_color') || localUser.equippedColor;
-                const localBadge = localStorage.getItem('ap_equipped_badge') || localUser.equippedBadge;
-                const localCover = localStorage.getItem('ap_profile_cover') || localUser.profileCover;
+                // Normalize camelCase & snake_case aesthetics from server so downstream UI never falls back to stale localStorage
+                const srvAvatar = serverUser.avatar || serverUser.avatar_url || '';
+                const srvFrame = serverUser.equippedFrame !== undefined ? serverUser.equippedFrame : serverUser.equipped_frame;
+                const srvFrameUrl = serverUser.equippedFrameUrl !== undefined ? serverUser.equippedFrameUrl : serverUser.equipped_frame_url;
+                const srvFrameClass = serverUser.equippedFrameClass !== undefined ? serverUser.equippedFrameClass : serverUser.equipped_frame_class;
+                const srvBanner = serverUser.equippedBanner !== undefined ? serverUser.equippedBanner : serverUser.equipped_banner;
+                const srvColor = serverUser.equippedColor !== undefined ? serverUser.equippedColor : serverUser.equipped_color;
+                const srvBadge = serverUser.equippedBadge !== undefined
+                    ? serverUser.equippedBadge
+                    : (serverUser.equipped_badge !== undefined ? serverUser.equipped_badge : serverUser.badge);
+                const srvCover = serverUser.profileCover !== undefined ? serverUser.profileCover : serverUser.profile_cover;
+                const srvBannerAura = serverUser.bannerAura !== undefined ? serverUser.bannerAura : serverUser.banner_aura;
+                const srvProfileAura = serverUser.profileAura !== undefined ? serverUser.profileAura : serverUser.profile_aura;
+                const srvNameIcon = serverUser.nameIcon !== undefined ? serverUser.nameIcon : serverUser.name_icon;
+
+                if (srvAvatar) {
+                    serverUser.avatar = srvAvatar;
+                    serverUser.avatar_url = srvAvatar;
+                }
+                if (srvFrame !== undefined) {
+                    serverUser.equippedFrame = srvFrame;
+                    serverUser.equipped_frame = srvFrame;
+                }
+                if (srvFrameUrl !== undefined) {
+                    serverUser.equippedFrameUrl = srvFrameUrl;
+                    serverUser.equipped_frame_url = srvFrameUrl;
+                }
+                if (srvFrameClass !== undefined) {
+                    serverUser.equippedFrameClass = srvFrameClass;
+                    serverUser.equipped_frame_class = srvFrameClass;
+                }
+                if (srvBanner !== undefined) {
+                    serverUser.equippedBanner = srvBanner;
+                    serverUser.equipped_banner = srvBanner;
+                }
+                if (srvColor !== undefined) {
+                    serverUser.equippedColor = srvColor;
+                    serverUser.equipped_color = srvColor;
+                }
+                if (srvBadge !== undefined) {
+                    serverUser.equippedBadge = srvBadge;
+                    serverUser.equipped_badge = srvBadge;
+                    serverUser.badge = srvBadge;
+                }
+                if (srvCover !== undefined) {
+                    serverUser.profileCover = srvCover;
+                    serverUser.profile_cover = srvCover;
+                }
+                if (srvBannerAura !== undefined) {
+                    serverUser.bannerAura = srvBannerAura;
+                    serverUser.banner_aura = srvBannerAura;
+                }
+                if (srvProfileAura !== undefined) {
+                    serverUser.profileAura = srvProfileAura;
+                    serverUser.profile_aura = srvProfileAura;
+                }
+                if (srvNameIcon !== undefined) {
+                    serverUser.nameIcon = srvNameIcon;
+                    serverUser.name_icon = srvNameIcon;
+                }
+
+                const rawSrvUpdated = serverUser.updatedAt || serverUser.updated_at || serverUser.profileUpdatedAt || 0;
+                const serverUpdatedAtMs = rawSrvUpdated
+                    ? (typeof rawSrvUpdated === 'number' ? rawSrvUpdated : Date.parse(rawSrvUpdated)) || 0
+                    : 0;
 
                 let needPush = false;
                 const pushPayload = {};
 
-                // 1. If server has avatar, apply to local device; if server has none but local does, push to cloud
-                if (serverUser.avatar || serverUser.avatar_url) {
-                    const srvAvatar = serverUser.avatar || serverUser.avatar_url;
-                    if (userId) {
-                        localStorage.setItem(`avatar_${userId}`, srvAvatar);
-                        localStorage.setItem(`ap_avatar_${userId}`, srvAvatar);
+                // Only replay explicit local pending writes that failed to reach server within last 5 minutes AND are newer than server updatedAt
+                const PENDING_TTL_MS = 5 * 60 * 1000;
+                const rawPendingWriteTs = Number(localStorage.getItem('ap_pending_profile_write_ts') || 0);
+                if (rawPendingWriteTs > 0) {
+                    const isWithinTtl = (Date.now() - rawPendingWriteTs) <= PENDING_TTL_MS;
+                    const isNewerThanServer = !serverUpdatedAtMs || rawPendingWriteTs > serverUpdatedAtMs;
+                    if (isWithinTtl && isNewerThanServer) {
+                        try {
+                            const pendingPayloadRaw = localStorage.getItem('ap_pending_profile_payload');
+                            const pendingPayload = pendingPayloadRaw ? JSON.parse(pendingPayloadRaw) : null;
+                            if (pendingPayload && typeof pendingPayload === 'object' && Object.keys(pendingPayload).length > 0) {
+                                Object.assign(pushPayload, pendingPayload);
+                                Object.assign(serverUser, pendingPayload);
+                                needPush = true;
+                            }
+                        } catch (e) { }
+                    } else {
+                        try {
+                            localStorage.removeItem('ap_pending_profile_write_ts');
+                            localStorage.removeItem('ap_pending_profile_payload');
+                        } catch (e) { }
                     }
-                    localStorage.setItem('user_avatar', srvAvatar);
-                    localStorage.setItem('ap_chosen_avatar', srvAvatar);
-                } else if (localAvatar && localAvatar.length > 5 && !localAvatar.includes('android-chrome')) {
-                    pushPayload.avatar = localAvatar;
-                    pushPayload.avatar_url = localAvatar;
-                    serverUser.avatar = localAvatar;
-                    serverUser.avatar_url = localAvatar;
-                    needPush = true;
                 }
-                // 2. Sync Equipped Frame (respect explicit 'frame_none' unequip on server unless local was just changed)
-                if (!serverUser.equippedFrame && localFrame && localFrame !== 'frame_none' && localFrame !== 'none') {
-                    pushPayload.equippedFrame = localFrame;
-                    if (localFrameClass) pushPayload.equippedFrameClass = localFrameClass;
-                    if (localFrameUrl) pushPayload.equippedFrameUrl = localFrameUrl;
-                    serverUser.equippedFrame = localFrame;
-                    needPush = true;
+
+                // Handle ap_name_icon_pending strictly within 5-minute TTL and only if newer than server updatedAt
+                const validIconPendingTs = this._getValidPendingIconTs();
+                if (validIconPendingTs > 0) {
+                    const rawLocalIcon = localStorage.getItem('ap_user_name_icon');
+                    const effectiveLocalIcon = rawLocalIcon !== null
+                        ? rawLocalIcon
+                        : (localUser.nameIcon !== undefined ? localUser.nameIcon : localUser.name_icon);
+                    const isNewerThanServer = !serverUpdatedAtMs || validIconPendingTs > serverUpdatedAtMs;
+                    if (isNewerThanServer && effectiveLocalIcon !== undefined && String(srvNameIcon || '') !== String(effectiveLocalIcon || '')) {
+                        serverUser.nameIcon = effectiveLocalIcon;
+                        serverUser.name_icon = effectiveLocalIcon;
+                        pushPayload.nameIcon = effectiveLocalIcon;
+                        pushPayload.name_icon = effectiveLocalIcon;
+                        needPush = true;
+                    } else {
+                        try { localStorage.removeItem('ap_name_icon_pending'); } catch (e) { }
+                    }
                 }
-                // 3. Sync Equipped Banner (respect explicit 'banner_default' unequip on server)
-                if (!serverUser.equippedBanner && localBanner && localBanner !== 'banner_default') {
-                    pushPayload.equippedBanner = localBanner;
-                    serverUser.equippedBanner = localBanner;
-                    needPush = true;
-                }
-                // 4. Sync Equipped Color (respect explicit 'color_default' unequip on server)
-                if (!serverUser.equippedColor && localColor && localColor !== 'color_default') {
-                    pushPayload.equippedColor = localColor;
-                    serverUser.equippedColor = localColor;
-                    needPush = true;
-                }
-                // 4.1 Protect fresh local Xu/XP earned within the last 15s from being overwritten by an older /auth/me response
+
+                // Protect fresh local Xu/XP earned within the last 15s (only if newer than server updatedAt)
                 const lastXuChangeTs = Number(localStorage.getItem('ap_last_xu_change_ts') || 0);
-                if (Date.now() - lastXuChangeTs < 15000) {
+                if (lastXuChangeTs > 0 && (Date.now() - lastXuChangeTs) < 15000 && (!serverUpdatedAtMs || lastXuChangeTs > serverUpdatedAtMs)) {
                     const localXuRaw = localStorage.getItem('cinestream_xu');
                     const localXpRaw = localStorage.getItem('cinestream_xp');
                     if (localXuRaw !== null && !isNaN(Number(localXuRaw))) {
@@ -260,55 +496,6 @@ class AuthService {
                             needPush = true;
                         }
                     }
-                }
-                // 5. If server has no cover but local has cover, push to cloud
-                if (!serverUser.profileCover && localCover) {
-                    pushPayload.profileCover = localCover;
-                    needPush = true;
-                }
-                // 6. Sync Badge / Title
-                if (serverUser.equippedBadge || serverUser.badge) {
-                    const srvBadge = serverUser.equippedBadge || serverUser.badge;
-                    localStorage.setItem('ap_equipped_badge', srvBadge);
-                    localStorage.setItem('ap_equipped_title', srvBadge);
-                } else if (localBadge && localBadge !== 'LV.15' && localBadge !== 'badge_default') {
-                    pushPayload.equippedBadge = localBadge;
-                    pushPayload.badge = localBadge;
-                    serverUser.equippedBadge = localBadge;
-                    serverUser.badge = localBadge;
-                    needPush = true;
-                }
-
-                // 6.1 Protect freshly saved bio / gender / nameIcon / birthday within last 15s from stale /auth/me cache
-                const lastProfileSaveTs = Number(localStorage.getItem('ap_last_profile_save_ts') || 0);
-                if (Date.now() - lastProfileSaveTs < 15000) {
-                    if (localUser.bio !== undefined && !serverUser.bio && localUser.bio) {
-                        serverUser.bio = localUser.bio;
-                        pushPayload.bio = localUser.bio;
-                        needPush = true;
-                    }
-                    if (localUser.birthday && !serverUser.birthday) {
-                        serverUser.birthday = localUser.birthday;
-                        pushPayload.birthday = localUser.birthday;
-                        needPush = true;
-                    }
-                    if (localUser.gender && serverUser.gender !== localUser.gender) {
-                        serverUser.gender = localUser.gender;
-                        pushPayload.gender = localUser.gender;
-                        needPush = true;
-                    }
-                    if (localUser.nameIcon !== undefined && serverUser.nameIcon !== localUser.nameIcon) {
-                        serverUser.nameIcon = localUser.nameIcon;
-                        serverUser.name_icon = localUser.nameIcon;
-                        pushPayload.nameIcon = localUser.nameIcon;
-                        pushPayload.name_icon = localUser.nameIcon;
-                        needPush = true;
-                    }
-                } else if (!serverUser.bio && localUser.bio && localUser.bio.trim()) {
-                    // Nếu thiết bị cũ đang có bio chưa đẩy lên server, tự động đồng bộ 1 lần
-                    serverUser.bio = localUser.bio.trim();
-                    pushPayload.bio = serverUser.bio;
-                    needPush = true;
                 }
 
                 // Helper Merge Functions
@@ -333,7 +520,7 @@ class AuthService {
                     return Array.from(map.values()).slice(0, 100);
                 };
 
-                // 7. Merged Watch History
+                // Merged Watch History
                 const localHistStr = localStorage.getItem('cinestream_watch_history');
                 const localHist = localHistStr ? JSON.parse(localHistStr) : [];
                 const srvSlugs = new Set((serverUser.watchHistory || []).map(h => h && h.slug));
@@ -345,7 +532,7 @@ class AuthService {
                 }
                 serverUser.watchHistory = mergedHist;
 
-                // 8. Merged Favorites
+                // Merged Favorites
                 const localFavsStr = localStorage.getItem('cinestream_favorites');
                 const localFavs = localFavsStr ? JSON.parse(localFavsStr) : [];
                 const srvFavSlugs = new Set((serverUser.favorites || []).map(f => f && (f.slug || f.id)));
@@ -357,7 +544,7 @@ class AuthService {
                 }
                 serverUser.favorites = mergedFavs;
 
-                // 9. Merged Inventory & Owned Items
+                // Merged Inventory & Owned Items
                 const localItemsStr = localStorage.getItem('ap_user_items');
                 const localItems = localItemsStr ? JSON.parse(localItemsStr) : [];
                 const serverItems = serverUser.ownedItems || (serverUser.inventory ? [...(serverUser.inventory.frames || []), ...(serverUser.inventory.banners || [])] : []);
@@ -369,7 +556,7 @@ class AuthService {
                 }
                 serverUser.ownedItems = mergedItems;
 
-                // 10. Daily Streak & Missions sync (STRICT DATE CHECK)
+                // Daily Streak & Missions sync (STRICT DATE CHECK)
                 const localStreakStr = localStorage.getItem('ap_daily_streak_v2') || localStorage.getItem('ap_daily_streak');
                 let localStreak = null;
                 try { localStreak = localStreakStr ? JSON.parse(localStreakStr) : null; } catch (e) { }
@@ -392,7 +579,7 @@ class AuthService {
                     }
                 }
 
-                // Update local storage with merged user data
+                // Update local storage with authoritative server user data
                 this.saveUser(serverUser);
 
                 if (needPush && Object.keys(pushPayload).length > 0) {
@@ -423,19 +610,227 @@ class AuthService {
             console.warn('[AuthService] Auto-sync profile failed', e);
         } finally {
             this.isSyncing = false;
+            if (this._pendingForceSync) {
+                this._pendingForceSync = false;
+                setTimeout(() => this.syncProfile(true), 50);
+            }
         }
     }
 
     // Save user to localStorage
     saveUser(user) {
         if (!user) return;
-        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
-        this.currentUser = user;
 
         // Clean up legacy large cookie if still present
         this.eraseCookie(STORAGE_KEYS.USER);
 
-        // Sync arrays back to local storage WITHOUT wiping non-empty local data with empty server defaults
+        // 1. Resolve Streak BEFORE JSON.stringify(cinestream_user)
+        let existingStreak = null;
+        try {
+            existingStreak = JSON.parse(localStorage.getItem('ap_daily_streak_v2') || localStorage.getItem('ap_daily_streak') || '{}');
+        } catch (e) { }
+
+        const serverStreakCount = user.streak_current ?? user.streakData?.streak ?? user.streakData?.current;
+        const serverStreakLast = user.streak_last_claimed || user.streakData?.lastDate || user.streakData?.lastClaimed;
+
+        let stLast = serverStreakLast || existingStreak?.lastDate || existingStreak?.lastClaimed || '';
+        if (existingStreak?.lastDate && (!serverStreakLast || new Date(existingStreak.lastDate) >= new Date(serverStreakLast))) {
+            stLast = existingStreak.lastDate;
+        }
+
+        let stCount = Number(serverStreakCount != null ? serverStreakCount : (existingStreak?.streak ?? existingStreak?.current ?? 0));
+        if (existingStreak?.streak && existingStreak.streak > stCount && stLast === existingStreak.lastDate) {
+            stCount = Number(existingStreak.streak);
+        }
+
+        const claimedDates = Array.isArray(existingStreak?.claimedDates) && existingStreak.claimedDates.length > 0
+            ? existingStreak.claimedDates
+            : (stLast ? [stLast] : []);
+
+        const streakObj = {
+            streak: stCount,
+            current: stCount,
+            lastDate: stLast,
+            claimedDates: claimedDates
+        };
+        localStorage.setItem('ap_daily_streak_v2', JSON.stringify(streakObj));
+        localStorage.setItem('ap_daily_streak', JSON.stringify(streakObj));
+        user.streak_current = stCount;
+        user.streak_last_claimed = stLast;
+        user.streakData = streakObj;
+
+        // 2. Resolve Avatar & Frames & Aesthetics BEFORE JSON.stringify(cinestream_user)
+        const userId = user.id || user._id || user.email;
+        const avatar = user.avatar || user.avatar_url;
+        if (avatar) {
+            user.avatar = avatar;
+            user.avatar_url = avatar;
+            if (userId) {
+                localStorage.setItem(`avatar_${userId}`, avatar);
+                localStorage.setItem(`ap_avatar_${userId}`, avatar);
+            }
+            localStorage.setItem('user_avatar', avatar);
+            localStorage.setItem('ap_chosen_avatar', avatar);
+        }
+
+        const rawFrameId = user.equippedFrame !== undefined ? user.equippedFrame : user.equipped_frame;
+        const rawFrameUrl = user.equippedFrameUrl !== undefined ? user.equippedFrameUrl : user.equipped_frame_url;
+        const rawFrameClass = user.equippedFrameClass !== undefined ? user.equippedFrameClass : user.equipped_frame_class;
+        const hasExplicitFrame = (
+            rawFrameId !== undefined || rawFrameUrl !== undefined || rawFrameClass !== undefined
+        );
+
+        if (hasExplicitFrame) {
+            const frameId = rawFrameId ? String(rawFrameId).trim() : '';
+            if (frameId === 'frame_none' || frameId === 'none' || (!frameId && !rawFrameUrl && !rawFrameClass)) {
+                const noneId = frameId || 'frame_none';
+                user.equippedFrame = noneId;
+                user.equipped_frame = noneId;
+                user.equippedFrameUrl = '';
+                user.equipped_frame_url = '';
+                user.equippedFrameClass = '';
+                user.equipped_frame_class = '';
+                localStorage.setItem('ap_frame_id', noneId);
+                localStorage.setItem('ap_equipped_frame', noneId);
+                localStorage.removeItem('ap_frame_url');
+                localStorage.removeItem('ap_equipped_frame_url');
+                localStorage.removeItem('ap_frame_class');
+            } else {
+                let frameUrl = rawFrameUrl ? String(rawFrameUrl).trim() : '';
+                let frameClass = rawFrameClass ? String(rawFrameClass).trim() : '';
+
+                if (!frameUrl && frameId && (frameId.startsWith('http') || frameId.startsWith('data:'))) {
+                    frameUrl = frameId;
+                }
+                if (!frameUrl && !frameClass && frameId) {
+                    if (typeof window.resolveFrameUrl === 'function') {
+                        frameUrl = window.resolveFrameUrl(frameId) || '';
+                    } else if (window.DISCORD_FRAMES_MAP && window.DISCORD_FRAMES_MAP[frameId]) {
+                        frameUrl = window.DISCORD_FRAMES_MAP[frameId];
+                    } else if (window._shopFramesMap && window._shopFramesMap[frameId]) {
+                        const item = window._shopFramesMap[frameId];
+                        if (item.frameImg) frameUrl = item.frameImg;
+                        else if (item.class) frameClass = item.class;
+                    }
+                }
+                if (!frameUrl && !frameClass && frameId && typeof window.getEquippedFrameInfo === 'function') {
+                    const resolved = window.getEquippedFrameInfo({
+                        equippedFrame: frameId,
+                        equippedFrameUrl: '',
+                        equippedFrameClass: ''
+                    });
+                    if (resolved && resolved.type === 'url') frameUrl = resolved.value;
+                    else if (resolved && resolved.type === 'class') frameClass = resolved.value;
+                }
+
+                if (frameId) {
+                    user.equippedFrame = frameId;
+                    user.equipped_frame = frameId;
+                    localStorage.setItem('ap_frame_id', frameId);
+                    localStorage.setItem('ap_equipped_frame', frameId);
+                }
+
+                if (frameUrl) {
+                    // Switching to URL frame -> clear opposite CSS frame key
+                    user.equippedFrameUrl = frameUrl;
+                    user.equipped_frame_url = frameUrl;
+                    user.equippedFrameClass = '';
+                    user.equipped_frame_class = '';
+                    localStorage.setItem('ap_frame_url', frameUrl);
+                    localStorage.setItem('ap_equipped_frame_url', frameUrl);
+                    localStorage.removeItem('ap_frame_class');
+                } else if (frameClass && frameClass !== 'none') {
+                    // Switching to CSS frame -> clear opposite URL frame keys
+                    user.equippedFrameClass = frameClass;
+                    user.equipped_frame_class = frameClass;
+                    user.equippedFrameUrl = '';
+                    user.equipped_frame_url = '';
+                    localStorage.setItem('ap_frame_class', frameClass);
+                    localStorage.removeItem('ap_frame_url');
+                    localStorage.removeItem('ap_equipped_frame_url');
+                } else {
+                    user.equippedFrameUrl = '';
+                    user.equipped_frame_url = '';
+                    user.equippedFrameClass = '';
+                    user.equipped_frame_class = '';
+                    localStorage.removeItem('ap_frame_url');
+                    localStorage.removeItem('ap_equipped_frame_url');
+                    localStorage.removeItem('ap_frame_class');
+                }
+            }
+        }
+
+        const banner = user.equippedBanner !== undefined ? user.equippedBanner : user.equipped_banner;
+        if (banner !== undefined) {
+            const cleanBanner = banner || 'banner_default';
+            user.equippedBanner = cleanBanner;
+            user.equipped_banner = cleanBanner;
+            localStorage.setItem('ap_equipped_banner', cleanBanner);
+        }
+
+        const color = user.equippedColor !== undefined ? user.equippedColor : user.equipped_color;
+        if (color !== undefined) {
+            const cleanColor = color || 'color_default';
+            user.equippedColor = cleanColor;
+            user.equipped_color = cleanColor;
+            localStorage.setItem('ap_name_color', cleanColor);
+            localStorage.setItem('ap_equipped_color', cleanColor);
+        }
+
+        const badge = user.equippedBadge !== undefined
+            ? user.equippedBadge
+            : (user.equipped_badge !== undefined ? user.equipped_badge : user.badge);
+        if (badge !== undefined) {
+            user.equippedBadge = badge;
+            user.equipped_badge = badge;
+            user.badge = badge;
+            if (badge) {
+                localStorage.setItem('ap_equipped_badge', badge);
+                localStorage.setItem('ap_equipped_title', badge);
+            } else {
+                localStorage.removeItem('ap_equipped_badge');
+                localStorage.removeItem('ap_equipped_title');
+            }
+        }
+
+        if (typeof user.bio === 'string') {
+            localStorage.setItem('user_bio', user.bio);
+        }
+        if (user.gender) {
+            localStorage.setItem('ap_user_gender', user.gender);
+        }
+        const nameIcon = user.nameIcon !== undefined ? user.nameIcon : user.name_icon;
+        if (nameIcon !== undefined) {
+            const cleanIcon = String(nameIcon || '');
+            user.nameIcon = cleanIcon;
+            user.name_icon = cleanIcon;
+            localStorage.setItem('ap_user_name_icon', cleanIcon);
+        }
+
+        const cover = user.profileCover !== undefined ? user.profileCover : user.profile_cover;
+        if (cover !== undefined) {
+            user.profileCover = cover || '';
+            user.profile_cover = cover || '';
+            if (cover) localStorage.setItem('ap_profile_cover', cover);
+            else localStorage.removeItem('ap_profile_cover');
+        }
+
+        const bannerAura = user.bannerAura !== undefined ? user.bannerAura : user.banner_aura;
+        if (bannerAura !== undefined) {
+            user.bannerAura = bannerAura;
+            user.banner_aura = bannerAura;
+        }
+        const profileAura = user.profileAura !== undefined ? user.profileAura : user.profile_aura;
+        if (profileAura !== undefined) {
+            user.profileAura = profileAura;
+            user.profile_aura = profileAura;
+        }
+
+        // 3. Persist fully resolved user JSON to localStorage
+        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
+        this.currentUser = user;
+
+        // 4. Sync arrays back to local storage WITHOUT wiping non-empty local data with empty server defaults
         if (user.favorites && Array.isArray(user.favorites)) {
             let localFav = [];
             try { localFav = JSON.parse(localStorage.getItem('cinestream_favorites') || '[]'); } catch (e) { }
@@ -489,115 +884,16 @@ class AuthService {
             const b = user.ownedBanners || user.owned_banners;
             if (Array.isArray(b) && b.length > 0) localStorage.setItem('ap_owned_banners', JSON.stringify(b));
         }
-        // Đồng bộ XP & Level & Streak vào localStorage
+        // Đồng bộ XP & Level vào localStorage
         if (user.xp != null) {
             localStorage.setItem('cinestream_xp', String(user.xp));
         }
         if (user.level != null) {
             localStorage.setItem('cinestream_level', String(user.level));
         }
-        // Đồng bộ Streak thông minh (không ghi đè ngày hợp lệ bằng chuỗi rỗng)
-        let existingStreak = null;
-        try {
-            existingStreak = JSON.parse(localStorage.getItem('ap_daily_streak_v2') || localStorage.getItem('ap_daily_streak') || '{}');
-        } catch (e) { }
-
-        const serverStreakCount = user.streak_current ?? user.streakData?.streak ?? user.streakData?.current;
-        const serverStreakLast = user.streak_last_claimed || user.streakData?.lastDate || user.streakData?.lastClaimed;
-
-        let stLast = serverStreakLast || existingStreak?.lastDate || existingStreak?.lastClaimed || '';
-        if (existingStreak?.lastDate && (!serverStreakLast || new Date(existingStreak.lastDate) >= new Date(serverStreakLast))) {
-            stLast = existingStreak.lastDate;
-        }
-
-        let stCount = Number(serverStreakCount != null ? serverStreakCount : (existingStreak?.streak ?? existingStreak?.current ?? 0));
-        if (existingStreak?.streak && existingStreak.streak > stCount && stLast === existingStreak.lastDate) {
-            stCount = Number(existingStreak.streak);
-        }
-
-        const claimedDates = Array.isArray(existingStreak?.claimedDates) && existingStreak.claimedDates.length > 0 
-            ? existingStreak.claimedDates 
-            : (stLast ? [stLast] : []);
-
-        const streakObj = {
-            streak: stCount,
-            current: stCount,
-            lastDate: stLast,
-            claimedDates: claimedDates
-        };
-        localStorage.setItem('ap_daily_streak_v2', JSON.stringify(streakObj));
-        localStorage.setItem('ap_daily_streak', JSON.stringify(streakObj));
-        user.streak_current = stCount;
-        user.streak_last_claimed = stLast;
-        user.streakData = streakObj;
         if (user.missionsData || user.missions_data) {
             localStorage.setItem('ap_daily_missions', JSON.stringify(user.missionsData || user.missions_data));
         }
-
-        // ĐỒNG BỘ TOÀN DIỆN AVATAR & TRANG TRÍ (Frames, Banners, Name Color, Profile Cover)
-        const userId = user.id || user._id || user.email;
-        const avatar = user.avatar || user.avatar_url;
-        if (avatar) {
-            if (userId) localStorage.setItem(`avatar_${userId}`, avatar);
-            localStorage.setItem('user_avatar', avatar);
-        }
-        const frameClass = user.equippedFrameClass || user.equipped_frame_class;
-        if (frameClass) localStorage.setItem('ap_frame_class', frameClass);
-
-        const frameId = user.equippedFrame || user.equipped_frame;
-        if (frameId) {
-            localStorage.setItem('ap_frame_id', frameId);
-            localStorage.setItem('ap_equipped_frame', frameId);
-            if (frameId === 'frame_none' || frameId === 'none') {
-                localStorage.removeItem('ap_frame_url');
-                localStorage.removeItem('ap_equipped_frame_url');
-                localStorage.removeItem('ap_frame_class');
-            }
-        }
-        let frameUrl = (frameId === 'frame_none' || frameId === 'none') ? '' : (user.equippedFrameUrl || user.equipped_frame_url);
-        if (!frameUrl && frameId && frameId !== 'frame_none' && frameId !== 'none') {
-            if (typeof window.resolveFrameUrl === 'function') {
-                frameUrl = window.resolveFrameUrl(frameId);
-            } else if (window.DISCORD_FRAMES_MAP && window.DISCORD_FRAMES_MAP[frameId]) {
-                frameUrl = window.DISCORD_FRAMES_MAP[frameId];
-            }
-            if (frameUrl) {
-                user.equippedFrameUrl = frameUrl;
-            }
-        }
-        if (frameUrl) {
-            localStorage.setItem('ap_frame_url', frameUrl);
-            localStorage.setItem('ap_equipped_frame_url', frameUrl);
-        }
-
-        const banner = user.equippedBanner || user.equipped_banner;
-        if (banner) localStorage.setItem('ap_equipped_banner', banner);
-
-        const color = user.equippedColor || user.equipped_color;
-        if (color) {
-            localStorage.setItem('ap_name_color', color);
-            localStorage.setItem('ap_equipped_color', color);
-        }
-
-        const badge = user.equippedBadge || user.equipped_badge || user.badge;
-        if (badge) {
-            localStorage.setItem('ap_equipped_badge', badge);
-            localStorage.setItem('ap_equipped_title', badge);
-        }
-
-        if (typeof user.bio === 'string') {
-            localStorage.setItem('user_bio', user.bio);
-        }
-        if (user.gender) {
-            localStorage.setItem('ap_user_gender', user.gender);
-        }
-        const nameIcon = user.nameIcon !== undefined ? user.nameIcon : user.name_icon;
-        if (nameIcon !== undefined) {
-            localStorage.setItem('ap_user_name_icon', String(nameIcon || ''));
-        }
-
-        const cover = user.profileCover || user.profile_cover;
-        if (cover) localStorage.setItem('ap_profile_cover', cover);
 
         // ĐỒNG BỘ THÔNG BÁO TỪ BACKEND CLOUD
         if (user.notifications && Array.isArray(user.notifications) && user.notifications.length > 0) {
@@ -635,13 +931,21 @@ class AuthService {
 
                 if (data.success) {
                     this._tokenExpired = false;
+                    try { sessionStorage.removeItem('ap_explicit_logout'); } catch (e) { }
                     this.saveUser(data.user);
-                    if (data.token) this.saveToken(data.token, data.expiresIn || '30d');
+                    if (data.token) {
+                        this.saveToken(data.token, data.expiresIn || 3600, data.expiresAt);
+                        try { localStorage.setItem('ap_token_refreshed_at', String(Date.now())); } catch (e) { }
+                    }
                     if (data.refresh_token) {
                         try { localStorage.setItem('cinestream_refresh_token', data.refresh_token); } catch (e) { }
                     }
                     this.saveRememberMe(rememberMe);
                     this.startTokenRefresh();
+                    try {
+                        window.dispatchEvent(new CustomEvent('auth:login', { detail: data.user }));
+                        window.dispatchEvent(new CustomEvent('userLogin', { detail: data.user }));
+                    } catch (e) { }
                     console.log('✅ Registration successful');
                     return { success: true, user: data.user };
                 }
@@ -654,6 +958,9 @@ class AuthService {
                     name: name || (email ? email.split('@')[0] : 'mayman1'),
                     email: email || 'demo@aphim.com',
                     role: 'user',
+                    gender: gender,
+                    nameIcon: nameIcon,
+                    name_icon: nameIcon,
                     xu: 20,
                     coins: 20,
                     avatar: '',
@@ -673,6 +980,9 @@ class AuthService {
             name: name || (email ? email.split('@')[0] : 'mayman1'),
             email: email || 'demo@aphim.com',
             role: 'user',
+            gender: gender,
+            nameIcon: nameIcon,
+            name_icon: nameIcon,
             xu: 20,
             coins: 20,
             avatar: '',
@@ -701,14 +1011,23 @@ class AuthService {
 
                 if (data.success) {
                     this._tokenExpired = false;
+                    try { sessionStorage.removeItem('ap_explicit_logout'); } catch (e) { }
                     this.saveUser(data.user);
-                    this.saveToken(data.token, data.expiresIn);
+                    if (data.token) {
+                        this.saveToken(data.token, data.expiresIn || 3600, data.expiresAt);
+                        try { localStorage.setItem('ap_token_refreshed_at', String(Date.now())); } catch (e) { }
+                    }
                     if (data.refresh_token) {
                         try { localStorage.setItem('cinestream_refresh_token', data.refresh_token); } catch (e) { }
                     }
                     this.saveRememberMe(rememberMe);
                     this.startTokenRefresh();
                     console.log('✅ Login successful, token saved with expiry:', data.expiresIn);
+
+                    try {
+                        window.dispatchEvent(new CustomEvent('auth:login', { detail: data.user }));
+                        window.dispatchEvent(new CustomEvent('userLogin', { detail: data.user }));
+                    } catch (e) { }
 
                     // Force background sync profile from server to guarantee fresh cloud metadata (frames, banners, xu, xp)
                     this.syncProfile(true);
@@ -759,11 +1078,7 @@ class AuthService {
         return { success: true, user: fallbackUser };
     }
 
-    // Logout
-    logout() {
-        this.stopTokenRefresh();
-
-        // 1. Thoroughly wipe all authentication and user state from localStorage
+    _clearAuthStorage() {
         const keysToRemove = [
             STORAGE_KEYS.USER,
             STORAGE_KEYS.TOKEN,
@@ -778,23 +1093,38 @@ class AuthService {
             'cinestream_token',
             'cinestream_refresh_token',
             'cinestream_token_expiry',
-            'user_bio',
-            'ap_last_profile_save_ts',
             'cinestream_remember_me',
             'cinestream_subscription',
             'cinestream_payment_history',
             'cinestream_notifications',
+            'cinestream_xu',
+            'cinestream_xp',
+            'cinestream_level',
+            'cinestream_watch_history',
+            'cinestream_watch_progress',
+            'cinestream_playlists',
+            'token',
+            'aphim_token',
+            'currentUser',
             'A Phim_user',
             'user',
             'aphim_user_cache',
+            'user_bio',
+            'user_avatar',
             'ap_last_user_sync',
+            'ap_last_profile_save_ts',
+            'ap_pending_profile_write_ts',
+            'ap_pending_profile_payload',
+            'ap_token_refreshed_at',
+            'aphim_token_refresh_lock_ts',
             'ap_chosen_avatar',
             'ap_frame_id',
             'ap_frame_url',
             'ap_frame_class',
             'ap_profile_cover',
-            'user_avatar',
             'ap_user_items',
+            'ap_owned_frames',
+            'ap_owned_banners',
             'ap_equipped_frame',
             'ap_equipped_frame_url',
             'ap_equipped_banner',
@@ -803,12 +1133,12 @@ class AuthService {
             'ap_equipped_title',
             'ap_user_gender',
             'ap_user_name_icon',
+            'ap_name_icon_pending',
             'ap_name_color',
-            'cinestream_xu',
-            'cinestream_watch_history',
-            'cinestream_watch_progress',
-            'cinestream_playlists',
-            'ap_daily_streak'
+            'ap_daily_streak',
+            'ap_daily_streak_v2',
+            'ap_daily_missions',
+            'ap_daily_missions_v2'
         ];
 
         keysToRemove.forEach(k => {
@@ -819,13 +1149,24 @@ class AuthService {
         try {
             const allKeys = Object.keys(localStorage);
             allKeys.forEach(k => {
-                if (k.startsWith('ap_notifs_') || k.startsWith('avatar_') || k.startsWith('ep_') || k.startsWith('cinestream_last_tab_') || k.startsWith('ap_equipped_')) {
+                if (
+                    k.startsWith('ap_notifs_') ||
+                    k.startsWith('avatar_') ||
+                    k.startsWith('ap_avatar_') ||
+                    k.startsWith('ep_') ||
+                    k.startsWith('cinestream_last_tab_') ||
+                    k.startsWith('ap_equipped_') ||
+                    k.startsWith('ap_daily_streak') ||
+                    k.startsWith('ap_daily_missions')
+                ) {
                     localStorage.removeItem(k);
                 }
             });
         } catch (e) { }
 
-        // 2. Wipe corresponding cookies
+        try { sessionStorage.removeItem('ap_last_profile_sync_ts'); } catch (e) { }
+
+        // Wipe corresponding cookies
         this.eraseCookie(STORAGE_KEYS.TOKEN);
         this.eraseCookie(STORAGE_KEYS.USER);
         this.eraseCookie('cinestream_token');
@@ -834,18 +1175,27 @@ class AuthService {
         this.eraseCookie('user');
 
         this.currentUser = null;
+        this._tokenExpired = false;
+        this._refreshPromise = null;
+    }
+
+    // Logout
+    logout() {
+        this.stopTokenRefresh();
+        try { sessionStorage.setItem('ap_explicit_logout', '1'); } catch (e) { }
+        this._clearAuthStorage();
 
         // Reset profile banner aura
         if (typeof window.applyProfileBannerAura === 'function') {
             try { window.applyProfileBannerAura('banner_default'); } catch (e) { }
         }
 
-        // 3. Thông báo cho các module khác (premium-ad-blocker, mobile-menu, realtime-sync, etc.)
+        // Thông báo cho các module khác (premium-ad-blocker, mobile-menu, realtime-sync, etc.)
         try {
             window.dispatchEvent(new CustomEvent('auth:logout'));
         } catch (e) { }
 
-        // 4. Update UI to unauthenticated Guest mode immediately
+        // Update UI to unauthenticated Guest mode immediately
         if (typeof window.updateUserUI === 'function') {
             try { window.updateUserUI(); } catch (e) { }
         }
@@ -853,7 +1203,7 @@ class AuthService {
             try { window.updateMobileMenuUser(); } catch (e) { }
         }
 
-        // 5. If on member-only pages (/profile, /tai-khoan, /admin), redirect to Home ('/')
+        // If on member-only pages (/profile, /tai-khoan, /admin), redirect to Home ('/')
         // Otherwise reload current page to reflect clean unauthenticated guest UI
         const currentPath = (window.location.pathname || '').toLowerCase();
         if (currentPath.startsWith('/profile') || currentPath.startsWith('/tai-khoan') || currentPath.startsWith('/admin')) {
@@ -866,75 +1216,7 @@ class AuthService {
     // Silent logout when token is expired without page reload
     logoutSilently() {
         this.stopTokenRefresh();
-
-        const keysToRemove = [
-            STORAGE_KEYS.USER,
-            STORAGE_KEYS.TOKEN,
-            STORAGE_KEYS.TOKEN_EXPIRY,
-            STORAGE_KEYS.REMEMBER_ME,
-            STORAGE_KEYS.SUBSCRIPTION,
-            STORAGE_KEYS.FAVORITES,
-            STORAGE_KEYS.WATCH_HISTORY,
-            STORAGE_KEYS.WATCH_PROGRESS,
-            STORAGE_KEYS.PLAYLISTS,
-            'cinestream_user',
-            'cinestream_token',
-            'cinestream_refresh_token',
-            'cinestream_token_expiry',
-            'user_bio',
-            'ap_last_profile_save_ts',
-            'cinestream_remember_me',
-            'cinestream_subscription',
-            'cinestream_payment_history',
-            'cinestream_notifications',
-            'A Phim_user',
-            'user',
-            'aphim_user_cache',
-            'ap_last_user_sync',
-            'ap_chosen_avatar',
-            'ap_frame_id',
-            'ap_frame_url',
-            'ap_frame_class',
-            'ap_profile_cover',
-            'user_avatar',
-            'ap_user_items',
-            'ap_equipped_frame',
-            'ap_equipped_frame_url',
-            'ap_equipped_banner',
-            'ap_equipped_color',
-            'ap_equipped_badge',
-            'ap_equipped_title',
-            'ap_user_gender',
-            'ap_user_name_icon',
-            'ap_name_color',
-            'cinestream_xu',
-            'cinestream_watch_history',
-            'cinestream_watch_progress',
-            'cinestream_playlists',
-            'ap_daily_streak'
-        ];
-
-        keysToRemove.forEach(k => {
-            try { localStorage.removeItem(k); } catch (e) { }
-        });
-
-        try {
-            const allKeys = Object.keys(localStorage);
-            allKeys.forEach(k => {
-                if (k.startsWith('ap_notifs_') || k.startsWith('avatar_') || k.startsWith('ep_') || k.startsWith('cinestream_last_tab_') || k.startsWith('ap_equipped_')) {
-                    localStorage.removeItem(k);
-                }
-            });
-        } catch (e) { }
-
-        this.eraseCookie(STORAGE_KEYS.TOKEN);
-        this.eraseCookie(STORAGE_KEYS.USER);
-        this.eraseCookie('cinestream_token');
-        this.eraseCookie('cinestream_user');
-        this.eraseCookie('token');
-        this.eraseCookie('user');
-
-        this.currentUser = null;
+        this._clearAuthStorage();
 
         // Reset profile banner aura
         if (typeof window.applyProfileBannerAura === 'function') {
@@ -953,11 +1235,14 @@ class AuthService {
         }
     }
 
-    // Check if logged in
+    // Check if logged in (prevents zombie state while never kicking users with a valid refresh token)
     isLoggedIn() {
+        if (this._tokenExpired) return false;
         const u = this.getCurrentUser();
-        const t = localStorage.getItem(STORAGE_KEYS.TOKEN);
-        return !!(u && (t || u.id || u.email));
+        if (!u) return false;
+        const t = this.getToken();
+        const rt = this.getRefreshToken();
+        return Boolean(t || rt || this._refreshPromise);
     }
 
     // Get current user
@@ -966,24 +1251,59 @@ class AuthService {
         return this.currentUser;
     }
 
-    // Update profile
-    async updateProfile(updates) {
-        if (!this.currentUser) this.currentUser = this.loadUser();
-        if (!this.currentUser) return { success: false, message: 'Chưa đăng nhập' };
+    // Serialize profile updates sequentially per tab so rapid multi-item equips never clobber newer fields
+    updateProfile(updates) {
+        const run = () => this._executeUpdateProfile(updates);
+        const next = this._updateQueue.then(run, run);
+        this._updateQueue = next.catch(() => { });
+        return next;
+    }
+
+    async _executeUpdateProfile(updates) {
+        this.currentUser = this.loadUser();
+        if (!this.currentUser) {
+            return { success: false, user: null, tokenExpired: false, savedLocalOnly: false, message: 'Chưa đăng nhập' };
+        }
 
         if (updates && (updates.bio !== undefined || updates.gender !== undefined || updates.nameIcon !== undefined || updates.name_icon !== undefined || updates.birthday !== undefined || updates.name !== undefined || updates.phone !== undefined)) {
             try { localStorage.setItem('ap_last_profile_save_ts', String(Date.now())); } catch (e) { }
         }
 
-        let token = localStorage.getItem(STORAGE_KEYS.TOKEN);
-        if (!token || token.startsWith('demo_') || token.startsWith('mock-') || token.startsWith('token_') || (this.currentUser && this.currentUser.email === 'testuser@aphim.vn')) {
+        let token = this.getToken();
+        const isDemoOrOfflineSession = this._isDemoSession(token, this.currentUser);
+        if (isDemoOrOfflineSession || !this.useBackend) {
             const updated = { ...this.currentUser, ...updates };
             this.currentUser = updated;
             this.saveUser(updated);
             if (typeof window.updateUserUI === 'function') {
                 try { window.updateUserUI(); } catch (e) { }
             }
-            return { success: true, user: updated };
+            return { success: true, user: updated, tokenExpired: false, savedLocalOnly: true, message: '' };
+        }
+
+        // If access token is missing but refresh token exists, recover token before giving up
+        if (!token && this.getRefreshToken()) {
+            const recovered = await this.refreshToken('');
+            if (recovered) {
+                token = this.getToken();
+            }
+        }
+
+        if (!token) {
+            const updated = { ...this.currentUser, ...updates };
+            this.currentUser = updated;
+            this.saveUser(updated);
+            if (typeof window.updateUserUI === 'function') {
+                try { window.updateUserUI(); } catch (e) { }
+            }
+            this._tokenExpired = true;
+            return {
+                success: false,
+                tokenExpired: true,
+                savedLocalOnly: true,
+                user: updated,
+                message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.'
+            };
         }
 
         if (this.useBackend) {
@@ -999,12 +1319,14 @@ class AuthService {
 
                 let response = await doPut(token);
 
-                // Tự động làm mới Supabase JWT bằng refresh_token nếu access_token đã hết hạn sau 1 giờ
-                if (response.status === 401 && localStorage.getItem('cinestream_refresh_token')) {
-                    const refreshed = await this.refreshToken();
+                // Tự động làm mới Supabase JWT bằng refresh_token (single-flight mutex) 1 lần nếu 401
+                if (response.status === 401) {
+                    const refreshed = await this.refreshToken(token);
                     if (refreshed) {
-                        token = localStorage.getItem(STORAGE_KEYS.TOKEN);
-                        response = await doPut(token);
+                        token = this.getToken();
+                        if (token) {
+                            response = await doPut(token);
+                        }
                     }
                 }
 
@@ -1021,39 +1343,70 @@ class AuthService {
                         tokenExpired: true,
                         savedLocalOnly: true,
                         user: updated,
-                        message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại để lưu vĩnh viễn lên tài khoản!'
+                        message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.'
                     };
                 }
 
-                const data = await response.json();
-                if (data.success) {
+                let data = {};
+                try { data = await response.json(); } catch (e) { data = {}; }
+
+                if (response.ok && data.success) {
                     this._tokenExpired = false;
-                    const updatedUser = data.data || data.user;
+                    const updatedUser = data.data || data.user || { ...this.currentUser, ...updates };
+                    if (updates && (updates.nameIcon !== undefined || updates.name_icon !== undefined)) {
+                        try { localStorage.removeItem('ap_name_icon_pending'); } catch (e) { }
+                    }
+                    try {
+                        localStorage.removeItem('ap_pending_profile_write_ts');
+                        localStorage.removeItem('ap_pending_profile_payload');
+                    } catch (e) { }
                     this.saveUser(updatedUser);
                     if (typeof window.updateUserUI === 'function') {
                         try { window.updateUserUI(); } catch (e) { }
                     }
-                    try {
-                        if (typeof BroadcastChannel !== 'undefined') {
-                            const bc = new BroadcastChannel('aphim_cloud_sync_bus');
-                            bc.postMessage({ type: 'cloud_data_synced', userId: updatedUser.id, timestamp: Date.now() });
-                            bc.close();
-                        }
-                    } catch (e) { }
+                    this._postSyncBroadcast({
+                        type: 'cloud_data_synced',
+                        userId: updatedUser.id || updatedUser._id
+                    });
                     try {
                         window.dispatchEvent(new CustomEvent('auth:profileUpdated', { detail: updatedUser }));
+                        window.dispatchEvent(new CustomEvent('ap:user-updated', { detail: updatedUser }));
+                        window.dispatchEvent(new CustomEvent('userProfileUpdated', { detail: updatedUser }));
                     } catch (e) { }
-                    return { success: true, user: updatedUser };
+                    return { success: true, user: updatedUser, tokenExpired: false, savedLocalOnly: false, message: data.message || '' };
                 }
-                return { success: false, message: data.message };
+
+                // Non-2xx or backend reported failure (e.g. 503 DB write failed)
+                const updated = { ...this.currentUser, ...updates };
+                this.currentUser = updated;
+                this.saveUser(updated);
+                return {
+                    success: false,
+                    user: updated,
+                    tokenExpired: false,
+                    savedLocalOnly: true,
+                    message: data.message || 'Không thể lưu thay đổi lên máy chủ lúc này.'
+                };
             } catch (error) {
                 const updated = { ...this.currentUser, ...updates };
                 this.currentUser = updated;
                 this.saveUser(updated);
+                // Record explicit pending write timestamp & payload so syncProfile can replay within 5m if server hasn't moved ahead
+                try {
+                    const prevPayload = JSON.parse(localStorage.getItem('ap_pending_profile_payload') || '{}');
+                    localStorage.setItem('ap_pending_profile_payload', JSON.stringify(Object.assign({}, prevPayload, updates)));
+                    localStorage.setItem('ap_pending_profile_write_ts', String(Date.now()));
+                } catch (e) { }
                 if (typeof window.updateUserUI === 'function') {
                     try { window.updateUserUI(); } catch (e) { }
                 }
-                return { success: false, savedLocalOnly: true, user: updated, message: 'Không thể kết nối máy chủ để đồng bộ.' };
+                return {
+                    success: false,
+                    tokenExpired: false,
+                    savedLocalOnly: true,
+                    user: updated,
+                    message: 'Không thể kết nối máy chủ để đồng bộ.'
+                };
             }
         }
 
@@ -1067,9 +1420,9 @@ class AuthService {
             if (typeof window.updateUserUI === 'function') {
                 try { window.updateUserUI(); } catch (e) { }
             }
-            return { success: true, user: users[index] };
+            return { success: true, user: users[index], tokenExpired: false, savedLocalOnly: true, message: '' };
         }
-        return { success: false, message: 'Không tìm thấy người dùng' };
+        return { success: false, user: null, tokenExpired: false, savedLocalOnly: false, message: 'Không tìm thấy người dùng' };
     }
 
     // Change password
@@ -1112,17 +1465,34 @@ class AuthService {
         return btoa(JSON.stringify({ id: user.id, email: user.email, timestamp: Date.now() }));
     }
 
-    saveToken(token, expiresIn = '30d') {
+    saveToken(token, expiresIn = 3600, expiresAt = null) {
         localStorage.setItem(STORAGE_KEYS.TOKEN, token);
 
-        // Calculate expiry timestamp
-        const expiryMs = this.parseExpiry(expiresIn);
-        const expiryTimestamp = Date.now() + expiryMs;
-        localStorage.setItem(STORAGE_KEYS.TOKEN_EXPIRY, expiryTimestamp.toString());
+        // Prefer explicit expiresAt (ms or epoch s), then JWT exp claim, then parseExpiry(expiresIn)
+        let expiryTimestamp = null;
+        if (expiresAt !== null && expiresAt !== undefined && expiresAt !== '') {
+            const parsedAt = Number(expiresAt);
+            if (Number.isFinite(parsedAt) && parsedAt > 1e12) {
+                expiryTimestamp = Math.floor(parsedAt);
+            } else if (Number.isFinite(parsedAt) && parsedAt > 1e9) {
+                expiryTimestamp = Math.floor(parsedAt * 1000);
+            }
+        }
+        if (!expiryTimestamp) {
+            const jwtExp = this._decodeJwtExpMs(token);
+            if (jwtExp && Number.isFinite(jwtExp)) {
+                expiryTimestamp = jwtExp;
+            } else {
+                const expiryMs = this.parseExpiry(expiresIn);
+                expiryTimestamp = Date.now() + expiryMs;
+            }
+        }
+        localStorage.setItem(STORAGE_KEYS.TOKEN_EXPIRY, String(expiryTimestamp));
 
         // Save backup token to persistent cookie
-        const days = Math.ceil(expiryMs / (24 * 60 * 60 * 1000));
-        this.setCookie(STORAGE_KEYS.TOKEN, token, days);
+        const remainingMs = Math.max(24 * 60 * 60 * 1000, expiryTimestamp - Date.now());
+        const days = Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
+        this.setCookie(STORAGE_KEYS.TOKEN, token, this.getRememberMe() ? Math.max(30, days) : days);
     }
 
     saveRememberMe(rememberMe) {
@@ -1134,91 +1504,202 @@ class AuthService {
     }
 
     parseExpiry(expiresIn) {
-        // Parse expiry string like "30d", "90d", "7d" to milliseconds
-        const match = expiresIn.match(/^(\d+)([dhms])$/);
-        if (!match) return 30 * 24 * 60 * 60 * 1000; // Default 30 days
+        const DEFAULT_MS = 3600 * 1000; // Default 1 hour (Supabase JWT standard)
+        if (expiresIn === null || expiresIn === undefined || expiresIn === '') {
+            return DEFAULT_MS;
+        }
+        if (typeof expiresIn === 'number' && Number.isFinite(expiresIn)) {
+            if (expiresIn <= 0) return 0;
+            // Epoch ms (> 1e12) -> remaining ms until timestamp
+            if (expiresIn > 1e12) return Math.max(0, expiresIn - Date.now());
+            // Numeric seconds (e.g. 3600)
+            return expiresIn * 1000;
+        }
+        const str = String(expiresIn).trim();
+        if (/^\d+(?:\.\d+)?$/.test(str)) {
+            const num = Number(str);
+            if (num <= 0) return 0;
+            if (num > 1e12) return Math.max(0, num - Date.now());
+            return num * 1000;
+        }
 
-        const value = parseInt(match[1]);
-        const unit = match[2];
+        // Parse expiry string like "3600s", "1h", "30d" to milliseconds
+        const match = str.match(/^(\d+(?:\.\d+)?)\s*([dhms])$/i);
+        if (!match) return DEFAULT_MS;
+
+        const value = parseFloat(match[1]);
+        const unit = match[2].toLowerCase();
 
         switch (unit) {
             case 'd': return value * 24 * 60 * 60 * 1000;
             case 'h': return value * 60 * 60 * 1000;
             case 'm': return value * 60 * 1000;
             case 's': return value * 1000;
-            default: return 30 * 24 * 60 * 60 * 1000;
+            default: return DEFAULT_MS;
         }
     }
 
     getTokenExpiry() {
+        const jwtExp = this._decodeJwtExpMs(this.getToken());
+        if (jwtExp && Number.isFinite(jwtExp)) {
+            return jwtExp;
+        }
         const expiry = localStorage.getItem(STORAGE_KEYS.TOKEN_EXPIRY);
-        return expiry ? parseInt(expiry) : null;
+        const parsed = expiry ? parseInt(expiry, 10) : null;
+        return Number.isFinite(parsed) ? parsed : null;
     }
 
     isTokenExpiringSoon() {
         const expiry = this.getTokenExpiry();
         if (!expiry) return true;
 
-        // Refresh if token expires in less than 7 days
-        const sevenDays = 7 * 24 * 60 * 60 * 1000;
-        return (expiry - Date.now()) < sevenDays;
+        // Proactively refresh when remaining TTL < 5 minutes
+        const fiveMinutes = 5 * 60 * 1000;
+        return (expiry - Date.now()) < fiveMinutes;
     }
 
-    async refreshToken() {
-        // Don't refresh if not logged in or no token
-        if (!this.isLoggedIn()) {
-            console.log('⏭️ Skip token refresh - not logged in');
-            return false;
+    async _withCrossTabRefreshLock(fn) {
+        if (typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function') {
+            return navigator.locks.request('aphim_token_refresh_lock', fn);
         }
-
-        const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
-        if (!token || token.startsWith('demo_token_') || (this.currentUser && this.currentUser.email === 'testuser@aphim.vn')) {
-            console.log('⏭️ Skip token refresh - demo token or test account');
-            return true;
+        // Fallback cross-tab lock using localStorage timestamp
+        const LOCK_KEY = 'aphim_token_refresh_lock_ts';
+        const LOCK_TTL_MS = 8000;
+        const deadline = Date.now() + 4500;
+        while (Date.now() < deadline) {
+            let existing = null;
+            try {
+                const raw = localStorage.getItem(LOCK_KEY);
+                existing = raw ? JSON.parse(raw) : null;
+            } catch (e) { existing = null; }
+            if (!existing || !existing.ts || (Date.now() - existing.ts) > LOCK_TTL_MS || existing.owner === this.instanceId) {
+                break;
+            }
+            await new Promise(r => setTimeout(r, 120));
         }
-
         try {
-            const rememberMe = this.getRememberMe();
-            const refreshTokenVal = localStorage.getItem('cinestream_refresh_token');
-            if (!refreshTokenVal) {
-                return false;
-            }
-
-            console.log('🔄 Refreshing Supabase session token...');
-
-            const response = await fetch(`${this.backendURL}/auth/refresh`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ refresh_token: refreshTokenVal, rememberMe })
-            });
-
-            if (response.status === 401 || response.status === 400) {
-                console.warn('⚠️ Refresh token expired or invalid');
-                this._tokenExpired = true;
-                return false;
-            }
-
-            const data = await response.json();
-
-            if (data.success && data.token) {
-                this._tokenExpired = false;
-                this.saveToken(data.token, data.expiresIn || '30d');
-                if (data.refresh_token) {
-                    try { localStorage.setItem('cinestream_refresh_token', data.refresh_token); } catch (e) { }
+            localStorage.setItem(LOCK_KEY, JSON.stringify({ owner: this.instanceId, ts: Date.now() }));
+        } catch (e) { }
+        try {
+            return await fn();
+        } finally {
+            try {
+                const cur = JSON.parse(localStorage.getItem(LOCK_KEY) || 'null');
+                if (cur && cur.owner === this.instanceId) {
+                    localStorage.removeItem(LOCK_KEY);
                 }
-                console.log('✅ Token refreshed successfully');
-                return true;
-            } else {
-                console.warn('⚠️ Token refresh failed:', data.message);
-                return false;
-            }
-        } catch (error) {
-            console.error('❌ Token refresh error:', error);
+            } catch (e) { }
+        }
+    }
+
+    async refreshToken(failedToken = null) {
+        // Single-flight mutex: concurrent 401s in the same tab share ONE refresh request
+        if (this._refreshPromise) {
+            return this._refreshPromise;
+        }
+
+        const user = this.getCurrentUser();
+        const tokenAtCall = failedToken !== null ? failedToken : this.getToken();
+        const rtAtCall = this.getRefreshToken();
+
+        // NEVER return true when both token & refreshToken are absent, or for demo/test sessions
+        if (!tokenAtCall && !rtAtCall) {
             return false;
         }
+        if (!user && !rtAtCall) {
+            return false;
+        }
+        if (this._isDemoSession(tokenAtCall, user)) {
+            return false;
+        }
+
+        this._refreshPromise = (async () => {
+            try {
+                return await this._withCrossTabRefreshLock(async () => {
+                    // Check if another tab JUST refreshed cinestream_token within the last 5 seconds
+                    const refreshedAt = Number(localStorage.getItem('ap_token_refreshed_at') || 0);
+                    const currentToken = this.getToken();
+                    const currentExp = this.getTokenExpiry();
+                    const isFreshEnough = !currentExp || (currentExp - Date.now()) > 60 * 1000;
+                    const justRefreshedInOtherTab = Boolean(
+                        currentToken &&
+                        !this._isDemoSession(currentToken, user) &&
+                        isFreshEnough &&
+                        (Date.now() - refreshedAt) < 5000 &&
+                        (!tokenAtCall || currentToken !== tokenAtCall)
+                    );
+                    if (justRefreshedInOtherTab) {
+                        this._tokenExpired = false;
+                        try {
+                            window.dispatchEvent(new CustomEvent('auth:tokenRefreshed', {
+                                detail: { token: currentToken, reused: true }
+                            }));
+                        } catch (e) { }
+                        return true;
+                    }
+
+                    // Allow refresh using cinestream_refresh_token EVEN IF cinestream_token is missing/empty!
+                    const refreshTokenVal = this.getRefreshToken();
+                    if (!refreshTokenVal) {
+                        return false;
+                    }
+
+                    const rememberMe = this.getRememberMe();
+                    const headers = { 'Content-Type': 'application/json' };
+                    if (currentToken && !this._isDemoSession(currentToken, user)) {
+                        headers['Authorization'] = `Bearer ${currentToken}`;
+                    }
+
+                    console.log('🔄 Refreshing Supabase session token...');
+
+                    const response = await fetch(`${this.backendURL}/auth/refresh`, {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify({ refresh_token: refreshTokenVal, rememberMe })
+                    });
+
+                    if (response.status === 401 || response.status === 400) {
+                        console.warn('⚠️ Refresh token expired or invalid');
+                        this._tokenExpired = true;
+                        return false;
+                    }
+
+                    if (!response.ok) {
+                        console.warn('⚠️ Token refresh HTTP error:', response.status);
+                        return false;
+                    }
+
+                    const data = await response.json();
+
+                    if (data && data.success && data.token) {
+                        this._tokenExpired = false;
+                        this.saveToken(data.token, data.expiresIn || 3600, data.expiresAt);
+                        if (data.refresh_token) {
+                            try { localStorage.setItem('cinestream_refresh_token', data.refresh_token); } catch (e) { }
+                        }
+                        try { localStorage.setItem('ap_token_refreshed_at', String(Date.now())); } catch (e) { }
+                        try {
+                            window.dispatchEvent(new CustomEvent('auth:tokenRefreshed', {
+                                detail: { token: data.token }
+                            }));
+                        } catch (e) { }
+                        this._postSyncBroadcast({ type: 'token_refreshed' });
+                        console.log('✅ Token refreshed successfully');
+                        return true;
+                    }
+
+                    console.warn('⚠️ Token refresh failed:', data && data.message);
+                    return false;
+                });
+            } catch (error) {
+                console.error('❌ Token refresh error:', error);
+                return false;
+            } finally {
+                this._refreshPromise = null;
+            }
+        })();
+
+        return this._refreshPromise;
     }
 
     startTokenRefresh() {
@@ -1231,21 +1712,17 @@ class AuthService {
             return;
         }
 
-        // Check token expiry every 6 hours
+        // Proactively check token expiry every 2 minutes (refreshes when remaining TTL < 5 min)
         this.refreshInterval = setInterval(async () => {
-            if (this.isLoggedIn() && this.isTokenExpiringSoon()) {
-                console.log('⏰ Token expiring soon, refreshing...');
+            if (!this.isLoggedIn()) return;
+            const t = this.getToken();
+            if (this._isDemoSession(t, this.currentUser)) return;
+            if (!this.getRefreshToken()) return;
+            if (this.isTokenExpiringSoon()) {
+                console.log('⏰ Token expiring soon (<5m), refreshing...');
                 await this.refreshToken();
             }
-        }, 6 * 60 * 60 * 1000); // 6 hours
-
-        // Also check immediately on startup (after 5 seconds)
-        setTimeout(async () => {
-            if (this.isLoggedIn() && this.isTokenExpiringSoon()) {
-                console.log('⏰ Token expiring soon on startup, refreshing...');
-                await this.refreshToken();
-            }
-        }, 5000); // 5 seconds after startup
+        }, 2 * 60 * 1000);
     }
 
     stopTokenRefresh() {

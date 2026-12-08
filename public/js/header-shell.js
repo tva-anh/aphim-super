@@ -4,7 +4,7 @@
                 (function () {
                     try {
                         var rawUser = localStorage.getItem('cinestream_user') || localStorage.getItem('A Phim_user') || localStorage.getItem('user');
-                        var token = localStorage.getItem('cinestream_token');
+                        var token = localStorage.getItem('cinestream_token') || localStorage.getItem('cinestream_refresh_token');
                         if (rawUser && token) {
                             var u = JSON.parse(rawUser);
                             if (u && (u._id || u.id || u.name || u.displayName || u.email)) {
@@ -32,22 +32,34 @@
                                         }
                                     } catch (e) { }
 
-                                    var frameId = (u.equippedFrame) || (u.equipped_frame) || localStorage.getItem('ap_frame_id') || localStorage.getItem('ap_equipped_frame') || '';
-                                    var frameUrl = (u.equippedFrameUrl) || (u.equipped_frame_url) || localStorage.getItem('ap_frame_url') || localStorage.getItem('ap_equipped_frame_url') || '';
-                                    var frameClass = (u.equippedFrameClass) || (u.equipped_frame_class) || localStorage.getItem('ap_frame_class') || '';
+                                    var hasExplicitFrame = (
+                                        u.equippedFrame !== undefined || u.equipped_frame !== undefined ||
+                                        u.equippedFrameUrl !== undefined || u.equipped_frame_url !== undefined ||
+                                        u.equippedFrameClass !== undefined || u.equipped_frame_class !== undefined
+                                    );
+                                    var frameId = hasExplicitFrame
+                                        ? ((u.equippedFrame !== undefined ? u.equippedFrame : u.equipped_frame) || '')
+                                        : (localStorage.getItem('ap_frame_id') || localStorage.getItem('ap_equipped_frame') || '');
+                                    var frameUrl = '';
+                                    var frameClass = '';
 
-                                    if (!frameUrl && frameId) {
-                                        if (typeof window.resolveFrameUrl === 'function') {
-                                            frameUrl = window.resolveFrameUrl(frameId);
-                                        } else if (window.DISCORD_FRAMES_MAP && window.DISCORD_FRAMES_MAP[frameId]) {
-                                            frameUrl = window.DISCORD_FRAMES_MAP[frameId];
+                                    if (frameId !== 'frame_none' && frameId !== 'none') {
+                                        frameUrl = hasExplicitFrame
+                                            ? ((u.equippedFrameUrl !== undefined ? u.equippedFrameUrl : u.equipped_frame_url) || '')
+                                            : (localStorage.getItem('ap_frame_url') || localStorage.getItem('ap_equipped_frame_url') || '');
+                                        frameClass = hasExplicitFrame
+                                            ? ((u.equippedFrameClass !== undefined ? u.equippedFrameClass : u.equipped_frame_class) || '')
+                                            : (localStorage.getItem('ap_frame_class') || '');
+
+                                        if (!frameUrl && frameId && (frameId.indexOf('http') === 0 || frameId.indexOf('data:') === 0)) {
+                                            frameUrl = frameId;
                                         }
-                                        if (frameUrl) {
-                                            try {
-                                                localStorage.setItem('ap_frame_url', frameUrl);
-                                                localStorage.setItem('ap_equipped_frame_url', frameUrl);
-                                                u.equippedFrameUrl = frameUrl;
-                                            } catch (e) { }
+                                        if (!frameUrl && !frameClass && frameId) {
+                                            if (typeof window.resolveFrameUrl === 'function') {
+                                                frameUrl = window.resolveFrameUrl(frameId) || '';
+                                            } else if (window.DISCORD_FRAMES_MAP && window.DISCORD_FRAMES_MAP[frameId]) {
+                                                frameUrl = window.DISCORD_FRAMES_MAP[frameId];
+                                            }
                                         }
                                     }
 

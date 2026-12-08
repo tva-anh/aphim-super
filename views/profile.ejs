@@ -29,57 +29,82 @@
           return null;
         }
 
+        var explicitLogout = false;
+        try {
+          explicitLogout = sessionStorage.getItem('ap_explicit_logout') === '1';
+        } catch (e) {}
+
         // 1. Check for authenticated user across all possible storage keys & cookies
         var user = null;
         var rawUser = null;
-        try {
-          rawUser = localStorage.getItem('cinestream_user') ||
-                    localStorage.getItem('user') ||
-                    localStorage.getItem('A Phim_user') ||
-                    localStorage.getItem('currentUser') ||
-                    localStorage.getItem('aphim_admin_user') ||
-                    sessionStorage.getItem('cinestream_user') ||
-                    sessionStorage.getItem('user');
-          if (rawUser) {
-            user = JSON.parse(rawUser);
-          }
-        } catch (e) {}
+        var token = null;
 
-        if (!user) {
+        if (explicitLogout) {
+          // Guard: after explicit logout, NEVER resurrect session from aphim_admin_* / legacy / cookies!
+          // Only allow if a fresh login explicitly wrote both cinestream_user and cinestream_token.
           try {
-            var cookieUser = getCookie('cinestream_user') || getCookie('user') || getCookie('aphim_admin_user');
-            if (cookieUser) {
-              user = JSON.parse(cookieUser);
+            var freshUserRaw = localStorage.getItem('cinestream_user');
+            var freshToken = localStorage.getItem('cinestream_token');
+            if (freshUserRaw && freshToken) {
+              user = JSON.parse(freshUserRaw);
+              token = freshToken;
+              sessionStorage.removeItem('ap_explicit_logout');
+            } else {
+              document.documentElement.classList.remove('user-logged-in');
+              document.documentElement.classList.add('user-guest');
             }
           } catch (e) {}
-        }
+        } else {
+          try {
+            rawUser = localStorage.getItem('cinestream_user') ||
+                      localStorage.getItem('user') ||
+                      localStorage.getItem('A Phim_user') ||
+                      localStorage.getItem('currentUser') ||
+                      localStorage.getItem('aphim_admin_user') ||
+                      sessionStorage.getItem('cinestream_user') ||
+                      sessionStorage.getItem('user');
+            if (rawUser) {
+              user = JSON.parse(rawUser);
+            }
+          } catch (e) {}
 
-        // 2. Check for token across all possible storage keys & cookies
-        var token = null;
-        try {
-          token = localStorage.getItem('cinestream_token') ||
-                  localStorage.getItem('token') ||
-                  localStorage.getItem('aphim_token') ||
-                  localStorage.getItem('aphim_admin_token') ||
-                  sessionStorage.getItem('cinestream_token') ||
-                  getCookie('cinestream_token') ||
-                  getCookie('aphim_token') ||
-                  getCookie('aphim_admin_token') ||
-                  getCookie('token');
-        } catch (e) {}
+          if (!user) {
+            try {
+              var cookieUser = getCookie('cinestream_user') || getCookie('user') || getCookie('aphim_admin_user');
+              if (cookieUser) {
+                user = JSON.parse(cookieUser);
+              }
+            } catch (e) {}
+          }
+
+          // 2. Check for token across all possible storage keys & cookies
+          try {
+            token = localStorage.getItem('cinestream_token') ||
+                    localStorage.getItem('token') ||
+                    localStorage.getItem('aphim_token') ||
+                    localStorage.getItem('aphim_admin_token') ||
+                    sessionStorage.getItem('cinestream_token') ||
+                    getCookie('cinestream_token') ||
+                    getCookie('aphim_token') ||
+                    getCookie('aphim_admin_token') ||
+                    getCookie('token');
+          } catch (e) {}
+        }
 
         // 3. If authenticated session exists (user or token)
         if (user || token) {
           try {
             // Self-heal and synchronize keys so all subsequent scripts find them seamlessly
-            if (user && !localStorage.getItem('cinestream_user')) {
-              localStorage.setItem('cinestream_user', JSON.stringify(user));
-            }
-            if (user && !localStorage.getItem('user')) {
-              localStorage.setItem('user', JSON.stringify(user));
-            }
-            if (token && !localStorage.getItem('cinestream_token')) {
-              localStorage.setItem('cinestream_token', token);
+            if (!explicitLogout) {
+              if (user && !localStorage.getItem('cinestream_user')) {
+                localStorage.setItem('cinestream_user', JSON.stringify(user));
+              }
+              if (user && !localStorage.getItem('user')) {
+                localStorage.setItem('user', JSON.stringify(user));
+              }
+              if (token && !localStorage.getItem('cinestream_token')) {
+                localStorage.setItem('cinestream_token', token);
+              }
             }
             document.documentElement.classList.add('user-logged-in');
             document.documentElement.classList.remove('user-guest');
@@ -419,6 +444,6 @@
     <script src="/js/playlist-modal.js?v=215" defer></script>
 
     <%- include('partials/footer') %>
-    <script src="/js/profile-page.js?v=20261207pro15" defer></script>
+    <script src="/js/profile-page.js?v=20261208sync2" defer></script>
 </body>
 </html>

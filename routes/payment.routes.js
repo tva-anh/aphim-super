@@ -227,51 +227,108 @@ router.put('/:id/confirm', requireAdmin, async (req, res) => {
         if (tx.status === 'confirmed') return res.status(400).json({ success: false, message: 'Giao dịch đã được xác nhận trước đó.' });
 
         const nowIso = new Date().toISOString();
-        const parallelTasks = [
-            supabaseAdmin.from('transactions').update({
+
+        // Cập nhật trạng thái nguyên tử chống Admin bấm xác nhận trùng đồng thời
+        const { data: confirmedTx, error: confirmErr } = await supabaseAdmin
+            .from('transactions')
+            .update({
                 status: 'confirmed', note,
                 confirmed_by: req.admin.id,
                 confirmed_at: nowIso
-            }).eq('id', id)
-        ];
+            })
+            .eq('id', id)
+            .neq('status', 'confirmed')
+            .select()
+            .single();
 
-        // Nếu là mua VIP → tạo subscription song song
+        if (confirmErr || !confirmedTx) {
+            return res.status(400).json({ success: false, message: 'Giao dịch đã được xác nhận trước đó.' });
+        }
+
+        const parallelTasks = [];
+        let updatedXuValue;
+        let vipExpiresIso = null;
+        let targetRole = null;
+
+        // Nếu là mua VIP → tạo subscription + nâng role profiles lên 'vip' (giữ nguyên nếu là admin)
         if (tx.type === 'vip_purchase') {
             const planDays = tx.plan_code === 'PREMIUM' ? 30 : tx.plan_code === 'FAMILY' ? 365 : 30;
             const expires  = new Date();
             expires.setDate(expires.getDate() + planDays);
+            vipExpiresIso = expires.toISOString();
 
             parallelTasks.push(
                 supabaseAdmin.from('vip_subscriptions').insert({
                     user_id: tx.user_id, plan: tx.plan_code || 'PREMIUM',
                     status: 'active',
                     started_at: nowIso,
-                    expires_at: expires.toISOString(),
+                    expires_at: vipExpiresIso,
                     payment_ref: tx.transfer_content
                 })
             );
+            parallelTasks.push(
+                (async () => {
+                    const { data: prof } = await supabaseAdmin.from('profiles').select('role').eq('id', tx.user_id).single();
+                    targetRole = prof?.role === 'admin' ? 'admin' : 'vip';
+                    const patch = { updated_at: nowIso };
+                    if (prof?.role !== 'admin') patch.role = 'vip';
+                    await supabaseAdmin.from('profiles').update(patch).eq('id', tx.user_id);
+                })()
+            );
         }
 
-        // Nếu là nạp Xu → cộng xu song song (Supabase profiles + MongoDB Gamification)
+        // Nếu là nạp Xu → cộng nguyên tử MongoDB Gamification rồi đồng bộ số dư chuẩn sang Supabase profiles
         if (tx.type === 'xu_topup' && tx.xu_amount > 0) {
             parallelTasks.push(
                 (async () => {
-                    const { data: prof } = await supabaseAdmin.from('profiles').select('xu').eq('id', tx.user_id).single();
-                    const newXu = (prof?.xu || 0) + tx.xu_amount;
-                    await supabaseAdmin.from('profiles').update({ xu: newXu }).eq('id', tx.user_id);
+                    const updatedGamif = await Gamification.findOneAndUpdate(
+                        { user_id: tx.user_id },
+                        { $inc: { xu: tx.xu_amount, xu_lifetime: tx.xu_amount }, $set: { updated_at: new Date(nowIso) } },
+                        { upsert: true, new: true, setDefaultsOnInsert: true }
+                    ).lean();
+                    if (updatedGamif && updatedGamif.xu !== undefined) {
+                        updatedXuValue = updatedGamif.xu;
+                        await supabaseAdmin.from('profiles').update({ xu: updatedGamif.xu, updated_at: nowIso }).eq('id', tx.user_id);
+                    } else {
+                        const { data: prof } = await supabaseAdmin.from('profiles').select('xu').eq('id', tx.user_id).single();
+                        const newXu = (prof?.xu || 0) + tx.xu_amount;
+                        updatedXuValue = newXu;
+                        await supabaseAdmin.from('profiles').update({ xu: newXu, updated_at: nowIso }).eq('id', tx.user_id);
+                    }
                 })()
-            );
-            parallelTasks.push(
-                Gamification.findOneAndUpdate(
-                    { user_id: tx.user_id },
-                    { $inc: { xu: tx.xu_amount, xu_lifetime: tx.xu_amount } },
-                    { upsert: true }
-                )
             );
         }
 
         await Promise.all(parallelTasks);
         invalidatePaymentCache();
+
+        // Xóa cache profile/comments/hub/leaderboard & phát realtime cho user ngay lập tức
+        try { if (typeof global.clearUserProfileCache === 'function') global.clearUserProfileCache(tx.user_id); } catch (_) {}
+        try { if (typeof global.clearCommentProfileCache === 'function') global.clearCommentProfileCache(tx.user_id); } catch (_) {}
+        try { if (typeof global.invalidateHomeShowcaseCommentsCache === 'function') global.invalidateHomeShowcaseCommentsCache(); } catch (_) {}
+        try { if (typeof global.clearLeaderboardMetaCache === 'function') global.clearLeaderboardMetaCache(tx.user_id); } catch (_) {}
+        try {
+            if (typeof global.invalidateCommunityHubCache === 'function') {
+                global.invalidateCommunityHubCache();
+            } else {
+                const communityHub = require('../lib/communityHub.service');
+                if (communityHub && typeof communityHub.invalidateCommunityHubCache === 'function') {
+                    communityHub.invalidateCommunityHubCache();
+                }
+            }
+        } catch (_) {}
+        try {
+            if (typeof global.emitUserRealtimeUpdate === 'function') {
+                global.emitUserRealtimeUpdate(tx.user_id, {
+                    type: tx.type === 'vip_purchase' ? 'vip_updated' : 'payment_confirmed',
+                    source: 'payment_confirm',
+                    txType: tx.type,
+                    xu_amount: tx.xu_amount || 0,
+                    ...(updatedXuValue !== undefined ? { xu: updatedXuValue, coins: updatedXuValue } : {}),
+                    ...(vipExpiresIso ? { vip_expires: vipExpiresIso, role: targetRole || 'vip' } : {})
+                });
+            }
+        } catch (_) {}
 
         try {
             const adminRoutes = require('./admin.routes');

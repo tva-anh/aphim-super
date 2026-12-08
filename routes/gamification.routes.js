@@ -67,6 +67,31 @@ async function syncToProfile(userId, xu, xp) {
     return { level, rank };
 }
 
+// Helper: xóa đồng loạt cache liên quan đến user + phát realtime tới các thiết bị/tab khác
+function syncUserCachesAndRealtime(userId, realtimePayload) {
+    try { if (typeof global.clearUserProfileCache === 'function') global.clearUserProfileCache(userId); } catch (_) {}
+    try { if (typeof global.clearCommentProfileCache === 'function') global.clearCommentProfileCache(userId); } catch (_) {}
+    try { if (typeof global.invalidateHomeShowcaseCommentsCache === 'function') global.invalidateHomeShowcaseCommentsCache(); } catch (_) {}
+    try { if (typeof global.clearLeaderboardMetaCache === 'function') global.clearLeaderboardMetaCache(userId); } catch (_) {}
+    try {
+        if (typeof global.invalidateCommunityHubCache === 'function') {
+            global.invalidateCommunityHubCache();
+        } else {
+            const communityHub = require('../lib/communityHub.service');
+            if (communityHub && typeof communityHub.invalidateCommunityHubCache === 'function') {
+                communityHub.invalidateCommunityHubCache();
+            }
+        }
+    } catch (_) {}
+    if (realtimePayload) {
+        try {
+            if (typeof global.emitUserRealtimeUpdate === 'function') {
+                global.emitUserRealtimeUpdate(userId, realtimePayload);
+            }
+        } catch (_) {}
+    }
+}
+
 // Helper: reset missions nếu ngày mới
 function ensureMissionsReset(gamif) {
     const today = getTodayString();
@@ -182,6 +207,16 @@ router.post('/claim-streak', requireAuth, async (req, res) => {
         }
 
         await syncToProfile(userId, updatedGamif.xu, updatedGamif.xp);
+        syncUserCachesAndRealtime(userId, {
+            type: 'gamification_updated',
+            source: 'claim_streak',
+            xu: updatedGamif.xu,
+            coins: updatedGamif.xu,
+            xp: updatedGamif.xp,
+            level: updatedGamif.level,
+            streak_current: updatedGamif.streak_current,
+            streak_last_claimed: updatedGamif.streak_last_claimed
+        });
 
         return res.json({
             success: true,
@@ -252,6 +287,14 @@ router.post('/mission/claim', requireAuth, async (req, res) => {
 
         await gamif.save();
         await syncToProfile(userId, gamif.xu, gamif.xp);
+        syncUserCachesAndRealtime(userId, {
+            type: 'gamification_updated',
+            source: 'mission_claim',
+            xu: gamif.xu,
+            coins: gamif.xu,
+            xp: gamif.xp,
+            level: gamif.level
+        });
 
         return res.json({
             success: true,
@@ -281,20 +324,34 @@ router.post('/redeem-vip', requireAuth, async (req, res) => {
         const pack = VIP_PACKAGES[days];
         if (!pack) return res.status(400).json({ success: false, message: 'Gói VIP không hợp lệ.' });
 
-        let gamif = await Gamification.findOne({ user_id: userId });
-        if (!gamif) return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản.' });
+        // Trừ xu nguyên tử (atomic) chống double-spend race condition
+        const updatedGamif = await Gamification.findOneAndUpdate(
+            { user_id: userId, xu: { $gte: pack.xuCost } },
+            { $inc: { xu: -pack.xuCost }, $set: { updated_at: new Date() } },
+            { new: true }
+        );
 
-        if (gamif.xu < pack.xuCost) {
+        if (!updatedGamif) {
+            const existingGamif = await Gamification.findOne({ user_id: userId }).lean();
+            if (!existingGamif) {
+                return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản.' });
+            }
             return res.status(400).json({
                 success: false,
-                message: `Bạn cần ${pack.xuCost} Xu. Số dư hiện tại: ${gamif.xu} Xu.`
+                message: `Bạn cần ${pack.xuCost} Xu. Số dư hiện tại: ${existingGamif.xu || 0} Xu.`
             });
         }
 
-        // Trừ xu
-        gamif.xu -= pack.xuCost;
-        await gamif.save();
-        await supabaseAdmin.from('profiles').update({ xu: gamif.xu }).eq('id', userId);
+        const nowIso = new Date().toISOString();
+        const isAdmin = req.user?.profile?.role === 'admin';
+        const profileUpdate = {
+            xu: updatedGamif.xu,
+            updated_at: nowIso
+        };
+        if (!isAdmin) {
+            profileUpdate.role = 'vip';
+        }
+        await supabaseAdmin.from('profiles').update(profileUpdate).eq('id', userId);
 
         // Tạo subscription Supabase
         const expiresAt = new Date();
@@ -302,7 +359,7 @@ router.post('/redeem-vip', requireAuth, async (req, res) => {
 
         await supabaseAdmin.from('vip_subscriptions').insert({
             user_id: userId, plan: 'PREMIUM', status: 'active',
-            started_at: new Date().toISOString(),
+            started_at: nowIso,
             expires_at: expiresAt.toISOString(),
             payment_ref: `XU_REDEEM_${pack.title.replace(' ', '_').toUpperCase()}_${Date.now()}`
         });
@@ -315,10 +372,34 @@ router.post('/redeem-vip', requireAuth, async (req, res) => {
             transfer_content: `Dùng ${pack.xuCost} Xu đổi ${pack.title}`
         });
 
+        try {
+            const paymentRoutes = require('./payment.routes');
+            if (paymentRoutes && typeof paymentRoutes.invalidatePaymentCache === 'function') {
+                paymentRoutes.invalidatePaymentCache();
+            }
+        } catch (_) {}
+        try {
+            const adminRoutes = require('./admin.routes');
+            if (adminRoutes && typeof adminRoutes.invalidateAdminCache === 'function') {
+                adminRoutes.invalidateAdminCache('dashboard');
+                adminRoutes.invalidateAdminCache('users');
+                adminRoutes.invalidateAdminCache('transactions');
+            }
+        } catch (_) {}
+
+        syncUserCachesAndRealtime(userId, {
+            type: 'vip_updated',
+            source: 'redeem_vip',
+            xu: updatedGamif.xu,
+            coins: updatedGamif.xu,
+            role: isAdmin ? 'admin' : 'vip',
+            vip_expires: expiresAt.toISOString()
+        });
+
         return res.json({
             success: true,
             message: `Đổi ${pack.title} thành công! Hạn dùng đến ${expiresAt.toLocaleDateString('vi-VN')}.`,
-            xu: gamif.xu, vip_expires: expiresAt.toISOString()
+            xu: updatedGamif.xu, vip_expires: expiresAt.toISOString()
         });
 
     } catch (err) {
@@ -332,6 +413,15 @@ const { pickDefaultAnimeAvatar, isLegacyDicebearUrl } = require('../lib/defaultA
 // ── GET /api/gamification/leaderboard ──────────────────────────────────────
 const _lbAuthMetaCache = new Map(); // userId -> { ts, meta }
 const LB_META_TTL_MS = 5 * 60 * 1000;
+
+function clearLeaderboardMetaCache(userId) {
+    if (userId) {
+        _lbAuthMetaCache.delete(String(userId));
+    } else {
+        _lbAuthMetaCache.clear();
+    }
+}
+global.clearLeaderboardMetaCache = clearLeaderboardMetaCache;
 
 async function _resolveLbAuthMeta(userId) {
     if (!userId || !supabaseAdmin || !supabaseAdmin.auth || !supabaseAdmin.auth.admin) return {};
@@ -411,6 +501,29 @@ router.get('/leaderboard', async (req, res) => {
                 : pickDefaultAnimeAvatar(p.id || name, resolvedGender);
             const isMe = currentUserId && (p.id === currentUserId);
 
+            const resolvedFrame = (g.equipped_frame !== undefined && g.equipped_frame !== null)
+                ? (g.equipped_frame || 'frame_none')
+                : (p.equipped_frame || 'frame_none');
+            const resolvedFrameUrl = resolvedFrame === 'frame_none'
+                ? ''
+                : (g.equipped_frame_url !== undefined && g.equipped_frame_url !== null
+                    ? g.equipped_frame_url
+                    : (p.equipped_frame_url || ''));
+            const resolvedFrameClass = resolvedFrame === 'frame_none'
+                ? ''
+                : (g.equipped_frame_class !== undefined && g.equipped_frame_class !== null
+                    ? g.equipped_frame_class
+                    : (p.equipped_frame_class || ''));
+            const resolvedColor = (g.equipped_color !== undefined && g.equipped_color !== null)
+                ? g.equipped_color
+                : (p.equipped_color || p.equippedColor || '');
+            const resolvedBadge = (g.equipped_badge !== undefined && g.equipped_badge !== null)
+                ? g.equipped_badge
+                : (p.equipped_badge || p.equippedBadge || '');
+            const resolvedNameIcon = (g.name_icon !== undefined && g.name_icon !== null)
+                ? g.name_icon
+                : (p.name_icon || p.nameIcon || '');
+
             return {
                 id: p.id,
                 name,
@@ -420,11 +533,14 @@ router.get('/leaderboard', async (req, res) => {
                 rank,
                 level,
                 streak,
-                equipped_frame: p.equipped_frame || 'frame_none',
-                equippedColor: p.equipped_color || p.equippedColor || '',
-                equippedBadge: p.equipped_badge || p.equippedBadge || '',
-                gender: p.gender || '',
-                nameIcon: p.name_icon || p.nameIcon || '',
+                equipped_frame: resolvedFrame,
+                equippedFrame: resolvedFrame,
+                equippedFrameUrl: resolvedFrameUrl,
+                equippedFrameClass: resolvedFrameClass,
+                equippedColor: resolvedColor,
+                equippedBadge: resolvedBadge,
+                gender: resolvedGender,
+                nameIcon: resolvedNameIcon,
                 isMe: !!isMe
             };
         });
@@ -435,20 +551,34 @@ router.get('/leaderboard', async (req, res) => {
             item.position = index + 1;
         });
 
-        // Enrich Top 10 với màu tên, danh hiệu, icon & giới tính live từ auth metadata (cached 5m)
+        // Enrich Top 10 với màu tên, danh hiệu, icon & giới tính từ auth metadata CHỈ khi MongoDB Gamification chưa có dữ liệu live
         const top10 = fullList.slice(0, 10);
         await Promise.all(top10.map(async (item) => {
-            if (!item.equippedColor || !item.nameIcon || !item.gender) {
+            const g = gamifMap.get(item.id) || {};
+            const needColor = g.equipped_color === undefined && !item.equippedColor;
+            const needBadge = g.equipped_badge === undefined && !item.equippedBadge;
+            const needIcon = g.name_icon === undefined && !item.nameIcon;
+            const needGender = !g.gender && !item.gender;
+            const needFrameUrl = item.equipped_frame !== 'frame_none' && g.equipped_frame_url === undefined && !item.equippedFrameUrl;
+            const needFrameClass = item.equipped_frame !== 'frame_none' && g.equipped_frame_class === undefined && !item.equippedFrameClass;
+
+            if (needColor || needBadge || needIcon || needGender || needFrameUrl || needFrameClass) {
                 const meta = await _resolveLbAuthMeta(item.id);
-                if (!item.equippedColor && (meta.equipped_color || meta.equippedColor)) {
+                if (needColor && (meta.equipped_color || meta.equippedColor)) {
                     item.equippedColor = meta.equipped_color || meta.equippedColor;
                 }
-                if (!item.equippedBadge && (meta.equipped_badge || meta.equippedBadge)) {
+                if (needBadge && (meta.equipped_badge || meta.equippedBadge)) {
                     item.equippedBadge = meta.equipped_badge || meta.equippedBadge;
                 }
-                if (!item.gender && meta.gender) item.gender = meta.gender;
-                if (!item.nameIcon && (meta.name_icon || meta.nameIcon)) {
+                if (needGender && meta.gender) item.gender = meta.gender;
+                if (needIcon && (meta.name_icon || meta.nameIcon)) {
                     item.nameIcon = meta.name_icon || meta.nameIcon;
+                }
+                if (needFrameUrl && (meta.equipped_frame_url || meta.equippedFrameUrl)) {
+                    item.equippedFrameUrl = meta.equipped_frame_url || meta.equippedFrameUrl;
+                }
+                if (needFrameClass && (meta.equipped_frame_class || meta.equippedFrameClass)) {
+                    item.equippedFrameClass = meta.equipped_frame_class || meta.equippedFrameClass;
                 }
             }
         }));

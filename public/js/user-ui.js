@@ -15,24 +15,77 @@ function sanitizeFrameUrl(inputUrl) {
     return inputUrl;
 }
 
+function _isCurrentLoggedInUserObj(u) {
+    if (!u) return true;
+    if (typeof u !== 'object') return false;
+    let current = null;
+    try {
+        if (typeof authService !== 'undefined' && typeof authService.getCurrentUser === 'function') {
+            current = authService.getCurrentUser();
+        } else {
+            const raw = localStorage.getItem('cinestream_user') || localStorage.getItem('A Phim_user') || localStorage.getItem('user');
+            if (raw) current = JSON.parse(raw);
+        }
+    } catch (e) { }
+    if (!current || typeof current !== 'object') return false;
+    const curId = String(current.id || current._id || '').trim();
+    const uId = String(u.id || u._id || u.userId || '').trim();
+    if (curId && uId) return curId === uId;
+    const curEmail = String(current.email || '').trim().toLowerCase();
+    const uEmail = String(u.email || '').trim().toLowerCase();
+    if (curEmail && uEmail) return curEmail === uEmail;
+    return false;
+}
+
 function getEquippedFrameInfo(u) {
-    const frameId = (u && u.equippedFrame) || localStorage.getItem('ap_frame_id') || localStorage.getItem('ap_equipped_frame') || '';
-    if (!frameId || frameId === 'frame_none' || frameId === 'none') {
+    const hasExplicitFrameProps = Boolean(
+        u && typeof u === 'object' && (
+            u.equippedFrame !== undefined ||
+            u.equipped_frame !== undefined ||
+            u.equippedFrameUrl !== undefined ||
+            u.equipped_frame_url !== undefined ||
+            u.equippedFrameClass !== undefined ||
+            u.equipped_frame_class !== undefined
+        )
+    );
+    const canUseLocalFallback = !hasExplicitFrameProps && _isCurrentLoggedInUserObj(u);
+
+    let rawFrameId = '';
+    let url = '';
+    let cls = '';
+
+    if (u && typeof u === 'object') {
+        rawFrameId = (u.equippedFrame !== undefined ? u.equippedFrame : u.equipped_frame) || '';
+        url = (u.equippedFrameUrl !== undefined ? u.equippedFrameUrl : u.equipped_frame_url) || '';
+        cls = (u.equippedFrameClass !== undefined ? u.equippedFrameClass : u.equipped_frame_class) || '';
+    }
+
+    if (canUseLocalFallback) {
+        rawFrameId = localStorage.getItem('ap_frame_id') || localStorage.getItem('ap_equipped_frame') || '';
+        url = localStorage.getItem('ap_frame_url') || localStorage.getItem('ap_equipped_frame_url') || '';
+        cls = localStorage.getItem('ap_frame_class') || '';
+    }
+
+    const frameId = typeof rawFrameId === 'string' ? rawFrameId.trim() : '';
+    url = typeof url === 'string' ? url.trim() : '';
+    cls = typeof cls === 'string' ? cls.trim() : '';
+
+    // Explicit unequip returns none immediately without falling back to localStorage
+    if (frameId === 'frame_none' || frameId === 'none') {
+        return { type: 'none', value: '' };
+    }
+    if (!frameId && !url && !cls) {
         return { type: 'none', value: '' };
     }
 
-    // 1. Direct URL check on user or localStorage
-    let url = (u && u.equippedFrameUrl) || localStorage.getItem('ap_frame_url') || localStorage.getItem('ap_equipped_frame_url') || '';
-    let cls = (u && u.equippedFrameClass) || localStorage.getItem('ap_frame_class') || '';
-
-    if (frameId && (frameId.startsWith('http') || frameId.startsWith('data:'))) {
+    if (!url && frameId && (frameId.startsWith('http') || frameId.startsWith('data:'))) {
         url = frameId;
     }
 
     // Lookup in resolveFrameUrl, DISCORD_FRAMES_MAP or window._shopFramesMap if present
     if (!url && !cls && frameId) {
         if (typeof window.resolveFrameUrl === 'function') {
-            url = window.resolveFrameUrl(frameId);
+            url = window.resolveFrameUrl(frameId) || '';
         } else if (window.DISCORD_FRAMES_MAP && window.DISCORD_FRAMES_MAP[frameId]) {
             url = window.DISCORD_FRAMES_MAP[frameId];
         } else if (window._shopFramesMap && window._shopFramesMap[frameId]) {
@@ -42,13 +95,8 @@ function getEquippedFrameInfo(u) {
         }
     }
 
-    if (url && (url.startsWith('http') || url.startsWith('data:'))) {
+    if (url && (url.startsWith('http') || url.startsWith('data:') || url.startsWith('/'))) {
         url = sanitizeFrameUrl(url);
-        try {
-            if (u && !u.equippedFrameUrl) u.equippedFrameUrl = url;
-            localStorage.setItem('ap_frame_url', url);
-            localStorage.setItem('ap_equipped_frame_url', url);
-        } catch(e) {}
         return { type: 'url', value: url };
     }
 
@@ -210,9 +258,16 @@ var FLAIR_ICON_PATHS = {
     '🐻': `<circle cx="7" cy="7.2" r="3" fill="url(#apf-fox)"/><circle cx="17" cy="7.2" r="3" fill="url(#apf-fox)"/><circle cx="12" cy="13" r="7.2" fill="url(#apf-fox)"/><ellipse cx="12" cy="15.2" rx="3.2" ry="2.4" fill="#fff7ed"/><circle cx="9.6" cy="11.8" r="1.1" fill="#1c1917"/><circle cx="14.4" cy="11.8" r="1.1" fill="#1c1917"/><circle cx="12" cy="14.3" r="1" fill="#1c1917"/>`
 };
 
+function normalizeNameIconKey(raw) {
+    var clean = String(raw == null ? '' : raw).trim();
+    if (clean === '\u2744') return '\u2744\uFE0F';
+    return clean;
+}
+window.normalizeNameIconKey = normalizeNameIconKey;
+
 function renderFlairIconSvg(iconKey, sizePx) {
     ensureFlairSvgDefs();
-    var clean = String(iconKey || '').trim();
+    var clean = normalizeNameIconKey(iconKey);
     var pathMarkup = FLAIR_ICON_PATHS[clean];
     if (!pathMarkup) return '';
     var sz = sizePx || 16;
@@ -232,7 +287,10 @@ function normalizeUserGender(raw) {
 window.normalizeUserGender = normalizeUserGender;
 
 function getUserGender(u) {
-    const raw = (u && u.gender) || (typeof localStorage !== 'undefined' ? localStorage.getItem('ap_user_gender') : '') || '';
+    const hasExplicit = Boolean(u && typeof u === 'object' && u.gender !== undefined);
+    const raw = hasExplicit
+        ? (u.gender || '')
+        : (_isCurrentLoggedInUserObj(u) && typeof localStorage !== 'undefined' ? localStorage.getItem('ap_user_gender') : '') || '';
     return normalizeUserGender(raw);
 }
 window.getUserGender = getUserGender;
@@ -343,8 +401,11 @@ function getDefaultAnimeAvatar() {
 window.getDefaultAnimeAvatar = getDefaultAnimeAvatar;
 
 function getUserNameIcon(u) {
-    const raw = (u && (u.nameIcon || u.name_icon)) || (typeof localStorage !== 'undefined' ? localStorage.getItem('ap_user_name_icon') : '') || '';
-    const clean = String(raw || '').trim();
+    var hasExplicit = Boolean(u && (u.nameIcon !== undefined || u.name_icon !== undefined));
+    var raw = hasExplicit
+        ? (u.nameIcon !== undefined ? u.nameIcon : u.name_icon)
+        : (_isCurrentLoggedInUserObj(u) && typeof localStorage !== 'undefined' ? localStorage.getItem('ap_user_name_icon') : '');
+    var clean = normalizeNameIconKey(raw);
     return FLAIR_ICON_PATHS[clean] ? clean : '';
 }
 window.getUserNameIcon = getUserNameIcon;
@@ -365,7 +426,7 @@ function renderUserGenderHtml(gender, opts) {
 window.renderUserGenderHtml = renderUserGenderHtml;
 
 function renderUserFlairHtml(nameIcon, gender, opts) {
-    const raw = String(nameIcon || '').trim();
+    const raw = normalizeNameIconKey(nameIcon);
     const cleanIcon = FLAIR_ICON_PATHS[raw] ? raw : '';
     const genderHtml = renderUserGenderHtml(gender, opts);
     if (!cleanIcon && !genderHtml) return '';
@@ -1742,7 +1803,16 @@ if (typeof document !== 'undefined' && document.readyState === 'loading') {
 }
 
 function getEquippedColorId(u) {
-    return (u && (u.equippedColor || u.equipped_color || u.colorId)) || localStorage.getItem('ap_equipped_color') || 'color_default';
+    if (u && typeof u === 'object') {
+        const explicit = u.equippedColor !== undefined
+            ? u.equippedColor
+            : (u.equipped_color !== undefined ? u.equipped_color : u.colorId);
+        if (explicit !== undefined) return explicit || 'color_default';
+    }
+    if (_isCurrentLoggedInUserObj(u)) {
+        return localStorage.getItem('ap_equipped_color') || localStorage.getItem('ap_name_color') || 'color_default';
+    }
+    return 'color_default';
 }
 window.getEquippedColorId = getEquippedColorId;
 window.getEquippedColor = getEquippedColorId;
@@ -1812,10 +1882,26 @@ function applyEquippedNameColor(el, user, opts) {
 window.applyEquippedNameColor = applyEquippedNameColor;
 
 function getEquippedBadge(u) {
-    if (u && u.equippedBadge) return u.equippedBadge;
-    if (u && u.equippedTitle) return u.equippedTitle;
-    const local = localStorage.getItem('ap_equipped_badge') || localStorage.getItem('ap_equipped_title');
-    if (local) return local;
+    if (u && typeof u === 'object') {
+        const explicit = u.equippedBadge !== undefined
+            ? u.equippedBadge
+            : (u.equipped_badge !== undefined
+                ? u.equipped_badge
+                : (u.equippedTitle !== undefined
+                    ? u.equippedTitle
+                    : (u.badge !== undefined ? u.badge : undefined)));
+        if (explicit !== undefined) {
+            if (explicit) return explicit;
+            if (u.role === 'admin') return 'ADMIN TOP 1';
+            if (u.isVip || u.vip) return 'VIP PRO';
+            if (u.level) return 'LV.' + u.level;
+            return 'LV.15';
+        }
+    }
+    if (_isCurrentLoggedInUserObj(u)) {
+        const local = localStorage.getItem('ap_equipped_badge') || localStorage.getItem('ap_equipped_title');
+        if (local) return local;
+    }
     if (u) {
         if (u.role === 'admin') return 'ADMIN TOP 1';
         if (u.isVip || u.vip) return 'VIP PRO';
@@ -1883,7 +1969,14 @@ var BANNERS_MAP = window.BANNERS_MAP || {
 window.BANNERS_MAP = BANNERS_MAP;
 
 function getEquippedBannerId(u) {
-    return (u && u.equippedBanner) || localStorage.getItem('ap_equipped_banner') || 'banner_default';
+    if (u && typeof u === 'object') {
+        const explicit = u.equippedBanner !== undefined ? u.equippedBanner : u.equipped_banner;
+        if (explicit !== undefined) return explicit || 'banner_default';
+    }
+    if (_isCurrentLoggedInUserObj(u)) {
+        return localStorage.getItem('ap_equipped_banner') || 'banner_default';
+    }
+    return 'banner_default';
 }
 window.getEquippedBannerId = getEquippedBannerId;
 
@@ -2275,7 +2368,7 @@ function updateUserUI() {
                 try { updateNotifBadge(); } catch(e) {}
             }
             if (typeof syncNotifications === 'function') {
-                try { syncNotifications(); } catch(e) {}
+                setTimeout(() => { try { syncNotifications(false); } catch(e) {} }, 250);
             }
             return;
         }
@@ -2489,7 +2582,7 @@ function updateUserUI() {
             try { updateNotifBadge(); } catch(e) {}
         }
         if (typeof syncNotifications === 'function') {
-            try { syncNotifications(); } catch(e) {}
+            setTimeout(() => { try { syncNotifications(false); } catch(e) {} }, 250);
         }
     } else {
         // CHƯA ĐĂNG NHẬP: Render Notification Bell + Login Button
@@ -2524,10 +2617,15 @@ if (document.readyState !== 'loading') {
 setTimeout(updateUserUI, 100);
 
 window.addEventListener('auth:logout', function () {
+    window._notifAuthStopped = false;
     updateUserUI();
 });
 window.addEventListener('auth:login', function () {
+    window._notifAuthStopped = false;
     updateUserUI();
+});
+window.addEventListener('auth:tokenRefreshed', function () {
+    window._notifAuthStopped = false;
 });
 
 window.addEventListener('ap:user-updated', function (e) {
@@ -3013,6 +3111,13 @@ window.showConfirm = function (title, message) {
 
 // ── NOTIFICATION SERVICE (PERSISTENT & CLOUD-SYNCED) ──────────────
 window.syncNotifications = async function (force = false) {
+    if (window._notifAuthStopped && !force) {
+        return;
+    }
+    if (window._notifSyncInFlight) {
+        return;
+    }
+
     // Throttle: chỉ fetch lại sau 15 giây trừ khi có cờ force
     const NOTIF_COOLDOWN = 15000;
     const now = Date.now();
@@ -3020,7 +3125,11 @@ window.syncNotifications = async function (force = false) {
     if (!force && (now - lastFetch < NOTIF_COOLDOWN)) {
         return;
     }
-    window._lastNotifFetchTs = now;
+
+    // Wait for AuthService startup refresh if present so we NEVER race at 0ms against an expired JWT
+    if (window.authService && window.authService.whenReady) {
+        try { await window.authService.whenReady; } catch (e) { }
+    }
 
     let user = (typeof authService !== 'undefined' && authService.getCurrentUser) ? authService.getCurrentUser() : null;
     if (!user) {
@@ -3032,28 +3141,64 @@ window.syncNotifications = async function (force = false) {
         return;
     }
 
-    const token = localStorage.getItem('cinestream_token');
+    let token = (window.authService && typeof window.authService.getToken === 'function')
+        ? window.authService.getToken()
+        : localStorage.getItem('cinestream_token');
+    if (!token && window.authService && typeof window.authService.getRefreshToken === 'function' && window.authService.getRefreshToken()) {
+        const refreshed = await window.authService.refreshToken('');
+        if (refreshed) {
+            token = window.authService.getToken();
+        }
+    }
     if (!token) {
+        return;
+    }
+    if (window.authService && window.authService._tokenExpired && !force) {
         return;
     }
 
     const userId = user._id || user.id;
+    window._notifSyncInFlight = true;
+    window._lastNotifFetchTs = Date.now();
 
     try {
         const backendUrl = (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL) ? API_CONFIG.BACKEND_URL : '/api';
-        const response = await fetch(`${backendUrl}/notifications`, {
-            headers: { 'Authorization': `Bearer ${token}` }
+        let response = await fetch(`${backendUrl}/notifications`, {
+            headers: { 'Authorization': `Bearer ${token}` },
+            cache: 'no-store'
         });
+
+        // Never synchronously wipe cinestream_token on 401! Refresh via authService mutex & retry ONCE.
+        if (response.status === 401) {
+            if (window.authService && typeof window.authService.refreshToken === 'function') {
+                const refreshed = await window.authService.refreshToken(token);
+                if (refreshed) {
+                    const freshToken = typeof window.authService.getToken === 'function'
+                        ? window.authService.getToken()
+                        : localStorage.getItem('cinestream_token');
+                    if (freshToken) {
+                        response = await fetch(`${backendUrl}/notifications`, {
+                            headers: { 'Authorization': `Bearer ${freshToken}` },
+                            cache: 'no-store'
+                        });
+                    }
+                } else {
+                    window._notifAuthStopped = true;
+                    return;
+                }
+            } else {
+                window._notifAuthStopped = true;
+                return;
+            }
+        }
 
         if (!response.ok) {
             if (response.status === 401) {
-                try {
-                    localStorage.removeItem('cinestream_token');
-                    localStorage.removeItem('token');
-                } catch (e) {}
+                window._notifAuthStopped = true;
             }
             return;
         }
+        window._notifAuthStopped = false;
 
         const data = await response.json();
         if (data.success && Array.isArray(data.data)) {
@@ -3165,6 +3310,8 @@ window.syncNotifications = async function (force = false) {
         }
     } catch (e) {
         console.warn('Silent fail: could not sync notifications', e);
+    } finally {
+        window._notifSyncInFlight = false;
     }
 };
 
@@ -3583,11 +3730,10 @@ document.addEventListener('click', (e) => {
     }
 });
 
-// Initial notifications render and sync across all pages (home, search, movie, profile...)
+// Initial notifications render from local cache immediately; defer network sync to avoid 0ms token race
 try {
     if (typeof window.renderNotifications === 'function') window.renderNotifications();
     if (typeof updateNotifBadge === 'function') updateNotifBadge();
-    if (typeof syncNotifications === 'function') syncNotifications(false);
 } catch (e) { }
 
 setTimeout(() => {

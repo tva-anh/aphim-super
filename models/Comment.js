@@ -21,6 +21,7 @@ const CommentSchema = new mongoose.Schema({
         email: { type: String, default: '' },
         avatarUrl: { type: String, default: '' },
         avatar: { type: String, default: '' },
+        equippedFrame: { type: String, default: '' },
         equippedFrameUrl: { type: String, default: '' },
         equippedFrameClass: { type: String, default: '' },
         equippedColor: { type: String, default: 'color_default' },

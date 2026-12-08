@@ -25,11 +25,18 @@ router.get('/hub', async (req, res) => {
     try {
         const rawExpanded = String(req.query.expanded || '').trim().toLowerCase();
         const expanded = rawExpanded === '1' || rawExpanded === 'true';
+        const rawFresh = String(req.query.fresh || '').trim().toLowerCase();
+        const preferFresh = rawFresh === '1' || rawFresh === 'true';
 
-        const payload = await getCommunityHubData({ expanded });
+        const payload = await getCommunityHubData({ expanded, preferFresh });
 
         res.setHeader('X-API-Cache', payload.cacheStatus || 'MISS');
-        res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=300');
+        if (preferFresh) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        } else {
+            // Short edge TTL + browser revalidation; server RAM cache (60s + instant write invalidation) keeps hits < 2ms
+            res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=10, stale-while-revalidate=20, must-revalidate');
+        }
         return res.json(payload);
     } catch (err) {
         console.error('[CommunityHub API] Error:', err.message);

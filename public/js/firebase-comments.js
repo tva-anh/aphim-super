@@ -142,6 +142,20 @@
             this._bc = null;
             this._lastServerList = [];
             this._syncingLocalIds = new Set();
+            this._retryAttempts = new Map();
+            this._refetchPending = false;
+        }
+
+        _notifySynced(payload) {
+            const now = Date.now();
+            try { localStorage.setItem('ap_comments_dirty_at', String(now)); } catch (e) {}
+            try {
+                if (typeof BroadcastChannel !== 'undefined') {
+                    const bc = new BroadcastChannel('ap_movie_comments');
+                    bc.postMessage(Object.assign({ synced: true, timestamp: now }, payload || {}));
+                    bc.close();
+                }
+            } catch (e) {}
         }
 
         onReady(fn) { fn(); }
@@ -229,9 +243,15 @@
             if (!user) return { ok: false, msg: 'Vui lòng đăng nhập để bình luận!' };
 
             const userFrameInfo = typeof getEquippedFrameInfo === 'function' ? getEquippedFrameInfo(user) : { type: 'none', value: '' };
+            const rawUserFrameId = (user.equippedFrame !== undefined ? user.equippedFrame : user.equipped_frame) || '';
+            const payloadEquippedFrame = userFrameInfo.type === 'none'
+                ? 'frame_none'
+                : (rawUserFrameId || (userFrameInfo.type === 'class' ? userFrameInfo.value : ''));
+            const payloadFrameUrl = userFrameInfo.type === 'url' ? userFrameInfo.value : '';
+            const payloadFrameClass = userFrameInfo.type === 'class' ? userFrameInfo.value : '';
             const userId = user.id || user._id || user.email || '';
-            const userAva = avatarUrl || user.avatar || user.avatarUrl || (typeof avatarService !== 'undefined' ? avatarService.getAvatar(userId) : null) || localStorage.getItem('user_avatar') || localStorage.getItem('ap_chosen_avatar') || '';
-            const userBadge = typeof getEquippedBadge === 'function' ? getEquippedBadge(user) : (user.equippedBadge || user.badge || localStorage.getItem('ap_equipped_badge') || (user.role === 'admin' ? 'ADMIN TOP 1' : (user.isVip ? 'VIP PRO' : 'LV.' + (user.level || 15))));
+            const userAva = avatarUrl || user.avatar || user.avatar_url || user.avatarUrl || (typeof avatarService !== 'undefined' ? avatarService.getAvatar(userId) : null) || localStorage.getItem('user_avatar') || localStorage.getItem('ap_chosen_avatar') || '';
+            const userBadge = typeof getEquippedBadge === 'function' ? getEquippedBadge(user) : (user.equippedBadge || user.equipped_badge || user.badge || localStorage.getItem('ap_equipped_badge') || (user.role === 'admin' ? 'ADMIN TOP 1' : (user.isVip ? 'VIP PRO' : 'LV.' + (user.level || 15))));
             
             const localId = 'local-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
             const commentPayload = {
@@ -249,11 +269,12 @@
                     email: user.email || userEmail || '',
                     avatarUrl: userAva,
                     avatar: userAva,
-                    equippedFrameUrl: userFrameInfo.type === 'url' ? userFrameInfo.value : (user.equippedFrameUrl || localStorage.getItem('ap_frame_url') || ''),
-                    equippedFrameClass: userFrameInfo.type === 'class' ? userFrameInfo.value : (user.equippedFrameClass || localStorage.getItem('ap_frame_class') || ''),
-                    equippedColor: typeof getEquippedColorId === 'function' ? getEquippedColorId(user) : (user.equippedColor || localStorage.getItem('ap_equipped_color') || 'color_default'),
+                    equippedFrame: payloadEquippedFrame,
+                    equippedFrameUrl: payloadFrameUrl,
+                    equippedFrameClass: payloadFrameClass,
+                    equippedColor: typeof getEquippedColorId === 'function' ? getEquippedColorId(user) : (user.equippedColor || user.equipped_color || localStorage.getItem('ap_equipped_color') || 'color_default'),
                     gender: typeof getUserGender === 'function' ? getUserGender(user) : (user.gender || localStorage.getItem('ap_user_gender') || ''),
-                    nameIcon: typeof getUserNameIcon === 'function' ? getUserNameIcon(user) : (user.nameIcon || user.name_icon || localStorage.getItem('ap_user_name_icon') || ''),
+                    nameIcon: typeof getUserNameIcon === 'function' ? getUserNameIcon(user) : (user.nameIcon !== undefined ? user.nameIcon : (user.name_icon !== undefined ? user.name_icon : (localStorage.getItem('ap_user_name_icon') || ''))),
                     role: user.role || 'user',
                     level: user.level || 15,
                     badge: userBadge,
@@ -271,11 +292,13 @@
             
             const optimisticComment = {
                 id: localId,
+                userId: userId,
                 name: commentPayload.user.displayName,
                 email: commentPayload.user.email,
                 text: text,
                 color: getAvatarColor(commentPayload.user.name || 'U'),
                 avatarUrl: userAva,
+                equippedFrame: commentPayload.user.equippedFrame,
                 equippedFrameUrl: commentPayload.user.equippedFrameUrl,
                 equippedFrameClass: commentPayload.user.equippedFrameClass,
                 equippedColor: commentPayload.user.equippedColor,
@@ -284,6 +307,7 @@
                 userRole: commentPayload.user.role,
                 level: commentPayload.user.level,
                 badge: commentPayload.user.badge,
+                equippedBadge: commentPayload.user.equippedBadge,
                 timestamp: new Date(),
                 isSpoiler: !!isSpoiler,
                 parentId: parentId || null,
@@ -309,14 +333,8 @@
                 }
             } catch(e) {}
 
-            // Cross-tab instant broadcast
-            try {
-                if (typeof BroadcastChannel !== 'undefined') {
-                    const bc = new BroadcastChannel('ap_movie_comments');
-                    bc.postMessage({ type: 'new_comment', slug, comment: optimisticComment, timestamp: Date.now() });
-                    bc.close();
-                }
-            } catch(e) {}
+            // Mark dirty immediately so fast back-navigation to Home triggers a fresh hub fetch
+            try { localStorage.setItem('ap_comments_dirty_at', String(Date.now())); } catch(e) {}
 
             // Send to Realtime Backend Database asynchronously in background (deduped via _syncingLocalIds)
             const token = getUserToken();
@@ -330,11 +348,14 @@
                 body: JSON.stringify(commentPayload)
             }).then(r => r.json()).then(resData => {
                 if (resData && resData.success && resData.data && resData.data._id) {
+                    const savedId = String(resData.data._id);
                     try {
                         const freshLocal = JSON.parse(localStorage.getItem(localKey) || '[]');
-                        const updatedLocal = freshLocal.map(item => item.id === localId ? { ...item, id: String(resData.data._id) } : item);
+                        const updatedLocal = freshLocal.map(item => item.id === localId ? { ...item, id: savedId } : item);
                         localStorage.setItem(localKey, JSON.stringify(updatedLocal));
                     } catch (e) {}
+                    // Broadcast AFTER server DB save & cache invalidation so other tabs / Home get fresh data immediately
+                    this._notifySynced({ type: 'new_comment', slug, commentId: savedId });
                     if (this._lastCb) this.fetchData(slug, this._lastCb);
                 }
             }).catch(e => {
@@ -352,32 +373,41 @@
 
         async fetchData(slug, cb) {
             if (!slug) return;
-            if (this._isFetching && this._fetchingSlug === slug) return;
+            if (this._isFetching && this._fetchingSlug === slug) {
+                this._refetchPending = true;
+                return;
+            }
             this._isFetching = true;
             this._fetchingSlug = slug;
+            this._refetchPending = false;
             let serverList = [];
+            let serverOk = false;
             try {
                 const res = await fetch(`${API_URL}/comments/movie/${encodeURIComponent(slug)}`, {
+                    cache: 'no-store',
                     headers: { 'Cache-Control': 'no-cache' }
                 }).catch(() => null);
                 if (res && res.ok) {
                     const data = await res.json();
                     if (data && data.success && Array.isArray(data.data)) {
+                        serverOk = true;
                         serverList = data.data.map(d => ({
                             id: String(d._id),
+                            userId: d.user ? String(d.user.id || d.user._id || '') : '',
                             name: d.user ? (d.user.displayName || d.user.name) : 'Thành viên',
                             email: d.user ? d.user.email : '',
                             text: d.content,
                             color: getAvatarColor(d.user ? (d.user.name || 'U') : 'U'),
-                            avatarUrl: d.user ? (d.user.avatarUrl || d.user.avatar) : '',
-                            equippedFrameUrl: d.user ? (d.user.equippedFrameUrl || '') : '',
-                            equippedFrameClass: d.user ? (d.user.equippedFrameClass || '') : '',
-                            equippedColor: d.user ? (d.user.equippedColor || 'color_default') : 'color_default',
+                            avatarUrl: d.user ? (d.user.avatarUrl || d.user.avatar || d.user.avatar_url || '') : '',
+                            equippedFrame: d.user ? (d.user.equippedFrame !== undefined ? d.user.equippedFrame : (d.user.equipped_frame || '')) : '',
+                            equippedFrameUrl: d.user ? (d.user.equippedFrameUrl || d.user.equipped_frame_url || '') : '',
+                            equippedFrameClass: d.user ? (d.user.equippedFrameClass || d.user.equipped_frame_class || '') : '',
+                            equippedColor: d.user ? (d.user.equippedColor || d.user.equipped_color || 'color_default') : 'color_default',
                             gender: d.user ? (d.user.gender || '') : '',
-                            nameIcon: d.user ? (d.user.nameIcon || '') : '',
+                            nameIcon: d.user ? (d.user.nameIcon !== undefined ? d.user.nameIcon : (d.user.name_icon || '')) : '',
                             userRole: d.user ? (d.user.role || 'user') : 'user',
                             level: d.user ? (d.user.level || 15) : 15,
-                            badge: d.user ? (d.user.equippedBadge || d.user.badge || (d.user.role === 'admin' ? 'ADMIN TOP 1' : (d.user.isVip ? 'VIP PRO' : 'LV.' + (d.user.level || 15)))) : '',
+                            badge: d.user ? (d.user.equippedBadge || d.user.equipped_badge || d.user.badge || (d.user.role === 'admin' ? 'ADMIN TOP 1' : (d.user.isVip ? 'VIP PRO' : 'LV.' + (d.user.level || 15)))) : '',
                             timestamp: new Date(d.createdAt || Date.now()),
                             isSpoiler: d.isSpoiler || false,
                             parentId: d.parent || d.parentId || null, 
@@ -393,26 +423,66 @@
                 this._isFetching = false;
             }
 
-            // Store latest server list for instant 0ms optimistic merges
-            this._lastServerList = serverList;
+            // Store latest server list for instant 0ms optimistic merges (keep previous list on transient network error)
+            if (serverOk) {
+                this._lastServerList = serverList;
+            } else if (this._lastServerList && this._lastServerList.length > 0) {
+                serverList = this._lastServerList;
+            }
 
-            // Load local user added comments (fallbacks not yet in server)
+            // Load local user added comments & prune already-synced MongoDB IDs so Admin-hidden/deleted comments never resurrect
             const localKey = 'ap_local_comments_' + (slug || 'main');
             let localList = [];
             try {
                 const localStr = localStorage.getItem(localKey);
-                localList = localStr ? JSON.parse(localStr).map(item => ({ ...item, timestamp: new Date(item.timestamp) })) : [];
+                const parsed = localStr ? JSON.parse(localStr) : [];
+                if (serverOk && Array.isArray(parsed) && parsed.length > 0) {
+                    const serverIdSet = new Set(serverList.map(s => String(s.id)));
+                    const cleaned = parsed.filter(item => {
+                        const idStr = String(item && item.id || '');
+                        if (!idStr) return false;
+                        // Already persisted in MongoDB (24-hex ObjectId) -> server is now source of truth
+                        if (/^[a-f0-9]{24}$/i.test(idStr)) return false;
+                        if (serverIdSet.has(idStr)) return false;
+                        // Matched an already-synced server comment -> safe to drop local copy
+                        const isDupe = serverList.some(s =>
+                            s.email === item.email && s.text === item.text &&
+                            Math.abs(new Date(s.timestamp) - new Date(item.timestamp)) < 20000
+                        );
+                        return !isDupe;
+                    });
+                    if (cleaned.length !== parsed.length) {
+                        if (cleaned.length > 0) localStorage.setItem(localKey, JSON.stringify(cleaned));
+                        else localStorage.removeItem(localKey);
+                    }
+                    localList = cleaned.map(item => ({ ...item, timestamp: new Date(item.timestamp) }));
+                } else {
+                    localList = Array.isArray(parsed) ? parsed.map(item => ({ ...item, timestamp: new Date(item.timestamp) })) : [];
+                }
             } catch (e) { localList = []; }
 
-            // Auto-push any pending offline local comments to MongoDB Atlas (locked by _syncingLocalIds to prevent dupes!)
+            // Auto-push any pending offline local comments to MongoDB Atlas (capped at max 5 attempts per localId!)
             if (localList.length > 0) {
-                const unsynced = localList.filter(item => String(item.id).startsWith('local-') && !this._syncingLocalIds.has(item.id));
+                const MAX_OFFLINE_RETRIES = 5;
+                const unsynced = localList.filter(item => {
+                    const idStr = String(item.id || '');
+                    if (!idStr.startsWith('local-') || this._syncingLocalIds.has(idStr)) return false;
+                    const attempts = Math.max(Number(item._retryAttempts || 0), this._retryAttempts.get(idStr) || 0);
+                    return attempts < MAX_OFFLINE_RETRIES;
+                });
                 if (unsynced.length > 0) {
                     unsynced.forEach(async (unsyncedItem) => {
                         const origId = unsyncedItem.id;
+                        const prevAttempts = Math.max(Number(unsyncedItem._retryAttempts || 0), this._retryAttempts.get(origId) || 0);
+                        if (prevAttempts >= MAX_OFFLINE_RETRIES) return;
+                        const nextAttempts = prevAttempts + 1;
+                        this._retryAttempts.set(origId, nextAttempts);
                         this._syncingLocalIds.add(origId);
+                        let syncedOk = false;
                         try {
-                            const token = getUserToken();
+                            const token = (window.authService && typeof window.authService.getToken === 'function')
+                                ? window.authService.getToken()
+                                : getUserToken();
                             const res = await fetch(`${API_URL}/comments`, {
                                 method: 'POST',
                                 headers: {
@@ -427,29 +497,46 @@
                                     parentId: unsyncedItem.parentId || null,
                                     episodeInfo: unsyncedItem.episodeInfo || '',
                                     user: {
+                                        id: unsyncedItem.userId || '',
                                         displayName: unsyncedItem.name || 'Người dùng',
                                         name: unsyncedItem.name || 'Người dùng',
                                         email: unsyncedItem.email || '',
                                         avatarUrl: unsyncedItem.avatarUrl || '',
+                                        avatar: unsyncedItem.avatarUrl || '',
+                                        equippedFrame: unsyncedItem.equippedFrame || '',
                                         equippedFrameUrl: unsyncedItem.equippedFrameUrl || '',
                                         equippedFrameClass: unsyncedItem.equippedFrameClass || '',
                                         equippedColor: unsyncedItem.equippedColor || 'color_default',
+                                        gender: unsyncedItem.gender || '',
+                                        nameIcon: unsyncedItem.nameIcon || '',
                                         role: unsyncedItem.userRole || 'user',
                                         level: unsyncedItem.level || 15,
-                                        badge: unsyncedItem.badge || ''
+                                        badge: unsyncedItem.badge || '',
+                                        equippedBadge: unsyncedItem.equippedBadge || unsyncedItem.badge || ''
                                     }
                                 })
                             });
                             const data = await res.json();
                             if (data && data.success && data.data && data.data._id) {
+                                syncedOk = true;
+                                this._retryAttempts.delete(origId);
+                                const syncedId = String(data.data._id);
                                 try {
                                     const fresh = JSON.parse(localStorage.getItem(localKey) || '[]');
-                                    const updated = fresh.map(x => x.id === origId ? { ...x, id: String(data.data._id) } : x);
+                                    const updated = fresh.map(x => x.id === origId ? { ...x, id: syncedId } : x);
                                     localStorage.setItem(localKey, JSON.stringify(updated));
                                 } catch (err) {}
+                                this._notifySynced({ type: 'new_comment', slug, commentId: syncedId });
                             }
                         } catch(e) {}
                         finally {
+                            if (!syncedOk) {
+                                try {
+                                    const fresh = JSON.parse(localStorage.getItem(localKey) || '[]');
+                                    const updated = fresh.map(x => x.id === origId ? { ...x, _retryAttempts: nextAttempts } : x);
+                                    localStorage.setItem(localKey, JSON.stringify(updated));
+                                } catch (err) {}
+                            }
                             this._syncingLocalIds.delete(origId);
                         }
                     });
@@ -457,6 +544,12 @@
             }
 
             this._buildAndEmit(slug, serverList, cb);
+
+            // Flush a queued refresh if an SSE event or post-save arrived while this fetch was in flight
+            if (this._refetchPending && this.currentSlug === slug) {
+                this._refetchPending = false;
+                setTimeout(() => this.fetchData(slug, cb), 60);
+            }
         }
 
         listen(slug, cb) {
@@ -484,6 +577,12 @@
                             this.fetchData(slug, cb);
                         });
                         let consecutiveErrors = 0;
+                        this.eventSource.addEventListener('connected', () => {
+                            consecutiveErrors = 0;
+                        });
+                        this.eventSource.onopen = () => {
+                            consecutiveErrors = 0;
+                        };
                         this.eventSource.onerror = () => {
                             consecutiveErrors++;
                             if (consecutiveErrors >= 3) {
@@ -2484,42 +2583,43 @@
         return formatted;
     }
 
-    // ── Generate Main Input Box HTML ─────────────────────────────────
-    function renderInputForm(boxId, rootId) {
+    // ── Generate Input Header Notice HTML (reusable for live profile sync updates without clearing textarea) ──
+    function renderInputNoticeHtml(boxId) {
         const user = getCurrentUser();
         const pid = boxId || 'main';
         const isReply = !!boxId && boxId !== 'main';
-        const submitPid = rootId || boxId || '';
 
         const displayName = user ? sanitize(user.displayName || user.name || user.email || 'Người dùng') : '';
         const userId = user ? (user._id || user.id || user.email) : '';
-        const savedAva = user 
+        const savedAva = user
             ? ((typeof avatarService !== 'undefined' ? avatarService.getAvatar(userId) : null)
                || user.avatar
+               || user.avatar_url
                || user.avatarUrl
                || localStorage.getItem('ap_chosen_avatar')
                || '')
             : '';
 
-        // Load Equipped Name Color & Style
         const nameColorClass = user && typeof getEquippedNameColorClass === 'function' ? getEquippedNameColorClass(user) : '';
         const nameColorStyle = user && typeof getEquippedNameColorStyle === 'function' ? getEquippedNameColorStyle(user) : '';
 
-        // Load Equipped Avatar Frame
         const frameInfo = user && typeof getEquippedFrameInfo === 'function' ? getEquippedFrameInfo(user) : { type: 'none', value: '' };
-        const avaInner = savedAva 
-            ? `<img src="${savedAva}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">` 
+        const avaInner = savedAva
+            ? `<img src="${savedAva}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;">`
             : `<div style="width:100%;height:100%;border-radius:50%;background:#fcd576;color:#1a1000;display:flex;align-items:center;justify-content:center;font-weight:900;">${(displayName.charAt(0) || 'U').toUpperCase()}</div>`;
-        const userAvaWithFrame = typeof renderAvatarWithFrame === 'function' 
-            ? renderAvatarWithFrame(avaInner, 38, frameInfo) 
+        const userAvaWithFrame = typeof renderAvatarWithFrame === 'function'
+            ? renderAvatarWithFrame(avaInner, 38, frameInfo)
             : avaInner;
 
-        // User Badge / Title Sync
-        const userBadgeText = typeof getEquippedBadge === 'function' ? getEquippedBadge(user) : (user ? (user.equippedBadge || user.badge || localStorage.getItem('ap_equipped_badge') || (user.role === 'admin' ? 'ADMIN TOP 1' : (user.isVip ? 'VIP PRO' : 'LV.' + (user.level || 15)))) : 'LV.15');
+        const userBadgeText = typeof getEquippedBadge === 'function' ? getEquippedBadge(user) : (user ? (user.equippedBadge || user.equipped_badge || user.badge || localStorage.getItem('ap_equipped_badge') || (user.role === 'admin' ? 'ADMIN TOP 1' : (user.isVip ? 'VIP PRO' : 'LV.' + (user.level || 15)))) : 'LV.15');
         const userBadgeHtml = typeof renderUserBadgeHtml === 'function' ? renderUserBadgeHtml(userBadgeText) : `<span style="font-size: 10px; font-weight: 700; background: rgba(255,255,255,0.12); color: #cbd5e1; padding: 2px 7px; border-radius: 4px;">${userBadgeText}</span>`;
 
-        const noticeHtml = user 
-            ? `<div style="font-size: 13.5px; color: #94a3b8; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 4px 6px 0 6px; overflow: visible !important;" class="ap-cmt-notice-text">
+        const userGender = user && typeof getUserGender === 'function' ? getUserGender(user) : (user ? (user.gender || '') : '');
+        const userNameIcon = user && typeof getUserNameIcon === 'function' ? getUserNameIcon(user) : (user ? (user.nameIcon || user.name_icon || '') : '');
+        const userFlairHtml = typeof renderUserFlairHtml === 'function' ? renderUserFlairHtml(userNameIcon, userGender, { size: 'xs' }) : '';
+
+        return user
+            ? `<div style="font-size: 13.5px; color: #94a3b8; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 4px 6px 0 6px; overflow: visible !important;" class="ap-cmt-notice-text" data-box-id="${sanitize(pid)}">
                  <div style="display: inline-flex; align-items: center; gap: 12px; overflow: visible !important;">
                      <div style="display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 4px 6px; overflow: visible !important;">
                          ${userAvaWithFrame}
@@ -2527,7 +2627,7 @@
                      <div style="display: flex; flex-direction: column; justify-content: center; gap: 2px;">
                          <span style="font-size: 12px; color: #94a3b8; font-weight: 500; line-height: 1.2;" class="ap-cmt-notice-sub">${isReply ? 'Trả lời bình luận với tên' : 'Bình luận với tên'}</span> 
                          <div class="ap-cmt-notice-user-row" style="display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; line-height: 1.2;">
-                             <strong class="ap-cmt-user-highlight ${nameColorClass}" style="${nameColorStyle}">${displayName}</strong> 
+                             <strong class="ap-cmt-user-highlight ${nameColorClass}" style="${nameColorStyle}">${displayName}</strong>${userFlairHtml}
                              <span class="ap-cmt-badge-wrap" style="display: inline-flex; align-items: center; vertical-align: middle; transform: translateY(2px);">${userBadgeHtml}</span>
                          </div>
                      </div>
@@ -2537,10 +2637,30 @@
                      ${isReply ? `<button type="button" class="ap-reply-header-close-btn" onclick="window.actionCloseReply('${pid}')" title="Đóng trả lời" style="background: rgba(255,255,255,0.08); border: none; color: #94a3b8; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; cursor: pointer;">✕</button>` : ''}
                  </div>
                </div>`
-            : `<div style="font-size: 13.5px; color: #94a3b8; margin-bottom: 14px; padding: 4px 6px 0 6px; display: flex; align-items: center; justify-content: space-between;" class="select-none ap-cmt-notice-text">
+            : `<div style="font-size: 13.5px; color: #94a3b8; margin-bottom: 14px; padding: 4px 6px 0 6px; display: flex; align-items: center; justify-content: space-between;" class="select-none ap-cmt-notice-text" data-box-id="${sanitize(pid)}">
                  <div>Vui lòng <span style="color: #fcd576; font-weight: 700; cursor: pointer;" onclick="if(window.showAuthModal){window.showAuthModal('login');}else{alert('Vui lòng đăng nhập!');}">đăng nhập</span> để tham gia bình luận.</div>
                  ${isReply ? `<button type="button" class="ap-reply-header-close-btn" onclick="window.actionCloseReply('${pid}')" title="Đóng trả lời" style="background: rgba(255,255,255,0.08); border: none; color: #94a3b8; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; cursor: pointer;">✕</button>` : ''}
                </div>`;
+    }
+
+    function refreshCommentInputHeaders() {
+        const notices = document.querySelectorAll('#comments-section .ap-cmt-notice-text');
+        notices.forEach(el => {
+            const pid = el.getAttribute('data-box-id') || 'main';
+            const tmp = document.createElement('div');
+            tmp.innerHTML = renderInputNoticeHtml(pid === 'main' ? null : pid);
+            if (tmp.firstElementChild && el.parentNode) {
+                el.parentNode.replaceChild(tmp.firstElementChild, el);
+            }
+        });
+    }
+
+    // ── Generate Main Input Box HTML ─────────────────────────────────
+    function renderInputForm(boxId, rootId) {
+        const pid = boxId || 'main';
+        const isReply = !!boxId && boxId !== 'main';
+        const submitPid = rootId || boxId || '';
+        const noticeHtml = renderInputNoticeHtml(boxId);
 
         return `
         <div class="ap-cmt-input-container" style="margin-bottom: 20px; width: 100%; box-sizing: border-box; overflow: visible !important;">
@@ -2653,12 +2773,24 @@
         }
 
         // Custom Name Colors for Comment Author (2026 Dual-Mode CSS Class Driven — Auto Light/Dark!)
+        // Only apply local aesthetic overrides when authService has an active non-expired token (never bleed stale zombie localStorage!)
         const currentUser = getCurrentUser();
+        const hasActiveAuthSession = Boolean(
+            typeof window !== 'undefined' &&
+            window.authService &&
+            typeof window.authService.getToken === 'function' &&
+            window.authService.getToken() &&
+            !window.authService._tokenExpired
+        );
+        const curUid = currentUser ? String(currentUser.id || currentUser._id || '').trim() : '';
+        const cmtUid = c.userId ? String(c.userId).trim() : '';
         const isOwnAuthor = Boolean(
+            hasActiveAuthSession &&
             currentUser &&
-            currentUser.email &&
-            c.email &&
-            String(currentUser.email).toLowerCase() === String(c.email).toLowerCase()
+            (
+                (curUid && cmtUid && curUid === cmtUid) ||
+                (currentUser.email && c.email && String(currentUser.email).toLowerCase() === String(c.email).toLowerCase())
+            )
         );
         let resolvedColorId = c.equippedColor || '';
         if (isOwnAuthor && typeof getEquippedColorId === 'function') {
@@ -2756,20 +2888,37 @@
             }
         }
 
-        // Frame Info
+        // Frame Info (strictly isolated per comment author — NEVER bleed viewer's localStorage onto other users' comments!)
         let frameInfo = { type: 'none', value: '' };
-        if (c.equippedFrameUrl || c.frameUrl) {
-            frameInfo = { type: 'url', value: c.equippedFrameUrl || c.frameUrl };
-        } else if (c.equippedFrameClass || c.frameClass) {
-            frameInfo = { type: 'class', value: c.equippedFrameClass || c.frameClass };
-        } else if (c.equippedFrame) {
-            frameInfo = typeof getEquippedFrameInfo === 'function' ? getEquippedFrameInfo({ equippedFrame: c.equippedFrame }) : { type: 'none', value: '' };
-        } else if (currentUser && currentUser.email === c.email) {
-            frameInfo = typeof getEquippedFrameInfo === 'function' ? getEquippedFrameInfo(currentUser) : { type: 'none', value: '' };
+        if (isOwnAuthor) {
+            frameInfo = typeof getEquippedFrameInfo === 'function'
+                ? getEquippedFrameInfo(currentUser)
+                : { type: 'none', value: '' };
+        } else {
+            const authorFrameId = typeof c.equippedFrame === 'string' ? c.equippedFrame.trim() : '';
+            if (authorFrameId === 'frame_none' || authorFrameId === 'none') {
+                frameInfo = { type: 'none', value: '' };
+            } else if (typeof getEquippedFrameInfo === 'function') {
+                frameInfo = getEquippedFrameInfo({
+                    equippedFrame: authorFrameId,
+                    equippedFrameUrl: c.equippedFrameUrl || c.frameUrl || '',
+                    equippedFrameClass: c.equippedFrameClass || c.frameClass || ''
+                });
+            } else if (c.equippedFrameUrl || c.frameUrl) {
+                frameInfo = { type: 'url', value: c.equippedFrameUrl || c.frameUrl };
+            } else if (c.equippedFrameClass || c.frameClass) {
+                frameInfo = { type: 'class', value: c.equippedFrameClass || c.frameClass };
+            }
         }
 
-        const rawCmtAva = (c.avatarUrl && !/api\.dicebear\.com/i.test(c.avatarUrl))
-            ? c.avatarUrl
+        const liveOwnAvatar = isOwnAuthor && currentUser
+            ? (currentUser.avatar || currentUser.avatar_url || localStorage.getItem('user_avatar') || '')
+            : '';
+        const effectiveAvatarUrl = (liveOwnAvatar && !/api\.dicebear\.com/i.test(liveOwnAvatar))
+            ? liveOwnAvatar
+            : c.avatarUrl;
+        const rawCmtAva = (effectiveAvatarUrl && !/api\.dicebear\.com/i.test(effectiveAvatarUrl))
+            ? effectiveAvatarUrl
             : (typeof getDefaultAnimeAvatar === 'function'
                 ? getDefaultAnimeAvatar(c.userId || c.email || c.name || 'user', resolvedGender)
                 : '/images/avatars/anime-girl-1.webp');
@@ -2957,18 +3106,17 @@
                 }
             }
 
-            // Sync with backend API
+            // Sync with backend API (broadcast AFTER server save so Home & other tabs read updated count)
             try {
                 fetch(`${API_URL}/comments/${encodeURIComponent(commentId)}/react`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ slug, reactionType: nextLiked ? 'like' : null, userKey })
+                }).then(() => {
+                    if (window.firebaseComments && typeof window.firebaseComments._notifySynced === 'function') {
+                        window.firebaseComments._notifySynced({ type: 'reaction_updated', slug, commentId, reactionType: nextLiked ? 'like' : null, userKey });
+                    }
                 }).catch(() => {});
-                if (typeof BroadcastChannel !== 'undefined') {
-                    const bc = new BroadcastChannel('ap_movie_comments');
-                    bc.postMessage({ type: 'reaction_updated', slug, commentId, reactionType: nextLiked ? 'like' : null, userKey, timestamp: Date.now() });
-                    bc.close();
-                }
             } catch(e) {}
 
         } else if (type === 'dislike') {
@@ -3005,6 +3153,10 @@
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ slug, reactionType: null, userKey })
+                        }).then(() => {
+                            if (window.firebaseComments && typeof window.firebaseComments._notifySynced === 'function') {
+                                window.firebaseComments._notifySynced({ type: 'reaction_updated', slug, commentId, reactionType: null, userKey });
+                            }
                         }).catch(() => {});
                     } catch(e) {}
                 }
@@ -3455,24 +3607,21 @@
 
         saveStoredReaction(slug, commentId, targetReaction, userKey);
 
-        // Send to real-time server database
+        // Send to real-time server database (broadcast AFTER server save)
         try {
             fetch(`${API_URL}/comments/${encodeURIComponent(commentId)}/react`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ slug, reactionType: targetReaction, userKey })
+            }).then(() => {
+                if (window.firebaseComments && typeof window.firebaseComments._notifySynced === 'function') {
+                    window.firebaseComments._notifySynced({ type: 'reaction_updated', slug, commentId, reactionType: targetReaction, userKey });
+                }
+                if (window.firebaseComments && window.firebaseComments._lastCb) {
+                    window.firebaseComments.fetchData(slug, window.firebaseComments._lastCb);
+                }
             }).catch(() => {});
-            if (typeof BroadcastChannel !== 'undefined') {
-                const bc = new BroadcastChannel('ap_movie_comments');
-                bc.postMessage({ type: 'reaction_updated', slug, commentId, reactionType: targetReaction, userKey, timestamp: Date.now() });
-                bc.close();
-            }
         } catch(e) {}
-
-        // Refresh UI immediately
-        if (window.firebaseComments && window.firebaseComments._lastCb) {
-            window.firebaseComments.fetchData(slug, window.firebaseComments._lastCb);
-        }
     };
 
     window.actionVote = async function(commentId, type, e) {
@@ -3841,6 +3990,26 @@
                 }
             });
         });
+
+        // Live sync input avatar/frame/name & rendered comments when profile syncs or updates across tabs/devices
+        if (!window._apCmtProfileSyncBound) {
+            window._apCmtProfileSyncBound = true;
+            const handleProfileSyncVisuals = (refetch) => {
+                try { refreshCommentInputHeaders(); } catch (e) { }
+                const svc = window.firebaseComments;
+                if (svc && svc.currentSlug && svc._lastCb) {
+                    try { svc._buildAndEmit(svc.currentSlug, svc._lastServerList, svc._lastCb); } catch (e) { }
+                    if (refetch) {
+                        try { svc.fetchData(svc.currentSlug, svc._lastCb); } catch (e) { }
+                    }
+                }
+            };
+            window.addEventListener('auth:profileSynced', () => handleProfileSyncVisuals(true));
+            window.addEventListener('ap:user-updated', () => handleProfileSyncVisuals(false));
+            window.addEventListener('userProfileUpdated', () => handleProfileSyncVisuals(false));
+            window.addEventListener('auth:login', () => handleProfileSyncVisuals(true));
+            window.addEventListener('auth:logout', () => handleProfileSyncVisuals(false));
+        }
     }
 
     if (document.readyState === 'loading') {

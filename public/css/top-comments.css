@@ -686,9 +686,11 @@ html.light-mode .tc-carousel-track:not(.is-dragging):not(.is-smooth-dragging) .t
 .tc-author-sub-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     min-width: 0;
+    max-width: 100%;
     flex-wrap: nowrap;
+    overflow: hidden;
 }
 
 .tc-comment-card .tc-author-name {
@@ -763,11 +765,14 @@ html.light-mode .tc-comment-card .tc-author-name:not(.has-custom-name-color) {
 
 .tc-comment-card .tc-author-time,
 html.light-mode .tc-comment-card .tc-author-time {
-    font-size: 0.69rem;
+    font-size: 0.67rem;
     font-weight: 500;
     color: rgba(226, 232, 240, 0.64) !important;
     line-height: 1.2;
     white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* Crisp Floating Movie Poster (58x84px) — Calm Soft Light on Poster Hover Only */
@@ -854,6 +859,22 @@ html.light-mode .tc-comment-card .tc-card-text-link:hover .tc-card-text {
     vertical-align: -0.24em;
     margin: 0 1px;
     filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+}
+
+.tc-comment-card .tc-reply-tag,
+html.light-mode .tc-comment-card .tc-reply-tag {
+    display: inline-block;
+    padding: 0 5px;
+    margin-right: 1px;
+    border-radius: 4px;
+    background: rgba(251, 191, 36, 0.16);
+    color: #fde68a !important;
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    vertical-align: baseline;
 }
 
 /* Clean, Airy, Borderless Inline Movie Title Caption (ZERO Pill Box!) */

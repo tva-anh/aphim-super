@@ -5,17 +5,41 @@
 const { supabaseAdmin } = require('../lib/supabase');
 
 /**
+ * Trích xuất JWT an toàn từ Authorization Bearer header hoặc cookie cinestream_token
+ */
+function extractAuthToken(req) {
+    const authHeader = req.headers.authorization || '';
+    if (authHeader.startsWith('Bearer ')) {
+        const bearer = authHeader.slice(7).trim();
+        if (bearer && bearer !== 'null' && bearer !== 'undefined') {
+            return bearer;
+        }
+    }
+
+    if (req.headers.cookie) {
+        const match = String(req.headers.cookie).match(/(?:^|;\s*)cinestream_token=([^;]+)/);
+        if (match && match[1]) {
+            try {
+                const decoded = decodeURIComponent(match[1].trim());
+                if (decoded && decoded !== 'null' && decoded !== 'undefined') {
+                    return decoded;
+                }
+            } catch (_) {
+                return null;
+            }
+        }
+    }
+
+    return null;
+}
+
+/**
  * Middleware: Yêu cầu user đăng nhập (Supabase JWT)
  */
 async function requireAuth(req, res, next) {
     try {
-        const authHeader = req.headers.authorization || '';
-        let token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-
-        if (!token && req.headers.cookie) {
-            const match = req.headers.cookie.match(/cinestream_token=([^;]+)/);
-            if (match) token = decodeURIComponent(match[1]);
-        }
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        const token = extractAuthToken(req);
 
         if (!token) {
             return res.status(401).json({ success: false, message: 'Chưa đăng nhập — thiếu token xác thực.' });
@@ -54,13 +78,7 @@ async function requireAuth(req, res, next) {
  */
 async function optionalAuth(req, res, next) {
     try {
-        const authHeader = req.headers.authorization || '';
-        let token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-
-        if (!token && req.headers.cookie) {
-            const match = req.headers.cookie.match(/cinestream_token=([^;]+)/);
-            if (match) token = decodeURIComponent(match[1]);
-        }
+        const token = extractAuthToken(req);
 
         if (token) {
             const { data: { user } } = await supabaseAdmin.auth.getUser(token);

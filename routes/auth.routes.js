@@ -4,13 +4,82 @@
  */
 const express = require('express');
 const router = express.Router();
-const { supabase, supabaseAdmin } = require('../lib/supabase');
+const { supabase, supabaseAdmin, createStatelessSupabaseClient } = require('../lib/supabase');
 const { isBase64ImageDataUrl, uploadAvatarIfBase64, stripBase64FromMetadata } = require('../lib/avatarStorage');
 const { pickDefaultAnimeAvatar, isLegacyDicebearUrl, sanitizePresetAvatarUrl } = require('../lib/defaultAvatars');
 const { requireAuth } = require('../middleware/auth.middleware');
 const rateLimit = require('express-rate-limit');
 const logger = require('../lib/logger');
 const SecurityLog = require('../models/SecurityLog');
+
+// Per-user in-process async mutex để tránh race condition khi nhiều thiết bị/tab cùng ghi hồ sơ
+const userProfileLocks = new Map();
+async function withUserProfileLock(userId, fn) {
+    const key = String(userId);
+    const prev = userProfileLocks.get(key) || Promise.resolve();
+    let release;
+    const current = new Promise(resolve => { release = resolve; });
+    const tail = prev.catch(() => {}).then(() => current);
+    userProfileLocks.set(key, tail);
+    await prev.catch(() => {});
+    try {
+        return await fn();
+    } finally {
+        release();
+        if (userProfileLocks.get(key) === tail) {
+            userProfileLocks.delete(key);
+        }
+    }
+}
+
+function buildSessionExpiryFields(session) {
+    const expiresIn = Number(session?.expires_in) || 3600;
+    const expiresAt = session?.expires_at
+        ? Number(session.expires_at) * 1000
+        : (Date.now() + expiresIn * 1000);
+    return { expiresIn, expiresAt };
+}
+
+function pickDefined(obj, ...keys) {
+    if (!obj || typeof obj !== 'object') return undefined;
+    for (const k of keys) {
+        if (obj[k] !== undefined) return obj[k];
+    }
+    return undefined;
+}
+
+function isDangerousMediaScheme(val) {
+    if (typeof val !== 'string') return false;
+    const trimmed = val.trim();
+    return /^(?:javascript|vbscript):/i.test(trimmed) || /^data:image\/svg/i.test(trimmed);
+}
+
+function isSafeImageUrl(val) {
+    if (val === '') return true;
+    if (typeof val !== 'string') return false;
+    const trimmed = val.trim();
+    if (!trimmed) return true;
+    if (isDangerousMediaScheme(trimmed)) return false;
+    return /^https?:\/\//i.test(trimmed) || trimmed.startsWith('/') || /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(trimmed);
+}
+
+function mergeUniqueStrings(existingArr, incomingArr, maxLen = 500) {
+    const base = Array.isArray(existingArr) ? existingArr.map(v => String(v || '').trim()).filter(Boolean) : [];
+    const seen = new Set(base);
+    let addedCount = 0;
+    const merged = [...base];
+    if (Array.isArray(incomingArr)) {
+        for (const item of incomingArr) {
+            const clean = String(item || '').trim();
+            if (clean && !seen.has(clean)) {
+                seen.add(clean);
+                merged.push(clean);
+                addedCount++;
+            }
+        }
+    }
+    return { merged: merged.slice(0, maxLen), addedCount };
+}
 
 const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 phút
@@ -56,8 +125,9 @@ function normalizeGenderValue(raw) {
 
 function sanitizeNameIconValue(raw) {
     if (typeof raw !== 'string') return '';
-    const clean = raw.trim();
+    let clean = raw.trim();
     if (!clean) return '';
+    if (clean === '\u2744') clean = '\u2744\uFE0F';
     return ALLOWED_NAME_ICONS.has(clean) ? clean : '';
 }
 
@@ -215,11 +285,31 @@ router.post('/register', registerLimiter, async (req, res) => {
             console.warn('[Auth] Register MongoDB profile mirror warn:', gerr.message);
         }
 
+        // Tạo session JWT thực ngay sau khi admin.createUser (dùng stateless client tránh đụng session giữa các user)
+        let regSession = data.session || null;
+        if (!regSession) {
+            try {
+                const authClient = createStatelessSupabaseClient();
+                const signInRes = await authClient.auth.signInWithPassword({
+                    email: email.trim().toLowerCase(),
+                    password
+                });
+                if (signInRes?.data?.session) {
+                    regSession = signInRes.data.session;
+                }
+            } catch (siErr) {
+                console.warn('[Auth] Post-register auto signIn warn:', siErr.message);
+            }
+        }
+
+        const { expiresIn, expiresAt } = buildSessionExpiryFields(regSession);
         return res.status(201).json({
             success: true,
             message: 'Đăng ký thành công!',
-            token: data.session?.access_token || null,
-            refresh_token: data.session?.refresh_token || null,
+            token: regSession?.access_token || null,
+            refresh_token: regSession?.refresh_token || null,
+            expiresIn,
+            expiresAt,
             user: buildUserResponse(data.user, profile, null, mongoDoc)
         });
 
@@ -238,7 +328,8 @@ router.post('/login', loginLimiter, async (req, res) => {
             return res.status(400).json({ success: false, message: 'Vui lòng nhập email và mật khẩu.' });
         }
 
-        const { data, error } = await supabase.auth.signInWithPassword({
+        const authClient = createStatelessSupabaseClient();
+        const { data, error } = await authClient.auth.signInWithPassword({
             email: email.trim().toLowerCase(),
             password
         });
@@ -324,12 +415,14 @@ router.post('/login', loginLimiter, async (req, res) => {
             console.warn('[Auth] Login MongoDB profile read warn:', gerr.message);
         }
 
+        const { expiresIn, expiresAt } = buildSessionExpiryFields(data.session);
         return res.json({
             success: true,
             message: 'Đăng nhập thành công!',
             token: data.session.access_token,
             refresh_token: data.session.refresh_token,
-            expiresIn: '30d',
+            expiresIn,
+            expiresAt,
             user: buildUserResponse(data.user, profile, subscription, loginMongoDoc)
         });
 
@@ -362,21 +455,28 @@ router.post('/logout', requireAuth, async (req, res) => {
     }
 });
 
-// ⚡ User Profile Micro-Cache (20s) to eliminate DB roundtrips during rapid page browsing
+// ⚡ User Profile Micro-Cache (5s) — giảm roundtrip DB nhưng luôn tươi mới đa thiết bị
 const userProfileMicroCache = new Map();
-const USER_PROFILE_CACHE_TTL = 20 * 1000;
+const USER_PROFILE_CACHE_TTL = 5 * 1000;
 
 function clearUserProfileCache(userId) {
-    if (userId) userProfileMicroCache.delete(userId);
+    if (userId) {
+        userProfileMicroCache.delete(String(userId));
+    } else {
+        userProfileMicroCache.clear();
+    }
 }
 global.clearUserProfileCache = clearUserProfileCache;
 
 // ── GET /api/auth/me ─────────────────────────────────────────────────────────
 router.get('/me', requireAuth, async (req, res) => {
     try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         const userId = req.user.id;
+        const cacheKey = String(userId);
         const now = Date.now();
-        const cached = userProfileMicroCache.get(userId);
+        const bypassCache = req.query.fresh === '1' || req.query.fresh === 'true' || Boolean(req.query.t);
+        const cached = !bypassCache ? userProfileMicroCache.get(cacheKey) : null;
         if (cached && (now - cached.time < USER_PROFILE_CACHE_TTL)) {
             res.setHeader('X-Profile-Cache', 'HIT');
             return res.json({ success: true, data: cached.data });
@@ -433,8 +533,8 @@ router.get('/me', requireAuth, async (req, res) => {
         }
 
         const responseData = buildUserResponse(req.user, profile, subscription, meMongoDoc);
-        userProfileMicroCache.set(userId, { data: responseData, time: Date.now() });
-        res.setHeader('X-Profile-Cache', 'MISS');
+        userProfileMicroCache.set(cacheKey, { data: responseData, time: Date.now() });
+        res.setHeader('X-Profile-Cache', bypassCache ? 'BYPASS' : 'MISS');
         return res.json({
             success: true,
             data: responseData
@@ -448,254 +548,589 @@ router.get('/me', requireAuth, async (req, res) => {
 
 // ── PUT /api/auth/profile & /api/auth/updatedetails ─────────────────────────
 const handleUpdateProfile = async (req, res) => {
-    try {
-        const userId = req.user.id;
-        const body = req.body || {};
+    const userId = req.user.id;
+    const body = req.body || {};
 
-        const name = body.name || body.displayName || body.fullName;
+    // Kiểm tra sớm các trường hợp input không hợp lệ trước khi vào lock
+    const rawName = pickDefined(body, 'name', 'displayName', 'fullName');
+    const name = (typeof rawName === 'string' && rawName.trim() !== '') ? rawName.trim().slice(0, 120) : undefined;
 
-        // Chặn người dùng thường đặt tên có chứa danh xưng đặc quyền của Admin/BQT
-        if (name !== undefined && name.trim() !== '') {
-            const userRole = req.user?.profile?.role || req.user?.user_metadata?.role;
-            const isAdmin = userRole === 'admin' || req.user?.email === 'admin@aphim.io.vn';
-            if (!isAdmin && isReservedAdminName(name)) {
-                return res.status(400).json({
-                    success: false,
-                    message: 'Tên hiển thị chứa danh xưng đặc quyền của Admin (Admin, Quản trị viên, BQT...). Chỉ Ban Quản Trị mới có thể sử dụng tên này.'
-                });
-            }
+    // Chặn người dùng thường đặt tên có chứa danh xưng đặc quyền của Admin/BQT
+    if (name !== undefined) {
+        const userRole = req.user?.profile?.role || req.user?.user_metadata?.role;
+        const isAdmin = userRole === 'admin' || req.user?.email === 'admin@aphim.io.vn';
+        if (!isAdmin && isReservedAdminName(name)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Tên hiển thị chứa danh xưng đặc quyền của Admin (Admin, Quản trị viên, BQT...). Chỉ Ban Quản Trị mới có thể sử dụng tên này.'
+            });
         }
-        const phone = body.phone || body.phoneNumber;
-        const bio = typeof body.bio === 'string' ? body.bio.slice(0, 400) : undefined;
-        const birthday = typeof body.birthday === 'string' ? body.birthday.slice(0, 32) : undefined;
-        const gender = typeof body.gender === 'string' ? (normalizeGenderValue(body.gender) || 'other') : undefined;
-        const rawNameIcon = body.nameIcon !== undefined ? body.nameIcon : body.name_icon;
-        const name_icon = rawNameIcon !== undefined ? sanitizeNameIconValue(String(rawNameIcon || '')) : undefined;
-        const isPublic = typeof body.isPublic === 'boolean' ? body.isPublic : undefined;
-        const rawAvatar = body.avatar || body.avatar_url || body.avatarUrl;
-        const isSafeAvatar = (val) => {
-            if (val === '') return true;
-            if (typeof val !== 'string') return false;
-            const trimmed = val.trim();
-            if (/^data:image\/svg/i.test(trimmed) || /^javascript:/i.test(trimmed)) return false;
-            return /^https?:\/\//i.test(trimmed) || trimmed.startsWith('/') || /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(trimmed);
-        };
-        let avatar = (rawAvatar !== undefined && isSafeAvatar(rawAvatar)) ? rawAvatar : undefined;
-        // Đẩy ảnh Base64 lên Cloudflare R2 (WebP 320x320) và chỉ lưu URL CDN ngắn vào Supabase DB
-        if (avatar && isBase64ImageDataUrl(avatar)) {
-            try {
-                const uploaded = await uploadAvatarIfBase64(userId, avatar);
-                if (uploaded && uploaded.uploaded && uploaded.url) {
-                    avatar = uploaded.url;
+    }
+
+    const rawProfileCover = pickDefined(body, 'profile_cover', 'profileCover');
+    if (typeof rawProfileCover === 'string' && isDangerousMediaScheme(rawProfileCover)) {
+        return res.status(400).json({
+            success: false,
+            message: 'URL ảnh bìa không hợp lệ.'
+        });
+    }
+
+    const rawAvatar = pickDefined(body, 'avatar', 'avatar_url', 'avatarUrl');
+    if (typeof rawAvatar === 'string' && isDangerousMediaScheme(rawAvatar)) {
+        return res.status(400).json({
+            success: false,
+            message: 'URL ảnh đại diện không hợp lệ.'
+        });
+    }
+
+    const rawEquippedFrameUrl = pickDefined(body, 'equipped_frame_url', 'equippedFrameUrl');
+    if (typeof rawEquippedFrameUrl === 'string' && isDangerousMediaScheme(rawEquippedFrameUrl)) {
+        return res.status(400).json({
+            success: false,
+            message: 'URL khung avatar không hợp lệ.'
+        });
+    }
+
+    return withUserProfileLock(userId, async () => {
+        try {
+            const rawPhone = pickDefined(body, 'phone', 'phoneNumber');
+            const phone = typeof rawPhone === 'string' ? rawPhone.trim().slice(0, 32) : undefined;
+            const bio = typeof body.bio === 'string' ? body.bio.slice(0, 400) : undefined;
+            const birthday = typeof body.birthday === 'string' ? body.birthday.slice(0, 32) : undefined;
+            const gender = typeof body.gender === 'string' ? (normalizeGenderValue(body.gender) || 'other') : undefined;
+            const rawNameIcon = pickDefined(body, 'nameIcon', 'name_icon');
+            const name_icon = rawNameIcon !== undefined ? sanitizeNameIconValue(String(rawNameIcon || '')) : undefined;
+            const rawIsPublic = pickDefined(body, 'isPublic', 'is_public');
+            const isPublic = typeof rawIsPublic === 'boolean' ? rawIsPublic : undefined;
+
+            let avatar = (rawAvatar !== undefined && isSafeImageUrl(rawAvatar)) ? String(rawAvatar).trim() : undefined;
+            // Đẩy ảnh đại diện Base64 lên Cloudflare R2 (WebP 320x320) và chỉ lưu URL CDN ngắn
+            if (avatar && isBase64ImageDataUrl(avatar)) {
+                try {
+                    const uploaded = await uploadAvatarIfBase64(userId, avatar);
+                    if (uploaded && uploaded.uploaded && uploaded.url) {
+                        avatar = uploaded.url;
+                    }
+                } catch (upErr) {
+                    console.warn('[Auth] Avatar cloud upload warning:', upErr.message);
                 }
-            } catch (upErr) {
-                console.warn('[Auth] Avatar cloud upload warning:', upErr.message);
             }
-        }
-        const equipped_frame = body.equipped_frame || body.equippedFrame;
-        const equipped_frame_url = body.equipped_frame_url || body.equippedFrameUrl;
-        const equipped_frame_class = body.equipped_frame_class || body.equippedFrameClass;
-        const equipped_banner = body.equipped_banner || body.equippedBanner;
-        const equipped_color = body.equipped_color || body.equippedColor;
-        const equipped_badge = body.equipped_badge || body.equippedBadge;
-        const profile_cover = body.profile_cover || body.profileCover;
-        const xu = body.xu ?? body.coins;
-        const xp = body.xp;
-        const level = body.level;
-        const favorites = Array.isArray(body.favorites) ? body.favorites.slice(0, 200) : undefined;
-        const rawWatchHistory = body.watchHistory || body.watch_history;
-        const watchHistory = Array.isArray(rawWatchHistory) ? rawWatchHistory.slice(0, 100) : undefined;
-        const rawWatchProgress = body.watchProgress || body.watch_progress;
-        let watchProgress;
-        if (rawWatchProgress && typeof rawWatchProgress === 'object' && !Array.isArray(rawWatchProgress)) {
-            const entries = Object.entries(rawWatchProgress).slice(0, 200);
-            watchProgress = Object.fromEntries(entries);
-        }
-        const playlists = Array.isArray(body.playlists) ? body.playlists.slice(0, 50) : undefined;
-        const inventory = body.inventory;
-        const ownedFrames = body.ownedFrames || body.owned_frames;
-        const ownedBanners = body.ownedBanners || body.owned_banners;
-        const ownedItems = body.ownedItems || body.owned_items;
-        const streakData = body.streakData || body.streak_data;
-        const missionsData = body.missionsData || body.missions_data;
-        const settings = body.settings;
-        const notifications = body.notifications;
 
-        const updates = {};
-        if (name !== undefined) updates.name = name;
-        if (phone !== undefined) updates.phone = phone;
-        if (avatar !== undefined) updates.avatar_url = avatar;
-        if (equipped_frame !== undefined) updates.equipped_frame = equipped_frame;
-        if (equipped_frame_url !== undefined) updates.equipped_frame_url = equipped_frame_url;
-        if (equipped_frame_class !== undefined) updates.equipped_frame_class = equipped_frame_class;
-        if (equipped_banner !== undefined) updates.equipped_banner = equipped_banner;
-        if (equipped_color !== undefined) updates.equipped_color = equipped_color;
-        if (equipped_badge !== undefined) updates.equipped_badge = equipped_badge;
-        if (profile_cover !== undefined) updates.profile_cover = profile_cover;
-        if (xu !== undefined) updates.xu = xu;
-        if (xp !== undefined) updates.xp = xp;
-        if (level !== undefined) updates.level = level;
-        updates.updated_at = new Date().toISOString();
+            let profile_cover = (rawProfileCover !== undefined && isSafeImageUrl(rawProfileCover))
+                ? String(rawProfileCover).trim()
+                : undefined;
+            // Đẩy ảnh bìa Base64 lên R2/Storage với prefix riêng 'cover_' để không ghi đè file avatar
+            if (profile_cover && isBase64ImageDataUrl(profile_cover)) {
+                try {
+                    const uploadedCover = await uploadAvatarIfBase64(`cover_${userId}`, profile_cover);
+                    if (uploadedCover && uploadedCover.uploaded && uploadedCover.url) {
+                        profile_cover = uploadedCover.url;
+                    }
+                } catch (upErr) {
+                    console.warn('[Auth] Cover cloud upload warning:', upErr.message);
+                }
+            }
 
-        // 1. Cập nhật bảng profiles trên Supabase (sử dụng upsert để đảm bảo profile luôn tồn tại)
-        let { data: profile, error } = await supabaseAdmin
-            .from('profiles')
-            .upsert({ id: userId, ...updates }, { onConflict: 'id' })
-            .select()
-            .single();
+            // Dùng !== undefined (KHÔNG dùng ||) để các giá trị "", 'frame_none', 'color_default' thực sự xóa đồ cũ
+            const rawEquippedFrame = pickDefined(body, 'equipped_frame', 'equippedFrame');
+            let equipped_frame = typeof rawEquippedFrame === 'string' ? rawEquippedFrame.trim().slice(0, 120) : undefined;
 
-        if (error) {
-            console.warn('[Auth] Detailed profile upsert failed, falling back to core columns:', error.message);
-            const coreUpdates = {};
-            if (name !== undefined) coreUpdates.name = name;
-            if (phone !== undefined) coreUpdates.phone = phone;
-            if (avatar !== undefined) coreUpdates.avatar_url = avatar;
-            if (equipped_frame !== undefined) coreUpdates.equipped_frame = equipped_frame;
-            if (equipped_banner !== undefined) coreUpdates.equipped_banner = equipped_banner;
-            if (profile_cover !== undefined) coreUpdates.profile_cover = profile_cover;
-            if (xu !== undefined) coreUpdates.xu = xu;
-            if (xp !== undefined) coreUpdates.xp = xp;
-            if (level !== undefined) coreUpdates.level = level;
-            coreUpdates.updated_at = new Date().toISOString();
+            let equipped_frame_url = (rawEquippedFrameUrl !== undefined && isSafeImageUrl(rawEquippedFrameUrl))
+                ? String(rawEquippedFrameUrl).trim()
+                : undefined;
 
-            const fallbackRes = await supabaseAdmin
+            const rawEquippedFrameClass = pickDefined(body, 'equipped_frame_class', 'equippedFrameClass');
+            let equipped_frame_class = typeof rawEquippedFrameClass === 'string' ? rawEquippedFrameClass.trim().slice(0, 120) : undefined;
+
+            // Tự động làm sạch đối cực khi chuyển loại khung hoặc gỡ khung (tránh lỗi ghost dual-frame)
+            if (equipped_frame === '' || equipped_frame === 'frame_none' || equipped_frame === 'none') {
+                equipped_frame = 'frame_none';
+                equipped_frame_url = '';
+                equipped_frame_class = '';
+            } else {
+                if (equipped_frame_url && equipped_frame_class === undefined) {
+                    equipped_frame_class = '';
+                } else if (equipped_frame_class && equipped_frame_url === undefined) {
+                    equipped_frame_url = '';
+                } else if (equipped_frame !== undefined && equipped_frame_url === undefined && equipped_frame_class === undefined) {
+                    if (equipped_frame.startsWith('disc_frame_')) {
+                        equipped_frame_class = '';
+                    } else {
+                        equipped_frame_url = '';
+                    }
+                }
+            }
+
+            const rawEquippedBanner = pickDefined(body, 'equipped_banner', 'equippedBanner');
+            const equipped_banner = typeof rawEquippedBanner === 'string' ? rawEquippedBanner.trim().slice(0, 120) : undefined;
+
+            const rawEquippedColor = pickDefined(body, 'equipped_color', 'equippedColor');
+            const equipped_color = typeof rawEquippedColor === 'string' ? rawEquippedColor.trim().slice(0, 80) : undefined;
+
+            const rawEquippedBadge = pickDefined(body, 'equipped_badge', 'equippedBadge', 'badge');
+            const equipped_badge = typeof rawEquippedBadge === 'string' ? rawEquippedBadge.trim().slice(0, 80) : undefined;
+
+            const rawBannerAura = pickDefined(body, 'banner_aura', 'bannerAura');
+            const banner_aura = typeof rawBannerAura === 'string' ? rawBannerAura.trim().slice(0, 120) : undefined;
+
+            const rawProfileAura = pickDefined(body, 'profile_aura', 'profileAura');
+            const profile_aura = typeof rawProfileAura === 'string' ? rawProfileAura.trim().slice(0, 120) : undefined;
+
+            const favorites = Array.isArray(body.favorites) ? body.favorites.slice(0, 200) : undefined;
+            const rawWatchHistory = pickDefined(body, 'watchHistory', 'watch_history');
+            const watchHistory = Array.isArray(rawWatchHistory) ? rawWatchHistory.slice(0, 100) : undefined;
+            const rawWatchProgress = pickDefined(body, 'watchProgress', 'watch_progress');
+            let watchProgress;
+            if (rawWatchProgress && typeof rawWatchProgress === 'object' && !Array.isArray(rawWatchProgress)) {
+                const entries = Object.entries(rawWatchProgress).slice(0, 200);
+                watchProgress = Object.fromEntries(entries);
+            }
+            const playlists = Array.isArray(body.playlists) ? body.playlists.slice(0, 50) : undefined;
+            const rawInventory = body.inventory;
+            const rawOwnedFrames = pickDefined(body, 'ownedFrames', 'owned_frames');
+            const rawOwnedBanners = pickDefined(body, 'ownedBanners', 'owned_banners');
+            const rawOwnedItems = pickDefined(body, 'ownedItems', 'owned_items');
+            const streakData = pickDefined(body, 'streakData', 'streak_data');
+            const missionsData = pickDefined(body, 'missionsData', 'missions_data');
+            const settings = body.settings;
+
+            // Luôn lấy snapshot MỚI NHẤT từ Supabase Auth & MongoDB Gamification bên trong mutex trước khi hợp nhất/ghi
+            const Gamification = require('../models/Gamification');
+            const [freshAuthResult, existingGamif] = await Promise.all([
+                supabaseAdmin.auth.admin.getUserById(userId).catch((err) => {
+                    console.warn('[Auth] Fresh getUserById before profile update warn:', err.message);
+                    return { data: null, error: err };
+                }),
+                Gamification.findOne({ user_id: userId }).lean().catch((err) => {
+                    console.warn('[Auth] Read existing Gamification warn:', err.message);
+                    return null;
+                })
+            ]);
+
+            let authUser = (!freshAuthResult?.error && freshAuthResult?.data?.user) ? freshAuthResult.data.user : req.user;
+            const existingMeta = authUser?.user_metadata || {};
+
+            // Hợp nhất vật phẩm đã sở hữu (chỉ thêm mới, không để thiết bị cũ xóa mất đồ đã mua)
+            let mergedOwnedFrames;
+            let mergedOwnedBanners;
+            let mergedOwnedItems;
+            let mergedInventory;
+            let ownedGrew = false;
+
+            if (Array.isArray(rawOwnedFrames)) {
+                const resFrames = mergeUniqueStrings(existingMeta.ownedFrames || existingMeta.owned_frames, rawOwnedFrames);
+                mergedOwnedFrames = resFrames.merged;
+                if (resFrames.addedCount > 0) ownedGrew = true;
+            }
+            if (Array.isArray(rawOwnedBanners)) {
+                const resBanners = mergeUniqueStrings(existingMeta.ownedBanners || existingMeta.owned_banners, rawOwnedBanners);
+                mergedOwnedBanners = resBanners.merged;
+                if (resBanners.addedCount > 0) ownedGrew = true;
+            }
+            if (Array.isArray(rawOwnedItems)) {
+                const resItems = mergeUniqueStrings(existingMeta.ownedItems || existingMeta.owned_items, rawOwnedItems);
+                mergedOwnedItems = resItems.merged;
+                if (resItems.addedCount > 0) ownedGrew = true;
+            }
+            if (rawInventory && typeof rawInventory === 'object' && !Array.isArray(rawInventory)) {
+                const curInv = (existingMeta.inventory && typeof existingMeta.inventory === 'object') ? existingMeta.inventory : {};
+                const invFrames = mergeUniqueStrings(curInv.frames, rawInventory.frames);
+                const invBanners = mergeUniqueStrings(curInv.banners, rawInventory.banners);
+                if (invFrames.addedCount > 0 || invBanners.addedCount > 0) ownedGrew = true;
+                mergedInventory = {
+                    ...curInv,
+                    ...rawInventory,
+                    ...(Array.isArray(rawInventory.frames) ? { frames: invFrames.merged } : {}),
+                    ...(Array.isArray(rawInventory.banners) ? { banners: invBanners.merged } : {})
+                };
+            }
+
+            // Chống thiết bị cũ ghi đè xu/xp/level trong các lệnh lưu hồ sơ thông thường, nhưng vẫn giữ nguyên luồng mua Shop hợp lệ
+            const rawXu = pickDefined(body, 'xu', 'coins');
+            const parsedXu = (rawXu !== undefined && rawXu !== null && rawXu !== '' && Number.isFinite(Number(rawXu)))
+                ? Math.max(0, Math.round(Number(rawXu)))
+                : undefined;
+            const parsedXp = (body.xp !== undefined && body.xp !== null && body.xp !== '' && Number.isFinite(Number(body.xp)))
+                ? Math.max(0, Math.round(Number(body.xp)))
+                : undefined;
+            const parsedLevel = (body.level !== undefined && body.level !== null && body.level !== '' && Number.isFinite(Number(body.level)))
+                ? Math.max(1, Math.round(Number(body.level)))
+                : undefined;
+
+            const dbXu = existingGamif?.xu ?? req.user?.profile?.xu;
+            const dbXp = existingGamif?.xp ?? req.user?.profile?.xp;
+            const dbLevel = existingGamif?.level ?? req.user?.profile?.level;
+
+            const txAmount = Number(body.transactionLog && body.transactionLog.amount);
+            const hasNegativeTxLog = Number.isFinite(txAmount) && txAmount < 0 && txAmount >= -500000;
+            const isExplicitShopPurchase = body.shopPurchase === true || ownedGrew || hasNegativeTxLog;
+
+            const hasGeneralProfileOrCosmeticWrite = (
+                name !== undefined || phone !== undefined || bio !== undefined || birthday !== undefined ||
+                gender !== undefined || name_icon !== undefined || isPublic !== undefined ||
+                avatar !== undefined || profile_cover !== undefined ||
+                equipped_frame !== undefined || equipped_frame_url !== undefined || equipped_frame_class !== undefined ||
+                equipped_banner !== undefined || equipped_color !== undefined || equipped_badge !== undefined ||
+                banner_aura !== undefined || profile_aura !== undefined ||
+                favorites !== undefined || watchHistory !== undefined || watchProgress !== undefined ||
+                playlists !== undefined || settings !== undefined
+            );
+
+            let xu;
+            let xp;
+            let level;
+
+            if (isExplicitShopPurchase) {
+                // Luồng mua vật phẩm Shop hợp lệ: cho phép trừ Xu (không cho tự bơm Xu cao hơn số dư DB)
+                if (parsedXu !== undefined && (dbXu === undefined || parsedXu <= dbXu)) {
+                    xu = parsedXu;
+                }
+                if (parsedXp !== undefined && (dbXp === undefined || parsedXp > dbXp)) {
+                    xp = parsedXp;
+                }
+                if (parsedLevel !== undefined && (dbLevel === undefined || parsedLevel > dbLevel)) {
+                    level = parsedLevel;
+                }
+            } else if (!hasGeneralProfileOrCosmeticWrite) {
+                // Payload thuần gamification (ví dụ addReward/setXP): chỉ cho phép tăng tiến, không cho thiết bị cũ hạ Xu/XP/Level
+                if (parsedXp !== undefined && (dbXp === undefined || parsedXp > dbXp)) {
+                    xp = parsedXp;
+                }
+                if (parsedLevel !== undefined && (dbLevel === undefined || parsedLevel > dbLevel)) {
+                    level = parsedLevel;
+                }
+                if (parsedXu !== undefined) {
+                    if (dbXu === undefined) {
+                        xu = parsedXu;
+                    } else if (xp !== undefined && parsedXu >= dbXu && parsedXu <= dbXu + 500) {
+                        xu = parsedXu;
+                    }
+                }
+            }
+            // Nếu là lệnh lưu hồ sơ/avatar/equip thông thường (không phải shopPurchase): bỏ qua xu/xp/level để không bị thiết bị cũ clobber
+
+            const nowIso = new Date().toISOString();
+            const updates = { updated_at: nowIso };
+            if (name !== undefined) updates.name = name;
+            if (phone !== undefined) updates.phone = phone;
+            if (avatar !== undefined) updates.avatar_url = avatar;
+            if (equipped_frame !== undefined) updates.equipped_frame = equipped_frame;
+            if (equipped_frame_url !== undefined) updates.equipped_frame_url = equipped_frame_url;
+            if (equipped_frame_class !== undefined) updates.equipped_frame_class = equipped_frame_class;
+            if (equipped_banner !== undefined) updates.equipped_banner = equipped_banner;
+            if (equipped_color !== undefined) updates.equipped_color = equipped_color;
+            if (equipped_badge !== undefined) updates.equipped_badge = equipped_badge;
+            if (profile_cover !== undefined) updates.profile_cover = profile_cover;
+            if (banner_aura !== undefined) updates.banner_aura = banner_aura;
+            if (profile_aura !== undefined) updates.profile_aura = profile_aura;
+            if (bio !== undefined) updates.bio = bio;
+            if (birthday !== undefined) updates.birthday = birthday;
+            if (gender !== undefined) updates.gender = gender;
+            if (name_icon !== undefined) updates.name_icon = name_icon;
+            if (isPublic !== undefined) updates.is_public = isPublic;
+            if (xu !== undefined) updates.xu = xu;
+            if (xp !== undefined) updates.xp = xp;
+            if (level !== undefined) updates.level = level;
+
+            const currentProfileVersion = Math.max(
+                Number(existingGamif?.profile_version || 0),
+                Number(existingMeta?.profile_version || 0),
+                Number(req.user?.profile?.profile_version || 0)
+            );
+            const nextProfileVersion = currentProfileVersion + 1;
+            updates.profile_version = nextProfileVersion;
+
+            // Backfill các cột mở rộng lần đầu khi chuyển sang profiles SSOT (tránh ghi đè bằng SQL DEFAULT)
+            if (Number(req.user?.profile?.profile_version || 0) === 0) {
+                const seedColor = existingGamif?.equipped_color ?? existingMeta.equipped_color ?? existingMeta.equippedColor;
+                const seedBadge = existingGamif?.equipped_badge ?? existingMeta.equipped_badge ?? existingMeta.equippedBadge;
+                const seedFrameUrl = existingGamif?.equipped_frame_url ?? existingMeta.equipped_frame_url ?? existingMeta.equippedFrameUrl;
+                const seedFrameClass = existingGamif?.equipped_frame_class ?? existingMeta.equipped_frame_class ?? existingMeta.equippedFrameClass;
+                const seedNameIcon = existingGamif?.name_icon ?? existingMeta.nameIcon ?? existingMeta.name_icon;
+                const seedGender = existingGamif?.gender ?? existingMeta.gender;
+                const seedBio = existingGamif?.bio ?? existingMeta.bio;
+                const seedBirthday = existingGamif?.birthday ?? existingMeta.birthday;
+                if (updates.equipped_color === undefined && typeof seedColor === 'string' && seedColor) updates.equipped_color = seedColor;
+                if (updates.equipped_badge === undefined && typeof seedBadge === 'string' && seedBadge) updates.equipped_badge = seedBadge;
+                if (updates.equipped_frame_url === undefined && typeof seedFrameUrl === 'string' && seedFrameUrl) updates.equipped_frame_url = seedFrameUrl;
+                if (updates.equipped_frame_class === undefined && typeof seedFrameClass === 'string' && seedFrameClass) updates.equipped_frame_class = seedFrameClass;
+                if (updates.name_icon === undefined && typeof seedNameIcon === 'string' && seedNameIcon) updates.name_icon = seedNameIcon;
+                if (updates.gender === undefined && typeof seedGender === 'string' && seedGender) updates.gender = seedGender;
+                if (updates.bio === undefined && typeof seedBio === 'string' && seedBio) updates.bio = seedBio;
+                if (updates.birthday === undefined && typeof seedBirthday === 'string' && seedBirthday) updates.birthday = seedBirthday;
+            }
+
+            // 1. Cập nhật bảng profiles trên Supabase (luôn cập nhật updated_at để kích hoạt cross-instance Realtime)
+            let profile = null;
+            let profilesSaved = false;
+            let profilesExtendedSaved = false;
+
+            const detailedRes = await supabaseAdmin
                 .from('profiles')
-                .upsert({ id: userId, ...coreUpdates }, { onConflict: 'id' })
+                .upsert({ id: userId, ...updates }, { onConflict: 'id' })
                 .select()
                 .single();
-            profile = fallbackRes.data || profile;
-        }
 
-        // 2. Đồng bộ user_metadata trên Supabase Auth (chặn tuyệt đối Base64 để JWT luôn gọn nhẹ, tránh lỗi 431)
-        let authUser = req.user;
-        try {
-            const safeMetaAvatar = (avatar !== undefined && !isBase64ImageDataUrl(avatar)) ? avatar : undefined;
-            const safeMetaCover = (profile_cover !== undefined && !isBase64ImageDataUrl(profile_cover)) ? profile_cover : undefined;
-            const metaUpdates = { ...updates };
-            if (isBase64ImageDataUrl(metaUpdates.avatar_url)) delete metaUpdates.avatar_url;
-            if (isBase64ImageDataUrl(metaUpdates.profile_cover)) delete metaUpdates.profile_cover;
+            if (!detailedRes.error && detailedRes.data) {
+                profile = detailedRes.data;
+                profilesSaved = true;
+                profilesExtendedSaved = true;
+            } else {
+                console.warn('[Auth] Detailed profile upsert failed, falling back to core columns:', detailedRes.error?.message);
+                const coreUpdates = { updated_at: nowIso };
+                if (name !== undefined) coreUpdates.name = name;
+                if (phone !== undefined) coreUpdates.phone = phone;
+                if (avatar !== undefined) coreUpdates.avatar_url = avatar;
+                if (equipped_frame !== undefined) coreUpdates.equipped_frame = equipped_frame;
+                if (equipped_banner !== undefined) coreUpdates.equipped_banner = equipped_banner;
+                if (profile_cover !== undefined) coreUpdates.profile_cover = profile_cover;
+                if (xu !== undefined) coreUpdates.xu = xu;
+                if (xp !== undefined) coreUpdates.xp = xp;
+                if (level !== undefined) coreUpdates.level = level;
 
-            const metaPayload = stripBase64FromMetadata({
-                ...(req.user.user_metadata || {}),
-                ...metaUpdates,
-                ...(name ? { displayName: name, fullName: name } : {}),
-                ...(safeMetaAvatar !== undefined ? { avatar_url: safeMetaAvatar } : {}),
-                ...(equipped_frame ? { equippedFrame: equipped_frame, equipped_frame } : {}),
-                ...(equipped_frame_url !== undefined ? { equippedFrameUrl: equipped_frame_url, equipped_frame_url } : {}),
-                ...(equipped_frame_class !== undefined ? { equippedFrameClass: equipped_frame_class, equipped_frame_class } : {}),
-                ...(equipped_banner ? { equippedBanner: equipped_banner, equipped_banner } : {}),
-                ...(equipped_color ? { equippedColor: equipped_color, equipped_color } : {}),
-                ...(equipped_badge ? { equippedBadge: equipped_badge, equipped_badge } : {}),
-                ...(safeMetaCover !== undefined ? { profile_cover: safeMetaCover } : {}),
-                ...(favorites !== undefined ? { favorites } : {}),
-                ...(watchHistory !== undefined ? { watchHistory, watch_history: watchHistory } : {}),
-                ...(watchProgress !== undefined ? { watchProgress, watch_progress: watchProgress } : {}),
-                ...(playlists !== undefined ? { playlists } : {}),
-                ...(bio !== undefined ? { bio } : {}),
-                ...(birthday !== undefined ? { birthday } : {}),
-                ...(gender !== undefined ? { gender } : {}),
-                ...(name_icon !== undefined ? { nameIcon: name_icon, name_icon } : {}),
-                ...(isPublic !== undefined ? { isPublic } : {}),
-                ...(inventory !== undefined ? { inventory } : {}),
-                ...(ownedFrames !== undefined ? { ownedFrames, owned_frames: ownedFrames } : {}),
-                ...(ownedBanners !== undefined ? { ownedBanners, owned_banners: ownedBanners } : {}),
-                ...(ownedItems !== undefined ? { ownedItems, owned_items: ownedItems } : {}),
-                ...(streakData !== undefined ? { streakData, streak_data: streakData } : {}),
-                ...(missionsData !== undefined ? { missionsData, missions_data: missionsData } : {}),
-                ...(settings !== undefined ? { settings } : {})
-            });
-            // Ghi đè null lên key trùng lặp avatar/profileCover để Supabase Auth thực sự xóa Base64 cũ (tránh merge giữ lại)
-            if (safeMetaAvatar !== undefined) metaPayload.avatar = null;
-            if (safeMetaCover !== undefined) metaPayload.profileCover = null;
+                const fallbackRes = await supabaseAdmin
+                    .from('profiles')
+                    .upsert({ id: userId, ...coreUpdates }, { onConflict: 'id' })
+                    .select()
+                    .single();
 
-            const updateMetaRes = await supabaseAdmin.auth.admin.updateUserById(userId, {
-                user_metadata: metaPayload
-            });
-            if (updateMetaRes.data?.user) {
-                authUser = updateMetaRes.data.user;
+                if (fallbackRes.error) {
+                    console.error('[Auth] Fallback profile upsert failed:', fallbackRes.error.message);
+                } else if (fallbackRes.data) {
+                    profile = fallbackRes.data;
+                    profilesSaved = true;
+                }
             }
-        } catch (metaErr) {
-            console.warn('[Auth] user_metadata sync warning:', metaErr.message);
-        }
 
-        // 3. Đồng bộ bền vững Xu, XP, Level + Bio, Birthday, Gender, Flair Icon, Màu tên, Danh hiệu sang MongoDB
-        let savedMongoDoc = null;
-        const mongoPatch = {};
-        if (xu !== undefined) mongoPatch.xu = xu;
-        if (xp !== undefined) mongoPatch.xp = xp;
-        if (level !== undefined) mongoPatch.level = level;
-        if (bio !== undefined) mongoPatch.bio = bio;
-        if (birthday !== undefined) mongoPatch.birthday = birthday;
-        if (gender !== undefined) mongoPatch.gender = gender;
-        if (name_icon !== undefined) mongoPatch.name_icon = name_icon;
-        if (isPublic !== undefined) mongoPatch.is_public = isPublic;
-        if (equipped_color !== undefined) mongoPatch.equipped_color = equipped_color;
-        if (equipped_badge !== undefined) mongoPatch.equipped_badge = equipped_badge;
+            // 2. Đồng bộ bền vững toàn bộ thẩm mỹ hồ sơ + xu/xp/level + profile_version sang MongoDB Gamification
+            let savedMongoDoc = existingGamif || null;
+            let mongoSaved = false;
+            const mongoPatch = { updated_at: new Date(nowIso) };
+            // Nếu user cũ chưa có document Gamification, khởi tạo xu/xp/level từ profiles hiện có thay vì default 20/100/1
+            if (!existingGamif) {
+                const seedProfile = profile || req.user?.profile || {};
+                if (xu === undefined && seedProfile.xu != null) mongoPatch.xu = Number(seedProfile.xu);
+                if (xp === undefined && seedProfile.xp != null) mongoPatch.xp = Number(seedProfile.xp);
+                if (level === undefined && seedProfile.level != null) mongoPatch.level = Number(seedProfile.level);
+            }
+            if (xu !== undefined) mongoPatch.xu = xu;
+            if (xp !== undefined) mongoPatch.xp = xp;
+            if (level !== undefined) mongoPatch.level = level;
+            if (bio !== undefined) mongoPatch.bio = bio;
+            if (birthday !== undefined) mongoPatch.birthday = birthday;
+            if (gender !== undefined) mongoPatch.gender = gender;
+            if (name_icon !== undefined) mongoPatch.name_icon = name_icon;
+            if (isPublic !== undefined) mongoPatch.is_public = isPublic;
+            if (equipped_color !== undefined) mongoPatch.equipped_color = equipped_color;
+            if (equipped_badge !== undefined) mongoPatch.equipped_badge = equipped_badge;
+            if (equipped_frame !== undefined) mongoPatch.equipped_frame = equipped_frame;
+            if (equipped_frame_url !== undefined) mongoPatch.equipped_frame_url = equipped_frame_url;
+            if (equipped_frame_class !== undefined) mongoPatch.equipped_frame_class = equipped_frame_class;
+            if (equipped_banner !== undefined) mongoPatch.equipped_banner = equipped_banner;
+            if (profile_cover !== undefined) mongoPatch.profile_cover = profile_cover;
+            if (banner_aura !== undefined) mongoPatch.banner_aura = banner_aura;
+            if (profile_aura !== undefined) mongoPatch.profile_aura = profile_aura;
 
-        try {
-            const Gamification = require('../models/Gamification');
-            if (Object.keys(mongoPatch).length > 0) {
-                mongoPatch.updated_at = new Date();
-                savedMongoDoc = await Gamification.findOneAndUpdate(
+            try {
+                const mongoRes = await Gamification.findOneAndUpdate(
                     { user_id: userId },
-                    { $set: mongoPatch },
+                    { $set: mongoPatch, $inc: { profile_version: 1 } },
                     { upsert: true, new: true, setDefaultsOnInsert: true }
                 ).lean();
-            } else {
-                savedMongoDoc = await Gamification.findOne({ user_id: userId }).lean();
-            }
-        } catch (gerr) {
-            console.error('[Auth] MongoDB profile/gamification sync error:', gerr.message);
-        }
-
-        // 4. Chỉ cho phép ghi log trừ xu mua vật phẩm (chặn client tự tạo giao dịch cộng xu giả)
-        const txAmount = Number(body.transactionLog && body.transactionLog.amount);
-        if (Number.isFinite(txAmount) && txAmount < 0 && txAmount >= -500000) {
-            try {
-                await supabaseAdmin.from('transactions').insert({
-                    user_id: userId,
-                    type: 'shop_purchase',
-                    amount_vnd: 0,
-                    xu_amount: Math.round(txAmount),
-                    status: 'confirmed',
-                    transfer_content: String(body.transactionLog.title || 'Mua vật phẩm Cửa Hàng').slice(0, 120),
-                    created_at: new Date().toISOString()
-                });
-            } catch (tErr) {
-                console.warn('[Auth] Record shop transaction error:', tErr.message);
-            }
-        }
-
-        // Lấy gói VIP hiện tại
-        const { data: subscription } = await supabaseAdmin
-            .from('vip_subscriptions')
-            .select('*')
-            .eq('user_id', userId)
-            .eq('status', 'active')
-            .gt('expires_at', new Date().toISOString())
-            .order('expires_at', { ascending: false })
-            .limit(1)
-            .single();
-
-        clearUserProfileCache(userId);
-        // Immediately invalidate cross-page comment/community caches when user updates aesthetics (name color, title, icon, gender, avatar, frame)
-        if (name !== undefined || avatar !== undefined || equipped_frame !== undefined || equipped_color !== undefined || equipped_badge !== undefined || gender !== undefined || name_icon !== undefined) {
-            try { if (typeof global.clearCommentProfileCache === 'function') global.clearCommentProfileCache(userId); } catch (_) {}
-            try { if (typeof global.invalidateHomeShowcaseCommentsCache === 'function') global.invalidateHomeShowcaseCommentsCache(); } catch (_) {}
-            try {
-                const communityHub = require('../lib/communityHub.service');
-                if (communityHub && typeof communityHub.invalidateCommunityHubCache === 'function') {
-                    communityHub.invalidateCommunityHubCache();
+                if (mongoRes) {
+                    savedMongoDoc = mongoRes;
+                    mongoSaved = true;
                 }
-            } catch (_) {}
-        }
-        const userResponse = buildUserResponse(authUser, profile, subscription, savedMongoDoc);
-        return res.json({ success: true, data: userResponse, user: userResponse });
+            } catch (gerr) {
+                console.error('[Auth] MongoDB profile/gamification sync error:', gerr.message);
+            }
 
-    } catch (err) {
-        console.error('[Auth] Update profile error:', err);
-        return res.status(500).json({ success: false, message: 'Lỗi khi cập nhật thông tin.' });
-    }
+            const finalProfileVersion = Number(savedMongoDoc?.profile_version ?? profile?.profile_version ?? nextProfileVersion) || nextProfileVersion;
+
+            // 3. Đồng bộ user_metadata trên Supabase Auth bằng fresh existingMeta (chặn Base64 để JWT gọn nhẹ)
+            let metaSaved = false;
+            try {
+                const safeMetaAvatar = (avatar !== undefined && !isBase64ImageDataUrl(avatar)) ? avatar : undefined;
+                const safeMetaCover = (profile_cover !== undefined && !isBase64ImageDataUrl(profile_cover)) ? profile_cover : undefined;
+                const metaUpdates = { ...updates };
+                if (isBase64ImageDataUrl(metaUpdates.avatar_url)) delete metaUpdates.avatar_url;
+                if (isBase64ImageDataUrl(metaUpdates.profile_cover)) delete metaUpdates.profile_cover;
+
+                const metaPayload = stripBase64FromMetadata({
+                    ...existingMeta,
+                    ...metaUpdates,
+                    updated_at: nowIso,
+                    profile_version: finalProfileVersion,
+                    ...(name !== undefined ? { name, displayName: name, fullName: name } : {}),
+                    ...(phone !== undefined ? { phone } : {}),
+                    ...(safeMetaAvatar !== undefined ? { avatar_url: safeMetaAvatar } : {}),
+                    ...(equipped_frame !== undefined ? { equippedFrame: equipped_frame, equipped_frame } : {}),
+                    ...(equipped_frame_url !== undefined ? { equippedFrameUrl: equipped_frame_url, equipped_frame_url } : {}),
+                    ...(equipped_frame_class !== undefined ? { equippedFrameClass: equipped_frame_class, equipped_frame_class } : {}),
+                    ...(equipped_banner !== undefined ? { equippedBanner: equipped_banner, equipped_banner } : {}),
+                    ...(banner_aura !== undefined ? { bannerAura: banner_aura, banner_aura } : {}),
+                    ...(profile_aura !== undefined ? { profileAura: profile_aura, profile_aura } : {}),
+                    ...(equipped_color !== undefined ? { equippedColor: equipped_color, equipped_color } : {}),
+                    ...(equipped_badge !== undefined ? { equippedBadge: equipped_badge, equipped_badge } : {}),
+                    ...(safeMetaCover !== undefined ? { profile_cover: safeMetaCover } : {}),
+                    ...(favorites !== undefined ? { favorites } : {}),
+                    ...(watchHistory !== undefined ? { watchHistory, watch_history: watchHistory } : {}),
+                    ...(watchProgress !== undefined ? { watchProgress, watch_progress: watchProgress } : {}),
+                    ...(playlists !== undefined ? { playlists } : {}),
+                    ...(bio !== undefined ? { bio } : {}),
+                    ...(birthday !== undefined ? { birthday } : {}),
+                    ...(gender !== undefined ? { gender } : {}),
+                    ...(name_icon !== undefined ? { nameIcon: name_icon, name_icon } : {}),
+                    ...(isPublic !== undefined ? { isPublic, is_public: isPublic } : {}),
+                    ...(mergedInventory !== undefined ? { inventory: mergedInventory } : {}),
+                    ...(mergedOwnedFrames !== undefined ? { ownedFrames: mergedOwnedFrames, owned_frames: mergedOwnedFrames } : {}),
+                    ...(mergedOwnedBanners !== undefined ? { ownedBanners: mergedOwnedBanners, owned_banners: mergedOwnedBanners } : {}),
+                    ...(mergedOwnedItems !== undefined ? { ownedItems: mergedOwnedItems, owned_items: mergedOwnedItems } : {}),
+                    ...(streakData !== undefined ? { streakData, streak_data: streakData } : {}),
+                    ...(missionsData !== undefined ? { missionsData, missions_data: missionsData } : {}),
+                    ...(settings !== undefined ? { settings } : {})
+                });
+                // Ghi đè null lên key trùng lặp avatar/profileCover để Supabase Auth thực sự xóa Base64 cũ
+                if (safeMetaAvatar !== undefined) metaPayload.avatar = null;
+                if (safeMetaCover !== undefined) metaPayload.profileCover = null;
+
+                const updateMetaRes = await supabaseAdmin.auth.admin.updateUserById(userId, {
+                    user_metadata: metaPayload
+                });
+                if (updateMetaRes.error) {
+                    console.warn('[Auth] user_metadata updateUserById error:', updateMetaRes.error.message);
+                } else if (updateMetaRes.data?.user) {
+                    authUser = updateMetaRes.data.user;
+                    metaSaved = true;
+                }
+            } catch (metaErr) {
+                console.warn('[Auth] user_metadata sync warning:', metaErr.message);
+            }
+
+            // Guard thất bại ghi DB — tuyệt đối không trả 200 OK giả khi lưu thất bại
+            const hasCoreIdentityWrite = (name !== undefined || phone !== undefined || avatar !== undefined);
+            const hasVisualFieldWrite = (
+                avatar !== undefined || equipped_frame !== undefined || equipped_frame_url !== undefined ||
+                equipped_frame_class !== undefined || equipped_banner !== undefined || profile_cover !== undefined ||
+                banner_aura !== undefined || profile_aura !== undefined || equipped_color !== undefined ||
+                equipped_badge !== undefined || name_icon !== undefined || gender !== undefined
+            );
+            const hasExtendedOnlyWrite = (
+                bio !== undefined || birthday !== undefined || gender !== undefined || name_icon !== undefined ||
+                isPublic !== undefined || equipped_color !== undefined || equipped_badge !== undefined ||
+                equipped_frame_url !== undefined || equipped_frame_class !== undefined ||
+                banner_aura !== undefined || profile_aura !== undefined
+            );
+
+            const writeFailed = (
+                (!profilesSaved && !metaSaved && !mongoSaved) ||
+                (hasVisualFieldWrite && !profilesSaved && !mongoSaved) ||
+                (hasCoreIdentityWrite && !profilesSaved && !metaSaved) ||
+                (hasExtendedOnlyWrite && !profilesExtendedSaved && !mongoSaved) ||
+                (avatar !== undefined && isBase64ImageDataUrl(avatar) && !profilesSaved)
+            );
+
+            if (writeFailed) {
+                console.error('[Auth] Profile persistence failed across target stores:', {
+                    userId, profilesSaved, profilesExtendedSaved, metaSaved, mongoSaved
+                });
+                return res.status(503).json({
+                    success: false,
+                    message: 'Không thể đồng bộ hồ sơ lên máy chủ lúc này, vui lòng thử lại!'
+                });
+            }
+
+            // 4. Chỉ cho phép ghi log trừ xu mua vật phẩm (chặn client tự tạo giao dịch cộng xu giả)
+            if (hasNegativeTxLog) {
+                try {
+                    await supabaseAdmin.from('transactions').insert({
+                        user_id: userId,
+                        type: 'shop_purchase',
+                        amount_vnd: 0,
+                        xu_amount: Math.round(txAmount),
+                        status: 'confirmed',
+                        transfer_content: String(body.transactionLog.title || 'Mua vật phẩm Cửa Hàng').slice(0, 120),
+                        created_at: nowIso
+                    });
+                } catch (tErr) {
+                    console.warn('[Auth] Record shop transaction error:', tErr.message);
+                }
+            }
+
+            // Lấy gói VIP hiện tại
+            const { data: subscription } = await supabaseAdmin
+                .from('vip_subscriptions')
+                .select('*')
+                .eq('user_id', userId)
+                .eq('status', 'active')
+                .gt('expires_at', nowIso)
+                .order('expires_at', { ascending: false })
+                .limit(1)
+                .single();
+
+            // 5. Xóa cache toàn hệ thống ngay lập tức
+            clearUserProfileCache(userId);
+            const hasPublicVisualChange = (
+                name !== undefined || avatar !== undefined || equipped_frame !== undefined ||
+                equipped_frame_url !== undefined || equipped_frame_class !== undefined ||
+                equipped_color !== undefined || equipped_badge !== undefined || gender !== undefined ||
+                name_icon !== undefined || equipped_banner !== undefined || profile_cover !== undefined ||
+                banner_aura !== undefined || profile_aura !== undefined || level !== undefined
+            );
+            if (hasPublicVisualChange) {
+                try { if (typeof global.clearCommentProfileCache === 'function') global.clearCommentProfileCache(userId); } catch (_) {}
+                try { if (typeof global.invalidateHomeShowcaseCommentsCache === 'function') global.invalidateHomeShowcaseCommentsCache(); } catch (_) {}
+                try { if (typeof global.clearLeaderboardMetaCache === 'function') global.clearLeaderboardMetaCache(userId); } catch (_) {}
+                try {
+                    if (typeof global.invalidateCommunityHubCache === 'function') {
+                        global.invalidateCommunityHubCache();
+                    } else {
+                        const communityHub = require('../lib/communityHub.service');
+                        if (communityHub && typeof communityHub.invalidateCommunityHubCache === 'function') {
+                            communityHub.invalidateCommunityHubCache();
+                        }
+                    }
+                } catch (_) {}
+                try {
+                    const adminRoutes = require('./admin.routes');
+                    if (adminRoutes && typeof adminRoutes.invalidateAdminCache === 'function') {
+                        adminRoutes.invalidateAdminCache('users');
+                    }
+                } catch (_) {}
+            }
+
+            const userResponse = buildUserResponse(authUser, profile || req.user?.profile, subscription, savedMongoDoc);
+            const updatedAt = userResponse.updatedAt || nowIso;
+            const profileVersion = userResponse.profileVersion || nextProfileVersion;
+
+            // 6. Phát sự kiện Realtime tới các thiết bị/tab khác của cùng tài khoản
+            try {
+                if (typeof global.emitUserRealtimeUpdate === 'function') {
+                    global.emitUserRealtimeUpdate(userId, {
+                        type: 'profile_updated',
+                        user: userResponse,
+                        profileVersion,
+                        updatedAt
+                    });
+                }
+            } catch (rtErr) {
+                console.warn('[Auth] emitUserRealtimeUpdate warn:', rtErr.message);
+            }
+
+            return res.json({
+                success: true,
+                message: 'Cập nhật hồ sơ thành công!',
+                data: userResponse,
+                user: userResponse,
+                updatedAt,
+                profileVersion
+            });
+
+        } catch (err) {
+            console.error('[Auth] Update profile error:', err);
+            return res.status(500).json({ success: false, message: 'Lỗi khi cập nhật thông tin.' });
+        }
+    });
 };
 
 router.put('/profile', requireAuth, handleUpdateProfile);
@@ -723,7 +1158,8 @@ router.put('/updatepassword', requireAuth, forgotLimiter, async (req, res) => {
         if (!email) {
             return res.status(400).json({ success: false, message: 'Không tìm thấy email tài khoản.' });
         }
-        const { error: verifyErr } = await supabase.auth.signInWithPassword({ email, password: String(currentPassword) });
+        const authClient = createStatelessSupabaseClient();
+        const { error: verifyErr } = await authClient.auth.signInWithPassword({ email, password: String(currentPassword) });
         if (verifyErr) {
             return res.status(400).json({ success: false, message: 'Mật khẩu hiện tại không đúng.' });
         }
@@ -748,7 +1184,8 @@ router.post('/forgot-password', forgotLimiter, async (req, res) => {
         const cleanOrigin = TRUSTED_RESET_ORIGINS.includes(rawOrigin) ? rawOrigin : (process.env.SITE_URL || 'https://aphim.store').replace(/\/+$/, '');
         const redirectTo = `${cleanOrigin}/reset-password`;
 
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+        const authClient = createStatelessSupabaseClient();
+        const { error } = await authClient.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
             redirectTo: redirectTo
         });
 
@@ -796,8 +1233,9 @@ router.post('/reset-password', async (req, res) => {
             });
         }
 
-        // Lấy thông tin user từ Access Token Supabase
-        const { data: { user }, error: userErr } = await supabase.auth.getUser(validToken);
+        // Lấy thông tin user từ Access Token Supabase (dùng stateless client)
+        const authClient = createStatelessSupabaseClient();
+        const { data: { user }, error: userErr } = await authClient.auth.getUser(validToken);
         if (userErr || !user) {
             return res.status(401).json({ 
                 success: false, 
@@ -844,21 +1282,25 @@ router.post('/reset-password', async (req, res) => {
 // ── POST /api/auth/refresh ───────────────────────────────────────────────────
 router.post('/refresh', async (req, res) => {
     try {
-        const { refresh_token } = req.body;
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        const refresh_token = req.body?.refresh_token || req.body?.refreshToken;
         if (!refresh_token) {
             return res.status(400).json({ success: false, message: 'Thiếu refresh_token.' });
         }
 
-        const { data, error } = await supabase.auth.refreshSession({ refresh_token });
-        if (error || !data.session) {
+        const authClient = createStatelessSupabaseClient();
+        const { data, error } = await authClient.auth.refreshSession({ refresh_token });
+        if (error || !data?.session) {
             return res.status(401).json({ success: false, message: 'Refresh token không hợp lệ hoặc đã hết hạn.' });
         }
 
+        const { expiresIn, expiresAt } = buildSessionExpiryFields(data.session);
         return res.json({
             success: true,
             token: data.session.access_token,
             refresh_token: data.session.refresh_token,
-            expiresIn: '30d'
+            expiresIn,
+            expiresAt
         });
 
     } catch (err) {
@@ -869,39 +1311,105 @@ router.post('/refresh', async (req, res) => {
 // ── Helper: Build user response object ──────────────────────────────────────
 function buildUserResponse(authUser, profile, subscription = null, mongoDoc = null) {
     const meta = authUser?.user_metadata || {};
-    const resolvedGenderForAvatar = normalizeGenderValue(
-        (mongoDoc && mongoDoc.gender) || profile?.gender || meta.gender
+    const mongoTs = mongoDoc?.updated_at ? (new Date(mongoDoc.updated_at).getTime() || 0) : 0;
+    const profileTs = profile?.updated_at ? (new Date(profile.updated_at).getTime() || 0) : 0;
+    const metaTs = meta.updated_at ? (new Date(meta.updated_at).getTime() || 0) : 0;
+    const authTs = authUser?.updated_at ? (new Date(authUser.updated_at).getTime() || 0) : 0;
+    // Nếu Admin cập nhật trực tiếp bảng profiles mới hơn MongoDB (>2s), ưu tiên cột lõi của profiles
+    const preferProfileCore = Boolean(profileTs && mongoTs && profileTs > mongoTs + 2000);
+    // Chỉ coi giá trị mặc định SQL ở các cột mở rộng mới thêm trên `profiles` là chính thức sau khi profile_version > 0
+    const profileHasExtendedWrites = Number(profile?.profile_version || 0) > 0;
+
+    const resolveField = (mongoVal, profileVal, metaVal, defaultVal) => {
+        if (mongoVal !== undefined && mongoVal !== null) return mongoVal;
+        if (profileVal !== undefined && profileVal !== null) {
+            if (profileHasExtendedWrites || profileVal !== defaultVal) return profileVal;
+        }
+        if (metaVal !== undefined && metaVal !== null) return metaVal;
+        if (profileVal !== undefined && profileVal !== null) return profileVal;
+        return defaultVal;
+    };
+
+    const resolveCoreVisualField = (mongoVal, profileVal, metaVal, defaultVal) => {
+        if (preferProfileCore && profileVal !== undefined && profileVal !== null) return profileVal;
+        if (mongoVal !== undefined && mongoVal !== null) return mongoVal;
+        if (profileVal !== undefined && profileVal !== null) return profileVal;
+        if (metaVal !== undefined && metaVal !== null) return metaVal;
+        return defaultVal;
+    };
+
+    const resolvedGender = normalizeGenderValue(
+        resolveField(mongoDoc?.gender, profile?.gender, meta.gender, 'other')
     ) || 'other';
-    const rawAvatar = profile?.avatar_url || meta.avatar || meta.avatar_url || '';
+
+    // Ưu tiên profiles.avatar_url -> meta.avatar_url -> legacy meta.avatar
+    const rawAvatar = (typeof profile?.avatar_url === 'string' && profile.avatar_url !== '')
+        ? profile.avatar_url
+        : (profile?.avatar_url === '' && (meta.avatar_url === '' || meta.avatar_url === null))
+            ? ''
+            : (meta.avatar_url || meta.avatar || '');
     const avatar = (rawAvatar && !isLegacyDicebearUrl(rawAvatar))
         ? rawAvatar
-        : pickDefaultAnimeAvatar(authUser?.id || authUser?.email || profile?.name, resolvedGenderForAvatar);
-    const frame = profile?.equipped_frame || meta.equipped_frame || meta.equippedFrame || 'frame_none';
-    const frameUrl = profile?.equipped_frame_url || meta.equipped_frame_url || meta.equippedFrameUrl || '';
-    const frameClass = profile?.equipped_frame_class || meta.equipped_frame_class || meta.equippedFrameClass || '';
-    const banner = profile?.equipped_banner || meta.equipped_banner || meta.equippedBanner || 'banner_default';
-    const color = mongoDoc?.equipped_color || profile?.equipped_color || meta.equipped_color || meta.equippedColor || 'color_default';
-    const badge = (mongoDoc && mongoDoc.equipped_badge !== undefined)
-        ? mongoDoc.equipped_badge
-        : (profile?.equipped_badge || meta.equipped_badge || meta.equippedBadge || '');
-    const cover = profile?.profile_cover || meta.profile_cover || meta.profileCover || '';
-    const resolvedBio = (mongoDoc && typeof mongoDoc.bio === 'string')
-        ? mongoDoc.bio
-        : (typeof profile?.bio === 'string' ? profile.bio : (typeof meta.bio === 'string' ? meta.bio : ''));
-    const resolvedBirthday = (mongoDoc && typeof mongoDoc.birthday === 'string')
-        ? mongoDoc.birthday
-        : (meta.birthday || '');
-    const resolvedGender = normalizeGenderValue(
-        (mongoDoc && mongoDoc.gender) || profile?.gender || meta.gender
-    ) || 'other';
+        : pickDefaultAnimeAvatar(authUser?.id || authUser?.email || profile?.name, resolvedGender);
+
+    const metaFrame = meta.equipped_frame !== undefined ? meta.equipped_frame : meta.equippedFrame;
+    const rawFrame = resolveCoreVisualField(mongoDoc?.equipped_frame, profile?.equipped_frame, metaFrame, 'frame_none');
+    const frame = (!rawFrame || rawFrame === 'none') ? 'frame_none' : rawFrame;
+
+    const metaFrameUrl = meta.equipped_frame_url !== undefined ? meta.equipped_frame_url : meta.equippedFrameUrl;
+    const metaFrameClass = meta.equipped_frame_class !== undefined ? meta.equipped_frame_class : meta.equippedFrameClass;
+    const frameUrl = frame === 'frame_none'
+        ? ''
+        : resolveField(mongoDoc?.equipped_frame_url, profile?.equipped_frame_url, metaFrameUrl, '');
+    const frameClass = frame === 'frame_none'
+        ? ''
+        : resolveField(mongoDoc?.equipped_frame_class, profile?.equipped_frame_class, metaFrameClass, '');
+
+    const metaBanner = meta.equipped_banner !== undefined ? meta.equipped_banner : meta.equippedBanner;
+    const rawBanner = resolveCoreVisualField(mongoDoc?.equipped_banner, profile?.equipped_banner, metaBanner, 'banner_default');
+    const banner = rawBanner || 'banner_default';
+
+    const metaColor = meta.equipped_color !== undefined ? meta.equipped_color : meta.equippedColor;
+    const rawColor = resolveField(mongoDoc?.equipped_color, profile?.equipped_color, metaColor, 'color_default');
+    const color = rawColor || 'color_default';
+
+    const metaBadge = meta.equipped_badge !== undefined ? meta.equipped_badge : meta.equippedBadge;
+    const badge = resolveField(mongoDoc?.equipped_badge, profile?.equipped_badge, metaBadge, '');
+
+    const metaCover = meta.profile_cover !== undefined ? meta.profile_cover : meta.profileCover;
+    const cover = resolveCoreVisualField(mongoDoc?.profile_cover, profile?.profile_cover, metaCover, '');
+
+    const metaBannerAura = meta.banner_aura !== undefined ? meta.banner_aura : meta.bannerAura;
+    const bannerAura = resolveField(mongoDoc?.banner_aura, profile?.banner_aura, metaBannerAura, '');
+
+    const metaProfileAura = meta.profile_aura !== undefined ? meta.profile_aura : meta.profileAura;
+    const profileAura = resolveField(mongoDoc?.profile_aura, profile?.profile_aura, metaProfileAura, '');
+
+    const resolvedBio = String(resolveField(mongoDoc?.bio, profile?.bio, meta.bio, '') || '');
+    const resolvedBirthday = String(resolveField(mongoDoc?.birthday, profile?.birthday, meta.birthday, '') || '');
+
+    const metaNameIcon = meta.nameIcon !== undefined ? meta.nameIcon : meta.name_icon;
     const resolvedNameIcon = sanitizeNameIconValue(
-        (mongoDoc && mongoDoc.name_icon !== undefined)
-            ? mongoDoc.name_icon
-            : (profile?.name_icon || meta.nameIcon || meta.name_icon || '')
+        String(resolveField(mongoDoc?.name_icon, profile?.name_icon, metaNameIcon, '') || '')
     );
+
     const resolvedIsPublic = (mongoDoc && typeof mongoDoc.is_public === 'boolean')
         ? mongoDoc.is_public
-        : (meta.isPublic !== undefined ? meta.isPublic : true);
+        : (typeof profile?.is_public === 'boolean'
+            ? profile.is_public
+            : (meta.isPublic !== undefined
+                ? Boolean(meta.isPublic)
+                : (meta.is_public !== undefined ? Boolean(meta.is_public) : true)));
+
+    const resolvedXu = mongoDoc?.xu ?? profile?.xu ?? meta.xu ?? 150;
+    const resolvedXp = mongoDoc?.xp ?? profile?.xp ?? meta.xp ?? 0;
+    const resolvedLevel = mongoDoc?.level ?? profile?.level ?? meta.level ?? 1;
+    const resolvedStreak = mongoDoc?.streak_current ?? profile?.streak_current ?? meta.streak_current ?? 0;
+    const resolvedStreakLast = mongoDoc?.streak_last_claimed || profile?.streak_last_claimed || '';
+
+    const maxUpdatedTs = Math.max(mongoTs, profileTs, metaTs, authTs);
+    const resolvedUpdatedAt = maxUpdatedTs > 0 ? new Date(maxUpdatedTs).toISOString() : new Date().toISOString();
+    const resolvedProfileVersion = Number(mongoDoc?.profile_version ?? profile?.profile_version ?? meta.profile_version ?? 0) || 0;
 
     const favorites = meta.favorites || [];
     const watchHistory = meta.watchHistory || meta.watch_history || [];
@@ -919,7 +1427,7 @@ function buildUserResponse(authUser, profile, subscription = null, mongoDoc = nu
         _id: authUser.id,
         email: authUser.email,
         name: profile?.name || meta.name || (authUser.email ? authUser.email.split('@')[0] : 'User'),
-        phone: profile?.phone || meta.phone || '',
+        phone: (profile?.phone !== undefined && profile?.phone !== null) ? profile.phone : (meta.phone || ''),
         bio: resolvedBio,
         birthday: resolvedBirthday,
         gender: resolvedGender,
@@ -930,12 +1438,12 @@ function buildUserResponse(authUser, profile, subscription = null, mongoDoc = nu
         avatar_url: avatar,
         role: profile?.role || meta.role || 'user',
         is_blocked: profile?.is_blocked || false,
-        xu: profile?.xu ?? meta.xu ?? 150,
-        coins: profile?.xu ?? meta.xu ?? 150,
-        xp: profile?.xp ?? meta.xp ?? 0,
-        level: profile?.level ?? meta.level ?? 1,
-        streak_current: profile?.streak_current ?? meta.streak_current ?? 0,
-        streak_last_claimed: profile?.streak_last_claimed || '',
+        xu: resolvedXu,
+        coins: resolvedXu,
+        xp: resolvedXp,
+        level: resolvedLevel,
+        streak_current: resolvedStreak,
+        streak_last_claimed: resolvedStreakLast,
         equippedFrame: frame,
         equipped_frame: frame,
         equippedFrameUrl: frameUrl,
@@ -944,6 +1452,10 @@ function buildUserResponse(authUser, profile, subscription = null, mongoDoc = nu
         equipped_frame_class: frameClass,
         equippedBanner: banner,
         equipped_banner: banner,
+        bannerAura: bannerAura,
+        banner_aura: bannerAura,
+        profileAura: profileAura,
+        profile_aura: profileAura,
         equippedColor: color,
         equipped_color: color,
         equippedBadge: badge,
@@ -963,10 +1475,10 @@ function buildUserResponse(authUser, profile, subscription = null, mongoDoc = nu
         owned_banners: ownedBanners,
         ownedItems: ownedItems,
         owned_items: ownedItems,
-        streakData: { 
-            streak: profile?.streak_current ?? meta.streakData?.streak ?? 0, 
-            current: profile?.streak_current ?? meta.streakData?.current ?? 0, 
-            lastDate: profile?.streak_last_claimed || meta.streakData?.lastDate || '' 
+        streakData: {
+            streak: resolvedStreak ?? streakData?.streak ?? 0,
+            current: resolvedStreak ?? streakData?.current ?? 0,
+            lastDate: resolvedStreakLast || streakData?.lastDate || ''
         },
         missionsData: missionsData,
         settings: meta.settings || {},
@@ -977,6 +1489,10 @@ function buildUserResponse(authUser, profile, subscription = null, mongoDoc = nu
             expires_at: subscription.expires_at,
             endDate: subscription.expires_at
         } : { plan: 'FREE', status: 'active' },
+        updatedAt: resolvedUpdatedAt,
+        updated_at: resolvedUpdatedAt,
+        profileVersion: resolvedProfileVersion,
+        profile_version: resolvedProfileVersion,
         created_at: authUser.created_at
     };
 }

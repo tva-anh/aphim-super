@@ -1,7 +1,8 @@
 /**
  * routes/notification.routes.js
- * Persistent user notifications synced with MongoDB Atlas & Supabase Auth & Transactions
- * Đảm bảo 100% thông báo được lưu vĩnh viễn trên Cloud dù người dùng truy cập ở miền chính hay bất kỳ đâu
+ * Persistent user notifications stored exclusively in MongoDB Atlas (UserNotification)
+ * + read-only transaction feed from Supabase transactions.
+ * TUYỆT ĐỐI KHÔNG ghi notifications vào Supabase auth.users.user_metadata để tránh race condition & phình JWT.
  */
 const express = require('express');
 const router = express.Router();
@@ -9,13 +10,14 @@ const { requireAuth } = require('../middleware/auth.middleware');
 const { supabaseAdmin } = require('../lib/supabase');
 const UserNotification = require('../models/UserNotification');
 
-// ── GET /api/notifications — Lấy danh sách thông báo của user (Cloud-synced) ──
+// ── GET /api/notifications — Lấy danh sách thông báo của user (MongoDB SSOT) ──
 router.get('/', requireAuth, async (req, res) => {
     try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         const userId = req.user.id;
         let storedNotifs = [];
 
-        // 1. Thử lấy từ MongoDB Atlas trước (Nhanh, tin cậy, không giới hạn kích thước)
+        // 1. Lấy từ MongoDB Atlas (SSOT duy nhất cho thông báo)
         let mongoDoc = null;
         try {
             mongoDoc = await UserNotification.findOne({ user_id: userId }).lean();
@@ -31,26 +33,21 @@ router.get('/', requireAuth, async (req, res) => {
             console.warn('[Notifications] Mongo read warn:', mErr.message);
         }
 
-        // 2. Nếu MongoDB chưa có hoặc ít, lấy thêm từ Supabase Auth user_metadata
-        let userMeta = req.user.user_metadata || {};
-        if (!storedNotifs.length) {
-            try {
-                const { data: authData } = await supabaseAdmin.auth.admin.getUserById(userId);
-                if (authData?.user?.user_metadata) {
-                    userMeta = authData.user.user_metadata;
-                    if (Array.isArray(userMeta.notifications) && userMeta.notifications.length > 0) {
-                        storedNotifs = userMeta.notifications;
-                    }
-                }
-            } catch (sErr) {
-                console.warn('[Notifications] Supabase user fetch warn:', sErr.message);
-            }
+        // 2. Chỉ đọc một lần từ legacy user_metadata nếu user chưa có document trên MongoDB (read-only migration)
+        const legacyMeta = (!mongoDoc && req.user?.user_metadata) ? req.user.user_metadata : {};
+        if (!mongoDoc && !storedNotifs.length && Array.isArray(legacyMeta.notifications) && legacyMeta.notifications.length > 0) {
+            storedNotifs = legacyMeta.notifications.map(n => ({
+                ...n,
+                id: String(n.id || n._id || ''),
+                read: !!(n.read || n.isRead),
+                isRead: !!(n.read || n.isRead)
+            }));
         }
 
         // Danh sách các ID thông báo user đã chủ động xóa (không bao giờ tự sinh lại)
         const deletedIds = new Set([
             ...(Array.isArray(mongoDoc?.deleted_ids) ? mongoDoc.deleted_ids.map(String) : []),
-            ...(Array.isArray(userMeta?.deleted_notif_ids) ? userMeta.deleted_notif_ids.map(String) : [])
+            ...(Array.isArray(legacyMeta?.deleted_notif_ids) ? legacyMeta.deleted_notif_ids.map(String) : [])
         ]);
 
         if (deletedIds.size > 0) {
@@ -130,28 +127,23 @@ router.get('/', requireAuth, async (req, res) => {
         storedNotifs.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
         storedNotifs = storedNotifs.slice(0, 100);
 
-        // 6. Tự động lưu và đồng bộ lên cả MongoDB lẫn Supabase
+        // 6. Chỉ lưu vào MongoDB UserNotification (KHÔNG ghi auth.user_metadata)
         if (hasNewAutoNotifs || !mongoDoc) {
-            // Lưu MongoDB
             try {
                 await UserNotification.findOneAndUpdate(
                     { user_id: userId },
-                    { $set: { notifications: storedNotifs, updated_at: new Date() } },
+                    {
+                        $set: {
+                            notifications: storedNotifs,
+                            deleted_ids: Array.from(deletedIds).slice(-200),
+                            updated_at: new Date()
+                        }
+                    },
                     { upsert: true }
                 );
             } catch (saveErr) {
                 console.warn('[Notifications] Mongo save warn:', saveErr.message);
             }
-
-            // Đồng bộ Supabase metadata
-            try {
-                await supabaseAdmin.auth.admin.updateUserById(userId, {
-                    user_metadata: {
-                        ...userMeta,
-                        notifications: storedNotifs.slice(0, 50)
-                    }
-                });
-            } catch (supErr) { }
         }
 
         return res.json({
@@ -173,12 +165,13 @@ router.put('/:id/read', requireAuth, async (req, res) => {
         const readState = (req.body && typeof req.body.read === 'boolean') ? req.body.read : true;
 
         let notifs = [];
+        let doc = null;
         try {
-            const doc = await UserNotification.findOne({ user_id: userId }).lean();
+            doc = await UserNotification.findOne({ user_id: userId }).lean();
             if (doc && Array.isArray(doc.notifications)) notifs = doc.notifications;
         } catch (e) { }
 
-        if (!notifs.length) {
+        if (!doc && !notifs.length) {
             const meta = req.user.user_metadata || {};
             if (Array.isArray(meta.notifications)) notifs = meta.notifications;
         }
@@ -190,21 +183,11 @@ router.put('/:id/read', requireAuth, async (req, res) => {
             return n;
         });
 
-        // Cập nhật MongoDB
-        try {
-            await UserNotification.findOneAndUpdate(
-                { user_id: userId },
-                { $set: { notifications: notifs, updated_at: new Date() } },
-                { upsert: true }
-            );
-        } catch (e) { }
-
-        // Cập nhật Supabase
-        try {
-            await supabaseAdmin.auth.admin.updateUserById(userId, {
-                user_metadata: { ...(req.user.user_metadata || {}), notifications: notifs.slice(0, 50) }
-            });
-        } catch (e) { }
+        await UserNotification.findOneAndUpdate(
+            { user_id: userId },
+            { $set: { notifications: notifs, updated_at: new Date() } },
+            { upsert: true }
+        );
 
         return res.json({ success: true });
     } catch (err) {
@@ -219,33 +202,24 @@ router.put('/read-all', requireAuth, async (req, res) => {
         const userId = req.user.id;
 
         let notifs = [];
+        let doc = null;
         try {
-            const doc = await UserNotification.findOne({ user_id: userId }).lean();
+            doc = await UserNotification.findOne({ user_id: userId }).lean();
             if (doc && Array.isArray(doc.notifications)) notifs = doc.notifications;
         } catch (e) { }
 
-        if (!notifs.length) {
+        if (!doc && !notifs.length) {
             const meta = req.user.user_metadata || {};
             if (Array.isArray(meta.notifications)) notifs = meta.notifications;
         }
 
         notifs = notifs.map(n => ({ ...n, read: true, isRead: true }));
 
-        // Cập nhật MongoDB
-        try {
-            await UserNotification.findOneAndUpdate(
-                { user_id: userId },
-                { $set: { notifications: notifs, updated_at: new Date() } },
-                { upsert: true }
-            );
-        } catch (e) { }
-
-        // Cập nhật Supabase
-        try {
-            await supabaseAdmin.auth.admin.updateUserById(userId, {
-                user_metadata: { ...(req.user.user_metadata || {}), notifications: notifs.slice(0, 50) }
-            });
-        } catch (e) { }
+        await UserNotification.findOneAndUpdate(
+            { user_id: userId },
+            { $set: { notifications: notifs, updated_at: new Date() } },
+            { upsert: true }
+        );
 
         return res.json({ success: true });
     } catch (err) {
@@ -262,18 +236,21 @@ router.delete('/:id', requireAuth, async (req, res) => {
 
         let notifs = [];
         let deletedIds = [];
+        let doc = null;
         try {
-            const doc = await UserNotification.findOne({ user_id: userId }).lean();
+            doc = await UserNotification.findOne({ user_id: userId }).lean();
             if (doc && Array.isArray(doc.notifications)) notifs = doc.notifications;
             if (doc && Array.isArray(doc.deleted_ids)) deletedIds = doc.deleted_ids.map(String);
         } catch (e) { }
 
-        const meta = req.user.user_metadata || {};
-        if (!notifs.length && Array.isArray(meta.notifications)) {
-            notifs = meta.notifications;
-        }
-        if (Array.isArray(meta.deleted_notif_ids)) {
-            deletedIds = Array.from(new Set([...deletedIds, ...meta.deleted_notif_ids.map(String)]));
+        if (!doc) {
+            const meta = req.user.user_metadata || {};
+            if (!notifs.length && Array.isArray(meta.notifications)) {
+                notifs = meta.notifications;
+            }
+            if (Array.isArray(meta.deleted_notif_ids)) {
+                deletedIds = Array.from(new Set([...deletedIds, ...meta.deleted_notif_ids.map(String)]));
+            }
         }
         if (!deletedIds.includes(notifId)) {
             deletedIds.push(notifId);
@@ -283,31 +260,17 @@ router.delete('/:id', requireAuth, async (req, res) => {
 
         notifs = notifs.filter(n => String(n.id) !== notifId && String(n._id) !== notifId);
 
-        // Cập nhật MongoDB
-        try {
-            await UserNotification.findOneAndUpdate(
-                { user_id: userId },
-                {
-                    $set: {
-                        notifications: notifs,
-                        deleted_ids: deletedIds,
-                        updated_at: new Date()
-                    }
-                },
-                { upsert: true }
-            );
-        } catch (e) { }
-
-        // Cập nhật Supabase
-        try {
-            await supabaseAdmin.auth.admin.updateUserById(userId, {
-                user_metadata: {
-                    ...meta,
-                    notifications: notifs.slice(0, 50),
-                    deleted_notif_ids: deletedIds.slice(-100)
+        await UserNotification.findOneAndUpdate(
+            { user_id: userId },
+            {
+                $set: {
+                    notifications: notifs,
+                    deleted_ids: deletedIds,
+                    updated_at: new Date()
                 }
-            });
-        } catch (e) { }
+            },
+            { upsert: true }
+        );
 
         return res.json({ success: true });
     } catch (err) {
@@ -327,12 +290,13 @@ router.post('/', requireAuth, async (req, res) => {
         }
 
         let notifs = [];
+        let doc = null;
         try {
-            const doc = await UserNotification.findOne({ user_id: userId }).lean();
+            doc = await UserNotification.findOne({ user_id: userId }).lean();
             if (doc && Array.isArray(doc.notifications)) notifs = doc.notifications;
         } catch (e) { }
 
-        if (!notifs.length) {
+        if (!doc && !notifs.length) {
             const meta = req.user.user_metadata || {};
             if (Array.isArray(meta.notifications)) notifs = meta.notifications;
         }
@@ -360,27 +324,17 @@ router.post('/', requireAuth, async (req, res) => {
         notifs.unshift(newNotif);
         notifs = notifs.slice(0, 100);
 
-        // Lưu MongoDB
-        try {
-            await UserNotification.findOneAndUpdate(
-                { user_id: userId },
-                { $set: { notifications: notifs, updated_at: new Date() } },
-                { upsert: true }
-            );
-        } catch (e) { }
+        await UserNotification.findOneAndUpdate(
+            { user_id: userId },
+            { $set: { notifications: notifs, updated_at: new Date() } },
+            { upsert: true }
+        );
 
-        // Lưu Supabase
-        try {
-            await supabaseAdmin.auth.admin.updateUserById(userId, {
-                user_metadata: { ...(req.user.user_metadata || {}), notifications: notifs.slice(0, 50) }
-            });
-        } catch (e) { }
-
-        // Bắn Socket.IO thời gian thực nếu user đang mở tab
+        // Bắn Socket.IO thời gian thực nếu user đang mở tab (dedup giữa phòng user:id và legacy user_id)
         try {
             const io = req.app.get('io');
             if (io) {
-                io.to(`user_${userId}`).emit('NEW_NOTIFICATION', newNotif);
+                io.to(`user:${userId}`).to(`user_${userId}`).emit('NEW_NOTIFICATION', newNotif);
             }
         } catch (e) { }
 

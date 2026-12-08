@@ -80,11 +80,149 @@
       };
       window.BANNERS_MAP = BANNERS_MAP;
 
+      const PROFILE_FRAME_ID_TO_CLASS = {
+        vien_don: 'av-frame-simple',
+        dut_doan: 'av-frame-dash',
+        vien_kep: 'av-frame-double',
+        hao_quang: 'av-frame-glow',
+        neon: 'av-frame-neon',
+        film: 'av-frame-film',
+        vhs: 'av-frame-vhs',
+        gradient: 'av-frame-gradient',
+        trai_tim: 'av-frame-heart',
+        tai_tho: 'av-frame-bunny',
+        canh_than: 'av-frame-angel-wings',
+        sung_quy: 'av-frame-devil',
+        ech_xanh: 'av-frame-frog',
+        meo_hong: 'av-frame-cat_pink',
+        cao_cam: 'av-frame-fox_orange',
+        meo_lam: 'av-frame-cat_blue',
+        rotate: 'av-frame-rotate',
+        sam_chop: 'av-frame-lightning',
+        lap_lanh: 'av-frame-sparkle',
+        hologram: 'av-frame-hologram-v2',
+        hoang_gia: 'av-frame-royal-v2',
+        vang_oscar: 'av-frame-oscar-v2',
+        cau_vong: 'av-frame-rainbow-v2',
+        rong_bay: 'av-frame-dragon',
+        meo_den: 'av-frame-purple_glow',
+        meo_canh: 'av-frame-rose',
+        phu_thuy: 'av-frame-witch-v2',
+        thien_than: 'av-frame-angel-v2',
+        fire: 'av-frame-fire-mythic',
+        ice: 'av-frame-ice-v2',
+        lightning2: 'av-frame-lightning-mythic',
+        gold_oscar: 'av-frame-oscar-v2',
+        sakura: 'av-frame-sakura',
+        matrix: 'av-frame-matrix',
+        cyber: 'av-frame-cyber',
+        galaxy: 'av-frame-galaxy-v2',
+        phoenix: 'av-frame-phoenix',
+        diamond: 'av-frame-diamond-v2',
+        winter: 'av-frame-snow',
+        dragon_v2: 'av-frame-dragon-v2',
+        king_crown: 'av-frame-king',
+        storm_v2: 'av-frame-storm'
+      };
+
+      function _isProfileCloudSynced(res) {
+        return Boolean(res && res.success === true && !res.tokenExpired && !res.savedLocalOnly);
+      }
+
+      function _getProfileSyncWarning(res, actionLabel) {
+        if (res && res.tokenExpired) {
+          return '⚠️ Chưa đồng bộ được lên server (phiên đăng nhập hết hạn) — vui lòng tải lại / đăng nhập lại!';
+        }
+        if (res && res.success === false && res.message) {
+          return `⚠️ ${res.message}`;
+        }
+        return `⚠️ Chưa đồng bộ được ${actionLabel || 'thay đổi'} lên server (phiên hết hạn hoặc lỗi mạng) — vui lòng tải lại / đăng nhập lại!`;
+      }
+
+      function _getTabSenderId() {
+        if (typeof authService !== 'undefined' && authService && authService.instanceId) {
+          return authService.instanceId;
+        }
+        if (window.authService && window.authService.instanceId) {
+          return window.authService.instanceId;
+        }
+        if (!window._apProfileTabSenderId) {
+          window._apProfileTabSenderId = 'prof_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+        }
+        return window._apProfileTabSenderId;
+      }
+
+      function _broadcastCrossTab(channelName, payload) {
+        try {
+          if (typeof BroadcastChannel === 'undefined') return;
+          const bc = new BroadcastChannel(channelName);
+          bc.postMessage(Object.assign({}, payload, { senderId: _getTabSenderId() }));
+          bc.close();
+        } catch (e) { }
+      }
+
+      function _resolveShopFramePayload(id) {
+        const cleanId = String(id || '').trim();
+        if (!cleanId || cleanId === 'frame_none' || cleanId === 'none') {
+          return { id: 'frame_none', frameUrl: '', frameClass: '' };
+        }
+        let frameUrl = '';
+        let frameClass = '';
+
+        if (/^(https?:\/\/|data:image\/)/i.test(cleanId)) {
+          frameUrl = cleanId;
+        } else {
+          const shopItem = (window._shopFramesMap && window._shopFramesMap[cleanId]) || null;
+          if (shopItem) {
+            if (typeof shopItem === 'string') frameUrl = shopItem;
+            else {
+              if (shopItem.frameImg) frameUrl = shopItem.frameImg;
+              if (shopItem.class) frameClass = shopItem.class;
+            }
+          }
+          if (!frameUrl && window.DISCORD_FRAMES_MAP && window.DISCORD_FRAMES_MAP[cleanId]) {
+            frameUrl = window.DISCORD_FRAMES_MAP[cleanId];
+          }
+          if (!frameUrl && typeof window.resolveFrameUrl === 'function') {
+            try {
+              const resolvedUrl = window.resolveFrameUrl(cleanId);
+              if (resolvedUrl) frameUrl = resolvedUrl;
+            } catch (e) { }
+          }
+          if (!frameUrl && !frameClass) {
+            const globalClassMap = (typeof window.FRAME_ID_TO_CLASS === 'object' && window.FRAME_ID_TO_CLASS) || PROFILE_FRAME_ID_TO_CLASS;
+            if (Object.prototype.hasOwnProperty.call(globalClassMap, cleanId)) {
+              frameClass = globalClassMap[cleanId];
+            } else if (Object.prototype.hasOwnProperty.call(PROFILE_FRAME_ID_TO_CLASS, cleanId)) {
+              frameClass = PROFILE_FRAME_ID_TO_CLASS[cleanId];
+            } else if (cleanId.startsWith('av-frame-')) {
+              frameClass = cleanId;
+            }
+          }
+        }
+
+        if (frameUrl) {
+          frameClass = '';
+        } else if (frameClass) {
+          frameUrl = '';
+        }
+
+        return { id: cleanId, frameUrl, frameClass };
+      }
+
       function applyEquippedBanner(coverEl, u) {
         const targets = coverEl ? [coverEl] : Array.from(document.querySelectorAll('#sidebarCoverEl, .sidebar-cover, #rightCoverEl, .avatar-panel-cover'));
-        const bannerId = (u && (u.equippedBanner || u.equipped_banner)) || localStorage.getItem('ap_equipped_banner') || 'banner_default';
+        const rawBanner = u && (u.equippedBanner !== undefined ? u.equippedBanner
+          : (u.equipped_banner !== undefined ? u.equipped_banner
+            : (u.banner_aura !== undefined ? u.banner_aura : u.profile_aura)));
+        const bannerId = (rawBanner !== undefined && rawBanner !== null)
+          ? (rawBanner || 'banner_default')
+          : (localStorage.getItem('ap_equipped_banner') || 'banner_default');
         const validMap = window.BANNERS_MAP || BANNERS_MAP;
         const cleanId = validMap[bannerId] ? bannerId : 'banner_default';
+        const rawCover = (u && u.profileCover !== undefined) ? u.profileCover
+          : (u && u.profile_cover !== undefined ? u.profile_cover : localStorage.getItem('ap_profile_cover'));
+        const safeCoverUrl = (cleanId === 'banner_default' && rawCover) ? _safeUrl(String(rawCover), '') : '';
 
         targets.forEach(el => {
           if (!el) return;
@@ -92,19 +230,27 @@
           const isRight = el.classList.contains('avatar-panel-cover') || el.id === 'rightCoverEl';
           if (typeof window.applyBannerSurfaceClass === 'function') {
             window.applyBannerSurfaceClass(el, cleanId, isSidebar ? 'sidebar' : (isRight ? 'right' : ''));
-            return;
+          } else {
+            Array.from(el.classList).forEach(c => {
+              if (c.startsWith('ap-banner-') || c.startsWith('ap-bn-')) el.classList.remove(c);
+            });
+            el.classList.add('ap-banner-surface', `ap-banner-${cleanId}`, `ap-bn-${cleanId}`);
+            el.classList.toggle('has-custom-banner', cleanId !== 'banner_default' && cleanId !== 'none');
+            el.style.removeProperty('background');
+            el.style.removeProperty('background-image');
+            if (isSidebar) {
+              el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;min-height:100%;border-radius:inherit;z-index:1;overflow:hidden;';
+            } else if (isRight) {
+              el.style.cssText = 'height:105px;min-height:105px;position:relative;overflow:hidden;flex-shrink:0;';
+            }
           }
-          Array.from(el.classList).forEach(c => {
-            if (c.startsWith('ap-banner-') || c.startsWith('ap-bn-')) el.classList.remove(c);
-          });
-          el.classList.add('ap-banner-surface', `ap-banner-${cleanId}`, `ap-bn-${cleanId}`);
-          el.classList.toggle('has-custom-banner', cleanId !== 'banner_default' && cleanId !== 'none');
-          el.style.removeProperty('background');
-          el.style.removeProperty('background-image');
-          if (isSidebar) {
-            el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;min-height:100%;border-radius:inherit;z-index:1;overflow:hidden;';
-          } else if (isRight) {
-            el.style.cssText = 'height:105px;min-height:105px;position:relative;overflow:hidden;flex-shrink:0;';
+          if (safeCoverUrl) {
+            el.style.backgroundImage = `url("${safeCoverUrl.replace(/"/g, '\\"')}")`;
+            el.style.backgroundSize = 'cover';
+            el.style.backgroundPosition = 'center';
+            el.classList.add('has-custom-banner');
+          } else {
+            el.style.removeProperty('background-image');
           }
         });
 
@@ -112,9 +258,73 @@
         if (typeof window.applyProfileBannerAura === 'function') {
           window.applyProfileBannerAura(cleanId);
         }
-        window.dispatchEvent(new CustomEvent('aphim:banner-equipped', { detail: { bannerId: cleanId } }));
+        window.dispatchEvent(new CustomEvent('aphim:banner-equipped', { detail: { bannerId: cleanId, profileCover: safeCoverUrl } }));
       }
       window.applyEquippedBanner = applyEquippedBanner;
+
+      async function updateProfileCover(coverUrl, auraId) {
+        const cleanCover = coverUrl ? _safeUrl(String(coverUrl), '') : '';
+        if (coverUrl && !cleanCover) {
+          if (typeof showToast === 'function') showToast('⚠️ URL ảnh bìa không hợp lệ!', 'warning');
+          return { success: false };
+        }
+        const cleanAura = auraId !== undefined
+          ? String(auraId || '').trim()
+          : ((currentUser && (currentUser.banner_aura || currentUser.profile_aura || currentUser.equippedBanner || currentUser.equipped_banner)) || '');
+        const normalizedAura = (cleanAura && cleanAura !== 'banner_default' && cleanAura !== 'none') ? cleanAura : '';
+
+        if (!currentUser) currentUser = getUser() || {};
+        currentUser.profileCover = cleanCover;
+        currentUser.profile_cover = cleanCover;
+        if (auraId !== undefined) {
+          currentUser.banner_aura = normalizedAura;
+          currentUser.profile_aura = normalizedAura;
+          currentUser.equippedBanner = normalizedAura || 'banner_default';
+          currentUser.equipped_banner = normalizedAura || 'banner_default';
+        }
+        try {
+          if (cleanCover) localStorage.setItem('ap_profile_cover', cleanCover);
+          else localStorage.removeItem('ap_profile_cover');
+          if (auraId !== undefined) localStorage.setItem('ap_equipped_banner', normalizedAura || 'banner_default');
+          localStorage.setItem('cinestream_user', JSON.stringify(currentUser));
+        } catch (e) { }
+
+        const payload = {
+          profile_cover: cleanCover,
+          profileCover: cleanCover,
+          banner_aura: normalizedAura,
+          profile_aura: normalizedAura,
+          bannerAura: normalizedAura,
+          profileAura: normalizedAura
+        };
+        if (auraId !== undefined) {
+          payload.equippedBanner = normalizedAura || 'banner_default';
+          payload.equipped_banner = normalizedAura || 'banner_default';
+        }
+
+        let res = null;
+        if (typeof authService !== 'undefined' && typeof authService.updateProfile === 'function') {
+          try {
+            res = await authService.updateProfile(payload);
+          } catch (e) {
+            res = { success: false, savedLocalOnly: true, message: 'Không thể kết nối máy chủ khi lưu ảnh bìa.' };
+          }
+        }
+        if (!_isProfileCloudSynced(res)) {
+          if (typeof showToast === 'function') showToast(_getProfileSyncWarning(res, 'ảnh bìa / hào quang'), 'warning', 4000);
+          return { success: false, res };
+        }
+        if (res.user) {
+          currentUser = { ...currentUser, ...res.user };
+        }
+        applyEquippedBanner(null, currentUser);
+        if (typeof showToast === 'function') showToast('✅ Đã lưu & đồng bộ ảnh bìa hồ sơ thành công!', 'success');
+        const uid = currentUser && (currentUser.id || currentUser._id || currentUser.email);
+        _broadcastCrossTab('ap_user_sync', { type: 'banner_updated', bannerId: currentUser.equippedBanner || 'banner_default', profileCover: currentUser.profileCover || '' });
+        _broadcastCrossTab('aphim_cloud_sync_bus', { type: 'cloud_data_synced', userId: uid, timestamp: Date.now() });
+        return { success: true, res };
+      }
+      window.updateProfileCover = updateProfileCover;
 
       function initSidebar() {
         let u = currentUser || getUser();
@@ -424,11 +634,15 @@
           updateSidebarBio(currentUser);
           closeBioModal();
 
-          let cloudRes = { success: true };
+          let cloudRes = null;
           if (typeof authService !== 'undefined') {
             if (authService.currentUser) authService.currentUser.bio = newBio;
             if (typeof authService.updateProfile === 'function') {
-              cloudRes = await authService.updateProfile({ bio: newBio });
+              try {
+                cloudRes = await authService.updateProfile({ bio: newBio });
+              } catch (err) {
+                cloudRes = { success: false, savedLocalOnly: true, message: 'Không thể kết nối máy chủ để đồng bộ tiểu sử.' };
+              }
               if (cloudRes && cloudRes.user) {
                 currentUser = { ...currentUser, ...cloudRes.user };
                 updateSidebarBio(currentUser);
@@ -436,10 +650,18 @@
             }
           }
 
-          if (cloudRes && cloudRes.success === false && cloudRes.tokenExpired) {
-            if (typeof showToast === 'function') showToast('⚠️ Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại để đồng bộ tiểu sử!', 'error');
+          if (!_isProfileCloudSynced(cloudRes)) {
+            const warnMsg = _getProfileSyncWarning(cloudRes, 'tiểu sử');
+            if (typeof showToast === 'function') showToast(warnMsg, 'error', 4000);
+            else alert(warnMsg);
             return;
           }
+
+          if (window._apAccountFormSnapshot) {
+            window._apAccountFormSnapshot.bio = newBio;
+          }
+          const uid = currentUser && (currentUser.id || currentUser._id || currentUser.email);
+          _broadcastCrossTab('aphim_cloud_sync_bus', { type: 'cloud_data_synced', userId: uid, timestamp: Date.now() });
 
           if (typeof showToast === 'function') {
             showToast('✅ Đã lưu & đồng bộ tiểu sử thành công!', 'success');
@@ -1253,6 +1475,19 @@
           : `<span style="width:100%;height:100%;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#fde68a 0%,#f59e0b 100%);font-size:26px;font-weight:900;color:#1a1000;box-shadow:0 4px 14px rgba(245,158,11,0.32),inset 0 1px 2px rgba(255,255,255,0.55);">${_escHtml(letter)}</span>`;
         const avatarHtml = typeof renderAvatarWithFrame === 'function' ? renderAvatarWithFrame(innerContent, 68, frameInfo) : innerContent;
         const coins = getProfileCoins(u);
+        const _snapNormGender = typeof normalizeUserGender === 'function' ? (normalizeUserGender(u.gender) || 'other') : (u.gender || 'other');
+        const _snapCurIcon = typeof getUserNameIcon === 'function' ? getUserNameIcon(u) : (u.nameIcon || u.name_icon || '');
+        const _snapIsPublic = u.isPublic !== undefined ? u.isPublic !== false : localStorage.getItem('ap_privacy') !== 'false';
+        const _snapInitialBio = (u && typeof u.bio === 'string') ? u.bio : (localStorage.getItem('user_bio') || '');
+        window._apAccountFormSnapshot = {
+          displayName: String(u.displayName || u.name || '').trim(),
+          phone: String(u.phone || '').trim(),
+          birthday: String(u.birthday || '2000-01-01'),
+          gender: _snapNormGender,
+          nameIcon: _snapCurIcon,
+          isPublic: _snapIsPublic,
+          bio: String(_snapInitialBio || '').trim().slice(0, 240)
+        };
 
         return `
         <div class="panel-card">
@@ -1361,7 +1596,7 @@
                             </div>
                             <div class="form-group form-group-full" style="margin-bottom:0;">
                                 ${(function () {
-                                  const initialBio = (typeof u.bio === 'string' && u.bio) ? u.bio : (localStorage.getItem('user_bio') || '');
+                                  const initialBio = (u && typeof u.bio === 'string') ? u.bio : (localStorage.getItem('user_bio') || '');
                                   const bioPresets = [
                                     { label: 'Mọt phim bộ', text: 'Mọt phim bộ chính hiệu, thích cày xuyên đêm' },
                                     { label: 'Fan phim chiếu rạp', text: 'Fan cứng phim chiếu rạp & bom tấn điện ảnh' },
@@ -1677,7 +1912,11 @@
           }
         }
 
-        // ── Animate the grid out then swap ──
+        // ── Animate the grid out then swap (sequence-guarded against overlapping refreshes) ──
+        window._shopFastRefreshSeq = (window._shopFastRefreshSeq || 0) + 1;
+        const myRefreshSeq = window._shopFastRefreshSeq;
+        clearTimeout(window._shopFastRefreshTimer);
+
         const slideOut = direction === 'next' ? 'translateX(-28px)' :
           direction === 'prev' ? 'translateX(28px)' : 'translateX(0)';
         const slideIn = direction === 'next' ? 'translateX(28px)' :
@@ -1688,23 +1927,30 @@
         gridEl.style.transform = slideOut;
 
         requestAnimationFrame(function () {
-          setTimeout(function () {
+          window._shopFastRefreshTimer = setTimeout(function () {
+            if (myRefreshSeq !== window._shopFastRefreshSeq) return;
+            const liveGrid = panel.querySelector('.shop-items-grid');
+            const liveInfo = panel.querySelector('.shop-page-info-bar');
+            const liveCount = panel.querySelector('.shop-count-label');
+            const liveBar = panel.querySelector('.shop-pagination-bar');
+            if (!liveGrid) return;
+
             // Swap the grid
             newGrid.style.opacity = '0';
             newGrid.style.transform = slideIn;
-            gridEl.replaceWith(newGrid);
+            liveGrid.replaceWith(newGrid);
 
             // Swap page info bar (Hiển thị X / Y)
-            if (newInfo && infoEl) infoEl.replaceWith(newInfo);
-            if (newCount && countEl) countEl.replaceWith(newCount);
+            if (newInfo && liveInfo) liveInfo.replaceWith(newInfo);
+            if (newCount && liveCount) liveCount.replaceWith(newCount);
 
             // Swap pagination bar
-            if (newBar && pageBar) pageBar.replaceWith(newBar);
-            else if (newBar && !pageBar) {
+            if (newBar && liveBar) liveBar.replaceWith(newBar);
+            else if (newBar && !liveBar) {
               const shopBody = panel.querySelector('.shop-body-scroll') || panel;
               if (shopBody) shopBody.appendChild(newBar);
-            } else if (!newBar && pageBar) {
-              pageBar.remove();
+            } else if (!newBar && liveBar) {
+              liveBar.remove();
             }
 
             // Animate the new grid in
@@ -1809,14 +2055,49 @@
         if (!u) u = currentUser || (typeof getUser === 'function' ? getUser() : null) || {};
         const coins = getProfileCoins(u);
 
-        // User inventory & equipped items
-        let userItems = [];
-        try { userItems = JSON.parse(localStorage.getItem('ap_user_items') || '["frame_none","color_default","banner_default","frame_single"]'); } catch (e) { userItems = ["frame_none", "color_default", "banner_default"]; }
+        // User inventory & equipped items (read from user object u first, fallback to localStorage only if missing on u)
+        let localItems = [];
+        try { localItems = JSON.parse(localStorage.getItem('ap_user_items') || '["frame_none","color_default","banner_default","frame_single"]'); } catch (e) { localItems = ["frame_none", "color_default", "banner_default"]; }
+        if (!Array.isArray(localItems)) localItems = ["frame_none", "color_default", "banner_default"];
+        const serverOwned = (u && (Array.isArray(u.ownedItems) ? u.ownedItems : (Array.isArray(u.owned_items) ? u.owned_items : null))) || null;
+        let userItems = (serverOwned && serverOwned.length > 0) ? serverOwned.slice() : localItems.slice();
+        ['frame_none', 'color_default', 'banner_default'].forEach(defId => { if (!userItems.includes(defId)) userItems.push(defId); });
+        if (u && Array.isArray(u.ownedFrames)) u.ownedFrames.forEach(x => { if (x && !userItems.includes(x)) userItems.push(x); });
+        if (u && Array.isArray(u.owned_frames)) u.owned_frames.forEach(x => { if (x && !userItems.includes(x)) userItems.push(x); });
+        if (u && Array.isArray(u.ownedBanners)) u.ownedBanners.forEach(x => { if (x && !userItems.includes(x)) userItems.push(x); });
+        if (u && Array.isArray(u.owned_banners)) u.owned_banners.forEach(x => { if (x && !userItems.includes(x)) userItems.push(x); });
 
-        const equippedFrame = localStorage.getItem('ap_equipped_frame') || 'frame_none';
-        const equippedColor = localStorage.getItem('ap_equipped_color') || 'color_default';
-        const equippedBanner = localStorage.getItem('ap_equipped_banner') || 'banner_default';
-        const equippedBadgeText = typeof getEquippedBadge === 'function' ? getEquippedBadge(u) : (localStorage.getItem('ap_equipped_badge') || 'LV.15');
+        const rawUFrame = (u && u.equippedFrame !== undefined && u.equippedFrame !== null)
+          ? u.equippedFrame
+          : (u && u.equipped_frame !== undefined && u.equipped_frame !== null ? u.equipped_frame : undefined);
+        const equippedFrame = (rawUFrame !== undefined)
+          ? (rawUFrame || 'frame_none')
+          : (localStorage.getItem('ap_equipped_frame') || localStorage.getItem('ap_frame_id') || 'frame_none');
+
+        const rawUColor = (u && u.equippedColor !== undefined && u.equippedColor !== null)
+          ? u.equippedColor
+          : (u && u.equipped_color !== undefined && u.equipped_color !== null ? u.equipped_color : undefined);
+        const equippedColor = (rawUColor !== undefined)
+          ? (rawUColor || 'color_default')
+          : (localStorage.getItem('ap_equipped_color') || localStorage.getItem('ap_name_color') || 'color_default');
+
+        const rawUBanner = (u && u.equippedBanner !== undefined && u.equippedBanner !== null)
+          ? u.equippedBanner
+          : (u && u.equipped_banner !== undefined && u.equipped_banner !== null
+            ? u.equipped_banner
+            : (u && u.banner_aura !== undefined && u.banner_aura !== null ? u.banner_aura : undefined));
+        const equippedBanner = (rawUBanner !== undefined)
+          ? (rawUBanner || 'banner_default')
+          : (localStorage.getItem('ap_equipped_banner') || 'banner_default');
+
+        const rawUBadge = (u && u.equippedBadge !== undefined && u.equippedBadge !== null)
+          ? u.equippedBadge
+          : (u && u.equipped_badge !== undefined && u.equipped_badge !== null
+            ? u.equipped_badge
+            : (u && u.badge !== undefined && u.badge !== null ? u.badge : undefined));
+        const equippedBadgeText = (rawUBadge !== undefined && rawUBadge !== '')
+          ? rawUBadge
+          : (typeof getEquippedBadge === 'function' ? getEquippedBadge(u) : (localStorage.getItem('ap_equipped_badge') || 'LV.15'));
         const shopStageMode = window._shopPreviewStage || 'dark';
         const isStageDark = shopStageMode === 'dark';
 
@@ -2086,8 +2367,7 @@
           if (curCat === 'name_color') isEquipped = equippedColor === item.id;
           if (curCat === 'banner') isEquipped = equippedBanner === item.id;
           if (curCat === 'badge') {
-            const currentBadge = typeof getEquippedBadge === 'function' ? getEquippedBadge(freshUser) : (localStorage.getItem('ap_equipped_badge') || 'LV.15');
-            isEquipped = (currentBadge === item.badgeText) || (currentBadge.includes(item.badgeText));
+            isEquipped = isBadgeItemEquipped(item);
           }
 
           const itemDisplayName = typeof getShopItemName === 'function' ? getShopItemName(item) : (item.name || '');
@@ -2327,119 +2607,162 @@
       }
       window.setShopPreviewStage = setShopPreviewStage;
 
-      function equipShopItem(cat, id) {
+      function _buildShopEquipPayload(cat, id) {
+        if (!currentUser) currentUser = getUser() || {};
         if (cat === 'frame') {
-          localStorage.setItem('ap_equipped_frame', id);
-          localStorage.setItem('ap_frame_id', id);
-          if (id === 'frame_none' || id === 'none') {
-            localStorage.removeItem('ap_frame_url');
-            localStorage.removeItem('ap_equipped_frame_url');
-            localStorage.removeItem('ap_frame_class');
-            if (currentUser) {
-              currentUser.equippedFrame = 'frame_none';
-              currentUser.equippedFrameUrl = '';
-              currentUser.equippedFrameClass = '';
-              try { localStorage.setItem('cinestream_user', JSON.stringify(currentUser)); } catch (e) { }
-            }
-            if (typeof authService !== 'undefined') {
-              if (authService.currentUser) {
-                authService.currentUser.equippedFrame = 'frame_none';
-                authService.currentUser.equippedFrameUrl = '';
-                authService.currentUser.equippedFrameClass = '';
-              }
-              if (typeof authService.saveUser === 'function' && currentUser) authService.saveUser(currentUser);
-              if (typeof authService.updateProfile === 'function') {
-                authService.updateProfile({ equippedFrame: 'frame_none', equippedFrameUrl: '', equippedFrameClass: '' });
-              }
-            }
-          } else {
-            const item = (window._shopFramesMap && window._shopFramesMap[id]) || (window.DISCORD_FRAMES_MAP && window.DISCORD_FRAMES_MAP[id]);
-            if (item) {
-              const frameUrl = typeof item === 'string' ? item : (item.frameImg || '');
-              const frameClass = typeof item === 'object' ? (item.class || '') : '';
-              localStorage.setItem('ap_frame_url', frameUrl);
-              localStorage.setItem('ap_equipped_frame_url', frameUrl);
-              localStorage.setItem('ap_frame_class', frameClass);
-              if (currentUser) {
-                currentUser.equippedFrame = id;
-                currentUser.equippedFrameUrl = frameUrl;
-                currentUser.equippedFrameClass = frameClass;
-                try { localStorage.setItem('cinestream_user', JSON.stringify(currentUser)); } catch (e) { }
-              }
-              if (typeof authService !== 'undefined') {
-                if (authService.currentUser) {
-                  authService.currentUser.equippedFrame = id;
-                  authService.currentUser.equippedFrameUrl = frameUrl;
-                  authService.currentUser.equippedFrameClass = frameClass;
-                }
-                if (typeof authService.saveUser === 'function' && currentUser) authService.saveUser(currentUser);
-                if (typeof authService.updateProfile === 'function') {
-                  authService.updateProfile({ equippedFrame: id, equippedFrameUrl: frameUrl, equippedFrameClass: frameClass });
-                }
-              }
-            }
-          }
+          const resolved = _resolveShopFramePayload(id);
+          return {
+            cat: 'frame',
+            payload: {
+              equipped_frame: resolved.id,
+              equipped_frame_url: resolved.frameUrl,
+              equipped_frame_class: resolved.frameClass,
+              equippedFrame: resolved.id,
+              equippedFrameUrl: resolved.frameUrl,
+              equippedFrameClass: resolved.frameClass
+            },
+            meta: resolved
+          };
         }
         if (cat === 'name_color') {
-          localStorage.setItem('ap_equipped_color', id);
-          if (currentUser) {
-            currentUser.equippedColor = id;
-            try { localStorage.setItem('cinestream_user', JSON.stringify(currentUser)); } catch (e) { }
-          }
-          if (typeof authService !== 'undefined') {
-            if (authService.currentUser) authService.currentUser.equippedColor = id;
-            if (typeof authService.saveUser === 'function' && currentUser) authService.saveUser(currentUser);
-            if (typeof authService.updateProfile === 'function') authService.updateProfile({ equippedColor: id });
-          }
+          const cleanColor = String(id || 'color_default').trim() || 'color_default';
+          return {
+            cat: 'name_color',
+            payload: {
+              equippedColor: cleanColor,
+              equipped_color: cleanColor
+            },
+            meta: { id: cleanColor }
+          };
         }
         if (cat === 'banner') {
-          localStorage.setItem('ap_equipped_banner', id);
-          if (currentUser) {
-            currentUser.equippedBanner = id;
-            try { localStorage.setItem('cinestream_user', JSON.stringify(currentUser)); } catch (e) { }
-          }
-          if (typeof authService !== 'undefined') {
-            if (authService.currentUser) authService.currentUser.equippedBanner = id;
-            if (typeof authService.saveUser === 'function' && currentUser) authService.saveUser(currentUser);
-            if (typeof authService.updateProfile === 'function') authService.updateProfile({ equippedBanner: id });
-          }
-          applyEquippedBanner(null, currentUser);
-          try {
-            if (typeof BroadcastChannel !== 'undefined') {
-              const bc = new BroadcastChannel('ap_user_sync');
-              bc.postMessage({ type: 'banner_updated', bannerId: id });
-              bc.close();
-            }
-          } catch (_) { }
+          const cleanRaw = String(id || 'banner_default').trim() || 'banner_default';
+          const isUrlCover = /^(https?:\/\/|\/|data:image\/(png|jpe?g|webp|gif);base64,)/i.test(cleanRaw);
+          const bannerId = isUrlCover ? 'banner_default' : cleanRaw;
+          const auraVal = (bannerId !== 'banner_default' && bannerId !== 'none') ? bannerId : '';
+          const coverVal = isUrlCover ? _safeUrl(cleanRaw, '') : '';
+          return {
+            cat: 'banner',
+            payload: {
+              equippedBanner: bannerId,
+              equipped_banner: bannerId,
+              banner_aura: auraVal,
+              profile_aura: auraVal,
+              bannerAura: auraVal,
+              profileAura: auraVal,
+              profile_cover: coverVal,
+              profileCover: coverVal
+            },
+            meta: { bannerId, auraVal, coverVal }
+          };
         }
         if (cat === 'badge') {
-          const item = (window._apShopBadges || []).find(b => b.id === id);
-          const badgeText = item ? item.badgeText : id;
-          localStorage.setItem('ap_equipped_badge', badgeText);
-          localStorage.setItem('ap_equipped_title', badgeText);
-          if (currentUser) {
-            currentUser.equippedBadge = badgeText;
-            currentUser.badge = badgeText;
-            try {
-              localStorage.setItem('A Phim_user', JSON.stringify(currentUser));
-              localStorage.setItem('user', JSON.stringify(currentUser));
-              localStorage.setItem('cinestream_user', JSON.stringify(currentUser));
-            } catch (e) { }
-          }
-          if (typeof authService !== 'undefined') {
-            if (authService.currentUser) {
-              authService.currentUser.equippedBadge = badgeText;
-              authService.currentUser.badge = badgeText;
+          const badgeList = window._apShopBadges
+            || (window.AP_PROFILE_SHOP_DATA && window.AP_PROFILE_SHOP_DATA.allShopData && window.AP_PROFILE_SHOP_DATA.allShopData.badge)
+            || [];
+          const item = badgeList.find(b => b.id === id);
+          const badgeText = item
+            ? (item.id === 'badge_default' ? ('LV.' + Math.max(1, Number(currentUser && currentUser.level) || 15)) : item.badgeText)
+            : (id === 'badge_default' ? '' : String(id || ''));
+          return {
+            cat: 'badge',
+            payload: {
+              equippedBadge: badgeText,
+              equipped_badge: badgeText,
+              badge: badgeText
+            },
+            meta: { id, badgeText }
+          };
+        }
+        return null;
+      }
+
+      function _applyLocalShopEquipState(cat, built) {
+        if (!built) return;
+        if (!currentUser) currentUser = getUser() || {};
+
+        if (cat === 'frame') {
+          const { id: frameId, frameUrl, frameClass } = built.meta;
+          try {
+            localStorage.setItem('ap_equipped_frame', frameId);
+            localStorage.setItem('ap_frame_id', frameId);
+            if (frameUrl) {
+              localStorage.setItem('ap_frame_url', frameUrl);
+              localStorage.setItem('ap_equipped_frame_url', frameUrl);
+              localStorage.removeItem('ap_frame_class');
+            } else if (frameClass) {
+              localStorage.removeItem('ap_frame_url');
+              localStorage.removeItem('ap_equipped_frame_url');
+              localStorage.setItem('ap_frame_class', frameClass);
+            } else {
+              localStorage.removeItem('ap_frame_url');
+              localStorage.removeItem('ap_equipped_frame_url');
+              localStorage.removeItem('ap_frame_class');
             }
-            if (typeof authService.saveUser === 'function' && currentUser) authService.saveUser(currentUser);
-            if (typeof authService.updateProfile === 'function') authService.updateProfile({ equippedBadge: badgeText, badge: badgeText });
+          } catch (e) { }
+          currentUser.equippedFrame = frameId;
+          currentUser.equipped_frame = frameId;
+          currentUser.equippedFrameUrl = frameUrl;
+          currentUser.equipped_frame_url = frameUrl;
+          currentUser.equippedFrameClass = frameClass;
+          currentUser.equipped_frame_class = frameClass;
+        } else if (cat === 'name_color') {
+          const colorId = built.meta.id;
+          try {
+            localStorage.setItem('ap_equipped_color', colorId);
+            localStorage.setItem('ap_name_color', colorId);
+          } catch (e) { }
+          currentUser.equippedColor = colorId;
+          currentUser.equipped_color = colorId;
+        } else if (cat === 'banner') {
+          const { bannerId, auraVal, coverVal } = built.meta;
+          try {
+            localStorage.setItem('ap_equipped_banner', bannerId);
+            if (coverVal) localStorage.setItem('ap_profile_cover', coverVal);
+            else localStorage.removeItem('ap_profile_cover');
+          } catch (e) { }
+          currentUser.equippedBanner = bannerId;
+          currentUser.equipped_banner = bannerId;
+          currentUser.banner_aura = auraVal;
+          currentUser.profile_aura = auraVal;
+          currentUser.bannerAura = auraVal;
+          currentUser.profileAura = auraVal;
+          currentUser.profileCover = coverVal;
+          currentUser.profile_cover = coverVal;
+        } else if (cat === 'badge') {
+          const badgeText = built.meta.badgeText;
+          try {
+            localStorage.setItem('ap_equipped_badge', badgeText);
+            localStorage.setItem('ap_equipped_title', badgeText);
+          } catch (e) { }
+          currentUser.equippedBadge = badgeText;
+          currentUser.equipped_badge = badgeText;
+          currentUser.badge = badgeText;
+        }
+
+        try {
+          localStorage.setItem('cinestream_user', JSON.stringify(currentUser));
+          if (cat === 'badge') {
+            localStorage.setItem('A Phim_user', JSON.stringify(currentUser));
+            localStorage.setItem('user', JSON.stringify(currentUser));
+          }
+        } catch (e) { }
+
+        if (typeof authService !== 'undefined') {
+          if (authService.currentUser) {
+            Object.assign(authService.currentUser, built.payload);
+          }
+          if (typeof authService.saveUser === 'function' && currentUser) {
+            authService.saveUser(currentUser);
           }
         }
 
-        if (typeof showToast === 'function') showToast('Đã trang bị vật phẩm thành công!', 'success');
-        else alert('🎉 Đã trang bị vật phẩm!');
+        if (cat === 'banner') {
+          applyEquippedBanner(null, currentUser);
+        }
+      }
 
-        // Đồng bộ Header, Mobile Drawer, Bottom Nav & Sidebar ngay tức thì (0ms)
+      function _syncShopProfileUI() {
         if (typeof updateUserUI === 'function') updateUserUI();
         if (typeof updateMobileMenuUser === 'function') updateMobileMenuUser();
         if (typeof rebuildMobileMenu === 'function') rebuildMobileMenu();
@@ -2462,13 +2785,11 @@
           rightAvatarEl.innerHTML = typeof renderAvatarWithFrame === 'function' ? renderAvatarWithFrame(innerContent, 80, frameInfo) : innerContent;
         }
 
-        // Đồng bộ ô input Tên hiển thị nếu đang ở tab account
         const accNameInput = document.getElementById('accDisplayName');
         if (accNameInput && currentUser) {
           accNameInput.value = currentUser.displayName || currentUser.name || '';
         }
 
-        // Đồng bộ header dropdown name
         const headerNameText = document.querySelector('.ap-user-name-text');
         if (headerNameText && typeof applyEquippedNameColor === 'function') {
           applyEquippedNameColor(headerNameText, currentUser);
@@ -2477,25 +2798,87 @@
         if (dropdownNameText && typeof applyEquippedNameColor === 'function') {
           applyEquippedNameColor(dropdownNameText, currentUser);
         }
+      }
 
-        // Phát sự kiện realtime toàn hệ thống và các tab
+      async function equipShopItem(cat, id) {
+        if (!currentUser) currentUser = getUser() || {};
+        const built = _buildShopEquipPayload(cat, id);
+        if (!built) return { success: false };
+
+        window._apEquipSeq = (window._apEquipSeq || 0) + 1;
+        const mySeq = window._apEquipSeq;
+
+        // Cập nhật UI tức thì trên tab hiện tại (0ms) — KHÔNG phát BroadcastChannel trước khi server lưu xong!
+        _applyLocalShopEquipState(cat, built);
+        _syncShopProfileUI();
+        _shopFastRefresh(null);
+
+        let res = null;
+        if (typeof authService !== 'undefined' && typeof authService.updateProfile === 'function') {
+          try {
+            res = await authService.updateProfile(built.payload);
+          } catch (err) {
+            console.warn('[ShopEquip] updateProfile error:', err);
+            res = { success: false, savedLocalOnly: true, message: 'Lỗi kết nối máy chủ khi lưu vật phẩm.' };
+          }
+        } else {
+          res = { success: false, savedLocalOnly: true, message: 'Dịch vụ xác thực chưa sẵn sàng.' };
+        }
+
+        if (!_isProfileCloudSynced(res)) {
+          if (mySeq === window._apEquipSeq) {
+            const warnMsg = _getProfileSyncWarning(res, 'vật phẩm trang bị');
+            if (typeof showToast === 'function') showToast(warnMsg, 'warning', 4000);
+            else alert(warnMsg);
+          }
+          return { success: false, res };
+        }
+
+        if (res.user) {
+          currentUser = Object.assign({}, currentUser, res.user);
+        }
+        if (cat === 'banner') {
+          applyEquippedBanner(null, currentUser);
+        }
+        _syncShopProfileUI();
+        _shopFastRefresh(null);
+
+        // Phát sự kiện & BroadcastChannel CHỈ SAU KHI server đã lưu thành công (kèm senderId chống tự nhận lại)
         try {
           window.dispatchEvent(new CustomEvent('ap:user-updated', { detail: currentUser }));
           window.dispatchEvent(new CustomEvent('auth:profileUpdated', { detail: currentUser }));
-          if (typeof BroadcastChannel !== 'undefined') {
-            const bc = new BroadcastChannel('ap_user_sync');
-            bc.postMessage({ type: 'item_equipped', category: cat, id: id, user: currentUser });
-            bc.close();
-            const bc2 = new BroadcastChannel('aphim_cloud_sync_bus');
-            bc2.postMessage({ type: 'cloud_data_synced', userId: currentUser.id || currentUser._id, timestamp: Date.now() });
-            bc2.close();
+          if (cat === 'banner') {
+            _broadcastCrossTab('ap_user_sync', {
+              type: 'banner_updated',
+              bannerId: built.meta.bannerId,
+              profileCover: built.meta.coverVal
+            });
           }
+          _broadcastCrossTab('ap_user_sync', {
+            type: 'item_equipped',
+            category: cat,
+            id: id,
+            user: currentUser
+          });
+          _broadcastCrossTab('aphim_cloud_sync_bus', {
+            type: 'cloud_data_synced',
+            userId: currentUser && (currentUser.id || currentUser._id),
+            timestamp: Date.now()
+          });
         } catch (e) { }
 
-        _shopFastRefresh(null);
+        if (mySeq === window._apEquipSeq) {
+          if (typeof showToast === 'function') showToast('Đã trang bị vật phẩm thành công!', 'success');
+          else alert('🎉 Đã trang bị vật phẩm!');
+        }
+        return { success: true, res };
       }
+      window.equipShopItem = equipShopItem;
 
-      function buyAndEquipItem(cat, id, price, name) {
+      async function buyAndEquipItem(cat, id, price, name) {
+        if (window._apShopPurchaseInFlight) return { success: false };
+        if (!currentUser) currentUser = getUser() || {};
+
         let currentXu = getProfileCoins(currentUser);
         const vnName = (typeof getShopItemName === 'function' ? getShopItemName(name || id) : name) || name;
 
@@ -2509,86 +2892,172 @@
           } else {
             alert(`Bạn cần thêm ${diff} Xu để mua "${vnName}". Vui lòng nạp thêm Xu!`);
           }
-          return;
+          return { success: false };
         }
 
-        currentXu -= price;
-        localStorage.setItem('cinestream_xu', currentXu);
-        if (currentUser) {
+        window._apShopPurchaseInFlight = true;
+        try {
+          currentXu -= price;
+          localStorage.setItem('cinestream_xu', String(currentXu));
           currentUser.xu = currentXu;
           currentUser.coins = currentXu;
-          try { localStorage.setItem('cinestream_user', JSON.stringify(currentUser)); } catch (e) { }
-        }
 
-        let userItems = [];
-        try { userItems = JSON.parse(localStorage.getItem('ap_user_items') || '[]'); } catch (e) { }
-        if (!userItems.includes(id)) userItems.push(id);
-        localStorage.setItem('ap_user_items', JSON.stringify(userItems));
-
-        if (currentUser) {
+          let userItems = [];
+          try {
+            const rawLocal = JSON.parse(localStorage.getItem('ap_user_items') || '[]');
+            if (Array.isArray(rawLocal)) userItems = rawLocal.slice();
+          } catch (e) { }
+          const cloudOwned = Array.isArray(currentUser.ownedItems)
+            ? currentUser.ownedItems
+            : (Array.isArray(currentUser.owned_items) ? currentUser.owned_items : []);
+          cloudOwned.forEach(x => { if (x && !userItems.includes(x)) userItems.push(x); });
+          if (!userItems.includes(id)) userItems.push(id);
+          localStorage.setItem('ap_user_items', JSON.stringify(userItems));
           currentUser.ownedItems = userItems;
-        }
+          currentUser.owned_items = userItems;
 
-        // Cập nhật Gamification Engine
-        if (window.GamificationCore && typeof window.GamificationCore.setXu === 'function') {
-          window.GamificationCore.setXu(currentXu);
-        }
-
-        // Cập nhật tất cả coin UI elements trong thời gian thực
-        const allShopCoinEls = document.querySelectorAll('.shop-coin-amount, .header-coin-val, #headerCoinVal, #sidebarCoinVal, .avatar-wallet-val, .ap-header-coin-val');
-        allShopCoinEls.forEach(el => {
-          if (el.classList.contains('shop-coin-amount')) {
-            el.innerHTML = `${currentXu.toLocaleString()} <span style="font-size: 11px; font-weight: 700; color: #94a3b8;">Xu</span>`;
-          } else {
-            el.textContent = currentXu.toLocaleString();
-          }
-        });
-
-        // ĐỒNG BỘ SUPABASE CLOUD & AUTH SERVICE NGAY LẬP TỨC
-        if (typeof authService !== 'undefined') {
-          if (authService.currentUser) {
-            authService.currentUser.xu = currentXu;
-            authService.currentUser.coins = currentXu;
-            authService.currentUser.ownedItems = userItems;
-          }
-          if (typeof authService.saveUser === 'function' && currentUser) {
-            authService.saveUser(currentUser);
-          }
-          if (typeof authService.updateProfile === 'function') {
-            authService.updateProfile({ xu: currentXu, ownedItems: userItems });
-          }
-        }
-
-        // Broadcast sang các tab khác
-        try {
-          if (typeof BroadcastChannel !== 'undefined') {
-            const bc = new BroadcastChannel('aphim_cloud_sync_bus');
-            bc.postMessage({ type: 'xu_updated', xu: currentXu, timestamp: Date.now() });
-            bc.close();
-          }
-        } catch (e) { }
-
-        if (typeof showToast === 'function') {
-          showToast(`🎉 Mua và trang bị "${vnName}" thành công!`, 'success');
-        }
-
-        if (typeof window.createUserNotification === 'function') {
-          const categoryName = cat === 'frame' ? 'Khung Avatar' : (cat === 'banner' ? 'Ảnh Bìa Profile' : 'Vật phẩm');
-          window.createUserNotification({
-            title: 'Mua Vật Phẩm Cửa Hàng Thành Công',
-            message: `Mua "${vnName}" (-${price.toLocaleString()} Xu)`,
-            detail: `Bạn đã thanh toán thành công ${price.toLocaleString()} Xu để mua "${vnName}" (${categoryName}). Vật phẩm đã được lưu trữ vĩnh viễn trong Túi đồ cá nhân và tự động trang bị hiển thị trên hồ sơ của bạn. Số dư ví còn lại: ${currentXu.toLocaleString()} Xu.`,
-            type: 'shop',
-            amount: -price,
-            link: '/profile?tab=notifications'
+          const built = _buildShopEquipPayload(cat, id);
+          const mergedPayload = Object.assign({}, built ? built.payload : {}, {
+            xu: currentXu,
+            coins: currentXu,
+            ownedItems: userItems,
+            owned_items: userItems,
+            shopPurchase: true
           });
+
+          if (cat === 'frame') {
+            let ownedFrames = [];
+            try { ownedFrames = JSON.parse(localStorage.getItem('ap_owned_frames') || '[]'); } catch (e) { }
+            if (!Array.isArray(ownedFrames)) ownedFrames = [];
+            if (Array.isArray(currentUser.ownedFrames)) currentUser.ownedFrames.forEach(x => { if (x && !ownedFrames.includes(x)) ownedFrames.push(x); });
+            if (!ownedFrames.includes(id)) ownedFrames.push(id);
+            try { localStorage.setItem('ap_owned_frames', JSON.stringify(ownedFrames)); } catch (e) { }
+            currentUser.ownedFrames = ownedFrames;
+            currentUser.owned_frames = ownedFrames;
+            mergedPayload.ownedFrames = ownedFrames;
+            mergedPayload.owned_frames = ownedFrames;
+          } else if (cat === 'banner') {
+            let ownedBanners = [];
+            try { ownedBanners = JSON.parse(localStorage.getItem('ap_owned_banners') || '[]'); } catch (e) { }
+            if (!Array.isArray(ownedBanners)) ownedBanners = [];
+            if (Array.isArray(currentUser.ownedBanners)) currentUser.ownedBanners.forEach(x => { if (x && !ownedBanners.includes(x)) ownedBanners.push(x); });
+            if (!ownedBanners.includes(id)) ownedBanners.push(id);
+            try { localStorage.setItem('ap_owned_banners', JSON.stringify(ownedBanners)); } catch (e) { }
+            currentUser.ownedBanners = ownedBanners;
+            currentUser.owned_banners = ownedBanners;
+            mergedPayload.ownedBanners = ownedBanners;
+            mergedPayload.owned_banners = ownedBanners;
+          }
+
+          // Cập nhật Gamification Engine cục bộ (skipServerSync=true để KHÔNG bắn PUT thứ 2 gây race!)
+          if (window.GamificationCore && typeof window.GamificationCore.setXu === 'function') {
+            window.GamificationCore.setXu(currentXu, true);
+          }
+
+          // Cập nhật tất cả coin UI elements + equip UI cục bộ ngay lập tức
+          const allShopCoinEls = document.querySelectorAll('.shop-coin-amount, .header-coin-val, #headerCoinVal, #sidebarCoinVal, .avatar-wallet-val, .ap-header-coin-val');
+          allShopCoinEls.forEach(el => {
+            if (el.classList.contains('shop-coin-amount')) {
+              el.innerHTML = `${currentXu.toLocaleString()} <span style="font-size: 11px; font-weight: 700; color: #94a3b8;">Xu</span>`;
+            } else {
+              el.textContent = currentXu.toLocaleString();
+            }
+          });
+          if (built) _applyLocalShopEquipState(cat, built);
+          _syncShopProfileUI();
+          _shopFastRefresh(null);
+
+          // ĐỒNG BỘ SUPABASE + MONGODB BẰNG 1 SINGLE AWAITED PUT (tránh 3 PUT chồng nhau ghi đè nhau!)
+          let res = null;
+          if (typeof authService !== 'undefined') {
+            if (authService.currentUser) {
+              Object.assign(authService.currentUser, mergedPayload);
+            }
+            if (typeof authService.saveUser === 'function' && currentUser) {
+              authService.saveUser(currentUser);
+            }
+            if (typeof authService.updateProfile === 'function') {
+              try {
+                res = await authService.updateProfile(mergedPayload);
+              } catch (err) {
+                console.warn('[ShopBuyEquip] updateProfile error:', err);
+                res = { success: false, savedLocalOnly: true, message: 'Lỗi kết nối máy chủ khi mua vật phẩm.' };
+              }
+            }
+          }
+
+          if (!_isProfileCloudSynced(res)) {
+            const warnMsg = _getProfileSyncWarning(res, `mua & trang bị "${vnName}"`);
+            if (typeof showToast === 'function') showToast(warnMsg, 'warning', 4500);
+            else alert(warnMsg);
+            return { success: false, res };
+          }
+
+          if (res.user) {
+            currentUser = Object.assign({}, currentUser, res.user);
+          }
+          if (cat === 'banner') {
+            applyEquippedBanner(null, currentUser);
+          }
+          _syncShopProfileUI();
+          _shopFastRefresh(null);
+
+          // Broadcast sang các tab khác CHỈ SAU KHI server lưu xong (kèm senderId)
+          try {
+            window.dispatchEvent(new CustomEvent('ap:user-updated', { detail: currentUser }));
+            window.dispatchEvent(new CustomEvent('auth:profileUpdated', { detail: currentUser }));
+            if (cat === 'banner' && built) {
+              _broadcastCrossTab('ap_user_sync', {
+                type: 'banner_updated',
+                bannerId: built.meta.bannerId,
+                profileCover: built.meta.coverVal
+              });
+            }
+            _broadcastCrossTab('ap_user_sync', {
+              type: 'item_equipped',
+              category: cat,
+              id: id,
+              user: currentUser
+            });
+            _broadcastCrossTab('aphim_cloud_sync_bus', {
+              type: 'xu_updated',
+              xu: currentXu,
+              timestamp: Date.now()
+            });
+            _broadcastCrossTab('aphim_cloud_sync_bus', {
+              type: 'cloud_data_synced',
+              userId: currentUser && (currentUser.id || currentUser._id),
+              timestamp: Date.now()
+            });
+          } catch (e) { }
+
+          if (typeof showToast === 'function') {
+            showToast(`🎉 Mua và trang bị "${vnName}" thành công!`, 'success');
+          }
+
+          if (typeof window.createUserNotification === 'function') {
+            const categoryName = cat === 'frame' ? 'Khung Avatar' : (cat === 'banner' ? 'Ảnh Bìa Profile' : 'Vật phẩm');
+            window.createUserNotification({
+              title: 'Mua Vật Phẩm Cửa Hàng Thành Công',
+              message: `Mua "${vnName}" (-${price.toLocaleString()} Xu)`,
+              detail: `Bạn đã thanh toán thành công ${price.toLocaleString()} Xu để mua "${vnName}" (${categoryName}). Vật phẩm đã được lưu trữ vĩnh viễn trong Túi đồ cá nhân và tự động trang bị hiển thị trên hồ sơ của bạn. Số dư ví còn lại: ${currentXu.toLocaleString()} Xu.`,
+              type: 'shop',
+              amount: -price,
+              link: '/profile?tab=notifications'
+            });
+          }
+
+          return { success: true, res };
+        } finally {
+          window._apShopPurchaseInFlight = false;
         }
-
-        // Auto equip after buy
-        equipShopItem(cat, id);
       }
+      window.buyAndEquipItem = buyAndEquipItem;
 
-      function buyShopItem(title, price) {
+      async function buyShopItem(title, price) {
+        if (window._apShopPurchaseInFlight) return { success: false };
+        if (!currentUser) currentUser = getUser() || {};
+
         let currentXu = getProfileCoins(currentUser);
         const vnTitle = (typeof getShopItemName === 'function' ? getShopItemName(title) : title) || title;
         if (currentXu < price) {
@@ -2601,73 +3070,101 @@
           } else {
             alert(`Bạn cần thêm ${diff} Xu để đổi "${vnTitle}". Vui lòng nạp thêm Xu!`);
           }
-          return;
+          return { success: false };
         }
-        currentXu -= price;
-        localStorage.setItem('cinestream_xu', currentXu);
-        if (currentUser) {
+
+        window._apShopPurchaseInFlight = true;
+        try {
+          currentXu -= price;
+          localStorage.setItem('cinestream_xu', String(currentXu));
           currentUser.xu = currentXu;
           currentUser.coins = currentXu;
           try { localStorage.setItem('cinestream_user', JSON.stringify(currentUser)); } catch (e) { }
-        }
-        if (window.GamificationCore && typeof window.GamificationCore.setXu === 'function') {
-          window.GamificationCore.setXu(currentXu);
-        }
 
-        // Cập nhật tất cả coin UI elements trong thời gian thực
-        const allShopCoinEls = document.querySelectorAll('.shop-coin-amount, .header-coin-val, #headerCoinVal, #sidebarCoinVal, .avatar-wallet-val, .ap-header-coin-val');
-        allShopCoinEls.forEach(el => {
-          if (el.classList.contains('shop-coin-amount')) {
-            el.innerHTML = `${currentXu.toLocaleString()} <span style="font-size: 11px; font-weight: 700; color: #94a3b8;">Xu</span>`;
-          } else {
-            el.textContent = currentXu.toLocaleString();
+          // skipServerSync=true để KHÔNG bắn PUT trùng với lệnh updateProfile phía dưới
+          if (window.GamificationCore && typeof window.GamificationCore.setXu === 'function') {
+            window.GamificationCore.setXu(currentXu, true);
           }
-        });
 
-        // ĐỒNG BỘ SUPABASE
-        if (typeof authService !== 'undefined') {
-          if (authService.currentUser) {
-            authService.currentUser.xu = currentXu;
-            authService.currentUser.coins = currentXu;
-          }
-          if (typeof authService.saveUser === 'function' && currentUser) {
-            authService.saveUser(currentUser);
-          }
-          if (typeof authService.updateProfile === 'function') {
-            authService.updateProfile({ xu: currentXu });
-          }
-        }
-
-        // Broadcast
-        try {
-          if (typeof BroadcastChannel !== 'undefined') {
-            const bc = new BroadcastChannel('aphim_cloud_sync_bus');
-            bc.postMessage({ type: 'xu_updated', xu: currentXu, timestamp: Date.now() });
-            bc.close();
-          }
-        } catch (e) { }
-
-        if (typeof window.createUserNotification === 'function') {
-          window.createUserNotification({
-            title: 'Mua Vật Phẩm Cửa Hàng Thành Công',
-            message: `Đổi thành công "${vnTitle}" (-${price.toLocaleString()} Xu)`,
-            detail: `Bạn đã thanh toán thành công ${price.toLocaleString()} Xu để mua "${vnTitle}". Vật phẩm đã được bổ sung vào Túi đồ của bạn. Số dư ví hiện tại: ${currentXu.toLocaleString()} Xu.`,
-            type: 'shop',
-            amount: -price,
-            link: '/profile?tab=notifications'
+          // Cập nhật tất cả coin UI elements trong thời gian thực
+          const allShopCoinEls = document.querySelectorAll('.shop-coin-amount, .header-coin-val, #headerCoinVal, #sidebarCoinVal, .avatar-wallet-val, .ap-header-coin-val');
+          allShopCoinEls.forEach(el => {
+            if (el.classList.contains('shop-coin-amount')) {
+              el.innerHTML = `${currentXu.toLocaleString()} <span style="font-size: 11px; font-weight: 700; color: #94a3b8;">Xu</span>`;
+            } else {
+              el.textContent = currentXu.toLocaleString();
+            }
           });
-        }
 
-        if (typeof showCustomAlert === 'function') {
-          showCustomAlert(`🎉 Chúc mừng! Bạn đã đổi thành công <b>"${vnTitle}"</b>.<br><span style="color:#fcd576;font-weight:700;">Số dư Xu còn lại: ${currentXu.toLocaleString()} Xu</span>`, 'success');
-        } else if (typeof showToast === 'function') {
-          showToast(`🎉 Bạn đã đổi thành công "${vnTitle}". Số dư còn lại: ${currentXu.toLocaleString()} Xu`, 'success');
-        } else {
-          alert(`🎉 Chúc mừng! Bạn đã đổi thành công "${vnTitle}". Số dư Xu còn lại: ${currentXu.toLocaleString()} Xu.`);
+          // ĐỒNG BỘ 1 SINGLE AWAITED PUT
+          let res = null;
+          if (typeof authService !== 'undefined') {
+            if (authService.currentUser) {
+              authService.currentUser.xu = currentXu;
+              authService.currentUser.coins = currentXu;
+            }
+            if (typeof authService.saveUser === 'function' && currentUser) {
+              authService.saveUser(currentUser);
+            }
+            if (typeof authService.updateProfile === 'function') {
+              try {
+                res = await authService.updateProfile({ xu: currentXu, coins: currentXu, shopPurchase: true });
+              } catch (err) {
+                console.warn('[ShopBuy] updateProfile error:', err);
+                res = { success: false, savedLocalOnly: true, message: 'Lỗi kết nối máy chủ khi đổi vật phẩm.' };
+              }
+            }
+          }
+
+          if (!_isProfileCloudSynced(res)) {
+            const warnMsg = _getProfileSyncWarning(res, `đổi "${vnTitle}"`);
+            if (typeof showToast === 'function') showToast(warnMsg, 'warning', 4500);
+            else alert(warnMsg);
+            return { success: false, res };
+          }
+
+          if (res.user) {
+            currentUser = Object.assign({}, currentUser, res.user);
+          }
+
+          // Broadcast CHỈ SAU KHI server lưu xong (kèm senderId)
+          _broadcastCrossTab('aphim_cloud_sync_bus', {
+            type: 'xu_updated',
+            xu: currentXu,
+            timestamp: Date.now()
+          });
+          _broadcastCrossTab('aphim_cloud_sync_bus', {
+            type: 'cloud_data_synced',
+            userId: currentUser && (currentUser.id || currentUser._id),
+            timestamp: Date.now()
+          });
+
+          if (typeof window.createUserNotification === 'function') {
+            window.createUserNotification({
+              title: 'Mua Vật Phẩm Cửa Hàng Thành Công',
+              message: `Đổi thành công "${vnTitle}" (-${price.toLocaleString()} Xu)`,
+              detail: `Bạn đã thanh toán thành công ${price.toLocaleString()} Xu để mua "${vnTitle}". Vật phẩm đã được bổ sung vào Túi đồ của bạn. Số dư ví hiện tại: ${currentXu.toLocaleString()} Xu.`,
+              type: 'shop',
+              amount: -price,
+              link: '/profile?tab=notifications'
+            });
+          }
+
+          if (typeof showCustomAlert === 'function') {
+            showCustomAlert(`🎉 Chúc mừng! Bạn đã đổi thành công <b>"${vnTitle}"</b>.<br><span style="color:#fcd576;font-weight:700;">Số dư Xu còn lại: ${currentXu.toLocaleString()} Xu</span>`, 'success');
+          } else if (typeof showToast === 'function') {
+            showToast(`🎉 Bạn đã đổi thành công "${vnTitle}". Số dư còn lại: ${currentXu.toLocaleString()} Xu`, 'success');
+          } else {
+            alert(`🎉 Chúc mừng! Bạn đã đổi thành công "${vnTitle}". Số dư Xu còn lại: ${currentXu.toLocaleString()} Xu.`);
+          }
+          _shopFastRefresh(null);
+          initSidebar();
+          return { success: true, res };
+        } finally {
+          window._apShopPurchaseInFlight = false;
         }
-        _shopFastRefresh(null);
-        initSidebar();
       }
+      window.buyShopItem = buyShopItem;
 
       function addDemoCoins() {
         openGamificationModal();
@@ -5494,7 +5991,7 @@
         });
       }
 
-      function updateAllAvatarUIs(avatarUrl) {
+      async function updateAllAvatarUIs(avatarUrl) {
         if (!currentUser) currentUser = getUser() || {};
         currentUser.avatar = avatarUrl;
         currentUser.avatar_url = avatarUrl;
@@ -5542,48 +6039,68 @@
         if (typeof rebuildMobileMenu === 'function') rebuildMobileMenu();
         if (typeof rebuildBottomNav === 'function') rebuildBottomNav();
 
-        // 5. Phát tín hiệu realtime toàn hệ thống và các tab
+        // 5. Đồng bộ vĩnh viễn vào Database Backend & Cloud R2 CDN (CHỜ KẾT QUẢ trước khi broadcast & báo thành công!)
+        let cloudRes = null;
+        if (typeof authService !== 'undefined' && typeof authService.updateProfile === 'function') {
+          try {
+            cloudRes = await authService.updateProfile({ avatar: avatarUrl, avatar_url: avatarUrl });
+          } catch (e) {
+            console.warn('[AuthService] Avatar update error:', e);
+            cloudRes = { success: false, savedLocalOnly: true, message: 'Không thể kết nối máy chủ khi cập nhật ảnh đại diện.' };
+          }
+        } else {
+          cloudRes = { success: false, savedLocalOnly: true, message: 'Dịch vụ xác thực chưa sẵn sàng.' };
+        }
+
+        if (!_isProfileCloudSynced(cloudRes)) {
+          console.warn('[AvatarSync] ⚠️ Avatar failed to sync to server:', cloudRes);
+          if (typeof showToast === 'function') {
+            showToast(_getProfileSyncWarning(cloudRes, 'ảnh đại diện'), 'warning', 4500);
+          }
+          return { success: false, res: cloudRes };
+        }
+
+        const cloudUrl = (cloudRes.user && (cloudRes.user.avatar_url || cloudRes.user.avatar))
+          || (cloudRes.data && (cloudRes.data.avatar_url || cloudRes.data.avatar))
+          || avatarUrl;
+
+        if (cloudRes.user) {
+          currentUser = Object.assign({}, currentUser, cloudRes.user, { avatar: cloudUrl, avatar_url: cloudUrl });
+        } else {
+          currentUser.avatar = cloudUrl;
+          currentUser.avatar_url = cloudUrl;
+        }
+
+        if (cloudUrl && cloudUrl !== avatarUrl && /^https?:\/\//i.test(cloudUrl)) {
+          try {
+            if (uid) {
+              localStorage.setItem('avatar_' + uid, cloudUrl);
+              localStorage.setItem('ap_avatar_' + uid, cloudUrl);
+            }
+            localStorage.setItem('user_avatar', cloudUrl);
+            localStorage.setItem('ap_chosen_avatar', cloudUrl);
+            localStorage.setItem('cinestream_user', JSON.stringify(currentUser));
+            if (typeof authService !== 'undefined' && typeof authService.saveUser === 'function') {
+              authService.saveUser(currentUser);
+            }
+          } catch (_) { }
+        }
+        if (typeof avatarService !== 'undefined' && uid) {
+          avatarService.saveAvatar(uid, cloudUrl).catch(e => console.warn('[AvatarService] save error:', e));
+        }
+        console.log('[AvatarSync] ✅ Avatar synced to cloud profile:', cloudUrl);
+
+        // 6. Phát tín hiệu realtime toàn hệ thống và các tab CHỈ SAU KHI server đã lưu xong (kèm senderId)
         try {
           window.dispatchEvent(new CustomEvent('ap:user-updated', { detail: currentUser }));
           window.dispatchEvent(new CustomEvent('auth:profileUpdated', { detail: currentUser }));
-          if (typeof BroadcastChannel !== 'undefined') {
-            const bc = new BroadcastChannel('ap_user_sync');
-            bc.postMessage({ type: 'avatar_updated', userId: uid, avatar: avatarUrl });
-            bc.close();
-            const bc2 = new BroadcastChannel('aphim_cloud_sync_bus');
-            bc2.postMessage({ type: 'cloud_data_synced', userId: uid, timestamp: Date.now() });
-            bc2.close();
-          }
+          _broadcastCrossTab('ap_user_sync', { type: 'avatar_updated', userId: uid, avatar: cloudUrl });
+          _broadcastCrossTab('aphim_cloud_sync_bus', { type: 'cloud_data_synced', userId: uid, timestamp: Date.now() });
         } catch (e) { }
 
-        // 6. Đồng bộ vĩnh viễn vào Database Backend & Cloud R2 CDN (trả về URL CDN ngắn thay cho Base64)
-        try {
-          if (typeof authService !== 'undefined' && typeof authService.updateProfile === 'function') {
-            authService.updateProfile({ avatar: avatarUrl, avatar_url: avatarUrl }).then(res => {
-              const cloudUrl = (res && res.user && (res.user.avatar_url || res.user.avatar))
-                || (res && res.data && (res.data.avatar_url || res.data.avatar))
-                || avatarUrl;
-              if (cloudUrl && cloudUrl !== avatarUrl && /^https?:\/\//i.test(cloudUrl)) {
-                try {
-                  if (uid) localStorage.setItem('ap_avatar_' + uid, cloudUrl);
-                  localStorage.setItem('ap_chosen_avatar', cloudUrl);
-                } catch (_) { }
-              }
-              if (typeof avatarService !== 'undefined' && uid) {
-                avatarService.saveAvatar(uid, cloudUrl).catch(e => console.warn('[AvatarService] save error:', e));
-              }
-              console.log('[AvatarSync] ✅ Avatar synced to cloud profile:', cloudUrl);
-            }).catch(e => {
-              console.warn('[AuthService] update error:', e);
-              if (typeof avatarService !== 'undefined' && uid) {
-                avatarService.saveAvatar(uid, avatarUrl).catch(err => console.warn('[AvatarService] save error:', err));
-              }
-            });
-          } else if (typeof avatarService !== 'undefined' && uid) {
-            avatarService.saveAvatar(uid, avatarUrl).catch(e => console.warn('[AvatarService] save error:', e));
-          }
-        } catch (e) { }
+        return { success: true, cloudUrl, res: cloudRes };
       }
+      window.updateAllAvatarUIs = updateAllAvatarUIs;
 
       async function handleAvatarFileSelected(input) {
         if (!input.files || !input.files[0]) return;
@@ -5605,29 +6122,33 @@
         }
 
         if (typeof showToast === 'function') {
-          showToast('Đang tối ưu & xử lý hình ảnh...', 'info');
+          showToast('Đang tối ưu & tải ảnh lên máy chủ...', 'info');
         }
 
         try {
           // Nén ảnh siêu nhẹ (< 30KB) trước khi lưu vào Data & Cloud
           const compressedDataUrl = await compressAndResizeAvatar(file, 320, 0.85);
-          updateAllAvatarUIs(compressedDataUrl);
-          if (typeof showToast === 'function') {
-            showToast('Đã tải ảnh lên & đồng bộ thành công!', 'success');
-          } else {
-            alert('Đã tải ảnh lên & đồng bộ thành công!');
+          const syncResult = await updateAllAvatarUIs(compressedDataUrl);
+          if (syncResult && syncResult.success) {
+            if (typeof showToast === 'function') {
+              showToast('Đã tải ảnh lên & đồng bộ thành công!', 'success');
+            } else {
+              alert('Đã tải ảnh lên & đồng bộ thành công!');
+            }
           }
         } catch (err) {
           console.error('[AvatarUpload] Error:', err);
           const reader = new FileReader();
-          reader.onload = function (e) {
+          reader.onload = async function (e) {
             const rawDataUrl = String((e.target && e.target.result) || '');
             if (!/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(rawDataUrl)) {
               if (typeof showToast === 'function') showToast('Không thể xử lý định dạng ảnh này.', 'error');
               return;
             }
-            updateAllAvatarUIs(rawDataUrl);
-            if (typeof showToast === 'function') showToast('Đã cập nhật ảnh đại diện!', 'success');
+            const syncResult = await updateAllAvatarUIs(rawDataUrl);
+            if (syncResult && syncResult.success) {
+              if (typeof showToast === 'function') showToast('Đã cập nhật & đồng bộ ảnh đại diện!', 'success');
+            }
           };
           reader.readAsDataURL(file);
         }
@@ -5844,11 +6365,13 @@
 
       async function selectPresetAvatar(url, name) {
         closePresetAvatarModal();
-        updateAllAvatarUIs(url);
-        if (typeof showToast === 'function') {
-          showToast(`✨ Đã chọn ảnh đại diện: ${name}!`, 'success');
-        } else {
-          alert(`Đã chọn ảnh đại diện: ${name}!`);
+        const syncResult = await updateAllAvatarUIs(url);
+        if (syncResult && syncResult.success) {
+          if (typeof showToast === 'function') {
+            showToast(`✨ Đã chọn & đồng bộ ảnh đại diện: ${name}!`, 'success');
+          } else {
+            alert(`Đã chọn ảnh đại diện: ${name}!`);
+          }
         }
       }
 
@@ -5939,17 +6462,25 @@
       }
       window.applyAccountBioPreset = applyAccountBioPreset;
 
+      let _apFlairSaveTimer = null;
+      window._apFlairSaveSeq = window._apFlairSaveSeq || 0;
+      window._apFlairInFlightCount = window._apFlairInFlightCount || 0;
+      window._apInlineFlairSyncing = window._apFlairInFlightCount > 0;
+
       function selectAccountNameIcon(icon) {
+        const pickedIcon = (typeof normalizeNameIconKey === 'function')
+          ? normalizeNameIconKey(icon)
+          : String(icon || '').trim();
         const hidden = document.getElementById('accNameIcon');
-        if (hidden) hidden.value = icon || '';
+        if (hidden) hidden.value = pickedIcon;
         const grid = document.getElementById('accNameIconGrid');
         if (grid) {
           const allBtns = Array.from(grid.querySelectorAll('.ap26-flair-btn, .ap-flair-btn'));
           const iconBtns = allBtns.filter(b => !b.classList.contains('is-none'));
-          const activeIdx = icon ? iconBtns.findIndex(b => (b.getAttribute('data-icon') || '') === icon) : -1;
+          const activeIdx = pickedIcon ? iconBtns.findIndex(b => (b.getAttribute('data-icon') || '') === pickedIcon) : -1;
           const mobFirstLimit = activeIdx >= 5 ? 4 : 5;
           allBtns.forEach(btn => {
-            const isAct = (btn.getAttribute('data-icon') || '') === (icon || '');
+            const isAct = (btn.getAttribute('data-icon') || '') === pickedIcon;
             btn.classList.toggle('active', isAct);
             btn.classList.remove('is-mob-pinned');
             if (!btn.classList.contains('is-none')) {
@@ -5965,7 +6496,77 @@
             }
           });
         }
+
+        // Lưu cục bộ tức thì để đổi tab / tải lại trang không bao giờ mất icon vừa chọn
+        if (!currentUser) currentUser = (typeof getUser === 'function' ? getUser() : null) || {};
+        currentUser.nameIcon = pickedIcon;
+        currentUser.name_icon = pickedIcon;
+        try {
+          localStorage.setItem('cinestream_user', JSON.stringify(currentUser));
+          localStorage.setItem('ap_user_name_icon', pickedIcon);
+          localStorage.setItem('ap_name_icon_pending', '1');
+          localStorage.setItem('ap_last_profile_save_ts', String(Date.now()));
+        } catch (e) { }
+        if (typeof authService !== 'undefined' && authService.currentUser) {
+          authService.currentUser.nameIcon = pickedIcon;
+          authService.currentUser.name_icon = pickedIcon;
+        }
+
         previewIdentityFlair();
+        if (typeof updateUserUI === 'function') {
+          try { updateUserUI(); } catch (e) { }
+        }
+        if (typeof rebuildMobileMenu === 'function') {
+          try { rebuildMobileMenu(); } catch (e) { }
+        }
+
+        // Tự động đồng bộ Cloud (debounce 280ms + in-flight counter chống kẹt _apInlineFlairSyncing)
+        clearTimeout(_apFlairSaveTimer);
+        const mySeq = ++window._apFlairSaveSeq;
+        _apFlairSaveTimer = setTimeout(async () => {
+          if (typeof authService === 'undefined' || typeof authService.updateProfile !== 'function') return;
+          if (!authService.isLoggedIn || !authService.isLoggedIn()) return;
+          window._apFlairInFlightCount = Math.max(0, (window._apFlairInFlightCount || 0) + 1);
+          window._apInlineFlairSyncing = window._apFlairInFlightCount > 0;
+          try {
+            const res = await authService.updateProfile({
+              nameIcon: pickedIcon,
+              name_icon: pickedIcon
+            });
+            if (mySeq !== window._apFlairSaveSeq) return;
+            if (_isProfileCloudSynced(res)) {
+              try { localStorage.removeItem('ap_name_icon_pending'); } catch (e) { }
+              if (res.user) {
+                currentUser = {
+                  ...currentUser,
+                  ...res.user,
+                  nameIcon: res.user.nameIcon !== undefined ? res.user.nameIcon : pickedIcon,
+                  name_icon: res.user.name_icon !== undefined ? res.user.name_icon : pickedIcon
+                };
+              }
+              if (window._apAccountFormSnapshot) {
+                window._apAccountFormSnapshot.nameIcon = pickedIcon;
+              }
+              const uid = currentUser && (currentUser.id || currentUser._id || currentUser.email);
+              _broadcastCrossTab('aphim_cloud_sync_bus', { type: 'cloud_data_synced', userId: uid, timestamp: Date.now() });
+              if (typeof showToast === 'function') {
+                showToast(pickedIcon ? '✅ Đã lưu icon hiển thị!' : '✅ Đã gỡ icon hiển thị!', 'success', 1600);
+              }
+            } else {
+              if (typeof showToast === 'function') {
+                showToast(_getProfileSyncWarning(res, 'icon hiển thị'), 'error', 3600);
+              }
+            }
+          } catch (err) {
+            console.warn('[Profile] Auto-save nameIcon warning:', err);
+            if (mySeq === window._apFlairSaveSeq && typeof showToast === 'function') {
+              showToast(_getProfileSyncWarning(null, 'icon hiển thị'), 'error', 3600);
+            }
+          } finally {
+            window._apFlairInFlightCount = Math.max(0, (window._apFlairInFlightCount || 0) - 1);
+            window._apInlineFlairSyncing = window._apFlairInFlightCount > 0;
+          }
+        }, 280);
       }
       window.selectAccountNameIcon = selectAccountNameIcon;
 
@@ -5994,53 +6595,125 @@
         const phoneInput = document.getElementById('accPhone');
         const bdayInput = document.getElementById('accBirthday');
         const saveBtn = document.querySelector('.btn-save-profile');
-        const newName = (nameInput ? nameInput.value.trim() : '') || 'Người dùng';
+        const genderInput = document.querySelector('input[name="accGender"]:checked') || document.querySelector('input[name="gender"]:checked');
+        const iconInput = document.getElementById('accNameIcon');
+        const privacyEl = document.getElementById('privacyToggle');
 
-        if (!currentUser) currentUser = getUser() || {};
+        // Đọc user mới nhất từ storage để không ghi đè các thay đổi đồng thời từ thiết bị khác
+        const storedUser = getUser() || currentUser || {};
+        currentUser = Object.assign({}, storedUser);
+        const snap = window._apAccountFormSnapshot || null;
+
+        const newName = (nameInput ? nameInput.value.trim() : '') || 'Người dùng';
+        const prevName = snap ? snap.displayName : String(storedUser.displayName || storedUser.name || '').trim();
+        const nameChanged = Boolean(nameInput) && newName !== prevName;
 
         // Chặn người dùng thường đặt tên có chứa danh xưng đặc quyền của Admin/BQT
         const isAdmin = currentUser.role === 'admin' || currentUser.email === 'admin@aphim.io.vn';
-        if (!isAdmin && isReservedAdminName(newName)) {
+        if (nameChanged && !isAdmin && isReservedAdminName(newName)) {
           if (typeof showToast === 'function') {
             showToast('⚠️ Tên hiển thị chứa danh xưng đặc quyền của Admin (Admin, Quản trị viên, BQT...). Vui lòng chọn tên khác!', 'error');
           } else {
             alert('Tên hiển thị chứa danh xưng đặc quyền của Admin (Admin, Quản trị viên, BQT...). Vui lòng chọn tên khác!');
           }
           if (nameInput) {
-            nameInput.value = currentUser.displayName || currentUser.name || '';
+            nameInput.value = storedUser.displayName || storedUser.name || '';
             nameInput.focus();
           }
           return;
         }
 
-        const cleanBio = bioInput ? bioInput.value.trim().slice(0, 240) : (currentUser.bio || '');
-        currentUser.displayName = newName;
-        currentUser.name = newName;
-        currentUser.fullName = newName;
-        currentUser.bio = cleanBio;
-        try { localStorage.setItem('user_bio', cleanBio); } catch (e) { }
-        if (phoneInput) currentUser.phone = phoneInput.value.trim();
-        if (bdayInput) currentUser.birthday = bdayInput.value;
+        clearTimeout(_apFlairSaveTimer);
+        window._apFlairSaveSeq = (window._apFlairSaveSeq || 0) + 1;
 
-        const genderInput = document.querySelector('input[name="accGender"]:checked') || document.querySelector('input[name="gender"]:checked');
+        // Tính diff chỉ những trường người dùng thực sự sửa trong form
+        const diffPayload = {};
+
+        if (nameChanged) {
+          diffPayload.displayName = newName;
+          diffPayload.name = newName;
+          diffPayload.fullName = newName;
+        }
+
+        if (bioInput) {
+          const cleanBio = bioInput.value.trim().slice(0, 240);
+          const prevBio = snap ? snap.bio : String(storedUser.bio || '').trim().slice(0, 240);
+          if (cleanBio !== prevBio) {
+            diffPayload.bio = cleanBio;
+          }
+        }
+
+        if (phoneInput) {
+          const cleanPhone = phoneInput.value.trim();
+          const prevPhone = snap ? snap.phone : String(storedUser.phone || '').trim();
+          if (cleanPhone !== prevPhone) {
+            diffPayload.phone = cleanPhone;
+          }
+        }
+
+        if (bdayInput) {
+          const cleanBday = bdayInput.value;
+          const prevBday = snap ? snap.birthday : String(storedUser.birthday || '2000-01-01');
+          if (cleanBday !== prevBday) {
+            diffPayload.birthday = cleanBday;
+          }
+        }
+
         if (genderInput) {
-          currentUser.gender = genderInput.value;
-          try { localStorage.setItem('ap_user_gender', genderInput.value); } catch (e) { }
-        }
-        const iconInput = document.getElementById('accNameIcon');
-        if (iconInput) {
-          const pickedIcon = String(iconInput.value || '').trim();
-          currentUser.nameIcon = pickedIcon;
-          currentUser.name_icon = pickedIcon;
-          try { localStorage.setItem('ap_user_name_icon', pickedIcon); } catch (e) { }
-        }
-        const privacyEl = document.getElementById('privacyToggle');
-        if (privacyEl) {
-          currentUser.isPublic = Boolean(privacyEl.checked);
-          try { localStorage.setItem('ap_privacy', currentUser.isPublic ? 'true' : 'false'); } catch (e) { }
+          const cleanGender = genderInput.value;
+          const prevGender = snap
+            ? snap.gender
+            : (typeof normalizeUserGender === 'function' ? (normalizeUserGender(storedUser.gender) || 'other') : (storedUser.gender || 'other'));
+          if (cleanGender !== prevGender) {
+            diffPayload.gender = cleanGender;
+          }
         }
 
+        if (iconInput) {
+          const pickedIcon = (typeof normalizeNameIconKey === 'function')
+            ? normalizeNameIconKey(iconInput.value)
+            : String(iconInput.value || '').trim();
+          const prevIcon = snap ? snap.nameIcon : String(storedUser.nameIcon || storedUser.name_icon || '').trim();
+          let iconPending = false;
+          try { iconPending = localStorage.getItem('ap_name_icon_pending') === '1'; } catch (e) { }
+          if (pickedIcon !== prevIcon || iconPending) {
+            diffPayload.nameIcon = pickedIcon;
+            diffPayload.name_icon = pickedIcon;
+          }
+        }
+
+        if (privacyEl) {
+          const cleanPublic = Boolean(privacyEl.checked);
+          const prevPublic = snap ? snap.isPublic : (storedUser.isPublic !== false);
+          if (cleanPublic !== prevPublic) {
+            diffPayload.isPublic = cleanPublic;
+          }
+        }
+
+        // Nếu không có trường nào thay đổi so với dữ liệu hiện tại, không bắn PUT ghi đè
+        if (Object.keys(diffPayload).length === 0) {
+          if (typeof authService !== 'undefined' && authService._tokenExpired) {
+            const expMsg = _getProfileSyncWarning({ tokenExpired: true }, 'thông tin tài khoản');
+            if (typeof showToast === 'function') showToast(expMsg, 'error', 4000);
+            else alert(expMsg);
+            return;
+          }
+          if (typeof showToast === 'function') {
+            showToast('✅ Thông tin tài khoản đã được cập nhật và đồng bộ!', 'success', 2000);
+          }
+          return;
+        }
+
+        // Chỉ cập nhật cục bộ các trường thực sự thay đổi
+        Object.assign(currentUser, diffPayload);
         try {
+          if (diffPayload.bio !== undefined) localStorage.setItem('user_bio', diffPayload.bio);
+          if (diffPayload.gender !== undefined) localStorage.setItem('ap_user_gender', diffPayload.gender);
+          if (diffPayload.nameIcon !== undefined) {
+            localStorage.setItem('ap_user_name_icon', diffPayload.nameIcon);
+            localStorage.setItem('ap_name_icon_pending', '1');
+          }
+          if (diffPayload.isPublic !== undefined) localStorage.setItem('ap_privacy', diffPayload.isPublic ? 'true' : 'false');
           localStorage.setItem('cinestream_user', JSON.stringify(currentUser));
           localStorage.setItem('ap_last_profile_save_ts', String(Date.now()));
         } catch (e) { }
@@ -6049,9 +6722,10 @@
         initSidebar();
         if (typeof updateSidebarBio === 'function') updateSidebarBio(currentUser);
 
+        const activeDisplayName = currentUser.displayName || currentUser.name || 'Người dùng';
         const rightNameEl = document.querySelector('.avatar-panel .avatar-label');
         if (rightNameEl) {
-          rightNameEl.textContent = newName;
+          rightNameEl.textContent = activeDisplayName;
           if (typeof applyEquippedNameColor === 'function') applyEquippedNameColor(rightNameEl, currentUser);
         }
         const rightFlairEl = document.getElementById('rightFlairEl');
@@ -6060,7 +6734,7 @@
         }
         const rightAvatarEl = document.querySelector('.avatar-panel .avatar-large');
         if (rightAvatarEl && !currentUser.avatar) {
-          const letter = newName.charAt(0).toUpperCase();
+          const letter = activeDisplayName.charAt(0).toUpperCase();
           const frameInfo = typeof getEquippedFrameInfo === 'function' ? getEquippedFrameInfo(currentUser) : { type: 'none', value: '' };
           rightAvatarEl.innerHTML = typeof renderAvatarWithFrame === 'function' ? renderAvatarWithFrame(letter, 68, frameInfo) : letter;
         }
@@ -6074,52 +6748,33 @@
           saveBtn.innerHTML = 'Đang lưu...';
         }
 
-        let cloudRes = { success: true };
+        let cloudRes = null;
         try {
           if (typeof authService !== 'undefined') {
             if (authService.currentUser) {
-              authService.currentUser.displayName = newName;
-              authService.currentUser.name = newName;
-              authService.currentUser.fullName = newName;
-              authService.currentUser.bio = cleanBio;
-              if (currentUser.gender) authService.currentUser.gender = currentUser.gender;
-              if (currentUser.nameIcon !== undefined) {
-                authService.currentUser.nameIcon = currentUser.nameIcon;
-                authService.currentUser.name_icon = currentUser.nameIcon;
-              }
-              authService.currentUser.phone = currentUser.phone || '';
-              if (currentUser.birthday) authService.currentUser.birthday = currentUser.birthday;
-              if (typeof currentUser.isPublic === 'boolean') authService.currentUser.isPublic = currentUser.isPublic;
+              Object.assign(authService.currentUser, diffPayload);
             }
             if (typeof authService.saveUser === 'function') {
               authService.saveUser(currentUser);
             } else {
               authService.currentUser = currentUser;
             }
-            const currentAva = currentUser.avatar || currentUser.avatar_url || localStorage.getItem('user_avatar') || '';
             if (typeof authService.updateProfile === 'function') {
-              cloudRes = await authService.updateProfile({
-                displayName: newName,
-                name: newName,
-                fullName: newName,
-                bio: cleanBio,
-                gender: currentUser.gender,
-                nameIcon: currentUser.nameIcon || '',
-                name_icon: currentUser.nameIcon || '',
-                phone: currentUser.phone || '',
-                birthday: currentUser.birthday,
-                isPublic: typeof currentUser.isPublic === 'boolean' ? currentUser.isPublic : true,
-                avatar: currentAva,
-                avatar_url: currentAva
-              });
+              cloudRes = await authService.updateProfile(diffPayload);
               if (cloudRes && cloudRes.user) {
-                currentUser = { ...currentUser, ...cloudRes.user, bio: cloudRes.user.bio !== undefined ? cloudRes.user.bio : cleanBio };
+                currentUser = {
+                  ...currentUser,
+                  ...cloudRes.user,
+                  bio: cloudRes.user.bio !== undefined ? cloudRes.user.bio : currentUser.bio,
+                  nameIcon: cloudRes.user.nameIcon !== undefined ? cloudRes.user.nameIcon : (currentUser.nameIcon || ''),
+                  name_icon: cloudRes.user.name_icon !== undefined ? cloudRes.user.name_icon : (currentUser.nameIcon || '')
+                };
                 if (typeof updateSidebarBio === 'function') updateSidebarBio(currentUser);
               }
             }
           }
         } catch (err) {
-          cloudRes = { success: false, message: 'Lỗi kết nối máy chủ khi lưu thông tin.' };
+          cloudRes = { success: false, savedLocalOnly: true, message: 'Lỗi kết nối máy chủ khi lưu thông tin.' };
         } finally {
           if (saveBtn) {
             saveBtn.disabled = false;
@@ -6127,14 +6782,30 @@
           }
         }
 
-        if (cloudRes && cloudRes.success === false) {
-          const warnMsg = cloudRes.tokenExpired
-            ? '⚠️ Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để đồng bộ vĩnh viễn lên tài khoản!'
-            : (cloudRes.message || '⚠️ Đã lưu tạm trên máy, chưa thể đồng bộ lên máy chủ.');
-          if (typeof showToast === 'function') showToast(warnMsg, 'error');
+        if (!_isProfileCloudSynced(cloudRes)) {
+          const warnMsg = _getProfileSyncWarning(cloudRes, 'thông tin tài khoản');
+          if (typeof showToast === 'function') showToast(warnMsg, 'error', 4500);
           else alert(warnMsg);
           return;
         }
+
+        if (diffPayload.nameIcon !== undefined) {
+          try { localStorage.removeItem('ap_name_icon_pending'); } catch (e) { }
+        }
+
+        // Cập nhật snapshot để lần bấm Lưu tiếp theo chỉ gửi phần mới chỉnh
+        window._apAccountFormSnapshot = Object.assign({}, window._apAccountFormSnapshot || {}, {
+          displayName: diffPayload.displayName !== undefined ? diffPayload.displayName : (snap ? snap.displayName : String(currentUser.displayName || currentUser.name || '').trim()),
+          bio: diffPayload.bio !== undefined ? diffPayload.bio : (snap ? snap.bio : String(currentUser.bio || '').trim().slice(0, 240)),
+          phone: diffPayload.phone !== undefined ? diffPayload.phone : (snap ? snap.phone : String(currentUser.phone || '').trim()),
+          birthday: diffPayload.birthday !== undefined ? diffPayload.birthday : (snap ? snap.birthday : String(currentUser.birthday || '2000-01-01')),
+          gender: diffPayload.gender !== undefined ? diffPayload.gender : (snap ? snap.gender : (currentUser.gender || 'other')),
+          nameIcon: diffPayload.nameIcon !== undefined ? diffPayload.nameIcon : (snap ? snap.nameIcon : String(currentUser.nameIcon || currentUser.name_icon || '').trim()),
+          isPublic: diffPayload.isPublic !== undefined ? diffPayload.isPublic : (snap ? snap.isPublic : (currentUser.isPublic !== false))
+        });
+
+        const uid = currentUser && (currentUser.id || currentUser._id || currentUser.email);
+        _broadcastCrossTab('aphim_cloud_sync_bus', { type: 'cloud_data_synced', userId: uid, timestamp: Date.now() });
 
         if (typeof showToast === 'function') {
           showToast('✅ Đã lưu & đồng bộ thông tin tài khoản thành công!', 'success');
@@ -6292,7 +6963,17 @@
           currentUser.isPublic = isChecked;
           try { localStorage.setItem('cinestream_user', JSON.stringify(currentUser)); } catch (e) { }
           if (typeof authService !== 'undefined' && typeof authService.updateProfile === 'function') {
-            authService.updateProfile({ isPublic: isChecked }).catch(() => { });
+            authService.updateProfile({ isPublic: isChecked }).then(res => {
+              if (!_isProfileCloudSynced(res)) {
+                if (typeof showToast === 'function') showToast(_getProfileSyncWarning(res, 'cài đặt riêng tư'), 'warning', 3600);
+                return;
+              }
+              if (window._apAccountFormSnapshot) window._apAccountFormSnapshot.isPublic = isChecked;
+              const uid = currentUser && (currentUser.id || currentUser._id || currentUser.email);
+              _broadcastCrossTab('aphim_cloud_sync_bus', { type: 'cloud_data_synced', userId: uid, timestamp: Date.now() });
+            }).catch(() => {
+              if (typeof showToast === 'function') showToast(_getProfileSyncWarning(null, 'cài đặt riêng tư'), 'warning', 3600);
+            });
           }
         }
       }
@@ -6300,8 +6981,16 @@
       function initToggles() { }
 
       function doLogout() {
+        try { sessionStorage.setItem('ap_explicit_logout', '1'); } catch (e) { }
         if (typeof authService !== 'undefined') authService.logout();
-        else { localStorage.removeItem('cinestream_user'); localStorage.removeItem('cinestream_token'); }
+        else {
+          try {
+            localStorage.removeItem('cinestream_user');
+            localStorage.removeItem('cinestream_token');
+            localStorage.removeItem('user');
+            localStorage.removeItem('token');
+          } catch (e) { }
+        }
         window.location.href = '/';
       }
 
@@ -6489,11 +7178,20 @@
 
         if (typeof currentTab !== 'undefined') {
           if (currentTab === 'shop') {
-            // Khi đang ở tab shop, chỉ cập nhật số dư Xu mà KHÔNG xóa DOM shop gây chớp giật
+            // Cập nhật số dư Xu + đồng bộ lại trạng thái thẻ đang trang bị / đã sở hữu từ cloud
             const shopCoinEl = document.querySelector('.shop-coin-amount');
             if (shopCoinEl) {
               const currentXu = getProfileCoins(currentUser);
               shopCoinEl.innerHTML = `${currentXu.toLocaleString()} <span style="font-size: 11px; font-weight: 700; color: #94a3b8;">Xu</span>`;
+            }
+            if (window.AP_PROFILE_SHOP_DATA && window.AP_PROFILE_SHOP_DATA.allShopData) {
+              if (typeof _shopFastRefresh === 'function') {
+                _shopFastRefresh(null);
+              } else {
+                renderTab('shop');
+              }
+            } else {
+              renderTab('shop');
             }
           } else if (currentTab === 'achievements') {
             // Khi đang ở tab bảng vinh danh / thành tựu, cập nhật level badge mà không phá hủy DOM gây giật cuộn trang
@@ -6504,10 +7202,14 @@
               userLvl.textContent = `Lv.${lvlInfo.level}`;
             }
           } else if (currentTab === 'account') {
+            if (window._apInlineFlairSyncing || (window._apFlairInFlightCount || 0) > 0) return;
             const active = document.activeElement;
             const panelEl = document.getElementById('tabPanel');
-            const isTypingInForm = active && panelEl && panelEl.contains(active) && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA');
-            if (!isTypingInForm) {
+            // CHỈ bỏ qua re-render nếu người dùng đang gõ/chọn trong INPUT, TEXTAREA hoặc SELECT (KHÔNG chặn BUTTON!)
+            const isInteractingInForm = active && panelEl && panelEl.contains(active)
+              && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT');
+            const isPasswordViewOpen = (typeof currentAccountView !== 'undefined' && currentAccountView === 'password');
+            if (!isInteractingInForm && !isPasswordViewOpen) {
               const prevScroll = window.scrollY;
               renderTab('account');
               if (prevScroll > 0) {
