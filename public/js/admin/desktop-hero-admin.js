@@ -933,7 +933,14 @@
             this.updateLiveMockupPreview();
 
             if (existingItem) {
-                this.loadBackdropsForMovie(existingItem.name, existingItem.originName || existingItem.origin_name, existingItem.slug, existingItem.tmdb?.id);
+                this.loadBackdropsForMovie(
+                    existingItem.name,
+                    existingItem.originName || existingItem.origin_name,
+                    existingItem.movieSlug || existingItem.slug,
+                    existingItem.tmdb?.id,
+                    existingItem.tmdb?.type,
+                    existingItem.year
+                );
             } else {
                 this.renderTrendingSuggestions();
             }
@@ -1222,7 +1229,7 @@
                 const detail = await this.fetchAndFillMovieDetails(m.slug);
                 const tmdbId = detail?.tmdb?.id || m.tmdbId || null;
                 const mediaType = detail?.tmdb?.type || (detail?.type === 'series' || detail?.type === 'hoathinh' || detail?.type === 'tvshows' ? 'tv' : 'movie');
-                await this.loadBackdropsForMovie(m.name, m.origin_name, m.slug, tmdbId, mediaType);
+                await this.loadBackdropsForMovie(m.name, m.origin_name, m.slug, tmdbId, mediaType, detail?.year || m.year);
             } catch (e) {
                 console.error('Lỗi parse movie json:', e);
             }
@@ -1295,7 +1302,7 @@
         // ================================================================
         // BỘ SƯU TẬP BACKDROP & LOGO TMDB
         // ================================================================
-        async loadBackdropsForMovie(name, originName, slug, tmdbId = null, mediaType = null) {
+        async loadBackdropsForMovie(name, originName, slug, tmdbId = null, mediaType = null, year = '') {
             const backdropGallery = document.getElementById('dhBackdropGallery');
             const logoGallery = document.getElementById('dhLogoGallery');
             if (!backdropGallery) return;
@@ -1306,33 +1313,41 @@
             try {
                 let backdrops = [];
                 let logos = [];
+                let backendOk = false;
+                let resolvedTmdbId = tmdbId || null;
+                let resolvedMediaType = mediaType || null;
+                const effectiveYear = year || document.getElementById('dhYear')?.value || '';
 
-                // 1. Gọi backend /api/settings/movie-backdrops
+                // 1. Gọi backend /api/settings/movie-backdrops (đã có bộ chấm điểm khớp tên + năm nghiêm ngặt)
                 try {
                     const queryParams = new URLSearchParams({
                         name: name || '',
                         origin_name: originName || '',
                         slug: slug || ''
                     });
-                    if (tmdbId) queryParams.set('tmdbId', tmdbId);
-                    if (mediaType) queryParams.set('mediaType', mediaType);
+                    if (resolvedTmdbId) queryParams.set('tmdbId', resolvedTmdbId);
+                    if (resolvedMediaType) queryParams.set('mediaType', resolvedMediaType);
+                    if (effectiveYear) queryParams.set('year', effectiveYear);
 
                     const res = await fetch(`/api/settings/movie-backdrops?${queryParams.toString()}`, { credentials: 'same-origin' });
                     const contentType = res.headers.get('content-type') || '';
                     if (res.ok && contentType.includes('application/json')) {
                         const data = await res.json();
                         if (data.success) {
+                            backendOk = true;
                             backdrops = data.backdrops || [];
                             logos = data.logos || [];
+                            if (data.tmdbId) resolvedTmdbId = data.tmdbId;
+                            if (data.mediaType) resolvedMediaType = data.mediaType;
                         }
                     }
                 } catch(e) {}
 
-                // 2. Fallback trực tiếp nếu thiếu logo hoặc backdrop
-                if (!logos.length || !backdrops.length) {
+                // 2. Fallback trực tiếp CHỈ KHI backend bị lỗi kết nối (KHÔNG chạy search lỏng lẻo khi backend đã trả về hợp lệ mà phim đơn thuần chưa có logo PNG trên TMDB)
+                if (!backendOk) {
                     const TMDB_KEY = '5fb3c8d9ad2ca4cd2029836befcc3ab5';
-                    let targetTmdbId = tmdbId;
-                    let targetType = mediaType || 'tv';
+                    let targetTmdbId = resolvedTmdbId;
+                    let targetType = resolvedMediaType || 'movie';
 
                     async function tmdbFetch(url) {
                         try {
@@ -1352,17 +1367,31 @@
                         return null;
                     }
 
+                    const normAscii = (s) => String(s || '')
+                        .toLowerCase()
+                        .normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '')
+                        .replace(/[đĐ]/g, 'd')
+                        .replace(/[^a-z0-9\s]/g, ' ')
+                        .replace(/\s+/g, ' ')
+                        .trim();
+
                     if (!targetTmdbId) {
-                        const query = encodeURIComponent(originName || name || slug);
-                        const sRes = await tmdbFetch(`https://api.tmdb.org/3/search/multi?api_key=${TMDB_KEY}&query=${query}&include_adult=false`);
+                        const rawQuery = originName || name || (slug ? slug.replace(/-/g, ' ') : '');
+                        const targetKeys = [originName, name, slug ? slug.replace(/-/g, ' ') : ''].map(normAscii).filter(Boolean);
+                        const sRes = await tmdbFetch(`https://api.tmdb.org/3/search/multi?api_key=${TMDB_KEY}&query=${encodeURIComponent(rawQuery)}&language=vi-VN&include_adult=false`);
                         if (sRes) {
                             const sData = await sRes.json();
                             if (sData.results && sData.results.length > 0) {
                                 const valid = sData.results.filter(r => r.media_type === 'movie' || r.media_type === 'tv');
-                                const found = valid.find(r => r.vote_count > 0) || valid[0];
-                                if (found && found.id) {
-                                    targetTmdbId = found.id;
-                                    targetType = found.media_type;
+                                // Chỉ nhận kết quả khớp chính xác tên phim — tuyệt đối không bốc phim lạ theo vote_count
+                                const exactMatch = valid.find(r => {
+                                    const candKeys = [r.title, r.name, r.original_title, r.original_name].map(normAscii).filter(Boolean);
+                                    return candKeys.some(ck => targetKeys.includes(ck));
+                                });
+                                if (exactMatch && exactMatch.id) {
+                                    targetTmdbId = exactMatch.id;
+                                    targetType = exactMatch.media_type;
                                 }
                             }
                         }
@@ -1393,6 +1422,12 @@
                             }
                         }
                     }
+                }
+
+                // Giữ ảnh nền hiện đang chọn ở đầu bộ sưu tập nếu chưa có trong danh sách
+                const currentBgUrl = (document.getElementById('dhImageUrl')?.value || '').trim();
+                if (currentBgUrl && !backdrops.some(b => b.url === currentBgUrl || b.previewUrl === currentBgUrl)) {
+                    backdrops.unshift({ url: currentBgUrl, previewUrl: currentBgUrl, width: 1920, isPrimary: true });
                 }
 
                 // Render backdrops gallery

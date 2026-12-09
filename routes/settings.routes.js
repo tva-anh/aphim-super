@@ -760,15 +760,180 @@ async function fetchJsonWithTimeout(url, timeoutMs = 4500) {
     }
 }
 
+// ── Helper: So khớp nghiêm ngặt kết quả TMDB theo Tên phim + Năm + Ngôn ngữ (chống lấy nhầm phim khác nhiều vote) ──
+function normalizeTmdbTitleExact(str) {
+    return String(str || '')
+        .toLowerCase()
+        .normalize('NFC')
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function normalizeTmdbTitleAscii(str) {
+    return String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[đĐ]/g, 'd')
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function stripSeasonPartSuffix(normStr) {
+    return String(normStr || '')
+        .replace(/\b(phan|mua|tap|season|part|ss|vol|volume)\s*\d+\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function hasVietnameseDiacritics(str) {
+    return /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(String(str || ''));
+}
+
+function computeTmdbTitleScore(candTitles, targetEntries) {
+    let best = 0;
+    for (const rawCand of candTitles) {
+        if (!rawCand) continue;
+        const cExact = normalizeTmdbTitleExact(rawCand);
+        const cAscii = normalizeTmdbTitleAscii(rawCand);
+        const cCompact = cAscii.replace(/\s+/g, '');
+        const cBase = stripSeasonPartSuffix(cAscii);
+        const cTokens = cAscii ? cAscii.split(' ').filter(Boolean) : [];
+        if (!cExact && !cAscii) continue;
+
+        for (const t of targetEntries) {
+            if (t.exact && cExact && cExact === t.exact) {
+                best = Math.max(best, 1000);
+                continue;
+            }
+            if (t.ascii && cAscii && cAscii === t.ascii) {
+                best = Math.max(best, 880);
+                continue;
+            }
+            if (t.compact && cCompact && cCompact === t.compact && cCompact.length >= 3) {
+                best = Math.max(best, 820);
+                continue;
+            }
+            if (t.base && cBase && cBase === t.base && cBase.length >= 4) {
+                best = Math.max(best, 680);
+                continue;
+            }
+            // Khớp tiền tố theo ranh giới từ (VD: "lat mat 7" khớp "lat mat 7 mot dieu uoc")
+            if (t.ascii && cAscii) {
+                const shorter = t.ascii.length <= cAscii.length ? t.ascii : cAscii;
+                const longer = t.ascii.length <= cAscii.length ? cAscii : t.ascii;
+                const shorterWords = shorter.split(' ').filter(Boolean);
+                if (
+                    (shorterWords.length >= 2 || shorter.length >= 6) &&
+                    longer.startsWith(shorter + ' ')
+                ) {
+                    best = Math.max(best, 520);
+                    continue;
+                }
+            }
+            // Khớp tập từ chặt chẽ (yêu cầu >= 2 từ và Jaccard >= 0.65 để không dính nhầm từ chung như "me", "my", "love")
+            if (t.tokens.length >= 2 && cTokens.length >= 2) {
+                const cSet = new Set(cTokens);
+                const tSet = new Set(t.tokens);
+                let inter = 0;
+                for (const tok of tSet) {
+                    if (cSet.has(tok)) inter++;
+                }
+                const union = new Set([...tSet, ...cSet]).size;
+                const jaccard = union > 0 ? inter / union : 0;
+                const allTargetPresent = inter === tSet.size;
+                const allCandPresent = inter === cSet.size;
+                if ((allTargetPresent || allCandPresent) && jaccard >= 0.65) {
+                    best = Math.max(best, 380);
+                } else if (jaccard >= 0.75) {
+                    best = Math.max(best, 350);
+                }
+            }
+        }
+    }
+    return best;
+}
+
+function pickBestTmdbMatch(candidates, rawTargetStrings, targetYear) {
+    const cleanTargets = Array.from(new Set((rawTargetStrings || []).map(s => String(s || '').trim()).filter(Boolean)));
+    if (!cleanTargets.length || !Array.isArray(candidates) || !candidates.length) return null;
+
+    const targetEntries = cleanTargets.map(str => {
+        const exact = normalizeTmdbTitleExact(str);
+        const ascii = normalizeTmdbTitleAscii(str);
+        return {
+            raw: str,
+            exact,
+            ascii,
+            compact: ascii.replace(/\s+/g, ''),
+            base: stripSeasonPartSuffix(ascii),
+            tokens: ascii ? ascii.split(' ').filter(Boolean) : []
+        };
+    }).filter(t => t.exact || t.ascii);
+
+    const expectsVietnamese = cleanTargets.some(hasVietnameseDiacritics);
+    const parsedYear = parseInt(targetYear, 10);
+    const validTargetYear = (!isNaN(parsedYear) && parsedYear >= 1900 && parsedYear <= 2100) ? parsedYear : null;
+
+    let bestCandidate = null;
+    let bestScore = -Infinity;
+
+    for (const cand of candidates) {
+        if (!cand || (cand.media_type !== 'movie' && cand.media_type !== 'tv')) continue;
+        const candTitles = Array.isArray(cand._allTitles) && cand._allTitles.length
+            ? cand._allTitles
+            : [cand.title, cand.name, cand.original_title, cand.original_name].filter(Boolean);
+
+        const titleScore = computeTmdbTitleScore(candTitles, targetEntries);
+        // Cổng bắt buộc: không khớp tên phim -> loại thẳng (không bao giờ chọn phim lạ chỉ vì vote_count cao)
+        if (titleScore < 350) continue;
+
+        let score = titleScore;
+
+        // Điểm khớp năm phát hành
+        const dateStr = cand.release_date || cand.first_air_date || '';
+        const candYear = parseInt(String(dateStr).slice(0, 4), 10);
+        if (validTargetYear && !isNaN(candYear)) {
+            const diff = Math.abs(candYear - validTargetYear);
+            if (diff === 0) score += 250;
+            else if (diff === 1) score += 150;
+            else if (diff === 2) score += 60;
+            else if (diff >= 5) score -= 450;
+            else score -= 120;
+        }
+
+        // Ưu tiên phim Việt Nam nếu tên đầu vào có dấu tiếng Việt
+        if (expectsVietnamese && cand.original_language === 'vi') {
+            score += 180;
+        }
+
+        // Tie-breaker nhẹ theo vote_count (logarithmic, tối đa 120) + có backdrop
+        score += Math.min(120, Math.log10(Math.max(0, Number(cand.vote_count) || 0) + 1) * 35);
+        if (cand.backdrop_path) score += 25;
+
+        if (score > bestScore) {
+            bestScore = score;
+            bestCandidate = cand;
+        }
+    }
+
+    // Chặn trường hợp khớp yếu lại lệch năm quá xa (bestScore tụt dưới ngưỡng an toàn)
+    if (!bestCandidate || bestScore < 350) return null;
+    return bestCandidate;
+}
+
 router.get('/movie-backdrops', async (req, res) => {
     try {
-        const { query = '', name = '', origin_name = '', tmdbId, mediaType, slug = '' } = req.query;
+        const { query = '', name = '', origin_name = '', tmdbId, mediaType, slug = '', year = '' } = req.query;
         const cleanSlugKey = String(slug || '').trim().toLowerCase();
         const cleanTmdbIdKey = tmdbId ? String(tmdbId).trim() : '';
+        const cleanYearKey = year ? String(year).trim() : '';
         const fallbackKey = (!cleanSlugKey && !cleanTmdbIdKey)
             ? String(origin_name || name || query || '').trim().toLowerCase()
             : '';
-        const cacheKey = `movie-backdrops:${cleanSlugKey || fallbackKey}|${cleanTmdbIdKey}`;
+        const cacheKey = `movie-backdrops-v2:${cleanSlugKey || fallbackKey}|${cleanTmdbIdKey}|${cleanYearKey}`;
 
         const loadMovieBackdrops = async () => {
             const TMDB_KEY = process.env.TMDB_API_KEY || '5fb3c8d9ad2ca4cd2029836befcc3ab5';
@@ -828,6 +993,7 @@ router.get('/movie-backdrops', async (req, res) => {
                                 name: mFound.name,
                                 origin_name: mFound.origin_name || mFound.name,
                                 slug: mFound.slug,
+                                year: mFound.year || year || '',
                                 poster_url: mFound.poster || mFound.fallback_poster,
                                 thumb_url: mFound.fallback_poster || mFound.poster
                             };
@@ -836,27 +1002,66 @@ router.get('/movie-backdrops', async (req, res) => {
                 }
             }
 
-            // 2. Song song hóa TMDB Multi Search cho tất cả từ khóa thay vì vòng for tuần tự
+            // 2. Song song hóa TMDB Multi Search (cả vi-VN lẫn en-US) + chấm điểm khớp tên/năm nghiêm ngặt
             if (!targetId) {
-                const rawTerms = [origin_name, name, query, slug.replace(/-/g, ' ')].filter(Boolean);
+                const slugPhrase = slug ? String(slug).replace(/-/g, ' ').trim() : '';
+                const rawTerms = [
+                    origin_name,
+                    name,
+                    movieDetail?.origin_name,
+                    movieDetail?.name,
+                    query,
+                    slugPhrase
+                ].filter(Boolean);
                 const searchTerms = Array.from(new Set(rawTerms.map(t => String(t).trim()).filter(Boolean)));
+                const targetYear = year || movieDetail?.year || '';
+
                 if (searchTerms.length > 0) {
+                    // Tìm tối đa 3 từ khóa ưu tiên với cả vi-VN và en-US để giữ đủ cả tựa Việt lẫn tựa Anh
+                    const queryPairs = [];
+                    const primaryTerms = searchTerms.slice(0, 3);
+                    for (const term of primaryTerms) {
+                        queryPairs.push({ term, lang: 'vi-VN' });
+                        queryPairs.push({ term, lang: 'en-US' });
+                    }
+
                     const searchResults = await Promise.allSettled(
-                        searchTerms.map(term =>
-                            fetchJsonWithTimeout(`https://api.tmdb.org/3/search/multi?api_key=${TMDB_KEY}&query=${encodeURIComponent(term)}&include_adult=false`, 4000)
+                        queryPairs.map(({ term, lang }) =>
+                            fetchJsonWithTimeout(
+                                `https://api.tmdb.org/3/search/multi?api_key=${TMDB_KEY}&query=${encodeURIComponent(term)}&language=${lang}&include_adult=false`,
+                                4000
+                            )
                         )
                     );
+
+                    // Gộp kết quả theo media_type:id và hợp nhất tất cả tên (vi + en + original)
+                    const candidateMap = new Map();
                     for (const resItem of searchResults) {
                         const multiData = resItem.status === 'fulfilled' ? resItem.value : null;
-                        if (multiData && Array.isArray(multiData.results) && multiData.results.length > 0) {
-                            const validResults = multiData.results.filter(r => r.media_type === 'movie' || r.media_type === 'tv');
-                            if (validResults.length > 0) {
-                                const bestMatch = validResults.sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))[0];
-                                targetId = bestMatch.id;
-                                targetType = bestMatch.media_type;
-                                break;
+                        if (!multiData || !Array.isArray(multiData.results)) continue;
+                        for (const r of multiData.results) {
+                            if (!r || (r.media_type !== 'movie' && r.media_type !== 'tv')) continue;
+                            const key = `${r.media_type}:${r.id}`;
+                            const titlesHere = [r.title, r.name, r.original_title, r.original_name].filter(Boolean);
+                            if (!candidateMap.has(key)) {
+                                candidateMap.set(key, {
+                                    ...r,
+                                    _allTitles: Array.from(new Set(titlesHere))
+                                });
+                            } else {
+                                const prev = candidateMap.get(key);
+                                prev._allTitles = Array.from(new Set([...prev._allTitles, ...titlesHere]));
+                                if (!prev.backdrop_path && r.backdrop_path) prev.backdrop_path = r.backdrop_path;
+                                if (!prev.release_date && r.release_date) prev.release_date = r.release_date;
+                                if (!prev.first_air_date && r.first_air_date) prev.first_air_date = r.first_air_date;
                             }
                         }
+                    }
+
+                    const bestMatch = pickBestTmdbMatch(Array.from(candidateMap.values()), searchTerms, targetYear);
+                    if (bestMatch) {
+                        targetId = bestMatch.id;
+                        targetType = bestMatch.media_type;
                     }
                 }
             }
