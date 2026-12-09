@@ -108,6 +108,11 @@
             '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
                 '<path d="M3 4.2A1.7 1.7 0 0 1 4.7 2.5h6.6A1.7 1.7 0 0 1 13 4.2v4.6a1.7 1.7 0 0 1-1.7 1.7H7.2L4.2 13v-2.5H4.7A1.7 1.7 0 0 1 3 8.8V4.2Z"/>' +
             '</svg>',
+        replyArrow:
+            '<svg class="tc-reply-arrow-svg" viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                '<path d="M6 7.5 2.8 10.5 6 13.5"/>' +
+                '<path d="M3.2 10.5H10a3 3 0 0 0 0-6H8.2"/>' +
+            '</svg>',
         eye:
             '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
                 '<path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8Z"/>' +
@@ -845,9 +850,9 @@
                     ? (
                         '<span class="tc-reply-tag" title="' +
                         escapeAttr(replyToName ? ('Trả lời ' + replyToName) : 'Phản hồi bình luận') +
-                        '">&#8617; ' +
+                        '">' + ICON_SVG.replyArrow + '<span>' +
                         escapeHtml(replyToName ? ('@' + replyToName) : 'Trả lời') +
-                        '</span> '
+                        '</span></span> '
                     )
                     : '';
 

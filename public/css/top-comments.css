@@ -863,18 +863,28 @@ html.light-mode .tc-comment-card .tc-card-text-link:hover .tc-card-text {
 
 .tc-comment-card .tc-reply-tag,
 html.light-mode .tc-comment-card .tc-reply-tag {
-    display: inline-block;
-    padding: 0 5px;
-    margin-right: 1px;
-    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 6px;
+    margin-right: 2px;
+    border-radius: 5px;
     background: rgba(251, 191, 36, 0.16);
     color: #fde68a !important;
     font-size: 0.7rem;
     font-weight: 700;
-    line-height: 1.35;
+    line-height: 1.3;
     letter-spacing: -0.01em;
     white-space: nowrap;
-    vertical-align: baseline;
+    vertical-align: -1px;
+}
+
+.tc-comment-card .tc-reply-arrow-svg {
+    display: block;
+    width: 11px;
+    height: 11px;
+    flex-shrink: 0;
+    color: currentColor;
 }
 
 /* Clean, Airy, Borderless Inline Movie Title Caption (ZERO Pill Box!) */
