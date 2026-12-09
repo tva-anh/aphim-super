@@ -125,18 +125,83 @@
         storm_v2: 'av-frame-storm'
       };
 
+      function _syncProfileSessionBanner(forceExpired) {
+        try {
+          const isExpired = typeof forceExpired === 'boolean'
+            ? forceExpired
+            : Boolean(typeof authService !== 'undefined' && authService && authService._tokenExpired);
+          const existing = document.getElementById('apProfileSessionBanner');
+          if (!isExpired) {
+            if (existing) existing.remove();
+            return;
+          }
+          if (existing) return;
+          const tabPanel = document.getElementById('tabPanel');
+          const parent = tabPanel ? tabPanel.parentNode : document.querySelector('.profile-content');
+          if (!parent) return;
+
+          const banner = document.createElement('div');
+          banner.id = 'apProfileSessionBanner';
+          banner.setAttribute('role', 'alert');
+          banner.style.cssText = [
+            'display:flex',
+            'align-items:center',
+            'justify-content:space-between',
+            'gap:12px',
+            'flex-wrap:wrap',
+            'margin:0 0 16px 0',
+            'padding:12px 16px',
+            'border-radius:14px',
+            'border:1px solid rgba(245,158,11,0.45)',
+            'background:linear-gradient(135deg, rgba(245,158,11,0.16) 0%, rgba(239,68,68,0.14) 100%)',
+            'color:inherit',
+            'box-shadow:0 8px 24px rgba(0,0,0,0.12)'
+          ].join(';');
+          banner.innerHTML =
+            '<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">' +
+              '<span style="font-size:18px;line-height:1;flex-shrink:0;">⚠️</span>' +
+              '<div style="font-size:13px;line-height:1.45;">' +
+                '<strong style="display:block;font-weight:800;margin-bottom:2px;">Phiên đăng nhập đã hết hạn</strong>' +
+                '<span style="opacity:0.9;">Thay đổi hồ sơ (icon, ảnh đại diện, giới tính, trang bị...) sẽ chưa thể lưu lên máy chủ cho đến khi bạn đăng nhập lại.</span>' +
+              '</div>' +
+            '</div>' +
+            '<button type="button" onclick="window._reloginFromExpiredSession()" style="flex-shrink:0;padding:8px 14px;border-radius:10px;border:none;cursor:pointer;font-size:12.5px;font-weight:800;background:linear-gradient(135deg,#f59e0b 0%,#ea580c 100%);color:#fff;box-shadow:0 4px 12px rgba(234,88,12,0.35);">Đăng nhập lại</button>';
+
+          if (tabPanel && tabPanel.parentNode === parent) {
+            parent.insertBefore(banner, tabPanel);
+          } else {
+            parent.prepend(banner);
+          }
+        } catch (e) { }
+      }
+      window._syncProfileSessionBanner = _syncProfileSessionBanner;
+
+      function _reloginFromExpiredSession() {
+        if (typeof window.showAuthModal === 'function') {
+          window.showAuthModal('login');
+          return;
+        }
+        if (typeof doLogout === 'function') {
+          doLogout();
+        } else if (typeof authService !== 'undefined' && typeof authService.logout === 'function') {
+          authService.logout();
+        }
+      }
+      window._reloginFromExpiredSession = _reloginFromExpiredSession;
+
       function _isProfileCloudSynced(res) {
         return Boolean(res && res.success === true && !res.tokenExpired && !res.savedLocalOnly);
       }
 
       function _getProfileSyncWarning(res, actionLabel) {
         if (res && res.tokenExpired) {
-          return '⚠️ Chưa đồng bộ được lên server (phiên đăng nhập hết hạn) — vui lòng tải lại / đăng nhập lại!';
+          _syncProfileSessionBanner(true);
+          return '⚠️ Chưa đồng bộ được lên server (phiên đăng nhập hết hạn) — vui lòng đăng nhập lại!';
         }
         if (res && res.success === false && res.message) {
           return `⚠️ ${res.message}`;
         }
-        return `⚠️ Chưa đồng bộ được ${actionLabel || 'thay đổi'} lên server (phiên hết hạn hoặc lỗi mạng) — vui lòng tải lại / đăng nhập lại!`;
+        return `⚠️ Chưa đồng bộ được ${actionLabel || 'thay đổi'} lên server (phiên hết hạn hoặc lỗi mạng) — vui lòng thử lại hoặc đăng nhập lại!`;
       }
 
       function _getTabSenderId() {
@@ -616,14 +681,29 @@
           const input = document.getElementById('bioModalInput');
           const newBio = input ? input.value.trim().slice(0, 240) : '';
 
-          if (!currentUser) currentUser = (typeof getUser === 'function' ? getUser() : {}) || {};
-          currentUser.bio = newBio;
+          const prevUserSnapshot = Object.assign({}, (typeof getUser === 'function' ? getUser() : null) || currentUser || {});
 
-          try {
-            localStorage.setItem('cinestream_user', JSON.stringify(currentUser));
-            localStorage.setItem('user_bio', newBio);
-            localStorage.setItem('ap_last_profile_save_ts', String(Date.now()));
-          } catch (e) { }
+          let cloudRes = null;
+          if (typeof authService !== 'undefined' && typeof authService.updateProfile === 'function') {
+            try {
+              cloudRes = await authService.updateProfile({ bio: newBio });
+            } catch (err) {
+              cloudRes = { success: false, savedLocalOnly: false, message: 'Không thể kết nối máy chủ để đồng bộ tiểu sử.' };
+            }
+          } else {
+            cloudRes = { success: false, savedLocalOnly: false, message: 'Dịch vụ xác thực chưa sẵn sàng.' };
+          }
+
+          if (!_isProfileCloudSynced(cloudRes)) {
+            currentUser = Object.assign({}, prevUserSnapshot);
+            const warnMsg = _getProfileSyncWarning(cloudRes, 'tiểu sử');
+            if (typeof showToast === 'function') showToast(warnMsg, 'error', 4000);
+            else alert(warnMsg);
+            return;
+          }
+
+          _syncProfileSessionBanner(false);
+          currentUser = Object.assign({}, prevUserSnapshot, (cloudRes && cloudRes.user) ? cloudRes.user : {}, { bio: newBio });
 
           // Đồng bộ với textarea Giới thiệu bản thân ở mục Sửa hồ sơ
           const accBio = document.getElementById('accBio');
@@ -633,29 +713,6 @@
           }
           updateSidebarBio(currentUser);
           closeBioModal();
-
-          let cloudRes = null;
-          if (typeof authService !== 'undefined') {
-            if (authService.currentUser) authService.currentUser.bio = newBio;
-            if (typeof authService.updateProfile === 'function') {
-              try {
-                cloudRes = await authService.updateProfile({ bio: newBio });
-              } catch (err) {
-                cloudRes = { success: false, savedLocalOnly: true, message: 'Không thể kết nối máy chủ để đồng bộ tiểu sử.' };
-              }
-              if (cloudRes && cloudRes.user) {
-                currentUser = { ...currentUser, ...cloudRes.user };
-                updateSidebarBio(currentUser);
-              }
-            }
-          }
-
-          if (!_isProfileCloudSynced(cloudRes)) {
-            const warnMsg = _getProfileSyncWarning(cloudRes, 'tiểu sử');
-            if (typeof showToast === 'function') showToast(warnMsg, 'error', 4000);
-            else alert(warnMsg);
-            return;
-          }
 
           if (window._apAccountFormSnapshot) {
             window._apAccountFormSnapshot.bio = newBio;
@@ -6467,20 +6524,20 @@
       window._apFlairInFlightCount = window._apFlairInFlightCount || 0;
       window._apInlineFlairSyncing = window._apFlairInFlightCount > 0;
 
-      function selectAccountNameIcon(icon) {
-        const pickedIcon = (typeof normalizeNameIconKey === 'function')
-          ? normalizeNameIconKey(icon)
-          : String(icon || '').trim();
+      function _applyAccountNameIconGridUI(iconVal) {
+        const clean = (typeof normalizeNameIconKey === 'function')
+          ? normalizeNameIconKey(iconVal)
+          : String(iconVal || '').trim();
         const hidden = document.getElementById('accNameIcon');
-        if (hidden) hidden.value = pickedIcon;
+        if (hidden) hidden.value = clean;
         const grid = document.getElementById('accNameIconGrid');
         if (grid) {
           const allBtns = Array.from(grid.querySelectorAll('.ap26-flair-btn, .ap-flair-btn'));
           const iconBtns = allBtns.filter(b => !b.classList.contains('is-none'));
-          const activeIdx = pickedIcon ? iconBtns.findIndex(b => (b.getAttribute('data-icon') || '') === pickedIcon) : -1;
+          const activeIdx = clean ? iconBtns.findIndex(b => (b.getAttribute('data-icon') || '') === clean) : -1;
           const mobFirstLimit = activeIdx >= 5 ? 4 : 5;
           allBtns.forEach(btn => {
-            const isAct = (btn.getAttribute('data-icon') || '') === pickedIcon;
+            const isAct = (btn.getAttribute('data-icon') || '') === clean;
             btn.classList.toggle('active', isAct);
             btn.classList.remove('is-mob-pinned');
             if (!btn.classList.contains('is-none')) {
@@ -6496,36 +6553,40 @@
             }
           });
         }
+        return clean;
+      }
 
-        // Lưu cục bộ tức thì để đổi tab / tải lại trang không bao giờ mất icon vừa chọn
-        if (!currentUser) currentUser = (typeof getUser === 'function' ? getUser() : null) || {};
-        currentUser.nameIcon = pickedIcon;
-        currentUser.name_icon = pickedIcon;
-        try {
-          localStorage.setItem('cinestream_user', JSON.stringify(currentUser));
-          localStorage.setItem('ap_user_name_icon', pickedIcon);
-          localStorage.setItem('ap_name_icon_pending', '1');
-          localStorage.setItem('ap_last_profile_save_ts', String(Date.now()));
-        } catch (e) { }
-        if (typeof authService !== 'undefined' && authService.currentUser) {
-          authService.currentUser.nameIcon = pickedIcon;
-          authService.currentUser.name_icon = pickedIcon;
-        }
+      function selectAccountNameIcon(icon) {
+        const storedUser = (typeof getUser === 'function' ? getUser() : null) || currentUser || {};
+        const fallbackConfirmedIcon = window._apAccountFormSnapshot
+          ? window._apAccountFormSnapshot.nameIcon
+          : (typeof getUserNameIcon === 'function'
+            ? getUserNameIcon(storedUser)
+            : String(storedUser.nameIcon || storedUser.name_icon || '').trim());
+        const rollbackIcon = (typeof normalizeNameIconKey === 'function')
+          ? normalizeNameIconKey(fallbackConfirmedIcon)
+          : String(fallbackConfirmedIcon || '').trim();
 
+        const pickedIcon = _applyAccountNameIconGridUI(icon);
+
+        // Chỉ preview trực quan trong form (chưa ghi đè localStorage/Header trước khi server xác nhận)
         previewIdentityFlair();
-        if (typeof updateUserUI === 'function') {
-          try { updateUserUI(); } catch (e) { }
-        }
-        if (typeof rebuildMobileMenu === 'function') {
-          try { rebuildMobileMenu(); } catch (e) { }
-        }
 
         // Tự động đồng bộ Cloud (debounce 280ms + in-flight counter chống kẹt _apInlineFlairSyncing)
         clearTimeout(_apFlairSaveTimer);
         const mySeq = ++window._apFlairSaveSeq;
         _apFlairSaveTimer = setTimeout(async () => {
-          if (typeof authService === 'undefined' || typeof authService.updateProfile !== 'function') return;
-          if (!authService.isLoggedIn || !authService.isLoggedIn()) return;
+          if (typeof authService === 'undefined' || typeof authService.updateProfile !== 'function') {
+            _applyAccountNameIconGridUI(rollbackIcon);
+            previewIdentityFlair();
+            if (typeof showToast === 'function') {
+              showToast(_getProfileSyncWarning(null, 'icon hiển thị'), 'error', 3600);
+            }
+            return;
+          }
+          const activeUser = typeof authService.getCurrentUser === 'function' ? authService.getCurrentUser() : storedUser;
+          if (!activeUser) return;
+
           window._apFlairInFlightCount = Math.max(0, (window._apFlairInFlightCount || 0) + 1);
           window._apInlineFlairSyncing = window._apFlairInFlightCount > 0;
           try {
@@ -6535,32 +6596,53 @@
             });
             if (mySeq !== window._apFlairSaveSeq) return;
             if (_isProfileCloudSynced(res)) {
+              _syncProfileSessionBanner(false);
               try { localStorage.removeItem('ap_name_icon_pending'); } catch (e) { }
-              if (res.user) {
-                currentUser = {
-                  ...currentUser,
-                  ...res.user,
-                  nameIcon: res.user.nameIcon !== undefined ? res.user.nameIcon : pickedIcon,
-                  name_icon: res.user.name_icon !== undefined ? res.user.name_icon : pickedIcon
-                };
-              }
+              const confirmedIcon = (res.user && res.user.nameIcon !== undefined)
+                ? res.user.nameIcon
+                : ((res.user && res.user.name_icon !== undefined) ? res.user.name_icon : pickedIcon);
+              if (!currentUser) currentUser = Object.assign({}, activeUser);
+              currentUser = Object.assign({}, currentUser, res.user || {}, {
+                nameIcon: confirmedIcon,
+                name_icon: confirmedIcon
+              });
+              _applyAccountNameIconGridUI(confirmedIcon);
               if (window._apAccountFormSnapshot) {
-                window._apAccountFormSnapshot.nameIcon = pickedIcon;
+                window._apAccountFormSnapshot.nameIcon = confirmedIcon;
+              }
+              previewIdentityFlair();
+              if (typeof updateUserUI === 'function') {
+                try { updateUserUI(); } catch (e) { }
+              }
+              if (typeof rebuildMobileMenu === 'function') {
+                try { rebuildMobileMenu(); } catch (e) { }
               }
               const uid = currentUser && (currentUser.id || currentUser._id || currentUser.email);
               _broadcastCrossTab('aphim_cloud_sync_bus', { type: 'cloud_data_synced', userId: uid, timestamp: Date.now() });
               if (typeof showToast === 'function') {
-                showToast(pickedIcon ? '✅ Đã lưu icon hiển thị!' : '✅ Đã gỡ icon hiển thị!', 'success', 1600);
+                showToast(confirmedIcon ? '✅ Đã lưu & đồng bộ icon hiển thị!' : '✅ Đã gỡ icon hiển thị!', 'success', 1600);
               }
             } else {
+              // Rollback UI form về đúng icon đang được server xác nhận (không để lệch Header vs Bình luận)
+              try { localStorage.removeItem('ap_name_icon_pending'); } catch (e) { }
+              _applyAccountNameIconGridUI(rollbackIcon);
+              previewIdentityFlair();
+              if (typeof updateUserUI === 'function') {
+                try { updateUserUI(); } catch (e) { }
+              }
               if (typeof showToast === 'function') {
-                showToast(_getProfileSyncWarning(res, 'icon hiển thị'), 'error', 3600);
+                showToast(_getProfileSyncWarning(res, 'icon hiển thị'), 'error', 4200);
               }
             }
           } catch (err) {
             console.warn('[Profile] Auto-save nameIcon warning:', err);
-            if (mySeq === window._apFlairSaveSeq && typeof showToast === 'function') {
-              showToast(_getProfileSyncWarning(null, 'icon hiển thị'), 'error', 3600);
+            if (mySeq === window._apFlairSaveSeq) {
+              try { localStorage.removeItem('ap_name_icon_pending'); } catch (e) { }
+              _applyAccountNameIconGridUI(rollbackIcon);
+              previewIdentityFlair();
+              if (typeof showToast === 'function') {
+                showToast(_getProfileSyncWarning(null, 'icon hiển thị'), 'error', 4200);
+              }
             }
           } finally {
             window._apFlairInFlightCount = Math.max(0, (window._apFlairInFlightCount || 0) - 1);
@@ -6704,21 +6786,68 @@
           return;
         }
 
-        // Chỉ cập nhật cục bộ các trường thực sự thay đổi
-        Object.assign(currentUser, diffPayload);
+        // Đồng bộ Cloud thực sự TRƯỚC khi ghi đè localStorage & Header (chống trạng thái giả khi 401/503)
+        const prevUserSnapshot = Object.assign({}, storedUser);
+        const origBtnHtml = saveBtn ? saveBtn.innerHTML : '';
+        if (saveBtn) {
+          saveBtn.disabled = true;
+          saveBtn.innerHTML = 'Đang lưu...';
+        }
+
+        let cloudRes = null;
         try {
-          if (diffPayload.bio !== undefined) localStorage.setItem('user_bio', diffPayload.bio);
-          if (diffPayload.gender !== undefined) localStorage.setItem('ap_user_gender', diffPayload.gender);
-          if (diffPayload.nameIcon !== undefined) {
-            localStorage.setItem('ap_user_name_icon', diffPayload.nameIcon);
-            localStorage.setItem('ap_name_icon_pending', '1');
+          if (typeof authService !== 'undefined' && typeof authService.updateProfile === 'function') {
+            cloudRes = await authService.updateProfile(diffPayload);
+          } else {
+            cloudRes = { success: false, savedLocalOnly: false, message: 'Dịch vụ xác thực chưa sẵn sàng.' };
           }
+        } catch (err) {
+          cloudRes = { success: false, savedLocalOnly: false, message: 'Lỗi kết nối máy chủ khi lưu thông tin.' };
+        } finally {
+          if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = origBtnHtml || 'Lưu thay đổi';
+          }
+        }
+
+        if (!_isProfileCloudSynced(cloudRes)) {
+          // Giữ nguyên dữ liệu đã xác nhận từ server cho currentUser, localStorage và Header
+          currentUser = Object.assign({}, prevUserSnapshot);
+          try { localStorage.removeItem('ap_name_icon_pending'); } catch (e) { }
+          initSidebar();
+          if (typeof updateSidebarBio === 'function') updateSidebarBio(currentUser);
+          if (typeof updateUserUI === 'function') updateUserUI();
+          if (typeof rebuildMobileMenu === 'function') rebuildMobileMenu();
+          const warnMsg = _getProfileSyncWarning(cloudRes, 'thông tin tài khoản');
+          if (typeof showToast === 'function') showToast(warnMsg, 'error', 4500);
+          else alert(warnMsg);
+          return;
+        }
+
+        _syncProfileSessionBanner(false);
+        currentUser = Object.assign(
+          {},
+          prevUserSnapshot,
+          diffPayload,
+          (cloudRes && cloudRes.user) ? cloudRes.user : {}
+        );
+        if (cloudRes && cloudRes.user) {
+          if (cloudRes.user.bio !== undefined) currentUser.bio = cloudRes.user.bio;
+          if (cloudRes.user.nameIcon !== undefined) {
+            currentUser.nameIcon = cloudRes.user.nameIcon;
+            currentUser.name_icon = cloudRes.user.nameIcon;
+          } else if (cloudRes.user.name_icon !== undefined) {
+            currentUser.nameIcon = cloudRes.user.name_icon;
+            currentUser.name_icon = cloudRes.user.name_icon;
+          }
+        }
+
+        try {
           if (diffPayload.isPublic !== undefined) localStorage.setItem('ap_privacy', diffPayload.isPublic ? 'true' : 'false');
-          localStorage.setItem('cinestream_user', JSON.stringify(currentUser));
-          localStorage.setItem('ap_last_profile_save_ts', String(Date.now()));
+          if (diffPayload.nameIcon !== undefined) localStorage.removeItem('ap_name_icon_pending');
         } catch (e) { }
 
-        // Cập nhật UI cục bộ tức thì (Sidebar, Bio, Right Card, Header)
+        // Cập nhật UI sau khi Server xác nhận thành công (Sidebar, Bio, Right Card, Header)
         initSidebar();
         if (typeof updateSidebarBio === 'function') updateSidebarBio(currentUser);
 
@@ -6740,58 +6869,6 @@
         }
         if (typeof updateUserUI === 'function') updateUserUI();
         if (typeof rebuildMobileMenu === 'function') rebuildMobileMenu();
-
-        // Đồng bộ Cloud thực sự và chờ xác nhận từ Server (MongoDB + Supabase)
-        const origBtnHtml = saveBtn ? saveBtn.innerHTML : '';
-        if (saveBtn) {
-          saveBtn.disabled = true;
-          saveBtn.innerHTML = 'Đang lưu...';
-        }
-
-        let cloudRes = null;
-        try {
-          if (typeof authService !== 'undefined') {
-            if (authService.currentUser) {
-              Object.assign(authService.currentUser, diffPayload);
-            }
-            if (typeof authService.saveUser === 'function') {
-              authService.saveUser(currentUser);
-            } else {
-              authService.currentUser = currentUser;
-            }
-            if (typeof authService.updateProfile === 'function') {
-              cloudRes = await authService.updateProfile(diffPayload);
-              if (cloudRes && cloudRes.user) {
-                currentUser = {
-                  ...currentUser,
-                  ...cloudRes.user,
-                  bio: cloudRes.user.bio !== undefined ? cloudRes.user.bio : currentUser.bio,
-                  nameIcon: cloudRes.user.nameIcon !== undefined ? cloudRes.user.nameIcon : (currentUser.nameIcon || ''),
-                  name_icon: cloudRes.user.name_icon !== undefined ? cloudRes.user.name_icon : (currentUser.nameIcon || '')
-                };
-                if (typeof updateSidebarBio === 'function') updateSidebarBio(currentUser);
-              }
-            }
-          }
-        } catch (err) {
-          cloudRes = { success: false, savedLocalOnly: true, message: 'Lỗi kết nối máy chủ khi lưu thông tin.' };
-        } finally {
-          if (saveBtn) {
-            saveBtn.disabled = false;
-            saveBtn.innerHTML = origBtnHtml || 'Lưu thay đổi';
-          }
-        }
-
-        if (!_isProfileCloudSynced(cloudRes)) {
-          const warnMsg = _getProfileSyncWarning(cloudRes, 'thông tin tài khoản');
-          if (typeof showToast === 'function') showToast(warnMsg, 'error', 4500);
-          else alert(warnMsg);
-          return;
-        }
-
-        if (diffPayload.nameIcon !== undefined) {
-          try { localStorage.removeItem('ap_name_icon_pending'); } catch (e) { }
-        }
 
         // Cập nhật snapshot để lần bấm Lưu tiếp theo chỉ gửi phần mới chỉnh
         window._apAccountFormSnapshot = Object.assign({}, window._apAccountFormSnapshot || {}, {
@@ -7072,6 +7149,7 @@
           try { switchTab('account', { replace: true }); } catch (e) { }
         }
         requestAnimationFrame(alignAvatarPanel);
+        try { _syncProfileSessionBanner(); } catch (e) { }
         try { updateProfileNotifBadge(); } catch (e) { }
         try {
           if (typeof fetchProfileNotificationsFromServer === 'function') {
@@ -7227,9 +7305,24 @@
           }
         }
       };
-      window.addEventListener('auth:profileSynced', onCloudStateChanged);
-      window.addEventListener('auth:profileUpdated', onCloudStateChanged);
+      window.addEventListener('auth:profileSynced', function (e) {
+        _syncProfileSessionBanner(false);
+        onCloudStateChanged(e);
+      });
+      window.addEventListener('auth:profileUpdated', function (e) {
+        _syncProfileSessionBanner(false);
+        onCloudStateChanged(e);
+      });
       window.addEventListener('ap:user-updated', onCloudStateChanged);
+      window.addEventListener('auth:sessionExpired', function () {
+        _syncProfileSessionBanner(true);
+      });
+      window.addEventListener('auth:login', function () {
+        _syncProfileSessionBanner(false);
+      });
+      window.addEventListener('auth:tokenRefreshed', function () {
+        _syncProfileSessionBanner(false);
+      });
       // ═══════════════════════════════════════════════════════
       // 📱 MOBILE SMOOTH HORIZONTAL SCROLL & GHOST-CLICK GUARD
       // Chống giật, mượt mà 60fps & chống click nhầm khi vuốt ngang

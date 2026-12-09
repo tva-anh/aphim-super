@@ -198,6 +198,35 @@ class AuthService {
         }
     }
 
+    _markTokenExpired(reason = 'unauthorized') {
+        this._tokenExpired = true;
+        try {
+            window.dispatchEvent(new CustomEvent('auth:sessionExpired', {
+                detail: { reason, timestamp: Date.now() }
+            }));
+        } catch (e) { }
+    }
+
+    _hasVisualOrIdentityFields(updates) {
+        if (!updates || typeof updates !== 'object') return false;
+        const visualKeys = [
+            'name', 'displayName', 'fullName', 'phone', 'phoneNumber',
+            'bio', 'birthday', 'gender', 'nameIcon', 'name_icon',
+            'isPublic', 'is_public',
+            'avatar', 'avatar_url', 'avatarUrl',
+            'profileCover', 'profile_cover',
+            'equippedFrame', 'equipped_frame',
+            'equippedFrameUrl', 'equipped_frame_url',
+            'equippedFrameClass', 'equipped_frame_class',
+            'equippedBanner', 'equipped_banner',
+            'equippedColor', 'equipped_color',
+            'equippedBadge', 'equipped_badge', 'badge',
+            'bannerAura', 'banner_aura',
+            'profileAura', 'profile_aura'
+        ];
+        return visualKeys.some((k) => updates[k] !== undefined);
+    }
+
     _postSyncBroadcast(payload) {
         try {
             const msg = Object.assign({ timestamp: Date.now() }, payload || {}, { senderId: this.instanceId });
@@ -343,7 +372,7 @@ class AuthService {
 
             if (!response.ok) {
                 if (response.status === 401) {
-                    this._tokenExpired = true;
+                    this._markTokenExpired('sync_401');
                     console.warn('[AuthService] Backend token sync 401 after refresh attempt.');
                     return;
                 }
@@ -1265,13 +1294,22 @@ class AuthService {
             return { success: false, user: null, tokenExpired: false, savedLocalOnly: false, message: 'Chưa đăng nhập' };
         }
 
-        if (updates && (updates.bio !== undefined || updates.gender !== undefined || updates.nameIcon !== undefined || updates.name_icon !== undefined || updates.birthday !== undefined || updates.name !== undefined || updates.phone !== undefined)) {
-            try { localStorage.setItem('ap_last_profile_save_ts', String(Date.now())); } catch (e) { }
-        }
+        const hasIdentityFields = Boolean(
+            updates && (
+                updates.bio !== undefined || updates.gender !== undefined ||
+                updates.nameIcon !== undefined || updates.name_icon !== undefined ||
+                updates.birthday !== undefined || updates.name !== undefined ||
+                updates.displayName !== undefined || updates.phone !== undefined
+            )
+        );
+        const hasVisualFields = this._hasVisualOrIdentityFields(updates);
 
         let token = this.getToken();
         const isDemoOrOfflineSession = this._isDemoSession(token, this.currentUser);
         if (isDemoOrOfflineSession || !this.useBackend) {
+            if (hasIdentityFields) {
+                try { localStorage.setItem('ap_last_profile_save_ts', String(Date.now())); } catch (e) { }
+            }
             const updated = { ...this.currentUser, ...updates };
             this.currentUser = updated;
             this.saveUser(updated);
@@ -1290,18 +1328,12 @@ class AuthService {
         }
 
         if (!token) {
-            const updated = { ...this.currentUser, ...updates };
-            this.currentUser = updated;
-            this.saveUser(updated);
-            if (typeof window.updateUserUI === 'function') {
-                try { window.updateUserUI(); } catch (e) { }
-            }
-            this._tokenExpired = true;
+            this._markTokenExpired('update_no_token');
             return {
                 success: false,
                 tokenExpired: true,
-                savedLocalOnly: true,
-                user: updated,
+                savedLocalOnly: false,
+                user: this.currentUser,
                 message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.'
             };
         }
@@ -1331,18 +1363,12 @@ class AuthService {
                 }
 
                 if (response.status === 401) {
-                    this._tokenExpired = true;
-                    const updated = { ...this.currentUser, ...updates };
-                    this.currentUser = updated;
-                    this.saveUser(updated);
-                    if (typeof window.updateUserUI === 'function') {
-                        try { window.updateUserUI(); } catch (e) { }
-                    }
+                    this._markTokenExpired('update_401');
                     return {
                         success: false,
                         tokenExpired: true,
-                        savedLocalOnly: true,
-                        user: updated,
+                        savedLocalOnly: false,
+                        user: this.currentUser,
                         message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.'
                     };
                 }
@@ -1353,6 +1379,9 @@ class AuthService {
                 if (response.ok && data.success) {
                     this._tokenExpired = false;
                     const updatedUser = data.data || data.user || { ...this.currentUser, ...updates };
+                    if (hasIdentityFields) {
+                        try { localStorage.setItem('ap_last_profile_save_ts', String(Date.now())); } catch (e) { }
+                    }
                     if (updates && (updates.nameIcon !== undefined || updates.name_icon !== undefined)) {
                         try { localStorage.removeItem('ap_name_icon_pending'); } catch (e) { }
                     }
@@ -1376,34 +1405,41 @@ class AuthService {
                     return { success: true, user: updatedUser, tokenExpired: false, savedLocalOnly: false, message: data.message || '' };
                 }
 
-                // Non-2xx or backend reported failure (e.g. 503 DB write failed)
-                const updated = { ...this.currentUser, ...updates };
-                this.currentUser = updated;
-                this.saveUser(updated);
+                // Non-2xx or backend reported failure (e.g. 400/403/503 DB write failed):
+                // Tuyệt đối KHÔNG ghi đè localStorage bằng dữ liệu bị server từ chối.
                 return {
                     success: false,
-                    user: updated,
+                    user: this.currentUser,
                     tokenExpired: false,
-                    savedLocalOnly: true,
+                    savedLocalOnly: false,
                     message: data.message || 'Không thể lưu thay đổi lên máy chủ lúc này.'
                 };
             } catch (error) {
+                // Với thay đổi danh tính/thẩm mỹ (icon, tên, giới tính, avatar, khung...), KHÔNG ghi giả vào localStorage khi mất mạng
+                if (hasVisualFields) {
+                    return {
+                        success: false,
+                        tokenExpired: false,
+                        savedLocalOnly: false,
+                        networkError: true,
+                        user: this.currentUser,
+                        message: 'Không thể kết nối máy chủ để đồng bộ.'
+                    };
+                }
                 const updated = { ...this.currentUser, ...updates };
                 this.currentUser = updated;
                 this.saveUser(updated);
-                // Record explicit pending write timestamp & payload so syncProfile can replay within 5m if server hasn't moved ahead
+                // Record explicit pending write timestamp & payload so syncProfile can replay within 5m for non-visual syncs
                 try {
                     const prevPayload = JSON.parse(localStorage.getItem('ap_pending_profile_payload') || '{}');
                     localStorage.setItem('ap_pending_profile_payload', JSON.stringify(Object.assign({}, prevPayload, updates)));
                     localStorage.setItem('ap_pending_profile_write_ts', String(Date.now()));
                 } catch (e) { }
-                if (typeof window.updateUserUI === 'function') {
-                    try { window.updateUserUI(); } catch (e) { }
-                }
                 return {
                     success: false,
                     tokenExpired: false,
                     savedLocalOnly: true,
+                    networkError: true,
                     user: updated,
                     message: 'Không thể kết nối máy chủ để đồng bộ.'
                 };
@@ -1660,7 +1696,7 @@ class AuthService {
 
                     if (response.status === 401 || response.status === 400) {
                         console.warn('⚠️ Refresh token expired or invalid');
-                        this._tokenExpired = true;
+                        this._markTokenExpired('refresh_401');
                         return false;
                     }
 
