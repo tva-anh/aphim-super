@@ -7735,8 +7735,9 @@ function initializePlayer(episode) {
         }
     }
 
-    // Direct MP4 or HLS connection
-    const isDirectMp4 = videoUrl.endsWith('.mp4') || videoUrl.includes('.mp4?') || videoUrl.includes('/api/stream/');
+    // Direct MP4 or HLS connection (Lưu ý: /api/stream/.../*.m3u8 phải đi qua HLS core, KHÔNG đẩy vào Direct MP4!)
+    const isM3u8Stream = /\.m3u8(\?|#|$)/i.test(videoUrl) || videoUrl.includes('/api/proxy/m3u8');
+    const isDirectMp4 = !isM3u8Stream && (videoUrl.endsWith('.mp4') || videoUrl.includes('.mp4?') || videoUrl.includes('.webm') || videoUrl.includes('/api/stream/'));
     if (isDirectMp4) {
         console.log('✅ [Direct MP4 Core] Khởi tạo phát MP4 tốc độ cao (Cloudflare Edge + iOS Native Ready)');
         window._activeHlsStreamUrl = null;

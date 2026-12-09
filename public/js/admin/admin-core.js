@@ -4450,13 +4450,49 @@
       }
     },
 
-    testCustomStreamPreview: (serverIdx = 0) => {
+    _normalizeAdminStreamUrl: (rawUrl) => {
+      if (!rawUrl || typeof rawUrl !== 'string') return '';
+      return rawUrl.trim().replace(/\.(m3u8|mp4|webm|m4v|mov|mkv)\/+($|[?#])/i, '.$1$2');
+    },
+
+    _ensureAdminHlsJs: () => {
+      if (window.Hls) return Promise.resolve(window.Hls);
+      if (AdminCore._hlsLoadPromise) return AdminCore._hlsLoadPromise;
+      AdminCore._hlsLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = '/js/hls.min.js';
+        script.async = true;
+        script.onload = () => resolve(window.Hls);
+        script.onerror = () => {
+          AdminCore._hlsLoadPromise = null;
+          reject(new Error('Không thể nạp thư viện hls.min.js'));
+        };
+        document.head.appendChild(script);
+      });
+      return AdminCore._hlsLoadPromise;
+    },
+
+    testCustomStreamPreview: async (serverIdx = 0) => {
       destroyActiveHlsPreview();
       const container = document.getElementById('csPreviewPlayerContainer');
       const blocks = document.querySelectorAll('#csServersList .cs-server-block');
       const targetBlock = blocks[serverIdx] || blocks[0];
-      const m3u8 = (targetBlock?.querySelector('.cs-srv-m3u8')?.value || '').trim();
-      const embed = (targetBlock?.querySelector('.cs-srv-embed')?.value || '').trim();
+      const m3u8Input = targetBlock?.querySelector('.cs-srv-m3u8');
+      const embedInput = targetBlock?.querySelector('.cs-srv-embed');
+
+      const rawM3u8 = (m3u8Input?.value || '').trim();
+      const rawEmbed = (embedInput?.value || '').trim();
+      let m3u8 = AdminCore._normalizeAdminStreamUrl(rawM3u8);
+      let embed = AdminCore._normalizeAdminStreamUrl(rawEmbed);
+
+      // Tự động dọn dấu "/" thừa sau .m3u8/ hoặc .mp4/ ngay trên ô nhập
+      if (m3u8 !== rawM3u8 && m3u8Input) {
+        m3u8Input.value = m3u8;
+        showToast('Đã tự động bỏ dấu "/" thừa ở cuối link video!', 'info');
+      }
+      if (embed !== rawEmbed && embedInput) {
+        embedInput.value = embed;
+      }
 
       if (!container) return;
       if (!m3u8 && !embed) {
@@ -4464,7 +4500,9 @@
         return;
       }
 
-      if (embed && !m3u8) {
+      // Nếu admin dán nhầm link trực tiếp .m3u8 / .mp4 vào ô Embed Iframe -> tự phát bằng trình phát video & nhắc nhẹ
+      const embedIsDirectMedia = Boolean(embed && !m3u8 && /\.(m3u8|mp4|webm|m4v)(\?|#|$)/i.test(embed));
+      if (embed && !m3u8 && !embedIsDirectMedia) {
         container.innerHTML = `
           <iframe src="${sanitize(embed)}" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allowfullscreen allow="autoplay; fullscreen"></iframe>
         `;
@@ -4472,34 +4510,62 @@
         return;
       }
 
-      // Phát M3U8 hoặc MP4
-      const isMp4 = m3u8.endsWith('.mp4') || m3u8.includes('.mp4?');
+      const streamUrl = m3u8 || embed;
+      if (embedIsDirectMedia) {
+        showToast('Phát hiện link M3U8/MP4 trong ô Embed — tự động chuyển sang trình phát trực tiếp!', 'info');
+      }
+
+      const isDirectVideo = /\.(mp4|webm|m4v)(\?|#|$)/i.test(streamUrl);
       container.innerHTML = `
         <video id="csTestVideo" controls autoplay playsinline style="position:absolute;top:0;left:0;width:100%;height:100%;background:#000;object-fit:contain;"></video>
       `;
 
       const video = document.getElementById('csTestVideo');
-      if (isMp4) {
-        video.src = m3u8;
+      if (isDirectVideo) {
+        video.src = streamUrl;
         video.play().catch(e => console.log('Autoplay prevented:', e));
         showToast('Đang phát thử video MP4 trực tiếp...', 'info');
-      } else if (window.Hls && Hls.isSupported()) {
-        const hls = new Hls();
+        return;
+      }
+
+      // Luồng M3U8 HLS (bao gồm HLS v6 / Twitter video.twimg.com / audio+video .m4s tách riêng)
+      try {
+        await AdminCore._ensureAdminHlsJs();
+      } catch (err) {
+        console.warn('Lazy-load hls.min.js failed:', err);
+      }
+
+      if (window.Hls && window.Hls.isSupported()) {
+        const hls = new window.Hls({
+          enableWorker: true,
+          progressive: true,
+          lowLatencyMode: false,
+          backBufferLength: 30,
+          fetchSetup: (context, initParams) => {
+            initParams.referrerPolicy = 'no-referrer';
+            return new Request(context.url, initParams);
+          }
+        });
         activeHlsPreviewInstance = hls;
-        hls.loadSource(m3u8);
+        hls.loadSource(streamUrl);
         hls.attachMedia(video);
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
           video.play().catch(e => console.log('Autoplay prevented:', e));
           showToast('Luồng M3U8 HLS hợp lệ, đang phát thử!', 'success');
         });
-        hls.on(Hls.Events.ERROR, (event, data) => {
-          if (data.fatal) {
-            showToast('Lỗi tải luồng video: ' + data.type, 'error');
+        hls.on(window.Hls.Events.ERROR, (event, data) => {
+          if (data && data.fatal) {
+            const detail = data.details || data.type || 'NETWORK_ERROR';
+            const httpCode = data.response?.code ? ` (HTTP ${data.response.code})` : '';
+            showToast(`Lỗi tải luồng M3U8: ${detail}${httpCode}`, 'error');
           }
         });
-      } else {
-        video.src = m3u8;
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = streamUrl;
         video.play().catch(() => {});
+        showToast('Đang phát thử HLS gốc trên Safari...', 'success');
+      } else {
+        showToast('Trình duyệt không hỗ trợ phát M3U8 HLS!', 'error');
       }
     },
 
@@ -4513,8 +4579,12 @@
 
       const blocks = Array.from(document.querySelectorAll('#csServersList .cs-server-block'));
       const episodes = blocks.map((b, idx) => {
-        const m3u8 = (b.querySelector('.cs-srv-m3u8')?.value || '').trim();
-        const embed = (b.querySelector('.cs-srv-embed')?.value || '').trim();
+        let m3u8 = AdminCore._normalizeAdminStreamUrl(b.querySelector('.cs-srv-m3u8')?.value || '');
+        let embed = AdminCore._normalizeAdminStreamUrl(b.querySelector('.cs-srv-embed')?.value || '');
+        if (!m3u8 && embed && /\.(m3u8|mp4|webm|m4v)(\?|#|$)/i.test(embed)) {
+          m3u8 = embed;
+          embed = '';
+        }
         const serverName = (b.querySelector('.cs-srv-name')?.value || '').trim() || `APhim VIP Server #${idx + 1}`;
         const epName = (b.querySelector('.cs-srv-ep')?.value || '').trim() || 'Full';
         if (!m3u8 && !embed) return null;
