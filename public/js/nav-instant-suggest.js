@@ -88,16 +88,34 @@
         }
         .ap-suggest-row:hover,
         .ap-suggest-row:focus,
-        .ap-suggest-row:active {
-            background: rgba(255, 255, 255, 0.06) !important;
+        .ap-suggest-row:active,
+        .ap-suggest-row.is-active {
+            background: rgba(255, 255, 255, 0.08) !important;
             outline: none !important;
         }
-        .ap-suggest-row:hover .ap-suggest-title {
+        .ap-suggest-row:hover .ap-suggest-title,
+        .ap-suggest-row.is-active .ap-suggest-title {
             color: #fcd576 !important;
         }
-        .ap-suggest-row:hover .ap-suggest-chevron {
+        .ap-suggest-row:hover .ap-suggest-chevron,
+        .ap-suggest-row.is-active .ap-suggest-chevron {
             color: #fcd576 !important;
             transform: translateX(2px);
+        }
+        .ap-suggest-footer.is-active {
+            background: rgba(252, 213, 118, 0.14) !important;
+            color: #ffffff !important;
+        }
+        html.light-mode .ap-suggest-row.is-active {
+            background: #f3ede2 !important;
+        }
+        html.light-mode .ap-suggest-row.is-active .ap-suggest-title,
+        html.light-mode .ap-suggest-row.is-active .ap-suggest-chevron {
+            color: #b45309 !important;
+        }
+        html.light-mode .ap-suggest-footer.is-active {
+            background: #eae2d2 !important;
+            color: #92400e !important;
         }
 
         /* ── Exact 2:3 Portrait Poster Frame (44×66px, Radius 8px) ── */
@@ -324,68 +342,112 @@
         img.classList.add('is-loaded');
     };
 
-    // ── Ultra Fast In-Memory LRU Cache ─────────────────────────────────────
+    // ── Ultra Fast In-Memory LRU Cache (TTL + 0ms Prefix Filter) ───────────
     const _searchCache = new Map();
-    const MAX_CACHE_SIZE = 200;
+    const MAX_CACHE_SIZE = 250;
+    const CACHE_TTL_MS = 5 * 60 * 1000;
+    const EMPTY_CACHE_TTL_MS = 60 * 1000;
     const _activeHideFns = [];
 
     window.__apHideAllSuggestPanels = function () {
         _activeHideFns.forEach(fn => { try { fn(); } catch (e) {} });
     };
 
+    function normalizeVNClient(str) {
+        return String(str || '').toLowerCase()
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .replace(/[đĐ]/g, 'd')
+            .replace(/[^a-z0-9\s]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+
     function getCached(key) {
         if (!key) return null;
         const k = key.toLowerCase().trim();
         if (_searchCache.has(k)) {
-            const data = _searchCache.get(k);
+            const entry = _searchCache.get(k);
+            const ttl = (entry && Array.isArray(entry.items) && entry.items.length === 0) ? EMPTY_CACHE_TTL_MS : CACHE_TTL_MS;
+            if (!entry || (Date.now() - entry.ts) > ttl) {
+                _searchCache.delete(k);
+                return null;
+            }
             _searchCache.delete(k);
-            _searchCache.set(k, data);
-            return data;
+            _searchCache.set(k, entry);
+            return entry.items;
         }
         return null;
     }
 
-    function setCache(key, data) {
-        if (!key || !data) return;
+    function setCache(key, items) {
+        if (!key || !Array.isArray(items)) return;
         const k = key.toLowerCase().trim();
-        if (_searchCache.size >= MAX_CACHE_SIZE) {
+        if (_searchCache.has(k)) {
+            _searchCache.delete(k);
+        } else if (_searchCache.size >= MAX_CACHE_SIZE) {
             const oldestKey = _searchCache.keys().next().value;
             _searchCache.delete(oldestKey);
         }
-        _searchCache.set(k, data);
+        _searchCache.set(k, { items, ts: Date.now() });
     }
 
-    // ── API Fetch with AbortController & Cache ─────────────────────────
-    let activeAbortController = null;
+    // Lọc tức thì 0ms từ kết quả của tiền tố ngắn hơn đã nằm trong cache (VD: "người" -> "người nhện")
+    function findInstantPrefixMatches(keyword, limit = 6) {
+        const clean = String(keyword || '').trim().toLowerCase();
+        const normTarget = normalizeVNClient(clean);
+        if (clean.length < 3 || !normTarget) return null;
 
-    async function fetchSearchSuggestions(keyword, limit = 6) {
+        for (let len = clean.length - 1; len >= 2; len--) {
+            const prefixKey = clean.slice(0, len).trim();
+            if (prefixKey.length < 2) break;
+            const prevItems = getCached(prefixKey);
+            if (!prevItems || prevItems.length === 0) continue;
+
+            const tokens = normTarget.split(' ').filter(Boolean);
+            const filtered = prevItems.filter(m => {
+                if (!m) return false;
+                const hay = normalizeVNClient(`${m.name || m.title || ''} ${m.origin_name || ''} ${m.slug || ''}`);
+                if (!hay) return false;
+                return tokens.every(tok => hay.includes(tok));
+            });
+            if (filtered.length > 0) {
+                return filtered.slice(0, limit);
+            }
+        }
+        return null;
+    }
+
+    // ── API Fetch with Per-Input AbortController & Compact Suggest Mode ────
+    async function fetchSearchSuggestions(keyword, limit = 6, signal = undefined) {
         if (!keyword || keyword.trim().length < 2) return [];
         const cleanKw = keyword.trim();
         const cacheKey = cleanKw.toLowerCase();
 
         const cached = getCached(cacheKey);
-        if (cached) return cached;
-
-        if (activeAbortController) {
-            try { activeAbortController.abort(); } catch (e) {}
-        }
-        activeAbortController = new AbortController();
-        const signal = activeAbortController.signal;
+        if (cached && cached.length > 0) return cached;
 
         let list = [];
+        let backendHealthy = false;
         try {
-            const res = await fetch(`/api/movies/search-admin?keyword=${encodeURIComponent(cleanKw)}`, { signal });
+            const res = await fetch(
+                `/api/movies/search?mode=suggest&limit=${encodeURIComponent(limit)}&keyword=${encodeURIComponent(cleanKw)}`,
+                { signal, headers: { 'Accept': 'application/json' } }
+            );
             if (res.ok) {
                 const data = await res.json();
-                if (data && Array.isArray(data.items) && data.items.length > 0) {
-                    list = data.items;
+                if (data && data.success !== false) {
+                    backendHealthy = !data.upstreamDegraded;
+                    if (Array.isArray(data.items) && data.items.length > 0) {
+                        list = data.items;
+                    }
                 }
             }
         } catch (e) {
-            if (e.name === 'AbortError') return null;
+            if (e && e.name === 'AbortError') return null;
         }
 
-        if (!list || list.length === 0) {
+        // Fallback gọi thẳng PhimAPI khi backend báo upstreamDegraded hoặc lỗi mạng/5xx
+        if (!backendHealthy && (!list || list.length === 0)) {
             try {
                 const url = `https://phimapi.com/v1/api/tim-kiem?keyword=${encodeURIComponent(cleanKw)}&limit=${limit}&page=1`;
                 const res = await fetch(url, { signal });
@@ -394,17 +456,16 @@
                     list = data?.data?.items || data?.items || [];
                 }
             } catch (e) {
-                if (e.name === 'AbortError') return null;
+                if (e && e.name === 'AbortError') return null;
             }
         }
 
-        if (list && list.length > 0) {
-            const sliced = list.slice(0, limit);
+        const sliced = Array.isArray(list) ? list.slice(0, limit) : [];
+        // CHỈ cache kết quả có phim (tuyệt đối không cache [] để tránh kẹt "không tìm thấy" nếu mạng vừa chập chờn)
+        if (sliced.length > 0) {
             setCache(cacheKey, sliced);
-            return sliced;
         }
-
-        return [];
+        return sliced;
     }
 
     function normalizeImgUrl(url) {
@@ -563,8 +624,36 @@
 
         let debounceTimer = null;
         let loadingTimer = null;
+        let scrollRaf = 0;
         let lastKeyword = '';
+        let lastRenderedSig = '';
+        let activeIdx = -1;
         let isComposing = false;
+        let inputAbortController = null;
+
+        function getNavigableItems() {
+            const root = inlineHost || panel;
+            if (!root) return [];
+            return Array.from(root.querySelectorAll('.ap-suggest-row, .ap-suggest-footer'));
+        }
+
+        function setActiveIndex(nextIdx, shouldScroll = true) {
+            const items = getNavigableItems();
+            if (!items.length) {
+                activeIdx = -1;
+                return;
+            }
+            if (nextIdx < -1) nextIdx = items.length - 1;
+            else if (nextIdx >= items.length) nextIdx = 0;
+
+            activeIdx = nextIdx;
+            items.forEach((el, idx) => {
+                el.classList.toggle('is-active', idx === activeIdx);
+            });
+            if (shouldScroll && activeIdx >= 0 && items[activeIdx] && typeof items[activeIdx].scrollIntoView === 'function') {
+                try { items[activeIdx].scrollIntoView({ block: 'nearest' }); } catch (e) {}
+            }
+        }
 
         const handleOutsideClick = (e) => {
             if (!panel || !panel.classList.contains('visible')) return;
@@ -578,49 +667,83 @@
             }
         };
 
+        function hydrateCachedImages(rootEl) {
+            if (!rootEl) return;
+            rootEl.querySelectorAll('img.ap-suggest-thumb').forEach(img => {
+                if (img.complete && img.naturalWidth > 0) {
+                    window.__apSuggestImgLoad && window.__apSuggestImgLoad(img);
+                }
+            });
+        }
+
         function bindSaveHandlers(rootEl) {
             if (!rootEl) return;
-            rootEl.querySelectorAll('[data-save-kw]').forEach(el => {
-                el.addEventListener('click', () => {
-                    const kw = el.getAttribute('data-save-kw') || '';
-                    if (typeof window.__saveRecentSearch === 'function') {
-                        window.__saveRecentSearch(kw);
-                    }
+            const navItems = Array.from(rootEl.querySelectorAll('.ap-suggest-row, .ap-suggest-footer'));
+            navItems.forEach((el, idx) => {
+                el.addEventListener('mouseenter', () => {
+                    if (activeIdx !== idx) setActiveIndex(idx, false);
                 }, { passive: true });
+                if (el.hasAttribute('data-save-kw')) {
+                    el.addEventListener('click', () => {
+                        const kw = el.getAttribute('data-save-kw') || '';
+                        if (typeof window.__saveRecentSearch === 'function') {
+                            window.__saveRecentSearch(kw);
+                        }
+                    }, { passive: true });
+                }
             });
         }
 
         function openPanelShell(html) {
+            activeIdx = -1;
             if (inlineHost) {
                 inlineHost.innerHTML = html;
                 if (mobileOverlay) {
                     mobileOverlay.classList.add('has-results');
                     mobileOverlay.classList.toggle('has-query', input.value.trim().length > 0);
                 }
+                hydrateCachedImages(inlineHost);
                 bindSaveHandlers(inlineHost);
                 document.addEventListener('keydown', handleEscape);
                 return;
             }
 
+            const alreadyVisible = panel.classList.contains('visible') && panel.style.display === 'flex';
             panel.innerHTML = html;
-            positionPanel();
+            hydrateCachedImages(panel);
+            bindSaveHandlers(panel);
 
+            if (alreadyVisible) {
+                positionPanel();
+                return;
+            }
+
+            positionPanel();
             panel.style.display = 'flex';
             backdrop.style.display = 'block';
 
             requestAnimationFrame(() => {
-                positionPanel();
                 panel.classList.add('visible');
                 backdrop.classList.add('active');
             });
 
-            bindSaveHandlers(panel);
             document.addEventListener('pointerdown', handleOutsideClick, { passive: true });
             document.addEventListener('keydown', handleEscape);
         }
 
+        function buildResultSig(movies, keyword) {
+            const listSig = Array.isArray(movies)
+                ? movies.map(m => (m && m.slug) || (m && m.name) || '').join('|')
+                : 'empty';
+            return `${keyword.toLowerCase()}::${listSig}`;
+        }
+
         function show(movies, keyword) {
             clearTimeout(loadingTimer);
+            const sig = buildResultSig(movies, keyword);
+            if (sig === lastRenderedSig && isShown()) return;
+            lastRenderedSig = sig;
+
             const safeKw = escapeHtml(keyword);
             const shortKw = escapeHtml(keyword.length > 22 ? keyword.slice(0, 22) + '…' : keyword);
             const searchPageUrl = isPnSearch
@@ -662,6 +785,8 @@
         function hide() {
             clearTimeout(loadingTimer);
             lastKeyword = '';
+            lastRenderedSig = '';
+            activeIdx = -1;
             document.removeEventListener('keydown', handleEscape);
 
             if (inlineHost) {
@@ -689,57 +814,90 @@
                 hide();
                 return;
             }
-            if (trimmed === lastKeyword && isShown()) return;
+            const hasRealRendered = Boolean(
+                isShown() &&
+                lastRenderedSig &&
+                lastRenderedSig !== '__loading__' &&
+                !lastRenderedSig.endsWith('::empty') &&
+                !lastRenderedSig.endsWith('::')
+            );
+            if (trimmed === lastKeyword && hasRealRendered) return;
             lastKeyword = trimmed;
 
             const cached = getCached(trimmed.toLowerCase());
-            if (cached) {
+            if (cached && cached.length > 0) {
                 if (input.value.trim() === trimmed) {
                     show(cached, trimmed);
                 }
                 return;
             }
 
-            clearTimeout(loadingTimer);
-            loadingTimer = setTimeout(() => {
-                if (input.value.trim() === trimmed && !isShown()) {
-                    openPanelShell(buildLoadingHTML());
-                }
-            }, 140);
+            // Hiển thị ngay kết quả lọc 0ms từ tiền tố đã cache (không nháy skeleton khi đang gõ tiếp)
+            const instantMatches = findInstantPrefixMatches(trimmed, 6);
+            if (instantMatches && instantMatches.length > 0 && input.value.trim() === trimmed) {
+                show(instantMatches, trimmed);
+            } else {
+                clearTimeout(loadingTimer);
+                loadingTimer = setTimeout(() => {
+                    if (input.value.trim() === trimmed && !isShown()) {
+                        lastRenderedSig = '__loading__';
+                        openPanelShell(buildLoadingHTML());
+                    }
+                }, 120);
+            }
 
-            const movies = await fetchSearchSuggestions(trimmed, 6);
+            if (inputAbortController) {
+                try { inputAbortController.abort(); } catch (e) {}
+            }
+            inputAbortController = new AbortController();
+
+            const movies = await fetchSearchSuggestions(trimmed, 6, inputAbortController.signal);
             clearTimeout(loadingTimer);
-            if (movies === null) return;
+            if (movies === null) {
+                if (lastKeyword === trimmed) lastKeyword = '';
+                return;
+            }
             if (input.value.trim() === trimmed) {
                 show(movies, trimmed);
             }
         }
 
-        function handleInputChange() {
+        function handleInputChange(customDelay) {
             if (isComposing) return;
             const v = input.value.trim();
 
             if (!v || v.length < 2) {
                 clearTimeout(debounceTimer);
                 clearTimeout(loadingTimer);
-                if (activeAbortController) {
-                    try { activeAbortController.abort(); } catch (e) {}
+                if (inputAbortController) {
+                    try { inputAbortController.abort(); } catch (e) {}
                 }
                 hide();
                 return;
             }
 
+            if (v !== lastKeyword) {
+                lastKeyword = '';
+            }
+
             const cached = getCached(v.toLowerCase());
-            if (cached) {
+            if (cached && cached.length > 0) {
                 clearTimeout(debounceTimer);
                 onKeyword(v);
                 return;
             }
 
+            // Nếu lọc được ngay từ prefix trước đó -> cập nhật UI tức thì trong 0ms rồi mới gọi server sau debounce
+            const instantMatches = findInstantPrefixMatches(v, 6);
+            if (instantMatches && instantMatches.length > 0) {
+                show(instantMatches, v);
+            }
+
             clearTimeout(debounceTimer);
+            const delayMs = typeof customDelay === 'number' ? customDelay : 100;
             debounceTimer = setTimeout(() => {
                 onKeyword(v);
-            }, 170);
+            }, delayMs);
         }
 
         input.addEventListener('compositionstart', () => {
@@ -748,13 +906,36 @@
 
         input.addEventListener('compositionend', () => {
             isComposing = false;
-            handleInputChange();
+            handleInputChange(40);
         }, { passive: true });
 
         input.addEventListener('input', (e) => {
             if (e && e.isComposing) return;
             handleInputChange();
         }, { passive: true });
+
+        // Điều hướng bàn phím ↑ / ↓ / Enter mượt mà trên Desktop
+        input.addEventListener('keydown', (e) => {
+            if (!isShown()) return;
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setActiveIndex(activeIdx + 1, true);
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setActiveIndex(activeIdx <= 0 ? getNavigableItems().length - 1 : activeIdx - 1, true);
+            } else if (e.key === 'Enter' && activeIdx >= 0) {
+                const items = getNavigableItems();
+                const target = items[activeIdx];
+                if (target && target.href) {
+                    e.preventDefault();
+                    const kw = target.getAttribute('data-save-kw') || input.value.trim();
+                    if (kw && typeof window.__saveRecentSearch === 'function') {
+                        window.__saveRecentSearch(kw);
+                    }
+                    window.location.href = target.href;
+                }
+            }
+        });
 
         input.addEventListener('focus', () => {
             const v = input.value.trim();
@@ -764,9 +945,22 @@
         }, { passive: true });
 
         if (!inlineHost) {
-            window.addEventListener('resize', () => {
-                if (panel && panel.classList.contains('visible')) positionPanel();
-            }, { passive: true });
+            const scheduleReposition = () => {
+                if (!panel || !panel.classList.contains('visible') || scrollRaf) return;
+                scrollRaf = requestAnimationFrame(() => {
+                    scrollRaf = 0;
+                    if (panel && panel.classList.contains('visible')) positionPanel();
+                });
+            };
+            window.addEventListener('resize', scheduleReposition, { passive: true });
+            window.addEventListener('scroll', scheduleReposition, { passive: true });
+            if (container) {
+                container.addEventListener('transitionend', (e) => {
+                    if (e.propertyName === 'width' || e.propertyName === 'max-width') {
+                        scheduleReposition();
+                    }
+                }, { passive: true });
+            }
         }
     }
 

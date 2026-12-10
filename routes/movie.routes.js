@@ -754,40 +754,162 @@ router.get('/cinema-hot', async (req, res) => {
     }
 });
 
-// ── GET /api/movies/search & /api/movies/search-admin — API tìm kiếm phim tổng hợp toàn hệ thống (Custom Data + MoMo Rạp + PhimAPI + OPhim) ──
-async function handleUnifiedMovieSearch(req, res) {
+// ── GET /api/movies/search & /api/movies/search-admin — API tìm kiếm phim tổng hợp siêu tốc (LRU RAM + SWR + Single-Flight + Retry + Local Catalog Fallback) ──
+const https = require('https');
+const fs = require('fs');
+const path = require('path');
+const searchHttpsAgent = new https.Agent({
+    keepAlive: true,
+    keepAliveMsecs: 15000,
+    maxSockets: 40,
+    maxFreeSockets: 6,
+    timeout: 15000
+});
+const UNIFIED_SEARCH_FRESH_TTL = 3 * 60 * 1000;   // 3 phút cache tươi cho kết quả có phim
+const UNIFIED_SEARCH_EMPTY_TTL = 15 * 1000;       // 15 giây cho kết quả thực sự rỗng (upstream OK)
+const UNIFIED_SEARCH_STALE_TTL = 15 * 60 * 1000;  // 15 phút phục vụ stale tức thì + refresh nền
+const UNIFIED_SEARCH_MAX_ENTRIES = 600;
+const unifiedSearchCache = new Map();             // normK -> { items, time }
+const unifiedSearchInFlight = new Map();          // normK -> Promise<{ items, upstreamOk }>
+
+// Dự phòng siêu tốc từ catalog 27.500+ phim có sẵn trên đĩa (chỉ nạp 1 lần vào RAM khi cần)
+let localCatalogIndex = null;
+function getLocalCatalogIndex() {
+    if (localCatalogIndex) return localCatalogIndex;
     try {
-        const keyword = (req.query.keyword || req.query.q || '').trim();
-        if (!keyword) {
-            return res.json({
-                status: 'success',
-                success: true,
-                count: 0,
-                items: [],
-                data: { items: [], params: { pagination: { totalItems: 0, totalPages: 1, currentPage: 1 } } }
-            });
+        const filePath = path.join(__dirname, '..', 'data', 'sitemap-catalog.json');
+        if (!fs.existsSync(filePath)) {
+            localCatalogIndex = [];
+            return localCatalogIndex;
         }
+        const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        const arr = Array.isArray(raw) ? raw : (raw.movies || raw.items || []);
+        localCatalogIndex = arr
+            .filter(m => m && m.slug && m.name)
+            .map(m => ({
+                slug: m.slug,
+                name: m.name,
+                normName: normalizeSearchVN(m.name),
+                normSlug: normalizeSearchVN(String(m.slug).replace(/-/g, ' ')),
+                poster_url: m.poster_url || m.thumb_url || '',
+                thumb_url: m.thumb_url || m.poster_url || '',
+                year: m.updated_at ? String(m.updated_at).slice(0, 4) : ''
+            }));
+    } catch (e) {
+        console.warn('[Search] Local catalog fallback load warning:', e.message);
+        localCatalogIndex = [];
+    }
+    return localCatalogIndex;
+}
 
-        const normalizeVN = (str) => (str || '').toLowerCase()
-            .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-            .replace(/[đĐ]/g, 'd')
-            .replace(/[^a-z0-9\s]/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim();
-        const normK = normalizeVN(keyword);
+function searchLocalCatalogFallback(normK, maxItems = 12) {
+    if (!normK || normK.length < 2) return [];
+    const idx = getLocalCatalogIndex();
+    if (!idx || !idx.length) return [];
+    const tokens = normK.split(' ').filter(Boolean);
+    const exactPrefix = [];
+    const partial = [];
+    for (let i = 0; i < idx.length; i++) {
+        const m = idx[i];
+        if (m.normName === normK || m.normName.startsWith(normK + ' ') || m.normName.startsWith(normK)) {
+            exactPrefix.push(m);
+            if (exactPrefix.length >= maxItems) break;
+        } else if (m.normName.includes(normK) || m.normSlug.includes(normK) || (tokens.length >= 2 && tokens.every(t => m.normName.includes(t)))) {
+            if (partial.length < maxItems) partial.push(m);
+        }
+    }
+    return [...exactPrefix, ...partial].slice(0, maxItems).map(m => ({
+        _id: m.slug,
+        name: m.name,
+        origin_name: '',
+        slug: m.slug,
+        poster_url: m.poster_url,
+        thumb_url: m.thumb_url,
+        year: m.year,
+        quality: 'FHD',
+        episode_current: 'Full'
+    }));
+}
 
+function invalidateUnifiedSearchCache() {
+    unifiedSearchCache.clear();
+}
+global.invalidateUnifiedSearchCache = invalidateUnifiedSearchCache;
+
+function normalizeSearchVN(str) {
+    return String(str || '').toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[đĐ]/g, 'd')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function setUnifiedSearchCache(key, items) {
+    if (!key) return;
+    if (unifiedSearchCache.has(key)) unifiedSearchCache.delete(key);
+    else if (unifiedSearchCache.size >= UNIFIED_SEARCH_MAX_ENTRIES) {
+        const oldestKey = unifiedSearchCache.keys().next().value;
+        if (oldestKey !== undefined) unifiedSearchCache.delete(oldestKey);
+    }
+    unifiedSearchCache.set(key, { items, time: Date.now() });
+}
+
+function getUnifiedSearchCacheEntry(key) {
+    if (!key || !unifiedSearchCache.has(key)) return null;
+    const entry = unifiedSearchCache.get(key);
+    // Touch LRU order
+    unifiedSearchCache.delete(key);
+    unifiedSearchCache.set(key, entry);
+    return entry;
+}
+
+function matchesSearchField(fieldNorm, normK) {
+    if (!fieldNorm || !normK) return false;
+    return fieldNorm.includes(normK) || (fieldNorm.length >= 2 && normK.includes(fieldNorm));
+}
+
+async function fetchPhimApiSearchWithRetry(keyword) {
+    const url = `https://phimapi.com/v1/api/tim-kiem?keyword=${encodeURIComponent(keyword)}&limit=15&page=1`;
+    try {
+        return await axios.get(url, {
+            timeout: 2600,
+            httpsAgent: searchHttpsAgent,
+            headers: { 'Accept': 'application/json' }
+        });
+    } catch (firstErr) {
+        // Tự động thử lại 1 lần bằng kết nối mới khi gặp socket keep-alive cũ bị đóng (ECONNRESET / EPIPE / timeout)
+        try {
+            return await axios.get(url, {
+                timeout: 2800,
+                headers: { 'Accept': 'application/json', 'Connection': 'close' }
+            });
+        } catch (secondErr) {
+            console.warn(`[Search] PhimAPI fallback failed for "${keyword}":`, secondErr.message || firstErr.message);
+            return null;
+        }
+    }
+}
+
+function buildUnifiedSearchResults(keyword, normK) {
+    if (unifiedSearchInFlight.has(normK)) {
+        return unifiedSearchInFlight.get(normK);
+    }
+
+    const promise = (async () => {
         const list = [];
         const seenSlugs = new Set();
 
-        // 0. ƯU TIÊN SỐ 1: Tìm kiếm trong kho phim gán link tùy biến của chúng ta (Custom Streams / R2 / Bản Đẹp Rạp)
+        // 0. ƯU TIÊN SỐ 1: Kho phim tùy biến (Custom Streams / R2 / Bản Đẹp Rạp) — 0ms từ RAM
         try {
             const customStreams = require('../lib/customStreams');
             const allCustom = customStreams.getAll(true) || [];
             allCustom.forEach(c => {
-                const normName = normalizeVN(c.name);
-                const normOrigin = normalizeVN(c.origin_name);
-                const normSlug = normalizeVN(c.slug);
-                if (normName.includes(normK) || normOrigin.includes(normK) || normSlug.includes(normK) || normK.includes(normName)) {
+                if (!c || !c.slug) return;
+                const normName = normalizeSearchVN(c.name);
+                const normOrigin = normalizeSearchVN(c.origin_name);
+                const normSlug = normalizeSearchVN(c.slug);
+                if (matchesSearchField(normName, normK) || matchesSearchField(normOrigin, normK) || matchesSearchField(normSlug, normK)) {
                     if (!seenSlugs.has(c.slug)) {
                         seenSlugs.add(c.slug);
                         list.push({
@@ -813,75 +935,172 @@ async function handleUnifiedMovieSearch(req, res) {
             console.error('[Search] Lỗi nạp customStreams:', e.message);
         }
 
-        // 1. Tìm kiếm trong kho Phim Chiếu Rạp MoMo
-        let momoItems = cinemaHotCache;
-        if (!momoItems || !momoItems.length) {
-            momoItems = await fetchFromMoMoCinema();
-            if (momoItems && momoItems.length) {
-                cinemaHotCache = momoItems;
-                cinemaHotCacheTime = Date.now();
+        // 1 & 2. Chạy SONG SONG MoMo Cinema (nếu cold thì giới hạn chờ tối đa 400ms, không bao giờ block 2s) + PhimAPI (Keep-Alive + Auto-Retry)
+        const momoPromise = (Array.isArray(cinemaHotCache) && cinemaHotCache.length > 0)
+            ? Promise.resolve(cinemaHotCache)
+            : Promise.race([
+                fetchFromMoMoCinema().then(items => {
+                    if (items && items.length) {
+                        cinemaHotCache = items;
+                        cinemaHotCacheTime = Date.now();
+                    }
+                    return items || [];
+                }).catch(() => []),
+                new Promise(resolve => {
+                    const t = setTimeout(() => resolve([]), 400);
+                    if (typeof t.unref === 'function') t.unref();
+                })
+            ]);
+
+        const phimApiPromise = fetchPhimApiSearchWithRetry(keyword);
+
+        const [momoItems, phimRes] = await Promise.all([momoPromise, phimApiPromise]);
+
+        if (Array.isArray(momoItems) && momoItems.length > 0) {
+            for (const m of momoItems) {
+                if (!m || !m.slug || seenSlugs.has(m.slug)) continue;
+                const normName = normalizeSearchVN(m.name);
+                const normOrigin = normalizeSearchVN(m.origin_name);
+                const normSlug = normalizeSearchVN(m.slug);
+                if (matchesSearchField(normName, normK) || matchesSearchField(normOrigin, normK) || matchesSearchField(normSlug, normK)) {
+                    seenSlugs.add(m.slug);
+                    list.push({
+                        _id: m.slug,
+                        name: m.name,
+                        origin_name: m.origin_name || m.name,
+                        slug: m.slug,
+                        poster_url: cleanMoMoImg(m.poster || m.fallback_poster),
+                        thumb_url: cleanMoMoImg(m.fallback_poster || m.poster),
+                        year: String((m.release_date || '').split('-')[0] || new Date().getFullYear()),
+                        quality: 'Chiếu Rạp',
+                        lang: 'Vietsub Full',
+                        rating: m.rating || '9.6',
+                        content: m.synopsis || '',
+                        is_momo: true,
+                        is_cinema: true
+                    });
+                }
             }
         }
 
-        if (momoItems && Array.isArray(momoItems)) {
-            const matchedMomo = momoItems.filter(m => {
-                const normName = normalizeVN(m.name);
-                const normOrigin = normalizeVN(m.origin_name);
-                const normSlug = normalizeVN(m.slug);
-                return normName.includes(normK) || normOrigin.includes(normK) || normSlug.includes(normK) || normK.includes(normName);
-            });
-
-            matchedMomo.forEach(m => {
-                if (seenSlugs.has(m.slug)) return;
-                seenSlugs.add(m.slug);
-                list.push({
-                    _id: m.slug,
-                    name: m.name,
-                    origin_name: m.origin_name || m.name,
-                    slug: m.slug,
-                    poster_url: cleanMoMoImg(m.poster || m.fallback_poster),
-                    thumb_url: cleanMoMoImg(m.fallback_poster || m.poster),
-                    year: String((m.release_date || '').split('-')[0] || new Date().getFullYear()),
-                    quality: 'Chiếu Rạp',
-                    lang: 'Vietsub Full',
-                    rating: m.rating || '9.6',
-                    content: m.synopsis || '',
-                    is_momo: true,
-                    is_cinema: true
-                });
-            });
+        const upstreamOk = Boolean(phimRes && phimRes.status === 200 && phimRes.data?.status === 'success');
+        const phimItems = (upstreamOk && Array.isArray(phimRes.data.data?.items))
+            ? phimRes.data.data.items
+            : [];
+        for (const it of phimItems) {
+            if (it && it.slug && !seenSlugs.has(it.slug)) {
+                seenSlugs.add(it.slug);
+                list.push(it);
+            }
         }
 
-        // 2. Tìm kiếm qua PhimAPI & OPhim song song qua backend (hoàn toàn KHÔNG bị chặn CORS!)
-        const [pRes, oRes] = await Promise.allSettled([
-            axios.get(`https://phimapi.com/v1/api/tim-kiem?keyword=${encodeURIComponent(keyword)}&limit=15&page=1`, { timeout: 3500 }),
-            axios.get(`https://ophim1.com/v1/api/tim-kiem?keyword=${encodeURIComponent(keyword)}`, { timeout: 3500 })
-        ]);
-
-        if (pRes.status === 'fulfilled' && pRes.value.data?.status === 'success' && pRes.value.data.data?.items) {
-            pRes.value.data.data.items.forEach(it => {
-                if (!seenSlugs.has(it.slug)) {
-                    seenSlugs.add(it.slug);
-                    list.push(it);
+        // 3. Dự phòng từ kho 27.500+ phim trong RAM nếu PhimAPI tạm thời bị lỗi / quá tải / trả rỗng
+        if (!upstreamOk || list.length === 0) {
+            const localMatches = searchLocalCatalogFallback(normK, 12);
+            for (const lm of localMatches) {
+                if (lm && lm.slug && !seenSlugs.has(lm.slug)) {
+                    seenSlugs.add(lm.slug);
+                    list.push(lm);
                 }
+            }
+        }
+
+        // CHỈ lưu cache RAM khi upstream PhimAPI phản hồi chuẩn (tuyệt đối không cache lỗi mạng / 429)
+        if (upstreamOk) {
+            setUnifiedSearchCache(normK, list);
+        }
+        return { items: list, upstreamOk };
+    })().finally(() => {
+        unifiedSearchInFlight.delete(normK);
+    });
+
+    unifiedSearchInFlight.set(normK, promise);
+    return promise;
+}
+
+function projectSuggestItems(items, limit) {
+    return (items || []).slice(0, limit).map(it => ({
+        name: it.name || it.title || '',
+        origin_name: it.origin_name || '',
+        slug: it.slug || '',
+        poster_url: it.poster_url || '',
+        thumb_url: it.thumb_url || '',
+        year: it.year || '',
+        quality: it.quality || 'FHD',
+        episode_current: it.episode_current || '',
+        ...(it.is_custom ? { is_custom: true } : {}),
+        ...(it.is_momo ? { is_momo: true } : {}),
+        ...(it.is_cinema ? { is_cinema: true } : {})
+    }));
+}
+
+async function handleUnifiedMovieSearch(req, res) {
+    try {
+        const keyword = (req.query.keyword || req.query.q || '').trim();
+        if (!keyword) {
+            res.setHeader('Cache-Control', 'public, max-age=60');
+            return res.json({
+                status: 'success',
+                success: true,
+                count: 0,
+                items: [],
+                data: { items: [], params: { pagination: { totalItems: 0, totalPages: 1, currentPage: 1 } } }
             });
         }
 
-        if (oRes.status === 'fulfilled' && oRes.value.data?.data?.items) {
-            oRes.value.data.data.items.forEach(it => {
-                if (!seenSlugs.has(it.slug)) {
-                    seenSlugs.add(it.slug);
-                    list.push(it);
-                }
-            });
+        const normK = normalizeSearchVN(keyword);
+        const isSuggestMode = String(req.query.mode || '').toLowerCase() === 'suggest';
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = Math.max(1, Math.min(48, parseInt(req.query.limit, 10) || (isSuggestMode ? 6 : 24)));
+
+        let list = null;
+        let upstreamOk = true;
+        let cacheState = 'MISS';
+        const cached = normK ? getUnifiedSearchCacheEntry(normK) : null;
+        if (cached) {
+            const age = Date.now() - cached.time;
+            const freshTtl = (cached.items && cached.items.length > 0) ? UNIFIED_SEARCH_FRESH_TTL : UNIFIED_SEARCH_EMPTY_TTL;
+            if (age < freshTtl) {
+                list = cached.items;
+                cacheState = 'HIT';
+            } else if (cached.items && cached.items.length > 0 && age < UNIFIED_SEARCH_STALE_TTL) {
+                list = cached.items;
+                cacheState = 'STALE';
+                buildUnifiedSearchResults(keyword, normK).catch(() => {});
+            }
         }
 
-        const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 24;
+        if (!list) {
+            const fresh = await buildUnifiedSearchResults(keyword, normK || keyword.toLowerCase());
+            list = fresh.items;
+            upstreamOk = fresh.upstreamOk;
+            if (!upstreamOk) cacheState = 'DEGRADED';
+        }
+
+        res.setHeader('X-API-Cache', cacheState);
+        if (!upstreamOk) {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        } else if (list.length === 0) {
+            res.setHeader('Cache-Control', 'public, max-age=5, s-maxage=15');
+        } else {
+            res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=120, stale-while-revalidate=300');
+        }
+
+        if (isSuggestMode) {
+            const compactItems = projectSuggestItems(list, limit);
+            return res.json({
+                status: 'success',
+                success: true,
+                ...(upstreamOk ? {} : { upstreamDegraded: true }),
+                count: compactItems.length,
+                items: compactItems
+            });
+        }
 
         return res.json({
             status: 'success',
             success: true,
+            ...(upstreamOk ? {} : { upstreamDegraded: true }),
             count: list.length,
             items: list,
             data: {
@@ -897,6 +1116,7 @@ async function handleUnifiedMovieSearch(req, res) {
             }
         });
     } catch (err) {
+        res.setHeader('Cache-Control', 'no-store');
         return res.status(500).json({
             status: 'error',
             success: false,
