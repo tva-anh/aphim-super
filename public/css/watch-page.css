@@ -1616,7 +1616,7 @@
                 overflow: visible !important;
             }
 
-            /* ─── CENTER ANIMATED PLAY / PAUSE INDICATOR (BRILLIANT BRIGHT) ─── */
+            /* ─── CENTER ANIMATED PLAY / PAUSE INDICATOR (CLEAN CINEMA GLASS) ─── */
             #aphim-center-indicator {
                 position: absolute !important;
                 top: 50% !important;
@@ -1625,36 +1625,36 @@
                 width: 76px !important;
                 height: 76px !important;
                 border-radius: 50% !important;
-                background: rgba(15, 18, 26, 0.75) !important;
-                backdrop-filter: blur(12px) !important;
-                -webkit-backdrop-filter: blur(12px) !important;
-                border: 2px solid rgba(255, 255, 255, 0.5) !important;
-                box-shadow: 0 10px 35px rgba(0, 0, 0, 0.85), 0 0 25px rgba(255, 255, 255, 0.3) !important;
+                background: rgba(14, 16, 22, 0.72) !important;
+                backdrop-filter: blur(14px) !important;
+                -webkit-backdrop-filter: blur(14px) !important;
+                border: 1.5px solid rgba(255, 255, 255, 0.28) !important;
+                box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
                 display: flex !important;
                 align-items: center !important;
                 justify-content: center !important;
                 pointer-events: none !important;
                 z-index: 20 !important;
                 opacity: 0;
-                transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275) !important;
+                transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
             }
 
             #aphim-center-indicator.active {
                 opacity: 1 !important;
-                transform: translate(-50%, -50%) scale(1.15) !important;
+                transform: translate(-50%, -50%) scale(1.06) !important;
             }
 
             #aphim-center-icon {
                 color: #ffffff !important;
-                font-size: 46px !important;
-                width: 46px !important;
-                height: 46px !important;
-                line-height: 46px !important;
+                font-size: 42px !important;
+                width: 42px !important;
+                height: 42px !important;
+                line-height: 42px !important;
                 text-align: center !important;
                 display: inline-flex !important;
                 align-items: center !important;
                 justify-content: center !important;
-                filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.95)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.9)) !important;
+                filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65)) !important;
             }
 
             /* ─── SEEK OVERLAY FEEDBACK (-10s / +10s NATURAL & SOFT) ─── */
@@ -1716,7 +1716,10 @@
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
             }
 
-            #aphim-player-wrapper {
+            #aphim-player-wrapper,
+            #aphim-player-wrapper:not(.aphim-hide-cursor),
+            #aphim-player-wrapper:not(.aphim-hide-cursor) #aphim-clickzone,
+            #aphim-player-wrapper:not(.aphim-hide-cursor) #videoPlayer {
                 cursor: default;
             }
 
@@ -1745,13 +1748,14 @@
                 justify-content: flex-end !important;
                 padding-left: 20px !important;
                 padding-right: 20px !important;
-                padding-bottom: 24px !important;
+                padding-bottom: 22px !important;
                 padding-top: 60px !important;
-                background: linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.65) 45%, rgba(0, 0, 0, 0.2) 80%, transparent 100%) !important;
+                background: linear-gradient(to top, rgba(0, 0, 0, 0.90) 0%, rgba(0, 0, 0, 0.56) 46%, rgba(0, 0, 0, 0.16) 80%, transparent 100%) !important;
+                color: rgba(255, 255, 255, 0.92) !important;
                 opacity: 1 !important;
                 transform: translateY(0) !important;
                 pointer-events: auto !important;
-                transition: opacity 0.16s ease-out, transform 0.16s cubic-bezier(0.16, 1, 0.3, 1) !important;
+                transition: opacity 0.12s ease-out, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1) !important;
                 will-change: opacity, transform;
             }
 
@@ -1760,7 +1764,7 @@
             .aphim-web-fullscreen #aphim-controls {
                 padding-left: 36px !important;
                 padding-right: 36px !important;
-                padding-bottom: 30px !important;
+                padding-bottom: 28px !important;
                 padding-top: 80px !important;
             }
 
@@ -1768,34 +1772,35 @@
                 opacity: 0 !important;
                 transform: translateY(14px) !important;
                 pointer-events: none !important;
-                transition: opacity 0.14s ease-in, transform 0.14s ease-in !important;
+                transition: opacity 0.22s ease-in, transform 0.22s ease-in !important;
             }
 
-            /* Pill Badge 2x khi nhấn giữ (Chuẩn YouTube Mobile) */
+            /* Pill Badge 2x khi nhấn giữ (Obsidian Frosted Glass) */
             #aphim-speed-pill {
                 position: absolute !important;
                 top: 14px !important;
                 left: 50% !important;
-                transform: translateX(-50%) scale(0.9) !important;
+                transform: translateX(-50%) scale(0.92) !important;
                 z-index: 40 !important;
                 display: inline-flex !important;
                 align-items: center !important;
                 gap: 7px !important;
-                padding: 6px 16px !important;
-                background: rgba(13, 17, 23, 0.82) !important;
-                border: 1px solid rgba(255, 255, 255, 0.2) !important;
+                padding: 6px 15px !important;
+                background: rgba(14, 16, 22, 0.88) !important;
+                border: 1px solid rgba(255, 255, 255, 0.14) !important;
                 border-radius: 9999px !important;
-                backdrop-filter: blur(14px) !important;
-                -webkit-backdrop-filter: blur(14px) !important;
-                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 12px rgba(252, 213, 118, 0.2) !important;
+                backdrop-filter: blur(14px) saturate(140%) !important;
+                -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 0.5px 0 rgba(255, 255, 255, 0.14) !important;
                 color: #ffffff !important;
-                font-size: 13px !important;
+                font-size: 12.5px !important;
                 font-weight: 700 !important;
-                letter-spacing: 0.4px !important;
+                letter-spacing: 0.3px !important;
+                font-variant-numeric: tabular-nums !important;
                 pointer-events: none !important;
                 opacity: 0 !important;
                 visibility: hidden !important;
-                transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.2s !important;
+                transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.18s !important;
             }
 
             #aphim-speed-pill.active {
@@ -1812,7 +1817,7 @@
 
             @keyframes aphimPillPulse {
                 from { transform: scale(1); opacity: 0.85; }
-                to { transform: scale(1.15); opacity: 1; }
+                to { transform: scale(1.12); opacity: 1; }
             }
 
             @media (max-width: 640px) {
@@ -1824,11 +1829,11 @@
                 }
             }
 
-            /* ─── TIMELINE SCRUBBER BAR (VIBRANT SITE GOLD #fcd576) ─── */
+            /* ─── FEATHERWEIGHT PRECISION TIMELINE & CAPSULE SCRUBBER (CINEMA 2026) ─── */
             #aphim-timeline-container {
                 position: relative !important;
                 width: 100% !important;
-                height: 24px !important;
+                height: 22px !important;
                 display: flex !important;
                 align-items: center !important;
                 cursor: pointer !important;
@@ -1841,15 +1846,15 @@
             #aphim-timeline-rail {
                 position: relative !important;
                 width: 100% !important;
-                height: 4.5px !important;
-                background: rgba(255, 255, 255, 0.25) !important;
+                height: 3px !important;
+                background: rgba(255, 255, 255, 0.22) !important;
                 border-radius: 9999px !important;
                 overflow: hidden !important;
-                transition: height 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+                transition: height 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
                 will-change: height;
             }
 
-            /* Hitbox mở rộng cho thanh tiến trình (Dễ chạm, không bị trượt tay) */
+            /* Hitbox mở rộng vô hình cho thanh tiến trình (Dễ chạm, không trượt tay) */
             #aphim-timeline-container::before {
                 content: '';
                 position: absolute;
@@ -1861,7 +1866,7 @@
                 cursor: pointer;
             }
 
-            /* Khi đang kéo timeline: Tắt toàn bộ transition để thanh trượt và bóng bám sát 100% ngón tay/chuột 60/120fps */
+            /* Khi đang kéo timeline: Tắt hoàn toàn transition trên left/width để bám sát 100% 60/120fps */
             #aphim-timeline-container.is-scrubbing,
             #aphim-timeline-container.is-scrubbing * {
                 user-select: none !important;
@@ -1876,9 +1881,13 @@
                 transition: none !important;
             }
 
-            #aphim-timeline-container:hover #aphim-timeline-rail,
+            @media (hover: hover) and (pointer: fine) {
+                #aphim-timeline-container:hover #aphim-timeline-rail {
+                    height: 5px !important;
+                }
+            }
             #aphim-timeline-container.is-scrubbing #aphim-timeline-rail {
-                height: 7px !important;
+                height: 5px !important;
             }
 
             #aphim-buffer-bar {
@@ -1886,7 +1895,7 @@
                 top: 0 !important;
                 bottom: 0 !important;
                 left: 0 !important;
-                background: rgba(255, 255, 255, 0.45) !important;
+                background: rgba(255, 255, 255, 0.36) !important;
                 border-radius: 9999px !important;
                 width: 0%;
                 pointer-events: none !important;
@@ -1898,56 +1907,102 @@
                 top: 0 !important;
                 bottom: 0 !important;
                 left: 0 !important;
-                background: linear-gradient(90deg, #f59e0b 0%, #fcd576 60%, #ffe484 100%) !important;
+                background: linear-gradient(90deg, #f59e0b 0%, #fcd576 100%) !important;
                 border-radius: 9999px !important;
                 width: 0%;
-                box-shadow: 0 0 12px rgba(252, 213, 118, 0.95), 0 0 24px rgba(245, 158, 11, 0.4) !important;
+                box-shadow: 0 0 6px rgba(252, 213, 118, 0.28) !important;
                 pointer-events: none !important;
+                transition: none !important;
                 will-change: width;
             }
 
+            /* Sleek Vertical Precision Capsule / Needle-Pill Scrubber (Zero heavy round ball or neon bloom) */
             #aphim-scrubber-dot {
                 position: absolute !important;
                 top: 50% !important;
-                transform: translate(-50%, -50%) scale(0.85) !important;
-                width: 16px !important;
-                height: 16px !important;
+                width: 4px !important;
+                height: 14px !important;
                 background: #ffffff !important;
-                border: 2px solid #fcd576 !important;
-                border-radius: 9999px !important;
-                box-shadow: 0 0 10px rgba(0, 0, 0, 0.9), 0 0 14px rgba(252, 213, 118, 0.95) !important;
+                border: none !important;
+                border-radius: 999px !important;
+                box-shadow: 0 1px 5px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.22) !important;
+                transform: translate(-50%, -50%) scale(1) !important;
+                opacity: 1 !important;
                 pointer-events: none !important;
-                transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease !important;
+                transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1),
+                            transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+                            width 140ms cubic-bezier(0.22, 1, 0.36, 1),
+                            height 140ms cubic-bezier(0.22, 1, 0.36, 1),
+                            background-color 140ms ease,
+                            box-shadow 140ms ease !important;
                 z-index: 5 !important;
-                will-change: transform, left;
+                will-change: transform, left, opacity;
             }
 
-            #aphim-timeline-container:hover #aphim-scrubber-dot,
+            @media (hover: hover) {
+                #aphim-scrubber-dot {
+                    opacity: 0 !important;
+                    transform: translate(-50%, -50%) scaleY(0.55) !important;
+                }
+                #aphim-timeline-container:hover #aphim-scrubber-dot {
+                    opacity: 1 !important;
+                    width: 4px !important;
+                    height: 14px !important;
+                    border-radius: 999px !important;
+                    background: #ffffff !important;
+                    border: none !important;
+                    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.22) !important;
+                    transform: translate(-50%, -50%) scale(1) !important;
+                }
+            }
+
+            @media (hover: none) {
+                #aphim-scrubber-dot {
+                    width: 3.5px !important;
+                    height: 12px !important;
+                    opacity: 0.92 !important;
+                    border-radius: 999px !important;
+                    background: #ffffff !important;
+                    border: none !important;
+                    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.2) !important;
+                    transform: translate(-50%, -50%) scale(1) !important;
+                }
+            }
+
             #aphim-timeline-container.is-scrubbing #aphim-scrubber-dot {
-                transform: translate(-50%, -50%) scale(1.35) !important;
-                box-shadow: 0 0 12px rgba(0, 0, 0, 0.9), 0 0 20px rgba(252, 213, 118, 1) !important;
+                opacity: 1 !important;
+                width: 5px !important;
+                height: 17px !important;
+                border-radius: 999px !important;
+                background: #fffdf5 !important;
+                border: none !important;
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.85), 0 0 0 1.5px rgba(252, 213, 118, 0.55) !important;
+                transform: translate(-50%, -50%) scale(1) !important;
+                transition: none !important;
             }
 
             #aphim-hover-time {
                 position: absolute !important;
-                bottom: 26px !important;
+                bottom: 24px !important;
                 transform: translateX(-50%) !important;
-                padding: 3px 9px !important;
+                padding: 4px 9px !important;
                 border-radius: 8px !important;
-                background: rgba(15, 18, 28, 0.92) !important;
-                backdrop-filter: blur(12px) !important;
-                -webkit-backdrop-filter: blur(12px) !important;
-                color: #ffffff !important;
+                background: rgba(14, 16, 22, 0.88) !important;
+                backdrop-filter: blur(12px) saturate(140%) !important;
+                -webkit-backdrop-filter: blur(12px) saturate(140%) !important;
+                color: rgba(255, 255, 255, 0.96) !important;
                 font-size: 11.5px !important;
-                font-family: 'Inter', ui-monospace, monospace !important;
-                font-weight: 800 !important;
-                letter-spacing: 0.03em !important;
+                font-family: 'Inter', ui-monospace, SFMono-Regular, Menlo, monospace !important;
+                font-weight: 600 !important;
+                font-variant-numeric: tabular-nums !important;
+                letter-spacing: 0.02em !important;
+                line-height: 1.2 !important;
                 pointer-events: none !important;
-                border: 1px solid rgba(252, 213, 118, 0.35) !important;
-                box-shadow: 0 4px 20px rgba(0, 0, 0, 0.85), 0 0 10px rgba(252, 213, 118, 0.2) !important;
+                border: 1px solid rgba(255, 255, 255, 0.12) !important;
+                box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), inset 0 0.5px 0 rgba(255, 255, 255, 0.12) !important;
                 z-index: 10 !important;
                 opacity: 0;
-                transition: opacity 0.18s ease, transform 0.18s ease !important;
+                transition: opacity 140ms cubic-bezier(0.22, 1, 0.36, 1) !important;
                 will-change: left, opacity;
             }
 
@@ -1959,34 +2014,49 @@
                 transform: translateX(-50%);
                 border-width: 4px;
                 border-style: solid;
-                border-color: rgba(15, 18, 28, 0.92) transparent transparent transparent;
+                border-color: rgba(14, 16, 22, 0.88) transparent transparent transparent;
             }
 
-            /* ─── BUTTONS & UNIFORM SIZING (COMFORTABLE & CLEAR) ─── */
+            /* ─── CINEMA SQUIRCLE GLASS CONTROL BAR BUTTONS & OPTICAL ICON ELEVATION ─── */
             #aphim-controls button,
             .aphim-ctrl-btn {
                 display: inline-flex !important;
                 align-items: center !important;
                 justify-content: center !important;
-                width: 42px !important;
-                height: 42px !important;
-                min-width: 42px !important;
-                min-height: 42px !important;
-                max-width: 42px !important;
-                max-height: 42px !important;
-                border-radius: 9999px !important;
+                width: 36px !important;
+                height: 36px !important;
+                min-width: 36px !important;
+                min-height: 36px !important;
+                max-width: 36px !important;
+                max-height: 36px !important;
+                border-radius: 10px !important;
                 background: transparent !important;
                 border: none !important;
+                box-shadow: none !important;
                 padding: 0 !important;
                 margin: 0 !important;
                 cursor: pointer !important;
-                color: #ffffff !important;
+                color: rgba(255, 255, 255, 0.90) !important;
                 /* ⚡ Loại bỏ 300ms tap delay trên iOS/Android: phản hồi tức thì 0ms */
                 touch-action: manipulation !important;
                 -webkit-tap-highlight-color: transparent !important;
-                transition: transform 0.1s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.1s ease, color 0.08s ease, box-shadow 0.1s ease !important;
+                transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+                            background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+                            color 150ms ease,
+                            box-shadow 150ms ease !important;
                 flex-shrink: 0 !important;
                 will-change: transform;
+            }
+
+            @media (min-width: 768px) {
+                #aphim-controls #aphim-btn-play {
+                    width: 38px !important;
+                    height: 38px !important;
+                    min-width: 38px !important;
+                    min-height: 38px !important;
+                    max-width: 38px !important;
+                    max-height: 38px !important;
+                }
             }
 
             @media (max-width: 640px) {
@@ -1998,22 +2068,32 @@
                     min-height: 34px !important;
                     max-width: 34px !important;
                     max-height: 34px !important;
+                    border-radius: 9px !important;
                 }
             }
 
-            #aphim-controls button:hover,
-            .aphim-ctrl-btn:hover {
-                background-color: rgba(255, 255, 255, 0.16) !important;
-                color: #fcd576 !important;
-                transform: scale(1.1) translateZ(0) !important;
-                box-shadow: 0 0 14px rgba(252, 213, 118, 0.3) !important;
+            @media (hover: hover) and (pointer: fine) {
+                #aphim-controls button:hover,
+                .aphim-ctrl-btn:hover {
+                    background-color: rgba(255, 255, 255, 0.09) !important;
+                    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+                    color: #ffffff !important;
+                    transform: translateY(-0.5px) scale(1.03) translateZ(0) !important;
+                }
             }
 
             #aphim-controls button:active,
             .aphim-ctrl-btn:active {
-                transform: scale(0.88) translateZ(0) !important;
-                background-color: rgba(252, 213, 118, 0.22) !important;
-                transition: transform 0.035s ease-out, background-color 0.035s ease-out !important;
+                transform: scale(0.93) translateZ(0) !important;
+                background-color: rgba(255, 255, 255, 0.14) !important;
+                box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.05) !important;
+                transition: transform 60ms ease-out, background-color 60ms ease-out !important;
+            }
+
+            #aphim-controls button:focus-visible,
+            .aphim-ctrl-btn:focus-visible {
+                outline: none !important;
+                box-shadow: 0 0 0 2px rgba(252, 213, 118, 0.65) !important;
             }
 
             /* ⚡ Mở rộng overflow cho wrapper khi settings menu bật để không bao giờ bị cắt menu */
@@ -2026,30 +2106,41 @@
             #aphim-controls .aphim-btn-icon,
             #aphim-btn-settings svg,
             #aphim-btn-pip svg {
-                width: 25px !important;
-                height: 25px !important;
-                min-width: 25px !important;
-                min-height: 25px !important;
-                max-width: 25px !important;
-                max-height: 25px !important;
+                width: 22px !important;
+                height: 22px !important;
+                min-width: 22px !important;
+                min-height: 22px !important;
+                max-width: 22px !important;
+                max-height: 22px !important;
                 display: inline-block !important;
-                filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.95)) !important;
-                transition: color 0.15s ease, transform 0.2s ease !important;
+                filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55)) !important;
+                transition: color 150ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
                 pointer-events: none !important;
             }
 
+            @media (min-width: 768px) {
+                #aphim-controls #aphim-btn-play .aphim-btn-icon {
+                    width: 24px !important;
+                    height: 24px !important;
+                    min-width: 24px !important;
+                    min-height: 24px !important;
+                    max-width: 24px !important;
+                    max-height: 24px !important;
+                }
+            }
+
             #aphim-controls .material-icons-round {
-                color: #ffffff !important;
-                font-size: 26px !important;
-                width: 26px !important;
-                height: 26px !important;
-                line-height: 26px !important;
+                color: currentColor !important;
+                font-size: 23px !important;
+                width: 23px !important;
+                height: 23px !important;
+                line-height: 23px !important;
                 text-align: center !important;
                 display: inline-flex !important;
                 align-items: center !important;
                 justify-content: center !important;
-                filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.95)) !important;
-                transition: color 0.15s ease !important;
+                filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55)) !important;
+                transition: color 150ms ease !important;
                 pointer-events: none !important;
             }
 
@@ -2072,13 +2163,20 @@
                 }
             }
 
-            #aphim-controls button:hover .material-icons-round,
-            #aphim-controls button:hover .aphim-btn-icon,
-            #aphim-controls button:hover svg {
-                color: #fcd576 !important;
+            @media (hover: hover) and (pointer: fine) {
+                #aphim-controls button:hover .material-icons-round,
+                #aphim-controls button:hover .aphim-btn-icon,
+                #aphim-controls button:hover svg {
+                    color: #ffffff !important;
+                }
+                #aphim-controls #aphim-btn-play:hover,
+                #aphim-controls #aphim-btn-play:hover .aphim-btn-icon,
+                #aphim-controls #aphim-btn-play:hover svg {
+                    color: #fcd576 !important;
+                }
             }
 
-            /* ─── SETTINGS HEXAGON BUTTON & MULTI-LEVEL FLYOUT MENU (IMAGE 2 DEEP DARK TEAL GLASSMORPHISM) ─── */
+            /* ─── SETTINGS HEXAGON BUTTON & MULTI-LEVEL FLYOUT MENU ─── */
             #aphim-settings-wrapper {
                 position: relative !important;
                 display: inline-flex !important;
@@ -2086,34 +2184,19 @@
             }
 
             #aphim-btn-settings {
-                transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.12s ease, color 0.12s ease, box-shadow 0.15s ease !important;
                 touch-action: manipulation !important;
                 -webkit-tap-highlight-color: transparent !important;
                 cursor: pointer !important;
                 will-change: transform;
             }
 
-            #aphim-btn-settings:hover {
-                color: #fcd576 !important;
-                background-color: rgba(255, 255, 255, 0.18) !important;
-                transform: rotate(30deg) scale(1.1) translateZ(0) !important;
-                box-shadow: 0 0 14px rgba(252, 213, 118, 0.35) !important;
-            }
-
-            #aphim-btn-settings:active {
-                transform: scale(0.90) translateZ(0) !important;
-                background-color: rgba(252, 213, 118, 0.28) !important;
-                transition: transform 0.03s ease-out, background-color 0.03s ease-out !important;
-            }
-
-            /* Trạng thái khi Menu Cài đặt đang mở: Viền & nền vàng hổ phách nổi bật (Chuẩn Hình 2) */
-            #aphim-player-wrapper.aphim-menu-open #aphim-btn-settings,
+            #aphim-player-wrapper.aphim-menu-open #aphim-btn-settings.is-active,
             #aphim-btn-settings.is-active {
-                background-color: rgba(252, 213, 118, 0.22) !important;
+                background-color: rgba(252, 213, 118, 0.12) !important;
                 color: #fcd576 !important;
-                border: 1px solid rgba(252, 213, 118, 0.45) !important;
-                box-shadow: 0 0 16px rgba(252, 213, 118, 0.4) !important;
-                transform: rotate(30deg) scale(1.08) translateZ(0) !important;
+                border: none !important;
+                box-shadow: inset 0 0.5px 0 rgba(252, 213, 118, 0.28), inset 0 0 0 1px rgba(252, 213, 118, 0.22) !important;
+                transform: translateZ(0) !important;
             }
 
             #aphim-settings-menu,
@@ -2521,12 +2604,12 @@
             #aphim-vol-rail {
                 position: relative !important;
                 width: 100% !important;
-                height: 3.5px !important;
-                background: rgba(255, 255, 255, 0.25) !important;
+                height: 3px !important;
+                background: rgba(255, 255, 255, 0.22) !important;
                 border-radius: 9999px !important;
                 overflow: hidden !important;
                 pointer-events: none !important;
-                transition: height 0.15s ease !important;
+                transition: height 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
             }
 
             #aphim-vol-fill {
@@ -2542,22 +2625,28 @@
             #aphim-vol-dot {
                 position: absolute !important;
                 top: 50% !important;
-                width: 10px !important;
-                height: 10px !important;
-                border-radius: 50% !important;
+                width: 3.5px !important;
+                height: 11px !important;
+                border-radius: 999px !important;
                 background: #ffffff !important;
-                border: 1.5px solid #fcd576 !important;
-                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85), 0 0 6px rgba(252, 211, 118, 0.7) !important;
+                border: none !important;
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.18) !important;
                 transform: translate(-50%, -50%) !important;
                 pointer-events: none !important;
-                transition: transform 0.1s ease !important;
+                transition: height 140ms cubic-bezier(0.22, 1, 0.36, 1),
+                            width 140ms cubic-bezier(0.22, 1, 0.36, 1),
+                            box-shadow 140ms ease !important;
             }
 
-            #aphim-volume-slider-box:hover #aphim-vol-rail {
-                height: 4.5px !important;
-            }
-            #aphim-volume-slider-box:hover #aphim-vol-dot {
-                transform: translate(-50%, -50%) scale(1.2) !important;
+            @media (hover: hover) and (pointer: fine) {
+                #aphim-volume-slider-box:hover #aphim-vol-rail {
+                    height: 4.5px !important;
+                }
+                #aphim-volume-slider-box:hover #aphim-vol-dot {
+                    width: 4px !important;
+                    height: 13px !important;
+                    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(252, 213, 118, 0.45) !important;
+                }
             }
 
             /* The transparent invisible native slider on top to handle touch/clicks */
@@ -2729,30 +2818,42 @@
                     background: linear-gradient(to top, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.72) 48%, rgba(0, 0, 0, 0.25) 85%, transparent 100%) !important;
                 }
 
-                /* Scrubber rail and thumb */
+                /* Scrubber rail and precision capsule thumb */
                 #aphim-timeline-container {
-                    height: 16px !important;
+                    height: 18px !important;
                     margin-bottom: 4px !important;
                     padding: 4px 0 !important;
                 }
                 #aphim-timeline-rail {
-                    height: 3.5px !important;
-                    background: rgba(255, 255, 255, 0.35) !important;
+                    height: 3px !important;
+                    background: rgba(255, 255, 255, 0.24) !important;
+                }
+                #aphim-timeline-container.is-scrubbing #aphim-timeline-rail {
+                    height: 4.5px !important;
                 }
                 #aphim-progress-bar {
                     background: linear-gradient(90deg, #f59e0b 0%, #fcd576 100%) !important;
-                    box-shadow: 0 0 8px rgba(252, 213, 118, 0.95), 0 1px 2px rgba(0, 0, 0, 0.8) !important;
+                    box-shadow: 0 0 5px rgba(252, 213, 118, 0.28) !important;
                 }
                 #aphim-scrubber-dot {
-                    width: 12px !important;
+                    width: 3.5px !important;
                     height: 12px !important;
+                    border-radius: 999px !important;
                     background: #ffffff !important;
-                    box-shadow: 0 0 6px rgba(0, 0, 0, 0.9), 0 0 8px rgba(252, 213, 118, 0.95) !important;
+                    border: none !important;
+                    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.2) !important;
+                }
+                #aphim-timeline-container.is-scrubbing #aphim-scrubber-dot {
+                    width: 4.5px !important;
+                    height: 15px !important;
+                    background: #fffdf5 !important;
+                    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.85), 0 0 0 1.5px rgba(252, 213, 118, 0.55) !important;
+                    transition: none !important;
                 }
                 #aphim-hover-time {
-                    bottom: 18px !important;
-                    font-size: 10px !important;
-                    padding: 2px 6px !important;
+                    bottom: 20px !important;
+                    font-size: 10.5px !important;
+                    padding: 3px 7px !important;
                 }
 
                 /* Bottom row flex distribution */
@@ -5674,6 +5775,7 @@ html.light-mode .aphim-restore-sidebar-dock {
         min-height: 32px !important;
         max-width: 32px !important;
         max-height: 32px !important;
+        border-radius: 9px !important;
         padding: 0 !important;
         margin: 0 !important;
         display: inline-flex !important;
@@ -5792,6 +5894,7 @@ html.light-mode .aphim-restore-sidebar-dock {
         min-height: 29px !important;
         max-width: 29px !important;
         max-height: 29px !important;
+        border-radius: 8px !important;
     }
     #aphim-controls .material-icons-round {
         font-size: 18.5px !important;
@@ -5889,14 +5992,12 @@ html, body, button, a, input, select,
 }
 
 /* ⚡ Phản hồi xúc giác tức thì 0.035s (Instant Micro-spring Haptic Feedback) */
-.aphim-ctrl-btn:active,
-#aphim-controls button:active,
 #episode-list button:active,
 .server-tab-btn:active,
 .asm-mode-pill:active,
 .asm-tab-btn:active {
-    transform: scale(0.91) translateZ(0) !important;
-    transition: transform 0.035s ease-out !important;
+    transform: scale(0.93) translateZ(0) !important;
+    transition: transform 0.04s ease-out !important;
 }
 
 /* ⚡ Tăng tốc GPU Hardware Acceleration cho popup & menu */
@@ -6350,14 +6451,12 @@ html, body, button, a, input, select,
 }
 
 /* ⚡ Phản hồi xúc giác tức thì 0.035s (Instant Micro-spring Haptic Feedback) */
-.aphim-ctrl-btn:active,
-#aphim-controls button:active,
 #episode-list button:active,
 .server-tab-btn:active,
 .asm-mode-pill:active,
 .asm-tab-btn:active {
-    transform: scale(0.91) translateZ(0) !important;
-    transition: transform 0.035s ease-out !important;
+    transform: scale(0.93) translateZ(0) !important;
+    transition: transform 0.04s ease-out !important;
 }
 
 /* ⚡ Tăng tốc GPU Hardware Acceleration cho popup & menu */
@@ -6480,7 +6579,7 @@ html, body, button, a, input, select,
     transform: translateX(-50%) translateY(0) !important;
 }
 
-/* 🔇 Unmute Pill / Banner (Autoplay Audio Recovery) */
+/* 🔇 Unmute Pill / Banner (Autoplay Audio Recovery — Obsidian Glass) */
 .aphim-unmute-pill {
     position: absolute !important;
     top: 20px !important;
@@ -6489,29 +6588,32 @@ html, body, button, a, input, select,
     display: inline-flex !important;
     align-items: center !important;
     gap: 8px !important;
-    background: rgba(15, 17, 23, 0.88) !important;
-    backdrop-filter: blur(12px) !important;
-    -webkit-backdrop-filter: blur(12px) !important;
-    border: 1px solid rgba(252, 213, 118, 0.5) !important;
-    color: #fcd576 !important;
-    padding: 8px 16px !important;
-    border-radius: 9999px !important;
+    background: rgba(14, 16, 22, 0.88) !important;
+    backdrop-filter: blur(14px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    color: rgba(255, 255, 255, 0.96) !important;
+    padding: 8px 15px !important;
+    border-radius: 10px !important;
     font-size: 13px !important;
-    font-weight: 700 !important;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 15px rgba(252, 213, 118, 0.25) !important;
+    font-weight: 600 !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52), inset 0 0.5px 0 rgba(255, 255, 255, 0.16) !important;
     cursor: pointer !important;
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
-    animation: aphimUnmutePulse 2s infinite !important;
+    transition: background-color 150ms ease, border-color 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
-.aphim-unmute-pill:hover {
-    background: rgba(252, 213, 118, 0.2) !important;
-    border-color: #fcd576 !important;
-    color: #ffffff !important;
-    transform: scale(1.05) !important;
+.aphim-unmute-pill .material-icons-round {
+    color: #fcd576 !important;
 }
-@keyframes aphimUnmutePulse {
-    0%, 100% { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 15px rgba(252, 213, 118, 0.25); }
-    50% { box-shadow: 0 8px 28px rgba(0, 0, 0, 0.7), 0 0 25px rgba(252, 213, 118, 0.5); }
+@media (hover: hover) and (pointer: fine) {
+    .aphim-unmute-pill:hover {
+        background: rgba(24, 28, 38, 0.94) !important;
+        border-color: rgba(255, 255, 255, 0.24) !important;
+        color: #ffffff !important;
+        transform: translateY(-0.5px) !important;
+    }
+}
+.aphim-unmute-pill:active {
+    transform: scale(0.95) !important;
 }
 
 /* ==========================================================================
@@ -6614,6 +6716,7 @@ html, body, button, a, input, select,
         max-width: 32px !important;
         min-height: 32px !important;
         max-height: 32px !important;
+        border-radius: 9px !important;
         padding: 0 !important;
         margin: 0 !important;
         flex-shrink: 0 !important;
@@ -6646,14 +6749,14 @@ html, body, button, a, input, select,
         pointer-events: auto !important;
     }
 
-    /* Nút Song Ngữ & Cài đặt khi bật popup */
+    /* Nút Song Ngữ & Cài đặt khi bật popup (Hairline amber glass squircle, zero outer glow) */
     #aphim-btn-audio.is-active,
     #aphim-btn-settings.is-active {
-        background-color: rgba(252, 213, 118, 0.22) !important;
+        background-color: rgba(252, 213, 118, 0.12) !important;
         color: #fcd576 !important;
-        border: 1px solid rgba(252, 213, 118, 0.45) !important;
-        box-shadow: 0 0 14px rgba(252, 213, 118, 0.4) !important;
-        transform: scale(1.06) translateZ(0) !important;
+        border: none !important;
+        box-shadow: inset 0 0.5px 0 rgba(252, 213, 118, 0.28), inset 0 0 0 1px rgba(252, 213, 118, 0.22) !important;
+        transform: translateZ(0) !important;
     }
 
     /* 5. Menu popup Nguồn âm & Cài đặt: Tối ưu 60fps, không dính đỉnh, neo chuẩn icon */
@@ -6746,6 +6849,7 @@ html, body, button, a, input, select,
         height: 30px !important;
         min-width: 30px !important;
         max-width: 30px !important;
+        border-radius: 8px !important;
     }
 }
 
@@ -6907,17 +7011,26 @@ video::cue {
     }
 }
 
-/* 2. Unified Zero-Reflow SVG Wrapper (exact match to original 25px Desktop / 19px Mobile / 17.5px Small Mobile) */
+/* 2. Unified Zero-Reflow SVG Wrapper (balanced inside 36px / 38px Cinema Squircle buttons) */
 #aphim-controls .aphim-svg-icon-wrap {
     position: relative !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    width: 25px !important;
-    height: 25px !important;
-    min-width: 25px !important;
-    min-height: 25px !important;
+    width: 22px !important;
+    height: 22px !important;
+    min-width: 22px !important;
+    min-height: 22px !important;
     pointer-events: none !important;
+}
+
+@media (min-width: 768px) {
+    #aphim-controls #aphim-btn-play #aphim-icon-play.aphim-svg-icon-wrap {
+        width: 24px !important;
+        height: 24px !important;
+        min-width: 24px !important;
+        min-height: 24px !important;
+    }
 }
 
 #aphim-controls .aphim-svg-icon-wrap > svg {
@@ -6951,7 +7064,11 @@ video::cue {
     transform: scale(1) rotate(0deg) !important;
 }
 
-/* 3. Seek ±10s: Only outer circular arrow rotates while crisp "10" pops upright */
+/* 3. Seek ±10s: Subtle directional nudge on hover + snappy spring kick on click */
+#aphim-btn-rewind svg,
+#aphim-btn-forward svg {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease !important;
+}
 #aphim-btn-rewind .aphim-seek-arc,
 #aphim-btn-forward .aphim-seek-arc {
     transform-origin: 12px 13.4px !important;
@@ -6962,11 +7079,13 @@ video::cue {
     transform-origin: 12px 13.8px !important;
     transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
-#aphim-btn-rewind:hover .aphim-seek-arc {
-    transform: rotate(-14deg) !important;
-}
-#aphim-btn-forward:hover .aphim-seek-arc {
-    transform: rotate(14deg) !important;
+@media (hover: hover) and (pointer: fine) {
+    #aphim-btn-rewind:hover svg {
+        transform: rotate(-8deg) !important;
+    }
+    #aphim-btn-forward:hover svg {
+        transform: rotate(8deg) !important;
+    }
 }
 #aphim-btn-rewind.aphim-kick-back .aphim-seek-arc {
     animation: aphimSeekArcBack 0.26s cubic-bezier(0.22, 1, 0.36, 1) !important;
@@ -7031,38 +7150,49 @@ video::cue {
 
 /* 5. Next Episode subtle forward glide */
 #aphim-btn-next .aphim-next-tri {
-    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
-#aphim-btn-next:hover .aphim-next-tri,
+@media (hover: hover) and (pointer: fine) {
+    #aphim-btn-next:hover .aphim-next-tri {
+        transform: translateX(1.4px) !important;
+    }
+}
 #aphim-btn-next.aphim-kick-next .aphim-next-tri {
     transform: translateX(1.6px) !important;
 }
 
-/* 6. Settings Hexagon smooth 60° rotation on hover & when open */
+/* 6. Settings Hexagon crisp 28° rotation on hover & 56° when open (icon only, button stays level) */
+#aphim-btn-settings svg,
 #aphim-btn-settings .aphim-gear-svg {
-    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), color 0.14s ease !important;
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease !important;
 }
-#aphim-btn-settings:hover .aphim-gear-svg {
-    transform: rotate(30deg) !important;
+@media (hover: hover) and (pointer: fine) {
+    #aphim-btn-settings:hover svg,
+    #aphim-btn-settings:hover .aphim-gear-svg {
+        transform: rotate(28deg) !important;
+    }
 }
+#aphim-settings-wrapper:has(#aphim-settings-menu:not(.hidden)) #aphim-btn-settings svg,
 #aphim-settings-wrapper:has(#aphim-settings-menu:not(.hidden)) #aphim-btn-settings .aphim-gear-svg {
-    transform: rotate(60deg) !important;
+    transform: rotate(56deg) !important;
     color: #fcd576 !important;
 }
 
 /* 7. Picture-in-Picture mini-screen lift on hover */
 #aphim-btn-pip .aphim-pip-mini {
     transform-origin: 16.5px 15.8px !important;
-    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
-#aphim-btn-pip:hover .aphim-pip-mini {
-    transform: translate(-0.8px, -0.8px) scale(1.06) !important;
+@media (hover: hover) and (pointer: fine) {
+    #aphim-btn-pip:hover .aphim-pip-mini {
+        transform: translate(-0.6px, -0.6px) scale(1.05) !important;
+    }
 }
 
-/* 8. Fullscreen 4-Corner Bracket Expand & Enter/Exit Morph */
+/* 8. Fullscreen subtle optical scale & 4-Corner Bracket Morph */
 #aphim-icon-fs .aphim-fs-enter,
 #aphim-icon-fs .aphim-fs-exit {
-    transition: opacity 0.14s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    transition: opacity 0.14s ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 #aphim-icon-fs[data-fs="0"] .aphim-fs-enter {
     opacity: 1 !important;
@@ -7084,31 +7214,64 @@ video::cue {
 #aphim-icon-fs .aphim-fs-tr,
 #aphim-icon-fs .aphim-fs-br,
 #aphim-icon-fs .aphim-fs-bl {
-    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
-#aphim-btn-fs:hover #aphim-icon-fs[data-fs="0"] .aphim-fs-tl { transform: translate(-1.1px, -1.1px) !important; }
-#aphim-btn-fs:hover #aphim-icon-fs[data-fs="0"] .aphim-fs-tr { transform: translate(1.1px, -1.1px) !important; }
-#aphim-btn-fs:hover #aphim-icon-fs[data-fs="0"] .aphim-fs-br { transform: translate(1.1px, 1.1px) !important; }
-#aphim-btn-fs:hover #aphim-icon-fs[data-fs="0"] .aphim-fs-bl { transform: translate(-1.1px, 1.1px) !important; }
+@media (hover: hover) and (pointer: fine) {
+    #aphim-btn-fs:hover #aphim-icon-fs[data-fs="0"] .aphim-fs-enter,
+    #aphim-btn-fs:hover #aphim-icon-fs[data-fs="1"] .aphim-fs-exit,
+    #aphim-btn-fullscreen:hover svg {
+        transform: scale(1.08) !important;
+    }
+    #aphim-btn-fs:hover #aphim-icon-fs[data-fs="0"] .aphim-fs-tl { transform: translate(-0.6px, -0.6px) !important; }
+    #aphim-btn-fs:hover #aphim-icon-fs[data-fs="0"] .aphim-fs-tr { transform: translate(0.6px, -0.6px) !important; }
+    #aphim-btn-fs:hover #aphim-icon-fs[data-fs="0"] .aphim-fs-br { transform: translate(0.6px, 0.6px) !important; }
+    #aphim-btn-fs:hover #aphim-icon-fs[data-fs="0"] .aphim-fs-bl { transform: translate(-0.6px, 0.6px) !important; }
+}
 
-/* 9. Snappy Tactile Button Physics (instant 0ms click feel + smooth hover glow) */
-#aphim-controls button {
-    transition: transform 0.11s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.11s ease, color 0.1s ease, box-shadow 0.12s ease !important;
+/* 9. Cinema Squircle Glass & Optical Elevation (Zero circular grey blob, zero outer glow) */
+#aphim-controls button,
+.aphim-ctrl-btn {
+    border-radius: 10px !important;
+    background-color: transparent !important;
+    color: rgba(255, 255, 255, 0.90) !important;
+    box-shadow: none !important;
+    transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+                background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+                color 150ms ease,
+                box-shadow 150ms ease !important;
 }
-#aphim-controls button:hover {
+@media (hover: hover) and (pointer: fine) {
+    #aphim-controls button:hover,
+    .aphim-ctrl-btn:hover {
+        background-color: rgba(255, 255, 255, 0.09) !important;
+        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+        color: #ffffff !important;
+        transform: translateY(-0.5px) scale(1.03) translateZ(0) !important;
+    }
+    #aphim-controls #aphim-btn-play:hover,
+    #aphim-controls #aphim-btn-play:hover svg {
+        color: #fcd576 !important;
+    }
+}
+#aphim-controls button:active,
+.aphim-ctrl-btn:active {
+    transform: scale(0.93) translateZ(0) !important;
     background-color: rgba(255, 255, 255, 0.14) !important;
-    color: #fcd576 !important;
-    transform: scale(1.08) translateZ(0) !important;
-    box-shadow: 0 0 12px rgba(252, 213, 118, 0.24) !important;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.05) !important;
+    transition: transform 60ms ease-out, background-color 60ms ease-out !important;
 }
-#aphim-controls button:active {
-    transform: scale(0.89) translateZ(0) !important;
-    background-color: rgba(252, 213, 118, 0.2) !important;
-    transition: transform 0.03s ease-out, background-color 0.03s ease-out !important;
+#aphim-controls button:focus-visible,
+.aphim-ctrl-btn:focus-visible {
+    outline: none !important;
+    box-shadow: 0 0 0 2px rgba(252, 213, 118, 0.65) !important;
 }
 
-/* 10. Exact Responsive Icon Sizing Lock (matches original Desktop 25px / Mobile 19px / <440px 17.5px) */
+/* 10. Exact Responsive Icon Sizing & Squircle Radius Lock */
 @media (max-width: 768px) {
+    #aphim-controls button,
+    .aphim-ctrl-btn {
+        border-radius: 9px !important;
+    }
     #aphim-controls .aphim-svg-icon-wrap {
         width: 19px !important;
         height: 19px !important;
@@ -7131,6 +7294,10 @@ video::cue {
     }
 }
 @media (max-width: 440px) {
+    #aphim-controls button,
+    .aphim-ctrl-btn {
+        border-radius: 8px !important;
+    }
     #aphim-controls .aphim-svg-icon-wrap {
         width: 17.5px !important;
         height: 17.5px !important;
@@ -7589,21 +7756,22 @@ html.light-mode .player-ctrl-bar-toggles-row button:hover span.server-count-badg
     border-radius: 12px !important;
 }
 
-/* Reset stray yellow ring on Settings when ONLY Audio menu is open, and keep active state ultra-clean (no clunky yellow blob) */
-#aphim-player-wrapper.aphim-menu-open #aphim-btn-settings:not(.is-active) {
+/* Reset stray state on Settings when ONLY Audio menu is open, and keep active state ultra-clean (crisp hairline amber squircle, zero outer glow) */
+#aphim-player-wrapper.aphim-menu-open #aphim-btn-settings:not(.is-active):not(:hover) {
     background-color: transparent !important;
-    color: #ffffff !important;
+    color: rgba(255, 255, 255, 0.90) !important;
     border: none !important;
     box-shadow: none !important;
     transform: none !important;
 }
 #aphim-player-wrapper.aphim-menu-open #aphim-btn-settings.is-active,
 #aphim-controls #aphim-btn-audio.is-active,
-#aphim-controls #aphim-btn-settings.is-active {
-    background-color: transparent !important;
+#aphim-controls #aphim-btn-settings.is-active,
+#aphim-controls #aphim-btn-cc.is-active {
+    background-color: rgba(252, 213, 118, 0.12) !important;
     color: #fcd576 !important;
     border: none !important;
-    box-shadow: none !important;
+    box-shadow: inset 0 0.5px 0 rgba(252, 213, 118, 0.28), inset 0 0 0 1px rgba(252, 213, 118, 0.22) !important;
     transform: translateZ(0) !important;
 }
 #aphim-player-wrapper.aphim-menu-open #aphim-btn-settings.is-active svg,
@@ -7611,6 +7779,25 @@ html.light-mode .player-ctrl-bar-toggles-row button:hover span.server-count-badg
 #aphim-controls #aphim-btn-settings.is-active svg {
     color: #fcd576 !important;
     stroke: #fcd576 !important;
+}
+/* Light-mode safety guard: video canvas & floating controls always stay luminous white-on-obsidian */
+html.light-mode #aphim-controls button,
+html.light-mode #aphim-controls .aphim-ctrl-btn {
+    color: rgba(255, 255, 255, 0.90) !important;
+}
+html.light-mode #aphim-controls #aphim-btn-audio.is-active,
+html.light-mode #aphim-controls #aphim-btn-settings.is-active,
+html.light-mode #aphim-controls #aphim-btn-cc.is-active {
+    color: #fcd576 !important;
+}
+@media (hover: hover) and (pointer: fine) {
+    html.light-mode #aphim-controls button:hover,
+    html.light-mode #aphim-controls .aphim-ctrl-btn:hover {
+        color: #ffffff !important;
+    }
+    html.light-mode #aphim-controls #aphim-btn-play:hover {
+        color: #fcd576 !important;
+    }
 }
 
 /* Prevent inner panel max-height from slicing the 5th item */

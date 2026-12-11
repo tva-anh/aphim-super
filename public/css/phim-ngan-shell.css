@@ -1143,12 +1143,12 @@
             }
 
             .as-tool-pop.as-pop-volume .as-tool-slider {
-                height: 5px;
+                height: 22px;
             }
 
             .as-tool-pop.as-pop-volume .as-tool-slider::-webkit-slider-thumb {
-                width: 18px;
-                height: 18px;
+                width: 4px;
+                height: 14px;
             }
 
             .as-tool-pop-head {
@@ -1286,31 +1286,71 @@
                 appearance: none;
                 flex: 1;
                 min-width: 0;
-                height: 3px;
-                border-radius: 999px;
-                background: rgba(255, 255, 255, 0.2);
+                height: 22px;
+                background: transparent;
                 outline: none;
                 cursor: pointer;
+                touch-action: none;
+            }
+
+            .as-tool-slider::-webkit-slider-runnable-track {
+                height: 3.5px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.22);
+                transition: height 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease;
             }
 
             .as-tool-slider::-webkit-slider-thumb {
                 -webkit-appearance: none;
                 appearance: none;
-                width: 13px;
+                width: 4px;
                 height: 13px;
-                border-radius: 50%;
+                margin-top: -4.75px;
+                border-radius: 999px;
                 background: #ffffff;
+                border: none;
                 cursor: pointer;
-                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.2);
+                transition: width 140ms cubic-bezier(0.22, 1, 0.36, 1), height 140ms cubic-bezier(0.22, 1, 0.36, 1), margin-top 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease;
+            }
+
+            .as-tool-slider::-moz-range-track {
+                height: 3.5px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.22);
+                border: none;
             }
 
             .as-tool-slider::-moz-range-thumb {
-                width: 13px;
+                width: 4px;
                 height: 13px;
                 border: none;
-                border-radius: 50%;
+                border-radius: 999px;
                 background: #ffffff;
                 cursor: pointer;
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.2);
+                transition: width 140ms cubic-bezier(0.22, 1, 0.36, 1), height 140ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 140ms ease;
+            }
+
+            @media (hover: hover) and (pointer: fine) {
+                .as-tool-slider:hover::-webkit-slider-runnable-track {
+                    height: 4.5px;
+                    background: rgba(255, 255, 255, 0.28);
+                }
+
+                .as-tool-slider:hover::-webkit-slider-thumb,
+                .as-tool-slider:active::-webkit-slider-thumb {
+                    width: 5px;
+                    height: 15px;
+                    margin-top: -5.25px;
+                    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.32);
+                }
+
+                .as-tool-slider:hover::-moz-range-thumb,
+                .as-tool-slider:active::-moz-range-thumb {
+                    width: 5px;
+                    height: 15px;
+                }
             }
 
             .as-tool-slider-val {
@@ -1515,17 +1555,56 @@
             }
 
             .as-tool-pop .as-tool-slider {
-                height: 4px !important;
-                background: rgba(255, 255, 255, 0.18) !important;
-                border-radius: 99px !important;
+                height: 22px !important;
+                background: transparent !important;
+                border-radius: 0 !important;
+            }
+
+            .as-tool-pop .as-tool-slider::-webkit-slider-runnable-track {
+                height: 3.5px !important;
+                background: rgba(255, 255, 255, 0.22) !important;
+                border-radius: 999px !important;
             }
 
             .as-tool-pop .as-tool-slider::-webkit-slider-thumb {
-                width: 15px !important;
-                height: 15px !important;
-                border-radius: 50% !important;
+                width: 4px !important;
+                height: 13px !important;
+                margin-top: -4.75px !important;
+                border-radius: 999px !important;
                 background: #ffffff !important;
-                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5) !important;
+                border: none !important;
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.2) !important;
+            }
+
+            .as-tool-pop .as-tool-slider::-moz-range-track {
+                height: 3.5px !important;
+                background: rgba(255, 255, 255, 0.22) !important;
+                border-radius: 999px !important;
+                border: none !important;
+            }
+
+            .as-tool-pop .as-tool-slider::-moz-range-thumb {
+                width: 4px !important;
+                height: 13px !important;
+                border-radius: 999px !important;
+                background: #ffffff !important;
+                border: none !important;
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.2) !important;
+            }
+
+            @media (hover: hover) and (pointer: fine) {
+                .as-tool-pop .as-tool-slider:hover::-webkit-slider-thumb,
+                .as-tool-pop .as-tool-slider:active::-webkit-slider-thumb {
+                    width: 5px !important;
+                    height: 15px !important;
+                    margin-top: -5.75px !important;
+                }
+
+                .as-tool-pop .as-tool-slider:hover::-moz-range-thumb,
+                .as-tool-pop .as-tool-slider:active::-moz-range-thumb {
+                    width: 5px !important;
+                    height: 15px !important;
+                }
             }
 
             .as-tool-actions {
@@ -2248,9 +2327,9 @@
             .as-miniplayer-bar {
                 position: relative;
                 width: 100%;
-                height: 3.5px;
+                height: 3px;
                 border-radius: 999px;
-                background: rgba(255, 255, 255, 0.18);
+                background: rgba(255, 255, 255, 0.22);
                 margin: 2px 0 5px 0;
                 overflow: hidden;
                 box-sizing: border-box;
@@ -2282,40 +2361,51 @@
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                gap: 22px;
+                gap: 18px;
                 width: 100%;
             }
 
-            /* Nút điều khiển trong suốt tối giản tinh xảo chuẩn 100% Ảnh số 2 */
+            /* Cinema 2026 Squircle Glass Miniplayer Controls */
             .as-mini-btn {
                 background: transparent !important;
                 border: none !important;
                 box-shadow: none !important;
-                color: #ffffff;
-                width: 26px;
-                height: 26px;
-                border-radius: 50%;
+                color: rgba(255, 255, 255, 0.88);
+                width: 30px;
+                height: 30px;
+                border-radius: 9px;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
                 cursor: pointer;
                 padding: 0;
                 flex-shrink: 0;
-                transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.15s ease;
+                transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
             }
 
-            .as-mini-btn:hover {
-                color: var(--as-lime, #a3e635);
-                transform: scale(1.15);
+            @media (hover: hover) and (pointer: fine) {
+                .as-mini-btn:hover {
+                    background: rgba(255, 255, 255, 0.09) !important;
+                    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+                    color: #ffffff;
+                    transform: translateY(-0.5px) scale(1.03);
+                }
             }
 
             .as-mini-btn:active {
-                transform: scale(0.9) !important;
+                transform: scale(0.93) !important;
+                background: rgba(255, 255, 255, 0.14) !important;
+            }
+
+            .as-mini-btn:focus-visible {
+                outline: none;
+                box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45) !important;
             }
 
             .as-mini-btn svg {
                 width: 20px;
                 height: 20px;
+                filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
             }
 
             #asMiniPlayBtn svg {
@@ -2779,31 +2869,27 @@
                 box-shadow: 0 1px 4px rgba(22, 24, 29, 0.05);
             }
 
-            /* Thanh tiến trình: núm kéo to hơn */
+            /* Cinema 2026 Precision Capsule Scrubber (base fallback — synced with canonical block) */
             .as-cinema-seekbar::-webkit-slider-thumb {
                 -webkit-appearance: none;
                 appearance: none;
-                width: 18px;
-                height: 18px;
-                border-radius: 50%;
+                width: 4px;
+                height: 13px;
+                border-radius: 999px;
                 background: #ffffff;
+                border: none;
                 cursor: pointer;
-                box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
-                transition: transform 0.15s ease;
-            }
-
-            .as-cinema-seekbar:hover::-webkit-slider-thumb {
-                transform: scale(1.15);
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.2);
             }
 
             .as-cinema-seekbar::-moz-range-thumb {
-                width: 18px;
-                height: 18px;
+                width: 4px;
+                height: 13px;
                 border: none;
-                border-radius: 50%;
+                border-radius: 999px;
                 background: #ffffff;
                 cursor: pointer;
-                box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.2);
             }
 
             /* =======================================================
@@ -6241,13 +6327,16 @@
                 }
 
                 .as-rec-action:active .as-rec-action-ico {
-                    transform: scale(0.88) !important;
-                    background: rgba(255, 255, 255, 0.3) !important;
+                    transform: scale(0.93) !important;
+                    background: rgba(255, 255, 255, 0.22) !important;
                 }
 
-                .as-rec-action:hover .as-rec-action-ico {
-                    background: rgba(255, 255, 255, 0.24) !important;
-                    border-color: rgba(255, 255, 255, 0.38) !important;
+                @media (hover: hover) and (pointer: fine) {
+                    .as-rec-action:hover .as-rec-action-ico {
+                        background: rgba(255, 255, 255, 0.14) !important;
+                        border-color: rgba(255, 255, 255, 0.22) !important;
+                        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+                    }
                 }
 
                 /* Chữ nhãn dưới icon nhỏ gọn, sắc nét */
@@ -6895,14 +6984,28 @@
                     bottom: 12px;
                     height: 3px;
                     border-radius: 999px;
-                    background: rgba(255, 255, 255, 0.25);
+                    background: rgba(255, 255, 255, 0.22);
                     z-index: 7;
                     cursor: pointer;
-                    transition: height 0.15s ease;
+                    touch-action: none;
+                    transition: height 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
                 }
 
-                .as-rec-progress:hover {
-                    height: 5px;
+                .as-rec-progress::before {
+                    content: '';
+                    position: absolute;
+                    top: -14px;
+                    bottom: -10px;
+                    left: 0;
+                    right: 0;
+                    cursor: pointer;
+                }
+
+                @media (hover: hover) and (pointer: fine) {
+                    .as-rec-progress:hover {
+                        height: 5px;
+                        background: rgba(255, 255, 255, 0.3);
+                    }
                 }
 
                 .as-rec-progress-fill {
@@ -6939,7 +7042,8 @@
 
                 /* Phản hồi hình ảnh khi bấm (để chắc chắn thấy nút nhận lệnh) */
                 .as-rec-action:active .as-rec-action-ico {
-                    transform: scale(0.9);
+                    transform: scale(0.93);
+                    background: rgba(255, 255, 255, 0.14);
                 }
 
 
@@ -6956,36 +7060,48 @@
                     font-weight: 600;
                     cursor: pointer;
                     padding: 0;
-                    transition: color 0.15s ease;
-                }
-
-                .as-rec-action:hover {
-                    color: #ffffff !important;
+                    transition: color 150ms ease;
                 }
 
                 .as-rec-action-ico {
-                    width: 44px;
-                    height: 44px;
-                    border-radius: 50%;
-                    background: rgba(255, 255, 255, 0.06);
+                    width: 42px;
+                    height: 42px;
+                    border-radius: 12px;
+                    background: rgba(255, 255, 255, 0.05);
                     border: 1px solid rgba(255, 255, 255, 0.08);
                     display: inline-flex;
                     align-items: center;
                     justify-content: center;
-                    color: #cbd5e1;
-                    transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+                    color: rgba(255, 255, 255, 0.88);
+                    transition: background-color 150ms ease, color 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease, box-shadow 150ms ease;
                 }
 
-                .as-rec-action:hover .as-rec-action-ico {
-                    background: rgba(255, 255, 255, 0.12);
-                    border-color: rgba(255, 255, 255, 0.18);
-                    transform: scale(1.06);
-                    color: #ffffff;
+                .as-rec-action-ico svg {
+                    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+                }
+
+                @media (hover: hover) and (pointer: fine) {
+                    .as-rec-action:hover {
+                        color: #ffffff !important;
+                    }
+
+                    .as-rec-action:hover .as-rec-action-ico {
+                        background: rgba(255, 255, 255, 0.09);
+                        border-color: rgba(255, 255, 255, 0.16);
+                        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+                        transform: translateY(-0.5px) scale(1.03);
+                        color: #ffffff;
+                    }
+                }
+
+                .as-rec-action:focus-visible .as-rec-action-ico {
+                    outline: none;
+                    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45);
                 }
 
                 .as-rec-action.on .as-rec-action-ico {
-                    background: rgba(190, 242, 100, 0.2);
-                    border-color: rgba(190, 242, 100, 0.6);
+                    background: rgba(190, 242, 100, 0.16);
+                    border-color: rgba(190, 242, 100, 0.5);
                     color: #bef264;
                 }
 
@@ -7012,22 +7128,31 @@
                 .as-rec-nav-btn {
                     width: 40px;
                     height: 40px;
-                    border-radius: 50%;
-                    background: rgba(255, 255, 255, 0.08) !important;
-                    border: 1px solid rgba(255, 255, 255, 0.1) !important;
-                    color: #cbd5e1 !important;
+                    border-radius: 11px;
+                    background: rgba(255, 255, 255, 0.06) !important;
+                    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+                    color: rgba(255, 255, 255, 0.88) !important;
                     display: inline-flex;
                     align-items: center;
                     justify-content: center;
                     cursor: pointer;
                     flex-shrink: 0;
-                    transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+                    transition: background-color 150ms ease, color 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease, border-color 150ms ease;
                 }
 
-                .as-rec-nav-btn:hover {
-                    background: rgba(255, 255, 255, 0.16) !important;
-                    color: #ffffff !important;
-                    transform: scale(1.05);
+                @media (hover: hover) and (pointer: fine) {
+                    .as-rec-nav-btn:hover {
+                        background: rgba(255, 255, 255, 0.1) !important;
+                        border-color: rgba(255, 255, 255, 0.18) !important;
+                        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+                        color: #ffffff !important;
+                        transform: translateY(-0.5px) scale(1.03);
+                    }
+                }
+
+                .as-rec-nav-btn:active {
+                    transform: scale(0.93);
+                    background: rgba(255, 255, 255, 0.14) !important;
                 }
 
                 .as-rec-nav-btn.active-white {
@@ -9246,47 +9371,68 @@
             }
 
             .as-btn-cinema-back {
-                background: rgba(16, 18, 24, 0.75);
-                border: 1px solid rgba(255, 255, 255, 0.16);
-                color: #ffffff;
-                width: 48px;
-                height: 48px;
-                border-radius: 50%;
+                background: rgba(14, 16, 22, 0.56);
+                backdrop-filter: blur(12px);
+                -webkit-backdrop-filter: blur(12px);
+                border: 1px solid rgba(255, 255, 255, 0.10);
+                color: rgba(255, 255, 255, 0.90);
+                width: 40px;
+                height: 40px;
+                border-radius: 10px;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
                 cursor: pointer;
-                transition: background 0.15s ease, transform 0.15s ease;
+                transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
                 flex-shrink: 0;
             }
 
-            .as-btn-cinema-back:hover {
-                background: rgba(255, 255, 255, 0.2);
-                transform: scale(1.06);
+            .as-btn-cinema-back svg,
+            .as-top-icon-btn svg {
+                filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+            }
+
+            @media (hover: hover) and (pointer: fine) {
+                .as-btn-cinema-back:hover {
+                    background: rgba(255, 255, 255, 0.10);
+                    border-color: rgba(255, 255, 255, 0.18);
+                    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+                    color: #ffffff;
+                    transform: translateY(-0.5px) scale(1.03);
+                }
             }
 
             .as-btn-cinema-back:active {
-                transform: scale(0.92) !important;
+                transform: scale(0.93) !important;
+                background: rgba(255, 255, 255, 0.14);
+            }
+
+            .as-btn-cinema-back:focus-visible,
+            .as-top-icon-btn:focus-visible {
+                outline: none;
+                box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
             }
 
             .as-topbar-tools {
                 display: flex;
                 align-items: center;
-                gap: 10px;
+                gap: 8px;
             }
 
             .as-top-icon-btn {
-                background: rgba(16, 18, 24, 0.75);
-                border: 1px solid rgba(255, 255, 255, 0.16);
-                color: #e8eaee;
-                width: 48px;
-                height: 48px;
-                border-radius: 50%;
+                background: rgba(14, 16, 22, 0.56);
+                backdrop-filter: blur(12px);
+                -webkit-backdrop-filter: blur(12px);
+                border: 1px solid rgba(255, 255, 255, 0.10);
+                color: rgba(255, 255, 255, 0.90);
+                width: 40px;
+                height: 40px;
+                border-radius: 10px;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
                 cursor: pointer;
-                transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1);
+                transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
                 padding: 0;
                 flex-shrink: 0;
                 will-change: transform;
@@ -9321,21 +9467,26 @@
                 cursor: pointer !important;
             }
 
-            .as-top-icon-btn:hover {
-                background: rgba(255, 255, 255, 0.2);
-                transform: scale(1.08);
-                color: #fff;
+            @media (hover: hover) and (pointer: fine) {
+                .as-top-icon-btn:hover {
+                    background: rgba(255, 255, 255, 0.10);
+                    border-color: rgba(255, 255, 255, 0.18);
+                    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+                    transform: translateY(-0.5px) scale(1.03);
+                    color: #ffffff;
+                }
             }
 
             .as-top-icon-btn:active {
-                transform: scale(0.92) !important;
+                transform: scale(0.93) !important;
+                background: rgba(255, 255, 255, 0.14);
             }
 
             .as-top-icon-btn.active {
                 background: rgba(163, 230, 53, 0.14);
-                border-color: rgba(163, 230, 53, 0.6);
+                border-color: rgba(163, 230, 53, 0.48);
                 color: var(--as-lime);
-                box-shadow: 0 0 0 3px rgba(163, 230, 53, 0.18), 0 0 18px rgba(163, 230, 53, 0.25);
+                box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(163, 230, 53, 0.14);
             }
 
             /* Khung chiếu phim ở giữa: Tràn viền 100% không gian chiếu */
@@ -9563,75 +9714,91 @@
                 width: 720px;
                 max-width: 100%;
                 height: 48px;
-                padding: 0 18px;
+                padding: 0 16px;
                 display: flex;
                 align-items: center;
-                gap: 14px;
+                gap: 10px;
                 z-index: 35;
-                background: rgba(30, 32, 38, 0.82);
-                backdrop-filter: blur(16px);
-                -webkit-backdrop-filter: blur(16px);
-                border: 1px solid rgba(255, 255, 255, 0.1);
-                border-radius: 999px;
-                box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+                background: rgba(14, 16, 22, 0.80);
+                backdrop-filter: blur(18px) saturate(140%);
+                -webkit-backdrop-filter: blur(18px) saturate(140%);
+                border: 1px solid rgba(255, 255, 255, 0.10);
+                border-radius: 16px;
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.50), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
                 pointer-events: auto;
-                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
                 color: #ffffff;
-                transition: all 0.25s ease;
+                transition: background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
             }
 
+            /* Cinema 2026 Squircle Glass & Optical Icon Elevation */
             .as-cinema-ctrl-btn {
-                background: none;
+                background: transparent;
                 border: none;
-                color: #ffffff;
+                color: rgba(255, 255, 255, 0.90);
+                width: 34px;
+                height: 34px;
                 cursor: pointer;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                padding: 3px;
-                border-radius: 50%;
-                transition: transform 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+                padding: 0;
+                border-radius: 10px;
+                box-shadow: none;
+                transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease, opacity 150ms ease;
                 user-select: none;
                 flex-shrink: 0;
             }
 
-            .as-cinema-ctrl-btn:hover {
-                transform: scale(1.1);
-                color: #ffffff;
+            .as-cinema-ctrl-btn svg {
+                filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+                transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+            }
+
+            @media (hover: hover) and (pointer: fine) {
+                .as-cinema-ctrl-btn:hover {
+                    background: rgba(255, 255, 255, 0.09);
+                    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+                    color: #ffffff;
+                    transform: translateY(-0.5px) scale(1.03);
+                }
+
+                .as-btn-prev-ep:hover {
+                    color: #ffffff;
+                }
             }
 
             .as-cinema-ctrl-btn:active {
-                transform: scale(0.94);
+                transform: scale(0.93);
+                background: rgba(255, 255, 255, 0.14);
+            }
+
+            .as-cinema-ctrl-btn:focus-visible {
+                outline: none;
+                box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
             }
 
             .as-btn-prev-ep {
-                color: #71767f;
-                padding: 4px;
-            }
-
-            .as-btn-prev-ep:hover {
-                color: #ffffff;
+                color: rgba(255, 255, 255, 0.65);
             }
 
             .as-btn-next-ep {
-                color: #ffffff;
-                padding: 4px;
+                color: rgba(255, 255, 255, 0.90);
             }
 
             .as-btn-skip-10 {
-                padding: 2px;
-                color: #ffffff;
+                color: rgba(255, 255, 255, 0.90);
             }
 
             .as-btn-main-play {
+                width: 36px;
+                height: 36px;
                 color: #ffffff;
-                padding: 4px;
             }
 
             .as-cinema-time {
-                font-size: 13px;
-                font-weight: 500;
-                color: #94a3b8;
+                font-size: 12.5px;
+                font-weight: 600;
+                color: rgba(255, 255, 255, 0.78);
                 font-variant-numeric: tabular-nums;
                 font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
                 letter-spacing: 0.2px;
@@ -9643,81 +9810,176 @@
                 flex: 1;
                 display: flex;
                 align-items: center;
+                min-height: 28px;
                 margin: 0 6px;
                 min-width: 80px;
+                position: relative;
+                cursor: pointer;
             }
 
+            /* Cinema 2026 Sleek Precision Capsule Scrubber (zero bulky knob, generous 26px invisible hit target) */
             .as-cinema-seekbar {
+                --seek-track-h: 3px;
+                --seek-thumb-w: 4px;
+                --seek-thumb-h: 13px;
                 flex: 1;
                 width: 100%;
-                height: 3px;
+                height: 26px;
+                margin: 0;
+                padding: 0;
                 -webkit-appearance: none;
                 appearance: none;
-                background: #4e515a;
-                border-radius: 99px;
+                background: transparent;
+                border-radius: 0;
                 outline: none;
                 cursor: pointer;
-                transition: height 0.15s ease;
                 position: relative;
+                touch-action: none;
             }
 
-            .as-cinema-seekbar:hover {
-                height: 4px;
+            .as-cinema-seekbar::-webkit-slider-runnable-track {
+                width: 100%;
+                height: var(--seek-track-h);
+                border-radius: 999px;
+                background: linear-gradient(to right, #ffffff var(--seek-pct, 0%), rgba(255, 255, 255, 0.22) var(--seek-pct, 0%));
+                transition: height 160ms cubic-bezier(0.22, 1, 0.36, 1);
             }
 
             .as-cinema-seekbar::-webkit-slider-thumb {
                 -webkit-appearance: none;
                 appearance: none;
-                width: 12px;
-                height: 12px;
-                border-radius: 50%;
-                background: #ffffff;
-                cursor: pointer;
-                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-                transition: transform 0.15s ease;
-            }
-
-            .as-cinema-seekbar:hover::-webkit-slider-thumb {
-                transform: scale(1.15);
-            }
-
-            .as-cinema-seekbar::-moz-range-thumb {
-                width: 12px;
-                height: 12px;
-                border-radius: 50%;
+                width: var(--seek-thumb-w);
+                height: var(--seek-thumb-h);
+                margin-top: calc((var(--seek-track-h) - var(--seek-thumb-h)) / 2);
+                border-radius: 999px;
                 background: #ffffff;
                 border: none;
                 cursor: pointer;
-                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.2);
+                transition: width 150ms cubic-bezier(0.22, 1, 0.36, 1), height 150ms cubic-bezier(0.22, 1, 0.36, 1), margin-top 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
+            }
+
+            .as-cinema-seekbar::-moz-range-track {
+                width: 100%;
+                height: var(--seek-track-h);
+                border-radius: 999px;
+                background: linear-gradient(to right, #ffffff var(--seek-pct, 0%), rgba(255, 255, 255, 0.22) var(--seek-pct, 0%));
+                border: none;
+                transition: height 160ms cubic-bezier(0.22, 1, 0.36, 1);
+            }
+
+            .as-cinema-seekbar::-moz-range-thumb {
+                width: var(--seek-thumb-w);
+                height: var(--seek-thumb-h);
+                border-radius: 999px;
+                background: #ffffff;
+                border: none;
+                cursor: pointer;
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.2);
+                transition: width 150ms cubic-bezier(0.22, 1, 0.36, 1), height 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
+            }
+
+            @media (hover: hover) and (pointer: fine) {
+                .as-cinema-seekbar::-webkit-slider-thumb {
+                    opacity: 0;
+                    transform: scaleY(0.55);
+                }
+
+                .as-cinema-seekbar::-moz-range-thumb {
+                    opacity: 0;
+                    transform: scaleY(0.55);
+                }
+
+                .as-cinema-seekbar-wrap:hover .as-cinema-seekbar,
+                .as-cinema-seekbar:hover {
+                    --seek-track-h: 4.5px;
+                    --seek-thumb-w: 4px;
+                    --seek-thumb-h: 14px;
+                }
+
+                .as-cinema-seekbar-wrap:hover .as-cinema-seekbar::-webkit-slider-thumb,
+                .as-cinema-seekbar:hover::-webkit-slider-thumb {
+                    opacity: 1;
+                    transform: scaleY(1);
+                }
+
+                .as-cinema-seekbar-wrap:hover .as-cinema-seekbar::-moz-range-thumb,
+                .as-cinema-seekbar:hover::-moz-range-thumb {
+                    opacity: 1;
+                    transform: scaleY(1);
+                }
+            }
+
+            .as-cinema-seekbar:active,
+            .as-cinema-seekbar.is-scrubbing,
+            .as-cinema-seekbar:focus-visible {
+                --seek-track-h: 5px;
+                --seek-thumb-w: 5px;
+                --seek-thumb-h: 16px;
+            }
+
+            .as-cinema-seekbar:active::-webkit-slider-thumb,
+            .as-cinema-seekbar.is-scrubbing::-webkit-slider-thumb,
+            .as-cinema-seekbar:focus-visible::-webkit-slider-thumb {
+                opacity: 1;
+                transform: scaleY(1);
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.85), 0 0 0 1.5px rgba(255, 255, 255, 0.38);
+            }
+
+            .as-cinema-seekbar:active::-moz-range-thumb,
+            .as-cinema-seekbar.is-scrubbing::-moz-range-thumb,
+            .as-cinema-seekbar:focus-visible::-moz-range-thumb {
+                opacity: 1;
+                transform: scaleY(1);
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.85), 0 0 0 1.5px rgba(255, 255, 255, 0.38);
+            }
+
+            .as-cinema-seekbar:active::-webkit-slider-runnable-track,
+            .as-cinema-seekbar.is-scrubbing::-webkit-slider-runnable-track,
+            .as-cinema-seekbar:active::-moz-range-track,
+            .as-cinema-seekbar.is-scrubbing::-moz-range-track {
+                transition: none;
             }
 
             .as-cinema-speed-btn {
-                background: #3e4149;
-                border: 1px solid rgba(255, 255, 255, 0.06);
-                color: #ffffff;
-                font-size: 13px;
+                background: rgba(255, 255, 255, 0.06);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                color: rgba(255, 255, 255, 0.92);
+                font-size: 12.5px;
                 font-weight: 700;
-                padding: 0 11px;
-                height: 27px;
-                border-radius: 999px;
+                font-variant-numeric: tabular-nums;
+                padding: 0 10px;
+                height: 30px;
+                border-radius: 10px;
                 cursor: pointer;
-                transition: background 0.15s ease, transform 0.15s ease;
+                transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease;
                 user-select: none;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                margin-left: 4px;
+                margin-left: 2px;
                 flex-shrink: 0;
                 box-shadow: none;
             }
 
-            .as-cinema-speed-btn:hover {
-                background: #4a4e57;
-                transform: translateY(-1px);
+            @media (hover: hover) and (pointer: fine) {
+                .as-cinema-speed-btn:hover {
+                    background: rgba(255, 255, 255, 0.11);
+                    border-color: rgba(255, 255, 255, 0.18);
+                    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+                    color: #ffffff;
+                    transform: translateY(-0.5px);
+                }
             }
 
             .as-cinema-speed-btn:active {
-                transform: scale(0.96);
+                transform: scale(0.93);
+                background: rgba(255, 255, 255, 0.15);
+            }
+
+            .as-cinema-speed-btn:focus-visible {
+                outline: none;
+                box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45);
             }
 
             /* 🟢 Cột Phải: Ô Nổi Bo Tròn Trong Suốt Thông Tin & Tập Phim Chuẩn Hình Số 1 */
@@ -11111,21 +11373,33 @@
                 display: inline-flex;
                 align-items: center;
                 gap: 7px;
-                background: rgba(0, 0, 0, 0.62);
-                border: 1px solid rgba(255, 255, 255, 0.18);
-                border-radius: 999px;
-                padding: 9px 16px;
+                background: rgba(14, 16, 22, 0.62);
+                backdrop-filter: blur(12px);
+                -webkit-backdrop-filter: blur(12px);
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                border-radius: 10px;
+                padding: 8px 14px;
                 font-family: inherit;
                 font-size: 0.84rem;
                 font-weight: 700;
-                color: #ffffff;
+                color: rgba(255, 255, 255, 0.92);
                 cursor: pointer;
-                transition: background 0.15s ease, transform 0.15s ease;
+                transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease;
             }
 
-            .as-reels-nav-btn:hover {
-                background: rgba(0, 0, 0, 0.85);
-                transform: scale(1.04);
+            @media (hover: hover) and (pointer: fine) {
+                .as-reels-nav-btn:hover {
+                    background: rgba(255, 255, 255, 0.11);
+                    border-color: rgba(255, 255, 255, 0.2);
+                    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+                    color: #ffffff;
+                    transform: translateY(-0.5px) scale(1.02);
+                }
+            }
+
+            .as-reels-nav-btn:active {
+                transform: scale(0.93);
+                background: rgba(255, 255, 255, 0.15);
             }
 
             .as-reels-hint {
@@ -11142,7 +11416,7 @@
                 bottom: 66px;
                 height: 3px;
                 border-radius: 999px;
-                background: rgba(255, 255, 255, 0.25);
+                background: rgba(255, 255, 255, 0.22);
                 z-index: 5;
             }
 
@@ -11161,20 +11435,32 @@
                 z-index: 6;
                 width: 38px;
                 height: 38px;
-                border-radius: 50%;
-                background: rgba(0, 0, 0, 0.6);
-                border: 1px solid rgba(255, 255, 255, 0.18);
-                color: #ffffff;
+                border-radius: 10px;
+                background: rgba(14, 16, 22, 0.62);
+                backdrop-filter: blur(12px);
+                -webkit-backdrop-filter: blur(12px);
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                color: rgba(255, 255, 255, 0.92);
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
                 cursor: pointer;
-                transition: background 0.15s ease, transform 0.15s ease;
+                transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease;
             }
 
-            .as-reels-close:hover {
-                background: rgba(0, 0, 0, 0.85);
-                transform: scale(1.06);
+            @media (hover: hover) and (pointer: fine) {
+                .as-reels-close:hover {
+                    background: rgba(255, 255, 255, 0.11);
+                    border-color: rgba(255, 255, 255, 0.2);
+                    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+                    color: #ffffff;
+                    transform: translateY(-0.5px) scale(1.03);
+                }
+            }
+
+            .as-reels-close:active {
+                transform: scale(0.93);
+                background: rgba(255, 255, 255, 0.15);
             }
 
             /* Nền kem: số danh mục Top 10 rỗng 1 đường đơn duy nhất rõ nét chuẩn hình số 1 */
@@ -11894,13 +12180,13 @@
                 .as-btn-cinema-back {
                     width: 40px !important;
                     height: 40px !important;
-                    border-radius: 50% !important;
-                    background: rgba(18, 20, 26, 0.6) !important;
+                    border-radius: 10px !important;
+                    background: rgba(14, 16, 22, 0.58) !important;
                     backdrop-filter: blur(14px) !important;
                     -webkit-backdrop-filter: blur(14px) !important;
-                    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+                    border: 1px solid rgba(255, 255, 255, 0.14) !important;
                     color: #ffffff !important;
-                    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
+                    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36) !important;
                     display: flex !important;
                     align-items: center !important;
                     justify-content: center !important;
@@ -11967,14 +12253,16 @@
                 }
 
                 .as-mobile-action-btn:active .as-mobile-action-icon {
-                    transform: scale(0.88) !important;
-                    background: rgba(255, 255, 255, 0.3) !important;
+                    transform: scale(0.93) !important;
+                    background: rgba(255, 255, 255, 0.24) !important;
                 }
 
-                /* Hover/được nhấn giữ: sáng lên cứ dễ đọc */
-                .as-mobile-action-btn:hover .as-mobile-action-icon {
-                    background: rgba(255, 255, 255, 0.24) !important;
-                    border-color: rgba(255, 255, 255, 0.36) !important;
+                @media (hover: hover) and (pointer: fine) {
+                    .as-mobile-action-btn:hover .as-mobile-action-icon {
+                        background: rgba(255, 255, 255, 0.14) !important;
+                        border-color: rgba(255, 255, 255, 0.22) !important;
+                        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+                    }
                 }
 
                 /* Chữ nhãn dưới icon tương phản rõ trên nền video */
@@ -12070,6 +12358,7 @@
                 .as-cinema-ctrl-btn.as-btn-main-play {
                     width: 46px !important;
                     height: 46px !important;
+                    border-radius: 12px !important;
                     flex-shrink: 0 !important;
                     background: transparent !important;
                     border: none !important;
@@ -12098,23 +12387,34 @@
                 .as-cinema-seekbar-wrap {
                     flex: 1 1 auto !important;
                     min-width: 0 !important;
+                    min-height: 36px !important;
                 }
 
                 .as-cinema-seekbar {
-                    height: 7px !important;
-                    accent-color: #ffffff !important;
+                    --seek-track-h: 3.5px !important;
+                    --seek-thumb-w: 4px !important;
+                    --seek-thumb-h: 14px !important;
+                    height: 34px !important;
+                    background: transparent !important;
                     cursor: pointer !important;
                 }
 
-                /* ===== Ô "1x": SÁNG HƠA TRỘN (cùng kiểu với ô bọc công cụ) ===== */
+                .as-cinema-seekbar:active,
+                .as-cinema-seekbar.is-scrubbing {
+                    --seek-track-h: 5px !important;
+                    --seek-thumb-w: 5px !important;
+                    --seek-thumb-h: 16px !important;
+                }
+
+                /* ===== Ô "1x": SÁNG HÒA TRỘN SQUIRCLE GLASS ===== */
                 .as-cinema-speed-btn {
                     padding: 0 11px !important;
                     height: 32px !important;
                     font-size: 0.82rem !important;
                     font-weight: 800 !important;
-                    background: rgba(255, 255, 255, 0.18) !important;
-                    border: 1px solid rgba(255, 255, 255, 0.28) !important;
-                    border-radius: 999px !important;
+                    background: rgba(255, 255, 255, 0.12) !important;
+                    border: 1px solid rgba(255, 255, 255, 0.20) !important;
+                    border-radius: 10px !important;
                     color: #ffffff !important;
                     flex-shrink: 0 !important;
                 }
@@ -13030,34 +13330,68 @@
                 background: #a3e635 !important;
             }
 
-            /* Thanh tiến trình / Slider trong menu nền kem: màu xám đen sang trọng, rõ nét 100% */
+            /* Thanh tiến trình / Slider trong nền kem: khóa specificity (2,3,2) > floating-dock.css (1,5,2) */
+            html.light-mode input[type="range"].as-cinema-seekbar:not(#_lm1):not(#_lm2),
+            html.light-mode #asTheaterModal #asSeekbar.as-cinema-seekbar,
+            html.light-mode #asCinemaModal #asSeekbar.as-cinema-seekbar,
+            html.light-mode #asSeekbar.as-cinema-seekbar:not(#_lm1) {
+                background: transparent !important;
+                background-color: transparent !important;
+                border: none !important;
+                border-color: transparent !important;
+                box-shadow: none !important;
+                color: inherit !important;
+            }
+
             html.light-mode .as-tool-slider,
-            html.light-mode .as-tool-pop .as-tool-slider {
-                background: #2b313e !important;
-                height: 6px !important;
+            html.light-mode .as-tool-pop .as-tool-slider,
+            html.light-mode input[type="range"].as-tool-slider:not(#_lm1):not(#_lm2),
+            html.light-mode .as-tool-pop input[type="range"].as-tool-slider:not(#_lm1):not(#_lm2) {
+                background: transparent !important;
+                background-color: transparent !important;
+                border: none !important;
+                border-color: transparent !important;
+                color: inherit !important;
+                height: 22px !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+            }
+
+            html.light-mode .as-tool-slider::-webkit-slider-runnable-track,
+            html.light-mode .as-tool-pop .as-tool-slider::-webkit-slider-runnable-track {
+                background: rgba(22, 24, 29, 0.22) !important;
+                height: 3.5px !important;
                 border-radius: 999px !important;
-                box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25) !important;
+            }
+
+            html.light-mode .as-tool-slider::-moz-range-track,
+            html.light-mode .as-tool-pop .as-tool-slider::-moz-range-track {
+                background: rgba(22, 24, 29, 0.22) !important;
+                height: 3.5px !important;
+                border-radius: 999px !important;
+                border: none !important;
             }
 
             html.light-mode .as-tool-slider::-webkit-slider-thumb,
             html.light-mode .as-tool-pop .as-tool-slider::-webkit-slider-thumb {
-                width: 17px !important;
-                height: 17px !important;
-                border-radius: 50% !important;
-                background: #ffffff !important;
-                border: 2.5px solid #2b313e !important;
-                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28) !important;
+                width: 4px !important;
+                height: 14px !important;
+                margin-top: -5.25px !important;
+                border-radius: 999px !important;
+                background: #16181d !important;
+                border: none !important;
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.5) !important;
                 cursor: pointer !important;
             }
 
             html.light-mode .as-tool-slider::-moz-range-thumb,
             html.light-mode .as-tool-pop .as-tool-slider::-moz-range-thumb {
-                width: 17px !important;
-                height: 17px !important;
-                border-radius: 50% !important;
-                background: #ffffff !important;
-                border: 2.5px solid #2b313e !important;
-                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28) !important;
+                width: 4px !important;
+                height: 14px !important;
+                border-radius: 999px !important;
+                background: #16181d !important;
+                border: none !important;
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.5) !important;
                 cursor: pointer !important;
             }
 

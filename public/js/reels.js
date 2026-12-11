@@ -1733,7 +1733,7 @@
             activeScrubTrack = track;
             const reelItem = track.closest('.reel-item');
             activeScrubIndex = reelItem ? reelItem.getAttribute('data-index') : state.currentIndex;
-            track.classList.add('scrubbing');
+            track.classList.add('scrubbing', 'is-scrubbing');
             applyScrub(e, false);
             e.preventDefault();
         });
@@ -1743,7 +1743,7 @@
             if (isScrubbing && e.buttons === 0) {
                 isScrubbing = false;
                 if (activeScrubTrack) {
-                    activeScrubTrack.classList.remove('scrubbing');
+                    activeScrubTrack.classList.remove('scrubbing', 'is-scrubbing');
                     activeScrubTrack = null;
                 }
             }
@@ -1775,7 +1775,7 @@
             if (isScrubbing) {
                 isScrubbing = false;
                 const track = activeScrubTrack;
-                if (track) track.classList.remove('scrubbing');
+                if (track) track.classList.remove('scrubbing', 'is-scrubbing');
                 applyScrub(e, true);
                 activeScrubTrack = null;
             }
@@ -1789,7 +1789,7 @@
             activeScrubTrack = track;
             const reelItem = track.closest('.reel-item');
             activeScrubIndex = reelItem ? reelItem.getAttribute('data-index') : state.currentIndex;
-            track.classList.add('scrubbing');
+            track.classList.add('scrubbing', 'is-scrubbing');
             applyScrub(e, false);
         }, { passive: false });
 
@@ -1804,7 +1804,7 @@
             if (isScrubbing) {
                 isScrubbing = false;
                 const track = activeScrubTrack;
-                if (track) track.classList.remove('scrubbing');
+                if (track) track.classList.remove('scrubbing', 'is-scrubbing');
                 applyScrub(e, true);
                 activeScrubTrack = null;
             }
@@ -1813,7 +1813,7 @@
         window.addEventListener('touchcancel', () => {
             if (isScrubbing) {
                 isScrubbing = false;
-                if (activeScrubTrack) activeScrubTrack.classList.remove('scrubbing');
+                if (activeScrubTrack) activeScrubTrack.classList.remove('scrubbing', 'is-scrubbing');
                 activeScrubTrack = null;
             }
         });

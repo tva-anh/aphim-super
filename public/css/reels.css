@@ -1506,7 +1506,7 @@ body.page-reels {
     flex-shrink: 0;
 }
 
-/* 🔊 SPEAKER BUTTON & VERTICAL VOLUME SLIDER */
+/* 🔊 SPEAKER BUTTON & VERTICAL VOLUME SLIDER (Cinema 2026 Precision) */
 .reels-volume-control-wrap {
     position: relative;
     display: inline-flex;
@@ -1520,63 +1520,108 @@ body.page-reels {
 }
 
 .reels-volume-control-wrap .volume-btn.volume-unmuted,
-.reels-volume-control-wrap:hover .volume-btn,
 .reels-volume-control-wrap.volume-active .volume-btn {
-    background: #ff2b54 !important;
-    border-color: #ff2b54 !important;
-    box-shadow: 0 0 16px rgba(255, 43, 84, 0.7) !important;
+    background: rgba(255, 43, 84, 0.18) !important;
+    border-color: rgba(255, 43, 84, 0.45) !important;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 43, 84, 0.15) !important;
     color: #ffffff !important;
 }
 
 .reels-volume-control-wrap .volume-btn.volume-unmuted svg,
-.reels-volume-control-wrap:hover .volume-btn svg,
 .reels-volume-control-wrap.volume-active .volume-btn svg {
     color: #ffffff !important;
     stroke: #ffffff !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .reels-volume-control-wrap:hover .volume-btn {
+        background: rgba(255, 255, 255, 0.11) !important;
+        border-color: rgba(255, 255, 255, 0.2) !important;
+        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+        color: #ffffff !important;
+    }
+
+    .reels-volume-control-wrap:hover .volume-btn.volume-unmuted {
+        background: rgba(255, 43, 84, 0.24) !important;
+        border-color: rgba(255, 43, 84, 0.55) !important;
+        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 1px rgba(255, 43, 84, 0.18) !important;
+    }
+
+    .reels-volume-control-wrap:hover .volume-btn svg {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+    }
 }
 
 .reels-volume-capsule {
     position: absolute;
     top: calc(100% + 10px);
     left: 50%;
-    transform: translateX(-50%) translateY(-10px) scale(0.92);
-    width: 46px;
-    height: 168px;
-    background: rgba(13, 19, 34, 0.96);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 9999px;
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.85), 0 0 20px rgba(255, 43, 84, 0.25);
+    transform: translateX(-50%) translateY(-8px) scale(0.95);
+    width: 44px;
+    height: 164px;
+    background: rgba(14, 16, 22, 0.90);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    padding: 16px 6px 14px 6px;
+    padding: 15px 6px 12px 6px;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: opacity 0.22s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.22s ease;
+    transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), visibility 180ms ease;
     z-index: 60;
 }
 
-.reels-volume-control-wrap:hover .reels-volume-capsule,
-.reels-volume-capsule.active,
-.reels-volume-capsule:hover {
+.reels-volume-capsule.active {
     opacity: 1 !important;
     visibility: visible !important;
     pointer-events: auto !important;
     transform: translateX(-50%) translateY(0) scale(1) !important;
 }
 
+@media (hover: hover) and (pointer: fine) {
+    .reels-volume-control-wrap:hover .reels-volume-capsule,
+    .reels-volume-capsule:hover {
+        opacity: 1 !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+        transform: translateX(-50%) translateY(0) scale(1) !important;
+    }
+}
+
 .reels-volume-track {
     position: relative;
-    width: 6px;
+    width: 3.5px;
     height: 104px;
-    background: rgba(255, 255, 255, 0.18);
-    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
     cursor: pointer;
     user-select: none;
+    touch-action: none;
+    transition: width 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
+}
+
+.reels-volume-track::before {
+    content: "";
+    position: absolute;
+    top: -6px;
+    bottom: -6px;
+    left: -14px;
+    right: -14px;
+    cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .reels-volume-track:hover {
+        width: 4.5px;
+        background: rgba(255, 255, 255, 0.3);
+    }
 }
 
 .reels-volume-fill {
@@ -1584,34 +1629,44 @@ body.page-reels {
     bottom: 0;
     left: 0;
     right: 0;
-    background: linear-gradient(to top, #ff2b54 0%, #ff5e7e 100%);
-    border-radius: 9999px;
-    box-shadow: 0 0 12px rgba(255, 43, 84, 0.85);
+    background: linear-gradient(to top, #ff2b54 0%, #ff5c7c 100%);
+    border-radius: 999px;
+    box-shadow: 0 0 6px rgba(255, 43, 84, 0.3);
     pointer-events: none;
 }
 
 .reels-volume-thumb {
     position: absolute;
-    top: -6px;
+    top: 0;
     left: 50%;
-    transform: translateX(-50%);
-    width: 15px;
-    height: 15px;
-    border-radius: 50%;
-    background: #ff2b54;
-    border: 2.5px solid #ffffff;
-    box-shadow: 0 0 12px rgba(255, 43, 84, 0.95);
+    transform: translate(-50%, -50%);
+    width: 13px;
+    height: 4px;
+    border-radius: 999px;
+    background: #ffffff;
+    border: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.22);
     cursor: grab;
     pointer-events: auto;
+    transition: width 150ms cubic-bezier(0.22, 1, 0.36, 1), height 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .reels-volume-track:hover .reels-volume-thumb {
+        width: 15px;
+        height: 5px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85), 0 0 0 1.5px rgba(255, 43, 84, 0.55);
+    }
 }
 
 .reels-volume-label {
     font-size: 11px;
-    font-weight: 800;
-    color: #ffffff;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, 0.9);
     text-align: center;
     font-family: ui-monospace, SFMono-Regular, monospace;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
     user-select: none;
     margin-top: 4px;
 }
@@ -1941,18 +1996,18 @@ body.page-reels {
     height: 32px !important;
     min-width: 32px !important;
     min-height: 32px !important;
-    border-radius: 50% !important;
-    background: rgba(15, 20, 34, 0.82) !important;
+    border-radius: 10px !important;
+    background: rgba(14, 16, 22, 0.56) !important;
     backdrop-filter: blur(12px) !important;
     -webkit-backdrop-filter: blur(12px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.13) !important;
-    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.10) !important;
+    color: rgba(255, 255, 255, 0.90);
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.2s ease;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
     padding: 0;
 }
 
@@ -1961,11 +2016,27 @@ body.page-reels {
     height: 14px !important;
     min-width: 14px !important;
     max-width: 14px !important;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
 }
 
-.reels-top-btn:hover {
-    background: rgba(255, 255, 255, 0.16) !important;
-    transform: scale(1.06);
+@media (hover: hover) and (pointer: fine) {
+    .reels-top-btn:hover {
+        background: rgba(255, 255, 255, 0.10) !important;
+        border-color: rgba(255, 255, 255, 0.18) !important;
+        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+        color: #ffffff;
+        transform: translateY(-0.5px) scale(1.03);
+    }
+}
+
+.reels-top-btn:active {
+    transform: scale(0.93) !important;
+    background: rgba(255, 255, 255, 0.14) !important;
+}
+
+.reels-top-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.18) !important;
 }
 
 /* ===================================================
@@ -2148,19 +2219,28 @@ body.page-reels {
     align-items: center;
     background: transparent;
     border: none;
-    color: #ffffff;
+    color: rgba(255, 255, 255, 0.92);
     cursor: pointer;
     text-decoration: none;
-    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease;
     padding: 0;
 }
 
-.reel-action-btn:hover {
-    transform: scale(1.12);
+@media (hover: hover) and (pointer: fine) {
+    .reel-action-btn:hover .action-circle-icon {
+        background: rgba(255, 255, 255, 0.09) !important;
+        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+        transform: translateY(-0.5px) scale(1.03) !important;
+    }
 }
 
 .reel-action-btn:active {
-    transform: scale(0.92);
+    transform: scale(0.93);
+}
+
+.reel-action-btn:focus-visible .action-circle-icon {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45) !important;
 }
 
 /* 🌟 TIKTOK AVATAR WITH OVERLAPPING RED PLAY BADGE (TIKTOK STYLE) */
@@ -2248,19 +2328,19 @@ body.page-reels {
     }
 }
 
-/* TikTok Style Action Icons (Pure White Crisp with Shadow) */
+/* Cinema 2026 Action Icons (Squircle Glass & Optical Elevation) */
 .action-circle-icon {
     width: 42px !important;
     height: 42px !important;
-    border-radius: 50% !important;
+    border-radius: 10px !important;
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.9)) !important;
-    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65)) !important;
+    transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 .action-circle-icon svg {
@@ -2343,19 +2423,20 @@ body.page-reels {
     align-items: center;
     background: transparent;
     border: none;
-    color: #ffffff;
+    color: rgba(255, 255, 255, 0.92);
     cursor: pointer;
     text-decoration: none;
-    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease;
     padding: 0;
 }
 
-.desktop-dock-action-btn:hover {
-    transform: scale(1.12);
+.desktop-dock-action-btn:active {
+    transform: scale(0.93);
 }
 
-.desktop-dock-action-btn:active {
-    transform: scale(0.92);
+.desktop-dock-action-btn:focus-visible .desktop-dock-circle-icon {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45);
 }
 
 .desktop-dock-avatar-btn {
@@ -2428,26 +2509,27 @@ body.page-reels {
 }
 
 .desktop-dock-circle-icon {
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    background: rgba(18, 24, 38, 0.88);
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: rgba(14, 16, 22, 0.72);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
-    border: 1.5px solid rgba(255, 255, 255, 0.16);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .desktop-dock-circle-icon svg {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
     stroke: #ffffff;
     color: #ffffff;
     display: block;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
 }
 
 .desktop-dock-circle-icon svg.like-icon,
@@ -2455,10 +2537,13 @@ body.page-reels {
     fill: #ffffff;
 }
 
-.desktop-dock-action-btn:hover .desktop-dock-circle-icon {
-    background: rgba(255, 255, 255, 0.16);
-    border-color: rgba(255, 255, 255, 0.35);
-    transform: scale(1.08);
+@media (hover: hover) and (pointer: fine) {
+    .desktop-dock-action-btn:hover .desktop-dock-circle-icon {
+        background: rgba(255, 255, 255, 0.10);
+        border-color: rgba(255, 255, 255, 0.18);
+        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 6px 18px rgba(0, 0, 0, 0.42);
+        transform: translateY(-0.5px) scale(1.03);
+    }
 }
 
 .desktop-dock-action-label {
@@ -2472,9 +2557,9 @@ body.page-reels {
 
 /* Liked state for desktop dock */
 .desktop-dock-action-btn.btn-like.liked .desktop-dock-circle-icon {
-    background: rgba(255, 43, 84, 0.18);
-    border-color: rgba(255, 43, 84, 0.6);
-    box-shadow: 0 0 16px rgba(255, 43, 84, 0.5);
+    background: rgba(255, 43, 84, 0.16);
+    border-color: rgba(255, 43, 84, 0.48);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 4px 14px rgba(0, 0, 0, 0.38);
 }
 
 .desktop-dock-action-btn.btn-like.liked .desktop-dock-circle-icon svg {
@@ -2489,9 +2574,9 @@ body.page-reels {
 
 /* Saved state for desktop dock */
 .desktop-dock-action-btn.btn-bookmark.saved .desktop-dock-circle-icon {
-    background: rgba(252, 213, 118, 0.18);
-    border-color: rgba(252, 213, 118, 0.6);
-    box-shadow: 0 0 16px rgba(252, 213, 118, 0.5);
+    background: rgba(252, 213, 118, 0.16);
+    border-color: rgba(252, 213, 118, 0.48);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 4px 14px rgba(0, 0, 0, 0.38);
 }
 
 .desktop-dock-action-btn.btn-bookmark.saved .desktop-dock-circle-icon svg {
@@ -2515,7 +2600,7 @@ body.page-reels {
     top: 50%;
     transform: translateY(-50%);
     flex-direction: column;
-    gap: 16px;
+    gap: 12px;
     z-index: 60;
 }
 
@@ -2526,85 +2611,85 @@ body.page-reels {
 }
 
 .desktop-dock-btn {
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    background: rgba(18, 24, 38, 0.88);
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: rgba(14, 16, 22, 0.72);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
-    border: 1.5px solid rgba(255, 255, 255, 0.16);
-    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    color: rgba(255, 255, 255, 0.90);
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
     position: relative;
     overflow: hidden;
-    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1),
-                background 0.25s ease,
-                border-color 0.25s ease,
-                box-shadow 0.3s ease,
-                color 0.25s ease;
-    will-change: transform, box-shadow;
+    transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+                background-color 150ms ease,
+                border-color 150ms ease,
+                box-shadow 150ms ease,
+                color 150ms ease;
+    will-change: transform;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
 }
 
+.desktop-dock-btn svg {
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+}
+
 .desktop-dock-btn::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(255, 255, 255, 0.35) 0%, rgba(255, 255, 255, 0) 70%);
-    opacity: 0;
-    transform: scale(0.6);
-    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
-    pointer-events: none;
+    display: none;
+    content: none;
 }
 
-.desktop-dock-btn:hover {
-    background: rgba(252, 213, 118, 0.22);
-    border-color: #fcd576;
-    color: #fcd576;
-    transform: scale(1.14);
-    box-shadow: 0 8px 26px rgba(252, 213, 118, 0.45), 0 0 16px rgba(252, 213, 118, 0.3);
-}
-
-.desktop-dock-btn:hover::before {
-    opacity: 1;
-    transform: scale(1.15);
+@media (hover: hover) and (pointer: fine) {
+    .desktop-dock-btn:hover {
+        background: rgba(255, 255, 255, 0.10);
+        border-color: rgba(255, 255, 255, 0.18);
+        color: #ffffff;
+        transform: translateY(-0.5px) scale(1.03);
+        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 6px 18px rgba(0, 0, 0, 0.42);
+    }
 }
 
 .desktop-dock-btn:active {
-    transform: scale(0.92);
+    transform: scale(0.93);
+    background: rgba(255, 255, 255, 0.14);
 }
 
-/* 🌟 POP & RIPPLE ANIMATIONS FOR DOCK BUTTONS */
+.desktop-dock-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45);
+}
+
+/* Subtle Cinema 2026 Micro-Motion for Dock Buttons */
 @keyframes dockBtnPop {
-    0% { transform: scale(0.85); }
-    50% { transform: scale(1.22); box-shadow: 0 0 30px rgba(255, 43, 84, 0.6); }
+    0% { transform: scale(0.93); }
+    55% { transform: scale(1.04); }
     100% { transform: scale(1); }
 }
 
 @keyframes dockRotateInertia {
-    0% { transform: scale(0.85) rotate(0deg); }
-    50% { transform: scale(1.2) rotate(200deg); box-shadow: 0 0 30px rgba(245, 158, 11, 0.6); }
+    0% { transform: scale(0.93) rotate(0deg); }
+    60% { transform: scale(1.04) rotate(188deg); }
     100% { transform: scale(1) rotate(180deg); }
 }
 
 @keyframes dockRippleWave {
-    0% { transform: scale(0.8); opacity: 0.9; }
-    100% { transform: scale(2.2); opacity: 0; }
+    0% { transform: scale(0.92); opacity: 0.45; }
+    100% { transform: scale(1.25); opacity: 0; }
 }
 
 .desktop-dock-btn.is-animating::after {
     content: '';
     position: absolute;
     inset: 0;
-    border-radius: 50%;
-    border: 2px solid currentColor;
-    animation: dockRippleWave 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    border-radius: 12px;
+    border: 1px solid currentColor;
+    animation: dockRippleWave 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     pointer-events: none;
 }
 
@@ -2808,7 +2893,7 @@ body.page-reels {
     padding: 0 2px;
 }
 
-/* Scrubber / Progress Bar (Interactive Scrub & Drag Engine) */
+/* Scrubber / Progress Bar — Cinema 2026 Precision Capsule */
 .reel-controls-bar {
     position: relative;
     z-index: 30;
@@ -2817,7 +2902,7 @@ body.page-reels {
     align-items: center;
     gap: 10px;
     font-size: 11.5px;
-    color: #cbd5e1;
+    color: rgba(255, 255, 255, 0.85);
     user-select: none;
     width: 100%;
 }
@@ -2827,25 +2912,26 @@ body.page-reels {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-weight: 700;
     font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
     color: rgba(255, 255, 255, 0.9);
     min-width: 36px;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
     user-select: none;
 }
 
 .reel-progress-track {
     flex: 1;
-    height: 6px;
-    background: rgba(255, 255, 255, 0.2);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 9999px;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.22);
+    border: none;
+    border-radius: 999px;
     position: relative;
     cursor: pointer;
     touch-action: none;
-    transition: height 0.15s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.15s ease;
+    transition: height 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
 }
 
-/* Expanded Hit Target (38px high) for zero-fail clicks & silky dragging */
+/* Expanded Hit Target (35px+ high) for zero-fail clicks & silky dragging */
 .reel-progress-track::before {
     content: "";
     position: absolute;
@@ -2857,10 +2943,17 @@ body.page-reels {
     z-index: 10;
 }
 
-.reel-progress-track:hover,
-.reel-progress-track.scrubbing {
-    height: 8px;
-    background-color: rgba(255, 255, 255, 0.3);
+@media (hover: hover) and (pointer: fine) {
+    .reel-progress-track:hover {
+        height: 5px;
+        background-color: rgba(255, 255, 255, 0.30);
+    }
+}
+
+.reel-progress-track.scrubbing,
+.reel-progress-track.is-scrubbing {
+    height: 5px;
+    background-color: rgba(255, 255, 255, 0.30);
 }
 
 .reel-progress-buffer {
@@ -2870,8 +2963,8 @@ body.page-reels {
     bottom: 0;
     height: 100%;
     width: 0%;
-    background: rgba(255, 255, 255, 0.22);
-    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.34);
+    border-radius: 999px;
     pointer-events: none;
 }
 
@@ -2882,34 +2975,71 @@ body.page-reels {
     bottom: 0;
     height: 100%;
     width: 0%;
-    background: linear-gradient(90deg, #ff1744 0%, #ff2b54 50%, #ff0055 100%) !important;
-    border-radius: 9999px;
-    box-shadow: 0 0 14px rgba(255, 43, 84, 0.95), 0 0 4px #ff2b54;
+    background: linear-gradient(90deg, #ff2b54 0%, #ff5c7c 100%) !important;
+    border-radius: 999px;
+    box-shadow: 0 0 6px rgba(255, 43, 84, 0.3);
     pointer-events: none;
     z-index: 5;
     will-change: width;
+    transition: width 0.25s linear;
+}
+
+.reel-progress-track.scrubbing .reel-progress-fill,
+.reel-progress-track.is-scrubbing .reel-progress-fill {
+    transition: none !important;
 }
 
 .reel-progress-thumb {
     position: absolute;
-    right: -7px;
+    left: 100%;
+    right: auto;
     top: 50%;
-    transform: translateY(-50%) scale(1);
-    width: 14px;
+    transform: translate(-50%, -50%) scaleY(1);
+    width: 4px;
     height: 14px;
-    border-radius: 50%;
+    border-radius: 999px;
     background: #ffffff;
-    box-shadow: 0 0 14px rgba(255, 43, 84, 1), 0 2px 6px rgba(0, 0, 0, 0.6);
-    border: 3px solid #ff2b54;
-    transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.12s ease;
+    border: none;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.22);
+    opacity: 0.92;
+    transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1), width 150ms cubic-bezier(0.22, 1, 0.36, 1), height 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
     pointer-events: none;
     z-index: 6;
 }
 
-.reel-progress-track:hover .reel-progress-thumb,
-.reel-progress-track.scrubbing .reel-progress-thumb {
-    transform: translateY(-50%) scale(1.35);
-    box-shadow: 0 0 20px rgba(255, 43, 84, 1), 0 0 10px #ffffff;
+@media (hover: hover) and (pointer: fine) {
+    .reel-progress-thumb {
+        opacity: 0;
+        transform: translate(-50%, -50%) scaleY(0.55);
+    }
+
+    .reel-progress-track:hover .reel-progress-thumb {
+        opacity: 1;
+        width: 4px;
+        height: 14px;
+        transform: translate(-50%, -50%) scaleY(1);
+        box-shadow: 0 1px 5px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.22);
+    }
+}
+
+@media (hover: none), (pointer: coarse) {
+    .reel-progress-thumb {
+        opacity: 0.92;
+        width: 3.5px;
+        height: 12px;
+        transform: translate(-50%, -50%) scaleY(1);
+    }
+}
+
+.reel-progress-track.scrubbing .reel-progress-thumb,
+.reel-progress-track.is-scrubbing .reel-progress-thumb {
+    opacity: 1;
+    width: 5px;
+    height: 16px;
+    transform: translate(-50%, -50%) scaleY(1);
+    background: #ffffff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.85), 0 0 0 1.5px rgba(255, 43, 84, 0.6);
+    transition: none;
 }
 
 .reel-hover-time {
@@ -2917,24 +3047,32 @@ body.page-reels {
     bottom: 16px;
     transform: translateX(-50%);
     padding: 3px 8px;
-    border-radius: 6px;
-    background: rgba(10, 14, 25, 0.94);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    backdrop-filter: blur(8px);
+    border-radius: 8px;
+    background: rgba(14, 16, 22, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     color: #ffffff;
     font-size: 11px;
     font-weight: 700;
+    font-variant-numeric: tabular-nums;
     font-family: ui-monospace, SFMono-Regular, monospace;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 0.15s ease;
+    transition: opacity 150ms ease;
     white-space: nowrap;
     z-index: 20;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
 
-.reel-progress-track:hover .reel-hover-time,
-.reel-progress-track.scrubbing .reel-hover-time {
+@media (hover: hover) and (pointer: fine) {
+    .reel-progress-track:hover .reel-hover-time {
+        opacity: 1;
+    }
+}
+
+.reel-progress-track.scrubbing .reel-hover-time,
+.reel-progress-track.is-scrubbing .reel-hover-time {
     opacity: 1;
 }
 
@@ -4707,7 +4845,7 @@ body.page-reels {
 .sidebar-nav-item:active,
 .sidebar-tag-item:active,
 .info-related-item:active {
-    transform: scale(0.92) !important;
+    transform: scale(0.93) !important;
     transition: transform 0.05s ease !important;
 }
 
@@ -5051,22 +5189,22 @@ body.page-reels {
     top: 18px !important;
     left: 24px !important;
     z-index: 90 !important;
-    padding: 8px 16px !important;
-    border-radius: 9999px !important;
-    background: rgba(15, 23, 42, 0.88) !important;
+    padding: 8px 14px !important;
+    border-radius: 10px !important;
+    background: rgba(14, 16, 22, 0.84) !important;
     backdrop-filter: blur(16px) !important;
     -webkit-backdrop-filter: blur(16px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.18) !important;
-    color: #ffffff !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    color: rgba(255, 255, 255, 0.92) !important;
     font-size: 12.5px !important;
     font-weight: 700 !important;
     cursor: pointer !important;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65) !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5) !important;
     opacity: 0 !important;
     visibility: hidden !important;
     pointer-events: none !important;
-    transform: translate3d(0, -12px, 0) scale(0.92) !important;
-    transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.3s ease !important;
+    transform: translate3d(0, -12px, 0) scale(0.94) !important;
+    transition: opacity 220ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1), visibility 220ms ease, background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease !important;
     will-change: transform, opacity !important;
 }
 
@@ -5077,12 +5215,14 @@ body.reels-theater-mode .reels-theater-exit-btn {
     transform: translate3d(0, 0, 0) scale(1) !important;
 }
 
-body.reels-theater-mode .reels-theater-exit-btn:hover {
-    background: rgba(255, 43, 84, 0.22) !important;
-    border-color: #ff2b54 !important;
-    color: #ffffff !important;
-    transform: scale(1.05) translate3d(0, 0, 0) !important;
-    box-shadow: 0 0 16px rgba(255, 43, 84, 0.4) !important;
+@media (hover: hover) and (pointer: fine) {
+    body.reels-theater-mode .reels-theater-exit-btn:hover {
+        background: rgba(255, 255, 255, 0.11) !important;
+        border-color: rgba(255, 255, 255, 0.2) !important;
+        color: #ffffff !important;
+        transform: translate3d(0, -0.5px, 0) scale(1.02) !important;
+        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.55) !important;
+    }
 }
 
 body.reels-theater-mode .reels-theater-exit-btn kbd {
@@ -5220,28 +5360,32 @@ body.reels-theater-mode .reels-desktop-nav-dock {
 }
 
 body.reels-theater-mode .reels-desktop-nav-dock .desktop-dock-btn {
-    width: 52px !important;
-    height: 52px !important;
-    background: rgba(255, 255, 255, 0.1) !important;
-    backdrop-filter: blur(16px) !important;
-    -webkit-backdrop-filter: blur(16px) !important;
-    border: 1.5px solid rgba(255, 255, 255, 0.22) !important;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6) !important;
-    color: #ffffff !important;
+    width: 46px !important;
+    height: 46px !important;
+    border-radius: 12px !important;
+    background: rgba(14, 16, 22, 0.72) !important;
+    backdrop-filter: blur(14px) !important;
+    -webkit-backdrop-filter: blur(14px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
+    color: rgba(255, 255, 255, 0.90) !important;
 }
 
-body.reels-theater-mode .reels-desktop-nav-dock .desktop-dock-btn:hover {
-    background: rgba(255, 255, 255, 0.22) !important;
-    border-color: rgba(255, 255, 255, 0.45) !important;
-    color: #ffffff !important;
-    transform: scale(1.1) !important;
+@media (hover: hover) and (pointer: fine) {
+    body.reels-theater-mode .reels-desktop-nav-dock .desktop-dock-btn:hover {
+        background: rgba(255, 255, 255, 0.10) !important;
+        border-color: rgba(255, 255, 255, 0.20) !important;
+        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 20px rgba(0, 0, 0, 0.5) !important;
+        color: #ffffff !important;
+        transform: translateY(-0.5px) scale(1.03) !important;
+    }
 }
 
 #reels-fullscreen-btn.fullscreen-active {
-    background: rgba(255, 43, 84, 0.2) !important;
-    border-color: rgba(255, 43, 84, 0.5) !important;
-    color: #ff3b65 !important;
-    box-shadow: 0 0 12px rgba(255, 43, 84, 0.4) !important;
+    background: rgba(255, 43, 84, 0.16) !important;
+    border-color: rgba(255, 43, 84, 0.48) !important;
+    color: #ff5c7c !important;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 4px 14px rgba(0, 0, 0, 0.38) !important;
 }
 
 /* 🎬 16:9 CINEMA LANDSCAPE MODE (RẠP CHIẾU NẰM NGANG CHUẨN 16:9 CHO DESKTOP - ZERO JANK) */
@@ -5485,20 +5629,25 @@ body.reels-cinema-mode .reels-desktop-nav-dock {
     z-index: 75 !important;
 }
 body.reels-cinema-mode .reels-desktop-nav-dock .desktop-dock-btn {
-    width: 48px !important;
-    height: 48px !important;
-    background: rgba(255, 255, 255, 0.1) !important;
-    backdrop-filter: blur(16px) !important;
-    -webkit-backdrop-filter: blur(16px) !important;
-    border: 1.5px solid rgba(255, 255, 255, 0.22) !important;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6) !important;
-    color: #ffffff !important;
+    width: 46px !important;
+    height: 46px !important;
+    border-radius: 12px !important;
+    background: rgba(14, 16, 22, 0.72) !important;
+    backdrop-filter: blur(14px) !important;
+    -webkit-backdrop-filter: blur(14px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
+    color: rgba(255, 255, 255, 0.90) !important;
 }
-body.reels-cinema-mode .reels-desktop-nav-dock .desktop-dock-btn:hover {
-    background: rgba(255, 255, 255, 0.22) !important;
-    border-color: rgba(255, 255, 255, 0.45) !important;
-    color: #ffffff !important;
-    transform: scale(1.1) !important;
+
+@media (hover: hover) and (pointer: fine) {
+    body.reels-cinema-mode .reels-desktop-nav-dock .desktop-dock-btn:hover {
+        background: rgba(255, 255, 255, 0.10) !important;
+        border-color: rgba(255, 255, 255, 0.20) !important;
+        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 20px rgba(0, 0, 0, 0.5) !important;
+        color: #ffffff !important;
+        transform: translateY(-0.5px) scale(1.03) !important;
+    }
 }
 body.reels-cinema-mode .reels-theater-exit-btn {
     opacity: 1 !important;

@@ -3924,31 +3924,31 @@ function initializePlayer(episode) {
                 </span>
             </div>
 
-            <!-- Bottom Floating Control Bar (Original Layout, Pure White Visibility) -->
-            <div id="aphim-controls" class="absolute bottom-0 left-0 right-0 z-20 flex flex-col justify-end px-3.5 sm:px-6 pb-4 sm:pb-6 pt-16 bg-gradient-to-t from-black/95 via-black/60 to-transparent transition-opacity duration-300 opacity-100">
+            <!-- Bottom Floating Control Bar (Cinema Squircle Glass & Precision Timeline) -->
+            <div id="aphim-controls" class="absolute bottom-0 left-0 right-0 z-20 flex flex-col justify-end px-3.5 sm:px-6 pb-4 sm:pb-6 pt-16 transition-opacity duration-300 opacity-100">
                 
                 <!-- Row 1: Full-Width Interactive Scrubbing Timeline -->
-                <div id="aphim-timeline-container" class="relative w-full h-5 flex items-center cursor-pointer group/timeline py-1 mb-2.5 sm:mb-3 select-none">
+                <div id="aphim-timeline-container" class="relative w-full flex items-center cursor-pointer group/timeline select-none">
                     <!-- Background Rail -->
-                    <div id="aphim-timeline-rail" class="relative w-full h-[4px] group-hover/timeline:h-[6px] bg-white/30 rounded-full overflow-hidden transition-all duration-150">
+                    <div id="aphim-timeline-rail" class="relative w-full rounded-full overflow-hidden">
                         <!-- Buffer Bar -->
-                        <div id="aphim-buffer-bar" class="absolute top-0 bottom-0 left-0 bg-white/45 rounded-full w-0 transition-all duration-150"></div>
-                        <!-- Played Progress Bar (Solid Gold Gradient) -->
-                        <div id="aphim-progress-bar" class="absolute top-0 bottom-0 left-0 bg-gradient-to-r from-[#f59e0b] to-[#fcd576] rounded-full w-0 shadow-[0_0_10px_rgba(252,211,118,0.9)]"></div>
+                        <div id="aphim-buffer-bar" class="absolute top-0 bottom-0 left-0 rounded-full w-0"></div>
+                        <!-- Played Progress Bar (Crisp Warm Gold Gradient) -->
+                        <div id="aphim-progress-bar" class="absolute top-0 bottom-0 left-0 rounded-full w-0"></div>
                     </div>
-                    <!-- Thumb Scrubber Dot / Capsule (Bright White Pill) -->
-                    <div id="aphim-scrubber-dot" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 sm:w-4 sm:h-4 bg-white rounded-full shadow-[0_0_8px_rgba(0,0,0,0.85)] pointer-events-none transition-transform duration-100 scale-90 group-hover/timeline:scale-125" style="left: 0%;"></div>
-                    <!-- Hover Time Tooltip -->
-                    <div id="aphim-hover-time" class="absolute bottom-6 -translate-x-1/2 px-2 py-0.5 rounded bg-black/95 text-white text-[11px] font-mono font-bold pointer-events-none opacity-0 transition-opacity duration-150 backdrop-blur-md border border-white/25 shadow-2xl">00:00</div>
+                    <!-- Precision Vertical Capsule Scrubber Indicator -->
+                    <div id="aphim-scrubber-dot" class="absolute top-1/2 pointer-events-none" style="left: 0%;"></div>
+                    <!-- Hover Time Tooltip (Frosted Obsidian Glass) -->
+                    <div id="aphim-hover-time" class="absolute pointer-events-none opacity-0">00:00</div>
                 </div>
 
-                <!-- Row 2: Bottom Control Buttons (Material Standard High-Contrast Layout) -->
-                <div id="aphim-row-bottom" class="flex items-center justify-between gap-1 sm:gap-2 w-full text-white">
+                <!-- Row 2: Bottom Control Buttons (Cinema Squircle Glass Layout) -->
+                <div id="aphim-row-bottom" class="flex items-center justify-between gap-1 sm:gap-2 w-full">
                     
-                    <!-- Left Group: Play/Pause, Rewind 10s (replay_10), Forward 10s (forward_10), Volume Speaker + Slider, Time (Current / Total) -->
-                    <div id="aphim-left-group" class="flex items-center gap-0.5 sm:gap-2 min-w-0">
+                    <!-- Left Group: Play/Pause, Rewind 10s, Forward 10s, Volume Speaker + Slider, Time (Current / Total) -->
+                    <div id="aphim-left-group" class="flex items-center gap-0.5 sm:gap-1.5 min-w-0">
                         <!-- Play/Pause Button (Dual-Layer GPU Morph SVG) -->
-                        <button type="button" id="aphim-btn-play" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white flex-shrink-0" title="Phát / Tạm dừng (Space)">
+                        <button type="button" id="aphim-btn-play" class="aphim-ctrl-btn" title="Phát / Tạm dừng (Space)">
                             <span id="aphim-icon-play" class="aphim-svg-icon-wrap aphim-play-toggle" data-state="play" aria-hidden="true">
                                 <svg class="aphim-btn-icon aphim-play-glyph" viewBox="0 0 24 24" fill="currentColor">
                                     <path d="M7.4 5.15c0-1.02 1.12-1.64 2-1.1l10.25 6.32c.83.51.83 1.75 0 2.26L9.4 18.95c-.88.54-2-.08-2-1.1V5.15z"/>
@@ -3961,7 +3961,7 @@ function initializePlayer(episode) {
                         </button>
 
                         <!-- Rewind 10s (Bespoke Vector Arc + Crisp 10) -->
-                        <button type="button" id="aphim-btn-rewind" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white flex-shrink-0" title="Lùi 10s (← / J)">
+                        <button type="button" id="aphim-btn-rewind" class="aphim-ctrl-btn" title="Lùi 10s (← / J)">
                             <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-seek-svg aphim-seek-back-svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <g class="aphim-seek-arc">
                                     <path d="M10.8 6.1A7.4 7.4 0 1 1 4.85 11.5" stroke-width="2.05"/>
@@ -3975,7 +3975,7 @@ function initializePlayer(episode) {
                         </button>
 
                         <!-- Forward 10s (Bespoke Vector Arc + Crisp 10) -->
-                        <button type="button" id="aphim-btn-forward" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white flex-shrink-0" title="Tới 10s (→ / L)">
+                        <button type="button" id="aphim-btn-forward" class="aphim-ctrl-btn" title="Tới 10s (→ / L)">
                             <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-seek-svg aphim-seek-fwd-svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <g class="aphim-seek-arc">
                                     <path d="M13.2 6.1A7.4 7.4 0 1 0 19.15 11.5" stroke-width="2.05"/>
@@ -3990,7 +3990,7 @@ function initializePlayer(episode) {
 
                         <!-- Volume Button & Slider (3-State GPU Wave SVG) -->
                         <div id="aphim-volume-wrapper" class="flex items-center group/vol relative ml-0.5 flex-shrink-0">
-                            <button type="button" id="aphim-btn-volume" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white flex-shrink-0" title="Âm lượng (M)">
+                            <button type="button" id="aphim-btn-volume" class="aphim-ctrl-btn" title="Âm lượng (M)">
                                 <span id="aphim-icon-volume" class="aphim-svg-icon-wrap aphim-vol-wrap" data-vol-state="high" aria-hidden="true">
                                     <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-vol-svg" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round">
                                         <path class="aphim-vol-body" d="M3.4 9.8c0-.66.54-1.2 1.2-1.2h2.75l4.3-3.42c.78-.62 1.95-.06 1.95.94v11.76c0 1-1.17 1.56-1.95.94l-4.3-3.42H4.6c-.66 0-1.2-.54-1.2-1.2V9.8z" fill="currentColor" stroke="none"/>
@@ -4003,12 +4003,12 @@ function initializePlayer(episode) {
                                     </svg>
                                 </span>
                             </button>
-                            <!-- Custom Pure-DOM Micro-Slider (Không bao giờ dính nền bọc) -->
+                            <!-- Custom Pure-DOM Micro-Slider (Precision Capsule) -->
                             <div id="aphim-volume-slider-box" class="relative flex items-center w-11 sm:w-20 h-6 px-0.5 cursor-pointer select-none">
-                                <div id="aphim-vol-rail" class="relative w-full h-[3.5px] bg-white/25 rounded-full overflow-hidden pointer-events-none">
-                                    <div id="aphim-vol-fill" class="absolute top-0 bottom-0 left-0 bg-gradient-to-r from-[#f59e0b] to-[#fcd576] rounded-full" style="width: 90%;"></div>
+                                <div id="aphim-vol-rail" class="relative w-full rounded-full overflow-hidden pointer-events-none">
+                                    <div id="aphim-vol-fill" class="absolute top-0 bottom-0 left-0 rounded-full" style="width: 90%;"></div>
                                 </div>
-                                <div id="aphim-vol-dot" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 bg-white rounded-full shadow-[0_0_6px_rgba(0,0,0,0.85)] border border-[#fcd576] pointer-events-none" style="left: 90%;"></div>
+                                <div id="aphim-vol-dot" class="absolute top-1/2 pointer-events-none" style="left: 90%;"></div>
                                 <input type="range" id="aphim-volume-slider" min="0" max="1" step="0.01" value="0.9" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer m-0 p-0 z-10" title="Âm lượng">
                             </div>
                         </div>
@@ -4021,26 +4021,26 @@ function initializePlayer(episode) {
                         </div>
                     </div>
 
-                    <!-- Right Group: Next Episode, Speed Pill [1x], PiP, Theater Mode, Fullscreen -->
-                    <div id="aphim-right-group" class="flex items-center gap-1 sm:gap-2.5 flex-shrink-0">
+                    <!-- Right Group: Next Episode, CC, Audio, Settings, PiP, Fullscreen -->
+                    <div id="aphim-right-group" class="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
                         <!-- Next Episode Button (Bespoke Rounded SVG) -->
-                        <button type="button" id="aphim-btn-next" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white flex-shrink-0" title="Tập tiếp theo (N)">
+                        <button type="button" id="aphim-btn-next" class="aphim-ctrl-btn" title="Tập tiếp theo (N)">
                             <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-next-svg" fill="currentColor" aria-hidden="true">
                                 <path class="aphim-next-tri" d="M5.4 6.1c0-.95 1.04-1.54 1.86-1.05l8.15 4.9c.78.47.78 1.63 0 2.1l-8.15 4.9c-.82.49-1.86-.1-1.86-1.05V6.1z"/>
                                 <rect class="aphim-next-bar" x="17.2" y="5.2" width="2.4" height="13.6" rx="1.2"/>
                             </svg>
                         </button>
 
-                        <!-- Subtitle Customizer Button (Matching Images 1, 2, 3) -->
+                        <!-- Subtitle Customizer Button -->
                         <div id="aphim-cc-wrapper" class="relative inline-flex items-center" style="display: none;">
-                            <button type="button" id="aphim-btn-cc" class="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white flex-shrink-0" title="Cấu hình phụ đề (CC)">
+                            <button type="button" id="aphim-btn-cc" class="aphim-ctrl-btn relative" title="Cấu hình phụ đề (CC)">
                                 <span class="aphim-cc-badge">CC</span>
                             </button>
                         </div>
 
                         <!-- Nguồn âm thanh / Song Ngữ Button (Studio Capsule Mic SVG) -->
                         <div id="aphim-audio-wrapper" class="relative inline-flex items-center">
-                            <button type="button" id="aphim-btn-audio" class="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white" title="Nguồn âm thanh / Phụ đề Song ngữ">
+                            <button type="button" id="aphim-btn-audio" class="aphim-ctrl-btn relative" title="Nguồn âm thanh / Phụ đề Song ngữ">
                                 <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-mic-svg" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <rect x="8.8" y="3.2" width="6.4" height="10.4" rx="3.2" fill="currentColor" fill-opacity="0.22"/>
                                     <path d="M5.6 10.8a6.4 6.4 0 0 0 12.8 0"/>
@@ -4078,7 +4078,7 @@ function initializePlayer(episode) {
 
                         <!-- Settings Button & Multi-Level Flyout Menu (Hexagon Settings) -->
                         <div id="aphim-settings-wrapper" class="relative inline-flex items-center">
-                            <button type="button" id="aphim-btn-settings" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white" title="Cài đặt">
+                            <button type="button" id="aphim-btn-settings" class="aphim-ctrl-btn" title="Cài đặt">
                                 <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-gear-svg" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M10.75 2.75a2.5 2.5 0 0 1 2.5 0l6.2 3.58a2.5 2.5 0 0 1 1.25 2.16v7.02a2.5 2.5 0 0 1-1.25 2.16l-6.2 3.58a2.5 2.5 0 0 1-2.5 0l-6.2-3.58a2.5 2.5 0 0 1-1.25-2.16V8.49a2.5 2.5 0 0 1 1.25-2.16l6.2-3.58z"/>
                                     <circle cx="12" cy="12" r="3.35" fill="currentColor" fill-opacity="0.18"/>
@@ -4279,7 +4279,7 @@ function initializePlayer(episode) {
                         </div>
 
                         <!-- Picture-in-Picture Button (Bespoke Rounded SVG) -->
-                        <button type="button" id="aphim-btn-pip" class="hidden md:flex w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all items-center justify-center cursor-pointer text-white flex-shrink-0" title="Hình trong hình (PiP)">
+                        <button type="button" id="aphim-btn-pip" class="aphim-ctrl-btn hidden md:flex" title="Hình trong hình (PiP)">
                             <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-pip-svg" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M20.5 10.2V7a3 3 0 0 0-3-3H6.5a3 3 0 0 0-3 3v9.2a3 3 0 0 0 3 3h4.2"/>
                                 <rect class="aphim-pip-mini" x="12.2" y="12.4" width="8.6" height="6.8" rx="2" fill="currentColor" stroke="none"/>
@@ -4287,7 +4287,7 @@ function initializePlayer(episode) {
                         </button>
 
                         <!-- Fullscreen Button (Dual-State Expanding Bracket SVG) -->
-                        <button type="button" id="aphim-btn-fs" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full hover:text-[#fcd576] hover:bg-white/15 active:scale-95 transition-all flex items-center justify-center cursor-pointer text-white" title="Toàn màn hình (F)">
+                        <button type="button" id="aphim-btn-fs" class="aphim-ctrl-btn" title="Toàn màn hình (F)">
                             <span id="aphim-icon-fs" class="aphim-svg-icon-wrap aphim-fs-icon aphim-fs-wrap" data-fs="0" aria-hidden="true">
                                 <svg viewBox="0 0 24 24" class="aphim-btn-icon aphim-fs-enter" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                                     <path class="aphim-fs-tl" d="M4.5 9V6.2a1.7 1.7 0 0 1 1.7-1.7H9"/>
@@ -7245,8 +7245,9 @@ function initializePlayer(episode) {
             document.body.classList.add('aphim-body-fullscreen');
         }
 
+        isHoveringControls = false;
         updateFullscreenIcons(true);
-        showControls();
+        showControls(2600);
         if (typeof updateSubResponsiveMetrics === 'function') {
             setTimeout(updateSubResponsiveMetrics, 80);
         }
@@ -7287,8 +7288,9 @@ function initializePlayer(episode) {
             try { screen.orientation.unlock(); } catch (e) {}
         }
 
+        isHoveringControls = false;
         updateFullscreenIcons(false);
-        showControls();
+        showControls(2200);
         if (typeof updateSubResponsiveMetrics === 'function') {
             setTimeout(updateSubResponsiveMetrics, 60);
         }
@@ -7350,8 +7352,8 @@ function initializePlayer(episode) {
                 try { screen.orientation.unlock(); } catch (e) {}
             }
         }
-        showControls();
-        scheduleHideControls(2400);
+        isHoveringControls = false;
+        showControls(isFs ? 2600 : 2200);
     };
 
     // Tự động thích ứng toàn màn hình khi người dùng xoay ngang/dọc điện thoại theo cơ chế của máy
@@ -7443,33 +7445,74 @@ function initializePlayer(episode) {
         });
     }
 
-    // Controls Auto-Hide & Mouse Hover Visibility Logic (Professional Cinema Standard - YouTube/Netflix)
+    // Controls Auto-Hide & Mouse Hover Visibility Logic (Cinema Standard - YouTube / Netflix / Apple TV+)
     let hideTimeout = null;
     let cursorHideTimeout = null;
     let isHoveringControls = false;
-    let lastMouseX = -1;
-    let lastMouseY = -1;
+    let lastMouseX = null;
+    let lastMouseY = null;
+    let lastTouchInputTime = 0;
 
-    function showCursorNow() {
-        if (!wrapper) return;
-        if (wrapper.classList.contains('aphim-hide-cursor')) {
-            wrapper.classList.remove('aphim-hide-cursor');
-        }
-        if (wrapper.style.cursor) {
-            wrapper.style.cursor = '';
-        }
+    function markTouchInput() {
+        lastTouchInputTime = Date.now();
     }
 
-    function scheduleHideCursor(delay = 2500) {
+    function isTouchOnlyMode() {
+        try {
+            if (window.matchMedia && window.matchMedia('(pointer: coarse) and (hover: none)').matches) {
+                return true;
+            }
+        } catch (e) {}
+        return (Date.now() - lastTouchInputTime) < 1500;
+    }
+
+    function isTouchEventOrigin(e) {
+        if (!e) return false;
+        if (e.pointerType === 'touch') return true;
+        if (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return true;
+        if ((Date.now() - lastTouchInputTime) < 650) return true;
+        return false;
+    }
+
+    function showCursorNow() {
         if (cursorHideTimeout) {
             clearTimeout(cursorHideTimeout);
             cursorHideTimeout = null;
         }
+        if (!wrapper) return;
+        const wasHidden = wrapper.classList.contains('aphim-hide-cursor');
+        if (wasHidden) {
+            wrapper.classList.remove('aphim-hide-cursor');
+        }
+        if (document.documentElement && document.documentElement.classList.contains('aphim-hide-cursor')) {
+            document.documentElement.classList.remove('aphim-hide-cursor');
+        }
+        if (wrapper.style.cursor && wrapper.style.cursor !== 'default') {
+            wrapper.style.cursor = '';
+        }
+        if (wasHidden) {
+            // Force immediate hardware cursor repaint on Windows Chromium fullscreen
+            wrapper.style.cursor = 'default';
+            requestAnimationFrame(() => {
+                if (wrapper && !wrapper.classList.contains('aphim-hide-cursor')) {
+                    wrapper.style.cursor = '';
+                }
+            });
+        }
+    }
+
+    function scheduleHideCursor(delay = 2600) {
+        if (cursorHideTimeout) {
+            clearTimeout(cursorHideTimeout);
+            cursorHideTimeout = null;
+        }
+        if (isTouchOnlyMode()) return;
         if (!player || player.paused || isDraggingTimeline || isHoveringControls) return;
         if (typeof isAnyPopupOpen === 'function' && isAnyPopupOpen()) return;
         if (settingsMenu && !settingsMenu.classList.contains('hidden')) return;
 
         cursorHideTimeout = setTimeout(() => {
+            cursorHideTimeout = null;
             if (!player || player.paused || isDraggingTimeline || isHoveringControls) return;
             if (typeof isAnyPopupOpen === 'function' && isAnyPopupOpen()) return;
             if (wrapper) {
@@ -7480,8 +7523,8 @@ function initializePlayer(episode) {
 
     function showControls(customDelay) {
         if (!controls) return;
-        
-        // Loại bỏ inline styles cũ để CSS transition 0.36s chạy mượt mà 100% không bị chớp giật
+
+        // Loại bỏ inline styles cũ để CSS transition chạy tức thì, không chớp giật
         controls.style.opacity = '';
         controls.style.visibility = '';
         controls.style.pointerEvents = '';
@@ -7492,10 +7535,14 @@ function initializePlayer(episode) {
 
         showCursorNow();
 
-        const isTouch = ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 768);
-        const delay = (typeof customDelay === 'number' && customDelay > 0) ? customDelay : (isTouch ? 3800 : 2500);
-        scheduleHideControls(delay);
-        if (!isTouch) scheduleHideCursor(delay);
+        const touchOnly = isTouchOnlyMode();
+        const isFs = isCurrentlyFullscreen();
+        const delay = (typeof customDelay === 'number' && customDelay > 0)
+            ? customDelay
+            : (touchOnly ? 3800 : (isFs ? 2600 : 2200));
+
+        scheduleHideControls(delay, touchOnly);
+        if (!touchOnly) scheduleHideCursor(delay);
     }
 
     function isAnyPopupOpen() {
@@ -7519,6 +7566,10 @@ function initializePlayer(episode) {
             clearTimeout(hideTimeout);
             hideTimeout = null;
         }
+        if (cursorHideTimeout) {
+            clearTimeout(cursorHideTimeout);
+            cursorHideTimeout = null;
+        }
 
         // Loại bỏ inline styles cũ
         controls.style.opacity = '';
@@ -7538,171 +7589,215 @@ function initializePlayer(episode) {
             clearTimeout(hideTimeout);
             hideTimeout = null;
         }
-        // Khi video đang tạm dừng (paused), hoặc đang kéo timeline, hoặc popup/modal đang mở: KHÔNG bao giờ tự ẩn!
-        if (!player || player.paused || isDraggingTimeline || isHoveringControls) return;
-        if (typeof isAnyPopupOpen === 'function' && isAnyPopupOpen()) return;
-        if (settingsMenu && !settingsMenu.classList.contains('hidden')) return;
+        // Khi video đang tạm dừng (paused), đang kéo timeline, hover controls hoặc popup/modal đang mở: KHÔNG bao giờ tự ẩn!
+        if (!player || player.paused || isDraggingTimeline || isHoveringControls) {
+            if (cursorHideTimeout) {
+                clearTimeout(cursorHideTimeout);
+                cursorHideTimeout = null;
+            }
+            return;
+        }
+        if (typeof isAnyPopupOpen === 'function' && isAnyPopupOpen()) {
+            if (cursorHideTimeout) {
+                clearTimeout(cursorHideTimeout);
+                cursorHideTimeout = null;
+            }
+            return;
+        }
+        if (settingsMenu && !settingsMenu.classList.contains('hidden')) {
+            if (cursorHideTimeout) {
+                clearTimeout(cursorHideTimeout);
+                cursorHideTimeout = null;
+            }
+            return;
+        }
 
-        const isTouch = ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 768);
-        const actualDelay = (typeof delay === 'number' && delay > 0) ? delay : (isTouch ? 3800 : 2500);
+        const touchOnly = isTouchOnlyMode();
+        const isFs = isCurrentlyFullscreen();
+        const actualDelay = (typeof delay === 'number' && delay > 0)
+            ? delay
+            : (touchOnly ? 3800 : (isFs ? 2600 : 2200));
 
         hideTimeout = setTimeout(() => {
+            hideTimeout = null;
             hideControls(false, keepCursorVisible);
         }, actualDelay);
     }
 
     if (controls) {
-        // Desktop mouse hover
-        controls.addEventListener('mouseenter', () => {
+        // Desktop mouse hover (ignore synthetic touch compatibility events)
+        controls.addEventListener('mouseenter', (e) => {
+            if (isTouchEventOrigin(e)) return;
             isHoveringControls = true;
-            if (hideTimeout) clearTimeout(hideTimeout);
+            if (hideTimeout) {
+                clearTimeout(hideTimeout);
+                hideTimeout = null;
+            }
+            if (cursorHideTimeout) {
+                clearTimeout(cursorHideTimeout);
+                cursorHideTimeout = null;
+            }
             showControls();
         });
-        controls.addEventListener('mouseleave', () => {
+        controls.addEventListener('mouseleave', (e) => {
+            if (isTouchEventOrigin(e)) return;
             isHoveringControls = false;
-            scheduleHideControls(1500);
+            scheduleHideControls(isCurrentlyFullscreen() ? 2600 : 1800);
+            if (!isTouchOnlyMode()) {
+                scheduleHideCursor(isCurrentlyFullscreen() ? 2600 : 1800);
+            }
         });
         // Mobile touch interaction: Chạm vào bất kỳ nút nào hoặc thanh tiến trình -> Giữ sáng và gia hạn timer 3.8s
         ['touchstart', 'touchmove'].forEach(evt => {
             controls.addEventListener(evt, () => {
+                markTouchInput();
                 isHoveringControls = false;
                 showControls(3800);
             }, { passive: true });
         });
         controls.addEventListener('touchend', () => {
+            markTouchInput();
             showControls(3800);
         }, { passive: true });
     }
 
     if (settingsMenu) {
-        settingsMenu.addEventListener('mouseenter', () => {
+        settingsMenu.addEventListener('mouseenter', (e) => {
+            if (isTouchEventOrigin(e)) return;
             isHoveringControls = true;
-            if (hideTimeout) clearTimeout(hideTimeout);
+            if (hideTimeout) {
+                clearTimeout(hideTimeout);
+                hideTimeout = null;
+            }
+            if (cursorHideTimeout) {
+                clearTimeout(cursorHideTimeout);
+                cursorHideTimeout = null;
+            }
         });
-        settingsMenu.addEventListener('mouseleave', () => {
+        settingsMenu.addEventListener('mouseleave', (e) => {
+            if (isTouchEventOrigin(e)) return;
             isHoveringControls = false;
-            scheduleHideControls(1500);
+            scheduleHideControls(isCurrentlyFullscreen() ? 2600 : 1800);
+            if (!isTouchOnlyMode()) {
+                scheduleHideCursor(isCurrentlyFullscreen() ? 2600 : 1800);
+            }
         });
         ['touchstart', 'touchmove', 'touchend'].forEach(evt => {
             settingsMenu.addEventListener(evt, () => {
+                markTouchInput();
                 showControls(4500);
             }, { passive: true });
         });
     }
 
-    // ─── SMART DUAL-ZONE HOVER CONTROLLER (DESKTOP WINDOWED & FULLSCREEN) ───
-    // Tự động phân chia 2 vùng nhạy bén trên Desktop:
-    // 1. Vùng dưới (Bottom Zone, ~35-40% đáy): Di chuột xuống -> Hiện bộ công cụ tức thì
-    // 2. Vùng trên (Top Zone, ~60-65% đỉnh): Đưa chuột lên lại -> Tự động nhận biết đang xem phim và ẩn mượt mà
-    function handleDesktopDualZoneMouseMove(e) {
-        if (e && e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return;
-        if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 768) {
-            return;
-        }
+    // ─── INSTANT 0MS CINEMA WAKE CONTROLLER (FULLSCREEN & WINDOWED — TOUCHSCREEN LAPTOP SAFE) ───
+    // Di chuột ở BẤT KỲ VỊ TRÍ NÀO trên khung phim (fullscreen hoặc windowed) đều đánh thức tức thì cả con trỏ lẫn thanh điều khiển.
+    // Không bao giờ bị khóa trên laptop Windows cảm ứng (navigator.maxTouchPoints > 0), đồng thời lọc sạch sự kiện mousemove giả khi DOM phụ đề cập nhật.
+    function handleDesktopPointerMove(e) {
+        if (!e || !wrapper) return;
+        if (isTouchEventOrigin(e)) return;
 
-        // Bỏ qua sự kiện mousemove tổng hợp của trình duyệt khi DOM phụ đề thay đổi mà chuột thực tế đang đứng yên
-        if (e && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
-            if (Math.abs(e.clientX - lastMouseX) < 2 && Math.abs(e.clientY - lastMouseY) < 2) {
-                return;
+        // Bỏ qua sự kiện tổng hợp của trình duyệt khi DOM phụ đề thay đổi mà tọa độ chuột thực tế đứng yên
+        if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+            if (lastMouseX !== null && lastMouseY !== null) {
+                const dx = Math.abs(e.clientX - lastMouseX);
+                const dy = Math.abs(e.clientY - lastMouseY);
+                if (dx < 1 && dy < 1) {
+                    return;
+                }
             }
             lastMouseX = e.clientX;
             lastMouseY = e.clientY;
         }
 
+        if (isHoveringControls && controls && e.target && !controls.contains(e.target)) {
+            isHoveringControls = false;
+        }
+
         const isFs = isCurrentlyFullscreen();
-        const targetEl = wrapper;
-        if (!targetEl) return;
-
-        const rect = targetEl.getBoundingClientRect();
-        if (rect.height <= 0) return;
-
-        const clientY = e.clientY;
-        const relativeY = clientY - rect.top;
-        const height = rect.height;
-
-        const bottomTriggerThreshold = isFs 
-            ? Math.max(height * 0.68, height - 220)
-            : Math.max(height * 0.62, height - 150);
-
-        const topExitThreshold = isFs
-            ? Math.max(height * 0.64, height - 250)
-            : Math.max(height * 0.58, height - 170);
-
-        // Khi chuột thực sự di chuyển, luôn hiện con trỏ ngay và đặt hẹn giờ 2.5s đứng yên mới ẩn con trỏ
         showCursorNow();
-        scheduleHideCursor(2500);
-
-        if (typeof isAnyPopupOpen === 'function' && isAnyPopupOpen()) {
-            if (controls && controls.classList.contains('aphim-controls-hidden')) {
-                showControls(2800);
-            }
-            return;
-        }
-
-        if (relativeY >= bottomTriggerThreshold) {
-            if (controls && controls.classList.contains('aphim-controls-hidden')) {
-                showControls(2800);
-            } else {
-                scheduleHideControls(2800);
-            }
-        } else if (relativeY < topExitThreshold) {
-            // Chuột đưa lên vùng trên: chỉ thu gọn thanh công cụ (keepCursorVisible = true), KHÔNG tắt con trỏ chuột sau 180ms!
-            if (controls && !controls.classList.contains('aphim-controls-hidden')) {
-                if (player && !player.paused && !isDraggingTimeline && !isHoveringControls) {
-                    if (!settingsMenu || settingsMenu.classList.contains('hidden')) {
-                        scheduleHideControls(180, true);
-                    }
-                }
-            }
-        }
+        showControls(isFs ? 2600 : 2200);
     }
 
     if (wrapper) {
-        wrapper.addEventListener('mousemove', handleDesktopDualZoneMouseMove, { passive: true });
+        wrapper.addEventListener('pointerdown', (e) => {
+            if (e && e.pointerType === 'touch') markTouchInput();
+        }, { passive: true });
+        wrapper.addEventListener('touchstart', () => {
+            markTouchInput();
+        }, { passive: true });
+
+        wrapper.addEventListener('pointermove', handleDesktopPointerMove, { passive: true });
+        wrapper.addEventListener('mousemove', handleDesktopPointerMove, { passive: true });
 
         wrapper.addEventListener('mouseenter', (e) => {
-            if (e && e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) return;
-            if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 768) {
-                showControls();
-                return;
+            if (isTouchEventOrigin(e)) return;
+            if (e && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
             }
-
+            const isFs = isCurrentlyFullscreen();
             showCursorNow();
-            scheduleHideCursor(2500);
-
-            const rect = wrapper.getBoundingClientRect();
-            const relativeY = e.clientY - rect.top;
-            const bottomThreshold = Math.max(rect.height * 0.62, rect.height - 150);
-
-            if (relativeY >= bottomThreshold) {
-                if (controls && controls.classList.contains('aphim-controls-hidden')) {
-                    showControls(2800);
-                } else {
-                    scheduleHideControls(2800);
-                }
-            }
+            showControls(isFs ? 2600 : 2200);
         });
 
-        wrapper.addEventListener('mouseleave', () => {
-            if ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 768) return;
+        wrapper.addEventListener('mouseleave', (e) => {
+            if (isTouchEventOrigin(e) || isTouchOnlyMode()) return;
+            // Trong Fullscreen: không tự ẩn sớm khi chuột chạm mép màn hình
+            if (isCurrentlyFullscreen()) return;
             isHoveringControls = false;
-            if (hideTimeout) clearTimeout(hideTimeout);
-            if (cursorHideTimeout) clearTimeout(cursorHideTimeout);
+            if (hideTimeout) {
+                clearTimeout(hideTimeout);
+                hideTimeout = null;
+            }
+            if (cursorHideTimeout) {
+                clearTimeout(cursorHideTimeout);
+                cursorHideTimeout = null;
+            }
             showCursorNow();
-            if (player && !player.paused && !isDraggingTimeline) {
+            if (player && !player.paused && !isDraggingTimeline && !isAnyPopupOpen()) {
                 hideTimeout = setTimeout(() => {
+                    hideTimeout = null;
                     hideControls(false, true);
-                }, 180);
+                }, 200);
             }
         });
     }
 
-    // Global listener khi ở Fullscreen: Vẫn áp dụng chính xác Smart Dual-Zone Hover (Không bao giờ bị lỗi hiện trơ trơ nữa)
-    document.addEventListener('mousemove', (e) => {
-        if (isCurrentlyFullscreen()) {
-            handleDesktopDualZoneMouseMove(e);
+    // Global fullscreen pointer/mouse listeners (deduped cleanly so episode switches never leak listeners)
+    if (window._aphimDocTouchStart) {
+        document.removeEventListener('touchstart', window._aphimDocTouchStart);
+    }
+    if (window._aphimDocPointerDown) {
+        document.removeEventListener('pointerdown', window._aphimDocPointerDown);
+    }
+    if (window._aphimDocPointerMove) {
+        document.removeEventListener('pointermove', window._aphimDocPointerMove);
+    }
+    if (window._aphimDocMouseMove) {
+        document.removeEventListener('mousemove', window._aphimDocMouseMove);
+    }
+
+    window._aphimDocTouchStart = () => {
+        markTouchInput();
+    };
+    window._aphimDocPointerDown = (e) => {
+        if (e && e.pointerType === 'touch') {
+            markTouchInput();
         }
-    });
+    };
+    const handleDocFullscreenPointerMove = (e) => {
+        if (isCurrentlyFullscreen()) {
+            handleDesktopPointerMove(e);
+        }
+    };
+    window._aphimDocPointerMove = handleDocFullscreenPointerMove;
+    window._aphimDocMouseMove = handleDocFullscreenPointerMove;
+
+    document.addEventListener('touchstart', window._aphimDocTouchStart, { passive: true });
+    document.addEventListener('pointerdown', window._aphimDocPointerDown, { passive: true });
+    document.addEventListener('pointermove', window._aphimDocPointerMove, { passive: true });
+    document.addEventListener('mousemove', window._aphimDocMouseMove, { passive: true });
 
     let isTimeRestored = false;
     const activeEpSlug = (episode && episode.slug) ? episode.slug : null;

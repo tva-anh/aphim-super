@@ -7123,7 +7123,7 @@ if (__PN_BOOT__.hasInitialDrama && __PN_BOOT__.initialDrama) {
                     function onSeekbarInput(el) {
                         const videoEl = document.getElementById('asVideoEl');
                         const pct = parseFloat(el.value) || 0;
-                        el.style.background = `linear-gradient(to right, #ffffff ${pct}%, #4e515a ${pct}%)`;
+                        el.style.setProperty('--seek-pct', `${pct}%`);
                         if (videoEl && videoEl.duration) {
                             videoEl.currentTime = (pct / 100) * videoEl.duration;
                         }
@@ -7815,7 +7815,7 @@ if (__PN_BOOT__.hasInitialDrama && __PN_BOOT__.initialDrama) {
                                 if (seekbar && dur) {
                                     const pct = Math.min(100, Math.max(0, (cur / dur) * 100));
                                     seekbar.value = pct;
-                                    seekbar.style.background = `linear-gradient(to right, #ffffff ${pct}%, #4e515a ${pct}%)`;
+                                    seekbar.style.setProperty('--seek-pct', `${pct}%`);
                                 }
 
                                 if (!subtitlesEnabled || currentCues.length === 0) {

@@ -64,8 +64,8 @@
         </script>
         <script src="/js/hls.min.js" defer></script>
         <link rel="stylesheet" href="/css/playlist-modal.css?v=20261017">
-        <link rel="stylesheet" href="/css/phim-ngan-shell.css?v=20261205">
-        <link rel="preload" href="/js/phim-ngan-shell.js?v=20261205" as="script">
+        <link rel="stylesheet" href="/css/phim-ngan-shell.css?v=20261211b">
+        <link rel="preload" href="/js/phim-ngan-shell.js?v=20261211" as="script">
 </head>
 
 <body
@@ -3002,7 +3002,7 @@
 
  <!-- Thanh trượt Seekbar mượt mà -->
  <div class="as-cinema-seekbar-wrap">
- <input type="range" class="as-cinema-seekbar" id="asSeekbar" min="0" max="100"
+ <input type="range" class="as-cinema-seekbar" id="asSeekbar" min="0" max="100" step="0.1"
  value="0" oninput="onSeekbarInput(this)" onchange="onSeekbarChange(this)">
  </div>
 
@@ -3220,7 +3220,7 @@ window.__PN_BOOTSTRAP__ = {
   viewMode: <%- typeof viewMode !== 'undefined' ? JSON.stringify(viewMode).replace(/</g, '\\u003c') : '"player"' %>
 };
 </script>
-<script src="/js/phim-ngan-shell.js?v=20261205" defer></script>
+<script src="/js/phim-ngan-shell.js?v=20261211" defer></script>
 <script src="/js/playlist-service.js?v=20261017" defer></script>
 <script src="/js/playlist-modal.js?v=20261017" defer></script>
     <nav aria-label="Khám phá danh mục phim APhim" class="sr-only">
