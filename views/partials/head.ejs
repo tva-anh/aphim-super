@@ -141,13 +141,13 @@
 <%
   const _seoTitle = (typeof title !== 'undefined' && title)
     ? String(title).trim()
-    : 'APhim - Xem Phim Online Full HD Vietsub Mới Nhất 2026';
+    : 'APhim - Xem Phim Online 4K Vietsub, Thuyết Minh, Song Ngữ 2026';
   const _seoDesc = (typeof metaDescription !== 'undefined' && metaDescription)
     ? String(metaDescription).trim()
-    : 'APhim - Xem phim online Full HD 4K Vietsub, Thuyết minh miễn phí mượt mà. Kho phim lẻ, phim bộ, phim chiếu rạp mới nhất 2026 cập nhật liên tục.';
+    : 'APhim - Xem phim online miễn phí chất lượng 4K Full HD Vietsub, Thuyết Minh, Lồng Tiếng, Song Ngữ mượt mà. Kho phim lẻ, phim bộ, phim chiếu rạp 2026 cập nhật mỗi ngày.';
   const _seoKeywords = (typeof metaKeywords !== 'undefined' && metaKeywords)
     ? String(metaKeywords).trim()
-    : 'aphim, xem phim online, phim mới 2026, phim vietsub, phim thuyết minh, phim lồng tiếng, phim full hd, phim 4k, phim chiếu rạp, phim bộ, phim lẻ';
+    : 'aphim, xem phim online, phim mới 2026, phim vietsub, phim thuyết minh, phim lồng tiếng, phim song ngữ, phim full hd, phim 4k, phim chiếu rạp, phim bộ, phim lẻ';
   const _seoCanonical = (typeof canonicalUrl !== 'undefined' && canonicalUrl)
     ? String(canonicalUrl).trim()
     : 'https://aphim.store/';
@@ -215,32 +215,47 @@
       {
         "@type": "SiteNavigationElement",
         "name": "Phim Mới Cập Nhật",
-        "url": "https://aphim.store/danh-sach?list=phim-moi-cap-nhat"
+        "url": "https://aphim.store/phim-moi-cap-nhat"
       },
       {
         "@type": "SiteNavigationElement",
         "name": "Phim Bộ",
-        "url": "https://aphim.store/danh-sach?list=phim-bo"
+        "url": "https://aphim.store/phim-bo"
       },
       {
         "@type": "SiteNavigationElement",
         "name": "Phim Lẻ",
-        "url": "https://aphim.store/danh-sach?list=phim-le"
+        "url": "https://aphim.store/phim-le"
       },
       {
         "@type": "SiteNavigationElement",
         "name": "Phim Chiếu Rạp",
-        "url": "https://aphim.store/danh-sach?list=phim-chieu-rap"
+        "url": "https://aphim.store/phim-chieu-rap"
       },
       {
         "@type": "SiteNavigationElement",
         "name": "Hoạt Hình Anime",
-        "url": "https://aphim.store/danh-sach?list=hoat-hinh"
+        "url": "https://aphim.store/hoat-hinh"
       },
       {
         "@type": "SiteNavigationElement",
         "name": "Phim Song Ngữ",
         "url": "https://aphim.store/phim-song-ngu"
+      },
+      {
+        "@type": "SiteNavigationElement",
+        "name": "Chủ Đề Phim Hot",
+        "url": "https://aphim.store/chu-de"
+      },
+      {
+        "@type": "SiteNavigationElement",
+        "name": "Phim Năm 2026",
+        "url": "https://aphim.store/nam-phat-hanh/2026"
+      },
+      {
+        "@type": "SiteNavigationElement",
+        "name": "Danh Sách Phim A-Z",
+        "url": "https://aphim.store/az-list"
       },
       {
         "@type": "SiteNavigationElement",
@@ -255,12 +270,12 @@
       {
         "@type": "SiteNavigationElement",
         "name": "Thể Loại Phim",
-        "url": "https://aphim.store/categories"
+        "url": "https://aphim.store/the-loai"
       },
       {
         "@type": "SiteNavigationElement",
         "name": "Phim Theo Quốc Gia",
-        "url": "https://aphim.store/phim-theo-quoc-gia"
+        "url": "https://aphim.store/quoc-gia"
       }
     ]
   };
@@ -666,7 +681,7 @@
         <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20261205" media="print" data-defer-css="1">
         <script src="/js/config.js?v=20261205" defer></script>
         <script src="/js/toast-system.js?v=102" defer></script>
-        <script>window.__BILINGUAL_SLUGS__ = new Set(<%- JSON.stringify(typeof bilingualSlugs !== 'undefined' ? bilingualSlugs : []).replace(/</g, '\\u003c') %>);</script>
+        <script src="/js/bilingual-slugs.js?v=20261212seo"></script>
         <script src="/js/aphim-core-api.js?v=20261205" defer></script>
         <script src="/js/nav-instant-suggest.js?v=10009" defer></script>
         <!-- ⚡ Next-Gen Speculation Rules API (Chrome / Android 0ms Instant Navigation) -->
@@ -704,9 +719,14 @@
               "source": "document",
               "where": {
                 "or": [
-                  { "href_matches": "/danh-sach*" },
-                  { "href_matches": "/categories*" },
-                  { "href_matches": "/phim-theo-quoc-gia*" },
+                  { "href_matches": "/phim-bo*" },
+                  { "href_matches": "/phim-le*" },
+                  { "href_matches": "/phim-chieu-rap*" },
+                  { "href_matches": "/the-loai*" },
+                  { "href_matches": "/quoc-gia*" },
+                  { "href_matches": "/chu-de*" },
+                  { "href_matches": "/nam-phat-hanh*" },
+                  { "href_matches": "/az-list*" },
                   { "href_matches": "/phim-ngan*" },
                   { "href_matches": "/reels*" }
                 ]

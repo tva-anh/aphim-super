@@ -340,8 +340,52 @@ app.use((req, res, next) => {
     next();
 });
 
+// 🚀 Cloudflare Edge Cache Helpers cho các trang Public HTML (ZERO Set-Cookie)
+function setPublicEdgeCache(res, { browserSec = 300, edgeSec = 900, swrSec = 3600 } = {}) {
+    res.setHeader('Cache-Control', `public, max-age=${browserSec}, s-maxage=${edgeSec}, stale-while-revalidate=${swrSec}`);
+    res.setHeader('CDN-Cache-Control', `public, max-age=${edgeSec}, stale-while-revalidate=${swrSec}`);
+    res.setHeader('Cloudflare-CDN-Cache-Control', `public, max-age=${edgeSec}, stale-while-revalidate=${swrSec}`);
+    res.setHeader('Vary', 'Accept-Encoding');
+}
+
+function clearPublicEdgeCache(res) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.removeHeader('CDN-Cache-Control');
+    res.removeHeader('Cloudflare-CDN-Cache-Control');
+}
+
 // 🚀 Dynamic SEO Sitemaps & Robots.txt
 app.use('/', seoRoutes);
+
+// ⚡ Externalized Bilingual Slugs Script (thay thế 37.7 KB inline dump trong <head>, CDN Edge Cache 24h)
+let _bilingualJsCache = { key: '', body: '', etag: '' };
+app.get('/js/bilingual-slugs.js', (req, res) => {
+    try {
+        const slugSet = getBilingualSlugSet();
+        const cacheKey = `${slugSet.size}:${_bilingualCatalogMtimeMs || 0}`;
+        if (_bilingualJsCache.key !== cacheKey || !_bilingualJsCache.body) {
+            const crypto = require('crypto');
+            const arr = Array.from(slugSet);
+            const body = `window.__BILINGUAL_SLUGS__=new Set(${JSON.stringify(arr).replace(/</g, '\\u003c')});`;
+            const hash = crypto.createHash('sha1').update(body).digest('hex').slice(0, 16);
+            _bilingualJsCache = { key: cacheKey, body, etag: `"bl-${hash}"` };
+        }
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800');
+        res.setHeader('CDN-Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+        res.setHeader('Cloudflare-CDN-Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('ETag', _bilingualJsCache.etag);
+        if (req.headers['if-none-match'] === _bilingualJsCache.etag) {
+            return res.status(304).end();
+        }
+        return res.status(200).send(_bilingualJsCache.body);
+    } catch (_) {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+        return res.status(200).send('window.__BILINGUAL_SLUGS__=new Set();');
+    }
+});
 
 // 🚀 Serve static assets with Smart HTTP Caching (Cache-Control & ETag)
 app.use(express.static(path.join(__dirname, 'public'), {
@@ -3976,7 +4020,7 @@ function refreshHomepageCacheBackground() {
 
 // 1. Homepage Route (SSR Direct Injection + Stale-While-Revalidate 0ms First Paint)
 app.get('/', async (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=600, stale-while-revalidate=1800');
+    setPublicEdgeCache(res, { browserSec: 60, edgeSec: 600, swrSec: 1800 });
     const now = Date.now();
     const freshness = getHomepageFreshnessData();
     res.setHeader('Last-Modified', cachedHomepageLastModified || freshness.updatedAtHttp);
@@ -4796,6 +4840,74 @@ try {
     console.warn('[SEO Catalog RAM] Không thể nạp sitemap-catalog.json:', e.message);
 }
 
+// 🔤 Pre-indexed A–Z RAM Directory (0ms lookup cho /az-list và /az-list/:letter)
+const AZ_LETTERS = ['0-9', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z'];
+const AZ_LETTER_SET = new Set(AZ_LETTERS);
+let _azCatalogBuckets = null;
+
+function getAzLetterKey(name) {
+    const clean = removeVietnameseAccents(String(name || '')).replace(/^[^a-z0-9]+/, '');
+    if (!clean) return '0-9';
+    const ch = clean.charAt(0);
+    return (ch >= 'a' && ch <= 'z') ? ch : '0-9';
+}
+
+function getAzCatalogBuckets() {
+    if (_azCatalogBuckets) return _azCatalogBuckets;
+    const buckets = { all: [] };
+    for (const l of AZ_LETTERS) buckets[l] = [];
+    const sorted = seoCatalogList.slice().sort((a, b) => {
+        const na = removeVietnameseAccents(a.name || a.slug || '');
+        const nb = removeVietnameseAccents(b.name || b.slug || '');
+        return na.localeCompare(nb, 'vi');
+    });
+    for (const item of sorted) {
+        if (!item || !item.slug) continue;
+        buckets.all.push(item);
+        const key = getAzLetterKey(item.name || item.slug);
+        if (buckets[key]) buckets[key].push(item);
+        else buckets['0-9'].push(item);
+    }
+    _azCatalogBuckets = buckets;
+    return _azCatalogBuckets;
+}
+
+function getAzCatalogPage(letterKey = 'all', page = 1, perPage = 48) {
+    const buckets = getAzCatalogBuckets();
+    const rawList = buckets[letterKey] || buckets.all || [];
+    const filtered = filterBlockedSsrItems(rawList);
+    const totalItems = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(totalItems / perPage));
+    const currentPage = Math.max(1, Math.min(totalPages, parseInt(page, 10) || 1));
+    const start = (currentPage - 1) * perPage;
+    const currentYear = Math.max(2026, new Date().getFullYear());
+    const items = filtered.slice(start, start + perPage).map(item => normalizeSsrListingItem({
+        ...item,
+        episode_current: item.episode_current || (item.isSingle ? 'Full' : 'Tập Mới')
+    }, currentYear, false));
+    return {
+        items,
+        pagination: { currentPage, totalPages, totalItems }
+    };
+}
+
+function matchCatalogByKeywords(patterns = [], limit = 24, page = 1) {
+    if (!Array.isArray(patterns) || !patterns.length || !seoCatalogList.length) return [];
+    const matched = [];
+    for (const item of seoCatalogList) {
+        if (!item || !item.slug) continue;
+        const hay = `${removeVietnameseAccents(item.name || '')} ${String(item.slug || '').toLowerCase()}`;
+        if (patterns.some(rx => rx.test(hay))) {
+            if (!moviesControl.isBlockedDMCA(item.slug) && !moviesControl.isHidden(item.slug)) {
+                matched.push(item);
+            }
+        }
+    }
+    const start = (Math.max(1, page) - 1) * limit;
+    const currentYear = Math.max(2026, new Date().getFullYear());
+    return matched.slice(start, start + limit).map(m => normalizeSsrListingItem(m, currentYear, false));
+}
+
 function getRelatedSeoMovies(currentSlug, count = 12) {
     const result = [];
     const seen = new Set([String(currentSlug || '').toLowerCase()]);
@@ -4887,7 +4999,7 @@ function normalizeSsrListingItem(m, currentYear, forceBilingual = false) {
     };
 }
 
-async function fetchAndCacheSsrListing({ normalizedListType, category, country, keyword, page, limit, cacheKey }) {
+async function fetchAndCacheSsrListing({ normalizedListType, category, country, year, keyword, page, limit, cacheKey }) {
     if (ssrListingInFlight.has(cacheKey)) return ssrListingInFlight.get(cacheKey);
 
     const p = (async () => {
@@ -4937,15 +5049,26 @@ async function fetchAndCacheSsrListing({ normalizedListType, category, country, 
             } catch (_) {}
         }
 
+        const DIRECT_API_LISTS = new Set([
+            'phim-bo', 'phim-le', 'hoat-hinh', 'tv-shows',
+            'phim-thuyet-minh', 'phim-long-tieng', 'phim-vietsub',
+            'phim-chieu-rap', 'phim-sap-chieu', 'subteam'
+        ]);
+        const effectiveListType = (normalizedListType === 'phim-bo-dang-chieu' || normalizedListType === 'phim-bo-da-xong')
+            ? 'phim-bo'
+            : normalizedListType;
+
         let apiUrl = `https://phimapi.com/danh-sach/phim-moi-cap-nhat?page=${page}`;
         if (keyword) {
             apiUrl = `https://phimapi.com/v1/api/tim-kiem?keyword=${encodeURIComponent(keyword)}&page=${page}&limit=${limit}`;
+        } else if (year) {
+            apiUrl = `https://phimapi.com/v1/api/nam/${encodeURIComponent(year)}?page=${page}&limit=${limit}`;
         } else if (category) {
             apiUrl = `https://phimapi.com/v1/api/the-loai/${encodeURIComponent(category)}?page=${page}&limit=${limit}`;
         } else if (country) {
             apiUrl = `https://phimapi.com/v1/api/quoc-gia/${encodeURIComponent(country)}?page=${page}&limit=${limit}`;
-        } else if (normalizedListType && ['phim-bo', 'phim-le', 'hoat-hinh', 'tv-shows', 'phim-thuyet-minh', 'phim-long-tieng', 'phim-vietsub', 'phim-chieu-rap'].includes(normalizedListType)) {
-            apiUrl = `https://phimapi.com/v1/api/danh-sach/${encodeURIComponent(normalizedListType)}?page=${page}&limit=${limit}`;
+        } else if (effectiveListType && DIRECT_API_LISTS.has(effectiveListType)) {
+            apiUrl = `https://phimapi.com/v1/api/danh-sach/${encodeURIComponent(effectiveListType)}?page=${page}&limit=${limit}`;
         }
 
         try {
@@ -4985,6 +5108,38 @@ async function fetchAndCacheSsrListing({ normalizedListType, category, country, 
             }
         } catch (_e) {}
 
+        // Đặc biệt cho năm phát hành sắp tới (vd: 2027) khi API /nam/2027 chưa có phim: kéo phim-sap-chieu thực tế để trang luôn giàu nội dung SSR
+        if (year && Number(year) >= currentYear) {
+            try {
+                const upResp = await axios.get(`https://phimapi.com/v1/api/danh-sach/phim-sap-chieu?page=${page}&limit=${limit}`, {
+                    timeout: 1800,
+                    httpAgent: cdnHttpAgent,
+                    httpsAgent: cdnHttpsAgent,
+                    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; APhim-SSR-Engine/3.0)' }
+                });
+                const upItems = upResp.data?.data?.items || upResp.data?.items || [];
+                const upPag = upResp.data?.data?.params?.pagination || upResp.data?.pagination || {};
+                if (Array.isArray(upItems) && upItems.length > 0) {
+                    const normalized = filterBlockedSsrItems(
+                        upItems.slice(0, limit).map(m => normalizeSsrListingItem(m, currentYear, false))
+                    );
+                    if (normalized.length > 0) {
+                        const entry = {
+                            time: Date.now(),
+                            items: normalized,
+                            pagination: {
+                                currentPage: parseInt(upPag.currentPage, 10) || page,
+                                totalPages: Math.max(1, parseInt(upPag.totalPages, 10) || 1),
+                                totalItems: parseInt(upPag.totalItems, 10) || normalized.length
+                            }
+                        };
+                        setSsrListingCacheEntry(cacheKey, entry);
+                        return { items: entry.items, pagination: entry.pagination, isFallback: false };
+                    }
+                }
+            } catch (_) {}
+        }
+
         if (keyword) {
             return {
                 items: [],
@@ -5007,11 +5162,12 @@ async function fetchAndCacheSsrListing({ normalizedListType, category, country, 
     return p;
 }
 
-async function getSsrListingData({ listType = '', category = '', country = '', keyword = '', page = 1, limit = 24 } = {}) {
+async function getSsrListingData({ listType = '', category = '', country = '', year = '', keyword = '', page = 1, limit = 24 } = {}) {
     const normalizedListType = listType === 'phim-moi' ? 'phim-moi-cap-nhat' : listType;
     const cleanKeyword = String(keyword || '').trim();
+    const cleanYear = year ? String(year).trim() : '';
     const safePage = Math.max(1, parseInt(page, 10) || 1);
-    const cacheKey = `${normalizedListType}|${category}|${country}|${cleanKeyword.toLowerCase()}|${safePage}|${limit}`;
+    const cacheKey = `${normalizedListType}|${category}|${country}|${cleanYear}|${cleanKeyword.toLowerCase()}|${safePage}|${limit}`;
     const freshTtl = cleanKeyword ? SSR_SEARCH_CACHE_TTL : SSR_LISTING_CACHE_TTL;
     const staleTtl = cleanKeyword ? SSR_SEARCH_STALE_TTL : SSR_LISTING_STALE_TTL;
 
@@ -5030,6 +5186,7 @@ async function getSsrListingData({ listType = '', category = '', country = '', k
                 normalizedListType,
                 category,
                 country,
+                year: cleanYear,
                 keyword: cleanKeyword,
                 page: safePage,
                 limit,
@@ -5047,6 +5204,7 @@ async function getSsrListingData({ listType = '', category = '', country = '', k
         normalizedListType,
         category,
         country,
+        year: cleanYear,
         keyword: cleanKeyword,
         page: safePage,
         limit,
@@ -5095,8 +5253,7 @@ function findCategorySlugByName(catName) {
 
 // 2. Movie Detail Showcase Route: /phim/:slug
 app.get('/phim/:slug', checkBlockedSlug, async (req, res) => {
-    const isLocalHost = req.hostname === 'localhost' || req.hostname === '127.0.0.1' || /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(req.hostname || '');
-    res.setHeader('Cache-Control', isLocalHost ? 'no-store, no-cache, must-revalidate' : 'public, max-age=300, s-maxage=1800, stale-while-revalidate=3600');
+    setPublicEdgeCache(res, { browserSec: 300, edgeSec: 1800, swrSec: 3600 });
     const rawSlug = req.params.slug || '';
     const slug = rawSlug.trim().toLowerCase();
 
@@ -5146,7 +5303,7 @@ app.get('/phim/:slug', checkBlockedSlug, async (req, res) => {
 
     if (meta) {
         if (isCatalogFallbackMeta) {
-            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+            clearPublicEdgeCache(res);
         }
         const isSeries = meta.type === 'series';
         const cleanYear = sanitizeSeoYear(meta.year, currentYear);
@@ -5203,8 +5360,8 @@ app.get('/phim/:slug', checkBlockedSlug, async (req, res) => {
         const mainCategory = cleanCategories[0] || 'Phim Mới';
         const mainCategorySlug = findCategorySlugByName(mainCategory);
         const mainCategoryUrl = mainCategorySlug
-            ? `https://aphim.store/categories?category=${encodeURIComponent(mainCategorySlug)}`
-            : 'https://aphim.store/categories';
+            ? `https://aphim.store/the-loai/${encodeURIComponent(mainCategorySlug)}`
+            : 'https://aphim.store/the-loai';
         const seoRating = getSeoRating(meta, slug);
         const pageUpdatedIso = new Date(Date.now() + 7 * 3600 * 1000).toISOString().replace(/\.\d{3}Z$/, '+07:00');
         res.setHeader('Last-Modified', new Date().toUTCString());
@@ -5301,7 +5458,7 @@ app.get('/phim/:slug', checkBlockedSlug, async (req, res) => {
     }
 
     // Slug không tồn tại trong cả API lẫn kho 25.990 phim -> Trả mã 404 + noindex để chống lỗi Soft-404 trên Google Search Console
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    clearPublicEdgeCache(res);
     res.setHeader('X-Robots-Tag', 'noindex, follow');
     res.status(404);
     const formattedName = slug ? slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : 'Không Tìm Thấy';
@@ -5459,19 +5616,27 @@ app.get([
     return res.redirect(301, target);
 });
 
-// 4. Chuyển hướng các trang tĩnh .html khác sang clean routes
+// 4. Chuyển hướng các trang tĩnh .html khác sang clean routes (1 hop duy nhất)
 app.get('/index.html', (req, res) => res.redirect(301, '/'));
 app.get('/danh-sach.html', (req, res) => {
-    const qs = new URLSearchParams(req.query).toString();
-    res.redirect(301, `/danh-sach${qs ? '?' + qs : ''}`);
+    const rawList = String(req.query.list || req.query.type || '').trim().toLowerCase();
+    const mapped = resolveCleanListSlug(rawList);
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const suffix = page > 1 ? `?page=${page}` : '';
+    if (mapped) return res.redirect(301, `/${mapped}${suffix}`);
+    return res.redirect(301, `/danh-sach${suffix}`);
 });
 app.get('/categories.html', (req, res) => {
-    const qs = new URLSearchParams(req.query).toString();
-    res.redirect(301, `/categories${qs ? '?' + qs : ''}`);
+    const catSlug = String(req.query.category || '').trim().toLowerCase();
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const suffix = page > 1 ? `?page=${page}` : '';
+    return res.redirect(301, catSlug ? `/the-loai/${encodeURIComponent(catSlug)}${suffix}` : `/the-loai${suffix}`);
 });
 app.get('/phim-theo-quoc-gia.html', (req, res) => {
-    const qs = new URLSearchParams(req.query).toString();
-    res.redirect(301, `/phim-theo-quoc-gia${qs ? '?' + qs : ''}`);
+    const countrySlug = String(req.query.country || '').trim().toLowerCase();
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const suffix = page > 1 ? `?page=${page}` : '';
+    return res.redirect(301, countrySlug ? `/quoc-gia/${encodeURIComponent(countrySlug)}${suffix}` : `/quoc-gia${suffix}`);
 });
 app.get('/search.html', (req, res) => {
     const qs = new URLSearchParams(req.query).toString();
@@ -5488,7 +5653,7 @@ app.get([
     '/xem-phim/:slug/:episode',
     '/xem-phim/:slug/:episode/:variant'
 ], checkBlockedSlug, async (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1800, stale-while-revalidate=3600');
+    setPublicEdgeCache(res, { browserSec: 300, edgeSec: 1800, swrSec: 3600 });
     const rawSlug = req.params.slug || req.query.slug || '';
     const slug = rawSlug.trim().toLowerCase();
     const rawEpisode = req.params.episode || req.query.episode || '';
@@ -5691,7 +5856,7 @@ app.get([
         });
 
         if (isWatchCatalogFallback) {
-            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+            clearPublicEdgeCache(res);
         }
         // Smart Canonical URL: Tuyệt đối chính xác theo Phim Lẻ (/full) vs Phim Bộ (/tap-:ep, chuẩn hóa bỏ số 0 ở đầu tap-01 -> tap-1)
         let canonicalUrl = `https://aphim.store/xem-phim/${slug}/full${variantSuffix}`;
@@ -5706,8 +5871,8 @@ app.get([
         const cleanWatchDirectors = Array.isArray(meta.director) ? meta.director.map(d => decodeHtmlEntitiesForSeo(d)).filter(Boolean) : [];
         const mainCategory = isSingleMovie ? 'Phim Lẻ' : (cleanWatchCats[0] || 'Phim Bộ');
         const mainCategoryUrl = isSingleMovie
-            ? 'https://aphim.store/danh-sach?list=phim-le'
-            : (findCategorySlugByName(mainCategory) ? `https://aphim.store/categories?category=${encodeURIComponent(findCategorySlugByName(mainCategory))}` : 'https://aphim.store/danh-sach?list=phim-bo');
+            ? 'https://aphim.store/phim-le'
+            : (findCategorySlugByName(mainCategory) ? `https://aphim.store/the-loai/${encodeURIComponent(findCategorySlugByName(mainCategory))}` : 'https://aphim.store/phim-bo');
 
         const videoThumbnails = [normalizeSeoImageUrl(meta.thumb_url), normalizeSeoImageUrl(meta.poster_url)].filter(Boolean);
         if (!videoThumbnails.length) videoThumbnails.push('https://aphim.store/android-chrome-512x512.png');
@@ -5861,7 +6026,7 @@ app.get([
         });
     }
 
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    clearPublicEdgeCache(res);
     res.setHeader('X-Robots-Tag', 'noindex, follow');
     res.status(404);
     const formattedName = slug ? slug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : 'Không Tìm Thấy';
@@ -5884,66 +6049,99 @@ app.get([
     });
 });
 
-// 3. Category / List Clean Route: /danh-sach, /tat-ca & /danh-sach/:slug
-app.get('/danh-sach/:slug', (req, res) => {
-    const rawSlug = String(req.params.slug || '').trim().toLowerCase();
-    const mappedSlug = rawSlug === 'phim-moi' ? 'phim-moi-cap-nhat' : rawSlug;
-    const params = new URLSearchParams(req.query);
-    params.set('list', mappedSlug);
-    return res.redirect(301, `/danh-sach?${params.toString()}`);
-});
+// ==========================================
+// 🚀 CLEAN DIRECTORY TAXONOMY URLS, VIRAL TOPIC HUBS, RELEASE YEARS & A–Z INDEX
+// ==========================================
+const CLEAN_LIST_SLUGS = new Set([
+    'phim-bo', 'phim-le', 'phim-chieu-rap', 'phim-moi-cap-nhat', 'phim-hot',
+    'phim-thuyet-minh', 'phim-long-tieng', 'phim-vietsub', 'hoat-hinh', 'tv-shows',
+    'phim-bo-dang-chieu', 'phim-bo-da-xong', 'phim-sap-chieu', 'subteam', 'phim-song-ngu'
+]);
 
-app.get(['/danh-sach', '/tat-ca'], async (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=900, stale-while-revalidate=1800');
+const CLEAN_LIST_DIRECT_ROUTES = [
+    '/phim-bo', '/phim-le', '/phim-chieu-rap', '/phim-moi-cap-nhat', '/phim-hot',
+    '/phim-thuyet-minh', '/phim-long-tieng', '/phim-vietsub', '/hoat-hinh', '/tv-shows',
+    '/phim-bo-dang-chieu', '/phim-bo-da-xong', '/phim-sap-chieu', '/subteam'
+];
+
+function resolveCleanListSlug(raw) {
+    const clean = String(raw || '').trim().toLowerCase();
+    if (!clean) return '';
+    if (clean === 'phim-moi') return 'phim-moi-cap-nhat';
+    if (clean === 'truyen-hinh') return 'tv-shows';
+    if (clean === 'phim-chieu') return 'phim-chieu-rap';
+    return CLEAN_LIST_SLUGS.has(clean) ? clean : '';
+}
+
+function buildPaginatedCanonical(basePath, page) {
+    const cleanPath = basePath.startsWith('/') ? basePath : `/${basePath}`;
+    const safePage = Math.max(1, parseInt(page, 10) || 1);
+    return `https://aphim.store${cleanPath}${safePage > 1 ? `?page=${safePage}` : ''}`;
+}
+
+function getListHeading(listType, currentYear) {
+    switch (listType) {
+        case 'phim-bo': return `Phim Bộ Mới Nhất ${currentYear}`;
+        case 'phim-le': return `Phim Lẻ Chiếu Rạp Mới Nhất ${currentYear}`;
+        case 'phim-moi-cap-nhat': return `Phim Mới Cập Nhật ${currentYear}`;
+        case 'hoat-hinh': return `Phim Hoạt Hình Anime Mới Nhất ${currentYear}`;
+        case 'tv-shows': return `TV Shows & Chương Trình Truyền Hình ${currentYear}`;
+        case 'phim-chieu-rap': return `Phim Chiếu Rạp Full HD Mới Nhất ${currentYear}`;
+        case 'phim-thuyet-minh': return `Phim Thuyết Minh Tiếng Việt Hay Nhất ${currentYear}`;
+        case 'phim-long-tieng': return `Phim Lồng Tiếng Hay Nhất ${currentYear}`;
+        case 'phim-vietsub': return `Phim Vietsub Full HD Mới Nhất ${currentYear}`;
+        case 'phim-hot': return `Phim Hot Thịnh Hành Nhất ${currentYear}`;
+        case 'phim-song-ngu': return 'Phim Song Ngữ Chất Lượng Cao';
+        case 'phim-bo-dang-chieu': return `Phim Bộ Đang Chiếu Mới Nhất ${currentYear}`;
+        case 'phim-bo-da-xong': return `Phim Bộ Đã Hoàn Thành Trọn Bộ ${currentYear}`;
+        case 'phim-sap-chieu': return `Phim Sắp Chiếu Mới Nhất ${currentYear}`;
+        case 'subteam': return `Phim Subteam Vietsub Tuyển Chọn ${currentYear}`;
+        default: return `Tất Cả Phim Mới Cập Nhật ${currentYear}`;
+    }
+}
+
+async function renderListDirectory(req, res, listType, canonicalBasePath) {
+    setPublicEdgeCache(res, { browserSec: 300, edgeSec: 900, swrSec: 3600 });
     const currentYear = Math.max(2026, new Date().getFullYear());
-    const rawListType = String(req.query.list || req.query.type || '').trim().toLowerCase();
-    const listType = rawListType === 'phim-moi' ? 'phim-moi-cap-nhat' : rawListType;
-    let listTitle = `Tất Cả Phim Mới Cập Nhật ${currentYear}`;
-    if (listType === 'phim-bo') listTitle = `Phim Bộ Mới Nhất ${currentYear}`;
-    else if (listType === 'phim-le') listTitle = `Phim Lẻ Chiếu Rạp Mới Nhất ${currentYear}`;
-    else if (listType === 'phim-moi-cap-nhat') listTitle = `Phim Mới Cập Nhật ${currentYear}`;
-    else if (listType === 'hoat-hinh') listTitle = `Phim Hoạt Hình Anime Mới Nhất ${currentYear}`;
-    else if (listType === 'tv-shows') listTitle = `TV Shows & Chương Trình Truyền Hình ${currentYear}`;
-    else if (listType === 'phim-chieu-rap') listTitle = `Phim Chiếu Rạp Full HD Mới Nhất ${currentYear}`;
-    else if (listType === 'phim-thuyet-minh') listTitle = `Phim Thuyết Minh Tiếng Việt Hay Nhất ${currentYear}`;
-    else if (listType === 'phim-long-tieng') listTitle = `Phim Lồng Tiếng Hay Nhất ${currentYear}`;
-    else if (listType === 'phim-vietsub') listTitle = `Phim Vietsub Full HD Mới Nhất ${currentYear}`;
-    else if (listType === 'phim-hot') listTitle = `Phim Hot Thịnh Hành Nhất ${currentYear}`;
-    else if (listType === 'phim-song-ngu') listTitle = 'Phim Song Ngữ Chất Lượng Cao';
-    else if (listType === 'phim-bo-dang-chieu') listTitle = `Phim Bộ Đang Chiếu Mới Nhất ${currentYear}`;
-    else if (listType === 'phim-bo-da-xong') listTitle = `Phim Bộ Đã Hoàn Thành Trọn Bộ ${currentYear}`;
-    else if (listType === 'phim-sap-chieu') listTitle = `Phim Sắp Chiếu Mới Nhất ${currentYear}`;
-
-    const canonicalUrl = req.path === '/tat-ca' && !listType
-        ? 'https://aphim.store/tat-ca'
-        : `https://aphim.store/danh-sach${listType ? '?list=' + encodeURIComponent(listType) : ''}`;
-    const ssrLimit = listType === 'phim-song-ngu' ? 16 : 24;
+    const safeListType = listType || 'phim-moi-cap-nhat';
+    const isSongNgu = safeListType === 'phim-song-ngu';
     const reqPage = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const ssrPageToFetch = listType === 'phim-song-ngu' ? reqPage : 1;
+    const ssrLimit = isSongNgu ? 16 : 24;
     const ssrData = await getSsrListingData({
-        listType: listType || 'phim-moi-cap-nhat',
-        page: ssrPageToFetch,
+        listType: safeListType,
+        page: reqPage,
         limit: ssrLimit
     });
     const ssrMovies = ssrData.items || [];
-    const pageTitle = formatSeoTitle(`${listTitle} Vietsub Full HD - APhim`, 65);
-    const pageDesc = formatMetaDescription(`Xem danh sách ${listTitle.toLowerCase()} Vietsub, Thuyết Minh Full HD cập nhật liên tục mỗi ngày, phát nhanh mượt không giật lag tại APhim.`, 155);
+    const listTitle = getListHeading(listType, currentYear);
+    const canonicalUrl = buildPaginatedCanonical(canonicalBasePath, reqPage);
+    const pageSuffix = reqPage > 1 ? ` - Trang ${reqPage}` : '';
+    const pageTitle = isSongNgu
+        ? formatSeoTitle(`Phim Song Ngữ Anh Việt Hay Nhất ${currentYear} Full HD${pageSuffix} - APhim`, 65)
+        : formatSeoTitle(`${listTitle} Vietsub Full HD${pageSuffix} - APhim`, 65);
+    const pageDesc = isSongNgu
+        ? formatMetaDescription(`Tuyển tập phim song ngữ Anh - Việt, Hàn - Việt, Trung - Việt Full HD phụ đề kép Vietsub Thuyết Minh cập nhật mỗi ngày tại APhim.`, 155)
+        : formatMetaDescription(`Xem danh sách ${listTitle.toLowerCase()} Vietsub, Thuyết Minh, Lồng Tiếng, Song Ngữ 4K Full HD cập nhật liên tục mỗi ngày tại APhim.`, 155);
     const pageKeywords = trendsControl.buildTrendingSeoKeywords({
         limit: 12,
         year: currentYear,
-        baseKeywords: [listTitle, `${listTitle} Vietsub`, `${listTitle} Thuyết Minh`]
+        baseKeywords: isSongNgu
+            ? ['phim song ngữ', 'phim phụ đề kép', 'phim song ngữ Anh Việt', 'phim học tiếng Anh Full HD']
+            : [listTitle, `${listTitle} Vietsub`, `${listTitle} Thuyết Minh`]
     });
 
-    res.render('danh-sach', {
+    return res.render('danh-sach', {
         title: pageTitle,
         metaDescription: pageDesc,
         metaKeywords: pageKeywords,
         canonicalUrl: canonicalUrl,
+        activePage: isSongNgu ? 'phim-song-ngu' : safeListType,
         listTitle: listTitle,
-        listType: listType || 'phim-moi-cap-nhat',
+        listType: safeListType,
+        seoRouteContext: { list: safeListType, page: reqPage },
         ssrMovies: ssrMovies,
         ssrPagination: ssrData.pagination,
-        ssrPage: ssrData.pagination?.currentPage || ssrPageToFetch,
+        ssrPage: ssrData.pagination?.currentPage || reqPage,
         schemaData: {
             "@context": "https://schema.org",
             "@type": "CollectionPage",
@@ -5963,69 +6161,50 @@ app.get(['/danh-sach', '/tat-ca'], async (req, res) => {
             }
         }
     });
+}
+
+// 3. Clean Directory List Routes (HTTP 200 trực tiếp — KHÔNG 301 ngược!)
+app.get(CLEAN_LIST_DIRECT_ROUTES, async (req, res) => {
+    const slug = req.path.replace(/^\/+|\/+$/g, '').toLowerCase();
+    return renderListDirectory(req, res, slug, `/${slug}`);
 });
 
 // 3.1 Phim Song Ngữ Dedicated Page: /phim-song-ngu
 app.get('/phim-song-ngu', async (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=900, stale-while-revalidate=1800');
-    const currentYear = Math.max(2026, new Date().getFullYear());
-    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const ssrData = await getSsrListingData({ listType: 'phim-song-ngu', page, limit: 16 });
-    const ssrMovies = ssrData.items || [];
-    const canonicalUrl = `https://aphim.store/phim-song-ngu${page > 1 ? '?page=' + page : ''}`;
-    const pageTitle = formatSeoTitle(`Phim Song Ngữ Anh Việt Hay Nhất ${currentYear} Full HD - APhim`, 65);
-    const pageDesc = formatMetaDescription(`Tuyển tập phim song ngữ Anh - Việt, Hàn - Việt, Trung - Việt Full HD phụ đề kép Vietsub Thuyết Minh cập nhật mỗi ngày tại APhim.`, 155);
-    res.render('danh-sach', {
-        title: pageTitle,
-        metaDescription: pageDesc,
-        metaKeywords: trendsControl.buildTrendingSeoKeywords({
-            limit: 12,
-            year: currentYear,
-            baseKeywords: ['phim song ngữ', 'phim phụ đề kép', 'phim song ngữ Anh Việt', 'phim học tiếng Anh Full HD']
-        }),
-        canonicalUrl: canonicalUrl,
-        activePage: 'phim-song-ngu',
-        listType: 'phim-song-ngu',
-        listTitle: 'Phim Song Ngữ Chất Lượng Cao',
-        ssrMovies: ssrMovies,
-        ssrPagination: ssrData.pagination,
-        ssrPage: ssrData.pagination?.currentPage || page,
-        schemaData: {
-            "@context": "https://schema.org",
-            "@type": "CollectionPage",
-            "name": pageTitle,
-            "description": pageDesc,
-            "url": canonicalUrl,
-            "inLanguage": "vi-VN",
-            "mainEntity": {
-                "@type": "ItemList",
-                "numberOfItems": ssrMovies.length,
-                "itemListElement": ssrMovies.slice(0, 24).map((m, idx) => ({
-                    "@type": "ListItem",
-                    "position": idx + 1,
-                    "name": m.name,
-                    "url": `https://aphim.store/phim/${m.slug}`
-                }))
-            }
-        }
-    });
+    return renderListDirectory(req, res, 'phim-song-ngu', '/phim-song-ngu');
 });
 
-// 3.2 Redirect các URL SEO cũ về trang đúng (tránh 404)
+// 3.2 Legacy /danh-sach/:slug -> Single-hop 301 trực tiếp tới Clean URL
+app.get('/danh-sach/:slug', (req, res) => {
+    const rawSlug = String(req.params.slug || '').trim().toLowerCase();
+    const mapped = resolveCleanListSlug(rawSlug);
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const suffix = page > 1 ? `?page=${page}` : '';
+    if (mapped) {
+        return res.redirect(301, `/${mapped}${suffix}`);
+    }
+    return res.redirect(301, `/danh-sach${suffix}`);
+});
+
+// 3.3 /danh-sach & /tat-ca: 301 nếu có ?list=<mapped>, HTTP 200 sạch khi không có ?list
+app.get(['/danh-sach', '/tat-ca'], async (req, res) => {
+    const rawListType = String(req.query.list || req.query.type || '').trim().toLowerCase();
+    const mapped = resolveCleanListSlug(rawListType);
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    if (mapped) {
+        return res.redirect(301, `/${mapped}${page > 1 ? `?page=${page}` : ''}`);
+    }
+    const basePath = req.path === '/tat-ca' ? '/tat-ca' : '/danh-sach';
+    return renderListDirectory(req, res, '', basePath);
+});
+
+// 3.4 Legacy Alias 301 Redirects (Single-hop -> Clean URLs, ZERO loops!)
 app.get(['/phim', '/xem-phim'], (req, res) => res.redirect(301, '/danh-sach'));
-app.get('/phim-bo', (req, res) => res.redirect(301, '/danh-sach?list=phim-bo'));
-app.get('/phim-le', (req, res) => res.redirect(301, '/danh-sach?list=phim-le'));
-app.get('/phim-moi-cap-nhat', (req, res) => res.redirect(301, '/danh-sach?list=phim-moi-cap-nhat'));
-app.get('/phim-hot', (req, res) => res.redirect(301, '/danh-sach?list=phim-hot'));
-app.get('/phim-thuyet-minh', (req, res) => res.redirect(301, '/danh-sach?list=phim-thuyet-minh'));
-app.get('/the-loai', (req, res) => res.redirect(301, '/categories'));
-app.get('/the-loai/:slug', (req, res) => res.redirect(301, `/categories?category=${encodeURIComponent(req.params.slug)}`));
-app.get('/quoc-gia', (req, res) => res.redirect(301, '/phim-theo-quoc-gia'));
-app.get('/quoc-gia/:slug', (req, res) => res.redirect(301, `/phim-theo-quoc-gia?country=${encodeURIComponent(req.params.slug)}`));
-app.get('/truyen-hinh', (req, res) => res.redirect(301, '/danh-sach?list=tv-shows'));
+app.get('/phim-moi', (req, res) => res.redirect(301, '/phim-moi-cap-nhat'));
+app.get('/truyen-hinh', (req, res) => res.redirect(301, '/tv-shows'));
+app.get('/phim-chieu', (req, res) => res.redirect(301, '/phim-chieu-rap'));
 app.get('/thuvi', (req, res) => res.redirect(301, '/profile?tab=favorites'));
 app.get(['/dien-vien', '/dang-chieu', '/lich-chieu', '/ghep-phim'], (req, res) => res.redirect(301, '/danh-sach'));
-app.get('/phim-chieu', (req, res) => res.redirect(301, '/danh-sach?list=phim-chieu-rap'));
 
 // 3.5 Account & Profile Routes: /profile, /tai-khoan, /tai-khoan/:tab
 const ALLOWED_PROFILE_TABS = new Set(['account', 'shop', 'favorites', 'history', 'watchlist', 'cinema', 'achievements', 'settings', 'notifications', 'password', 'matkhau']);
@@ -6083,28 +6262,35 @@ app.get('/search', async (req, res) => {
     });
 });
 
-// 5. Category filter Clean Route: /categories
-app.get('/categories', async (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=900, stale-while-revalidate=1800');
+// 5. Category Clean Directory Routes: /the-loai & /the-loai/:slug (HTTP 200) + Legacy 301 /categories
+async function renderCategoryDirectory(req, res, rawCatSlug) {
+    setPublicEdgeCache(res, { browserSec: 300, edgeSec: 900, swrSec: 3600 });
     const currentYear = Math.max(2026, new Date().getFullYear());
-    const catSlug = String(req.query.category || '').trim().toLowerCase();
+    const catSlug = String(rawCatSlug || '').trim().toLowerCase();
+    const extraCountry = String(req.query.country || '').trim().toLowerCase();
+    const extraQuery = String(req.query.q || req.query.keyword || '').trim();
+    const reqPage = Math.max(1, parseInt(req.query.page, 10) || 1);
     const catName = CATEGORY_NAMES_MAP[catSlug] || (catSlug ? catSlug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : '');
     const titleText = catName ? `Phim ${catName} Hay Nhất ${currentYear}` : `Khám Phá Thể Loại Phim Hay ${currentYear}`;
-    const canonicalUrl = `https://aphim.store/categories${catSlug ? '?category=' + encodeURIComponent(catSlug) : ''}`;
-    const ssrData = await getSsrListingData({ category: catSlug || 'chinh-kich', limit: 24 });
+    const basePath = catSlug ? `/the-loai/${encodeURIComponent(catSlug)}` : '/the-loai';
+    const canonicalUrl = buildPaginatedCanonical(basePath, reqPage);
+    const ssrData = await getSsrListingData({ category: catSlug || 'chinh-kich', page: reqPage, limit: 24 });
     const ssrMovies = ssrData.items || [];
-    const pageTitle = formatSeoTitle(`${titleText} Vietsub Full HD - APhim`, 65);
-    const pageDesc = formatMetaDescription(`Tổng hợp kho phim ${catName ? catName.toLowerCase() : 'đa dạng thể loại'} hay mới nhất ${currentYear} Vietsub, Thuyết Minh Full HD 4K siêu mượt tại APhim.`, 155);
+    const pageSuffix = reqPage > 1 ? ` - Trang ${reqPage}` : '';
+    const pageTitle = formatSeoTitle(`${titleText} Vietsub Full HD${pageSuffix} - APhim`, 65);
+    const pageDesc = formatMetaDescription(`Tổng hợp kho phim ${catName ? catName.toLowerCase() : 'đa dạng thể loại'} hay mới nhất ${currentYear} Vietsub, Thuyết Minh, Lồng Tiếng, Song Ngữ 4K siêu mượt tại APhim.`, 155);
 
-    res.render('categories', {
+    return res.render('categories', {
         title: pageTitle,
         metaDescription: pageDesc,
         metaKeywords: trendsControl.buildTrendingSeoKeywords({ category: catName, limit: 12, year: currentYear }),
         canonicalUrl: canonicalUrl,
+        categorySlug: catSlug,
         categoryHeading: titleText,
+        seoRouteContext: { category: catSlug, country: extraCountry, keyword: extraQuery, page: reqPage },
         ssrMovies: ssrMovies,
         ssrPagination: ssrData.pagination,
-        ssrPage: ssrData.pagination?.currentPage || 1,
+        ssrPage: ssrData.pagination?.currentPage || reqPage,
         schemaData: {
             "@context": "https://schema.org",
             "@type": "CollectionPage",
@@ -6124,30 +6310,57 @@ app.get('/categories', async (req, res) => {
             }
         }
     });
+}
+
+app.get(['/the-loai', '/the-loai/:slug'], async (req, res) => {
+    const rawSlug = String(req.params.slug || '').trim();
+    const cleanSlug = rawSlug.toLowerCase();
+    if (rawSlug && rawSlug !== cleanSlug) {
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        return res.redirect(301, `/the-loai/${encodeURIComponent(cleanSlug)}${page > 1 ? `?page=${page}` : ''}`);
+    }
+    return renderCategoryDirectory(req, res, cleanSlug);
 });
 
-// 6. Country Clean Route: /phim-theo-quoc-gia
-app.get('/phim-theo-quoc-gia', async (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=900, stale-while-revalidate=1800');
+app.get('/categories', (req, res) => {
+    const catSlug = String(req.query.category || '').trim().toLowerCase();
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const keepParams = new URLSearchParams();
+    if (page > 1) keepParams.set('page', String(page));
+    if (req.query.country) keepParams.set('country', String(req.query.country).trim().toLowerCase());
+    if (req.query.q) keepParams.set('q', String(req.query.q).trim());
+    const qs = keepParams.toString();
+    const target = catSlug ? `/the-loai/${encodeURIComponent(catSlug)}` : '/the-loai';
+    return res.redirect(301, `${target}${qs ? `?${qs}` : ''}`);
+});
+
+// 6. Country Clean Directory Routes: /quoc-gia & /quoc-gia/:slug (HTTP 200) + Legacy 301 /phim-theo-quoc-gia
+async function renderCountryDirectory(req, res, rawCountrySlug) {
+    setPublicEdgeCache(res, { browserSec: 300, edgeSec: 900, swrSec: 3600 });
     const currentYear = Math.max(2026, new Date().getFullYear());
-    const countrySlug = String(req.query.country || '').trim().toLowerCase();
+    const countrySlug = String(rawCountrySlug || '').trim().toLowerCase();
+    const reqPage = Math.max(1, parseInt(req.query.page, 10) || 1);
     const countryName = COUNTRY_NAMES_MAP[countrySlug] || (countrySlug ? countrySlug.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') : '');
     const titleText = countryName ? `Phim ${countryName} Mới Nhất ${currentYear}` : `Phim Theo Quốc Gia Hay Nhất ${currentYear}`;
-    const canonicalUrl = `https://aphim.store/phim-theo-quoc-gia${countrySlug ? '?country=' + encodeURIComponent(countrySlug) : ''}`;
-    const ssrData = await getSsrListingData({ country: countrySlug || 'viet-nam', limit: 24 });
+    const basePath = countrySlug ? `/quoc-gia/${encodeURIComponent(countrySlug)}` : '/quoc-gia';
+    const canonicalUrl = buildPaginatedCanonical(basePath, reqPage);
+    const ssrData = await getSsrListingData({ country: countrySlug || 'viet-nam', page: reqPage, limit: 24 });
     const ssrMovies = ssrData.items || [];
-    const pageTitle = formatSeoTitle(`${titleText} Vietsub Full HD - APhim`, 65);
-    const pageDesc = formatMetaDescription(`Kho phim ${countryName || 'Hàn Quốc, Trung Quốc, Âu Mỹ, Việt Nam'} mới nhất ${currentYear} Vietsub, Thuyết Minh Full HD tốc độ cao tại APhim.`, 155);
+    const pageSuffix = reqPage > 1 ? ` - Trang ${reqPage}` : '';
+    const pageTitle = formatSeoTitle(`${titleText} Vietsub Full HD${pageSuffix} - APhim`, 65);
+    const pageDesc = formatMetaDescription(`Kho phim ${countryName || 'Hàn Quốc, Trung Quốc, Âu Mỹ, Việt Nam'} mới nhất ${currentYear} Vietsub, Thuyết Minh, Lồng Tiếng, Song Ngữ 4K tốc độ cao tại APhim.`, 155);
 
-    res.render('phim-theo-quoc-gia', {
+    return res.render('phim-theo-quoc-gia', {
         title: pageTitle,
         metaDescription: pageDesc,
         metaKeywords: trendsControl.buildTrendingSeoKeywords({ country: countryName, limit: 12, year: currentYear }),
         canonicalUrl: canonicalUrl,
+        countrySlug: countrySlug,
         countryHeading: titleText,
+        seoRouteContext: { country: countrySlug, page: reqPage },
         ssrMovies: ssrMovies,
         ssrPagination: ssrData.pagination,
-        ssrPage: ssrData.pagination?.currentPage || 1,
+        ssrPage: ssrData.pagination?.currentPage || reqPage,
         schemaData: {
             "@context": "https://schema.org",
             "@type": "CollectionPage",
@@ -6165,6 +6378,595 @@ app.get('/phim-theo-quoc-gia', async (req, res) => {
                     "url": `https://aphim.store/phim/${m.slug}`
                 }))
             }
+        }
+    });
+}
+
+app.get(['/quoc-gia', '/quoc-gia/:slug'], async (req, res) => {
+    const rawSlug = String(req.params.slug || '').trim();
+    const cleanSlug = rawSlug.toLowerCase();
+    if (rawSlug && rawSlug !== cleanSlug) {
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        return res.redirect(301, `/quoc-gia/${encodeURIComponent(cleanSlug)}${page > 1 ? `?page=${page}` : ''}`);
+    }
+    return renderCountryDirectory(req, res, cleanSlug);
+});
+
+app.get('/phim-theo-quoc-gia', (req, res) => {
+    const countrySlug = String(req.query.country || '').trim().toLowerCase();
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const suffix = page > 1 ? `?page=${page}` : '';
+    const target = countrySlug ? `/quoc-gia/${encodeURIComponent(countrySlug)}` : '/quoc-gia';
+    return res.redirect(301, `${target}${suffix}`);
+});
+
+// 6.2 Release Year SEO Hub: /nam-phat-hanh & /nam-phat-hanh/:year (2000..2027 — Express 5 safe!)
+const RELEASE_YEAR_MIN = 2000;
+const RELEASE_YEAR_MAX = 2027;
+const RELEASE_YEARS_LIST = Array.from({ length: RELEASE_YEAR_MAX - RELEASE_YEAR_MIN + 1 }, (_, i) => RELEASE_YEAR_MAX - i);
+
+app.get(['/nam-phat-hanh', '/nam-phat-hanh/:year'], async (req, res) => {
+    const rawYear = req.params.year !== undefined ? String(req.params.year).trim() : '';
+    const hasExplicitYear = rawYear.length > 0;
+    if (hasExplicitYear) {
+        if (!/^\d{4}$/.test(rawYear)) {
+            clearPublicEdgeCache(res);
+            res.setHeader('X-Robots-Tag', 'noindex, follow');
+            return res.status(404).render('nam-phat-hanh', {
+                title: formatSeoTitle('Không Tìm Thấy Năm Phát Hành - APhim', 65),
+                metaDescription: formatMetaDescription('Khám phá kho phim mới phát hành theo từng năm từ 2000 đến 2027 Full HD Vietsub, Thuyết Minh tại APhim.', 155),
+                canonicalUrl: 'https://aphim.store/nam-phat-hanh',
+                noindex: true,
+                robotsMeta: 'noindex, follow',
+                selectedYear: '',
+                displayYear: 2026,
+                yearsList: RELEASE_YEARS_LIST,
+                yearHeading: 'Không Tìm Thấy Năm Phát Hành',
+                yearIntro: 'Năm phát hành bạn tìm không hợp lệ. Vui lòng chọn năm phát hành từ 2000 đến 2027 bên dưới.',
+                ssrMovies: [],
+                ssrPagination: { currentPage: 1, totalPages: 1, totalItems: 0 },
+                ssrPage: 1,
+                seoRouteContext: { year: '' }
+            });
+        }
+        const parsedY = parseInt(rawYear, 10);
+        if (parsedY < RELEASE_YEAR_MIN || parsedY > RELEASE_YEAR_MAX) {
+            clearPublicEdgeCache(res);
+            res.setHeader('X-Robots-Tag', 'noindex, follow');
+            return res.status(404).render('nam-phat-hanh', {
+                title: formatSeoTitle(`Phim Năm ${rawYear} - Không Tìm Thấy - APhim`, 65),
+                metaDescription: formatMetaDescription('Khám phá kho phim theo năm phát hành từ 2000 đến 2027 Full HD Vietsub, Thuyết Minh tại APhim.', 155),
+                canonicalUrl: 'https://aphim.store/nam-phat-hanh',
+                noindex: true,
+                robotsMeta: 'noindex, follow',
+                selectedYear: '',
+                displayYear: 2026,
+                yearsList: RELEASE_YEARS_LIST,
+                yearHeading: `Không Có Dữ Liệu Phim Năm ${rawYear}`,
+                yearIntro: 'APhim hiện lưu trữ tuyển tập phim phát hành từ năm 2000 đến 2027. Chọn năm bạn muốn khám phá ngay bên dưới.',
+                ssrMovies: [],
+                ssrPagination: { currentPage: 1, totalPages: 1, totalItems: 0 },
+                ssrPage: 1,
+                seoRouteContext: { year: '' }
+            });
+        }
+    }
+
+    setPublicEdgeCache(res, { browserSec: 300, edgeSec: 1800, swrSec: 7200 });
+    const currentYear = Math.max(2026, new Date().getFullYear());
+    const targetYear = hasExplicitYear ? parseInt(rawYear, 10) : currentYear;
+    const reqPage = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const ssrData = await getSsrListingData({ year: String(targetYear), page: reqPage, limit: 24 });
+    const ssrMovies = ssrData.items || [];
+    const basePath = hasExplicitYear ? `/nam-phat-hanh/${targetYear}` : '/nam-phat-hanh';
+    const canonicalUrl = buildPaginatedCanonical(basePath, reqPage);
+    const pageSuffix = reqPage > 1 ? ` - Trang ${reqPage}` : '';
+    const isUpcomingYear = targetYear >= 2027;
+    const yearHeading = hasExplicitYear
+        ? (isUpcomingYear ? `Phim Mới ${targetYear} & Phim Chiếu Rạp Sắp Ra Mắt ${targetYear}` : `Phim Mới ${targetYear} Hay Nhất Full HD`)
+        : `Phim Theo Năm Phát Hành (${RELEASE_YEAR_MAX} – ${RELEASE_YEAR_MIN})`;
+    const pageTitle = hasExplicitYear
+        ? formatSeoTitle(`${isUpcomingYear ? `Phim Chiếu Rạp & Phim Mới ${targetYear}` : `Phim Mới ${targetYear} Hay Nhất`} Vietsub Full HD${pageSuffix} - APhim`, 65)
+        : formatSeoTitle(`Phim Theo Năm Phát Hành 2027, 2026 Full HD${pageSuffix} - APhim`, 65);
+    const pageDesc = hasExplicitYear
+        ? formatMetaDescription(
+            isUpcomingYear
+                ? `Cập nhật sớm nhất danh sách phim mới ${targetYear}, phim chiếu rạp ${targetYear} bom tấn sắp ra mắt Vietsub, Thuyết Minh, Lồng Tiếng, Song Ngữ 4K tại APhim.`
+                : `Tuyển tập phim mới ${targetYear} hay nhất gồm phim chiếu rạp, phim bộ, phim lẻ, anime ${targetYear} Vietsub, Thuyết Minh, Lồng Tiếng, Song Ngữ Full HD 4K tại APhim.`,
+            155
+        )
+        : formatMetaDescription(`Khám phá kho phim online theo từng năm phát hành từ 2027, 2026 đến 2000. Phim mới, phim chiếu rạp Vietsub, Thuyết Minh, Song Ngữ 4K miễn phí tại APhim.`, 155);
+    const yearIntro = hasExplicitYear
+        ? (isUpcomingYear
+            ? `Đón đầu danh sách phim mới ${targetYear} và các siêu phẩm phim chiếu rạp ${targetYear} đáng mong chờ nhất năm. APhim cập nhật liên tục lịch phát sóng, trailer và bản đẹp Full HD 4K Vietsub, Thuyết Minh, Lồng Tiếng & Song Ngữ sớm nhất ngay khi ra mắt.`
+            : `Tổng hợp đầy đủ kho phim phát hành năm ${targetYear} hay nhất từ điện ảnh Hàn Quốc, Trung Quốc, Âu Mỹ, Nhật Bản đến phim Việt Nam chiếu rạp. Hỗ trợ xem mượt mà chuẩn Full HD 4K Vietsub, Thuyết Minh, Lồng Tiếng và Song Ngữ miễn phí tại APhim.`)
+        : `Tra cứu nhanh kho phim đồ sộ theo từng năm phát hành từ bom tấn phim mới 2026, phim chiếu rạp 2027 sắp ra mắt cho đến những kiệt tác điện ảnh kinh điển giai đoạn 2000–2025.`;
+
+    const breadcrumbItems = [
+        { "@type": "ListItem", "position": 1, "name": "Trang Chủ", "item": "https://aphim.store/" },
+        { "@type": "ListItem", "position": 2, "name": "Năm Phát Hành", "item": "https://aphim.store/nam-phat-hanh" }
+    ];
+    if (hasExplicitYear) {
+        breadcrumbItems.push({ "@type": "ListItem", "position": 3, "name": `Phim Năm ${targetYear}`, "item": canonicalUrl });
+    }
+
+    return res.render('nam-phat-hanh', {
+        title: pageTitle,
+        metaDescription: pageDesc,
+        metaKeywords: trendsControl.buildTrendingSeoKeywords({
+            limit: 12,
+            year: targetYear,
+            baseKeywords: [`phim mới ${targetYear}`, `phim chiếu rạp ${targetYear}`, `phim hay ${targetYear}`, `phim bộ ${targetYear}`]
+        }),
+        canonicalUrl,
+        selectedYear: hasExplicitYear ? String(targetYear) : '',
+        displayYear: targetYear,
+        yearsList: RELEASE_YEARS_LIST,
+        yearHeading,
+        yearIntro,
+        ssrMovies,
+        ssrPagination: ssrData.pagination,
+        ssrPage: ssrData.pagination?.currentPage || reqPage,
+        seoRouteContext: { year: hasExplicitYear ? String(targetYear) : '', page: reqPage },
+        schemaData: {
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "CollectionPage",
+                    "name": pageTitle,
+                    "description": pageDesc,
+                    "url": canonicalUrl,
+                    "inLanguage": "vi-VN",
+                    "mainEntity": {
+                        "@type": "ItemList",
+                        "numberOfItems": ssrMovies.length,
+                        "itemListElement": ssrMovies.slice(0, 24).map((m, idx) => ({
+                            "@type": "ListItem",
+                            "position": idx + 1,
+                            "name": m.name,
+                            "url": `https://aphim.store/phim/${m.slug}`
+                        }))
+                    }
+                },
+                {
+                    "@type": "BreadcrumbList",
+                    "itemListElement": breadcrumbItems
+                }
+            ]
+        }
+    });
+});
+
+// 6.3 Curated Viral Topic Hubs: /chu-de & /chu-de/:slug (12 Canonical Slugs đồng bộ 100% với sitemap)
+const VIRAL_TOPIC_HUBS = [
+    {
+        slug: 'hot-ran-ran',
+        title: 'Phim Hot Rần Rần Đang Gây Bão',
+        shortName: 'Hot Rần Rần',
+        badge: 'Xu Hướng',
+        accent: 'from-rose-500/25 via-orange-500/20 to-amber-500/10',
+        borderAccent: 'border-rose-400/30',
+        intro: 'Tuyển tập những bộ phim hot rần rần đang làm mưa làm gió khắp mạng xã hội, dẫn đầu xu hướng tìm kiếm mỗi ngày. Từ phim bộ Hàn Quốc, Trung Quốc gây sốt đến bom tấn Âu Mỹ Full HD 4K Vietsub, Thuyết Minh và Song Ngữ.',
+        keywords: ['phim hot rần rần', 'phim đang gây bão 2026', 'phim thịnh hành nhất', 'top phim hot'],
+        source: { listType: 'phim-moi-cap-nhat' }
+    },
+    {
+        slug: 'chua-lanh-tam-hon',
+        title: 'Phim Chữa Lành Tâm Hồn Nhẹ Nhàng',
+        shortName: 'Chữa Lành Tâm Hồn',
+        badge: 'Healing',
+        accent: 'from-emerald-500/25 via-teal-500/20 to-cyan-500/10',
+        borderAccent: 'border-emerald-400/30',
+        intro: 'Dành cho những ngày mệt mỏi cần một góc bình yên: kho phim chữa lành tâm hồn nhẹ nhàng, giàu cảm xúc về gia đình, tình bạn, tuổi trẻ và hành trình tìm lại niềm vui sống, đầy đủ Vietsub, Thuyết Minh và Song Ngữ.',
+        keywords: ['phim chữa lành', 'phim healing nhẹ nhàng', 'phim tâm lý gia đình hay', 'phim ấm áp'],
+        source: { category: 'gia-dinh' },
+        catalogPatterns: [/chua-lanh|gia-dinh|mua-he|binh-yen|am-ap|hanh-phuc|ngay-nang|khu-vuon/i]
+    },
+    {
+        slug: 'thanh-xuan-vuon-truong',
+        title: 'Phim Thanh Xuân Vườn Trường Học Đường',
+        shortName: 'Thanh Xuân Vườn Trường',
+        badge: 'Học Đường',
+        accent: 'from-sky-500/25 via-blue-500/20 to-indigo-500/10',
+        borderAccent: 'border-sky-400/30',
+        intro: 'Sống lại những năm tháng rực rỡ nhất với tuyển tập phim thanh xuân vườn trường, tình đầu ngây ngô, tình bạn học trò cực cuốn từ Hàn Quốc, Trung Quốc, Thái Lan và Nhật Bản Full HD Vietsub & Thuyết Minh.',
+        keywords: ['phim thanh xuân vườn trường', 'phim học đường hay', 'phim tình cảm học sinh', 'thanh xuân 2026'],
+        source: { category: 'hoc-duong' },
+        catalogPatterns: [/thanh-xuan|vuon-truong|hoc-duong|tuoi-18|tuoi-tre|lop-hoc|nam-ay|tinh-dau/i]
+    },
+    {
+        slug: 'cay-hoai-khong-chan',
+        title: 'Phim Cày Hoài Không Chán Đỉnh Cao',
+        shortName: 'Cày Hoài Không Chán',
+        badge: 'Binge-Watch',
+        accent: 'from-amber-500/25 via-yellow-500/20 to-orange-500/10',
+        borderAccent: 'border-amber-400/30',
+        intro: 'Những siêu phẩm phim bộ dài tập và series đỉnh cao kịch bản chặt chẽ, càng xem càng cuốn khiến bạn cày xuyên đêm không muốn dừng. Trọn bộ Full HD Vietsub, Thuyết Minh, Lồng Tiếng mượt mà tại APhim.',
+        keywords: ['phim cày hoài không chán', 'phim bộ hay nhất', 'phim bộ trọn bộ vietsub', 'series đỉnh cao'],
+        source: { listType: 'phim-bo' }
+    },
+    {
+        slug: 'chuyen-the-tu-van-hoc',
+        title: 'Phim Chuyển Thể Từ Tiểu Thuyết & Văn Học',
+        shortName: 'Chuyển Thể Văn Học',
+        badge: 'Nguyên Tác',
+        accent: 'from-violet-500/25 via-purple-500/20 to-fuchsia-500/10',
+        borderAccent: 'border-violet-400/30',
+        intro: 'Khám phá những tác phẩm điện ảnh và phim bộ chuyển thể xuất sắc từ tiểu thuyết ngôn tình, trinh thám, kỳ ảo và kiệt tác văn học kinh điển. Hình ảnh trau chuốt, nội dung sâu sắc chuẩn Full HD 4K.',
+        keywords: ['phim chuyển thể tiểu thuyết', 'phim chuyển thể văn học', 'phim ngôn tình chuyển thể', 'chính kịch hay'],
+        source: { category: 'chinh-kich' }
+    },
+    {
+        slug: 'co-trang-huyen-huyen',
+        title: 'Phim Cổ Trang Huyền Huyễn Tiên Hiệp',
+        shortName: 'Cổ Trang Huyền Huyễn',
+        badge: 'Tiên Hiệp',
+        accent: 'from-cyan-500/25 via-teal-500/20 to-emerald-500/10',
+        borderAccent: 'border-cyan-400/30',
+        intro: 'Đắm chìm vào thế giới tiên hiệp kỳ ảo, kiếm hiệp giang hồ, cung đấu quyền mưu và huyền huyễn mãn nhãn kỹ xảo 4K. Tuyển tập phim cổ trang Trung Quốc, Hàn Quốc mới nhất Vietsub & Thuyết Minh.',
+        keywords: ['phim cổ trang huyền huyễn', 'phim tiên hiệp hay', 'phim cổ trang trung quốc 2026', 'kiếm hiệp 4k'],
+        source: { category: 'co-trang' },
+        catalogPatterns: [/tien-hiep|huyen-huyen|co-trang|kiem-hiep|truong-an|vo-lam|tu-tien|thien-ha/i]
+    },
+    {
+        slug: 'dam-my-bl',
+        title: 'Phim Đam Mỹ BL — Tài Liệu Ngành Y BL',
+        shortName: 'Đam Mỹ BL',
+        badge: 'BL Series',
+        accent: 'from-blue-500/25 via-indigo-500/20 to-violet-500/10',
+        borderAccent: 'border-blue-400/30',
+        intro: 'Tuyển chọn kho phim Đam Mỹ BL (Boys Love) đình đám từ Thái Lan, Hàn Quốc, Đài Loan, Nhật Bản và Trung Quốc — những câu chuyện tình cảm ngọt ngào, sâu lắng và giàu chemistry nhất, cập nhật Vietsub Full HD liên tục.',
+        keywords: ['phim đam mỹ bl', 'phim bl thái lan', 'phim boy love vietsub', 'tài liệu ngành y bl'],
+        source: { category: 'tinh-cam' },
+        catalogPatterns: [/dam-my|boy-love|\bbl\b|tinh-anh-em|nam-than|song-nam|tinh-yeu-cua-anh|chang-trai/i]
+    },
+    {
+        slug: 'bach-hop-gl',
+        title: 'Phim Bách Hợp GL — Tài Liệu Ngành Y GL',
+        shortName: 'Bách Hợp GL',
+        badge: 'GL Series',
+        accent: 'from-pink-500/25 via-rose-500/20 to-fuchsia-500/10',
+        borderAccent: 'border-pink-400/30',
+        intro: 'Kho phim Bách Hợp GL (Girls Love) tuyển chọn tinh tế từ điện ảnh Thái Lan, Hàn Quốc, Nhật Bản, Âu Mỹ với những thước phim lãng mạn, thẩm mỹ cao và kịch bản lôi cuốn nhất, đầy đủ phụ đề Vietsub & Song Ngữ.',
+        keywords: ['phim bách hợp gl', 'phim gl thái lan', 'phim girl love vietsub', 'tài liệu ngành y gl'],
+        source: { category: 'tinh-cam' },
+        catalogPatterns: [/bach-hop|girl-love|\bgl\b|co-nang|nu-chinh|cong-chua|tinh-yeu-nu|chi-dep/i]
+    },
+    {
+        slug: 'phim-4k-sieu-net',
+        title: 'Phim 4K Siêu Nét Chiếu Rạp Full HD',
+        shortName: 'Phim 4K Siêu Nét',
+        badge: 'Ultra 4K',
+        accent: 'from-amber-400/25 via-yellow-500/20 to-amber-600/10',
+        borderAccent: 'border-amber-300/35',
+        intro: 'Trải nghiệm hình ảnh sắc nét từng khung hình với kho phim 4K Ultra HD & Full HD 1080p bitrate cao, âm thanh sống động chuẩn rạp chiếu ngay trên TV, PC và điện thoại, tốc độ tải siêu nhanh không giật lag.',
+        keywords: ['phim 4k siêu nét', 'phim chiếu rạp 4k', 'xem phim full hd 1080p', 'phim chất lượng cao'],
+        source: { listType: 'phim-chieu-rap' }
+    },
+    {
+        slug: 'kinh-di-am-anh',
+        title: 'Phim Kinh Dị Ám Ảnh Ma Quái Hay Nhất',
+        shortName: 'Kinh Dị Ám Ảnh',
+        badge: 'Kinh Dị',
+        accent: 'from-red-600/25 via-rose-700/20 to-zinc-800/30',
+        borderAccent: 'border-red-500/35',
+        intro: 'Thử thách lòng can đảm với danh sách phim kinh dị ám ảnh, tâm linh ma quái, trừ tà và sinh tồn nghẹt thở nhất từ Thái Lan, Hàn Quốc, Indonesia, Hollywood đến Việt Nam — bản Full HD không che mờ, Vietsub & Thuyết Minh.',
+        keywords: ['phim kinh dị ám ảnh', 'phim ma thái lan hay', 'phim kinh dị tâm linh 2026', 'phim kinh dị vietsub'],
+        source: { category: 'kinh-di' },
+        catalogPatterns: [/kinh-di|ma-quai|quy-du|linh-hon|am-anh|xac-song|tru-ta|ngoi-nha-ma/i]
+    },
+    {
+        slug: 'chieu-rap-bom-tan',
+        title: 'Phim Chiếu Rạp Bom Tấn Mới Nhất',
+        shortName: 'Chiếu Rạp Bom Tấn',
+        badge: 'Box Office',
+        accent: 'from-orange-500/25 via-red-500/20 to-amber-500/10',
+        borderAccent: 'border-orange-400/35',
+        intro: 'Cập nhật nhanh nhất các siêu phẩm phim chiếu rạp bom tấn phòng vé Hollywood, Hàn Quốc, Trung Quốc và Việt Nam bản đẹp sắc nét Full HD 4K, hỗ trợ Vietsub, Thuyết Minh, Lồng Tiếng và Song Ngữ.',
+        keywords: ['phim chiếu rạp bom tấn', 'phim chiếu rạp mới nhất 2026', 'bom tấn hollywood full hd', 'phim lẻ rạp'],
+        source: { category: 'hanh-dong' }
+    },
+    {
+        slug: 'xuyen-khong-trong-sinh',
+        title: 'Phim Xuyên Không Trọng Sinh Hấp Dẫn',
+        shortName: 'Xuyên Không Trọng Sinh',
+        badge: 'Xuyên Không',
+        accent: 'from-indigo-500/25 via-purple-500/20 to-cyan-500/10',
+        borderAccent: 'border-indigo-400/35',
+        intro: 'Những màn xuyên không về cổ đại, du hành thời gian, trọng sinh báo thù và thay đổi vận mệnh cực sảng khoái. Tuyển tập phim xuyên không, trọng sinh hay nhất từ phim bộ Hoa ngữ, Hàn Quốc đến Anime Isekai.',
+        keywords: ['phim xuyên không trọng sinh', 'phim xuyên không cổ đại', 'phim trọng sinh báo thù', 'anime isekai'],
+        source: { category: 'gia-tuong' },
+        catalogPatterns: [/xuyen-khong|trong-sinh|du-hanh-thoi-gian|tro-ve-qua-khu|isekai|tai-sinh|hoan-hon/i]
+    }
+];
+
+const VIRAL_TOPIC_MAP = new Map(VIRAL_TOPIC_HUBS.map(t => [t.slug, t]));
+
+async function fetchTopicHubMovies(topic, page = 1, limit = 24) {
+    const safePage = Math.max(1, parseInt(page, 10) || 1);
+    const primary = await getSsrListingData({
+        listType: topic.source?.listType || '',
+        category: topic.source?.category || '',
+        country: topic.source?.country || '',
+        page: safePage,
+        limit
+    });
+    const baseItems = Array.isArray(primary.items) ? primary.items : [];
+    if (safePage === 1 && Array.isArray(topic.catalogPatterns) && topic.catalogPatterns.length > 0) {
+        const curatedHits = matchCatalogByKeywords(topic.catalogPatterns, 12, 1);
+        if (curatedHits.length > 0) {
+            const seen = new Set();
+            const merged = [];
+            for (const m of [...curatedHits, ...baseItems]) {
+                if (m && m.slug && !seen.has(m.slug)) {
+                    seen.add(m.slug);
+                    merged.push(m);
+                    if (merged.length >= limit) break;
+                }
+            }
+            return { items: merged, pagination: primary.pagination };
+        }
+    }
+    return { items: baseItems, pagination: primary.pagination };
+}
+
+app.get(['/chu-de', '/chu-de/:slug'], async (req, res) => {
+    const rawSlug = req.params.slug !== undefined ? String(req.params.slug).trim() : '';
+    const cleanSlug = rawSlug.toLowerCase();
+    const currentYear = Math.max(2026, new Date().getFullYear());
+    const reqPage = Math.max(1, parseInt(req.query.page, 10) || 1);
+
+    if (rawSlug && rawSlug !== cleanSlug) {
+        return res.redirect(301, `/chu-de/${encodeURIComponent(cleanSlug)}${reqPage > 1 ? `?page=${reqPage}` : ''}`);
+    }
+
+    // Index hub: /chu-de
+    if (!cleanSlug) {
+        setPublicEdgeCache(res, { browserSec: 300, edgeSec: 1800, swrSec: 7200 });
+        const ssrData = await getSsrListingData({ listType: 'phim-moi-cap-nhat', page: reqPage, limit: 24 });
+        const ssrMovies = ssrData.items || [];
+        const canonicalUrl = buildPaginatedCanonical('/chu-de', reqPage);
+        const pageSuffix = reqPage > 1 ? ` - Trang ${reqPage}` : '';
+        const pageTitle = formatSeoTitle(`Chủ Đề Phim Hot Tuyển Chọn Hay Nhất ${currentYear}${pageSuffix} - APhim`, 65);
+        const pageDesc = formatMetaDescription(`Khám phá 12 chủ đề phim hot rần rần ${currentYear}: Chữa lành, Thanh xuân, Cổ trang huyền huyễn, Đam mỹ BL, Bách hợp GL, Xuyên không, 4K siêu nét tại APhim.`, 155);
+        return res.render('chu-de', {
+            title: pageTitle,
+            metaDescription: pageDesc,
+            metaKeywords: trendsControl.buildTrendingSeoKeywords({
+                limit: 12,
+                year: currentYear,
+                baseKeywords: ['chủ đề phim hay', 'phim hot rần rần', 'phim chữa lành', 'phim cổ trang huyền huyễn', 'phim xuyên không trọng sinh']
+            }),
+            canonicalUrl,
+            isTopicIndex: true,
+            activeTopic: null,
+            topics: VIRAL_TOPIC_HUBS,
+            topicHeading: `Chủ Đề Phim Hot Tuyển Chọn ${currentYear}`,
+            topicIntro: `Khám phá 12 bộ sưu tập chủ đề phim tuyển chọn kỹ lưỡng theo cảm xúc và gu xem phim của khán giả Việt: từ phim hot rần rần, chữa lành tâm hồn, thanh xuân vườn trường đến cổ trang huyền huyễn, xuyên không trọng sinh và phim 4K siêu nét.`,
+            ssrMovies,
+            ssrPagination: ssrData.pagination,
+            ssrPage: ssrData.pagination?.currentPage || reqPage,
+            seoRouteContext: { topic: '', page: reqPage },
+            schemaData: {
+                "@context": "https://schema.org",
+                "@graph": [
+                    {
+                        "@type": "CollectionPage",
+                        "name": pageTitle,
+                        "description": pageDesc,
+                        "url": canonicalUrl,
+                        "inLanguage": "vi-VN",
+                        "mainEntity": {
+                            "@type": "ItemList",
+                            "numberOfItems": VIRAL_TOPIC_HUBS.length,
+                            "itemListElement": VIRAL_TOPIC_HUBS.map((t, idx) => ({
+                                "@type": "ListItem",
+                                "position": idx + 1,
+                                "name": t.title,
+                                "url": `https://aphim.store/chu-de/${t.slug}`
+                            }))
+                        }
+                    },
+                    {
+                        "@type": "BreadcrumbList",
+                        "itemListElement": [
+                            { "@type": "ListItem", "position": 1, "name": "Trang Chủ", "item": "https://aphim.store/" },
+                            { "@type": "ListItem", "position": 2, "name": "Chủ Đề Phim", "item": "https://aphim.store/chu-de" }
+                        ]
+                    }
+                ]
+            }
+        });
+    }
+
+    const topic = VIRAL_TOPIC_MAP.get(cleanSlug);
+    if (!topic) {
+        clearPublicEdgeCache(res);
+        res.setHeader('X-Robots-Tag', 'noindex, follow');
+        return res.status(404).render('chu-de', {
+            title: formatSeoTitle('Không Tìm Thấy Chủ Đề Phim - APhim', 65),
+            metaDescription: formatMetaDescription('Khám phá 12 chủ đề phim tuyển chọn Full HD Vietsub, Thuyết Minh, Song Ngữ tại APhim.', 155),
+            canonicalUrl: 'https://aphim.store/chu-de',
+            noindex: true,
+            robotsMeta: 'noindex, follow',
+            isTopicIndex: true,
+            activeTopic: null,
+            topics: VIRAL_TOPIC_HUBS,
+            topicHeading: 'Không Tìm Thấy Chủ Đề Phim',
+            topicIntro: 'Chủ đề bạn tìm không tồn tại. Hãy khám phá 12 chủ đề phim tuyển chọn đang hot nhất bên dưới.',
+            ssrMovies: [],
+            ssrPagination: { currentPage: 1, totalPages: 1, totalItems: 0 },
+            ssrPage: 1,
+            seoRouteContext: { topic: '' }
+        });
+    }
+
+    setPublicEdgeCache(res, { browserSec: 300, edgeSec: 1800, swrSec: 7200 });
+    const topicData = await fetchTopicHubMovies(topic, reqPage, 24);
+    const ssrMovies = topicData.items || [];
+    const canonicalUrl = buildPaginatedCanonical(`/chu-de/${topic.slug}`, reqPage);
+    const pageSuffix = reqPage > 1 ? ` - Trang ${reqPage}` : '';
+    const pageTitle = formatSeoTitle(`${topic.title} ${currentYear}${pageSuffix} - APhim`, 65);
+    const pageDesc = formatMetaDescription(`${topic.title} mới nhất ${currentYear} Full HD 4K Vietsub, Thuyết Minh, Lồng Tiếng, Song Ngữ miễn phí mượt mà tại APhim.`, 155);
+
+    return res.render('chu-de', {
+        title: pageTitle,
+        metaDescription: pageDesc,
+        metaKeywords: trendsControl.buildTrendingSeoKeywords({
+            limit: 12,
+            year: currentYear,
+            baseKeywords: topic.keywords
+        }),
+        canonicalUrl,
+        isTopicIndex: false,
+        activeTopic: topic,
+        topics: VIRAL_TOPIC_HUBS,
+        topicHeading: topic.title,
+        topicIntro: topic.intro,
+        ssrMovies,
+        ssrPagination: topicData.pagination,
+        ssrPage: topicData.pagination?.currentPage || reqPage,
+        seoRouteContext: { topic: topic.slug, page: reqPage },
+        schemaData: {
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "CollectionPage",
+                    "name": pageTitle,
+                    "description": pageDesc,
+                    "url": canonicalUrl,
+                    "inLanguage": "vi-VN",
+                    "mainEntity": {
+                        "@type": "ItemList",
+                        "numberOfItems": ssrMovies.length,
+                        "itemListElement": ssrMovies.slice(0, 24).map((m, idx) => ({
+                            "@type": "ListItem",
+                            "position": idx + 1,
+                            "name": m.name,
+                            "url": `https://aphim.store/phim/${m.slug}`
+                        }))
+                    }
+                },
+                {
+                    "@type": "BreadcrumbList",
+                    "itemListElement": [
+                        { "@type": "ListItem", "position": 1, "name": "Trang Chủ", "item": "https://aphim.store/" },
+                        { "@type": "ListItem", "position": 2, "name": "Chủ Đề Phim", "item": "https://aphim.store/chu-de" },
+                        { "@type": "ListItem", "position": 3, "name": topic.title, "item": canonicalUrl }
+                    ]
+                }
+            ]
+        }
+    });
+});
+
+// 6.4 Fast SSR A–Z Movie Directory: /az-list & /az-list/:letter (0ms RAM Catalog)
+app.get(['/az-list', '/az-list/:letter'], (req, res) => {
+    const rawLetter = req.params.letter !== undefined ? String(req.params.letter).trim() : '';
+    const reqPage = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const pageSuffixQuery = reqPage > 1 ? `?page=${reqPage}` : '';
+
+    if (rawLetter) {
+        const lower = rawLetter.toLowerCase();
+        if (lower === 'all') {
+            return res.redirect(301, `/az-list${pageSuffixQuery}`);
+        }
+        if (lower === '#') {
+            return res.redirect(301, `/az-list/0-9${pageSuffixQuery}`);
+        }
+        if (rawLetter !== lower && AZ_LETTER_SET.has(lower)) {
+            return res.redirect(301, `/az-list/${lower}${pageSuffixQuery}`);
+        }
+        if (!AZ_LETTER_SET.has(lower)) {
+            clearPublicEdgeCache(res);
+            res.setHeader('X-Robots-Tag', 'noindex, follow');
+            return res.status(404).render('az-list', {
+                title: formatSeoTitle('Danh Sách Phim A–Z - Không Tìm Thấy - APhim', 65),
+                metaDescription: formatMetaDescription('Tra cứu toàn bộ kho phim online theo bảng chữ cái A đến Z tại APhim.', 155),
+                canonicalUrl: 'https://aphim.store/az-list',
+                noindex: true,
+                robotsMeta: 'noindex, follow',
+                activeLetter: '',
+                letters: AZ_LETTERS,
+                azHeading: 'Không Tìm Thấy Mục Chữ Cái',
+                ssrMovies: [],
+                ssrPagination: { currentPage: 1, totalPages: 1, totalItems: 0 },
+                ssrPage: 1,
+                seoRouteContext: { az: '' }
+            });
+        }
+    }
+
+    setPublicEdgeCache(res, { browserSec: 300, edgeSec: 1800, swrSec: 7200 });
+    const letterKey = rawLetter ? rawLetter.toLowerCase() : 'all';
+    const currentYear = Math.max(2026, new Date().getFullYear());
+    const azData = getAzCatalogPage(letterKey, reqPage, 48);
+    const ssrMovies = azData.items || [];
+    const curPage = azData.pagination.currentPage;
+    const basePath = letterKey === 'all' ? '/az-list' : `/az-list/${letterKey}`;
+    const canonicalUrl = buildPaginatedCanonical(basePath, curPage);
+    const letterDisplay = letterKey === 'all' ? 'A–Z' : (letterKey === '0-9' ? '0–9' : letterKey.toUpperCase());
+    const pageSuffix = curPage > 1 ? ` - Trang ${curPage}` : '';
+    const azHeading = letterKey === 'all'
+        ? `Danh Sách Phim A–Z Đầy Đủ Nhất (${azData.pagination.totalItems.toLocaleString('vi-VN')}+ Phim)`
+        : `Danh Sách Phim Bắt Đầu Bằng "${letterDisplay}" (${azData.pagination.totalItems.toLocaleString('vi-VN')} Phim)`;
+    const pageTitle = letterKey === 'all'
+        ? formatSeoTitle(`Danh Sách Phim A-Z Đầy Đủ Nhất ${currentYear}${pageSuffix} - APhim`, 65)
+        : formatSeoTitle(`Danh Sách Phim Chữ ${letterDisplay} Full HD${pageSuffix} - APhim`, 65);
+    const pageDesc = letterKey === 'all'
+        ? formatMetaDescription(`Tra cứu nhanh hơn ${azData.pagination.totalItems.toLocaleString('vi-VN')} tựa phim bộ, phim lẻ, phim chiếu rạp, anime theo bảng chữ cái A–Z Full HD Vietsub, Thuyết Minh tại APhim.`, 155)
+        : formatMetaDescription(`Tuyển tập ${azData.pagination.totalItems.toLocaleString('vi-VN')} bộ phim bắt đầu bằng "${letterDisplay}" chuẩn Full HD Vietsub, Thuyết Minh, Lồng Tiếng, Song Ngữ tại APhim.`, 155);
+
+    const bcItems = [
+        { "@type": "ListItem", "position": 1, "name": "Trang Chủ", "item": "https://aphim.store/" },
+        { "@type": "ListItem", "position": 2, "name": "Danh Sách Phim A–Z", "item": "https://aphim.store/az-list" }
+    ];
+    if (letterKey !== 'all') {
+        bcItems.push({ "@type": "ListItem", "position": 3, "name": `Chữ ${letterDisplay}`, "item": canonicalUrl });
+    }
+
+    return res.render('az-list', {
+        title: pageTitle,
+        metaDescription: pageDesc,
+        metaKeywords: trendsControl.buildTrendingSeoKeywords({
+            limit: 10,
+            year: currentYear,
+            baseKeywords: ['danh sách phim a-z', `phim chữ ${letterDisplay}`, 'kho phim đầy đủ aphim']
+        }),
+        canonicalUrl,
+        activeLetter: letterKey,
+        letterDisplay,
+        letters: AZ_LETTERS,
+        azHeading,
+        ssrMovies,
+        ssrPagination: azData.pagination,
+        ssrPage: curPage,
+        seoRouteContext: { az: letterKey, page: curPage },
+        schemaData: {
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "CollectionPage",
+                    "name": pageTitle,
+                    "description": pageDesc,
+                    "url": canonicalUrl,
+                    "inLanguage": "vi-VN",
+                    "mainEntity": {
+                        "@type": "ItemList",
+                        "numberOfItems": ssrMovies.length,
+                        "itemListElement": ssrMovies.slice(0, 48).map((m, idx) => ({
+                            "@type": "ListItem",
+                            "position": idx + 1,
+                            "name": m.name,
+                            "url": `https://aphim.store/phim/${m.slug}`
+                        }))
+                    }
+                },
+                {
+                    "@type": "BreadcrumbList",
+                    "itemListElement": bcItems
+                }
+            ]
         }
     });
 });
@@ -6172,7 +6974,7 @@ app.get('/phim-theo-quoc-gia', async (req, res) => {
 // 7. Hỏi - Đáp Route: /hoi-dap
 app.get(['/hoi-dap', '/faq'], (req, res) => {
     if (req.path === '/faq') return res.redirect(301, '/hoi-dap');
-    res.setHeader('Cache-Control', 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400');
+    setPublicEdgeCache(res, { browserSec: 600, edgeSec: 3600, swrSec: 86400 });
     const title = formatSeoTitle('Hỏi Đáp & Hướng Dẫn Xem Phim Online Full HD - APhim', 65);
     const metaDescription = formatMetaDescription('Giải đáp mọi thắc mắc khi xem phim online Full HD Vietsub, Thuyết Minh, Lồng Tiếng, Song Ngữ và cách khắc phục lỗi phát tại APhim.', 155);
     res.render('hoi-dap', {
@@ -6192,7 +6994,7 @@ app.get(['/hoi-dap', '/faq'], (req, res) => {
 
 // 8. Chính Sách Bảo Mật Route: /chinh-sach-bao-mat
 app.get('/chinh-sach-bao-mat', (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400');
+    setPublicEdgeCache(res, { browserSec: 600, edgeSec: 3600, swrSec: 86400 });
     const title = formatSeoTitle('Chính Sách Bảo Mật Thông Tin Người Dùng - APhim', 65);
     const metaDescription = formatMetaDescription('Cam kết bảo mật thông tin cá nhân, cookie và quyền riêng tư của thành viên khi xem phim trực tuyến miễn phí tại APhim.', 155);
     res.render('chinh-sach-bao-mat', {
@@ -6212,7 +7014,7 @@ app.get('/chinh-sach-bao-mat', (req, res) => {
 
 // 9. Điều Khoản Sử Dụng Route: /dieu-khoan-su-dung
 app.get('/dieu-khoan-su-dung', (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400');
+    setPublicEdgeCache(res, { browserSec: 600, edgeSec: 3600, swrSec: 86400 });
     const title = formatSeoTitle('Điều Khoản Sử Dụng Dịch Vụ Xem Phim Online - APhim', 65);
     const metaDescription = formatMetaDescription('Quy định, điều khoản sử dụng dịch vụ xem phim online Full HD và trách nhiệm bản quyền nội dung tại website APhim.', 155);
     res.render('dieu-khoan-su-dung', {
@@ -6232,7 +7034,7 @@ app.get('/dieu-khoan-su-dung', (req, res) => {
 
 // 10. Giới Thiệu Route: /gioi-thieu
 app.get('/gioi-thieu', (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400');
+    setPublicEdgeCache(res, { browserSec: 600, edgeSec: 3600, swrSec: 86400 });
     const title = formatSeoTitle('Giới Thiệu APhim - Xem Phim Online Full HD 4K Vietsub', 65);
     const metaDescription = formatMetaDescription('Khám phá APhim - Nền tảng xem phim online miễn phí chất lượng cao Full HD 4K Vietsub, Thuyết Minh, Lồng Tiếng và Song Ngữ mượt mà.', 155);
     res.render('gioi-thieu', {
@@ -6257,7 +7059,7 @@ app.get('/gioi-thieu', (req, res) => {
 
 // 11. Liên Hệ Route: /lien-he
 app.get('/lien-he', (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=600, s-maxage=3600, stale-while-revalidate=86400');
+    setPublicEdgeCache(res, { browserSec: 600, edgeSec: 3600, swrSec: 86400 });
     const title = formatSeoTitle('Liên Hệ Hỗ Trợ & Báo Lỗi Phim 24/7 - APhim', 65);
     const metaDescription = formatMetaDescription('Liên hệ đội ngũ hỗ trợ kỹ thuật 24/7, yêu cầu phim mới, báo lỗi tập phim hoặc hợp tác quảng cáo cùng nền tảng APhim.', 155);
     res.render('lien-he', {

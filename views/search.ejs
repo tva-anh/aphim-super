@@ -259,17 +259,20 @@
                 Tìm kiếm nhanh hàng chục nghìn bộ phim Vietsub, Thuyết Minh và Song Ngữ Anh - Việt chất lượng Full HD mượt mà tại APhim Super:
             </p>
             <div class="seo-discovery-grid text-xs">
-                <a href="/danh-sach?list=phim-moi-cap-nhat" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Mới 2026</a>
-                <a href="/danh-sach?list=phim-bo" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Bộ Hot</a>
-                <a href="/danh-sach?list=phim-le" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Lẻ 2026</a>
+                <a href="/phim-moi-cap-nhat" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Mới 2026</a>
+                <a href="/phim-bo" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Bộ Hot</a>
+                <a href="/phim-le" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Lẻ 2026</a>
                 <a href="/phim-song-ngu" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Song Ngữ</a>
-                <a href="/categories?category=hanh-dong" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hành Động</a>
-                <a href="/categories?category=tinh-cam" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Tình Cảm</a>
-                <a href="/categories?category=co-trang" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Cổ Trang</a>
-                <a href="/categories?category=hoat-hinh" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hoạt Hình</a>
-                <a href="/phim-theo-quoc-gia?country=han-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hàn Quốc</a>
-                <a href="/phim-theo-quoc-gia?country=trung-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Trung Quốc</a>
-                <a href="/phim-theo-quoc-gia?country=au-my" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Âu Mỹ</a>
+                <a href="/the-loai/hanh-dong" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hành Động</a>
+                <a href="/the-loai/tinh-cam" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Tình Cảm</a>
+                <a href="/the-loai/co-trang" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Cổ Trang</a>
+                <a href="/hoat-hinh" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hoạt Hình</a>
+                <a href="/quoc-gia/han-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hàn Quốc</a>
+                <a href="/quoc-gia/trung-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Trung Quốc</a>
+                <a href="/quoc-gia/au-my" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Âu Mỹ</a>
+                <a href="/chu-de" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Chủ Đề Hot</a>
+                <a href="/nam-phat-hanh/2026" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Năm 2026</a>
+                <a href="/az-list" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Danh Sách A–Z</a>
                 <a href="/phim-ngan" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Ngắn Hot</a>
             </div>
         </section>
@@ -342,17 +345,29 @@
             if (panel) panel.classList.toggle('hidden');
         };
 
+        const CLEAN_LIST_PATHS = new Set([
+            'phim-bo', 'phim-le', 'phim-chieu-rap', 'phim-moi-cap-nhat', 'phim-hot',
+            'phim-thuyet-minh', 'phim-long-tieng', 'phim-vietsub', 'hoat-hinh', 'tv-shows',
+            'phim-bo-dang-chieu', 'phim-bo-da-xong', 'phim-sap-chieu', 'subteam', 'phim-song-ngu'
+        ]);
+
         window.applyFilterPanel = function() {
-            const selectedCat = window.selectedCategoryPill || document.getElementById('filterCategory')?.value;
-            const selectedCountry = document.getElementById('filterCountry')?.value;
-            const selectedList = document.getElementById('filterList')?.value;
+            const selectedCat = (window.selectedCategoryPill || document.getElementById('filterCategory')?.value || '').trim().toLowerCase();
+            const selectedCountry = (document.getElementById('filterCountry')?.value || '').trim().toLowerCase();
+            const selectedList = (document.getElementById('filterList')?.value || '').trim().toLowerCase();
+            const selectedYear = (document.getElementById('filterYear')?.value || '').trim();
+            const selectedAZ = (window.selectedAZ || '').trim();
 
             if (selectedCat) {
-                window.location.href = '/categories?category=' + encodeURIComponent(selectedCat);
+                window.location.href = '/the-loai/' + encodeURIComponent(selectedCat);
             } else if (selectedCountry) {
-                window.location.href = '/phim-theo-quoc-gia?country=' + encodeURIComponent(selectedCountry);
+                window.location.href = '/quoc-gia/' + encodeURIComponent(selectedCountry);
+            } else if (/^\d{4}$/.test(selectedYear)) {
+                window.location.href = '/nam-phat-hanh/' + selectedYear;
+            } else if (selectedAZ) {
+                window.location.href = '/az-list/' + (selectedAZ === '#' ? '0-9' : encodeURIComponent(selectedAZ.toLowerCase()));
             } else if (selectedList) {
-                window.location.href = '/danh-sach?list=' + encodeURIComponent(selectedList);
+                window.location.href = CLEAN_LIST_PATHS.has(selectedList) ? ('/' + selectedList) : ('/the-loai/' + encodeURIComponent(selectedList));
             }
         };
 

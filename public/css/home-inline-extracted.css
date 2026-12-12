@@ -1,0 +1,557 @@
+/* Extracted static styles from views/index.ejs (SEO HTML Weight Diet) */
+
+/* === Block 1: Bilingual country rows (.sn-country-section) === */
+/* ---- Khung chung: KHÔNG có nền bọc riêng, nằm trực tiếp trên nền trang như các mục khác ---- */
+                    .sn-country-section { width: 100%; margin-top: 18px; }
+                    .sn-country-frame { position: relative; padding: 0; background: none; border: none; box-shadow: none; }
+
+                    /* ---- Đầu khung: 2 dòng chữ, KHÔNG icon / KHÔNG pill / KHÔNG gạch ngang ---- */
+                    .sn-frame-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 2px 2px 14px; }
+                    .sn-frame-title { display: flex; flex-direction: column; gap: 3px; }
+                    .sn-frame-line1 { font-size: 20.5px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; line-height: 1.2; color: #fff; text-shadow: none !important; filter: none !important; }
+                    html.light-mode .sn-frame-line1 { color: #1c1917; text-shadow: none !important; }
+                    /* Dòng 2: chữ trộn màu */
+                    .sn-frame-line2 {
+                        font-size: 15px; font-weight: 800; letter-spacing: .2px; line-height: 1.25;
+                        background: linear-gradient(92deg, #a78bfa 0%, #fbbf24 48%, #22d3ee 100%);
+                        -webkit-background-clip: text; background-clip: text;
+                        -webkit-text-fill-color: transparent; color: transparent;
+                        text-shadow: none !important; filter: none !important;
+                    }
+                    html.light-mode .sn-frame-line2 {
+                        background: linear-gradient(92deg, #7c3aed 0%, #b45309 48%, #0e7490 100%);
+                        -webkit-background-clip: text; background-clip: text;
+                        text-shadow: none !important; filter: none !important;
+                    }
+                    .sn-frame-link { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; font-weight: 700; opacity: .72; transition: opacity .2s ease; text-shadow: none !important; }
+                    .sn-frame-link:hover { opacity: 1; }
+
+                    /* ---- Từng hàng quốc gia: ĐÃ XÓA đường kẻ ngang giữa các hàng + vạch nhỏ dưới tên nước (cả 2 màn) ---- */
+                    .sn-country-row { display: flex; align-items: flex-start; gap: 18px; padding: 14px 0; }
+                    .sn-country-row + .sn-country-row { padding-top: 14px; }
+                    .sn-title-col { flex: 0 0 128px; width: 128px; padding-top: 4px; }
+                    .sn-title { font-size: 17px; line-height: 1.22; font-weight: 900; margin-bottom: 6px; text-shadow: none !important; filter: none !important; }
+                    .sn-title-bar { display: none; }
+                    .sn-more { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; opacity: .6; transition: opacity .2s ease; text-shadow: none !important; }
+                    .sn-more:hover { opacity: 1; }
+                    .sn-korea .sn-title-col { color: #a78bfa; }
+                    .sn-china .sn-title-col { color: #fbbf24; }
+                    .sn-usuk .sn-title-col { color: #22d3ee; }
+                    /* Tiêu đề là thẻ h2 nên phải thắng các quy định h2 set mau !important;
+                       dung -webkit-text-fill-color !important de khong mau chu nao de duoc phan to chu */
+                    .sn-korea .sn-title-col .sn-title {
+                        background: linear-gradient(92deg, #a78bfa 0%, #c084fc 52%, #f0abfc 100%);
+                        -webkit-background-clip: text; background-clip: text;
+                        -webkit-text-fill-color: transparent !important; color: transparent !important;
+                        text-shadow: none !important; filter: none !important;
+                    }
+                    .sn-china .sn-title-col .sn-title {
+                        background: linear-gradient(92deg, #fde68a 0%, #fbbf24 55%, #fb923c 100%);
+                        -webkit-background-clip: text; background-clip: text;
+                        -webkit-text-fill-color: transparent !important; color: transparent !important;
+                        text-shadow: none !important; filter: none !important;
+                    }
+                    .sn-usuk .sn-title-col .sn-title {
+                        background: linear-gradient(92deg, #67e8f9 0%, #22d3ee 52%, #818cf8 100%);
+                        -webkit-background-clip: text; background-clip: text;
+                        -webkit-text-fill-color: transparent !important; color: transparent !important;
+                        text-shadow: none !important; filter: none !important;
+                    }
+                    html.light-mode .sn-korea .sn-title-col { color: #7c3aed; }
+                    html.light-mode .sn-china .sn-title-col { color: #b45309; }
+                    html.light-mode .sn-usuk .sn-title-col { color: #0e7490; }
+                    html.light-mode .sn-korea .sn-title-col .sn-title { background: linear-gradient(92deg, #7c3aed 0%, #a21caf 55%, #c026d3 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent !important; color: transparent !important; text-shadow: none !important; filter: none !important; }
+                    html.light-mode .sn-china .sn-title-col .sn-title { background: linear-gradient(92deg, #d97706 0%, #b45309 55%, #be123c 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent !important; color: transparent !important; text-shadow: none !important; filter: none !important; }
+                    html.light-mode .sn-usuk .sn-title-col .sn-title { background: linear-gradient(92deg, #0891b2 0%, #0e7490 52%, #4338ca 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent !important; color: transparent !important; text-shadow: none !important; filter: none !important; }
+
+                    /* ---- Nút bấm chuyển hướng < > trên thanh tiêu đề hàng (Đồng bộ chuẩn như Phim Rạp & Phim Đề Cử) ---- */
+                    .sn-title-right { display: inline-flex; align-items: center; gap: 10px; }
+                    .sn-header-nav { display: inline-flex; align-items: center; gap: 6px; }
+                    .sn-nav-arrow-btn {
+                        width: 28px; height: 28px; border-radius: 9999px;
+                        display: inline-flex; align-items: center; justify-content: center;
+                        border: none; outline: none; cursor: pointer;
+                        background: rgba(255, 255, 255, 0.12); color: #ffffff;
+                        transition: all 0.2s ease; flex-shrink: 0;
+                    }
+                    .sn-nav-arrow-btn:hover { background: #ff6a00; color: #ffffff; transform: scale(1.08); }
+                    .sn-korea .sn-nav-arrow-btn:hover { background: #a855f7; }
+                    .sn-china .sn-nav-arrow-btn:hover { background: #fbbf24; color: #18181b; }
+                    .sn-usuk .sn-nav-arrow-btn:hover { background: #22d3ee; color: #18181b; }
+                    .sn-nav-arrow-btn svg { width: 14px; height: 14px; display: block; }
+                    html.light-mode .sn-nav-arrow-btn { background: rgba(0, 0, 0, 0.07); color: #18181b; }
+                    html.light-mode .sn-korea .sn-nav-arrow-btn:hover { background: #7c3aed; color: #fff; }
+                    html.light-mode .sn-china .sn-nav-arrow-btn:hover { background: #b45309; color: #fff; }
+                    html.light-mode .sn-usuk .sn-nav-arrow-btn:hover { background: #0e7490; color: #fff; }
+
+                    /* ---- Hàng thẻ ngang (120FPS Native Hardware Glide Chuẩn như Phim Đề Cử & Phim Rạp) ---- */
+                    .sn-body { position: relative; flex: 1; min-width: 0; }
+                    .sn-track {
+                        display: flex !important;
+                        flex-wrap: nowrap !important;
+                        gap: 12px !important;
+                        overflow-x: auto !important;
+                        overflow-y: hidden !important;
+                        padding: 4px 2px 10px !important;
+                        scrollbar-width: none !important;
+                        -ms-overflow-style: none !important;
+                        overscroll-behavior-x: contain !important;
+                        -webkit-overflow-scrolling: touch !important;
+                        touch-action: pan-x pan-y !important;
+                        scroll-behavior: auto !important;
+                        scroll-snap-type: none !important;
+                        cursor: pointer;
+                        user-select: none !important;
+                        -webkit-user-select: none !important;
+                    }
+                    .sn-track:active { cursor: pointer; }
+                    .sn-track::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+
+                    /* Khóa kéo ảnh trên Mobile để vuốt lướt ngang mượt mà 100% không bị vấp */
+                    .sn-country-frame .sn-track .sn-row-card img {
+                        pointer-events: none !important;
+                        -webkit-user-drag: none !important;
+                        user-select: none !important;
+                    }
+
+                    /* ---- RỘNG THẺ DESKTOP ---- */
+                    .sn-country-frame .sn-track .sn-row-card { flex: 0 0 auto !important; width: 268px !important; flex-shrink: 0 !important; }
+                    @media (min-width: 1024px) and (max-width: 1279px) { .sn-country-frame .sn-track .sn-row-card { width: 232px !important; } }
+                    @media (min-width: 1600px) { .sn-country-frame .sn-track .sn-row-card { width: 300px !important; } }
+                    @media (min-width: 1900px) { .sn-country-frame .sn-track .sn-row-card { width: 324px !important; } }
+
+                    /* ---- Mũi tên điều hướng nổi (desktop hover) ---- */
+                    /* Đã hợp nhất nút chuyển hướng < > lên thanh tiêu đề chuẩn như Phim Rạp & Phim Đề Cử */
+                    .sn-nav { display: none !important; }
+
+                    /* ---- MOBILE (≤1023px): TIÊU ĐỀ Ở TRÊN + NÚT < > + HÀNG TRƯỢT NGANG LƯỚT ÊM KHÔNG SNAP ---- */
+                    @media (max-width: 1023px) {
+                        .sn-country-section { margin-top: 10px; }
+                        .sn-frame-head { padding: 0 0 8px; gap: 10px; align-items: flex-start; }
+                        .sn-frame-line1 { font-size: 18px; }
+                        .sn-frame-line2 { font-size: 13px; }
+                        .sn-frame-link { font-size: 12.5px; line-height: 1.72; }
+
+                        .sn-country-row { flex-direction: column; align-items: stretch; gap: 4px; padding: 9px 0; }
+                        .sn-country-row + .sn-country-row { padding-top: 9px; }
+
+                        /* Tiêu đề quốc gia + "Xem toàn bộ >" + Nút < > nằm trên cùng 1 dòng */
+                        .sn-title-col {
+                            flex: 0 0 auto; width: 100%; padding-top: 0;
+                            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+                        }
+                        .sn-title { margin-bottom: 0; font-size: 15px; }
+                        .sn-title-bar { display: none; }
+                        .sn-title-right { display: inline-flex; align-items: center; gap: 8px; }
+                        .sn-more { flex: 0 0 auto; font-size: 11.5px; opacity: .72; }
+
+                        .sn-body { width: 100%; min-width: 0; }
+                        /* Bỏ scroll-snap để lướt ngang tự nhiên 120fps chuẩn như mục Phim Đề Cử */
+                        .sn-track {
+                            gap: 10px !important;
+                            padding: 4px 2px 8px !important;
+                            scroll-snap-type: none !important;
+                            -webkit-overflow-scrolling: touch !important;
+                            touch-action: pan-x pan-y !important;
+                            overscroll-behavior-x: contain !important;
+                        }
+                        /* Kích thước thẻ vừa vặn hiển thị 2.3 thẻ (thẻ thứ 3 nhô ra rõ rệt để báo hiệu lướt ngang) */
+                        .sn-country-frame .sn-track .sn-row-card {
+                            flex: 0 0 188px !important;
+                            width: 188px !important;
+                            max-width: 188px !important;
+                            scroll-snap-align: none !important;
+                        }
+                        .sn-nav { display: none !important; }
+                    }
+
+                    /* Thu nhỏ dần theo cỡ màn điện thoại */
+                    @media (max-width: 639px) {
+                        .sn-frame-line1 { font-size: 16px; }
+                        .sn-frame-line2 { font-size: 12px; }
+                        .sn-title { font-size: 14px; }
+                    }
+                    @media (max-width: 480px) {
+                        .sn-country-frame .sn-track .sn-row-card {
+                            flex: 0 0 178px !important;
+                            width: 178px !important;
+                            max-width: 178px !important;
+                        }
+                    }
+                    @media (max-width: 390px) {
+                        .sn-frame-line1 { font-size: 14.5px; }
+                        .sn-frame-line2 { font-size: 11.5px; }
+                        .sn-title { font-size: 13.5px; }
+                        .sn-country-frame .sn-track .sn-row-card {
+                            flex: 0 0 168px !important;
+                            width: 168px !important;
+                            max-width: 168px !important;
+                        }
+                    }
+                    @media (max-width: 360px) {
+                        .sn-frame-line1 { font-size: 13.5px; }
+                        .sn-title { font-size: 13px; }
+                        .sn-country-frame .sn-track .sn-row-card {
+                            flex: 0 0 156px !important;
+                            width: 156px !important;
+                            max-width: 156px !important;
+                        }
+                    }
+
+                    /* ---- Bỏ lớp phủ nền đen loang lổ và bóng nhòe quanh tên phim theo yêu cầu ---- */
+                    .sn-country-frame .sn-row-card .landscape-poster-wrap img {
+                        filter: brightness(1.08) contrast(1.03) !important;
+                    }
+                    .sn-country-frame .sn-row-card .card-bottom-overlay,
+                    html.light-mode .sn-country-frame .sn-row-card .card-bottom-overlay {
+                        background: transparent !important;
+                    }
+                    .sn-country-frame .sn-row-card .card-title-vi,
+                    html.light-mode .sn-country-frame .sn-row-card .card-title-vi {
+                        text-shadow: none !important;
+                        filter: none !important;
+                    }
+                    .sn-country-frame .sn-row-card .card-title-en,
+                    html.light-mode .sn-country-frame .sn-row-card .card-title-en {
+                        text-shadow: none !important;
+                        filter: none !important;
+                    }
+
+/* === Block 2: Cinema showcase (.rap-showcase) === */
+/* ============ SHOWCASE PHIM CHIẾU RẠP MỚI ============ */
+                    .rap-showcase { position: relative; width: 100%; }
+
+                    /* ---- Hero ---- */
+                    .rap-hero {
+                        position: relative; border-radius: 16px; overflow: hidden;
+                        background: #0f1115; box-shadow: 0 10px 28px rgba(0, 0, 0, .30);
+                    }
+                    html.light-mode .rap-hero { background: #f5f0e6; box-shadow: 0 8px 22px rgba(150, 120, 70, .16); }
+                    .rap-hero-media { display: block; position: relative; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; text-decoration: none; }
+                    .rap-hero-media img {
+                        position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 28%;
+                        display: block; transition: opacity .3s ease, transform 6s ease;
+                    }
+                    /* MOBILE ONLY (desktop ≥1024px ghi đè .rap-hero-fade trong media query):
+                       user đòi giảm tiếp lần 3 ("mờ nền kem ở mục này trên mobile bạn giảm xuống thêm") →
+                       dải tan chỉ còn 10% chiều cao ảnh và alpha nhẹ hơn hẳn. */
+                    .rap-hero-fade {
+                        position: absolute; inset: 0; pointer-events: none;
+                        background: linear-gradient(to top, #0f1115 0%, rgba(15, 17, 21, .55) 3%, rgba(15, 17, 21, .14) 6%, transparent 10%);
+                    }
+                    html.light-mode .rap-hero-fade {
+                        background: linear-gradient(to top, #f5f0e6 0%, rgba(245, 240, 230, .55) 3%, rgba(245, 240, 230, .14) 6%, transparent 10%);
+                    }
+                    .rap-hero-body { position: relative; z-index: 3; padding: 0 16px 18px; color: #1c1917; }
+                    html:not(.light-mode) .rap-hero-body { color: #f5f5f4; }
+                    .rap-hero-title { font-family: 'Nunito', 'Be Vietnam Pro', sans-serif; font-size: 21px; font-weight: 900; line-height: 1.3; letter-spacing: 0; margin: 0; }
+                    .rap-hero-title a { color: inherit; text-decoration: none; }
+                    .rap-hero-origin { font-family: 'Nunito', 'Be Vietnam Pro', sans-serif; font-size: 14px; font-weight: 800; color: #ea580c; margin-top: 6px; }
+                    html:not(.light-mode) .rap-hero-origin { color: #fbbf24; }
+                    .rap-hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 14px; }
+                    .rap-chip {
+                        font-family: 'Nunito', 'Be Vietnam Pro', sans-serif;
+                        display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 800;
+                        padding: 4px 11px; border-radius: 7px; border: 1.5px solid rgba(28, 25, 23, .55); color: inherit; line-height: 1.4;
+                    }
+                    html:not(.light-mode) .rap-chip { border-color: rgba(245, 245, 244, .55); }
+                    /* Chip TMDB 2 mảnh trên mobile: wrapper phải padding:0 (rule này đứng SAU .rap-chip nên thắng)
+                       + stretch để 2 mảnh cao bằng nhau + tự bo góc từng mảnh, không nhờ overflow:hidden. */
+                    .rap-chip.rap-chip-tmdb { border: none; padding: 0; gap: 0; overflow: hidden; background: none; border-radius: 7px; align-items: stretch; }
+                    .rap-chip.rap-chip-tmdb .tmdb-k { display: flex; align-items: center; background: linear-gradient(90deg, #0284c7, #22d3ee); color: #fff; font-weight: 900; padding: 4px 10px; border-radius: 7px 0 0 7px; }
+                    .rap-chip.rap-chip-tmdb .tmdb-v { display: flex; align-items: center; background: rgba(2, 10, 18, .72); color: #fff; font-weight: 900; padding: 4px 11px; border: 1.5px solid rgba(255, 255, 255, .38); border-left: none; border-radius: 0 7px 7px 0; }
+                    .rap-chip.rap-chip-tmdb b { font-weight: 900; }
+                    .rap-hero-genres { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+                    .rap-genre {
+                        font-family: 'Nunito', 'Be Vietnam Pro', sans-serif;
+                        font-size: 12px; font-weight: 700; padding: 5px 13px; border-radius: 8px;
+                        background: rgba(120, 113, 108, .16); color: #57534e;
+                    }
+                    html:not(.light-mode) .rap-genre { background: rgba(255, 255, 255, .12); color: #e7e5e4; }
+                    .rap-hero-desc {
+                        font-family: 'Be Vietnam Pro', 'Inter', sans-serif;
+                        margin: 14px 0 0; font-size: 13.5px; line-height: 1.7; color: #44403c;
+                        display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+                    }
+                    html:not(.light-mode) .rap-hero-desc { color: rgba(245, 245, 244, .82); }
+                    .rap-hero-actions { display: none; align-items: center; gap: 12px; margin-top: 18px; }
+                    .rap-play {
+                        width: 54px; height: 54px; border-radius: 50%; flex: 0 0 auto;
+                        display: flex; align-items: center; justify-content: center; text-decoration: none;
+                        background: radial-gradient(circle at 32% 28%, #fde68a, #f59e0b 62%, #d97706);
+                        box-shadow: 0 8px 22px rgba(245, 158, 11, .42); transition: transform .2s ease, box-shadow .2s ease;
+                    }
+                    .rap-play:hover { transform: scale(1.07); box-shadow: 0 12px 28px rgba(245, 158, 11, .55); }
+                    .rap-play svg { width: 22px; height: 22px; fill: #291a05; margin-left: 3px; }
+                    .rap-soft-btns {
+                        display: flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 999px;
+                        background: rgba(255, 255, 255, .10); border: 1px solid rgba(255, 255, 255, .18);
+                    }
+                    .rap-soft-btn {
+                        width: 34px; height: 30px; display: flex; align-items: center; justify-content: center;
+                        background: none; border: none; color: #fff; cursor: pointer; text-decoration: none; opacity: .9;
+                    }
+                    .rap-soft-btn:hover { opacity: 1; }
+                    .rap-soft-btn svg { width: 17px; height: 17px; }
+                    .rap-soft-divider { width: 1px; height: 18px; background: rgba(255, 255, 255, .22); }
+                    .rap-hero.is-swapping .rap-hero-media img,
+                    .rap-hero.is-swapping .rap-hero-body { opacity: .25; }
+
+                    /* ---- Dải poster (desktop) + dots (mobile) ---- */
+                    .rap-strip { display: none; }
+                    .rap-thumb {
+                        flex: 0 0 auto; width: 88px; border-radius: 10px; overflow: hidden; cursor: pointer;
+                        opacity: .52; transition: opacity .25s ease, transform .25s ease, box-shadow .25s ease; background: #14161b;
+                    }
+                    .rap-thumb img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; }
+                    .rap-thumb:hover { opacity: .85; }
+                    .rap-thumb.active { opacity: 1; transform: translateY(-6px) scale(1.05); box-shadow: 0 0 0 2px rgba(255, 255, 255, .92), 0 12px 24px rgba(0, 0, 0, .42); }
+                    .rap-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-top: 12px; padding: 0 8px; }
+                    .rap-dot { width: 8px; height: 8px; border-radius: 999px; background: rgba(120, 113, 108, .35); border: none; padding: 0; cursor: pointer; transition: all .25s ease; }
+                    html:not(.light-mode) .rap-dot:not(.active) { background: rgba(255, 255, 255, .22); }
+                    .rap-dot.active { width: 20px; background: #f59e0b; }
+
+                    /* ---- Lớp trang trí nền (chỉ bật ở desktop, mobile ẩn hoàn toàn) ---- */
+                    /* .rap-hero-grain = lớp chấm li ti trên ẢNH NỀN (user yêu cầu bật lại cho lớp ảnh này) */
+                    .rap-hero-grain, .rap-hero-orbs { display: none; }
+                    .rap-hero-grain {
+                        position: absolute; inset: 0; z-index: 2; pointer-events: none;
+                        background-image: radial-gradient(rgba(255, 255, 255, .5) .6px, transparent .85px);
+                        background-size: 3px 3px; opacity: .085;
+                    }
+                    .rap-hero-orbs { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+                    .rap-hero-orb {
+                        position: absolute; border-radius: 50%; filter: blur(10px); opacity: .34;
+                        background: radial-gradient(circle at 35% 30%, rgba(253, 230, 138, .95), rgba(245, 158, 11, .34) 58%, transparent 74%);
+                        animation: rapOrbFloat 15s ease-in-out infinite;
+                    }
+                    .rap-hero-orb:nth-child(1) { width: 54px; height: 54px; left: 52%; top: 18%; animation-duration: 16s; }
+                    .rap-hero-orb:nth-child(2) { width: 30px; height: 30px; left: 68%; top: 44%; animation-duration: 12s; animation-delay: -4s; }
+                    .rap-hero-orb:nth-child(3) { width: 22px; height: 22px; left: 40%; top: 66%; animation-duration: 19s; animation-delay: -8s; }
+                    .rap-hero-orb:nth-child(4) { width: 38px; height: 38px; left: 82%; top: 24%; animation-duration: 14s; animation-delay: -2s; }
+                    .rap-hero-orb:nth-child(5) { width: 16px; height: 16px; left: 62%; top: 74%; animation-duration: 11s; animation-delay: -6s; }
+                    @keyframes rapOrbFloat {
+                        0%, 100% { transform: translate3d(0, 0, 0); opacity: .20; }
+                        50%      { transform: translate3d(-22px, -30px, 0); opacity: .42; }
+                    }
+                    @media (prefers-reduced-motion: reduce) { .rap-hero-orb { animation: none; } }
+
+                    /* ---- DESKTOP ≥1024px: ảnh phủ toàn khung, chữ đè nửa trái, có nút Play + dải poster ---- */
+                    @media (min-width: 1024px) {
+                        /* Khung là ô bo góc GỌN GÀNG, ảnh cắt thẳng ở mép dưới (KHÔNG mask tan ra nền):
+                           vệt tan tối màu trên nền kem bị user gọi là "mờ đen lan xuống dưới mép" → đã bỏ hẳn.
+                           Dải poster vẫn nhô ra ngoài vì .rap-hero để overflow:visible, chỉ .rap-hero-media mới clip. */
+                        .rap-hero, html.light-mode .rap-hero {
+                            height: 540px; overflow: visible; background: transparent; box-shadow: none; border-radius: 0;
+                        }
+                        .rap-showcase { padding-bottom: 52px; }
+                        .rap-hero-media {
+                            position: absolute; inset: 0; aspect-ratio: auto; overflow: hidden; border-radius: 22px;
+                        }
+                        .rap-hero-media img {
+                            filter: brightness(.74) saturate(1.06) contrast(1.03);
+                            object-position: center 34%;
+                        }
+                        .rap-hero-grain, .rap-hero-orbs { display: block; }
+                        .rap-hero-fade,
+                        html.light-mode .rap-hero-fade {
+                            background:
+                                linear-gradient(90deg, rgba(6, 8, 13, .95) 0%, rgba(6, 8, 13, .87) 28%, rgba(6, 8, 13, .56) 50%, rgba(6, 8, 13, .16) 72%, rgba(6, 8, 13, .04) 100%),
+                                linear-gradient(to top, rgba(6, 8, 13, .82) 0%, rgba(6, 8, 13, .30) 32%, rgba(6, 8, 13, .06) 58%, transparent 80%);
+                        }
+                        /* User: "vẫn còn ở trên nhiều, canh từ cái khung lớn" → vùng chữ = TOÀN BỘ khung (540px),
+                           justify-content:center đặt tâm cụm chữ đúng tâm khung (không trừ dải poster nữa). */
+                        .rap-hero-body {
+                            position: absolute; inset: 0; left: 0; width: min(52%, 680px);
+                            display: flex; flex-direction: column; justify-content: center;
+                            padding: 0 46px 44px; color: #fff;
+                        }
+                        /* Font RIÊNG cho khối nội dung này (theo ảnh mẫu): Nunito 900/800 cho tiêu đề + chip,
+                           Be Vietnam Pro 500 cho mô tả. Cả hai đã load sẵn ở partials/head.ejs → không thêm request.
+                           "cho dãn ra" = tăng khoảng cách giữa các hàng + line-height mô tả. */
+                        .rap-hero-title {
+                            font-family: 'Nunito', 'Be Vietnam Pro', sans-serif;
+                            font-size: 29px; font-weight: 900; line-height: 1.22; letter-spacing: 0;
+                            text-shadow: 0 2px 20px rgba(0, 0, 0, .6);
+                        }
+                        .rap-hero-origin { font-family: 'Nunito', 'Be Vietnam Pro', sans-serif; font-size: 15px; font-weight: 800; color: #fbbf24; margin-top: 8px; text-shadow: 0 1px 14px rgba(0, 0, 0, .55); }
+                        .rap-hero-meta { margin-top: 18px; gap: 10px; }
+                        .rap-chip { font-family: 'Nunito', 'Be Vietnam Pro', sans-serif; font-size: 12px; font-weight: 800; padding: 4px 12px; border-radius: 7px; border-width: 1.5px; border-color: rgba(255, 255, 255, .45); }
+                        /* Chip TMDB 2 mảnh: wrapper MANG CẢ class .rap-chip nên ăn luôn padding 4px/12px của rule
+                           .rap-chip phía trên (độ đặc hiệu bằng nhau, rule sau thắng) → 2 mảnh bị đẩy vào trong hộp
+                           vô hình, góc vẫn VUÔNG và không sát mép trái. Sửa = dùng selector 2 lớp .rap-chip.rap-chip-tmdb
+                           (đặc hiệu cao hơn) để trả padding:0 + tự bo góc từng mảnh + stretch cho đều chiều cao. */
+                        .rap-chip.rap-chip-tmdb { padding: 0; gap: 0; border: none; border-radius: 7px; align-items: stretch; overflow: hidden; }
+                        .rap-chip.rap-chip-tmdb .tmdb-k { display: flex; align-items: center; background: #22b6de; padding: 4px 10px; border-radius: 7px 0 0 7px; }
+                        .rap-chip.rap-chip-tmdb .tmdb-v { display: flex; align-items: center; background: rgba(4, 12, 20, .82); padding: 4px 11px; border: 1.5px solid rgba(255, 255, 255, .42); border-left: none; border-radius: 0 7px 7px 0; }
+                        .rap-hero-genres { margin-top: 16px; gap: 10px; }
+                        .rap-genre {
+                            font-family: 'Nunito', 'Be Vietnam Pro', sans-serif;
+                            font-size: 12px; font-weight: 700; padding: 6px 15px; border-radius: 8px;
+                            background: rgba(255, 255, 255, .08); border: none; color: #a8a29e;
+                        }
+                        .rap-hero-desc {
+                            font-family: 'Be Vietnam Pro', 'Inter', sans-serif;
+                            margin-top: 18px; font-size: 14px; font-weight: 400; line-height: 1.75;
+                            -webkit-line-clamp: 3; color: rgba(255, 255, 255, .88);
+                            text-shadow: 0 1px 16px rgba(0, 0, 0, .5);
+                        }
+                        .rap-hero-actions { display: flex; gap: 16px; margin-top: 26px; align-items: center; }
+                        /* Nút Play: bỏ hẳn vòng ring lan tỏa (0 0 0 Npx) vì nó hiện thành "viền chói tròn" trên nền tối,
+                           chỉ còn quầng vàng tan mờ; mặt là gradient vàng kem trộn. Mũi tên bo góc bằng stroke-linejoin. */
+                        .rap-play {
+                            width: 52px; height: 52px;
+                            background: radial-gradient(circle at 34% 28%, #fff4cd 0%, #ffe49a 38%, #f8ce6d 70%, #efbc4e 100%);
+                            box-shadow: 0 0 16px rgba(250, 208, 110, .26);
+                        }
+                        .rap-play:hover { transform: scale(1.05); box-shadow: 0 0 20px rgba(250, 208, 110, .34); }
+                        .rap-play svg { width: 21px; height: 21px; fill: #1f2937; margin-left: 3px; }
+                        .rap-play svg polygon { stroke: #1f2937; stroke-width: 3.2; stroke-linejoin: round; }
+                        .rap-soft-btns { padding: 7px 14px; gap: 10px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .18); }
+                        .rap-soft-btn { width: 32px; height: 32px; }
+                        .rap-soft-btn svg { width: 18px; height: 18px; }
+                        .rap-soft-divider { height: 22px; background: rgba(255, 255, 255, .22); }
+                        /* Dải poster: NHỎ hơn và nằm NGANG mép dưới khung (nửa trên trong ảnh, nửa dưới nhô ra nền trang).
+                           overflow-x:auto cũng cắt luôn chiều dọc, mà bản đang chiếu bị lift(-6px)+scale(1.05)
+                           → vòng viền trắng bị cụt trên đầu. Bù bằng padding trong box và đẩy box thấp xuống 4px. */
+                        .rap-strip {
+                            position: absolute; z-index: 4; left: 46px; right: 46px; bottom: -38px;
+                            display: flex; gap: 14px; margin-top: 0; padding: 16px 0 4px;
+                            justify-content: center; justify-content: safe center;
+                            overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; overscroll-behavior-x: contain;
+                        }
+                        .rap-strip::-webkit-scrollbar { display: none; }
+                        /* Không box-shadow ở poster: 12 bóng đen chồng nhau thành vệt mờ lan ra nền kem.
+                           Poster để opacity 1 (user: "hình phim nhỏ đang bị mờ") → phân biệt bản đang chiếu bằng viền trắng + nâng. */
+                        .rap-thumb { width: 64px; border-radius: 10px; opacity: 1; box-shadow: none; }
+                        /* Dọc poster (10:16 ≈ 102px) — nhỏ ngang nhưng vẫn cao, giãn cách 14px */
+                        .rap-strip .rap-thumb img { aspect-ratio: 10 / 16; }
+                        .rap-thumb:hover { opacity: 1; }
+                        .rap-thumb.active { box-shadow: 0 0 0 2px rgba(255, 255, 255, .95); }
+                        .rap-dots { display: none; }
+
+                        /* Desktop: chữ ĐÈ TRÊN ẢNH nên cả 2 theme phải là chữ sáng.
+                           light-mode.css có "html.light-mode main h3 / main p { color:#...!important }"
+                           nên phải đè lại bằng selector 3 lớp + !important. */
+                        html.light-mode .rap-hero .rap-hero-title,
+                        html.light-mode .rap-hero .rap-hero-title a { color: #fff !important; }
+                        html.light-mode .rap-hero .rap-hero-origin { color: #fbbf24 !important; }
+                        html.light-mode .rap-hero .rap-hero-desc { color: rgba(255, 255, 255, .88) !important; }
+                        html.light-mode .rap-hero .rap-chip { color: #fff !important; border-color: rgba(255, 255, 255, .45) !important; }
+                        html.light-mode .rap-hero .rap-chip-tmdb .tmdb-k { background: #22b6de !important; color: #fff !important; }
+                        html.light-mode .rap-hero .rap-chip-tmdb .tmdb-v { background: rgba(4, 12, 20, .82) !important; color: #fff !important; border-color: rgba(255, 255, 255, .42) !important; }
+                        html.light-mode .rap-hero .rap-genre { color: #a8a29e !important; background: rgba(255, 255, 255, .08) !important; }
+                        html.light-mode .rap-hero .rap-play svg { fill: #1f2937 !important; }
+                    }
+
+                    /* ---- Skeleton lúc chờ dữ liệu ---- */
+                    .rap-hero-skeleton .rap-hero-media { background: rgba(120, 113, 108, .12); }
+                    .rap-hero-desc-skel { margin-top: 10px; }
+                    .rap-skel-line { height: 14px; border-radius: 6px; margin-top: 10px; overflow: hidden; }
+                    .rap-skel-line.w60 { width: 60%; }
+                    .rap-skel-line.w35 { width: 35%; }
+                    .rap-skel-line.w85 { width: 85%; }
+
+/* === Block 3: SEO trending keywords (.trending-keywords-section) === */
+.trending-keywords-section {
+                            margin-top: 56px;
+                            margin-bottom: 8px;
+                            width: 100%;
+                        }
+                        .trending-kw-header {
+                            display: flex;
+                            align-items: center;
+                            gap: 12px;
+                            margin-bottom: 14px;
+                            flex-wrap: wrap;
+                        }
+                        .trending-kw-title {
+                            font-size: 15px;
+                            font-weight: 700;
+                            color: #ffffff;
+                            text-transform: uppercase;
+                            letter-spacing: 0.6px;
+                            margin: 0;
+                            white-space: nowrap;
+                        }
+                        .trending-kw-divider {
+                            flex: 1;
+                            height: 1px;
+                            background: rgba(255,255,255,0.08);
+                            min-width: 20px;
+                        }
+                        .trending-kw-badge {
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: #6b7280;
+                            white-space: nowrap;
+                            letter-spacing: 0.3px;
+                        }
+                        .trending-kw-grid {
+                            display: flex;
+                            flex-wrap: wrap;
+                            gap: 7px;
+                        }
+                        .trending-kw-tag {
+                            font-size: 12.5px;
+                            color: #9ca3af;
+                            background: rgba(255,255,255,0.04);
+                            padding: 5px 12px;
+                            border-radius: 6px;
+                            border: 1px solid rgba(255,255,255,0.08);
+                            text-decoration: none;
+                            transition: color 0.15s, border-color 0.15s, background 0.15s;
+                            white-space: nowrap;
+                            line-height: 1.4;
+                        }
+                        .trending-kw-tag:hover {
+                            color: #fcd576;
+                            border-color: rgba(252,213,118,0.35);
+                            background: rgba(252,213,118,0.06);
+                        }
+                        .trending-kw-summary {
+                            margin-top: 12px;
+                            font-size: 12px;
+                            color: #9ca3af;
+                            line-height: 1.55;
+                        }
+                        /* Mobile: grid canh đều 2 bên & giãn cách dọc gọn gàng */
+                        @media (max-width: 767px) {
+                            .trending-keywords-section {
+                                margin-top: 24px;
+                                margin-bottom: 0;
+                            }
+                            .trending-kw-header {
+                                margin-bottom: 10px;
+                                gap: 8px;
+                                flex-wrap: nowrap;
+                            }
+                            .trending-kw-title { font-size: 12.5px; }
+                            .trending-kw-divider { min-width: 8px; }
+                            .trending-kw-badge { font-size: 10px; }
+                            .trending-kw-grid {
+                                display: grid;
+                                grid-template-columns: repeat(3, 1fr);
+                                gap: 7px;
+                            }
+                            .trending-kw-tag {
+                                font-size: 12px;
+                                padding: 6px 8px;
+                                text-align: center;
+                                white-space: nowrap;
+                                overflow: hidden;
+                                text-overflow: ellipsis;
+                                display: block;
+                            }
+                            .trending-kw-tag.kw-hide-mobile { display: none; }
+                            .trending-kw-summary {
+                                margin-top: 10px;
+                                margin-bottom: 0;
+                            }
+                        }
+                        /* Light mode */
+                        html.light-mode .trending-kw-title { color: #1f2937; }
+                        html.light-mode .trending-kw-divider { background: rgba(0,0,0,0.1); }
+                        html.light-mode .trending-kw-tag { color: #4b5563; background: rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.1); }
+                        html.light-mode .trending-kw-tag:hover { color: #92400e; border-color: rgba(217,119,6,0.4); background: rgba(217,119,6,0.06); }
+                        html.light-mode .trending-kw-summary { color: #4b5563; }

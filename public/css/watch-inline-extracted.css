@@ -1,0 +1,1264 @@
+/* Extracted static styles from views/watch.ejs (SEO HTML Weight Diet) */
+
+/* === Block 1: Watch page layout, sidebar, episodes & light mode overrides === */
+@media (max-width: 767px) {
+                #playerPlaceholder #playerMovieTitle {
+                    font-size: 13px !important;
+                    line-height: 1.2 !important;
+                    max-width: 200px !important;
+                }
+            }
+            /* Tên phim trong Card bên phải: Vàng amber sắc nét, tương phản cao, không bị lợt trên nền kem */
+            html.light-mode #sidebar-movie-name,
+            html.light-mode h3#sidebar-movie-name {
+                background: linear-gradient(135deg, #78350f 0%, #b45309 35%, #d97706 70%, #92400e 100%) !important;
+                -webkit-background-clip: text !important;
+                -webkit-text-fill-color: transparent !important;
+                background-clip: text !important;
+                color: #b45309 !important;
+                font-weight: 900 !important;
+                text-shadow: none !important;
+                filter: drop-shadow(0 1px 1px rgba(180, 83, 9, 0.15)) !important;
+            }
+
+            /* Badge ⭐ Đang chiếu: Đồng bộ tone màu pastel/amber hài hoà với các ô tag thể loại */
+            #sidebar-aired-status-pill {
+                transition: all 0.2s ease;
+            }
+            html.light-mode #sidebar-aired-status-pill {
+                background-color: #fef3c7 !important;
+                border: 1px solid #fde68a !important;
+                color: #b45309 !important;
+                box-shadow: 0 1px 4px rgba(245, 158, 11, 0.08) !important;
+            }
+            /* Khung bình luận trên nền kem: KHÔNG viền bọc bên trong, đồng bộ với Dark Mode */
+            html.light-mode .ap-cmt-textarea,
+            html.light-mode textarea#ap-input-main,
+            html.light-mode textarea[id^="ap-input-"],
+            html.light-mode #commentInput,
+            html.light-mode .ap-cmt-input-container textarea {
+                background: transparent !important;
+                background-color: transparent !important;
+                border: none !important;
+                outline: none !important;
+                box-shadow: none !important;
+                -webkit-box-shadow: none !important;
+                border-radius: 0 !important;
+                color: #1c1917 !important;
+                -webkit-text-fill-color: #1c1917 !important;
+            }
+
+            /* Giao diện Popover Máy Chủ • Ping HTTP (Frosted Glass) */
+            #serverPingModalCard,
+            html.light-mode #serverPingModalCard {
+                background: linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.12) 100%), rgba(22, 28, 42, 0.45) !important;
+                backdrop-filter: blur(28px) saturate(190%) !important;
+                -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+                border: 1px solid rgba(255, 255, 255, 0.30) !important;
+                box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.45) !important;
+                color: #ffffff !important;
+            }
+
+            /* Triệt để bỏ đường kẻ trắng ngang qua bên trên và bên dưới */
+            #serverPingModalCard .border-b,
+            #serverPingModalCard .border-t,
+            #serverPingModalCard hr {
+                border: none !important;
+                border-top: none !important;
+                border-bottom: none !important;
+            }
+
+            /* Toàn bộ chữ và icon bên trong hòa trộn màu trắng sáng sắc nét (chống bị đen/nâu trong Light Mode) */
+            #serverPingModalCard h3,
+            #serverPingModalCard .server-title-text,
+            html.light-mode #serverPingModalCard h3,
+            html.light-mode #serverPingModalCard .server-title-text {
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                text-shadow: none !important;
+            }
+
+            #serverPingModalCard span.server-active-name,
+            html.light-mode #serverPingModalCard span.server-active-name {
+                color: #fcd576 !important;
+                -webkit-text-fill-color: #fcd576 !important;
+            }
+
+            #serverPingModalCard [id^="server-ping-val-"],
+            html.light-mode #serverPingModalCard [id^="server-ping-val-"] {
+                font-size: 11px !important;
+                font-weight: 600 !important;
+                font-variant-numeric: tabular-nums !important;
+                letter-spacing: -0.01em !important;
+            }
+
+            #serverPingModalCard .server-subtext,
+            #serverPingModalCard .text-gray-400,
+            #serverPingModalCard .server-footer-text,
+            html.light-mode #serverPingModalCard .text-gray-400,
+            html.light-mode #serverPingModalCard .server-footer-text {
+                color: #94a3b8 !important;
+                -webkit-text-fill-color: #94a3b8 !important;
+            }
+
+            #serverPingModalCard svg,
+            html.light-mode #serverPingModalCard svg {
+                color: currentColor;
+            }
+
+            #serverPingModalCard #btnRefreshServerPing svg,
+            #serverPingModalCard button svg {
+                color: #cbd5e1 !important;
+                stroke: #cbd5e1 !important;
+            }
+
+            #serverPingModalCard button:hover svg {
+                color: #ffffff !important;
+                stroke: #ffffff !important;
+            }
+
+            .server-ping-row {
+                background: transparent !important;
+                transition: all 0.15s ease !important;
+            }
+            .server-ping-row:hover {
+                background: rgba(255, 255, 255, 0.08) !important;
+            }
+            .server-ping-row.active {
+                background: rgba(255, 255, 255, 0.13) !important;
+            }
+
+            /* Nút Ping HTTP siêu nhỏ gọn ở tiêu đề Danh sách tập */
+            .header-ping-http-btn {
+                background: rgba(255, 255, 255, 0.06) !important;
+                border: 1px solid rgba(255, 255, 255, 0.12) !important;
+                color: #cbd5e1 !important;
+            }
+            .header-ping-http-btn svg {
+                color: #10b981 !important;
+                stroke: #10b981 !important;
+            }
+            .header-ping-http-btn:hover {
+                background: rgba(255, 255, 255, 0.12) !important;
+                color: #ffffff !important;
+            }
+            html.light-mode .header-ping-http-btn {
+                background: #f1f5f9 !important;
+                border: 1px solid #cbd5e1 !important;
+                color: #475569 !important;
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+            }
+            html.light-mode .header-ping-http-btn svg {
+                color: #059669 !important;
+                stroke: #059669 !important;
+            }
+            html.light-mode .header-ping-http-btn:hover {
+                background: #e2e8f0 !important;
+                color: #0f172a !important;
+            }
+        
+            /* ========================================================================== */
+            /* 🌟 HỆ THỐNG CHỌN MÁY CHỦ HIỆN ĐẠI, THANH THOÁT (DARK & LIGHT MODE)        */
+            /* ========================================================================== */
+
+            /* 1. NÚT SERVER CHUNG (BASE — GỌN SẮC NÉT, ĐỒNG BỘ TRANG /phim) */
+            #server-list {
+                display: flex !important;
+                flex-direction: column !important;
+                gap: 7px !important;
+            }
+            #server-list > :not([hidden]) ~ :not([hidden]) {
+                margin-top: 0 !important;
+            }
+            #server-list .server-tab-btn,
+            .server-tab-btn {
+                display: inline-flex !important;
+                align-items: center !important;
+                gap: 5.5px !important;
+                height: 29px !important;
+                padding: 0 9.5px !important;
+                font-size: 11.5px !important;
+                font-weight: 700 !important;
+                border-radius: 8px !important;
+                cursor: pointer !important;
+                user-select: none !important;
+                transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+                border-width: 1px !important;
+                border-style: solid !important;
+                line-height: 1.15 !important;
+                outline: none !important;
+                box-sizing: border-box !important;
+            }
+            #server-list .server-tab-title,
+            .server-tab-title {
+                font-size: 11.5px !important;
+                line-height: 1.15 !important;
+                white-space: nowrap !important;
+            }
+            #server-list .server-tab-prefix,
+            .server-tab-prefix {
+                font-size: 10.5px !important;
+                font-weight: 800 !important;
+                line-height: 1 !important;
+            }
+
+            #server-list .server-tab-btn:active,
+            .server-tab-btn:active {
+                transform: scale(0.97) !important;
+            }
+
+            #server-list .server-tab-badge,
+            .server-tab-badge {
+                border-radius: 9999px !important;
+                padding: 1.5px 6px !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                gap: 3.5px !important;
+                font-size: 10px !important;
+                font-weight: 700 !important;
+                line-height: 1.15 !important;
+            }
+
+            #server-list .server-tab-dot,
+            .server-tab-dot {
+                width: 4.5px !important;
+                height: 4.5px !important;
+                min-width: 4.5px !important;
+                min-height: 4.5px !important;
+                border-radius: 50% !important;
+                display: inline-block !important;
+                flex-shrink: 0 !important;
+            }
+
+            /* Tag Icon Danh Mục Bên Trái (căn cột thẳng hàng giữa các nhóm) */
+            #server-list .server-group-row {
+                display: flex !important;
+                align-items: center !important;
+                gap: 8px !important;
+                flex-wrap: wrap !important;
+                margin: 0 !important;
+            }
+            @media (max-width: 639px) {
+                #server-list .server-group-row {
+                    flex-direction: column !important;
+                    align-items: flex-start !important;
+                    gap: 6px !important;
+                    margin-bottom: 8px !important;
+                }
+                #server-list .server-group-label {
+                    font-size: 11.5px !important;
+                    gap: 5px !important;
+                }
+                #server-list .server-cat-tag,
+                html.light-mode #server-list .server-cat-tag {
+                    font-size: 9.5px !important;
+                    padding: 1.5px 5px !important;
+                    border-radius: 5px !important;
+                }
+                #server-list .server-buttons-wrap {
+                    display: flex !important;
+                    flex-wrap: wrap !important;
+                    align-items: center !important;
+                    gap: 6px !important;
+                    width: 100% !important;
+                }
+                #server-list .server-tab-btn,
+                html.light-mode #server-list .server-tab-btn {
+                    height: 29px !important;
+                    padding: 0 8.5px !important;
+                    font-size: 11.5px !important;
+                    gap: 5px !important;
+                    border-radius: 8px !important;
+                    white-space: nowrap !important;
+                    width: auto !important;
+                    justify-content: center !important;
+                }
+                #server-list .server-tab-title,
+                html.light-mode #server-list .server-tab-title {
+                    white-space: nowrap !important;
+                    font-size: 11.5px !important;
+                    line-height: 1 !important;
+                }
+                #server-list .server-tab-badge,
+                html.light-mode #server-list .server-tab-badge {
+                    padding: 1px 5.5px !important;
+                    font-size: 10px !important;
+                    gap: 3px !important;
+                    white-space: nowrap !important;
+                    flex-shrink: 0 !important;
+                }
+                #server-list .server-tab-dot,
+                html.light-mode #server-list .server-tab-dot {
+                    width: 4px !important;
+                    height: 4px !important;
+                    min-width: 4px !important;
+                    min-height: 4px !important;
+                }
+                #episode-search-container {
+                    gap: 8px !important;
+                    margin-top: 10px !important;
+                }
+                #search-episode-input {
+                    height: 36px !important;
+                    padding: 0 10px 0 30px !important;
+                    font-size: 16px !important;
+                    border-radius: 9px !important;
+                }
+                #search-episode-input::placeholder {
+                    font-size: 13px !important;
+                }
+                #sort-episodes-btn {
+                    height: 36px !important;
+                    padding: 0 12px !important;
+                    font-size: 12px !important;
+                    border-radius: 9px !important;
+                }
+                #episode-list {
+                    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)) !important;
+                    gap: 7px !important;
+                    margin-top: 10px !important;
+                }
+            }
+            #server-list .server-group-label {
+                min-width: 112px !important;
+                font-size: 12px !important;
+                font-weight: 700 !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                gap: 6px !important;
+                flex-shrink: 0 !important;
+                user-select: none !important;
+            }
+            #server-list .server-cat-tag {
+                min-width: 26px !important;
+                height: 20px !important;
+                font-size: 9.5px !important;
+                font-weight: 800 !important;
+                padding: 0 5px !important;
+                border-radius: 5px !important;
+                letter-spacing: 0.3px !important;
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                line-height: 1 !important;
+                box-sizing: border-box !important;
+            }
+
+            /* 2. NHÃN SONG NGỮ (TÍM HIỆN ĐẠI + CHIP KÍNH MỜ) */
+            #server-list .server-tab-btn.server-cat-song-ngu.active {
+                background: linear-gradient(135deg, #9333ea 0%, #6d28d9 100%) !important;
+                border-color: rgba(192, 132, 252, 0.5) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                box-shadow: 0 3px 12px rgba(124, 58, 237, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+            }
+            #server-list .server-tab-btn.server-cat-song-ngu.active * {
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                font-weight: 700 !important;
+            }
+            #server-list .server-tab-btn.server-cat-song-ngu.active .server-tab-badge {
+                background: rgba(255, 255, 255, 0.22) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+            }
+            #server-list .server-tab-btn.server-cat-song-ngu.active .server-tab-badge * {
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+            }
+
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-song-ngu:not(.active) {
+                background: rgba(168, 85, 247, 0.1) !important;
+                border-color: rgba(168, 85, 247, 0.28) !important;
+                color: #e9d5ff !important;
+                -webkit-text-fill-color: #e9d5ff !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-song-ngu:not(.active):hover {
+                background: rgba(168, 85, 247, 0.2) !important;
+                border-color: rgba(192, 132, 252, 0.55) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-song-ngu:not(.active) * {
+                color: #e9d5ff !important;
+                -webkit-text-fill-color: #e9d5ff !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-song-ngu:not(.active):hover * {
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-song-ngu:not(.active) .server-tab-badge {
+                background: rgba(168, 85, 247, 0.22) !important;
+                color: #f3e8ff !important;
+                -webkit-text-fill-color: #f3e8ff !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-song-ngu:not(.active) .server-tab-badge * {
+                color: #f3e8ff !important;
+                -webkit-text-fill-color: #f3e8ff !important;
+            }
+            html:not(.light-mode) #server-list .server-cat-tag-song-ngu {
+                background: rgba(168, 85, 247, 0.18) !important;
+                border: 1px solid rgba(168, 85, 247, 0.35) !important;
+                color: #c084fc !important;
+            }
+            html:not(.light-mode) #server-list .server-group-label-song-ngu .server-group-name {
+                color: #e9d5ff !important;
+                font-weight: 700 !important;
+            }
+
+            html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active) {
+                background: #ffffff !important;
+                border-color: #dfd4c2 !important;
+                color: #6d28d9 !important;
+                -webkit-text-fill-color: #6d28d9 !important;
+                box-shadow: 0 1px 3px rgba(78, 64, 45, 0.05) !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active):hover {
+                background: #faf5ff !important;
+                border-color: #c084fc !important;
+                color: #581c87 !important;
+                -webkit-text-fill-color: #581c87 !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active) * {
+                color: #6d28d9 !important;
+                -webkit-text-fill-color: #6d28d9 !important;
+                font-weight: 700 !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active):hover * {
+                color: #581c87 !important;
+                -webkit-text-fill-color: #581c87 !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active) .server-tab-badge {
+                background: #f3e8ff !important;
+                color: #6d28d9 !important;
+                -webkit-text-fill-color: #6d28d9 !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-song-ngu:not(.active) .server-tab-badge * {
+                color: #6d28d9 !important;
+                -webkit-text-fill-color: #6d28d9 !important;
+            }
+            html.light-mode #server-list .server-cat-tag-song-ngu {
+                background: #f3e8ff !important;
+                border: 1px solid #e9d5ff !important;
+                color: #7c3aed !important;
+            }
+            html.light-mode #server-list .server-group-label-song-ngu .server-group-name {
+                color: #4c1d95 !important;
+                font-weight: 800 !important;
+            }
+
+            /* 3. NHÃN VIETSUB (VÀNG HỔ PHÁCH SANG TRỌNG + CHIP KÍNH MỜ DỊU MẮT) */
+            #server-list .server-tab-btn.server-cat-vietsub.active {
+                background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+                border-color: rgba(251, 191, 36, 0.55) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                box-shadow: 0 3px 12px rgba(217, 119, 6, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
+            }
+            #server-list .server-tab-btn.server-cat-vietsub.active * {
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                font-weight: 700 !important;
+            }
+            #server-list .server-tab-btn.server-cat-vietsub.active .server-tab-badge {
+                background: rgba(255, 255, 255, 0.22) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                font-weight: 700 !important;
+            }
+            #server-list .server-tab-btn.server-cat-vietsub.active .server-tab-badge * {
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+            }
+            #server-list .server-tab-btn.server-cat-vietsub.active .server-tab-dot {
+                background: #fef08a !important;
+                box-shadow: 0 0 6px rgba(254, 240, 138, 0.9) !important;
+            }
+
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-vietsub:not(.active) {
+                background: rgba(255, 255, 255, 0.05) !important;
+                border-color: rgba(255, 255, 255, 0.11) !important;
+                color: #cbd5e1 !important;
+                -webkit-text-fill-color: #cbd5e1 !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-vietsub:not(.active):hover {
+                background: rgba(255, 255, 255, 0.1) !important;
+                border-color: rgba(245, 158, 11, 0.48) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-vietsub:not(.active) * {
+                color: #cbd5e1 !important;
+                -webkit-text-fill-color: #cbd5e1 !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-vietsub:not(.active):hover * {
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-badge {
+                background: rgba(255, 255, 255, 0.08) !important;
+                color: #94a3b8 !important;
+                -webkit-text-fill-color: #94a3b8 !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-badge * {
+                color: #94a3b8 !important;
+                -webkit-text-fill-color: #94a3b8 !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-dot {
+                background: #64748b !important;
+            }
+            html:not(.light-mode) #server-list .server-cat-tag-vietsub {
+                background: rgba(245, 158, 11, 0.16) !important;
+                border: 1px solid rgba(245, 158, 11, 0.34) !important;
+                color: #fcd576 !important;
+            }
+            html:not(.light-mode) #server-list .server-group-label-vietsub .server-group-name {
+                color: #e2e8f0 !important;
+                font-weight: 700 !important;
+            }
+
+            /* LIGHT MODE: Viền be ấm hòa nền kem + chip cát dịu thay viền xanh xám cũ */
+            html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) {
+                background: #ffffff !important;
+                border-color: #dfd4c2 !important;
+                color: #292524 !important;
+                -webkit-text-fill-color: #292524 !important;
+                box-shadow: 0 1px 3px rgba(78, 64, 45, 0.05) !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active):hover {
+                background: #fffbeb !important;
+                border-color: #f59e0b !important;
+                color: #b45309 !important;
+                -webkit-text-fill-color: #b45309 !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) * {
+                color: #292524 !important;
+                -webkit-text-fill-color: #292524 !important;
+                font-weight: 600 !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active):hover * {
+                color: #b45309 !important;
+                -webkit-text-fill-color: #b45309 !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-badge {
+                background: #f3ede3 !important;
+                color: #78716c !important;
+                -webkit-text-fill-color: #78716c !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-badge * {
+                color: #78716c !important;
+                -webkit-text-fill-color: #78716c !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active) .server-tab-dot {
+                background: #a8a29e !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-vietsub:not(.active):hover .server-tab-dot {
+                background: #d97706 !important;
+            }
+            html.light-mode #server-list .server-cat-tag-vietsub {
+                background: #fef3c7 !important;
+                border: 1px solid #fde68a !important;
+                color: #b45309 !important;
+            }
+            html.light-mode #server-list .server-group-label-vietsub .server-group-name {
+                color: #292524 !important;
+                font-weight: 800 !important;
+            }
+
+            /* 4. NHÃN THUYẾT MINH (XANH DƯƠNG OCEAN + CHIP KÍNH MỜ) */
+            #server-list .server-tab-btn.server-cat-thuyet-minh.active {
+                background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%) !important;
+                border-color: rgba(56, 189, 248, 0.5) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                box-shadow: 0 3px 12px rgba(2, 132, 199, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+            }
+            #server-list .server-tab-btn.server-cat-thuyet-minh.active * {
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                font-weight: 700 !important;
+            }
+            #server-list .server-tab-btn.server-cat-thuyet-minh.active .server-tab-badge {
+                background: rgba(255, 255, 255, 0.22) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+            }
+            #server-list .server-tab-btn.server-cat-thuyet-minh.active .server-tab-badge * {
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+            }
+            #server-list .server-tab-btn.server-cat-thuyet-minh.active .server-tab-dot {
+                background: #e0f2fe !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) {
+                background: rgba(14, 165, 233, 0.08) !important;
+                border-color: rgba(14, 165, 233, 0.25) !important;
+                color: #bae6fd !important;
+                -webkit-text-fill-color: #bae6fd !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) * {
+                color: #bae6fd !important;
+                -webkit-text-fill-color: #bae6fd !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) .server-tab-badge {
+                background: rgba(14, 165, 233, 0.18) !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) .server-tab-dot {
+                background: #38bdf8 !important;
+            }
+            html:not(.light-mode) #server-list .server-cat-tag-thuyet-minh {
+                background: rgba(14, 165, 233, 0.16) !important;
+                border: 1px solid rgba(56, 189, 248, 0.3) !important;
+                color: #7dd3fc !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) {
+                background: #ffffff !important;
+                border-color: #dfd4c2 !important;
+                color: #0369a1 !important;
+                -webkit-text-fill-color: #0369a1 !important;
+                box-shadow: 0 1px 3px rgba(78, 64, 45, 0.05) !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) * {
+                color: #0369a1 !important;
+                -webkit-text-fill-color: #0369a1 !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) .server-tab-badge {
+                background: #e0f2fe !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-thuyet-minh:not(.active) .server-tab-dot {
+                background: #0284c7 !important;
+            }
+            html.light-mode #server-list .server-cat-tag-thuyet-minh {
+                background: #e0f2fe !important;
+                border: 1px solid #bae6fd !important;
+                color: #0369a1 !important;
+            }
+
+            /* 5. NHÃN LỒNG TIẾNG (XANH NGỌC EMERALD + CHIP KÍNH MỜ) */
+            #server-list .server-tab-btn.server-cat-long-tieng.active {
+                background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+                border-color: rgba(52, 211, 153, 0.5) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                box-shadow: 0 3px 12px rgba(5, 150, 105, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+            }
+            #server-list .server-tab-btn.server-cat-long-tieng.active * {
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+                font-weight: 700 !important;
+            }
+            #server-list .server-tab-btn.server-cat-long-tieng.active .server-tab-badge {
+                background: rgba(255, 255, 255, 0.22) !important;
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+            }
+            #server-list .server-tab-btn.server-cat-long-tieng.active .server-tab-badge * {
+                color: #ffffff !important;
+                -webkit-text-fill-color: #ffffff !important;
+            }
+            #server-list .server-tab-btn.server-cat-long-tieng.active .server-tab-dot {
+                background: #d1fae5 !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-long-tieng:not(.active) {
+                background: rgba(16, 185, 129, 0.08) !important;
+                border-color: rgba(16, 185, 129, 0.25) !important;
+                color: #a7f3d0 !important;
+                -webkit-text-fill-color: #a7f3d0 !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-long-tieng:not(.active) * {
+                color: #a7f3d0 !important;
+                -webkit-text-fill-color: #a7f3d0 !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-long-tieng:not(.active) .server-tab-badge {
+                background: rgba(16, 185, 129, 0.18) !important;
+            }
+            html:not(.light-mode) #server-list .server-tab-btn.server-cat-long-tieng:not(.active) .server-tab-dot {
+                background: #34d399 !important;
+            }
+            html:not(.light-mode) #server-list .server-cat-tag-long-tieng {
+                background: rgba(16, 185, 129, 0.16) !important;
+                border: 1px solid rgba(52, 211, 153, 0.3) !important;
+                color: #6ee7b7 !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-long-tieng:not(.active) {
+                background: #ffffff !important;
+                border-color: #dfd4c2 !important;
+                color: #047857 !important;
+                -webkit-text-fill-color: #047857 !important;
+                box-shadow: 0 1px 3px rgba(78, 64, 45, 0.05) !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-long-tieng:not(.active) * {
+                color: #047857 !important;
+                -webkit-text-fill-color: #047857 !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-long-tieng:not(.active) .server-tab-badge {
+                background: #dcfce7 !important;
+            }
+            html.light-mode #server-list .server-tab-btn.server-cat-long-tieng:not(.active) .server-tab-dot {
+                background: #059669 !important;
+            }
+            html.light-mode #server-list .server-cat-tag-long-tieng {
+                background: #dcfce7 !important;
+                border: 1px solid #bbf7d0 !important;
+                color: #047857 !important;
+            }
+
+            html.light-mode h2#episode-list-title,
+            html.light-mode .page-watch h2 {
+                color: #1e293b !important;
+                -webkit-text-fill-color: #1e293b !important;
+            }
+
+            /* Canh đều 2 bên cho nội dung tóm tắt phim */
+            #sidebar-description-text,
+            p#sidebar-description-text {
+                text-align: justify !important;
+                text-justify: inter-word !important;
+            }
+
+            /* Nhãn Song Ngữ nhỏ gọn gàng góc trên phải poster sidebar */
+            #sidebar-poster-badge {
+                position: absolute !important;
+                top: 5px !important;
+                right: 5px !important;
+                left: auto !important;
+                font-size: 9px !important;
+                font-weight: 800 !important;
+                padding: 2px 6px !important;
+                border-radius: 4px !important;
+                white-space: nowrap !important;
+                line-height: 1.1 !important;
+                max-width: fit-content !important;
+                width: auto !important;
+                height: auto !important;
+                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35) !important;
+                z-index: 20 !important;
+            }
+
+/* === Block 2: Bilingual subtitle overlay, mobile bilingual modal & server pills === */
+/* LOẠI BỎ NỀN ĐEN BÓC CHỮ PHỤ ĐỀ SONG NGỮ */
+        #aphim-sub-top,
+        #aphim-sub-bottom,
+        #aphim-dual-subtitles-overlay {
+            background: transparent !important;
+            background-color: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+            border-radius: 0 !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+        }
+        video::cue {
+            background: transparent !important;
+            background-color: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+            border-radius: 0 !important;
+        }
+        #aphim-sub-top {
+            --aphim-sub-top-bg: transparent !important;
+            --aphim-sub-top-pad: 0 !important;
+            --aphim-sub-top-radius: 0 !important;
+        }
+        #aphim-sub-bottom {
+            --aphim-sub-bottom-bg: transparent !important;
+            --aphim-sub-bottom-pad: 0 !important;
+            --aphim-sub-bottom-radius: 0 !important;
+        }
+        #aphim-hardsub-blur-mask {
+            display: none !important;
+            opacity: 0 !important;
+        }
+
+        /* ── Nút Song Ngữ trên mobile: Đơn giản, tinh gọn chuẩn như Hình 2 ── */
+        #btnMobileSongNgu,
+        .mobile-song-ngu-btn {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+            height: 28px !important;
+            padding: 0 4px !important;
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            cursor: pointer !important;
+            user-select: none !important;
+            -webkit-tap-highlight-color: transparent !important;
+            transition: opacity 0.15s ease !important;
+        }
+        #btnMobileSongNgu:active {
+            opacity: 0.65 !important;
+        }
+        #btnMobileSongNgu.hidden-song-ngu {
+            display: none !important;
+        }
+
+        @media (min-width: 1025px) {
+            #btnMobileSongNgu,
+            .mobile-song-ngu-btn {
+                display: none !important;
+            }
+        }
+
+        .mobile-song-ngu-icon {
+            width: 18px !important;
+            height: 14px !important;
+            min-width: 18px !important;
+            flex-shrink: 0 !important;
+        }
+
+        .mobile-song-ngu-text {
+            font-size: 13.5px !important;
+            font-weight: 700 !important;
+            letter-spacing: -0.2px !important;
+            line-height: 1 !important;
+        }
+
+        /* --- DARK MODE (Màn nền tối - Chuẩn Hình 2) --- */
+        html:not(.light-mode) #btnMobileSongNgu {
+            color: #ffffff !important;
+        }
+        html:not(.light-mode) #btnMobileSongNgu .mobile-song-ngu-icon {
+            stroke: #cbd5e1 !important;
+            color: #cbd5e1 !important;
+        }
+        html:not(.light-mode) #btnMobileSongNgu .mobile-song-ngu-text {
+            color: #ffffff !important;
+        }
+
+        /* --- LIGHT MODE (Màn nền kem - Đổi qua màu đen theo đúng yêu cầu) --- */
+        html.light-mode #btnMobileSongNgu {
+            color: #000000 !important;
+        }
+        html.light-mode #btnMobileSongNgu .mobile-song-ngu-icon {
+            stroke: #000000 !important;
+            color: #000000 !important;
+            stroke-width: 2.2 !important;
+        }
+        html.light-mode #btnMobileSongNgu .mobile-song-ngu-text {
+            color: #000000 !important;
+            font-weight: 800 !important;
+        }
+
+        /* ── Modal phụ đề song ngữ trên mobile & desktop: Dark Glassmorphism trong suốt, thẩm mỹ cao cấp ── */
+        #aphim-sub-modal {
+            background: rgba(13, 17, 28, 0.72) !important;
+            backdrop-filter: blur(28px) saturate(190%) !important;
+            -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
+            box-shadow: 0 28px 70px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+            border-radius: 20px !important;
+        }
+
+        /* Backdrop mờ nền khi mở modal */
+        #aphim-sub-modal-backdrop {
+            position: fixed !important;
+            inset: 0 !important;
+            background: rgba(0, 0, 0, 0.48) !important;
+            backdrop-filter: blur(5px) !important;
+            -webkit-backdrop-filter: blur(5px) !important;
+            z-index: 99999980 !important;
+        }
+
+        /* Header bar */
+        #aphim-sub-modal .asm-head {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            gap: 8px !important;
+            padding: 11px 15px 10px 15px !important;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+            background: rgba(255, 255, 255, 0.02) !important;
+            flex-shrink: 0 !important;
+            flex-wrap: nowrap !important;
+        }
+        #aphim-sub-modal .asm-title {
+            display: flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+            font-size: 13.5px !important;
+            font-weight: 700 !important;
+            color: #ffffff !important;
+            margin: 0 !important;
+            letter-spacing: -0.2px !important;
+            white-space: nowrap !important;
+            flex-shrink: 0 !important;
+        }
+        #aphim-sub-modal .asm-title svg {
+            color: #fcd576 !important;
+            flex-shrink: 0 !important;
+        }
+
+        /* Mode Switcher Pills: [ Song ngữ ] [ Đơn ngữ ] [ Tắt ] - Tinh gọn, ôm sát, không bị phình bo dư */
+        #aphim-sub-modal .asm-mode-pills {
+            display: inline-flex !important;
+            align-items: center !important;
+            background: rgba(0, 0, 0, 0.45) !important;
+            border-radius: 999px !important;
+            padding: 2px !important;
+            gap: 2px !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            flex: 0 0 auto !important;
+            width: fit-content !important;
+            max-width: fit-content !important;
+            margin: 0 auto !important;
+            overflow: hidden !important;
+            box-sizing: border-box !important;
+        }
+        #aphim-sub-modal .asm-mode-pill {
+            background: transparent !important;
+            border: none !important;
+            color: rgba(255, 255, 255, 0.7) !important;
+            font-size: 11px !important;
+            font-weight: 600 !important;
+            padding: 0 9px !important;
+            height: 24px !important;
+            line-height: 24px !important;
+            border-radius: 999px !important;
+            cursor: pointer !important;
+            transition: all 0.15s ease !important;
+            white-space: nowrap !important;
+            flex: 0 0 auto !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            box-sizing: border-box !important;
+        }
+        #aphim-sub-modal .asm-mode-pill:hover:not(.active) {
+            color: #ffffff !important;
+            background: rgba(255, 255, 255, 0.08) !important;
+        }
+        #aphim-sub-modal .asm-mode-pill.active {
+            background: linear-gradient(135deg, #fcd576 0%, #f59e0b 100%) !important;
+            color: #0b0f19 !important;
+            font-weight: 750 !important;
+            border-radius: 999px !important;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35) !important;
+        }
+
+        /* Icon action buttons */
+        #aphim-sub-modal .asm-icon-btn {
+            width: 28px !important;
+            height: 28px !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            border-radius: 50% !important;
+            background: rgba(255, 255, 255, 0.05) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            color: rgba(255, 255, 255, 0.75) !important;
+            cursor: pointer !important;
+            transition: all 0.18s ease !important;
+            flex-shrink: 0 !important;
+        }
+        #aphim-sub-modal .asm-icon-btn:hover {
+            background: rgba(255, 255, 255, 0.15) !important;
+            color: #ffffff !important;
+            transform: scale(1.08) !important;
+        }
+
+        /* Labels */
+        #aphim-sub-modal .asm-field-label {
+            font-size: 11px !important;
+            font-weight: 700 !important;
+            color: rgba(255, 255, 255, 0.65) !important;
+            margin-bottom: 6px !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            letter-spacing: 0.3px !important;
+            text-transform: uppercase !important;
+        }
+        #aphim-sub-modal .asm-field-val {
+            background: rgba(252, 213, 118, 0.12) !important;
+            border: 1px solid rgba(252, 213, 118, 0.3) !important;
+            border-radius: 6px !important;
+            padding: 1px 7px !important;
+            color: #fcd576 !important;
+            font-size: 11px !important;
+            font-weight: 800 !important;
+            letter-spacing: 0.3px !important;
+            text-transform: none !important;
+        }
+
+        /* Select Triggers (Dropdown Ngôn ngữ & Font) */
+        #aphim-sub-modal .asm-select-trigger {
+            width: 100% !important;
+            background: rgba(255, 255, 255, 0.05) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            border-radius: 12px !important;
+            padding: 8px 12px !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            color: #ffffff !important;
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            cursor: pointer !important;
+            transition: all 0.18s ease !important;
+            outline: none !important;
+            backdrop-filter: blur(8px) !important;
+        }
+        #aphim-sub-modal .asm-select-trigger:hover {
+            background: rgba(255, 255, 255, 0.09) !important;
+            border-color: rgba(255, 255, 255, 0.22) !important;
+        }
+        #aphim-sub-modal .asm-custom-select.open .asm-select-trigger {
+            border-color: #fcd576 !important;
+            background: rgba(255, 255, 255, 0.09) !important;
+            box-shadow: 0 0 0 3px rgba(252, 213, 118, 0.15) !important;
+        }
+        #aphim-sub-modal .asm-select-menu {
+            position: absolute !important;
+            top: calc(100% + 4px) !important;
+            left: 0 !important;
+            right: 0 !important;
+            background: rgba(14, 18, 28, 0.94) !important;
+            backdrop-filter: blur(28px) saturate(200%) !important;
+            -webkit-backdrop-filter: blur(28px) saturate(200%) !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
+            border-radius: 12px !important;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+            padding: 5px !important;
+            z-index: 80 !important;
+        }
+        #aphim-sub-modal .asm-select-opt {
+            padding: 7px 10px !important;
+            border-radius: 8px !important;
+            font-size: 12px !important;
+            font-weight: 500 !important;
+            color: rgba(255, 255, 255, 0.85) !important;
+            transition: all 0.12s ease !important;
+        }
+        #aphim-sub-modal .asm-select-opt:hover {
+            background: rgba(255, 255, 255, 0.08) !important;
+            color: #ffffff !important;
+        }
+        #aphim-sub-modal .asm-select-opt.active {
+            background: rgba(252, 213, 118, 0.16) !important;
+            color: #fcd576 !important;
+            font-weight: 700 !important;
+        }
+
+        /* Preview Card nâng cấp chuẩn màn ảnh Cinema */
+        #aphim-sub-modal .asm-preview-card {
+            background: radial-gradient(ellipse at 50% 25%, rgba(30, 41, 65, 0.45) 0%, rgba(8, 11, 20, 0.75) 100%) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            border-radius: 16px !important;
+            padding: 12px 14px 14px 14px !important;
+            box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.5), 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+            margin-bottom: 6px !important;
+        }
+        #aphim-sub-modal .asm-preview-tag {
+            color: #10b981 !important;
+            font-size: 9.5px !important;
+            font-weight: 800 !important;
+            letter-spacing: 0.6px !important;
+        }
+        #aphim-sub-modal .asm-preview-tag::before {
+            background: #10b981 !important;
+            box-shadow: 0 0 8px #10b981 !important;
+        }
+        #aphim-sub-modal .asm-preview-sub1,
+        #aphim-sub-modal .asm-preview-sub2 {
+            border-radius: 8px !important;
+            padding: 5px 12px !important;
+            font-weight: 700 !important;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        }
+        /* Loại bỏ đường đứt nét gạch rời thô kệch, thay bằng viền kính vàng amber mượt mà */
+        #aphim-sub-modal .asm-preview-line-active {
+            outline: none !important;
+            background: rgba(252, 213, 118, 0.12) !important;
+            border: 1.5px solid rgba(252, 213, 118, 0.55) !important;
+            border-radius: 8px !important;
+            box-shadow: 0 0 16px rgba(252, 213, 118, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+        }
+
+        /* Tabs Switcher: [ Chính ] [ Song ngữ ] */
+        #aphim-sub-modal .asm-tabs {
+            background: rgba(0, 0, 0, 0.38) !important;
+            border: 1px solid rgba(255, 255, 255, 0.08) !important;
+            border-radius: 12px !important;
+            padding: 3px !important;
+            gap: 4px !important;
+            margin-top: 2px !important;
+        }
+        #aphim-sub-modal .asm-tab-btn {
+            border-radius: 9px !important;
+            padding: 6px 12px !important;
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            color: rgba(255, 255, 255, 0.65) !important;
+            transition: all 0.18s ease !important;
+        }
+        #aphim-sub-modal .asm-tab-btn:hover:not(.active) {
+            color: #ffffff !important;
+            background: rgba(255, 255, 255, 0.06) !important;
+        }
+        #aphim-sub-modal .asm-tab-btn.active {
+            background: linear-gradient(135deg, rgba(252, 213, 118, 0.22) 0%, rgba(245, 158, 11, 0.14) 100%) !important;
+            color: #fcd576 !important;
+            font-weight: 800 !important;
+            border: 1px solid rgba(252, 213, 118, 0.4) !important;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35) !important;
+        }
+
+        /* Bảng chọn màu chữ (Jewel color swatches) */
+        #aphim-sub-modal .asm-swatches {
+            gap: 10px !important;
+            padding: 4px 2px !important;
+        }
+        #aphim-sub-modal .asm-swatch {
+            width: 28px !important;
+            height: 28px !important;
+            border-radius: 50% !important;
+            border: 2px solid rgba(255, 255, 255, 0.25) !important;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4) !important;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        }
+        #aphim-sub-modal .asm-swatch:hover {
+            transform: scale(1.12) !important;
+        }
+        #aphim-sub-modal .asm-swatch.active {
+            border-color: #ffffff !important;
+            box-shadow: 0 0 0 2px #0f1420, 0 0 0 4.5px #fcd576, 0 4px 14px rgba(252, 213, 118, 0.5) !important;
+            transform: scale(1.14) !important;
+        }
+
+        /* Thanh trượt Range Sliders (Vị trí nâng, Cỡ chữ) */
+        #aphim-sub-modal .asm-slider {
+            height: 6px !important;
+            border-radius: 999px !important;
+            background: rgba(255, 255, 255, 0.14) !important;
+        }
+        #aphim-sub-modal .asm-slider::-webkit-slider-thumb {
+            width: 18px !important;
+            height: 18px !important;
+            border-radius: 50% !important;
+            background: linear-gradient(135deg, #fcd576 0%, #f59e0b 100%) !important;
+            border: 2.5px solid #ffffff !important;
+            box-shadow: 0 2px 10px rgba(245, 158, 11, 0.65), 0 0 0 2px rgba(252, 213, 118, 0.25) !important;
+            transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        }
+        #aphim-sub-modal .asm-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.22) !important;
+        }
+
+        /* Nền phụ đề Segmented Control */
+        #aphim-sub-modal .asm-seg {
+            background: rgba(0, 0, 0, 0.38) !important;
+            border: 1px solid rgba(255, 255, 255, 0.08) !important;
+            border-radius: 11px !important;
+            padding: 3px !important;
+            gap: 3px !important;
+        }
+        #aphim-sub-modal .asm-seg-btn {
+            border-radius: 8px !important;
+            font-size: 11px !important;
+            font-weight: 600 !important;
+            color: rgba(255, 255, 255, 0.65) !important;
+            padding: 6px 4px !important;
+            transition: all 0.18s ease !important;
+        }
+        #aphim-sub-modal .asm-seg-btn:hover:not(.active) {
+            color: #ffffff !important;
+            background: rgba(255, 255, 255, 0.06) !important;
+        }
+        #aphim-sub-modal .asm-seg-btn.active {
+            background: linear-gradient(135deg, rgba(252, 213, 118, 0.22) 0%, rgba(245, 158, 11, 0.14) 100%) !important;
+            color: #fcd576 !important;
+            font-weight: 800 !important;
+            border: 1px solid rgba(252, 213, 118, 0.4) !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3) !important;
+        }
+
+        /* ── Modal phụ đề song ngữ trên mobile: Đổ ra menu tinh chỉnh như Desktop, căn giữa màn hình ── */
+        @media (max-width: 1024px) {
+            #aphim-sub-modal:not(.hidden) {
+                position: fixed !important;
+                top: 50% !important;
+                left: 50% !important;
+                bottom: auto !important;
+                right: auto !important;
+                transform: translate(-50%, -50%) !important;
+                width: min(390px, calc(100vw - 24px)) !important;
+                max-height: min(560px, calc(100dvh - 36px)) !important;
+                z-index: 99999999 !important;
+                border-radius: 20px !important;
+                background: rgba(13, 17, 28, 0.72) !important;
+                backdrop-filter: blur(28px) saturate(190%) !important;
+                -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+                border: 1px solid rgba(255, 255, 255, 0.12) !important;
+                box-shadow: 0 28px 70px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+                display: flex !important;
+                flex-direction: column !important;
+                overflow: hidden !important;
+                animation: aphimSubModalMobileIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+            }
+            @keyframes aphimSubModalMobileIn {
+                from {
+                    opacity: 0;
+                    transform: translate(-50%, -46%) scale(0.95);
+                }
+                to {
+                    opacity: 1;
+                    transform: translate(-50%, -50%) scale(1);
+                }
+            }
+            #aphim-sub-modal .asm-body {
+                overflow-y: auto !important;
+                -webkit-overflow-scrolling: touch !important;
+                max-height: calc(min(560px, calc(100dvh - 36px)) - 56px) !important;
+                padding-bottom: 20px !important;
+            }
+        }
+
+        /* ========================================================================== */
+        /* 📱 MOBILE: VIETSUB + THUYẾT MINH — chữ to như nút Song Ngữ.                   */
+        /* ≥585px: 3 ô/hàng đều nhau, cân 2 mép. Dưới 585px: nguyên bản (cỡ cũ).         */
+        /* Song Ngữ & Lồng Tiếng không đụng.                                            */
+        /* ========================================================================== */
+        @media (min-width: 585px) and (max-width: 1024px) {
+            #server-list .server-group-row.server-group-vietsub,
+            #server-list .server-group-row.server-group-thuyet-minh {
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 6px !important;
+            }
+            #server-list .server-group-row.server-group-vietsub .server-group-label,
+            #server-list .server-group-row.server-group-thuyet-minh .server-group-label {
+                min-width: 0 !important;
+            }
+            #server-list .server-group-row.server-group-vietsub .server-buttons-wrap,
+            #server-list .server-group-row.server-group-thuyet-minh .server-buttons-wrap {
+                display: grid !important;
+                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                width: 100% !important;
+                gap: 4px 3px !important;
+            }
+            #server-list .server-group-row.server-group-vietsub .server-tab-btn,
+            #server-list .server-group-row.server-group-thuyet-minh .server-tab-btn,
+            html.light-mode #server-list .server-group-row.server-group-vietsub .server-tab-btn,
+            html.light-mode #server-list .server-group-row.server-group-thuyet-minh .server-tab-btn {
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+                justify-content: space-between !important;
+                margin: 0 !important;
+                padding: 4px 8px !important;
+            }
+            #server-list .server-group-row.server-group-vietsub .server-tab-title,
+            #server-list .server-group-row.server-group-thuyet-minh .server-tab-title,
+            html.light-mode #server-list .server-group-row.server-group-vietsub .server-tab-title,
+            html.light-mode #server-list .server-group-row.server-group-thuyet-minh .server-tab-title {
+                white-space: nowrap !important;
+                overflow: hidden !important;
+                text-overflow: ellipsis !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+            }
+        }

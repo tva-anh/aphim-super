@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <%- include('partials/head') %>
+    <style>
+        .topic-hub-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 14px;
+            border-radius: 9999px;
+            font-size: 12.5px;
+            font-weight: 700;
+            white-space: nowrap;
+            background: rgba(255, 255, 255, 0.06);
+            color: #e2e8f0;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            text-decoration: none;
+            transition: all 0.2s ease;
+        }
+        .topic-hub-pill:hover {
+            background: rgba(252, 213, 118, 0.16);
+            border-color: rgba(252, 213, 118, 0.45);
+            color: #fcd576;
+            transform: translateY(-1px);
+        }
+        .topic-hub-pill.is-active {
+            background: linear-gradient(135deg, #fcd576 0%, #f59e0b 100%);
+            color: #111827;
+            border-color: #fcd576;
+            box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
+        }
+        .topic-card-box {
+            transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+        }
+        .topic-card-box:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 26px rgba(0, 0, 0, 0.35);
+        }
+        .seo-hub-page-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 38px;
+            height: 38px;
+            padding: 0 12px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 700;
+            background: #252836;
+            color: #e2e8f0;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            text-decoration: none;
+            transition: all 0.18s ease;
+        }
+        .seo-hub-page-link:hover {
+            background: #32364a;
+            color: #fcd576;
+            border-color: rgba(252, 213, 118, 0.45);
+        }
+        .seo-hub-page-link.is-current {
+            background: #fcd576;
+            color: #0f172a;
+            border-color: #fcd576;
+        }
+        html.light-mode .topic-hub-pill {
+            background: #ffffff;
+            color: #44403c;
+            border-color: #e7e0d3;
+        }
+        html.light-mode .topic-hub-pill:hover {
+            background: #fef3c7;
+            color: #b45309;
+            border-color: #f59e0b;
+        }
+        html.light-mode .topic-hub-pill.is-active {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            color: #ffffff;
+            border-color: #b45309;
+        }
+        html.light-mode .topic-hero-banner {
+            background: linear-gradient(135deg, #fffdf9 0%, #fef3c7 100%) !important;
+            border-color: #e7e0d3 !important;
+        }
+        html.light-mode .topic-hero-banner p {
+            color: #44403c !important;
+        }
+        html.light-mode .topic-card-box {
+            background: #ffffff !important;
+            border-color: #e7e0d3 !important;
+        }
+        html.light-mode .topic-card-box h2,
+        html.light-mode .topic-card-box h3 {
+            color: #1c1917 !important;
+        }
+        html.light-mode .topic-card-box p {
+            color: #57534e !important;
+        }
+        html.light-mode .seo-hub-page-link {
+            background: #ffffff;
+            color: #292524;
+            border-color: #d6cfc2;
+        }
+        html.light-mode .seo-hub-page-link.is-current {
+            background: #d97706;
+            color: #ffffff;
+            border-color: #b45309;
+        }
+    </style>
+</head>
+<body class="bg-[#1f2331] text-white antialiased">
+    <%- include('partials/header') %>
+
+    <%
+        const _isIndex = Boolean(typeof isTopicIndex !== 'undefined' && isTopicIndex);
+        const _activeTopic = (typeof activeTopic !== 'undefined' && activeTopic) ? activeTopic : null;
+        const _topics = (typeof topics !== 'undefined' && Array.isArray(topics)) ? topics : [];
+        const _movies = (typeof ssrMovies !== 'undefined' && Array.isArray(ssrMovies)) ? ssrMovies.filter(Boolean).slice(0, 24) : [];
+        const _bilingualList = (typeof bilingualSlugs !== 'undefined' && Array.isArray(bilingualSlugs)) ? bilingualSlugs : [];
+        const _bilingualSet = new Set(_bilingualList.map(function(s) { return String(s || '').trim().toLowerCase(); }));
+        const _curPage = Math.max(1, Number((typeof ssrPage !== 'undefined' && ssrPage) ? ssrPage : ((typeof ssrPagination !== 'undefined' && ssrPagination && ssrPagination.currentPage) ? ssrPagination.currentPage : 1)));
+        const _totalPages = Math.max(1, Number((typeof ssrPagination !== 'undefined' && ssrPagination && ssrPagination.totalPages) ? ssrPagination.totalPages : (_movies.length >= 16 ? 25 : 1)));
+        const _basePath = _activeTopic ? ('/chu-de/' + _activeTopic.slug) : '/chu-de';
+
+        const SVG_NO_POSTER_SSR = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='600' viewBox='0 0 400 600'%3E%3Crect width='400' height='600' fill='%231a1d26'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%2364748b' font-family='sans-serif' font-size='20' font-weight='bold'%3EAPhim Cinema%3C/text%3E%3C/svg%3E";
+        function normalizeSsrPoster(raw) {
+            if (!raw) return '';
+            let url = String(raw).trim();
+            if (!url) return '';
+            if (url.startsWith('data:image') || url.includes('wsrv.nl') || url.includes('i0.wp.com')) return url;
+            url = url.replace(/(?:https?:\/\/[^\/]+)?\/?(?:uploads\/movies\/)+(upload\/vod\/)/, '$1');
+            url = url.replace(/^(?:uploads\/movies\/)+(upload\/vod\/)/, '$1');
+            if (/^https?:\/\//i.test(url)) {
+                if (url.includes('phimimg.com/uploads/movies/img/')) return url.replace('phimimg.com/uploads/movies/img/', 'oncdn.vip/img/');
+                return url.replace('img.ophimimg.com', 'phimimg.com').replace('img.phimapi.com', 'phimimg.com').replace('ophim1.com/uploads', 'phimimg.com/uploads').replace('phimapi.com/uploads', 'phimimg.com/uploads');
+            }
+            const clean = url.replace(/^\/+/, '');
+            if (clean.startsWith('img/')) return 'https://oncdn.vip/' + clean;
+            if (clean.startsWith('upload/') || clean.startsWith('uploads/')) return 'https://phimimg.com/' + clean;
+            if (/^\d{8}-\d+\//.test(clean)) return 'https://phimimg.com/upload/vod/' + clean;
+            if (clean.includes('.com/') || clean.includes('.vn/') || clean.includes('.net/') || clean.includes('.org/')) return 'https://' + clean;
+            return 'https://phimimg.com/uploads/movies/' + clean;
+        }
+        function optimizeSsrCardPoster(directUrl) {
+            if (!directUrl) return SVG_NO_POSTER_SSR;
+            if (directUrl.startsWith('data:image') || directUrl.includes('wsrv.nl') || directUrl.includes('i0.wp.com')) return directUrl;
+            if (/^https?:\/\/image\.tmdb\.org\/t\/p\/(?:original|w1280|w780)\//i.test(directUrl)) {
+                return directUrl.replace(/\/t\/p\/(?:original|w1280|w780)\//i, '/t/p/w500/');
+            }
+            try {
+                const parsed = new URL(directUrl);
+                const host = parsed.hostname.toLowerCase();
+                if (host === 'phimimg.com' || host.endsWith('.phimimg.com') || host === 'oncdn.vip' || host.endsWith('.oncdn.vip') || host.startsWith('img.ophim') || host.endsWith('.ophimimg.com') || host.endsWith('.phimapi.com')) {
+                    return 'https://i0.wp.com/' + parsed.host + parsed.pathname + '?w=420&quality=82&ssl=1';
+                }
+                if (host.endsWith('.ibyteimg.com') || host === 'ibyteimg.com' || host === 'img.nguonc.com' || host === 'phim.nguonc.com' || host.endsWith('.nguonc.com')) {
+                    return 'https://wsrv.nl/?url=' + encodeURIComponent(directUrl) + '&w=420&q=82&output=webp&we';
+                }
+            } catch (_) {}
+            return directUrl;
+        }
+        function buildSsrBadges(m) {
+            const slug = String(m.slug || '').trim().toLowerCase();
+            const lang = String(m.lang || 'Vietsub').toLowerCase();
+            const isSongNgu = Boolean(m.is_song_ngu || m.has_bilingual || lang.includes('song ngữ') || lang.includes('song ngu') || _bilingualSet.has(slug));
+            const epRaw = String(m.episode_current || m.episode || '').trim();
+            const type = String(m.type || '').trim();
+            const epLower = epRaw.toLowerCase();
+            const isPlaceholder = epLower.includes('song ngữ') || epLower.includes('song ngu') || epLower === 'fhd' || epLower === 'hd';
+            const cleanEpRaw = isPlaceholder ? '' : epRaw;
+            const hasSub = lang.includes('sub') || lang.includes('phụ đề') || lang.includes('vietsub') || (!lang.includes('thuyết minh') && !lang.includes('lồng tiếng'));
+            const hasTm = lang.includes('thuyết minh') || lang.includes('thuyet minh');
+            const hasLt = lang.includes('lồng tiếng') || lang.includes('long tieng');
+            let num = '';
+            if (cleanEpRaw) {
+                const numMatch = cleanEpRaw.match(/(\d+)\s*\/\s*(\d+)/) || cleanEpRaw.match(/(?:tập|tap)?\s*(\d+)/i);
+                if (numMatch) num = numMatch[1];
+            }
+            const isFull = !num && (cleanEpRaw.toLowerCase().includes('full') || cleanEpRaw.toLowerCase().includes('hoàn tất') || type === 'single');
+            const epSuffix = num ? ('. ' + num) : '';
+            const bottomBadges = [];
+            if (hasSub) bottomBadges.push({ cls: 'badge-seg-sub', text: isFull ? 'Full' : ('PĐ' + epSuffix) });
+            if (hasTm) bottomBadges.push({ cls: 'badge-seg-tm', text: 'TM' + epSuffix });
+            if (hasLt && bottomBadges.length < 3) bottomBadges.push({ cls: 'badge-seg-lt', text: 'LT' + epSuffix });
+            if (!bottomBadges.length) bottomBadges.push({ cls: 'badge-seg-sub', text: isFull ? 'Full' : 'PĐ' });
+            return { isSongNgu: isSongNgu, bottomBadges: bottomBadges };
+        }
+        function buildPageHref(p) {
+            return p <= 1 ? _basePath : (_basePath + '?page=' + p);
+        }
+    %>
+
+    <main class="app-container pt-4 sm:pt-5 pb-12 min-h-screen">
+        <!-- Breadcrumb -->
+        <nav aria-label="Breadcrumb" class="flex items-center flex-wrap gap-1.5 text-xs text-gray-400 mb-3">
+            <a href="/" class="hover:text-[#fcd576] transition-colors">Trang chủ</a>
+            <span>/</span>
+            <% if (_activeTopic) { %>
+                <a href="/chu-de" class="hover:text-[#fcd576] transition-colors">Chủ đề phim</a>
+                <span>/</span>
+                <span class="text-[#fcd576] font-semibold"><%= _activeTopic.shortName %></span>
+            <% } else { %>
+                <span class="text-[#fcd576] font-semibold">Chủ đề phim</span>
+            <% } %>
+        </nav>
+
+        <!-- Hero Heading + Editorial Intro -->
+        <section class="topic-hero-banner rounded-2xl p-5 sm:p-6 mb-6 bg-gradient-to-br <%= _activeTopic ? _activeTopic.accent : 'from-[#282c3f] via-[#202333] to-[#1a1d2a]' %> border <%= _activeTopic ? _activeTopic.borderAccent : 'border-white/10' %>">
+            <div class="flex flex-wrap items-center gap-2 mb-2">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#fcd576]/15 text-[#fcd576] border border-[#fcd576]/30">
+                    <%= _activeTopic ? _activeTopic.badge : 'Tuyển Chọn 12 Chủ Đề' %>
+                </span>
+                <% if (_curPage > 1) { %>
+                    <span class="text-xs text-gray-300 font-semibold">Trang <%= _curPage %> / <%= _totalPages %></span>
+                <% } %>
+            </div>
+            <h1 class="text-xl sm:text-2xl md:text-3xl font-extrabold text-[#fcd576] tracking-tight mb-2">
+                <%= typeof topicHeading !== 'undefined' && topicHeading ? topicHeading : 'Chủ Đề Phim Hot Tuyển Chọn' %>
+            </h1>
+            <p class="text-xs sm:text-sm text-gray-200 leading-relaxed max-w-4xl">
+                <%= typeof topicIntro !== 'undefined' && topicIntro ? topicIntro : 'Khám phá kho chủ đề phim tuyển chọn Full HD 4K Vietsub, Thuyết Minh, Lồng Tiếng và Song Ngữ tại APhim.' %>
+            </p>
+        </section>
+
+        <!-- Quick Topic Switcher Pills -->
+        <div class="flex items-center gap-2 overflow-x-auto pb-2 mb-6 no-scrollbar" aria-label="Danh sách 12 chủ đề phim nổi bật">
+            <a href="/chu-de" class="topic-hub-pill <%= _isIndex ? 'is-active' : '' %>">Tất Cả Chủ Đề</a>
+            <% _topics.forEach(function(t) { %>
+                <a href="/chu-de/<%= t.slug %>" class="topic-hub-pill <%= (_activeTopic && _activeTopic.slug === t.slug) ? 'is-active' : '' %>"><%= t.shortName %></a>
+            <% }); %>
+        </div>
+
+        <!-- On /chu-de index: Curated 12 Topic Hub Cards Grid -->
+        <% if (_isIndex && _topics.length > 0) { %>
+            <section aria-label="12 chủ đề phim tuyển chọn" class="mb-10">
+                <h2 class="text-base sm:text-lg font-extrabold text-white mb-4">12 Bộ Sưu Tập Chủ Đề Đang Gây Sốt</h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <% _topics.forEach(function(t) { %>
+                        <a href="/chu-de/<%= t.slug %>" class="topic-card-box block rounded-2xl p-5 bg-gradient-to-br <%= t.accent %> border <%= t.borderAccent %> text-decoration-none">
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <span class="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-black/30 text-[#fcd576] border border-white/10"><%= t.badge %></span>
+                                <span class="text-xs font-bold text-[#fcd576]">Khám phá →</span>
+                            </div>
+                            <h3 class="text-base font-extrabold text-white mb-1.5 leading-snug"><%= t.title %></h3>
+                            <p class="text-xs text-gray-300 leading-relaxed line-clamp-2"><%= t.intro %></p>
+                        </a>
+                    <% }); %>
+                </div>
+            </section>
+        <% } %>
+
+        <!-- SSR Movie Grid -->
+        <% if (_movies.length > 0) { %>
+            <section aria-label="Danh sách phim theo chủ đề">
+                <% if (_isIndex) { %>
+                    <h2 class="text-base sm:text-lg font-extrabold text-white mb-4">Phim Nổi Bật Đang Được Xem Nhiều</h2>
+                <% } %>
+                <div id="movieGrid" class="grid-8-cols min-h-[320px]">
+                    <% _movies.forEach(function(m, idx) { %>
+                        <%
+                            const mSlug = String(m.slug || '').trim();
+                            const cardName = (m && (m.name || m.origin_name)) ? String(m.name || m.origin_name).trim() : 'Phim Mới 2026';
+                            const cardOrigin = (m && m.origin_name) ? String(m.origin_name).trim() : '';
+                            const directPoster = normalizeSsrPoster(m.poster_url || m.thumb_url || '');
+                            const directFallback = normalizeSsrPoster(m.thumb_url || m.poster_url || '');
+                            const cardImgSrc = optimizeSsrCardPoster(directPoster);
+                            const badges = buildSsrBadges(m);
+                        %>
+                        <a href="/phim/<%= encodeURIComponent(mSlug) %>" title="<%= cardName %>" data-slug="<%= mSlug %>" class="grid-movie-card">
+                            <div class="grid-poster-wrap">
+                                <% if (badges.isSongNgu) { %>
+                                    <div class="badge-song-ngu-pill" title="Phim có phụ đề song ngữ chất lượng cao">
+                                        <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true">
+                                            <path d="m12.87 15.07-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7 1.62-4.33L19.12 17h-3.24z"/>
+                                        </svg>
+                                        <span>Song Ngữ</span>
+                                    </div>
+                                <% } %>
+                                <div class="card-bottom-pills-center">
+                                    <% badges.bottomBadges.forEach(function(b) { %><span class="<%= b.cls %>"><%= b.text %></span><% }); %>
+                                </div>
+                                <img src="<%= cardImgSrc %>" data-original-src="<%= cardImgSrc %>" data-direct-src="<%= directPoster %>" data-fallback="<%= directFallback %>" data-slug="<%= mSlug %>" data-title="<%= cardName %>" data-origin="<%= cardOrigin %>" alt="<%= cardName %>" width="420" height="630" loading="<%= idx < 4 ? 'eager' : 'lazy' %>"<% if (idx === 0) { %> fetchpriority="high"<% } else if (idx >= 4) { %> fetchpriority="low"<% } %> decoding="async" referrerpolicy="no-referrer" onerror="if(!this.dataset.triedDirect&&this.dataset.directSrc&&this.src!==this.dataset.directSrc){this.dataset.triedDirect='1';this.src=this.dataset.directSrc;}else if(window.APhimCore&&window.APhimCore.handleImgError){window.APhimCore.handleImgError(this);}else{this.onerror=null;}" />
+                                <div class="phimmoi-play-overlay">
+                                    <div class="phimmoi-play-btn">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="7,4 19,12 7,20"/></svg>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="grid-title-wrap">
+                                <div class="grid-title-vi"><%= cardName %></div>
+                                <div class="grid-title-en"><% if (cardOrigin) { %><%= cardOrigin %><% } else { %>&nbsp;<% } %></div>
+                            </div>
+                        </a>
+                    <% }); %>
+                </div>
+
+                <!-- Crawlable SSR Pagination -->
+                <% if (_totalPages > 1) { %>
+                    <nav aria-label="Phân trang chủ đề phim" class="flex items-center justify-center flex-wrap gap-2 my-12">
+                        <% if (_curPage > 1) { %>
+                            <a href="<%= buildPageHref(_curPage - 1) %>" class="seo-hub-page-link" rel="prev">← Trước</a>
+                        <% } %>
+                        <%
+                            const startP = Math.max(1, _curPage - 2);
+                            const endP = Math.min(_totalPages, _curPage + 2);
+                        %>
+                        <% if (startP > 1) { %>
+                            <a href="<%= buildPageHref(1) %>" class="seo-hub-page-link">1</a>
+                            <% if (startP > 2) { %><span class="px-1 text-gray-400">…</span><% } %>
+                        <% } %>
+                        <% for (let p = startP; p <= endP; p++) { %>
+                            <a href="<%= buildPageHref(p) %>" class="seo-hub-page-link <%= p === _curPage ? 'is-current' : '' %>" <%= p === _curPage ? 'aria-current="page"' : '' %>><%= p %></a>
+                        <% } %>
+                        <% if (endP < _totalPages) { %>
+                            <% if (endP < _totalPages - 1) { %><span class="px-1 text-gray-400">…</span><% } %>
+                            <a href="<%= buildPageHref(_totalPages) %>" class="seo-hub-page-link"><%= _totalPages %></a>
+                        <% } %>
+                        <% if (_curPage < _totalPages) { %>
+                            <a href="<%= buildPageHref(_curPage + 1) %>" class="seo-hub-page-link" rel="next">Sau →</a>
+                        <% } %>
+                    </nav>
+                <% } %>
+            </section>
+        <% } %>
+
+        <!-- Clean Directory Cross-Links -->
+        <section aria-label="Khám phá thêm danh mục phim APhim" class="seo-discovery-box mt-8 rounded-2xl bg-[#20222d]/60 border border-white/5">
+            <h2 class="text-sm sm:text-base font-bold text-[#fcd576] mb-2">Khám Phá Thêm Kho Phim APhim</h2>
+            <div class="seo-discovery-grid text-xs">
+                <a href="/phim-moi-cap-nhat" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Mới Cập Nhật</a>
+                <a href="/phim-bo" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Bộ Hot</a>
+                <a href="/phim-le" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Lẻ Hay</a>
+                <a href="/phim-chieu-rap" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Chiếu Rạp</a>
+                <a href="/phim-song-ngu" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Song Ngữ</a>
+                <a href="/nam-phat-hanh/2026" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Mới 2026</a>
+                <a href="/nam-phat-hanh/2027" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Chiếu Rạp 2027</a>
+                <a href="/the-loai/hanh-dong" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hành Động</a>
+                <a href="/quoc-gia/han-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hàn Quốc</a>
+                <a href="/quoc-gia/trung-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Trung Quốc</a>
+                <a href="/az-list" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Danh Sách A–Z</a>
+            </div>
+        </section>
+    </main>
+
+    <%- include('partials/footer') %>
+
+    <script>
+        window.__SEO_ROUTE_CONTEXT__ = <%- JSON.stringify(typeof seoRouteContext !== 'undefined' && seoRouteContext ? seoRouteContext : {}).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026') %>;
+        window.addEventListener('hiddenMoviesSynced', function (e) {
+            try {
+                var list = Array.isArray(e && e.detail) ? e.detail : JSON.parse(localStorage.getItem('cinestream_hidden_movies') || '[]');
+                if (!Array.isArray(list) || !list.length) return;
+                var hiddenSet = new Set(list.map(function (s) { return String(s || '').trim().toLowerCase(); }).filter(Boolean));
+                document.querySelectorAll('#movieGrid .grid-movie-card[data-slug]').forEach(function (card) {
+                    var slug = (card.getAttribute('data-slug') || '').trim().toLowerCase();
+                    if (slug && hiddenSet.has(slug)) card.remove();
+                });
+            } catch (_) {}
+        });
+    </script>
+</body>
+</html>

@@ -265,17 +265,20 @@
                 Thưởng thức tuyển tập <strong class="text-white"><%= dsHeading.toLowerCase() %></strong> chất lượng cao Full HD, Vietsub chuẩn, Thuyết Minh và phụ đề Song Ngữ Anh - Việt - Hàn - Trung cập nhật nhanh mỗi ngày tại APhim Super.
             </p>
             <div class="seo-discovery-grid text-xs">
-                <a href="/danh-sach?list=phim-moi-cap-nhat" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Mới 2026</a>
-                <a href="/danh-sach?list=phim-bo" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Bộ 2026</a>
-                <a href="/danh-sach?list=phim-le" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Lẻ 2026</a>
-                <a href="/danh-sach?list=phim-chieu-rap" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Chiếu Rạp</a>
+                <a href="/phim-moi-cap-nhat" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Mới 2026</a>
+                <a href="/phim-bo" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Bộ 2026</a>
+                <a href="/phim-le" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Lẻ 2026</a>
+                <a href="/phim-chieu-rap" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Chiếu Rạp</a>
                 <a href="/phim-song-ngu" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Song Ngữ</a>
-                <a href="/danh-sach?list=phim-thuyet-minh" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Thuyết Minh</a>
-                <a href="/categories?category=hanh-dong" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hành Động</a>
-                <a href="/categories?category=tinh-cam" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Tình Cảm</a>
-                <a href="/categories?category=hoat-hinh" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hoạt Hình</a>
-                <a href="/phim-theo-quoc-gia?country=han-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hàn Quốc</a>
-                <a href="/phim-theo-quoc-gia?country=trung-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Trung Quốc</a>
+                <a href="/phim-thuyet-minh" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Thuyết Minh</a>
+                <a href="/the-loai/hanh-dong" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hành Động</a>
+                <a href="/the-loai/tinh-cam" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Tình Cảm</a>
+                <a href="/hoat-hinh" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hoạt Hình</a>
+                <a href="/quoc-gia/han-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hàn Quốc</a>
+                <a href="/quoc-gia/trung-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Trung Quốc</a>
+                <a href="/chu-de" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Chủ Đề Hot</a>
+                <a href="/nam-phat-hanh/2026" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Năm 2026</a>
+                <a href="/az-list" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Danh Sách A–Z</a>
                 <a href="/phim-ngan" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Ngắn</a>
             </div>
         </section>
@@ -320,6 +323,7 @@
 
     <!-- Multi-Source API & Universal Card Script -->
     <script>
+    window.__SEO_ROUTE_CONTEXT__ = <%- JSON.stringify(typeof seoRouteContext !== 'undefined' && seoRouteContext ? seoRouteContext : { list: ssrListTypeSafe, page: ssrInitialPage }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026') %>;
     window.__SSR_LISTING_DATA__ = <%- JSON.stringify({
         page: ssrInitialPage,
         listType: ssrListTypeSafe,
@@ -347,19 +351,29 @@
             'subteam': 'Phim Subteam Vietsub Mới Nhất'
         };
 
+        const CLEAN_LIST_PATHS = new Set([
+            'phim-bo', 'phim-le', 'phim-chieu-rap', 'phim-moi-cap-nhat', 'phim-hot',
+            'phim-thuyet-minh', 'phim-long-tieng', 'phim-vietsub', 'hoat-hinh', 'tv-shows',
+            'phim-bo-dang-chieu', 'phim-bo-da-xong', 'phim-sap-chieu', 'subteam', 'phim-song-ngu'
+        ]);
+
         const SSR_SUPPORTED_LISTS = new Set([
-            '', 'phim-moi-cap-nhat', 'phim-moi', 'phim-song-ngu',
-            'phim-bo', 'phim-le', 'hoat-hinh', 'tv-shows',
+            '', 'phim-moi-cap-nhat', 'phim-moi', 'phim-song-ngu', 'phim-hot',
+            'phim-bo', 'phim-le', 'hoat-hinh', 'tv-shows', 'phim-sap-chieu', 'subteam',
+            'phim-bo-dang-chieu', 'phim-bo-da-xong',
             'phim-thuyet-minh', 'phim-long-tieng', 'phim-vietsub', 'phim-chieu-rap'
         ]);
 
+        const routeCtx = window.__SEO_ROUTE_CONTEXT__ || {};
         const urlParams = new URLSearchParams(window.location.search);
-        const isSongNguPath = window.location.pathname.includes('/phim-song-ngu');
+        const cleanPathname = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+        const isSongNguPath = cleanPathname === 'phim-song-ngu' || routeCtx.list === 'phim-song-ngu';
         const dsPathMatch = window.location.pathname.match(/^\/danh-sach\/([^\/?#]+)/);
-        const rawListParam = (urlParams.get('list') || urlParams.get('type') || (dsPathMatch ? decodeURIComponent(dsPathMatch[1]) : '')).trim().toLowerCase();
+        const pathListSlug = CLEAN_LIST_PATHS.has(cleanPathname) ? cleanPathname : (dsPathMatch ? decodeURIComponent(dsPathMatch[1]).toLowerCase() : '');
+        const rawListParam = String(routeCtx.list || pathListSlug || urlParams.get('list') || urlParams.get('type') || '').trim().toLowerCase();
         const normalizedRawList = rawListParam === 'phim-moi' ? 'phim-moi-cap-nhat' : rawListParam;
         let listType = isSongNguPath ? 'phim-song-ngu' : (normalizedRawList || 'phim-moi-cap-nhat');
-        let currentPage = Math.max(1, parseInt(urlParams.get('page'), 10) || 1);
+        let currentPage = Math.max(1, parseInt(urlParams.get('page') || routeCtx.page, 10) || 1);
         const ssrMeta = window.__SSR_LISTING_DATA__ || {};
         let totalPages = Number(ssrMeta.totalPages) > 0 ? Number(ssrMeta.totalPages) : 1;
 
@@ -396,16 +410,22 @@
         };
 
         window.applyFilterPanel = function() {
-            const selectedList = document.getElementById('filterList')?.value;
-            const selectedCat = window.selectedCategoryPill || document.getElementById('filterCategory')?.value;
-            const selectedCountry = document.getElementById('filterCountry')?.value;
+            const selectedList = (document.getElementById('filterList')?.value || '').trim().toLowerCase();
+            const selectedCat = (window.selectedCategoryPill || document.getElementById('filterCategory')?.value || '').trim().toLowerCase();
+            const selectedCountry = (document.getElementById('filterCountry')?.value || '').trim().toLowerCase();
+            const selectedYear = (document.getElementById('filterYear')?.value || '').trim();
+            const selectedAZ = (window.selectedAZ || '').trim();
 
             if (selectedCat) {
-                window.location.href = '/categories?category=' + selectedCat;
+                window.location.href = '/the-loai/' + encodeURIComponent(selectedCat);
             } else if (selectedCountry) {
-                window.location.href = '/phim-theo-quoc-gia?country=' + selectedCountry;
+                window.location.href = '/quoc-gia/' + encodeURIComponent(selectedCountry);
+            } else if (/^\d{4}$/.test(selectedYear)) {
+                window.location.href = '/nam-phat-hanh/' + selectedYear;
+            } else if (selectedAZ) {
+                window.location.href = '/az-list/' + (selectedAZ === '#' ? '0-9' : encodeURIComponent(selectedAZ.toLowerCase()));
             } else if (selectedList) {
-                window.location.href = '/danh-sach?list=' + selectedList;
+                window.location.href = CLEAN_LIST_PATHS.has(selectedList) ? ('/' + selectedList) : ('/the-loai/' + encodeURIComponent(selectedList));
             } else {
                 window.location.reload();
             }
@@ -458,12 +478,15 @@
 
             // Retry tối đa 3 lần nếu kết quả rỗng
             let res = null;
+            const effectiveFetchList = (listType === 'phim-bo-dang-chieu' || listType === 'phim-bo-da-xong')
+                ? 'phim-bo'
+                : (listType === 'phim-hot' ? 'phim-moi-cap-nhat' : listType);
             for (let attempt = 0; attempt < 3; attempt++) {
                 try {
                     if (listType === 'phim-song-ngu' || isSongNguPath) {
                         res = await core.fetchMovieGridData('/api/phim-song-ngu?page=' + page);
                     } else {
-                        res = await core.fetchMovieGridData('list', listType, page);
+                        res = await core.fetchMovieGridData('list', effectiveFetchList, page);
                     }
                     if (res && res.items && res.items.length) break;
                 } catch (fetchErr) {
@@ -542,7 +565,8 @@
             if (newPage >= 1 && newPage <= totalPages) {
                 try {
                     const u = new URL(window.location.href);
-                    u.searchParams.set('page', newPage);
+                    if (newPage <= 1) u.searchParams.delete('page');
+                    else u.searchParams.set('page', newPage);
                     window.history.pushState({}, '', u.toString());
                 } catch (_) {}
                 loadMovies(newPage);
@@ -556,7 +580,8 @@
             if (p > totalPages) p = totalPages;
             try {
                 const u = new URL(window.location.href);
-                u.searchParams.set('page', p);
+                if (p <= 1) u.searchParams.delete('page');
+                else u.searchParams.set('page', p);
                 window.history.pushState({}, '', u.toString());
             } catch (_) {}
             loadMovies(p);
