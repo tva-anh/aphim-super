@@ -8,10 +8,11 @@
       <div class="drawer-icon-tag" id="drawerIconTag">
         <i data-lucide="eye"></i>
       </div>
-      <div>
+      <div style="min-width: 0;">
         <h3 class="drawer-title" id="drawerTitle">Chi Tiết Phim & Inspector</h3>
         <p class="drawer-subtitle" id="drawerSubtitle">Chỉnh sửa trạng thái, duyệt link streaming và thông số</p>
       </div>
+      <div id="drawerStatusSlot" style="display:none;"></div>
     </div>
     <button type="button" class="drawer-close-btn" id="drawerCloseBtn" title="Đóng (Esc)" aria-label="Đóng bảng chi tiết">
       <i data-lucide="x"></i>
@@ -23,7 +24,10 @@
   </div>
 
   <div class="drawer-footer" id="drawerFooter">
-    <button type="button" class="btn btn-secondary" id="drawerSecondaryBtn">Đóng</button>
-    <button type="button" class="btn btn-primary" id="drawerPrimaryBtn">Lưu Thay Đổi</button>
+    <div id="drawerFooterMeta" class="drawer-footer-meta" style="display:none;"></div>
+    <div class="drawer-footer-actions">
+      <button type="button" class="btn btn-secondary" id="drawerSecondaryBtn">Đóng</button>
+      <button type="button" class="btn btn-primary" id="drawerPrimaryBtn">Lưu Thay Đổi</button>
+    </div>
   </div>
 </div>

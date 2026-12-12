@@ -34,7 +34,7 @@
   }
 
   function getAdminAssetVersion() {
-    return window.__ADMIN_ASSET_V__ || '20261205admin15';
+    return window.__ADMIN_ASSET_V__ || '20261212studio';
   }
 
   // Active page AbortController & cleanup registry (aborted on PJAX swap)
@@ -1373,6 +1373,7 @@
 
   // ─── 6. SLIDE-OVER DRAWER INSPECTOR & HLS CLEANUP ───
   let activeHlsPreviewInstance = null;
+  let activeDrawerCleanup = null;
 
   function destroyActiveHlsPreview() {
     if (activeHlsPreviewInstance) {
@@ -1387,23 +1388,91 @@
         testVideo.load();
       } catch (_) {}
     }
+    AdminCore._csPlayingIdx = -1;
   }
 
-  function openDrawer(title, subtitle) {
+  function resetDrawerChrome() {
+    if (typeof activeDrawerCleanup === 'function') {
+      try { activeDrawerCleanup(); } catch (_) {}
+      activeDrawerCleanup = null;
+    }
+    const drawer = document.getElementById('slideDrawer');
+    const statusSlot = document.getElementById('drawerStatusSlot');
+    const footerMeta = document.getElementById('drawerFooterMeta');
+    const primaryBtn = document.getElementById('drawerPrimaryBtn');
+    const iconTag = document.getElementById('drawerIconTag');
+
+    if (drawer) {
+      drawer.classList.remove('cs-studio-drawer');
+      if (drawer.dataset.customClass) {
+        drawer.dataset.customClass.split(/\s+/).filter(Boolean).forEach((cls) => drawer.classList.remove(cls));
+        delete drawer.dataset.customClass;
+      }
+    }
+    if (statusSlot) {
+      statusSlot.innerHTML = '';
+      statusSlot.style.display = 'none';
+    }
+    if (footerMeta) {
+      footerMeta.innerHTML = '';
+      footerMeta.style.display = 'none';
+    }
+    if (primaryBtn) {
+      primaryBtn.classList.remove('cs-btn-publish');
+    }
+    if (iconTag) {
+      iconTag.innerHTML = '<i data-lucide="eye"></i>';
+      renderScopedIcons(iconTag);
+    }
+  }
+
+  function openDrawer(title, subtitle, opts = {}) {
     destroyActiveHlsPreview();
+    resetDrawerChrome();
+
+    const options = opts && typeof opts === 'object' ? opts : {};
     const drawer = document.getElementById('slideDrawer');
     const backdrop = document.getElementById('drawerBackdrop');
     const titleEl = document.getElementById('drawerTitle');
     const subtitleEl = document.getElementById('drawerSubtitle');
     const primaryBtn = document.getElementById('drawerPrimaryBtn');
     const footer = document.getElementById('drawerFooter') || document.querySelector('#slideDrawer .drawer-footer');
+    const statusSlot = document.getElementById('drawerStatusSlot');
+    const iconTag = document.getElementById('drawerIconTag');
 
-    if (drawer) drawer.classList.add('open');
+    if (drawer) {
+      if (options.drawerClass) {
+        const classes = String(options.drawerClass).split(/\s+/).filter(Boolean);
+        classes.forEach((cls) => drawer.classList.add(cls));
+        drawer.dataset.customClass = classes.join(' ');
+      }
+      drawer.classList.add('open');
+    }
     if (backdrop) backdrop.classList.add('open');
     document.body.classList.toggle('drawer-open', true);
     if (footer) footer.style.display = '';
-    if (titleEl && title) titleEl.textContent = title;
-    if (subtitleEl && subtitle) subtitleEl.textContent = subtitle;
+    if (titleEl && title !== undefined && title !== null) titleEl.textContent = title;
+    if (subtitleEl && subtitle !== undefined && subtitle !== null) subtitleEl.textContent = subtitle;
+
+    if (iconTag && options.icon) {
+      iconTag.innerHTML = `<i data-lucide="${sanitize(options.icon)}"></i>`;
+      renderScopedIcons(iconTag);
+    }
+
+    if (statusSlot && options.statusHtml) {
+      statusSlot.innerHTML = options.statusHtml;
+      statusSlot.style.display = '';
+      renderScopedIcons(statusSlot);
+    }
+
+    const closeBtn = document.getElementById('drawerCloseBtn');
+    if (closeBtn && !closeBtn.querySelector('svg')) {
+      if (!closeBtn.querySelector('[data-lucide]')) {
+        closeBtn.innerHTML = '<i data-lucide="x"></i>';
+      }
+      renderScopedIcons(closeBtn);
+    }
+
     if (primaryBtn) {
       primaryBtn.style.display = '';
       primaryBtn.disabled = false;
@@ -1414,6 +1483,7 @@
 
   function closeDrawer() {
     destroyActiveHlsPreview();
+    resetDrawerChrome();
     const drawer = document.getElementById('slideDrawer');
     const backdrop = document.getElementById('drawerBackdrop');
     if (drawer) drawer.classList.remove('open');
@@ -1425,11 +1495,16 @@
   }
 
   function initDrawer() {
+    const drawer = document.getElementById('slideDrawer');
     const closeBtn = document.getElementById('drawerCloseBtn');
     const backdrop = document.getElementById('drawerBackdrop');
     const secondaryBtn = document.getElementById('drawerSecondaryBtn');
 
-    if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
+    if (closeBtn) {
+      closeBtn.addEventListener('click', closeDrawer);
+      renderScopedIcons(closeBtn);
+    }
+    if (drawer) renderScopedIcons(drawer);
     if (backdrop) backdrop.addEventListener('click', closeDrawer);
     if (secondaryBtn) secondaryBtn.addEventListener('click', closeDrawer);
   }
@@ -1576,7 +1651,7 @@
             <label class="form-label">Tác Vụ Quản Trị:</label>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
               <button class="btn btn-primary" onclick="AdminCore.openCustomStreamModal('${cleanSlug}')" id="btnInspectCustomStream" style="grid-column: span 2; background: linear-gradient(135deg, #f59e0b, #d97706); border: none; color: #1c1917; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 2px;" title="Gán link phát m3u8, R2 hoặc embed để chiếu phim trực tiếp lên website">
-                <i data-lucide="video"></i> 🎬 Gán Link Chiếu Phim / Bản Đẹp Rạp (R2 / M3U8)
+                <i data-lucide="clapperboard"></i> Gán Link Chiếu Phim / Bản Đẹp Rạp (R2 / M3U8)
               </button>
               <button class="btn ${isFeatured ? 'btn-primary' : 'btn-outline'}" onclick="AdminCore.toggleMovieFeatured('${cleanSlug}')" id="btnInspectFeatured" title="${isFeatured ? 'Bỏ ghim khỏi trang chủ' : 'Ghim phim lên trang chủ'}">
                 <i data-lucide="${isFeatured ? 'star-off' : 'star'}"></i> ${isFeatured ? 'Bỏ Ghim Trang Chủ' : 'Ghim Trang Chủ'}
@@ -1601,7 +1676,7 @@
             Phim chiếu rạp hoặc phim mới chưa có trên máy chủ API công khai. Bạn có thể gán link phát tùy biến (Cloudflare R2 / M3U8 / Embed) để chiếu trực tiếp trên trang chính!
           </p>
           <button class="btn btn-primary" onclick="AdminCore.openCustomStreamModal('${cleanSlug}')" style="background: linear-gradient(135deg, #f59e0b, #d97706); border: none; color: #1c1917; font-weight: 800; display: inline-flex; align-items: center; gap: 8px;">
-            <i data-lucide="video"></i> 🎬 Gán Link Chiếu Cho Phim Này Ngay
+            <i data-lucide="clapperboard"></i> Gán Link Chiếu Cho Phim Này Ngay
           </button>
         </div>
       `;
@@ -4030,19 +4105,390 @@
         };
       }
     },
+    _slugifyVietnamese: (str) => {
+      if (!str) return '';
+      return String(str)
+        .replace(/Đ/g, 'D')
+        .replace(/đ/g, 'd')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .replace(/-{2,}/g, '-');
+    },
+
+    _detectStreamProtocol: (rawM3u8 = '', rawEmbed = '') => {
+      const m3u8 = AdminCore._normalizeAdminStreamUrl(rawM3u8);
+      const embed = AdminCore._normalizeAdminStreamUrl(rawEmbed);
+      const directCandidate = m3u8 || (embed && /\.(m3u8|mp4|webm|m4v|mov)(\?|#|$)/i.test(embed) ? embed : '');
+
+      if (directCandidate) {
+        if (/(?:\.r2\.dev|\.r2\.cloudflarestorage\.com|cloudflarestorage\.com)/i.test(directCandidate)) {
+          return { key: 'r2', label: 'CLOUDFLARE R2', icon: 'cloud' };
+        }
+        if (/\.m3u8(\?|#|$)/i.test(directCandidate)) {
+          return { key: 'hls', label: 'HLS M3U8', icon: 'radio' };
+        }
+        if (/\.(mp4|webm|m4v|mov)(\?|#|$)/i.test(directCandidate)) {
+          return { key: 'mp4', label: 'DIRECT MP4', icon: 'film' };
+        }
+        return { key: 'hls', label: 'HLS M3U8', icon: 'radio' };
+      }
+      if (embed) {
+        return { key: 'embed', label: 'IFRAME EMBED', icon: 'code-2' };
+      }
+      return { key: 'empty', label: 'Chưa có link', icon: 'link-2-off' };
+    },
+
+    _setStudioStatusPill: (isLive, serverCount = 1) => {
+      const statusSlot = document.getElementById('drawerStatusSlot');
+      if (!statusSlot) return;
+      if (isLive) {
+        const count = Math.max(1, Number(serverCount) || 1);
+        statusSlot.innerHTML = `<span class="cs-status-pill is-live"><span>Đang chiếu (${count})</span></span>`;
+      } else {
+        statusSlot.innerHTML = `<span class="cs-status-pill is-new"><span>Tạo mới</span></span>`;
+      }
+      statusSlot.style.display = '';
+      renderScopedIcons(statusSlot);
+    },
+
+    _setStudioPublishBtn: (isSaving = false) => {
+      const primaryBtn = document.getElementById('drawerPrimaryBtn');
+      if (!primaryBtn) return;
+      primaryBtn.classList.add('cs-btn-publish');
+      primaryBtn.style.display = '';
+      primaryBtn.disabled = !!isSaving;
+      primaryBtn.innerHTML = isSaving
+        ? '<i data-lucide="loader" class="spin" style="width:15px;height:15px;"></i><span>Đang lưu...</span>'
+        : '<i data-lucide="radio" style="width:15px;height:15px;"></i><span>Lưu &amp; Chiếu Ngay</span>';
+      renderScopedIcons(primaryBtn);
+    },
+
+    _renderLiveBannerHtml: (slug, serverCount) => {
+      const safeSlug = encodeURIComponent(slug || '');
+      const count = Math.max(1, Number(serverCount) || 1);
+      return `
+        <div class="cs-live-banner">
+          <div class="cs-live-banner-info">
+            <i data-lucide="radio" style="width:16px;height:16px;color:#059669;flex-shrink:0;"></i>
+            <div style="min-width:0;">
+              <strong style="display:block;font-size:12.5px;font-weight:800;color:#047857;">Đang chiếu bản tùy biến (${count} máy chủ)</strong>
+              <span style="display:block;font-size:11.5px;color:#065f46;">Luồng phát ưu tiên đang hoạt động trực tiếp trên website chính.</span>
+            </div>
+          </div>
+          <a href="/phim/${safeSlug}" target="_blank" rel="noopener noreferrer" class="cs-live-banner-link">
+            <span>Xem trên Web</span>
+            <i data-lucide="external-link" style="width:12px;height:12px;"></i>
+          </a>
+        </div>
+      `;
+    },
+
+    _handleMediaImgError: (img, emptyId) => {
+      if (!img) return;
+      const orig = img.dataset.originalUrl || '';
+      if (orig && img.src !== orig && !img.dataset.fallbackTried) {
+        img.dataset.fallbackTried = '1';
+        img.src = orig;
+        return;
+      }
+      img.style.display = 'none';
+      const emptyEl = document.getElementById(emptyId);
+      if (emptyEl) emptyEl.style.display = 'flex';
+    },
+
+    _handleMediaImgLoad: (img, emptyId) => {
+      if (!img) return;
+      img.style.display = 'block';
+      const emptyEl = document.getElementById(emptyId);
+      if (emptyEl) emptyEl.style.display = 'none';
+    },
+
+    _resolveInputTarget: (targetOrBtn) => {
+      if (!targetOrBtn) return null;
+      if (typeof targetOrBtn === 'string') return document.getElementById(targetOrBtn);
+      if (targetOrBtn.tagName === 'INPUT' || targetOrBtn.tagName === 'TEXTAREA') return targetOrBtn;
+      if (targetOrBtn.closest) {
+        return targetOrBtn.closest('.cs-input-group')?.querySelector('input, textarea') || null;
+      }
+      return null;
+    },
+
+    _syncChipGroup: (inputEl) => {
+      if (!inputEl || !inputEl.closest) return;
+      const field = inputEl.closest('.cs-field');
+      if (!field) return;
+      const currentVal = String(inputEl.value || '').trim().toLowerCase();
+      field.querySelectorAll('.cs-chip').forEach((chip) => {
+        const preset = String(chip.getAttribute('data-preset') || chip.textContent || '').trim().toLowerCase();
+        chip.classList.toggle('is-selected', Boolean(currentVal && preset === currentVal));
+      });
+    },
+
+    applyPresetChip: (chipBtn, targetSelector, value) => {
+      if (!chipBtn) return;
+      let input = null;
+      if (targetSelector && targetSelector.startsWith('#')) {
+        input = document.getElementById(targetSelector.slice(1));
+      } else if (targetSelector) {
+        const scope = chipBtn.closest('.cs-server-block') || chipBtn.closest('.cs-field') || document;
+        input = scope.querySelector(targetSelector);
+      }
+      if (input) {
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      const row = chipBtn.closest('.cs-chip-row');
+      if (row) {
+        row.querySelectorAll('.cs-chip').forEach((c) => c.classList.toggle('is-selected', c === chipBtn));
+      }
+    },
+
+    generateCustomSlugFromName: () => {
+      const nameInput = document.getElementById('csMovieName');
+      const slugInput = document.getElementById('csMovieSlug');
+      const rawName = (nameInput?.value || '').trim();
+      if (!rawName) {
+        showToast('Vui lòng nhập Tên phim trước để tạo Slug tự động!', 'warning');
+        if (nameInput) nameInput.focus();
+        return;
+      }
+      const slug = AdminCore._slugifyVietnamese(rawName);
+      if (slugInput) {
+        slugInput.value = slug;
+        slugInput.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      showToast(`Đã tạo Slug: ${slug}`, 'success');
+    },
+
+    copyTextValue: async (textOrInputId, label = 'nội dung') => {
+      let text = '';
+      if (typeof textOrInputId === 'string') {
+        const el = document.getElementById(textOrInputId);
+        text = el && 'value' in el ? String(el.value || '').trim() : textOrInputId.trim();
+      }
+      if (!text) {
+        showToast(`Chưa có ${label} để sao chép!`, 'warning');
+        return;
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        showToast(`Đã sao chép ${label}!`, 'success');
+      } catch (_) {
+        showToast('Không thể truy cập clipboard trình duyệt.', 'warning');
+      }
+    },
+
+    pasteIntoInput: async (targetOrBtn) => {
+      const input = AdminCore._resolveInputTarget(targetOrBtn);
+      if (!input) return;
+      try {
+        if (!navigator.clipboard || !navigator.clipboard.readText) {
+          showToast('Trình duyệt chặn đọc clipboard, hãy dùng Ctrl+V.', 'info');
+          input.focus();
+          return;
+        }
+        const text = (await navigator.clipboard.readText() || '').trim();
+        if (!text) {
+          showToast('Clipboard đang trống!', 'warning');
+          return;
+        }
+        input.value = text;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+        showToast('Đã dán từ clipboard!', 'success');
+      } catch (_) {
+        showToast('Vui lòng cấp quyền clipboard hoặc nhấn Ctrl+V.', 'info');
+        input.focus();
+      }
+    },
+
+    clearInputValue: (targetOrBtn) => {
+      const input = AdminCore._resolveInputTarget(targetOrBtn);
+      if (!input) return;
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.focus();
+    },
+
+    openUrlFromInput: (targetOrBtn) => {
+      const input = AdminCore._resolveInputTarget(targetOrBtn);
+      const url = AdminCore._normalizeAdminStreamUrl(input?.value || '');
+      if (!url || !/^https?:\/\//i.test(url)) {
+        showToast('Vui lòng nhập URL hợp lệ bắt đầu bằng http:// hoặc https://', 'warning');
+        return;
+      }
+      window.open(url, '_blank', 'noopener,noreferrer');
+    },
+
+    clearCustomSearch: () => {
+      const searchInput = document.getElementById('csSearchMovieInput');
+      const resultsBox = document.getElementById('csSearchResults');
+      const clearBtn = document.getElementById('csSearchClearBtn');
+      const loadingInd = document.getElementById('csSearchLoading');
+      if (searchInput) {
+        searchInput.value = '';
+        searchInput.focus();
+      }
+      if (resultsBox) resultsBox.style.display = 'none';
+      if (clearBtn) clearBtn.style.display = 'none';
+      if (loadingInd) loadingInd.style.display = 'none';
+    },
+
+    updateCustomMediaPreviews: () => {
+      const posterVal = (document.getElementById('csMoviePoster')?.value || '').trim();
+      const thumbVal = (document.getElementById('csMovieThumb')?.value || '').trim();
+      const posterImg = document.getElementById('csPosterPreview');
+      const posterEmpty = document.getElementById('csPosterEmpty');
+      const backdropImg = document.getElementById('csBackdropPreview');
+      const backdropEmpty = document.getElementById('csBackdropEmpty');
+      const backdropTag = document.getElementById('csBackdropTag');
+
+      if (posterImg) {
+        delete posterImg.dataset.fallbackTried;
+        if (posterVal) {
+          posterImg.dataset.originalUrl = rawOriginImageUrl(posterVal);
+          posterImg.src = adminMediaThumb(posterVal, 240, 82);
+          posterImg.style.display = 'block';
+          if (posterEmpty) posterEmpty.style.display = 'none';
+        } else {
+          posterImg.removeAttribute('src');
+          posterImg.dataset.originalUrl = '';
+          posterImg.style.display = 'none';
+          if (posterEmpty) posterEmpty.style.display = 'flex';
+        }
+      }
+
+      const effectiveBackdrop = thumbVal || posterVal;
+      if (backdropTag) {
+        backdropTag.textContent = (!thumbVal && posterVal) ? 'BACKDROP (TỪ POSTER)' : 'BACKDROP 16:9';
+      }
+      if (backdropImg) {
+        delete backdropImg.dataset.fallbackTried;
+        if (effectiveBackdrop) {
+          backdropImg.dataset.originalUrl = rawOriginImageUrl(effectiveBackdrop);
+          backdropImg.src = adminMediaThumb(effectiveBackdrop, 600, 82);
+          backdropImg.style.display = 'block';
+          if (backdropEmpty) backdropEmpty.style.display = 'none';
+        } else {
+          backdropImg.removeAttribute('src');
+          backdropImg.dataset.originalUrl = '';
+          backdropImg.style.display = 'none';
+          if (backdropEmpty) backdropEmpty.style.display = 'flex';
+        }
+      }
+    },
+
+    onCustomServerFieldChange: (inputEl) => {
+      const block = inputEl && inputEl.closest ? inputEl.closest('.cs-server-block') : null;
+      if (block) {
+        const m3u8 = block.querySelector('.cs-srv-m3u8')?.value || '';
+        const embed = block.querySelector('.cs-srv-embed')?.value || '';
+        const proto = AdminCore._detectStreamProtocol(m3u8, embed);
+        const badge = block.querySelector('[data-cs-proto]');
+        if (badge) {
+          badge.className = `cs-proto-badge proto-${proto.key}`;
+          badge.innerHTML = `<i data-lucide="${proto.icon}" style="width:11px;height:11px;"></i><span>${proto.label}</span>`;
+          renderScopedIcons(badge);
+        }
+      }
+      AdminCore.syncCustomMonitorTabs();
+      AdminCore.updateCustomStreamReadiness();
+    },
+
+    syncCustomMonitorTabs: () => {
+      const tabsEl = document.getElementById('csMonitorTabs');
+      if (!tabsEl) return;
+      const blocks = Array.from(document.querySelectorAll('#csServersList .cs-server-block'));
+      const playingIdx = typeof AdminCore._csPlayingIdx === 'number' ? AdminCore._csPlayingIdx : -1;
+
+      tabsEl.innerHTML = blocks.map((b, idx) => {
+        const rawName = (b.querySelector('.cs-srv-name')?.value || '').trim();
+        const shortName = rawName ? (rawName.length > 14 ? rawName.slice(0, 13) + '…' : rawName) : `Server #${idx + 1}`;
+        const isActive = idx === playingIdx;
+        return `
+          <button type="button" class="cs-monitor-tab${isActive ? ' is-active' : ''}" onclick="AdminCore.testCustomStreamPreview(${idx})" title="Phát thử Máy chủ #${idx + 1}: ${sanitize(rawName || 'Server')}">
+            #${idx + 1} · ${sanitize(shortName)}
+          </button>
+        `;
+      }).join('');
+    },
+
+    updateCustomStreamReadiness: () => {
+      const footerMeta = document.getElementById('drawerFooterMeta');
+      if (!footerMeta) return;
+      const drawer = document.getElementById('slideDrawer');
+      if (!drawer || !drawer.classList.contains('cs-studio-drawer')) return;
+
+      const name = (document.getElementById('csMovieName')?.value || '').trim();
+      const slug = (document.getElementById('csMovieSlug')?.value || '').trim();
+      const blocks = Array.from(document.querySelectorAll('#csServersList .cs-server-block'));
+      let validCount = 0;
+      blocks.forEach((b) => {
+        const m3u8 = AdminCore._normalizeAdminStreamUrl(b.querySelector('.cs-srv-m3u8')?.value || '');
+        const embed = AdminCore._normalizeAdminStreamUrl(b.querySelector('.cs-srv-embed')?.value || '');
+        if (m3u8 || embed) validCount++;
+      });
+
+      footerMeta.style.display = '';
+      if (name && slug && validCount > 0) {
+        footerMeta.innerHTML = `
+          <span class="cs-footer-readiness is-ready">
+            <i data-lucide="check-circle-2" style="width:14px;height:14px;flex-shrink:0;"></i>
+            <span>Sẵn sàng • ${validCount} luồng hợp lệ</span>
+          </span>
+        `;
+      } else {
+        const missing = [];
+        if (!name) missing.push('Tên phim');
+        if (!slug) missing.push('Slug');
+        if (validCount === 0) missing.push('Link phát');
+        footerMeta.innerHTML = `
+          <span class="cs-footer-readiness is-warn">
+            <i data-lucide="alert-circle" style="width:14px;height:14px;flex-shrink:0;"></i>
+            <span>Thiếu: ${missing.join(', ')}</span>
+          </span>
+        `;
+      }
+      renderScopedIcons(footerMeta);
+    },
+
     openAddCustomMovie: () => {
       AdminCore.openCustomStreamModal();
     },
 
     openCustomStreamModal: async (slugOrMovie = null) => {
-      openDrawer('🎬 Gán Link Chiếu Phim (R2 / M3U8 / Embed)', 'Gán luồng phát chất lượng cao để người dùng xem trực tiếp trên trang chính');
+      const reqId = (AdminCore._csModalReqId = (AdminCore._csModalReqId || 0) + 1);
+      openDrawer(
+        'Gán Link Chiếu Phim',
+        'Luồng phát R2 / M3U8 / MP4 & Embed trực tiếp',
+        {
+          icon: 'clapperboard',
+          drawerClass: 'cs-studio-drawer',
+          statusHtml: '<span class="cs-status-pill is-new"><i data-lucide="loader" class="spin" style="width:11px;height:11px;"></i><span>Đang tải</span></span>'
+        }
+      );
+
       const content = document.getElementById('drawerContent');
       if (!content) return;
 
       content.innerHTML = `
-        <div style="padding: 24px; text-align: center; color: var(--text-muted);">
+        <div style="padding: 36px 20px; text-align: center; color: var(--text-muted);">
           <i data-lucide="loader" class="spin" style="width: 24px; height: 24px; color: var(--primary);"></i>
-          <p style="margin-top: 10px;">Đang tải thông tin phim & luồng phát...</p>
+          <p style="margin-top: 10px; font-size: 13px;">Đang tải thông tin phim &amp; cấu hình máy chủ phát...</p>
         </div>
       `;
       renderScopedIcons(content);
@@ -4110,6 +4556,8 @@
           }
         } catch (e) {}
 
+        if (AdminCore._csModalReqId !== reqId) return;
+
         // Nếu chưa có tên hoặc poster, thử lấy từ backend search-admin
         if (!initialName || !initialPoster) {
           try {
@@ -4129,8 +4577,15 @@
                 initialContent = initialContent || found.content || '';
               }
             }
-          } catch(e) {}
+          } catch (e) {}
         }
+
+        if (AdminCore._csModalReqId !== reqId) return;
+      }
+
+      const drawerEl = document.getElementById('slideDrawer');
+      if (!drawerEl || !drawerEl.classList.contains('open') || !drawerEl.classList.contains('cs-studio-drawer')) {
+        return;
       }
 
       if (existingServers.length === 0) {
@@ -4149,165 +4604,408 @@
         content: initialContent,
         year: initialYear
       };
+      AdminCore._csPlayingIdx = -1;
+      AdminCore._csSearchCache = [];
 
-      const renderServerBlock = (srv, idx) => `
-        <div class="cs-server-block" data-cs-idx="${idx}" style="background: var(--bg-secondary); padding: 12px; border-radius: 8px; border: 1px solid var(--border-default); margin-bottom: 10px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <span style="font-size: 12px; font-weight: 700; color: #b45309;">Máy chủ #${idx + 1}</span>
-            <div style="display: flex; gap: 6px; align-items: center;">
-              <button type="button" class="btn btn-xs btn-outline" onclick="AdminCore.testCustomStreamPreview(${idx})" style="color: #0284c7; border-color: rgba(2,132,199,0.4); display: flex; align-items: center; gap: 4px; font-size: 11px;">
-                <i data-lucide="play" style="width: 11px; height: 11px;"></i> Phát thử
-              </button>
-              ${idx > 0 ? `
-                <button type="button" class="btn btn-xs btn-danger" onclick="this.closest('.cs-server-block').remove(); AdminCore.reindexCustomServers();" style="font-size: 11px; padding: 2px 7px;">Xóa</button>
-              ` : ''}
+      const QUALITY_PRESETS = ['4K UHD', 'Full HD', 'Bản Đẹp Rạp', 'CAM Đẹp'];
+      const LANG_PRESETS = ['Vietsub Full', 'Thuyết Minh', 'Lồng Tiếng', 'Song Ngữ'];
+      const SERVER_NAME_PRESETS = ['VIP R2', 'Vietsub #1', 'Thuyết Minh', 'Lồng Tiếng', 'CAM Full'];
+
+      const renderPresetChips = (presets, currentVal, targetSelector) => {
+        const cur = String(currentVal || '').trim().toLowerCase();
+        return `
+          <div class="cs-chip-row">
+            ${presets.map((label) => {
+              const selected = cur === label.toLowerCase();
+              return `<button type="button" class="cs-chip${selected ? ' is-selected' : ''}" data-preset="${sanitize(label)}" onclick="AdminCore.applyPresetChip(this, '${targetSelector}', '${sanitize(label)}')">${sanitize(label)}</button>`;
+            }).join('')}
+          </div>
+        `;
+      };
+
+      const renderServerBlock = (srv, idx, totalCount = 1) => {
+        const proto = AdminCore._detectStreamProtocol(srv.link_m3u8, srv.link_embed);
+        const canDelete = totalCount > 1 || idx > 0;
+        const isFirst = idx === 0;
+        const isLast = idx >= totalCount - 1;
+        return `
+          <div class="cs-server-block" data-cs-idx="${idx}">
+            <div class="cs-server-head">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">
+                <span class="cs-server-id">Máy chủ <span data-cs-num>#${idx + 1}</span></span>
+                <span class="cs-proto-badge proto-${proto.key}" data-cs-proto>
+                  <i data-lucide="${proto.icon}" style="width:11px;height:11px;"></i>
+                  <span>${proto.label}</span>
+                </span>
+                <span class="cs-playing-badge" data-cs-playing>Đang phát</span>
+              </div>
+              <div class="cs-server-actions">
+                <button type="button" class="cs-srv-btn is-play" data-cs-action="play" onclick="AdminCore.testCustomStreamPreview(${idx})" title="Phát thử luồng máy chủ này">
+                  <i data-lucide="play" style="width:11px;height:11px;"></i>
+                  <span>Phát thử</span>
+                </button>
+                <button type="button" class="cs-srv-btn" data-cs-action="dup" onclick="AdminCore.duplicateCustomServerBlock(${idx})" title="Nhân bản máy chủ">
+                  <i data-lucide="copy-plus" style="width:12px;height:12px;"></i>
+                  <span>Nhân bản</span>
+                </button>
+                <button type="button" class="cs-srv-btn" data-cs-action="up" onclick="AdminCore.moveCustomServerBlock(${idx}, -1)" title="Đẩy lên trên" aria-label="Đẩy máy chủ lên"${isFirst ? ' disabled' : ''}>
+                  <i data-lucide="chevron-up" style="width:13px;height:13px;"></i>
+                </button>
+                <button type="button" class="cs-srv-btn" data-cs-action="down" onclick="AdminCore.moveCustomServerBlock(${idx}, 1)" title="Đẩy xuống dưới" aria-label="Đẩy máy chủ xuống"${isLast ? ' disabled' : ''}>
+                  <i data-lucide="chevron-down" style="width:13px;height:13px;"></i>
+                </button>
+                <button type="button" class="cs-srv-btn is-danger" data-cs-action="del" onclick="AdminCore.removeCustomServerBlock(${idx})" title="Xóa máy chủ" style="${canDelete ? '' : 'display:none;'}">
+                  <i data-lucide="trash-2" style="width:12px;height:12px;"></i>
+                  <span>Xóa</span>
+                </button>
+              </div>
+            </div>
+            <div class="cs-server-body">
+              <div class="cs-field">
+                <div class="cs-label-row">
+                  <label class="cs-label">Link Stream Cloudflare R2 / HLS M3U8 / Direct MP4</label>
+                  <span class="cs-section-meta">Ưu tiên trực tiếp</span>
+                </div>
+                <div class="cs-input-group has-actions actions-3">
+                  <input type="text" class="cs-input cs-input-mono cs-srv-m3u8" value="${sanitize(srv.link_m3u8)}" placeholder="https://pub-xxxx.r2.dev/video.mp4 hoặc https://.../index.m3u8" oninput="AdminCore.onCustomServerFieldChange(this)">
+                  <div class="cs-input-actions">
+                    <button type="button" class="cs-micro-btn" title="Dán link" aria-label="Dán link stream" onclick="AdminCore.pasteIntoInput(this)">
+                      <i data-lucide="clipboard-paste" style="width:13px;height:13px;"></i>
+                    </button>
+                    <button type="button" class="cs-micro-btn" title="Xóa link" aria-label="Xóa link stream" onclick="AdminCore.clearInputValue(this)">
+                      <i data-lucide="x" style="width:13px;height:13px;"></i>
+                    </button>
+                    <button type="button" class="cs-micro-btn" title="Mở link trong tab mới" aria-label="Mở link stream" onclick="AdminCore.openUrlFromInput(this)">
+                      <i data-lucide="external-link" style="width:13px;height:13px;"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="cs-field">
+                <div class="cs-label-row">
+                  <label class="cs-label">Link Iframe Embed (Dự phòng)</label>
+                  <span class="cs-section-meta">Tùy chọn</span>
+                </div>
+                <div class="cs-input-group has-actions actions-3">
+                  <input type="text" class="cs-input cs-input-mono cs-srv-embed" value="${sanitize(srv.link_embed)}" placeholder="https://player.../embed/... (tùy chọn)" oninput="AdminCore.onCustomServerFieldChange(this)">
+                  <div class="cs-input-actions">
+                    <button type="button" class="cs-micro-btn" title="Dán link Embed" aria-label="Dán link embed" onclick="AdminCore.pasteIntoInput(this)">
+                      <i data-lucide="clipboard-paste" style="width:13px;height:13px;"></i>
+                    </button>
+                    <button type="button" class="cs-micro-btn" title="Xóa link Embed" aria-label="Xóa link embed" onclick="AdminCore.clearInputValue(this)">
+                      <i data-lucide="x" style="width:13px;height:13px;"></i>
+                    </button>
+                    <button type="button" class="cs-micro-btn" title="Mở link Embed" aria-label="Mở link embed" onclick="AdminCore.openUrlFromInput(this)">
+                      <i data-lucide="external-link" style="width:13px;height:13px;"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="cs-grid-2">
+                <div class="cs-field">
+                  <div class="cs-label-row">
+                    <label class="cs-label">Tên máy chủ hiển thị</label>
+                  </div>
+                  <input type="text" class="cs-input cs-srv-name" value="${sanitize(srv.server_name)}" placeholder="VD: VIP R2 / Vietsub #1" oninput="AdminCore.onCustomServerFieldChange(this); AdminCore._syncChipGroup(this);">
+                  ${renderPresetChips(SERVER_NAME_PRESETS, srv.server_name, '.cs-srv-name')}
+                </div>
+                <div class="cs-field">
+                  <div class="cs-label-row">
+                    <label class="cs-label">Tên tập</label>
+                  </div>
+                  <input type="text" class="cs-input cs-srv-ep" value="${sanitize(srv.ep_name)}" placeholder="Full">
+                </div>
+              </div>
             </div>
           </div>
-          <div class="form-group">
-            <label class="form-label">Link Stream M3U8 hoặc Cloudflare R2 / Direct MP4:</label>
-            <input type="text" class="form-control cs-srv-m3u8" value="${sanitize(srv.link_m3u8)}" placeholder="https://pub-xxxx.r2.dev/video.mp4 hoặc https://.../index.m3u8" style="font-family: monospace;">
-          </div>
-          <div class="form-group" style="margin-top: 8px;">
-            <label class="form-label">Link Iframe Embed (Dự phòng):</label>
-            <input type="text" class="form-control cs-srv-embed" value="${sanitize(srv.link_embed)}" placeholder="https://stream... (tùy chọn)" style="font-family: monospace;">
-          </div>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px;">
-            <div class="form-group">
-              <label class="form-label">Tên Server hiển thị:</label>
-              <input type="text" class="form-control cs-srv-name" value="${sanitize(srv.server_name)}">
-            </div>
-            <div class="form-group">
-              <label class="form-label">Tên Tập:</label>
-              <input type="text" class="form-control cs-srv-ep" value="${sanitize(srv.ep_name)}">
-            </div>
-          </div>
-        </div>
-      `;
+        `;
+      };
 
       AdminCore._renderCustomServerBlock = renderServerBlock;
+      AdminCore._setStudioStatusPill(hasCustom, existingServers.length);
+
+      const hasInitialPoster = Boolean(initialPoster);
+      const effectiveBackdrop = initialThumb || initialPoster;
+      const hasInitialBackdrop = Boolean(effectiveBackdrop);
+      const posterThumbUrl = hasInitialPoster ? adminMediaThumb(initialPoster, 240, 82) : '';
+      const backdropThumbUrl = hasInitialBackdrop ? adminMediaThumb(effectiveBackdrop, 600, 82) : '';
 
       content.innerHTML = `
-        <!-- Bảng tìm kiếm phim nhanh nếu chưa chọn hoặc muốn đổi phim -->
-        <div class="inspector-section" style="margin-bottom: 16px;">
-          <label class="form-label" style="display: flex; align-items: center; justify-content: space-between;">
-            <span><i data-lucide="search" style="width: 14px; height: 14px; display: inline-block; vertical-align: middle;"></i> Tìm kiếm phim (MoMo Rạp + API):</span>
-            <span style="font-size: 11px; color: var(--text-dim);">Tự động điền thông tin</span>
-          </label>
-          <div style="position: relative;">
-            <input type="text" id="csSearchMovieInput" class="form-control" placeholder="Gõ tên phim (ví dụ: Trại Buôn Người, Trại Giam Hạnh Phúc...)" style="padding-right: 32px;">
-            <div id="csSearchLoading" style="display: none; position: absolute; right: 10px; top: 9px;">
-              <i data-lucide="loader" class="spin" style="width: 16px; height: 16px; color: var(--primary);"></i>
-            </div>
-            <div id="csSearchResults" style="display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 100; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: 8px; max-height: 220px; overflow-y: auto; margin-top: 4px; box-shadow: var(--shadow-lg);"></div>
-          </div>
-        </div>
-
-        ${hasCustom ? `
-          <div style="margin-bottom: 14px; padding: 10px 12px; border-radius: 8px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 12.5px; display: flex; align-items: center; justify-content: space-between;">
-            <div>
-              <strong style="color: #047857;">✅ Phim Đang Chiếu Bản Tùy Biến (${existingServers.length} Server)</strong>
-              <div style="font-size: 11.5px; color: #065f46;">Phim này đã có link phát đang hoạt động trên website chính.</div>
-            </div>
-            <a href="/phim/${initialSlug}" target="_blank" class="btn btn-xs btn-outline" style="color: #047857; border-color: #059669; text-decoration: none;">Xem Web ➔</a>
-          </div>
-        ` : ''}
-
-        <!-- Thông tin phim -->
-        <div class="inspector-section" style="background: rgba(255,255,255,0.02); padding: 14px; border-radius: 10px; border: 1px solid var(--border-subtle);">
-          <div style="display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px;">
-            <img id="csPosterPreview" src="${sanitize(adminMediaThumb(initialPoster || 'https://phimimg.com/upload/vod/20240506-1/3ea3a7267104b2bfe6f481c4e72750db.jpg', 180, 80))}" loading="lazy" decoding="async" style="width: 70px; height: 98px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border-default); flex-shrink: 0; background: #000;" onerror="this.src='https://phimimg.com/upload/vod/20240506-1/3ea3a7267104b2bfe6f481c4e72750db.jpg'">
-            <div style="flex: 1; min-width: 0;">
-              <div class="form-group">
-                <label class="form-label">Tên phim:</label>
-                <input type="text" id="csMovieName" class="form-control" value="${sanitize(initialName)}" placeholder="Ví dụ: Trại Giam Hạnh Phúc">
+        <div class="cs-studio-stack">
+          <!-- 1. Tìm kiếm phim nhanh -->
+          <section class="cs-section">
+            <div class="cs-section-head">
+              <div class="cs-section-title">
+                <i data-lucide="search" style="width:14px;height:14px;color:var(--primary);"></i>
+                <span>Tìm kiếm phim (MoMo Rạp &amp; API)</span>
               </div>
-              <div class="form-group" style="margin-top: 8px;">
-                <label class="form-label">Slug URL:</label>
-                <input type="text" id="csMovieSlug" class="form-control" value="${sanitize(initialSlug)}" placeholder="trai-giam-hanh-phuc" style="font-family: monospace;">
+              <span class="cs-section-meta">Tự động điền tên, slug &amp; ảnh</span>
+            </div>
+            <div class="cs-search-box has-actions" id="csSearchBox">
+              <span class="cs-search-icon" aria-hidden="true"><i data-lucide="search"></i></span>
+              <input type="text" id="csSearchMovieInput" class="cs-input" placeholder="Gõ tên phim (VD: Trại Buôn Người, Trại Giam Hạnh Phúc...)" autocomplete="off">
+              <div id="csSearchLoading" style="display:none;">
+                <i data-lucide="loader" class="spin"></i>
+              </div>
+              <div class="cs-input-actions">
+                <button type="button" id="csSearchClearBtn" class="cs-micro-btn" style="display:none;" title="Xóa từ khóa" aria-label="Xóa từ khóa tìm kiếm" onclick="AdminCore.clearCustomSearch()">
+                  <i data-lucide="x" style="width:13px;height:13px;"></i>
+                </button>
+              </div>
+              <div id="csSearchResults" class="cs-search-dropdown" style="display:none;"></div>
+            </div>
+          </section>
+
+          <!-- 2. Trạng thái đang công chiếu (khi đã có luồng tùy biến) -->
+          <div id="csLiveBannerSlot">${hasCustom ? AdminCore._renderLiveBannerHtml(initialSlug, existingServers.length) : ''}</div>
+
+          <!-- 3. Thông tin phim & Khung ảnh trực quan -->
+          <section class="cs-section">
+            <div class="cs-section-head">
+              <div class="cs-section-title">
+                <i data-lucide="film" style="width:14px;height:14px;color:#d97706;"></i>
+                <span>Thông tin phim &amp; Hình ảnh</span>
+              </div>
+              <span class="cs-section-meta">Xem trước Poster &amp; Backdrop trực tiếp</span>
+            </div>
+
+            <div class="cs-card">
+              <div class="cs-media-stage">
+                <div class="cs-poster-frame">
+                  <img id="csPosterPreview"
+                       ${hasInitialPoster ? `src="${sanitize(posterThumbUrl)}"` : ''}
+                       data-original-url="${sanitize(rawOriginImageUrl(initialPoster))}"
+                       loading="lazy" decoding="async" alt="Poster Preview"
+                       style="display:${hasInitialPoster ? 'block' : 'none'};"
+                       onload="AdminCore._handleMediaImgLoad(this, 'csPosterEmpty')"
+                       onerror="AdminCore._handleMediaImgError(this, 'csPosterEmpty')">
+                  <div id="csPosterEmpty" class="cs-media-empty" style="display:${hasInitialPoster ? 'none' : 'flex'};">
+                    <i data-lucide="image" style="width:20px;height:20px;"></i>
+                    <span>Chưa có Poster</span>
+                  </div>
+                  <span class="cs-media-tag">POSTER 2:3</span>
+                </div>
+
+                <div class="cs-backdrop-frame">
+                  <img id="csBackdropPreview"
+                       ${hasInitialBackdrop ? `src="${sanitize(backdropThumbUrl)}"` : ''}
+                       data-original-url="${sanitize(rawOriginImageUrl(effectiveBackdrop))}"
+                       loading="lazy" decoding="async" alt="Backdrop Preview"
+                       style="display:${hasInitialBackdrop ? 'block' : 'none'};"
+                       onload="AdminCore._handleMediaImgLoad(this, 'csBackdropEmpty')"
+                       onerror="AdminCore._handleMediaImgError(this, 'csBackdropEmpty')">
+                  <div id="csBackdropEmpty" class="cs-media-empty" style="display:${hasInitialBackdrop ? 'none' : 'flex'};">
+                    <i data-lucide="clapperboard" style="width:22px;height:22px;"></i>
+                    <span>Chưa có Backdrop 16:9</span>
+                  </div>
+                  <span class="cs-media-tag" id="csBackdropTag">${(!initialThumb && initialPoster) ? 'BACKDROP (TỪ POSTER)' : 'BACKDROP 16:9'}</span>
+                </div>
+              </div>
+
+              <div class="cs-field">
+                <div class="cs-label-row">
+                  <label class="cs-label" for="csMovieName">Tên phim</label>
+                </div>
+                <input type="text" id="csMovieName" class="cs-input" value="${sanitize(initialName)}" placeholder="Ví dụ: Trại Giam Hạnh Phúc" oninput="AdminCore.updateCustomStreamReadiness()">
+              </div>
+
+              <div class="cs-field">
+                <div class="cs-label-row">
+                  <label class="cs-label" for="csMovieSlug">Slug URL</label>
+                  <span class="cs-section-meta">Đường dẫn /phim/:slug</span>
+                </div>
+                <div class="cs-input-group has-actions actions-2">
+                  <input type="text" id="csMovieSlug" class="cs-input cs-input-mono" value="${sanitize(initialSlug)}" placeholder="trai-giam-hanh-phuc" oninput="AdminCore.updateCustomStreamReadiness()">
+                  <div class="cs-input-actions">
+                    <button type="button" id="csAutoSlugBtn" class="cs-micro-btn" title="Tạo Slug tự động từ tên phim" aria-label="Tạo Slug tự động" onclick="AdminCore.generateCustomSlugFromName()">
+                      <i data-lucide="wand-2" style="width:13px;height:13px;"></i>
+                    </button>
+                    <button type="button" class="cs-micro-btn" title="Sao chép Slug" aria-label="Sao chép Slug" onclick="AdminCore.copyTextValue('csMovieSlug', 'Slug URL')">
+                      <i data-lucide="copy" style="width:13px;height:13px;"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="cs-grid-2">
+                <div class="cs-field">
+                  <div class="cs-label-row">
+                    <label class="cs-label" for="csMovieQuality">Chất lượng hiển thị</label>
+                  </div>
+                  <input type="text" id="csMovieQuality" class="cs-input" value="${sanitize(initialQuality)}" placeholder="Bản Đẹp Rạp (Full HD)" oninput="AdminCore._syncChipGroup(this)">
+                  ${renderPresetChips(QUALITY_PRESETS, initialQuality, '#csMovieQuality')}
+                </div>
+
+                <div class="cs-field">
+                  <div class="cs-label-row">
+                    <label class="cs-label" for="csMovieLang">Ngôn ngữ / Phiên bản</label>
+                  </div>
+                  <input type="text" id="csMovieLang" class="cs-input" value="${sanitize(initialLang)}" placeholder="Vietsub Full / Thuyết Minh" oninput="AdminCore._syncChipGroup(this)">
+                  ${renderPresetChips(LANG_PRESETS, initialLang, '#csMovieLang')}
+                </div>
+              </div>
+
+              <div class="cs-field">
+                <div class="cs-label-row">
+                  <label class="cs-label" for="csMoviePoster">Link Poster URL (Dọc 2:3)</label>
+                </div>
+                <div class="cs-input-group has-actions actions-2">
+                  <input type="text" id="csMoviePoster" class="cs-input cs-input-mono" value="${sanitize(initialPoster)}" placeholder="https://.../poster.jpg" oninput="AdminCore.updateCustomMediaPreviews()">
+                  <div class="cs-input-actions">
+                    <button type="button" class="cs-micro-btn" title="Dán link Poster" aria-label="Dán link Poster" onclick="AdminCore.pasteIntoInput(this)">
+                      <i data-lucide="clipboard-paste" style="width:13px;height:13px;"></i>
+                    </button>
+                    <button type="button" class="cs-micro-btn" title="Xóa link Poster" aria-label="Xóa link Poster" onclick="AdminCore.clearInputValue(this)">
+                      <i data-lucide="x" style="width:13px;height:13px;"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="cs-field">
+                <div class="cs-label-row">
+                  <label class="cs-label" for="csMovieThumb">Link Thumbnail ngang (Backdrop 16:9)</label>
+                </div>
+                <div class="cs-input-group has-actions actions-2">
+                  <input type="text" id="csMovieThumb" class="cs-input cs-input-mono" value="${sanitize(initialThumb)}" placeholder="https://... (tự lấy Poster nếu để trống)" oninput="AdminCore.updateCustomMediaPreviews()">
+                  <div class="cs-input-actions">
+                    <button type="button" class="cs-micro-btn" title="Dán link Backdrop" aria-label="Dán link Backdrop" onclick="AdminCore.pasteIntoInput(this)">
+                      <i data-lucide="clipboard-paste" style="width:13px;height:13px;"></i>
+                    </button>
+                    <button type="button" class="cs-micro-btn" title="Xóa link Backdrop" aria-label="Xóa link Backdrop" onclick="AdminCore.clearInputValue(this)">
+                      <i data-lucide="x" style="width:13px;height:13px;"></i>
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
+          </section>
 
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-            <div class="form-group">
-              <label class="form-label">Chất lượng hiển thị:</label>
-              <input type="text" id="csMovieQuality" class="form-control" value="${sanitize(initialQuality)}" placeholder="Bản Đẹp Rạp (Full HD)">
+          <!-- 4. Danh sách máy chủ phát Stream Video -->
+          <section class="cs-section">
+            <div class="cs-section-head">
+              <div class="cs-section-title">
+                <i data-lucide="server" style="width:14px;height:14px;color:var(--primary);"></i>
+                <span>Danh sách luồng phát (R2 / M3U8 / MP4 / Embed)</span>
+              </div>
+              <span class="cs-section-meta" id="csServerCountMeta">${existingServers.length} máy chủ</span>
             </div>
-            <div class="form-group">
-              <label class="form-label">Ngôn ngữ / Phiên bản:</label>
-              <input type="text" id="csMovieLang" class="form-control" value="${sanitize(initialLang)}" placeholder="Vietsub Full / Thuyết Minh">
-            </div>
-          </div>
 
-          <div class="form-group" style="margin-top: 10px;">
-            <label class="form-label">Link Poster URL:</label>
-            <input type="text" id="csMoviePoster" class="form-control" value="${sanitize(initialPoster)}" placeholder="https://..." oninput="document.getElementById('csPosterPreview').src = this.value;">
-          </div>
-          <div class="form-group" style="margin-top: 8px;">
-            <label class="form-label">Link Thumbnail ngang (Backdrop):</label>
-            <input type="text" id="csMovieThumb" class="form-control" value="${sanitize(initialThumb)}" placeholder="https://... (tự lấy poster nếu để trống)">
+            <div id="csServersList">
+              ${existingServers.map((srv, idx) => renderServerBlock(srv, idx, existingServers.length)).join('')}
+            </div>
+
+            <button type="button" class="cs-add-server-btn" onclick="AdminCore.addCustomServerBlock()">
+              <i data-lucide="plus-circle" style="width:15px;height:15px;"></i>
+              <span>Thêm Máy Chủ Dự Phòng</span>
+            </button>
+
+            <div class="cs-info-note">
+              <i data-lucide="shield-check" style="width:15px;height:15px;color:#059669;flex-shrink:0;margin-top:1px;"></i>
+              <span>Hỗ trợ nhiều máy chủ dự phòng (Cloudflare R2, HLS M3U8, MP4 trực tiếp, Iframe Embed). Proxy bảo mật tự động phân biệt và bảo vệ từng máy chủ phát.</span>
+            </div>
+          </section>
+
+          <!-- 5. Màn hình kiểm tra phát sóng trực tiếp (Obsidian Monitor) -->
+          <section class="cs-section">
+            <div class="cs-section-head">
+              <div class="cs-section-title">
+                <i data-lucide="monitor-play" style="width:14px;height:14px;color:#0284c7;"></i>
+                <span>Kiểm tra &amp; Phát thử (Live Monitor)</span>
+              </div>
+              <span class="cs-section-meta">HLS.js / MP4 / Embed</span>
+            </div>
+
+            <div class="cs-monitor-shell" id="csMonitorShell">
+              <div class="cs-monitor-bar">
+                <div class="cs-monitor-status">
+                  <span class="cs-monitor-led" id="csMonitorLed"></span>
+                  <span id="csMonitorStatusText">Chế độ chờ • Sẵn sàng kiểm tra</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <div class="cs-monitor-tabs" id="csMonitorTabs"></div>
+                  <button type="button" class="cs-monitor-stop" id="csMonitorStopBtn" onclick="AdminCore.stopCustomStreamPreview()" style="display:none;">
+                    <i data-lucide="square" style="width:10px;height:10px;"></i>
+                    <span>Dừng</span>
+                  </button>
+                </div>
+              </div>
+              <div id="csPreviewPlayerContainer" class="cs-monitor-viewport">
+                <div id="csPreviewPlaceholder" class="cs-monitor-empty" role="button" tabindex="0"
+                     onclick="AdminCore.testCustomStreamPreview(0)"
+                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();AdminCore.testCustomStreamPreview(0);}">
+                  <div class="cs-monitor-play-ring">
+                    <i data-lucide="play" style="width:20px;height:20px;margin-left:2px;"></i>
+                  </div>
+                  <strong style="font-size:12.5px;color:#e2e8f0;font-weight:700;">Nhấn để phát thử Máy chủ #1</strong>
+                  <span style="font-size:11px;color:#94a3b8;">Hoặc chọn nút "Phát thử" trên bất kỳ thẻ máy chủ nào</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 6. Khu vực xóa link tùy biến -->
+          <div id="csDangerZoneSlot">
+            ${hasCustom ? `
+              <div class="cs-danger-zone">
+                <div style="min-width:0;">
+                  <strong style="display:block;font-size:12.5px;font-weight:800;color:#be123c;">Gỡ bỏ luồng phát tùy biến</strong>
+                  <span style="display:block;font-size:11.5px;color:#9f1239;">Đưa phim về nguồn mặc định của hệ thống / API gốc.</span>
+                </div>
+                <button type="button" class="cs-srv-btn is-danger" onclick="AdminCore.deleteCustomStream('${sanitize(initialSlug)}')">
+                  <i data-lucide="trash-2" style="width:12px;height:12px;"></i>
+                  <span>Xóa Link Tùy Biến</span>
+                </button>
+              </div>
+            ` : ''}
           </div>
         </div>
-
-        <!-- Cấu hình nhiều luồng phát Stream Video -->
-        <div class="inspector-section" style="margin-top: 16px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
-            <label class="form-label" style="font-weight: 700; color: #f59e0b; margin-bottom: 0;">
-              <i data-lucide="play-circle" style="width: 16px; height: 16px; display: inline-block; vertical-align: middle;"></i> Danh Sách Luồng Phát (R2 / M3U8 / MP4):
-            </label>
-            <button type="button" class="btn btn-xs btn-outline" onclick="AdminCore.addCustomServerBlock()" style="color: #10b981; border-color: rgba(16,185,129,0.45); font-size: 11px;">
-              + Thêm Server
-            </button>
-          </div>
-
-          <div id="csServersList">
-            ${existingServers.map((srv, idx) => renderServerBlock(srv, idx)).join('')}
-          </div>
-          <small style="font-size: 11px; color: var(--text-dim); display: block; margin-top: 2px;">⚡ Hỗ trợ nhiều máy chủ dự phòng (CAM Full, Link phụ R2...); Proxy bảo mật tự động phân biệt từng máy chủ.</small>
-        </div>
-
-        <!-- Khung xem thử (Live Stream Preview Player) -->
-        <div class="inspector-section" style="margin-top: 16px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-            <label class="form-label" style="margin-bottom: 0;">Kiểm Tra & Phát Thử (Live Preview):</label>
-            <button type="button" class="btn btn-xs btn-outline" onclick="AdminCore.testCustomStreamPreview(0)" style="color: #38bdf8; border-color: rgba(56,189,248,0.4); display: flex; align-items: center; gap: 4px;">
-              <i data-lucide="play" style="width: 12px; height: 12px;"></i> Phát Thử Server #1
-            </button>
-          </div>
-          <div id="csPreviewPlayerContainer" style="position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden; border-radius: 8px; background: #000; border: 1px solid var(--border-default);">
-            <div id="csPreviewPlaceholder" style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-dim); font-size: 12px; gap: 6px;">
-              <i data-lucide="video" style="width: 24px; height: 24px; opacity: 0.5;"></i>
-              <span>Bấm "Phát thử" ở máy chủ muốn kiểm tra</span>
-            </div>
-          </div>
-        </div>
-
-        ${hasCustom ? `
-          <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-subtle); display: flex; justify-content: flex-end;">
-            <button type="button" class="btn btn-xs btn-danger" onclick="AdminCore.deleteCustomStream('${initialSlug}')" style="display: flex; align-items: center; gap: 4px;">
-              <i data-lucide="trash-2" style="width: 12px; height: 12px;"></i> Xóa Link Tùy Biến (Về mặc định)
-            </button>
-          </div>
-        ` : ''}
       `;
 
       renderScopedIcons(content);
+      AdminCore.syncCustomMonitorTabs();
+      AdminCore.updateCustomStreamReadiness();
 
-      // Cài đặt sự kiện tìm kiếm phim với debounce
+      // Cài đặt sự kiện tìm kiếm phim với debounce + Escape + click ngoài đóng dropdown
       let searchTimeout = null;
+      const searchBox = document.getElementById('csSearchBox');
       const searchInput = document.getElementById('csSearchMovieInput');
       const resultsBox = document.getElementById('csSearchResults');
       const loadingInd = document.getElementById('csSearchLoading');
+      const clearBtn = document.getElementById('csSearchClearBtn');
+
+      const handleOutsideSearchClick = (ev) => {
+        if (searchBox && resultsBox && !searchBox.contains(ev.target)) {
+          resultsBox.style.display = 'none';
+        }
+      };
+      document.addEventListener('click', handleOutsideSearchClick);
+      activeDrawerCleanup = () => {
+        clearTimeout(searchTimeout);
+        document.removeEventListener('click', handleOutsideSearchClick);
+      };
 
       if (searchInput && resultsBox) {
+        searchInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && resultsBox.style.display !== 'none') {
+            e.preventDefault();
+            e.stopPropagation();
+            resultsBox.style.display = 'none';
+          }
+        });
+
         searchInput.addEventListener('input', (e) => {
           const val = e.target.value.trim();
           clearTimeout(searchTimeout);
+          if (clearBtn) clearBtn.style.display = val ? 'inline-flex' : 'none';
           if (!val) {
             resultsBox.style.display = 'none';
+            if (loadingInd) loadingInd.style.display = 'none';
             return;
           }
-          if (loadingInd) loadingInd.style.display = 'block';
+          if (loadingInd) loadingInd.style.display = 'inline-flex';
           searchTimeout = setTimeout(async () => {
             try {
               const res = await fetch(`/api/movies/search-admin?keyword=${encodeURIComponent(val)}`, {
@@ -4317,42 +5015,48 @@
               const data = await res.json();
               if (loadingInd) loadingInd.style.display = 'none';
               if (data.success && Array.isArray(data.items) && data.items.length > 0) {
-                resultsBox.style.display = 'block';
-                resultsBox.innerHTML = data.items.slice(0, 8).map(m => {
+                const topItems = data.items.slice(0, 8);
+                AdminCore._csSearchCache = topItems.map((m) => {
                   const poster = m.poster_url || m.thumb_url || '';
                   const thumb = m.thumb_url || m.poster_url || '';
-                  const fullPoster = poster.startsWith('http') ? poster : `https://phimimg.com/${poster.replace(/^\//, '')}`;
-                  const fullThumb = thumb.startsWith('http') ? thumb : `https://phimimg.com/${thumb.replace(/^\//, '')}`;
-                  const thumbPoster = adminMediaThumb(fullPoster, 120, 80);
-                  const isMomo = !!m.is_momo;
-                  const itemJson = JSON.stringify({
+                  const fullPoster = poster ? (poster.startsWith('http') ? poster : `https://phimimg.com/${poster.replace(/^\//, '')}`) : '';
+                  const fullThumb = thumb ? (thumb.startsWith('http') ? thumb : `https://phimimg.com/${thumb.replace(/^\//, '')}`) : '';
+                  return {
                     slug: m.slug,
                     name: m.name,
                     origin_name: m.origin_name || '',
                     poster_url: fullPoster,
                     thumb_url: fullThumb,
                     year: m.year,
-                    content: m.content || ''
-                  }).replace(/"/g, '&quot;');
+                    content: m.content || '',
+                    is_momo: !!m.is_momo
+                  };
+                });
 
+                resultsBox.style.display = 'block';
+                resultsBox.innerHTML = AdminCore._csSearchCache.map((m, idx) => {
+                  const thumbPoster = adminMediaThumb(m.poster_url, 120, 80);
                   return `
-                    <div onclick="AdminCore.selectMovieForCustomStream('${itemJson}')" style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--border-subtle);cursor:pointer;" onmouseover="this.style.background='var(--bg-secondary)'" onmouseout="this.style.background='transparent'">
-                      <img src="${sanitize(thumbPoster)}" data-original-url="${sanitize(fullPoster)}" loading="lazy" decoding="async" style="width:30px;height:42px;object-fit:cover;border-radius:4px;flex-shrink:0;">
+                    <div class="cs-search-item" onclick="AdminCore.selectMovieForCustomStream(${idx})">
+                      <img class="cs-search-thumb" src="${sanitize(thumbPoster)}" data-original-url="${sanitize(m.poster_url)}" loading="lazy" decoding="async" alt="" onerror="if(this.dataset.originalUrl && this.src !== this.dataset.originalUrl){ this.src = this.dataset.originalUrl; }">
                       <div style="flex:1;min-width:0;">
-                        <div style="font-size:12.5px;font-weight:700;color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-                          ${isMomo ? '<span style="background:#f59e0b;color:#1c1917;font-size:9.5px;font-weight:900;padding:1px 4px;border-radius:3px;margin-right:4px;">RẠP</span>' : ''}${sanitize(m.name)}
+                        <div style="font-size:12.5px;font-weight:700;color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:6px;">
+                          ${m.is_momo ? '<span class="cs-search-rap-badge">RẠP</span>' : ''}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${sanitize(m.name)}</span>
                         </div>
-                        <div style="font-size:11px;color:var(--text-muted);">${sanitize(m.origin_name || '')} • ${m.year || ''}</div>
+                        <div style="font-size:11px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${sanitize(m.origin_name || m.slug)}${m.year ? ' • ' + sanitize(m.year) : ''}</div>
                       </div>
-                      <span style="font-size:11px;color:#b45309;font-weight:700;">Chọn ➔</span>
+                      <span style="font-size:11px;color:var(--primary);font-weight:700;display:inline-flex;align-items:center;gap:3px;flex-shrink:0;">
+                        <span>Chọn</span><i data-lucide="arrow-right" style="width:12px;height:12px;"></i>
+                      </span>
                     </div>
                   `;
                 }).join('');
+                renderScopedIcons(resultsBox);
               } else {
                 resultsBox.style.display = 'block';
-                resultsBox.innerHTML = '<div style="padding:10px;text-align:center;font-size:12px;color:var(--text-muted);">Không tìm thấy phim phù hợp</div>';
+                resultsBox.innerHTML = '<div style="padding:14px;text-align:center;font-size:12px;color:var(--text-muted);">Không tìm thấy phim phù hợp</div>';
               }
-            } catch(err) {
+            } catch (err) {
               if (loadingInd) loadingInd.style.display = 'none';
             }
           }, 300);
@@ -4362,7 +5066,7 @@
       // Nút Lưu trên Footer Drawer
       const primaryBtn = document.getElementById('drawerPrimaryBtn');
       if (primaryBtn) {
-        primaryBtn.textContent = '🚀 Lưu & Chiếu Ngay Trên Web';
+        AdminCore._setStudioPublishBtn(false);
         primaryBtn.onclick = async () => {
           await AdminCore.saveCustomStream();
         };
@@ -4379,37 +5083,141 @@
         ep_slug: 'tap-full',
         link_m3u8: '',
         link_embed: ''
-      }, idx));
+      }, idx, idx + 1));
+      AdminCore.reindexCustomServers();
       renderScopedIcons(listEl);
     },
 
-    reindexCustomServers: () => {
-      const blocks = document.querySelectorAll('#csServersList .cs-server-block');
-      blocks.forEach((b, idx) => {
-        b.setAttribute('data-cs-idx', String(idx));
-        const title = b.querySelector('span');
-        if (title) title.textContent = `Máy chủ #${idx + 1}`;
-        const playBtn = b.querySelector('button[onclick*="testCustomStreamPreview"]');
-        if (playBtn) playBtn.setAttribute('onclick', `AdminCore.testCustomStreamPreview(${idx})`);
-      });
+    duplicateCustomServerBlock: (idx) => {
+      const listEl = document.getElementById('csServersList');
+      if (!listEl || !AdminCore._renderCustomServerBlock) return;
+      const blocks = Array.from(listEl.querySelectorAll('.cs-server-block'));
+      const src = blocks[idx];
+      if (!src) return;
+
+      const srcName = (src.querySelector('.cs-srv-name')?.value || '').trim();
+      const cloneData = {
+        server_name: srcName ? `${srcName} (Bản sao)` : `Máy chủ #${blocks.length + 1}`,
+        ep_name: (src.querySelector('.cs-srv-ep')?.value || '').trim() || 'Full',
+        ep_slug: 'tap-full',
+        link_m3u8: (src.querySelector('.cs-srv-m3u8')?.value || '').trim(),
+        link_embed: (src.querySelector('.cs-srv-embed')?.value || '').trim()
+      };
+      src.insertAdjacentHTML('afterend', AdminCore._renderCustomServerBlock(cloneData, idx + 1, blocks.length + 1));
+      AdminCore.reindexCustomServers();
+      renderScopedIcons(listEl);
+      showToast('Đã nhân bản máy chủ phát!', 'info');
     },
 
-    selectMovieForCustomStream: (jsonStr) => {
+    moveCustomServerBlock: (idx, dir) => {
+      const listEl = document.getElementById('csServersList');
+      if (!listEl) return;
+      const blocks = Array.from(listEl.querySelectorAll('.cs-server-block'));
+      const targetIdx = idx + Number(dir || 0);
+      if (idx < 0 || idx >= blocks.length || targetIdx < 0 || targetIdx >= blocks.length) return;
+
+      if (dir < 0) {
+        listEl.insertBefore(blocks[idx], blocks[targetIdx]);
+      } else {
+        listEl.insertBefore(blocks[targetIdx], blocks[idx]);
+      }
+      AdminCore.reindexCustomServers();
+    },
+
+    removeCustomServerBlock: (idx) => {
+      const listEl = document.getElementById('csServersList');
+      if (!listEl) return;
+      const blocks = Array.from(listEl.querySelectorAll('.cs-server-block'));
+      if (blocks.length <= 1) {
+        showToast('Cần giữ lại ít nhất 1 máy chủ phát!', 'warning');
+        return;
+      }
+      const target = blocks[idx];
+      if (!target) return;
+      const wasPlaying = target.classList.contains('is-playing');
+      target.remove();
+      if (wasPlaying) {
+        AdminCore.stopCustomStreamPreview(true);
+      }
+      AdminCore.reindexCustomServers();
+    },
+
+    reindexCustomServers: () => {
+      const blocks = Array.from(document.querySelectorAll('#csServersList .cs-server-block'));
+      const total = blocks.length;
+      let playingIdx = -1;
+
+      blocks.forEach((b, idx) => {
+        b.setAttribute('data-cs-idx', String(idx));
+        if (b.classList.contains('is-playing')) playingIdx = idx;
+
+        const numBadge = b.querySelector('[data-cs-num]');
+        if (numBadge) numBadge.textContent = `#${idx + 1}`;
+
+        const playBtn = b.querySelector('[data-cs-action="play"]') || b.querySelector('button[onclick*="testCustomStreamPreview"]');
+        if (playBtn) playBtn.setAttribute('onclick', `AdminCore.testCustomStreamPreview(${idx})`);
+
+        const dupBtn = b.querySelector('[data-cs-action="dup"]');
+        if (dupBtn) dupBtn.setAttribute('onclick', `AdminCore.duplicateCustomServerBlock(${idx})`);
+
+        const upBtn = b.querySelector('[data-cs-action="up"]');
+        if (upBtn) {
+          upBtn.setAttribute('onclick', `AdminCore.moveCustomServerBlock(${idx}, -1)`);
+          upBtn.disabled = idx === 0;
+        }
+
+        const downBtn = b.querySelector('[data-cs-action="down"]');
+        if (downBtn) {
+          downBtn.setAttribute('onclick', `AdminCore.moveCustomServerBlock(${idx}, 1)`);
+          downBtn.disabled = idx >= total - 1;
+        }
+
+        const delBtn = b.querySelector('[data-cs-action="del"]');
+        if (delBtn) {
+          delBtn.setAttribute('onclick', `AdminCore.removeCustomServerBlock(${idx})`);
+          delBtn.style.display = (total > 1 || idx > 0) ? '' : 'none';
+        }
+      });
+
+      AdminCore._csPlayingIdx = playingIdx;
+      const countMeta = document.getElementById('csServerCountMeta');
+      if (countMeta) countMeta.textContent = `${total} máy chủ`;
+
+      AdminCore.syncCustomMonitorTabs();
+      AdminCore.updateCustomStreamReadiness();
+    },
+
+    selectMovieForCustomStream: (itemOrIndexOrJson) => {
       try {
-        const m = JSON.parse(jsonStr.replace(/&quot;/g, '"'));
+        let m = null;
+        if (typeof itemOrIndexOrJson === 'number') {
+          m = (AdminCore._csSearchCache || [])[itemOrIndexOrJson] || null;
+        } else if (typeof itemOrIndexOrJson === 'string') {
+          m = JSON.parse(itemOrIndexOrJson.replace(/&quot;/g, '"'));
+        } else if (itemOrIndexOrJson && typeof itemOrIndexOrJson === 'object') {
+          m = itemOrIndexOrJson;
+        }
+        if (!m) return;
+
         const nameInput = document.getElementById('csMovieName');
         const slugInput = document.getElementById('csMovieSlug');
         const posterInput = document.getElementById('csMoviePoster');
         const thumbInput = document.getElementById('csMovieThumb');
-        const posterImg = document.getElementById('csPosterPreview');
         const resultsBox = document.getElementById('csSearchResults');
+        const searchInput = document.getElementById('csSearchMovieInput');
+        const clearBtn = document.getElementById('csSearchClearBtn');
 
         if (nameInput) nameInput.value = m.name || '';
         if (slugInput) slugInput.value = m.slug || '';
         if (posterInput) posterInput.value = m.poster_url || '';
         if (thumbInput) thumbInput.value = m.thumb_url || m.poster_url || '';
-        if (posterImg && m.poster_url) posterImg.src = adminMediaThumb(m.poster_url, 180, 80);
         if (resultsBox) resultsBox.style.display = 'none';
+        if (searchInput) searchInput.value = '';
+        if (clearBtn) clearBtn.style.display = 'none';
+
+        AdminCore.stopCustomStreamPreview(true);
+        AdminCore.updateCustomMediaPreviews();
+        AdminCore.updateCustomStreamReadiness();
 
         AdminCore._csExtraMeta = {
           origin_name: m.origin_name || '',
@@ -4425,9 +5233,25 @@
             credentials: 'same-origin',
             signal: getPageSignal()
           }).then(r => r.json()).then(data => {
+            const liveBannerSlot = document.getElementById('csLiveBannerSlot');
+            const dangerZoneSlot = document.getElementById('csDangerZoneSlot');
+
             if (data.success && data.item) {
               const it = data.item;
               const listEl = document.getElementById('csServersList');
+              const qualityInput = document.getElementById('csMovieQuality');
+              const langInput = document.getElementById('csMovieLang');
+
+              if (qualityInput && it.quality) {
+                qualityInput.value = it.quality;
+                AdminCore._syncChipGroup(qualityInput);
+              }
+              if (langInput && it.lang) {
+                langInput.value = it.lang;
+                AdminCore._syncChipGroup(langInput);
+              }
+
+              const serverCount = Array.isArray(it.episodes) && it.episodes.length > 0 ? it.episodes.length : 1;
               if (listEl && Array.isArray(it.episodes) && it.episodes.length > 0 && AdminCore._renderCustomServerBlock) {
                 listEl.innerHTML = it.episodes.map((srv, idx) => {
                   const firstEp = srv.server_data?.[0] || {};
@@ -4437,11 +5261,38 @@
                     ep_slug: firstEp.slug || 'tap-full',
                     link_m3u8: firstEp.link_m3u8 || '',
                     link_embed: firstEp.link_embed || ''
-                  }, idx);
+                  }, idx, it.episodes.length);
                 }).join('');
+                AdminCore.reindexCustomServers();
                 renderScopedIcons(listEl);
               }
-              showToast(`Phim "${it.name}" đã có ${it.episodes?.length || 1} luồng phát trên hệ thống!`, 'info');
+
+              AdminCore._setStudioStatusPill(true, serverCount);
+              if (liveBannerSlot) {
+                liveBannerSlot.innerHTML = AdminCore._renderLiveBannerHtml(m.slug, serverCount);
+                renderScopedIcons(liveBannerSlot);
+              }
+              if (dangerZoneSlot) {
+                dangerZoneSlot.innerHTML = `
+                  <div class="cs-danger-zone">
+                    <div style="min-width:0;">
+                      <strong style="display:block;font-size:12.5px;font-weight:800;color:#be123c;">Gỡ bỏ luồng phát tùy biến</strong>
+                      <span style="display:block;font-size:11.5px;color:#9f1239;">Đưa phim về nguồn mặc định của hệ thống / API gốc.</span>
+                    </div>
+                    <button type="button" class="cs-srv-btn is-danger" onclick="AdminCore.deleteCustomStream('${sanitize(m.slug)}')">
+                      <i data-lucide="trash-2" style="width:12px;height:12px;"></i>
+                      <span>Xóa Link Tùy Biến</span>
+                    </button>
+                  </div>
+                `;
+                renderScopedIcons(dangerZoneSlot);
+              }
+
+              showToast(`Phim "${it.name}" đã có ${serverCount} luồng phát trên hệ thống!`, 'info');
+            } else {
+              AdminCore._setStudioStatusPill(false, 0);
+              if (liveBannerSlot) liveBannerSlot.innerHTML = '';
+              if (dangerZoneSlot) dangerZoneSlot.innerHTML = '';
             }
           }).catch(() => {});
         }
@@ -4472,11 +5323,46 @@
       return AdminCore._hlsLoadPromise;
     },
 
+    stopCustomStreamPreview: (silent = false) => {
+      destroyActiveHlsPreview();
+      document.querySelectorAll('#csServersList .cs-server-block').forEach((b) => {
+        b.classList.remove('is-playing');
+      });
+
+      const led = document.getElementById('csMonitorLed');
+      const statusText = document.getElementById('csMonitorStatusText');
+      const stopBtn = document.getElementById('csMonitorStopBtn');
+      const container = document.getElementById('csPreviewPlayerContainer');
+
+      if (led) led.classList.remove('is-live', 'is-error');
+      if (statusText) statusText.textContent = 'Chế độ chờ • Sẵn sàng kiểm tra';
+      if (stopBtn) stopBtn.style.display = 'none';
+
+      if (container) {
+        container.innerHTML = `
+          <div id="csPreviewPlaceholder" class="cs-monitor-empty" role="button" tabindex="0"
+               onclick="AdminCore.testCustomStreamPreview(0)"
+               onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();AdminCore.testCustomStreamPreview(0);}">
+            <div class="cs-monitor-play-ring">
+              <i data-lucide="play" style="width:20px;height:20px;margin-left:2px;"></i>
+            </div>
+            <strong style="font-size:12.5px;color:#e2e8f0;font-weight:700;">Nhấn để phát thử Máy chủ #1</strong>
+            <span style="font-size:11px;color:#94a3b8;">Hoặc chọn nút "Phát thử" trên bất kỳ thẻ máy chủ nào</span>
+          </div>
+        `;
+        renderScopedIcons(container);
+      }
+
+      AdminCore.syncCustomMonitorTabs();
+      if (!silent) showToast('Đã dừng màn hình phát thử.', 'info');
+    },
+
     testCustomStreamPreview: async (serverIdx = 0) => {
       destroyActiveHlsPreview();
       const container = document.getElementById('csPreviewPlayerContainer');
-      const blocks = document.querySelectorAll('#csServersList .cs-server-block');
-      const targetBlock = blocks[serverIdx] || blocks[0];
+      const blocks = Array.from(document.querySelectorAll('#csServersList .cs-server-block'));
+      const safeIdx = (serverIdx >= 0 && serverIdx < blocks.length) ? serverIdx : 0;
+      const targetBlock = blocks[safeIdx];
       const m3u8Input = targetBlock?.querySelector('.cs-srv-m3u8');
       const embedInput = targetBlock?.querySelector('.cs-srv-embed');
 
@@ -4488,17 +5374,63 @@
       // Tự động dọn dấu "/" thừa sau .m3u8/ hoặc .mp4/ ngay trên ô nhập
       if (m3u8 !== rawM3u8 && m3u8Input) {
         m3u8Input.value = m3u8;
+        AdminCore.onCustomServerFieldChange(m3u8Input);
         showToast('Đã tự động bỏ dấu "/" thừa ở cuối link video!', 'info');
       }
       if (embed !== rawEmbed && embedInput) {
         embedInput.value = embed;
+        AdminCore.onCustomServerFieldChange(embedInput);
       }
 
       if (!container) return;
       if (!m3u8 && !embed) {
+        AdminCore.stopCustomStreamPreview(true);
         showToast('Vui lòng nhập Link M3U8/MP4 hoặc Link Embed để phát thử!', 'warning');
         return;
       }
+
+      // Đánh dấu thẻ máy chủ đang phát + cập nhật Monitor telemetry
+      const proto = AdminCore._detectStreamProtocol(m3u8, embed);
+      AdminCore._csPlayingIdx = safeIdx;
+      blocks.forEach((b, idx) => {
+        b.classList.toggle('is-playing', idx === safeIdx);
+      });
+
+      const led = document.getElementById('csMonitorLed');
+      const statusText = document.getElementById('csMonitorStatusText');
+      const stopBtn = document.getElementById('csMonitorStopBtn');
+      const monitorShell = document.getElementById('csMonitorShell');
+
+      if (led) {
+        led.classList.remove('is-error');
+        led.classList.add('is-live');
+      }
+      if (statusText) {
+        statusText.textContent = `ĐANG PHÁT • Máy chủ #${safeIdx + 1} (${proto.label})`;
+      }
+      if (stopBtn) stopBtn.style.display = 'inline-flex';
+      AdminCore.syncCustomMonitorTabs();
+
+      if (monitorShell && typeof monitorShell.scrollIntoView === 'function') {
+        try {
+          const rect = monitorShell.getBoundingClientRect();
+          const drawerBody = document.getElementById('drawerContent');
+          const bodyRect = drawerBody ? drawerBody.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+          if (rect.bottom > bodyRect.bottom || rect.top < bodyRect.top) {
+            monitorShell.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        } catch (_) {}
+      }
+
+      const markMonitorError = (reason) => {
+        if (led) {
+          led.classList.remove('is-live');
+          led.classList.add('is-error');
+        }
+        if (statusText) {
+          statusText.textContent = `LỖI LUỒNG • Máy chủ #${safeIdx + 1} (${reason})`;
+        }
+      };
 
       // Nếu admin dán nhầm link trực tiếp .m3u8 / .mp4 vào ô Embed Iframe -> tự phát bằng trình phát video & nhắc nhẹ
       const embedIsDirectMedia = Boolean(embed && !m3u8 && /\.(m3u8|mp4|webm|m4v)(\?|#|$)/i.test(embed));
@@ -4521,6 +5453,12 @@
       `;
 
       const video = document.getElementById('csTestVideo');
+      if (video) {
+        video.addEventListener('error', () => {
+          markMonitorError('MEDIA_ERROR');
+        }, { once: true });
+      }
+
       if (isDirectVideo) {
         video.src = streamUrl;
         video.play().catch(e => console.log('Autoplay prevented:', e));
@@ -4557,6 +5495,7 @@
           if (data && data.fatal) {
             const detail = data.details || data.type || 'NETWORK_ERROR';
             const httpCode = data.response?.code ? ` (HTTP ${data.response.code})` : '';
+            markMonitorError(`${detail}${httpCode}`);
             showToast(`Lỗi tải luồng M3U8: ${detail}${httpCode}`, 'error');
           }
         });
@@ -4565,6 +5504,7 @@
         video.play().catch(() => {});
         showToast('Đang phát thử HLS gốc trên Safari...', 'success');
       } else {
+        markMonitorError('UNSUPPORTED_HLS');
         showToast('Trình duyệt không hỗ trợ phát M3U8 HLS!', 'error');
       }
     },
@@ -4613,11 +5553,7 @@
       }
 
       const saveBtn = document.getElementById('drawerPrimaryBtn');
-      if (saveBtn) {
-        saveBtn.disabled = true;
-        saveBtn.innerHTML = '<i data-lucide="loader" class="spin" style="width: 14px; height: 14px; display: inline-block;"></i> Đang lưu...';
-        renderScopedIcons(saveBtn);
-      }
+      AdminCore._setStudioPublishBtn(true);
 
       const extra = AdminCore._csExtraMeta || {};
 
@@ -4645,28 +5581,54 @@
 
         const data = await res.json();
         if (data.success) {
-          showToast(`🎉 Đã gán link chiếu phim "${name}" thành công!`, 'success');
+          showToast(`Đã công chiếu phim "${name}" (${episodes.length} máy chủ) thành công!`, 'success');
+          AdminCore._csLastSavedUrl = `${window.location.origin}/phim/${encodeURIComponent(slug)}`;
+          AdminCore._setStudioStatusPill(true, episodes.length);
 
-          // Hiển thị hộp thông báo kèm link xem ngay
+          const footerMeta = document.getElementById('drawerFooterMeta');
+          if (footerMeta) {
+            footerMeta.style.display = '';
+            footerMeta.innerHTML = `
+              <span class="cs-footer-readiness is-ready">
+                <i data-lucide="check-circle-2" style="width:14px;height:14px;"></i>
+                <span>Đã lưu ${episodes.length} luồng phát</span>
+              </span>
+            `;
+            renderScopedIcons(footerMeta);
+          }
+
           const content = document.getElementById('drawerContent');
           if (content) {
             destroyActiveHlsPreview();
+            const safeSlugUrl = encodeURIComponent(slug);
             content.innerHTML = `
-              <div style="padding: 30px 20px; text-align: center;">
-                <div style="width: 54px; height: 54px; border-radius: 50%; background: rgba(16, 185, 129, 0.2); border: 2px solid #10b981; color: #10b981; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px;">
-                  <i data-lucide="check" style="width: 32px; height: 32px;"></i>
+              <div class="cs-success-state">
+                <div class="cs-success-icon">
+                  <i data-lucide="check" style="width:28px;height:28px;"></i>
                 </div>
-                <h3 style="font-size: 18px; font-weight: 800; color: var(--text-primary); margin-bottom: 8px;">Đã Công Chiếu Thành Công!</h3>
-                <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 24px; max-width: 360px; margin-left: auto; margin-right: auto;">
-                  Phim <strong>"${sanitize(name)}"</strong> hiện đã có luồng phát trực tiếp. Người dùng truy cập trang phim sẽ xem được ngay mà không còn thấy thông báo rạp!
+                <h3 style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:800;color:var(--text-primary);margin:0 0 8px;">Đã Công Chiếu Thành Công!</h3>
+                <p style="font-size:13px;color:var(--text-secondary);margin:0 auto 22px;max-width:380px;line-height:1.55;">
+                  Phim <strong>"${sanitize(name)}"</strong> hiện đã kích hoạt <strong>${episodes.length} máy chủ phát</strong> trực tiếp trên website chính.
                 </p>
-                <div style="display: flex; flex-direction: column; gap: 10px; max-width: 320px; margin: 0 auto;">
-                  <a href="/phim/${slug}" target="_blank" class="btn btn-primary" style="background: linear-gradient(135deg, #f59e0b, #d97706); border: none; color: #1c1917; font-weight: 800; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                    <i data-lucide="external-link"></i> Mở Trang Chi Tiết Phim (/phim/${slug})
+                <div class="cs-success-actions">
+                  <a href="/phim/${safeSlugUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-primary cs-btn-publish" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;">
+                    <i data-lucide="external-link" style="width:15px;height:15px;"></i>
+                    <span>Mở Trang Phim (/phim/${sanitize(slug)})</span>
                   </a>
-                  <a href="/xem-phim/${slug}" target="_blank" class="btn btn-outline" style="color: #0284c7; border-color: rgba(2,132,199,0.45); text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                    <i data-lucide="play"></i> Mở Trang Xem Phim Trực Tiếp (/xem-phim/${slug})
+                  <a href="/xem-phim/${safeSlugUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;">
+                    <i data-lucide="play" style="width:15px;height:15px;"></i>
+                    <span>Xem Phim Trực Tiếp (/xem-phim/${sanitize(slug)})</span>
                   </a>
+                  <div class="cs-grid-2" style="width:100%;">
+                    <button type="button" class="btn btn-secondary" onclick="AdminCore.copyTextValue(AdminCore._csLastSavedUrl, 'link phim')" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;">
+                      <i data-lucide="copy" style="width:14px;height:14px;"></i>
+                      <span>Chép link phim</span>
+                    </button>
+                    <button type="button" class="btn btn-outline" onclick="AdminCore.openCustomStreamModal()" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;">
+                      <i data-lucide="plus" style="width:14px;height:14px;"></i>
+                      <span>Gán tiếp phim khác</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             `;
@@ -4676,17 +5638,11 @@
           if (saveBtn) saveBtn.style.display = 'none';
         } else {
           showToast(data.message || 'Lỗi lưu thông tin', 'error');
-          if (saveBtn) {
-            saveBtn.disabled = false;
-            saveBtn.textContent = '🚀 Lưu & Chiếu Ngay Trên Web';
-          }
+          AdminCore._setStudioPublishBtn(false);
         }
       } catch (err) {
         showToast('Lỗi kết nối tới máy chủ: ' + err.message, 'error');
-        if (saveBtn) {
-          saveBtn.disabled = false;
-          saveBtn.textContent = '🚀 Lưu & Chiếu Ngay Trên Web';
-        }
+        AdminCore._setStudioPublishBtn(false);
       }
     },
 
