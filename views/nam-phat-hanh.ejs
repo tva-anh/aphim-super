@@ -3,89 +3,67 @@
 <head>
     <%- include('partials/head') %>
     <style>
-        .year-pill-btn {
+        .hub-filter-strip {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            overflow-x: auto;
+            padding: 2px 0 6px;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+        .hub-filter-strip::-webkit-scrollbar {
+            display: none;
+        }
+        a.hub-filter-pill {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            padding: 7px 14px;
-            border-radius: 10px;
+            flex-shrink: 0;
+            height: 34px;
+            padding: 0 14px;
+            border-radius: 9999px;
             font-size: 13px;
             font-weight: 700;
+            white-space: nowrap;
             background: rgba(255, 255, 255, 0.06);
             color: #e2e8f0;
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.12);
             text-decoration: none;
             transition: all 0.18s ease;
         }
-        .year-pill-btn:hover {
-            background: rgba(252, 213, 118, 0.16);
+        a.hub-filter-pill:hover {
+            background: rgba(252, 213, 118, 0.14);
             border-color: rgba(252, 213, 118, 0.45);
             color: #fcd576;
-            transform: translateY(-1px);
         }
-        .year-pill-btn.is-active {
+        a.hub-filter-pill.is-active {
             background: linear-gradient(135deg, #fcd576 0%, #f59e0b 100%);
             color: #111827;
             border-color: #fcd576;
-            box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
+            box-shadow: 0 3px 10px rgba(245, 158, 11, 0.3);
         }
-        .seo-hub-page-link {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-width: 38px;
-            height: 38px;
-            padding: 0 12px;
-            border-radius: 10px;
-            font-size: 13px;
-            font-weight: 700;
-            background: #252836;
-            color: #e2e8f0;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            text-decoration: none;
-            transition: all 0.18s ease;
-        }
-        .seo-hub-page-link:hover {
-            background: #32364a;
-            color: #fcd576;
-            border-color: rgba(252, 213, 118, 0.45);
-        }
-        .seo-hub-page-link.is-current {
-            background: #fcd576;
-            color: #0f172a;
-            border-color: #fcd576;
-        }
-        html.light-mode .year-pill-btn {
-            background: #ffffff;
-            color: #44403c;
-            border-color: #e7e0d3;
-        }
-        html.light-mode .year-pill-btn:hover {
-            background: #fef3c7;
-            color: #b45309;
-            border-color: #f59e0b;
-        }
-        html.light-mode .year-pill-btn.is-active {
-            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-            color: #ffffff;
-            border-color: #b45309;
-        }
-        html.light-mode .year-hero-box {
-            background: linear-gradient(135deg, #fffdf9 0%, #fef3c7 100%) !important;
-            border-color: #e7e0d3 !important;
-        }
-        html.light-mode .year-hero-box p {
+        html.light-mode a.hub-filter-pill {
+            background: #ffffff !important;
             color: #44403c !important;
+            border: 1px solid #dfd7c8 !important;
+            box-shadow: 0 1px 3px rgba(78, 64, 45, 0.06) !important;
         }
-        html.light-mode .seo-hub-page-link {
-            background: #ffffff;
-            color: #292524;
-            border-color: #d6cfc2;
+        html.light-mode a.hub-filter-pill:hover {
+            background: #fef3c7 !important;
+            color: #b45309 !important;
+            border-color: #f59e0b !important;
         }
-        html.light-mode .seo-hub-page-link.is-current {
-            background: #d97706;
-            color: #ffffff;
-            border-color: #b45309;
+        html.light-mode a.hub-filter-pill.is-active {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+            color: #ffffff !important;
+            border-color: #b45309 !important;
+            box-shadow: 0 3px 10px rgba(217, 119, 6, 0.25) !important;
+        }
+        #paginationWrap a,
+        #topQuickPageWrap a,
+        #mobileQuickPageWrap a {
+            text-decoration: none;
         }
     </style>
 </head>
@@ -101,6 +79,7 @@
         const _curPage = Math.max(1, Number((typeof ssrPage !== 'undefined' && ssrPage) ? ssrPage : ((typeof ssrPagination !== 'undefined' && ssrPagination && ssrPagination.currentPage) ? ssrPagination.currentPage : 1)));
         const _totalPages = Math.max(1, Number((typeof ssrPagination !== 'undefined' && ssrPagination && ssrPagination.totalPages) ? ssrPagination.totalPages : (_movies.length >= 16 ? 25 : 1)));
         const _basePath = _selectedYear ? ('/nam-phat-hanh/' + _selectedYear) : '/nam-phat-hanh';
+        const _headingText = (typeof yearHeading !== 'undefined' && yearHeading) ? String(yearHeading).trim() : 'Phim Theo Năm Phát Hành';
 
         const SVG_NO_POSTER_SSR = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='600' viewBox='0 0 400 600'%3E%3Crect width='400' height='600' fill='%231a1d26'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%2364748b' font-family='sans-serif' font-size='20' font-weight='bold'%3EAPhim Cinema%3C/text%3E%3C/svg%3E";
         function normalizeSsrPoster(raw) {
@@ -171,48 +150,77 @@
     %>
 
     <main class="app-container pt-4 sm:pt-5 pb-12 min-h-screen">
-        <!-- Breadcrumb -->
-        <nav aria-label="Breadcrumb" class="flex items-center flex-wrap gap-1.5 text-xs text-gray-400 mb-3">
-            <a href="/" class="hover:text-[#fcd576] transition-colors">Trang chủ</a>
-            <span>/</span>
-            <% if (_selectedYear) { %>
-                <a href="/nam-phat-hanh" class="hover:text-[#fcd576] transition-colors">Năm phát hành</a>
-                <span>/</span>
-                <span class="text-[#fcd576] font-semibold">Năm <%= _selectedYear %></span>
-            <% } else { %>
-                <span class="text-[#fcd576] font-semibold">Năm phát hành</span>
-            <% } %>
-        </nav>
+        <!-- Header Section (Unified APhim Listing Layout) -->
+        <div class="mb-4 sm:mb-6">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
+                <h1 id="pageTitle" class="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight w-full sm:max-w-[75%] sm:truncate text-[#fcd576]">
+                    <%= _headingText %>
+                </h1>
 
-        <!-- Hero Box -->
-        <section class="year-hero-box rounded-2xl p-5 sm:p-6 mb-6 bg-gradient-to-br from-[#282c3f] via-[#202333] to-[#1a1d2a] border border-white/10">
-            <div class="flex flex-wrap items-center gap-2 mb-2">
-                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#fcd576]/15 text-[#fcd576] border border-[#fcd576]/30">
-                    <%= _selectedYear ? ('Năm Phát Hành ' + _selectedYear) : 'Kho Phim 2000 – 2027' %>
-                </span>
-                <% if (_curPage > 1) { %>
-                    <span class="text-xs text-gray-300 font-semibold">Trang <%= _curPage %> / <%= _totalPages %></span>
+                <% if (_totalPages > 1) { %>
+                <!-- Desktop Quick Pagination -->
+                <div id="topQuickPageWrap" class="hidden sm:flex items-center gap-2 text-xs sm:text-sm text-gray-300 font-medium ml-auto flex-shrink-0">
+                    <span class="text-gray-300 text-xs sm:text-sm font-medium mr-1 whitespace-nowrap">Trang <span id="topCurrentPage" class="text-white font-bold"><%= _curPage %></span> / <span id="topTotalPages" class="text-gray-300 font-bold"><%= _totalPages %></span></span>
+                    <% if (_curPage > 1) { %>
+                        <a href="<%= buildPageHref(_curPage - 1) %>" id="topPrevPageBtn" aria-label="Trang trước" rel="prev" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
+                        </a>
+                    <% } else { %>
+                        <span id="topPrevPageBtn" aria-disabled="true" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] border border-white/10 flex items-center justify-center text-gray-300 opacity-30 cursor-not-allowed">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
+                        </span>
+                    <% } %>
+                    <% if (_curPage < _totalPages) { %>
+                        <a href="<%= buildPageHref(_curPage + 1) %>" id="topNextPageBtn" aria-label="Trang sau" rel="next" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
+                        </a>
+                    <% } else { %>
+                        <span id="topNextPageBtn" aria-disabled="true" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] border border-white/10 flex items-center justify-center text-gray-300 opacity-30 cursor-not-allowed">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
+                        </span>
+                    <% } %>
+                </div>
                 <% } %>
             </div>
-            <h1 class="text-xl sm:text-2xl md:text-3xl font-extrabold text-[#fcd576] tracking-tight mb-2">
-                <%= typeof yearHeading !== 'undefined' && yearHeading ? yearHeading : 'Phim Theo Năm Phát Hành' %>
-            </h1>
-            <p class="text-xs sm:text-sm text-gray-200 leading-relaxed max-w-4xl">
-                <%= typeof yearIntro !== 'undefined' && yearIntro ? yearIntro : 'Khám phá kho phim theo từng năm phát hành Full HD Vietsub, Thuyết Minh, Lồng Tiếng và Song Ngữ tại APhim.' %>
-            </p>
-        </section>
 
-        <!-- Year Navigation Grid (2027..2000) -->
-        <nav aria-label="Chọn năm phát hành phim" class="flex flex-wrap items-center gap-2 mb-7">
-            <a href="/nam-phat-hanh" class="year-pill-btn <%= !_selectedYear ? 'is-active' : '' %>">Tất cả</a>
-            <% _yearsList.forEach(function(yr) { %>
-                <a href="/nam-phat-hanh/<%= yr %>" class="year-pill-btn <%= String(yr) === _selectedYear ? 'is-active' : '' %>" title="Xem phim mới <%= yr %> Full HD"><%= yr %></a>
-            <% }); %>
-        </nav>
+            <!-- Row 2: Compact Year Selector Strip + Mobile Quick Pagination -->
+            <div class="mt-3 sm:mt-4 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <div role="navigation" aria-label="Chọn năm phát hành phim" class="hub-filter-strip flex-1 min-w-0">
+                    <a href="/nam-phat-hanh" class="hub-filter-pill <%= !_selectedYear ? 'is-active' : '' %>">Tất cả</a>
+                    <% _yearsList.forEach(function(yr) { %>
+                        <a href="/nam-phat-hanh/<%= yr %>" class="hub-filter-pill <%= String(yr) === _selectedYear ? 'is-active' : '' %>" title="Xem phim mới <%= yr %> Full HD"><%= yr %></a>
+                    <% }); %>
+                </div>
+
+                <% if (_totalPages > 1) { %>
+                <div id="mobileQuickPageWrap" class="flex sm:hidden items-center justify-end gap-1.5 text-xs text-gray-300 font-medium flex-shrink-0">
+                    <span class="text-gray-300 text-xs font-medium mr-1 whitespace-nowrap">Trang <span id="mobileCurrentPage" class="text-white font-bold"><%= _curPage %></span> / <span id="mobileTotalPages" class="text-gray-300 font-bold"><%= _totalPages %></span></span>
+                    <% if (_curPage > 1) { %>
+                        <a href="<%= buildPageHref(_curPage - 1) %>" aria-label="Trang trước" rel="prev" class="w-7 h-7 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
+                        </a>
+                    <% } else { %>
+                        <span aria-disabled="true" class="w-7 h-7 rounded-lg bg-[#20222d] border border-white/10 flex items-center justify-center text-gray-300 opacity-30">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
+                        </span>
+                    <% } %>
+                    <% if (_curPage < _totalPages) { %>
+                        <a href="<%= buildPageHref(_curPage + 1) %>" aria-label="Trang sau" rel="next" class="w-7 h-7 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
+                        </a>
+                    <% } else { %>
+                        <span aria-disabled="true" class="w-7 h-7 rounded-lg bg-[#20222d] border border-white/10 flex items-center justify-center text-gray-300 opacity-30">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
+                        </span>
+                    <% } %>
+                </div>
+                <% } %>
+            </div>
+        </div>
 
         <!-- SSR Movie Grid -->
         <% if (_movies.length > 0) { %>
-            <div id="movieGrid" class="grid-8-cols min-h-[320px]">
+            <div id="movieGrid" class="grid-8-cols mt-5 sm:mt-6 min-h-[360px]">
                 <% _movies.forEach(function(m, idx) { %>
                     <%
                         const mSlug = String(m.slug || '').trim();
@@ -251,57 +259,60 @@
                 <% }); %>
             </div>
 
-            <!-- Crawlable SSR Pagination -->
+            <!-- Standard APhim Pill Pagination (Unified Image 4 Style + Crawlable Links) -->
             <% if (_totalPages > 1) { %>
-                <nav aria-label="Phân trang theo năm phát hành" class="flex items-center justify-center flex-wrap gap-2 my-12">
+                <div id="paginationWrap" role="navigation" aria-label="Phân trang theo năm phát hành" class="flex items-center justify-center gap-4 sm:gap-6 my-14 text-gray-300 font-medium text-sm">
                     <% if (_curPage > 1) { %>
-                        <a href="<%= buildPageHref(_curPage - 1) %>" class="seo-hub-page-link" rel="prev">← Trước</a>
+                        <a id="prevPageBtn" href="<%= buildPageHref(_curPage - 1) %>" aria-label="Trang trước" rel="prev" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md active:scale-95 flex-shrink-0">
+                            <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3.75 12m0 0l6.75-6.75M3.75 12h16.5" />
+                            </svg>
+                        </a>
+                    <% } else { %>
+                        <span id="prevPageBtn" aria-disabled="true" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] border border-white/10 flex items-center justify-center text-gray-300 opacity-30 cursor-not-allowed shadow-md flex-shrink-0">
+                            <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3.75 12m0 0l6.75-6.75M3.75 12h16.5" />
+                            </svg>
+                        </span>
                     <% } %>
-                    <%
-                        const startP = Math.max(1, _curPage - 2);
-                        const endP = Math.min(_totalPages, _curPage + 2);
-                    %>
-                    <% if (startP > 1) { %>
-                        <a href="<%= buildPageHref(1) %>" class="seo-hub-page-link">1</a>
-                        <% if (startP > 2) { %><span class="px-1 text-gray-400">…</span><% } %>
-                    <% } %>
-                    <% for (let p = startP; p <= endP; p++) { %>
-                        <a href="<%= buildPageHref(p) %>" class="seo-hub-page-link <%= p === _curPage ? 'is-current' : '' %>" <%= p === _curPage ? 'aria-current="page"' : '' %>><%= p %></a>
-                    <% } %>
-                    <% if (endP < _totalPages) { %>
-                        <% if (endP < _totalPages - 1) { %><span class="px-1 text-gray-400">…</span><% } %>
-                        <a href="<%= buildPageHref(_totalPages) %>" class="seo-hub-page-link"><%= _totalPages %></a>
-                    <% } %>
+
+                    <div class="flex items-center gap-2.5 px-5 sm:px-6 py-1.5 rounded-full bg-[#252836] border border-white/10 shadow-md">
+                        <span class="text-gray-300 font-semibold text-sm">Trang</span>
+                        <input type="number" id="pageInput" aria-label="Số trang" min="1" max="<%= _totalPages %>" value="<%= _curPage %>" onchange="jumpToHubPage(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();jumpToHubPage(this.value);}" class="w-14 h-8 bg-[#1a1c24] text-white text-center font-bold text-sm rounded-md focus:outline-none focus:border-[#ff9900] transition-colors page-input-dark">
+                        <span class="text-gray-400 font-bold">/</span>
+                        <span id="totalPagesText" class="font-bold text-gray-300"><%= _totalPages %></span>
+                    </div>
+
                     <% if (_curPage < _totalPages) { %>
-                        <a href="<%= buildPageHref(_curPage + 1) %>" class="seo-hub-page-link" rel="next">Sau →</a>
+                        <a id="nextPageBtn" href="<%= buildPageHref(_curPage + 1) %>" aria-label="Trang sau" rel="next" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md active:scale-95 flex-shrink-0">
+                            <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L20.25 12m0 0l-6.75 6.75M20.25 12H3.75" />
+                            </svg>
+                        </a>
+                    <% } else { %>
+                        <span id="nextPageBtn" aria-disabled="true" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] border border-white/10 flex items-center justify-center text-gray-300 opacity-30 cursor-not-allowed shadow-md flex-shrink-0">
+                            <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L20.25 12m0 0l-6.75 6.75M20.25 12H3.75" />
+                            </svg>
+                        </span>
                     <% } %>
-                </nav>
+                </div>
             <% } %>
         <% } %>
-
-        <!-- Clean Directory Cross-Links -->
-        <section aria-label="Liên kết khám phá phim" class="seo-discovery-box mt-8 rounded-2xl bg-[#20222d]/60 border border-white/5">
-            <h2 class="text-sm sm:text-base font-bold text-[#fcd576] mb-2">Khám Phá Phim Theo Danh Mục &amp; Chủ Đề Hot</h2>
-            <div class="seo-discovery-grid text-xs">
-                <a href="/nam-phat-hanh/2027" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Mới 2027</a>
-                <a href="/nam-phat-hanh/2026" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Mới 2026</a>
-                <a href="/nam-phat-hanh/2025" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hay 2025</a>
-                <a href="/phim-chieu-rap" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Chiếu Rạp</a>
-                <a href="/phim-bo" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Bộ Mới</a>
-                <a href="/phim-le" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Lẻ Mới</a>
-                <a href="/chu-de/hot-ran-ran" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hot Rần Rần</a>
-                <a href="/chu-de/chieu-rap-bom-tan" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Chiếu Rạp Bom Tấn</a>
-                <a href="/the-loai/hanh-dong" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hành Động</a>
-                <a href="/quoc-gia/han-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hàn Quốc</a>
-                <a href="/az-list" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Danh Sách A–Z</a>
-            </div>
-        </section>
     </main>
 
     <%- include('partials/footer') %>
 
     <script>
         window.__SEO_ROUTE_CONTEXT__ = <%- JSON.stringify(typeof seoRouteContext !== 'undefined' && seoRouteContext ? seoRouteContext : {}).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026') %>;
+        function jumpToHubPage(val) {
+            var p = parseInt(val, 10);
+            var maxP = <%= _totalPages %>;
+            if (isNaN(p) || p < 1) p = 1;
+            if (p > maxP) p = maxP;
+            var base = <%- JSON.stringify(_basePath) %>;
+            window.location.href = p <= 1 ? base : (base + '?page=' + p);
+        }
         window.addEventListener('hiddenMoviesSynced', function (e) {
             try {
                 var list = Array.isArray(e && e.detail) ? e.detail : JSON.parse(localStorage.getItem('cinestream_hidden_movies') || '[]');

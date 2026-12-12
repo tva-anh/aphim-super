@@ -236,33 +236,8 @@
             </button>
         </div>
 
-        <!-- SSR SEO Summary & Country Cross-Links -->
-        <section aria-label="Khám phá phim theo quốc gia mới 2026" class="seo-discovery-box mt-8 rounded-2xl bg-[#20222d]/60 border border-white/5">
-            <% const ctyHeadingSafe = typeof countryHeading !== 'undefined' && countryHeading ? String(countryHeading).trim() : 'Phim Theo Quốc Gia Mới Nhất 2026'; %>
-            <h2 class="text-sm sm:text-base font-bold text-[#fcd576] mb-2"><%= ctyHeadingSafe %> — Tuyển Tập Phim Vietsub &amp; Song Ngữ Full HD</h2>
-            <p class="text-xs sm:text-sm text-gray-300 leading-relaxed mb-3">
-                Xem <strong class="text-white"><%= ctyHeadingSafe.toLowerCase() %></strong> chọn lọc mới nhất 2026 từ điện ảnh Hàn Quốc, Trung Quốc, Âu Mỹ, Nhật Bản, Thái Lan và Việt Nam chất lượng Full HD mượt mà tại APhim Super.
-            </p>
-            <div class="seo-discovery-grid text-xs">
-                <a href="/quoc-gia/viet-nam" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Việt Nam</a>
-                <a href="/quoc-gia/han-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hàn Quốc</a>
-                <a href="/quoc-gia/trung-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Trung Quốc</a>
-                <a href="/quoc-gia/au-my" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Âu Mỹ</a>
-                <a href="/quoc-gia/nhat-ban" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Nhật Bản</a>
-                <a href="/quoc-gia/thai-lan" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Thái Lan</a>
-                <a href="/quoc-gia/dai-loan" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Đài Loan</a>
-                <a href="/quoc-gia/hong-kong" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hồng Kông</a>
-                <a href="/quoc-gia/an-do" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Ấn Độ</a>
-                <a href="/phim-song-ngu" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Song Ngữ</a>
-                <a href="/phim-chieu-rap" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Chiếu Rạp</a>
-                <a href="/the-loai/hanh-dong" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hành Động</a>
-                <a href="/chu-de" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Chủ Đề Hot</a>
-                <a href="/nam-phat-hanh/2026" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Năm 2026</a>
-                <a href="/az-list" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Danh Sách A–Z</a>
-            </div>
-        </section>
-
         <%
+            const ctyHeadingSafe = typeof countryHeading !== 'undefined' && countryHeading ? String(countryHeading).trim() : 'Phim Theo Quốc Gia Mới Nhất 2026';
             const ctyCurrUrl = (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/quoc-gia';
             const ctyBcItems = [
                 { "@type": "ListItem", "position": 1, "name": "Trang Chủ", "item": "https://aphim.store/" },

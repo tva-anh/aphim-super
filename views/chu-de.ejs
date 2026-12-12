@@ -3,91 +3,74 @@
 <head>
     <%- include('partials/head') %>
     <style>
-        .topic-hub-pill {
+        .hub-filter-strip {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            overflow-x: auto;
+            padding: 2px 0 6px;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+        .hub-filter-strip::-webkit-scrollbar {
+            display: none;
+        }
+        a.hub-filter-pill {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            padding: 7px 14px;
+            justify-content: center;
+            flex-shrink: 0;
+            height: 34px;
+            padding: 0 14px;
             border-radius: 9999px;
-            font-size: 12.5px;
+            font-size: 13px;
             font-weight: 700;
             white-space: nowrap;
             background: rgba(255, 255, 255, 0.06);
             color: #e2e8f0;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            text-decoration: none;
-            transition: all 0.2s ease;
-        }
-        .topic-hub-pill:hover {
-            background: rgba(252, 213, 118, 0.16);
-            border-color: rgba(252, 213, 118, 0.45);
-            color: #fcd576;
-            transform: translateY(-1px);
-        }
-        .topic-hub-pill.is-active {
-            background: linear-gradient(135deg, #fcd576 0%, #f59e0b 100%);
-            color: #111827;
-            border-color: #fcd576;
-            box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
-        }
-        .topic-card-box {
-            transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
-        }
-        .topic-card-box:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 12px 26px rgba(0, 0, 0, 0.35);
-        }
-        .seo-hub-page-link {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-width: 38px;
-            height: 38px;
-            padding: 0 12px;
-            border-radius: 10px;
-            font-size: 13px;
-            font-weight: 700;
-            background: #252836;
-            color: #e2e8f0;
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.12);
             text-decoration: none;
             transition: all 0.18s ease;
         }
-        .seo-hub-page-link:hover {
-            background: #32364a;
-            color: #fcd576;
+        a.hub-filter-pill:hover {
+            background: rgba(252, 213, 118, 0.14);
             border-color: rgba(252, 213, 118, 0.45);
+            color: #fcd576;
         }
-        .seo-hub-page-link.is-current {
-            background: #fcd576;
-            color: #0f172a;
+        a.hub-filter-pill.is-active {
+            background: linear-gradient(135deg, #fcd576 0%, #f59e0b 100%);
+            color: #111827;
             border-color: #fcd576;
+            box-shadow: 0 3px 10px rgba(245, 158, 11, 0.3);
         }
-        html.light-mode .topic-hub-pill {
-            background: #ffffff;
-            color: #44403c;
-            border-color: #e7e0d3;
+        .topic-card-box {
+            transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
         }
-        html.light-mode .topic-hub-pill:hover {
-            background: #fef3c7;
-            color: #b45309;
-            border-color: #f59e0b;
+        .topic-card-box:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
         }
-        html.light-mode .topic-hub-pill.is-active {
-            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-            color: #ffffff;
-            border-color: #b45309;
-        }
-        html.light-mode .topic-hero-banner {
-            background: linear-gradient(135deg, #fffdf9 0%, #fef3c7 100%) !important;
-            border-color: #e7e0d3 !important;
-        }
-        html.light-mode .topic-hero-banner p {
+        html.light-mode a.hub-filter-pill {
+            background: #ffffff !important;
             color: #44403c !important;
+            border: 1px solid #dfd7c8 !important;
+            box-shadow: 0 1px 3px rgba(78, 64, 45, 0.06) !important;
+        }
+        html.light-mode a.hub-filter-pill:hover {
+            background: #fef3c7 !important;
+            color: #b45309 !important;
+            border-color: #f59e0b !important;
+        }
+        html.light-mode a.hub-filter-pill.is-active {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+            color: #ffffff !important;
+            border-color: #b45309 !important;
+            box-shadow: 0 3px 10px rgba(217, 119, 6, 0.25) !important;
         }
         html.light-mode .topic-card-box {
             background: #ffffff !important;
             border-color: #e7e0d3 !important;
+            box-shadow: 0 2px 8px rgba(78, 64, 45, 0.06) !important;
         }
         html.light-mode .topic-card-box h2,
         html.light-mode .topic-card-box h3 {
@@ -96,15 +79,10 @@
         html.light-mode .topic-card-box p {
             color: #57534e !important;
         }
-        html.light-mode .seo-hub-page-link {
-            background: #ffffff;
-            color: #292524;
-            border-color: #d6cfc2;
-        }
-        html.light-mode .seo-hub-page-link.is-current {
-            background: #d97706;
-            color: #ffffff;
-            border-color: #b45309;
+        #paginationWrap a,
+        #topQuickPageWrap a,
+        #mobileQuickPageWrap a {
+            text-decoration: none;
         }
     </style>
 </head>
@@ -121,6 +99,7 @@
         const _curPage = Math.max(1, Number((typeof ssrPage !== 'undefined' && ssrPage) ? ssrPage : ((typeof ssrPagination !== 'undefined' && ssrPagination && ssrPagination.currentPage) ? ssrPagination.currentPage : 1)));
         const _totalPages = Math.max(1, Number((typeof ssrPagination !== 'undefined' && ssrPagination && ssrPagination.totalPages) ? ssrPagination.totalPages : (_movies.length >= 16 ? 25 : 1)));
         const _basePath = _activeTopic ? ('/chu-de/' + _activeTopic.slug) : '/chu-de';
+        const _headingText = (typeof topicHeading !== 'undefined' && topicHeading) ? String(topicHeading).trim() : 'Chủ Đề Phim Hot Tuyển Chọn';
 
         const SVG_NO_POSTER_SSR = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='600' viewBox='0 0 400 600'%3E%3Crect width='400' height='600' fill='%231a1d26'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%2364748b' font-family='sans-serif' font-size='20' font-weight='bold'%3EAPhim Cinema%3C/text%3E%3C/svg%3E";
         function normalizeSsrPoster(raw) {
@@ -191,49 +170,77 @@
     %>
 
     <main class="app-container pt-4 sm:pt-5 pb-12 min-h-screen">
-        <!-- Breadcrumb -->
-        <nav aria-label="Breadcrumb" class="flex items-center flex-wrap gap-1.5 text-xs text-gray-400 mb-3">
-            <a href="/" class="hover:text-[#fcd576] transition-colors">Trang chủ</a>
-            <span>/</span>
-            <% if (_activeTopic) { %>
-                <a href="/chu-de" class="hover:text-[#fcd576] transition-colors">Chủ đề phim</a>
-                <span>/</span>
-                <span class="text-[#fcd576] font-semibold"><%= _activeTopic.shortName %></span>
-            <% } else { %>
-                <span class="text-[#fcd576] font-semibold">Chủ đề phim</span>
-            <% } %>
-        </nav>
+        <!-- Header Section (Unified APhim Listing Layout) -->
+        <div class="mb-4 sm:mb-6">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
+                <h1 id="pageTitle" class="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight w-full sm:max-w-[75%] sm:truncate text-[#fcd576]">
+                    <%= _headingText %>
+                </h1>
 
-        <!-- Hero Heading + Editorial Intro -->
-        <section class="topic-hero-banner rounded-2xl p-5 sm:p-6 mb-6 bg-gradient-to-br <%= _activeTopic ? _activeTopic.accent : 'from-[#282c3f] via-[#202333] to-[#1a1d2a]' %> border <%= _activeTopic ? _activeTopic.borderAccent : 'border-white/10' %>">
-            <div class="flex flex-wrap items-center gap-2 mb-2">
-                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-[#fcd576]/15 text-[#fcd576] border border-[#fcd576]/30">
-                    <%= _activeTopic ? _activeTopic.badge : 'Tuyển Chọn 12 Chủ Đề' %>
-                </span>
-                <% if (_curPage > 1) { %>
-                    <span class="text-xs text-gray-300 font-semibold">Trang <%= _curPage %> / <%= _totalPages %></span>
+                <% if (!_isIndex && _totalPages > 1) { %>
+                <!-- Desktop Quick Pagination -->
+                <div id="topQuickPageWrap" class="hidden sm:flex items-center gap-2 text-xs sm:text-sm text-gray-300 font-medium ml-auto flex-shrink-0">
+                    <span class="text-gray-300 text-xs sm:text-sm font-medium mr-1 whitespace-nowrap">Trang <span id="topCurrentPage" class="text-white font-bold"><%= _curPage %></span> / <span id="topTotalPages" class="text-gray-300 font-bold"><%= _totalPages %></span></span>
+                    <% if (_curPage > 1) { %>
+                        <a href="<%= buildPageHref(_curPage - 1) %>" id="topPrevPageBtn" aria-label="Trang trước" rel="prev" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
+                        </a>
+                    <% } else { %>
+                        <span id="topPrevPageBtn" aria-disabled="true" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] border border-white/10 flex items-center justify-center text-gray-300 opacity-30 cursor-not-allowed">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
+                        </span>
+                    <% } %>
+                    <% if (_curPage < _totalPages) { %>
+                        <a href="<%= buildPageHref(_curPage + 1) %>" id="topNextPageBtn" aria-label="Trang sau" rel="next" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
+                        </a>
+                    <% } else { %>
+                        <span id="topNextPageBtn" aria-disabled="true" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] border border-white/10 flex items-center justify-center text-gray-300 opacity-30 cursor-not-allowed">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
+                        </span>
+                    <% } %>
+                </div>
                 <% } %>
             </div>
-            <h1 class="text-xl sm:text-2xl md:text-3xl font-extrabold text-[#fcd576] tracking-tight mb-2">
-                <%= typeof topicHeading !== 'undefined' && topicHeading ? topicHeading : 'Chủ Đề Phim Hot Tuyển Chọn' %>
-            </h1>
-            <p class="text-xs sm:text-sm text-gray-200 leading-relaxed max-w-4xl">
-                <%= typeof topicIntro !== 'undefined' && topicIntro ? topicIntro : 'Khám phá kho chủ đề phim tuyển chọn Full HD 4K Vietsub, Thuyết Minh, Lồng Tiếng và Song Ngữ tại APhim.' %>
-            </p>
-        </section>
 
-        <!-- Quick Topic Switcher Pills -->
-        <div class="flex items-center gap-2 overflow-x-auto pb-2 mb-6 no-scrollbar" aria-label="Danh sách 12 chủ đề phim nổi bật">
-            <a href="/chu-de" class="topic-hub-pill <%= _isIndex ? 'is-active' : '' %>">Tất Cả Chủ Đề</a>
-            <% _topics.forEach(function(t) { %>
-                <a href="/chu-de/<%= t.slug %>" class="topic-hub-pill <%= (_activeTopic && _activeTopic.slug === t.slug) ? 'is-active' : '' %>"><%= t.shortName %></a>
-            <% }); %>
+            <!-- Row 2: Compact Topic Switcher Strip + Mobile Quick Pagination -->
+            <div class="mt-3 sm:mt-4 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                <div role="navigation" aria-label="Danh sách 12 chủ đề phim nổi bật" class="hub-filter-strip flex-1 min-w-0">
+                    <a href="/chu-de" class="hub-filter-pill <%= _isIndex ? 'is-active' : '' %>">Tất Cả Chủ Đề</a>
+                    <% _topics.forEach(function(t) { %>
+                        <a href="/chu-de/<%= t.slug %>" class="hub-filter-pill <%= (_activeTopic && _activeTopic.slug === t.slug) ? 'is-active' : '' %>"><%= t.shortName %></a>
+                    <% }); %>
+                </div>
+
+                <% if (!_isIndex && _totalPages > 1) { %>
+                <div id="mobileQuickPageWrap" class="flex sm:hidden items-center justify-end gap-1.5 text-xs text-gray-300 font-medium flex-shrink-0">
+                    <span class="text-gray-300 text-xs font-medium mr-1 whitespace-nowrap">Trang <span id="mobileCurrentPage" class="text-white font-bold"><%= _curPage %></span> / <span id="mobileTotalPages" class="text-gray-300 font-bold"><%= _totalPages %></span></span>
+                    <% if (_curPage > 1) { %>
+                        <a href="<%= buildPageHref(_curPage - 1) %>" aria-label="Trang trước" rel="prev" class="w-7 h-7 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
+                        </a>
+                    <% } else { %>
+                        <span aria-disabled="true" class="w-7 h-7 rounded-lg bg-[#20222d] border border-white/10 flex items-center justify-center text-gray-300 opacity-30">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" /></svg>
+                        </span>
+                    <% } %>
+                    <% if (_curPage < _totalPages) { %>
+                        <a href="<%= buildPageHref(_curPage + 1) %>" aria-label="Trang sau" rel="next" class="w-7 h-7 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
+                        </a>
+                    <% } else { %>
+                        <span aria-disabled="true" class="w-7 h-7 rounded-lg bg-[#20222d] border border-white/10 flex items-center justify-center text-gray-300 opacity-30">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
+                        </span>
+                    <% } %>
+                </div>
+                <% } %>
+            </div>
         </div>
 
         <!-- On /chu-de index: Curated 12 Topic Hub Cards Grid -->
         <% if (_isIndex && _topics.length > 0) { %>
-            <section aria-label="12 chủ đề phim tuyển chọn" class="mb-10">
-                <h2 class="text-base sm:text-lg font-extrabold text-white mb-4">12 Bộ Sưu Tập Chủ Đề Đang Gây Sốt</h2>
+            <section aria-label="12 chủ đề phim tuyển chọn" class="mb-8">
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     <% _topics.forEach(function(t) { %>
                         <a href="/chu-de/<%= t.slug %>" class="topic-card-box block rounded-2xl p-5 bg-gradient-to-br <%= t.accent %> border <%= t.borderAccent %> text-decoration-none">
@@ -241,7 +248,7 @@
                                 <span class="text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-black/30 text-[#fcd576] border border-white/10"><%= t.badge %></span>
                                 <span class="text-xs font-bold text-[#fcd576]">Khám phá →</span>
                             </div>
-                            <h3 class="text-base font-extrabold text-white mb-1.5 leading-snug"><%= t.title %></h3>
+                            <h2 class="text-base font-extrabold text-white mb-1.5 leading-snug"><%= t.title %></h2>
                             <p class="text-xs text-gray-300 leading-relaxed line-clamp-2"><%= t.intro %></p>
                         </a>
                     <% }); %>
@@ -255,7 +262,7 @@
                 <% if (_isIndex) { %>
                     <h2 class="text-base sm:text-lg font-extrabold text-white mb-4">Phim Nổi Bật Đang Được Xem Nhiều</h2>
                 <% } %>
-                <div id="movieGrid" class="grid-8-cols min-h-[320px]">
+                <div id="movieGrid" class="grid-8-cols mt-4 sm:mt-5 min-h-[360px]">
                     <% _movies.forEach(function(m, idx) { %>
                         <%
                             const mSlug = String(m.slug || '').trim();
@@ -294,58 +301,61 @@
                     <% }); %>
                 </div>
 
-                <!-- Crawlable SSR Pagination -->
+                <!-- Standard APhim Pill Pagination (Unified Image 4 Style + Crawlable Links) -->
                 <% if (_totalPages > 1) { %>
-                    <nav aria-label="Phân trang chủ đề phim" class="flex items-center justify-center flex-wrap gap-2 my-12">
+                    <div id="paginationWrap" role="navigation" aria-label="Phân trang chủ đề phim" class="flex items-center justify-center gap-4 sm:gap-6 my-14 text-gray-300 font-medium text-sm">
                         <% if (_curPage > 1) { %>
-                            <a href="<%= buildPageHref(_curPage - 1) %>" class="seo-hub-page-link" rel="prev">← Trước</a>
+                            <a id="prevPageBtn" href="<%= buildPageHref(_curPage - 1) %>" aria-label="Trang trước" rel="prev" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md active:scale-95 flex-shrink-0">
+                                <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3.75 12m0 0l6.75-6.75M3.75 12h16.5" />
+                                </svg>
+                            </a>
+                        <% } else { %>
+                            <span id="prevPageBtn" aria-disabled="true" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] border border-white/10 flex items-center justify-center text-gray-300 opacity-30 cursor-not-allowed shadow-md flex-shrink-0">
+                                <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3.75 12m0 0l6.75-6.75M3.75 12h16.5" />
+                                </svg>
+                            </span>
                         <% } %>
-                        <%
-                            const startP = Math.max(1, _curPage - 2);
-                            const endP = Math.min(_totalPages, _curPage + 2);
-                        %>
-                        <% if (startP > 1) { %>
-                            <a href="<%= buildPageHref(1) %>" class="seo-hub-page-link">1</a>
-                            <% if (startP > 2) { %><span class="px-1 text-gray-400">…</span><% } %>
-                        <% } %>
-                        <% for (let p = startP; p <= endP; p++) { %>
-                            <a href="<%= buildPageHref(p) %>" class="seo-hub-page-link <%= p === _curPage ? 'is-current' : '' %>" <%= p === _curPage ? 'aria-current="page"' : '' %>><%= p %></a>
-                        <% } %>
-                        <% if (endP < _totalPages) { %>
-                            <% if (endP < _totalPages - 1) { %><span class="px-1 text-gray-400">…</span><% } %>
-                            <a href="<%= buildPageHref(_totalPages) %>" class="seo-hub-page-link"><%= _totalPages %></a>
-                        <% } %>
+
+                        <div class="flex items-center gap-2.5 px-5 sm:px-6 py-1.5 rounded-full bg-[#252836] border border-white/10 shadow-md">
+                            <span class="text-gray-300 font-semibold text-sm">Trang</span>
+                            <input type="number" id="pageInput" aria-label="Số trang" min="1" max="<%= _totalPages %>" value="<%= _curPage %>" onchange="jumpToHubPage(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();jumpToHubPage(this.value);}" class="w-14 h-8 bg-[#1a1c24] text-white text-center font-bold text-sm rounded-md focus:outline-none focus:border-[#ff9900] transition-colors page-input-dark">
+                            <span class="text-gray-400 font-bold">/</span>
+                            <span id="totalPagesText" class="font-bold text-gray-300"><%= _totalPages %></span>
+                        </div>
+
                         <% if (_curPage < _totalPages) { %>
-                            <a href="<%= buildPageHref(_curPage + 1) %>" class="seo-hub-page-link" rel="next">Sau →</a>
+                            <a id="nextPageBtn" href="<%= buildPageHref(_curPage + 1) %>" aria-label="Trang sau" rel="next" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md active:scale-95 flex-shrink-0">
+                                <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L20.25 12m0 0l-6.75 6.75M20.25 12H3.75" />
+                                </svg>
+                            </a>
+                        <% } else { %>
+                            <span id="nextPageBtn" aria-disabled="true" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] border border-white/10 flex items-center justify-center text-gray-300 opacity-30 cursor-not-allowed shadow-md flex-shrink-0">
+                                <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L20.25 12m0 0l-6.75 6.75M20.25 12H3.75" />
+                                </svg>
+                            </span>
                         <% } %>
-                    </nav>
+                    </div>
                 <% } %>
             </section>
         <% } %>
-
-        <!-- Clean Directory Cross-Links -->
-        <section aria-label="Khám phá thêm danh mục phim APhim" class="seo-discovery-box mt-8 rounded-2xl bg-[#20222d]/60 border border-white/5">
-            <h2 class="text-sm sm:text-base font-bold text-[#fcd576] mb-2">Khám Phá Thêm Kho Phim APhim</h2>
-            <div class="seo-discovery-grid text-xs">
-                <a href="/phim-moi-cap-nhat" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Mới Cập Nhật</a>
-                <a href="/phim-bo" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Bộ Hot</a>
-                <a href="/phim-le" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Lẻ Hay</a>
-                <a href="/phim-chieu-rap" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Chiếu Rạp</a>
-                <a href="/phim-song-ngu" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Song Ngữ</a>
-                <a href="/nam-phat-hanh/2026" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Mới 2026</a>
-                <a href="/nam-phat-hanh/2027" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Chiếu Rạp 2027</a>
-                <a href="/the-loai/hanh-dong" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Hành Động</a>
-                <a href="/quoc-gia/han-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Hàn Quốc</a>
-                <a href="/quoc-gia/trung-quoc" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Phim Trung Quốc</a>
-                <a href="/az-list" class="seo-discovery-pill rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 transition-colors">Danh Sách A–Z</a>
-            </div>
-        </section>
     </main>
 
     <%- include('partials/footer') %>
 
     <script>
         window.__SEO_ROUTE_CONTEXT__ = <%- JSON.stringify(typeof seoRouteContext !== 'undefined' && seoRouteContext ? seoRouteContext : {}).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026') %>;
+        function jumpToHubPage(val) {
+            var p = parseInt(val, 10);
+            var maxP = <%= _totalPages %>;
+            if (isNaN(p) || p < 1) p = 1;
+            if (p > maxP) p = maxP;
+            var base = <%- JSON.stringify(_basePath) %>;
+            window.location.href = p <= 1 ? base : (base + '?page=' + p);
+        }
         window.addEventListener('hiddenMoviesSynced', function (e) {
             try {
                 var list = Array.isArray(e && e.detail) ? e.detail : JSON.parse(localStorage.getItem('cinestream_hidden_movies') || '[]');
