@@ -17,6 +17,7 @@ const { supabase, supabaseAdmin, createStatelessSupabaseClient } = require('../l
 const { isBase64ImageDataUrl, uploadAvatarIfBase64 } = require('../lib/avatarStorage');
 const Gamification = require('../models/Gamification');
 const AdminLog     = require('../models/AdminLog');
+const DeletedAccount = require('../models/DeletedAccount');
 const framesMap    = require('../public/js/admin/frames-map.json');
 const trendsControl = require('../lib/trendsControl');
 const customStreams = require('../lib/customStreams');
@@ -1652,6 +1653,25 @@ router.delete('/users/:id', requireAdmin, async (req, res) => {
 
         // Bước 4: Ghi Audit Log chi tiết (bao gồm snapshot tài chính để đối soát kế toán vĩnh viễn)
         const cleanReason = String(reason || '').trim().slice(0, 300);
+
+        // Ghi bản ghi tombstone DeletedAccount để phát hiện chính xác khi tài khoản đã xóa cố đăng nhập lại
+        const normalizedDeletedEmail = targetEmail ? targetEmail.toLowerCase() : '';
+        if (normalizedDeletedEmail) {
+            await DeletedAccount.create({
+                email: normalizedDeletedEmail,
+                user_id: id,
+                name: targetName,
+                deleted_by_id: actor.adminId || '',
+                deleted_by_name: actor.adminName || 'Admin',
+                reason: cleanReason,
+                deleted_at: new Date(),
+                re_registered_at: null,
+                re_registered_user_id: ''
+            }).catch((tombErr) => {
+                console.warn('[Admin Delete User] DeletedAccount tombstone write warn:', tombErr.message);
+            });
+        }
+
         logAuditNonBlocking(AdminLog, {
             admin_id: actor.adminId,
             admin_name: actor.adminName,
@@ -3013,7 +3033,7 @@ router.get('/security/logs', requireAdmin, async (req, res) => {
             } else if (filterType === 'blocked') {
                 query.$or = [
                     { status: 'blocked' },
-                    { action: { $in: ['admin_brute_force_blocked', 'admin_unauthorized_access'] } }
+                    { action: { $in: ['admin_brute_force_blocked', 'admin_unauthorized_access', 'login_deleted_account', 'login_blocked'] } }
                 ];
             } else if (filterType === 'success') {
                 query.status = 'success';
@@ -3059,7 +3079,7 @@ router.get('/security/logs', requireAdmin, async (req, res) => {
                                     $cond: [{
                                         $or: [
                                             { $eq: ['$status', 'blocked'] },
-                                            { $in: ['$action', ['admin_brute_force_blocked', 'admin_unauthorized_access']] }
+                                            { $in: ['$action', ['admin_brute_force_blocked', 'admin_unauthorized_access', 'login_deleted_account', 'login_blocked']] }
                                         ]
                                     }, 1, 0]
                                 }

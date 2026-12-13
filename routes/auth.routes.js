@@ -11,6 +11,8 @@ const { requireAuth } = require('../middleware/auth.middleware');
 const rateLimit = require('express-rate-limit');
 const logger = require('../lib/logger');
 const SecurityLog = require('../models/SecurityLog');
+const DeletedAccount = require('../models/DeletedAccount');
+const AdminLog = require('../models/AdminLog');
 const regAntiSpam = require('../lib/regAntiSpam.service');
 
 // Per-user in-process async mutex để tránh race condition khi nhiều thiết bị/tab cùng ghi hồ sơ
@@ -109,6 +111,89 @@ function getClientIp(req) {
            req.ip ||
            req.socket?.remoteAddress ||
            'Unknown';
+}
+
+function invalidateAdminSecurityLogsCache() {
+    try {
+        const adminRoutes = require('./admin.routes');
+        if (adminRoutes && typeof adminRoutes.invalidateAdminCache === 'function') {
+            adminRoutes.invalidateAdminCache('security_logs');
+        }
+    } catch (_) {}
+}
+
+/**
+ * Kiểm tra xem email có thuộc tài khoản đã bị Quản Trị Viên xóa vĩnh viễn hay không.
+ * Ưu tiên bản ghi tombstone trong DeletedAccount (re_registered_at: null), sau đó fallback
+ * sang AdminLog (action: 'delete_user') cho tài khoản bị xóa trước bản vá này.
+ */
+async function findDeletedAccountByEmail(cleanEmail) {
+    if (!cleanEmail || typeof cleanEmail !== 'string') return null;
+    const normalizedEmail = cleanEmail.trim().toLowerCase();
+    if (!normalizedEmail) return null;
+
+    try {
+        const tombstone = await DeletedAccount.findOne({
+            email: normalizedEmail,
+            re_registered_at: null
+        }).sort({ deleted_at: -1 }).lean();
+
+        if (tombstone) {
+            return {
+                user_id: tombstone.user_id || '',
+                email: tombstone.email || normalizedEmail,
+                name: tombstone.name || '',
+                deleted_by_id: tombstone.deleted_by_id || '',
+                deleted_by_name: tombstone.deleted_by_name || '',
+                reason: tombstone.reason || '',
+                deleted_at: tombstone.deleted_at || null,
+                source: 'deleted_account'
+            };
+        }
+    } catch (tombErr) {
+        console.warn('[Auth] DeletedAccount lookup warn:', tombErr.message);
+    }
+
+    try {
+        const adminLog = await AdminLog.findOne({
+            action: 'delete_user',
+            'before.email': normalizedEmail
+        }).sort({ created_at: -1 }).lean();
+
+        if (!adminLog) return null;
+
+        // Nếu email đã từng đăng ký mới lại sau thời điểm xóa trong AdminLog thì không coi là đã xóa nữa
+        try {
+            const reRegistered = await DeletedAccount.findOne({
+                email: normalizedEmail,
+                re_registered_at: { $ne: null }
+            }).sort({ re_registered_at: -1 }).lean();
+
+            if (reRegistered && reRegistered.re_registered_at) {
+                const reRegTs = new Date(reRegistered.re_registered_at).getTime();
+                const adminLogTs = adminLog.created_at ? new Date(adminLog.created_at).getTime() : 0;
+                if (!Number.isNaN(reRegTs) && reRegTs >= adminLogTs) {
+                    return null;
+                }
+            }
+        } catch (reRegErr) {
+            console.warn('[Auth] DeletedAccount re-register check warn:', reRegErr.message);
+        }
+
+        return {
+            user_id: adminLog.target_id || '',
+            email: normalizedEmail,
+            name: adminLog.target_name || adminLog.before?.name || '',
+            deleted_by_id: adminLog.admin_id || '',
+            deleted_by_name: adminLog.admin_name || '',
+            reason: adminLog.note || '',
+            deleted_at: adminLog.created_at || null,
+            source: 'admin_log'
+        };
+    } catch (adminLogErr) {
+        console.warn('[Auth] AdminLog delete_user fallback warn:', adminLogErr.message);
+        return null;
+    }
 }
 
 const ALLOWED_NAME_ICONS = new Set([
@@ -304,14 +389,42 @@ router.post('/register', registerLimiter, async (req, res) => {
         }
 
         logger.info(`New user registered: ${email}`, { ip: clientIp });
+        const cleanRegEmail = email.trim().toLowerCase();
         await SecurityLog.create({
             user_id: data.user.id,
-            email: email.trim().toLowerCase(),
+            email: cleanRegEmail,
             action: 'register',
             ip_address: clientIp,
             user_agent: userAgent,
             status: 'success'
         }).catch(err => console.error('[SecurityLog] Error:', err.message));
+
+        // Đánh dấu đã đăng ký lại trên các bản ghi tombstone DeletedAccount đang mở (non-blocking)
+        const reRegNow = new Date();
+        DeletedAccount.updateMany(
+            { email: cleanRegEmail, re_registered_at: null },
+            { $set: { re_registered_at: reRegNow, re_registered_user_id: data.user.id } }
+        ).then(async (updRes) => {
+            if (!updRes || !(updRes.matchedCount || updRes.modifiedCount || updRes.n)) {
+                const prevAdminDel = await AdminLog.findOne({
+                    action: 'delete_user',
+                    'before.email': cleanRegEmail
+                }).sort({ created_at: -1 }).lean();
+                if (prevAdminDel) {
+                    await DeletedAccount.create({
+                        email: cleanRegEmail,
+                        user_id: prevAdminDel.target_id || '',
+                        name: prevAdminDel.target_name || prevAdminDel.before?.name || '',
+                        deleted_by_id: prevAdminDel.admin_id || '',
+                        deleted_by_name: prevAdminDel.admin_name || '',
+                        reason: prevAdminDel.note || '',
+                        deleted_at: prevAdminDel.created_at || reRegNow,
+                        re_registered_at: reRegNow,
+                        re_registered_user_id: data.user.id
+                    });
+                }
+            }
+        }).catch(err => console.warn('[Auth] DeletedAccount re-register update warn:', err.message));
 
         // 🛡️ Ghi nhận sự kiện đăng ký & phân tích cụm IP/Thiết bị (bọc try/catch tuyệt đối không làm hỏng đăng ký)
         try {
@@ -388,30 +501,105 @@ router.post('/register', registerLimiter, async (req, res) => {
 router.post('/login', loginLimiter, async (req, res) => {
     try {
         const { email, password } = req.body;
+        const cleanEmail = String(email || '').trim().toLowerCase();
 
-        if (!email || !password) {
+        if (!cleanEmail || !password) {
             return res.status(400).json({ success: false, message: 'Vui lòng nhập email và mật khẩu.' });
         }
 
+        const clientIp = getClientIp(req);
+        const userAgent = req.headers['user-agent'] || '';
+
         const authClient = createStatelessSupabaseClient();
         const { data, error } = await authClient.auth.signInWithPassword({
-            email: email.trim().toLowerCase(),
+            email: cleanEmail,
             password
         });
 
         if (error) {
-            const clientIp = getClientIp(req);
-            logger.warn(`Login failed for ${email}: ${error.message}`, { ip: clientIp });
+            // 1) Kiểm tra xem tài khoản đã bị Quản Trị Viên xóa vĩnh viễn hay chưa
+            const deletedInfo = await findDeletedAccountByEmail(cleanEmail);
+            if (deletedInfo) {
+                const deletedByText = deletedInfo.deleted_by_name
+                    ? ` bởi ${deletedInfo.deleted_by_name}`
+                    : '';
+                const reasonText = deletedInfo.reason
+                    ? ` — Lý do: ${deletedInfo.reason}`
+                    : '';
+                const deletedNote = `Tài khoản đã bị Quản Trị Viên xóa vĩnh viễn${deletedByText}${reasonText}. Cố gắng đăng nhập lại bị từ chối.`;
+
+                logger.warn(`Deleted account login attempt for ${cleanEmail}`, { ip: clientIp });
+                await SecurityLog.create({
+                    user_id: deletedInfo.user_id || '',
+                    email: cleanEmail,
+                    action: 'login_deleted_account',
+                    ip_address: clientIp,
+                    user_agent: userAgent,
+                    status: 'blocked',
+                    note: deletedNote
+                }).catch(err => console.error('[SecurityLog] Error:', err.message));
+                invalidateAdminSecurityLogsCache();
+
+                return res.status(403).json({
+                    success: false,
+                    code: 'ACCOUNT_DELETED',
+                    message: 'Tài khoản này đã bị Quản Trị Viên xóa vĩnh viễn khỏi hệ thống. Vui lòng liên hệ hỗ trợ nếu bạn cho rằng đây là nhầm lẫn.',
+                    deletedAt: deletedInfo.deleted_at || null
+                });
+            }
+
+            // 2) Kiểm tra xem tài khoản có đang bị khóa (is_blocked) trên bảng profiles hay không
+            let blockedProfile = null;
+            try {
+                const { data: existingProfile, error: profErr } = await supabaseAdmin
+                    .from('profiles')
+                    .select('id, email, is_blocked')
+                    .eq('email', cleanEmail)
+                    .maybeSingle();
+                if (!profErr && existingProfile && existingProfile.is_blocked === true) {
+                    blockedProfile = existingProfile;
+                }
+            } catch (profCheckErr) {
+                console.warn('[Auth] Blocked profile check on login error warn:', profCheckErr.message);
+            }
+
+            if (blockedProfile) {
+                logger.warn(`Blocked account login attempt for ${cleanEmail}`, { ip: clientIp });
+                await SecurityLog.create({
+                    user_id: blockedProfile.id || '',
+                    email: cleanEmail,
+                    action: 'login_blocked',
+                    ip_address: clientIp,
+                    user_agent: userAgent,
+                    status: 'blocked',
+                    note: 'Tài khoản đang bị Quản Trị Viên khóa cố gắng đăng nhập'
+                }).catch(err => console.error('[SecurityLog] Error:', err.message));
+                invalidateAdminSecurityLogsCache();
+
+                return res.status(403).json({
+                    success: false,
+                    code: 'ACCOUNT_BLOCKED',
+                    message: 'Tài khoản của bạn đã bị Quản Trị Viên khóa. Vui lòng liên hệ hỗ trợ để được giải đáp.'
+                });
+            }
+
+            // 3) Sai email hoặc mật khẩu thông thường
+            logger.warn(`Login failed for ${cleanEmail}: ${error.message}`, { ip: clientIp });
             await SecurityLog.create({
-                email: email.trim().toLowerCase(),
+                email: cleanEmail,
                 action: 'login_failed',
                 ip_address: clientIp,
-                user_agent: req.headers['user-agent'],
+                user_agent: userAgent,
                 status: 'failed',
                 note: error.message
             }).catch(err => console.error('[SecurityLog] Error:', err.message));
+            invalidateAdminSecurityLogsCache();
 
-            return res.status(401).json({ success: false, message: 'Email hoặc mật khẩu không đúng.' });
+            return res.status(401).json({
+                success: false,
+                code: 'INVALID_CREDENTIALS',
+                message: 'Email hoặc mật khẩu không đúng.'
+            });
         }
 
         let { data: profile } = await supabaseAdmin
@@ -439,7 +627,23 @@ router.post('/login', loginLimiter, async (req, res) => {
         }
 
         if (profile?.is_blocked) {
-            return res.status(403).json({ success: false, message: 'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ hỗ trợ.' });
+            logger.warn(`Blocked account login attempt for ${cleanEmail}`, { ip: clientIp });
+            await SecurityLog.create({
+                user_id: data.user.id,
+                email: cleanEmail,
+                action: 'login_blocked',
+                ip_address: clientIp,
+                user_agent: userAgent,
+                status: 'blocked',
+                note: 'Tài khoản đang bị Quản Trị Viên khóa cố gắng đăng nhập'
+            }).catch(err => console.error('[SecurityLog] Error:', err.message));
+            invalidateAdminSecurityLogsCache();
+
+            return res.status(403).json({
+                success: false,
+                code: 'ACCOUNT_BLOCKED',
+                message: 'Tài khoản của bạn đã bị Quản Trị Viên khóa. Vui lòng liên hệ hỗ trợ để được giải đáp.'
+            });
         }
 
         // Lấy gói VIP hiện tại
@@ -453,16 +657,16 @@ router.post('/login', loginLimiter, async (req, res) => {
             .limit(1)
             .single();
 
-        const clientIp = getClientIp(req);
-        logger.info(`Login successful for ${email}`, { ip: clientIp });
+        logger.info(`Login successful for ${cleanEmail}`, { ip: clientIp });
         await SecurityLog.create({
             user_id: data.user.id,
-            email: email.trim().toLowerCase(),
+            email: cleanEmail,
             action: 'login_success',
             ip_address: clientIp,
-            user_agent: req.headers['user-agent'],
+            user_agent: userAgent,
             status: 'success'
         }).catch(err => console.error('[SecurityLog] Error:', err.message));
+        invalidateAdminSecurityLogsCache();
 
         // Đọc hồ sơ bền vững từ MongoDB (bio, birthday, gender, name_icon, equipped_color, equipped_badge, xu, xp...)
         let loginMongoDoc = null;
@@ -1561,5 +1765,9 @@ function buildUserResponse(authUser, profile, subscription = null, mongoDoc = nu
         created_at: authUser.created_at
     };
 }
+
+router._internal = {
+    findDeletedAccountByEmail
+};
 
 module.exports = router;

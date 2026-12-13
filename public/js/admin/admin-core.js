@@ -2867,7 +2867,41 @@
     return `${Math.floor(diffDays / 365)} năm trước`;
   }
 
+  function isDeletedAccountLoginAction(action) {
+    return action === 'login_deleted_account';
+  }
+
+  function isBlockedAccountLoginAction(action) {
+    return action === 'login_blocked';
+  }
+
+  function isBlockedSecurityLog(logOrAction, status) {
+    const action = typeof logOrAction === 'object' && logOrAction !== null ? logOrAction.action : logOrAction;
+    const st = typeof logOrAction === 'object' && logOrAction !== null ? logOrAction.status : status;
+    return (
+      st === 'blocked' ||
+      action === 'login_deleted_account' ||
+      action === 'login_blocked' ||
+      action === 'register_blocked' ||
+      action === 'admin_brute_force_blocked' ||
+      action === 'admin_unauthorized_access'
+    );
+  }
+
+  function isFailedSecurityLog(logOrAction, status) {
+    const action = typeof logOrAction === 'object' && logOrAction !== null ? logOrAction.action : logOrAction;
+    const st = typeof logOrAction === 'object' && logOrAction !== null ? logOrAction.status : status;
+    if (isBlockedSecurityLog(action, st)) return false;
+    return st === 'failed' || action === 'admin_login_failed' || action === 'login_failed';
+  }
+
   function renderSecurityActionBadge(action, status) {
+    if (action === 'login_deleted_account') {
+      return `<span class="badge badge-rose sec-badge-deleted" style="background:#ffe4e6;color:#9f1239;border:1px solid #fda4af;display:inline-flex;align-items:center;gap:4px;font-weight:700;white-space:nowrap;"><i data-lucide="user-x" style="width:12px;height:12px;flex-shrink:0;"></i> TK Đã Bị Xóa</span>`;
+    }
+    if (action === 'login_blocked') {
+      return `<span class="badge badge-rose sec-badge-blocked" style="background:linear-gradient(135deg,#fff1f2 0%,#ffedd5 100%);color:#991b1b;border:1px solid #fb923c;display:inline-flex;align-items:center;gap:4px;font-weight:700;white-space:nowrap;"><i data-lucide="lock" style="width:12px;height:12px;flex-shrink:0;"></i> TK Bị Khóa</span>`;
+    }
     if (action === 'register_blocked') {
       return `<span class="badge badge-rose" style="display:inline-flex;align-items:center;gap:4px;"><i data-lucide="user-x" style="width:12px;height:12px;"></i> Chặn Spam ĐK</span>`;
     }
@@ -2887,10 +2921,10 @@
   }
 
   function renderSecurityStatusPill(status, action) {
-    if (status === 'blocked' || action === 'admin_brute_force_blocked' || action === 'admin_unauthorized_access') {
+    if (isBlockedSecurityLog(action, status)) {
       return `<span class="sec-state-pill blocked"><span class="sec-state-dot"></span> ĐÃ CHẶN</span>`;
     }
-    if (status === 'failed' || action === 'admin_login_failed' || action === 'login_failed') {
+    if (isFailedSecurityLog(action, status)) {
       return `<span class="sec-state-pill warn"><span class="sec-state-dot"></span> CẢNH BÁO</span>`;
     }
     return `<span class="sec-state-pill ok"><span class="sec-state-dot"></span> HỢP LỆ</span>`;
@@ -2925,16 +2959,41 @@
 
       cachedSecurityLogs = data.logs || [];
 
-      // Update KPI Badges
-      if (data.stats) {
+      // Update KPI Badges (prefer server stats, fallback to consistent client aggregation if omitted)
+      const secStats = data.stats || (() => {
+        const startOfDay = new Date();
+        startOfDay.setHours(0, 0, 0, 0);
+        const todayLogs = cachedSecurityLogs.filter(l => l && l.created_at && new Date(l.created_at) >= startOfDay);
+        let successToday = 0;
+        let failedToday = 0;
+        let blockedToday = 0;
+        for (let i = 0; i < todayLogs.length; i++) {
+          const item = todayLogs[i];
+          if (isBlockedSecurityLog(item)) {
+            blockedToday++;
+          } else if (item.action === 'admin_login_failed' || item.action === 'login_failed') {
+            failedToday++;
+          } else if (item.status === 'success' && (item.action === 'admin_login_success' || item.action === 'login_success')) {
+            successToday++;
+          }
+        }
+        return {
+          total_today: todayLogs.length,
+          success_today: successToday,
+          failed_today: failedToday,
+          blocked_today: blockedToday
+        };
+      })();
+
+      if (secStats) {
         const elTotal = document.getElementById('secTotalToday');
         const elSuccess = document.getElementById('secSuccessToday');
         const elFailed = document.getElementById('secFailedToday');
         const elBlocked = document.getElementById('secBlockedToday');
-        if (elTotal) elTotal.textContent = VN_NUMBER_FMT.format(data.stats.total_today || 0);
-        if (elSuccess) elSuccess.textContent = VN_NUMBER_FMT.format(data.stats.success_today || 0);
-        if (elFailed) elFailed.textContent = VN_NUMBER_FMT.format(data.stats.failed_today || 0);
-        if (elBlocked) elBlocked.textContent = VN_NUMBER_FMT.format(data.stats.blocked_today || 0);
+        if (elTotal) elTotal.textContent = VN_NUMBER_FMT.format(secStats.total_today || 0);
+        if (elSuccess) elSuccess.textContent = VN_NUMBER_FMT.format(secStats.success_today || 0);
+        if (elFailed) elFailed.textContent = VN_NUMBER_FMT.format(secStats.failed_today || 0);
+        if (elBlocked) elBlocked.textContent = VN_NUMBER_FMT.format(secStats.blocked_today || 0);
       }
 
       const tabBadgeLogs = document.getElementById('secTabBadgeLogs');
@@ -3001,9 +3060,9 @@
 
     // 2. Severity/status filter
     if (currentSecFilter === 'failed') {
-      list = list.filter(l => l.action === 'admin_login_failed' || l.action === 'login_failed');
+      list = list.filter(l => (l.action === 'admin_login_failed' || l.action === 'login_failed') && !isBlockedSecurityLog(l));
     } else if (currentSecFilter === 'blocked') {
-      list = list.filter(l => l.status === 'blocked' || l.action === 'admin_brute_force_blocked' || l.action === 'admin_unauthorized_access');
+      list = list.filter(l => isBlockedSecurityLog(l));
     } else if (currentSecFilter === 'success') {
       list = list.filter(l => l.status === 'success' && (l.action === 'admin_login_success' || l.action === 'login_success'));
     }
@@ -3062,12 +3121,20 @@
       else if (ua.includes('Safari') && !ua.includes('Chrome')) uaShort = 'Apple Safari';
       else if (ua.includes('curl') || ua.includes('Postman') || ua.includes('python')) uaShort = 'Bot / Tool API';
 
-      const isBlocked = log.status === 'blocked' || log.action === 'admin_brute_force_blocked' || log.action === 'admin_unauthorized_access';
+      const isDeletedAccount = isDeletedAccountLoginAction(log.action);
+      const isBlockedAccount = isBlockedAccountLoginAction(log.action);
+      const isBlocked = isBlockedSecurityLog(log);
+      const showIpUnlockAction = isBlocked && !isDeletedAccount && !isBlockedAccount;
       const isAdminZone = isAdminZoneSecurityLog(log);
       const zoneTag = isAdminZone
         ? `<span class="sec-zone-tag admin">Khu Admin</span>`
         : `<span class="sec-zone-tag user">Thành viên</span>`;
       const logId = String(log._id || log.id || `idx_${index}`);
+      const fallbackNote = isDeletedAccount
+        ? 'Tài khoản đã bị Quản Trị Viên xóa vĩnh viễn cố đăng nhập lại'
+        : (isBlockedAccount
+          ? 'Tài khoản đang bị Quản Trị Viên khóa cố đăng nhập'
+          : 'Không có ghi chú thêm');
 
       return `
         <tr style="cursor:pointer; ${isBlocked ? 'background:rgba(225,29,72,0.045);' : ''}" onclick="AdminCore.showSecurityLogDetail('${logId}', ${index})" title="Nhấp vào dòng này để xem chi tiết đầy đủ">
@@ -3094,17 +3161,17 @@
             ${renderSecurityStatusPill(log.status, log.action)}
           </td>
           <td>
-            <div class="sec-note-clamp" style="color:${isBlocked ? '#991b1b' : 'var(--text-secondary)'};" title="${sanitize(log.note || '')}">
-              ${sanitize(log.note || 'Không có ghi chú thêm')}
+            <div class="sec-note-clamp" style="color:${isBlocked ? '#991b1b' : 'var(--text-secondary)'};" title="${sanitize(log.note || fallbackNote)}">
+              ${sanitize(log.note || fallbackNote)}
             </div>
           </td>
           <td style="text-align:right;white-space:nowrap;" onclick="event.stopPropagation()">
             <div style="display:flex;align-items:center;justify-content:flex-end;gap:4px;">
-              ${isBlocked ? `
+              ${showIpUnlockAction ? `
                 <button type="button" class="btn btn-xs btn-outline" style="color:#0284c7;border-color:rgba(2,132,199,0.35);background:rgba(2,132,199,0.06);padding:4px 7px;" onclick="AdminCore.showSecurityLogDetail('${logId}', ${index})" title="Xem chi tiết nội dung sự kiện">
                   <i data-lucide="info"></i>
                 </button>
-                <button type="button" class="btn btn-xs btn-outline" style="border-color:#dc2626;color:#dc2626;background:rgba(220,38,38,0.08);padding:4px 7px;" onclick="AdminCore.unlockSecurityTarget('ip:${log.ip_address}')" title="Mở khóa IP ${sanitize(log.ip_address || '')}">
+                <button type="button" class="btn btn-xs btn-outline" style="border-color:#dc2626;color:#dc2626;background:rgba(220,38,38,0.08);padding:4px 7px;" onclick="AdminCore.unlockSecurityTarget('ip:${sanitize(log.ip_address || '')}')" title="Mở khóa IP ${sanitize(log.ip_address || '')}">
                   <i data-lucide="unlock"></i>
                 </button>
               ` : `
@@ -3775,8 +3842,10 @@
       return;
     }
 
-    const isFailed = log.action === 'admin_login_failed' || log.action === 'login_failed';
-    const isBlocked = log.status === 'blocked' || log.action === 'admin_brute_force_blocked';
+    const isDeletedAccount = isDeletedAccountLoginAction(log.action);
+    const isBlockedAccount = isBlockedAccountLoginAction(log.action);
+    const isBlocked = isBlockedSecurityLog(log);
+    const isFailed = isFailedSecurityLog(log);
     const isSuccess = log.status === 'success' && (log.action === 'admin_login_success' || log.action === 'login_success');
 
     const titleEl = document.getElementById('secDetailTitle');
@@ -3785,9 +3854,82 @@
     const actionCodeEl = document.getElementById('secDetailActionCode');
     const threatBanner = document.getElementById('secDetailThreatBanner');
 
-    if (actionCodeEl) actionCodeEl.textContent = log.action || 'unknown';
+    const ipDisplay = log.ip_address || '127.0.0.1';
+    const ua = log.user_agent || '';
+    let browserName = 'Trình duyệt Web';
+    if (ua.includes('Chrome') && !ua.includes('Edg')) browserName = 'Google Chrome';
+    else if (ua.includes('Edg')) browserName = 'Microsoft Edge';
+    else if (ua.includes('Firefox')) browserName = 'Mozilla Firefox';
+    else if (ua.includes('Safari') && !ua.includes('Chrome')) browserName = 'Apple Safari';
+    else if (ua.includes('curl') || ua.includes('Postman') || ua.includes('python')) browserName = 'Tập lệnh / API Bot';
 
-    if (isBlocked) {
+    let osName = 'Không rõ HĐH';
+    if (ua.includes('Windows NT 10.0')) osName = 'Windows 10 / 11';
+    else if (ua.includes('Macintosh')) osName = 'macOS';
+    else if (ua.includes('Android')) osName = 'Android';
+    else if (ua.includes('iPhone') || ua.includes('iPad')) osName = 'iOS';
+    else if (ua.includes('Linux')) osName = 'Linux';
+    const browserSummary = `${browserName} • ${osName}`;
+
+    if (actionCodeEl) actionCodeEl.textContent = log.action || 'unknown';
+    if (badgeEl) badgeEl.style.cssText = 'font-size:11px;';
+    if (iconWrap) iconWrap.style.border = '';
+
+    if (isDeletedAccount) {
+      if (titleEl) titleEl.textContent = 'CẢNH BÁO: TÀI KHOẢN ĐÃ BỊ XÓA CỐ ĐĂNG NHẬP LẠI';
+      if (badgeEl) {
+        badgeEl.className = 'badge badge-rose';
+        badgeEl.style.cssText = 'font-size:11px;background:#ffe4e6;color:#9f1239;border:1px solid #fda4af;';
+        badgeEl.textContent = 'TK ĐÃ BỊ XÓA';
+      }
+      if (iconWrap) {
+        iconWrap.style.background = '#ffe4e6';
+        iconWrap.style.color = '#9f1239';
+        iconWrap.style.border = '1px solid #fda4af';
+        iconWrap.innerHTML = '<i data-lucide="user-x"></i>';
+      }
+      if (threatBanner) {
+        threatBanner.style.background = '#fff1f2';
+        threatBanner.style.border = '1px solid #fda4af';
+        threatBanner.innerHTML = `
+          <div style="display:flex;align-items:center;gap:10px;">
+            <i data-lucide="user-x" style="width:22px;height:22px;color:#9f1239;flex-shrink:0;"></i>
+            <div>
+              <strong style="color:#881337;font-size:13px;">Phát hiện tài khoản đã bị xóa vĩnh viễn cố gắng đăng nhập lại!</strong>
+              <div style="font-size:11.5px;color:#9f1239;margin-top:2px;">Hệ thống đã tự động chặn phiên truy cập (HTTP 403) từ IP <strong>${sanitize(ipDisplay)}</strong> (${sanitize(browserSummary)}) và hiển thị thông báo tài khoản đã bị xóa.</div>
+            </div>
+          </div>
+          <span class="badge badge-rose" style="flex-shrink:0;">ĐÃ CHẶN (403)</span>
+        `;
+      }
+    } else if (isBlockedAccount) {
+      if (titleEl) titleEl.textContent = 'CẢNH BÁO: TÀI KHOẢN ĐANG BỊ KHÓA CỐ ĐĂNG NHẬP';
+      if (badgeEl) {
+        badgeEl.className = 'badge badge-rose';
+        badgeEl.style.cssText = 'font-size:11px;background:linear-gradient(135deg,#fff1f2 0%,#ffedd5 100%);color:#991b1b;border:1px solid #fb923c;';
+        badgeEl.textContent = 'TK BỊ KHÓA';
+      }
+      if (iconWrap) {
+        iconWrap.style.background = 'linear-gradient(135deg,#fff1f2 0%,#ffedd5 100%)';
+        iconWrap.style.color = '#991b1b';
+        iconWrap.style.border = '1px solid #fb923c';
+        iconWrap.innerHTML = '<i data-lucide="lock"></i>';
+      }
+      if (threatBanner) {
+        threatBanner.style.background = 'linear-gradient(135deg,#fff1f2 0%,#fff7ed 100%)';
+        threatBanner.style.border = '1px solid #fdba74';
+        threatBanner.innerHTML = `
+          <div style="display:flex;align-items:center;gap:10px;">
+            <i data-lucide="lock" style="width:22px;height:22px;color:#b91c1c;flex-shrink:0;"></i>
+            <div>
+              <strong style="color:#991b1b;font-size:13px;">Phát hiện tài khoản đang bị Quản Trị Viên khóa cố gắng đăng nhập!</strong>
+              <div style="font-size:11.5px;color:#9a3412;margin-top:2px;">Hệ thống đã từ chối đăng nhập ngay lập tức (HTTP 403) từ IP <strong>${sanitize(ipDisplay)}</strong> (${sanitize(browserSummary)}). Quyền truy cập vẫn đang bị đình chỉ.</div>
+            </div>
+          </div>
+          <span class="badge badge-rose" style="flex-shrink:0;">ĐÃ CHẶN (403)</span>
+        `;
+      }
+    } else if (isBlocked) {
       if (titleEl) titleEl.textContent = '🚨 BỊ KHÓA CHẶN XÂM NHẬP (BRUTE-FORCE)';
       if (badgeEl) {
         badgeEl.className = 'badge badge-rose';
@@ -3876,7 +4018,7 @@
     if (relTimeEl) relTimeEl.textContent = 'Thời gian tương đối: ' + formatRelativeTime(log.created_at);
 
     const ipEl = document.getElementById('secDetailIp');
-    if (ipEl) ipEl.textContent = log.ip_address || '127.0.0.1';
+    if (ipEl) ipEl.textContent = ipDisplay;
 
     const isLoopback = log.ip_address === '::1' || log.ip_address === '127.0.0.1';
     const ipTypeEl = document.getElementById('secDetailIpType');
@@ -3891,32 +4033,41 @@
       whoisLink.style.display = isLoopback ? 'none' : 'inline-flex';
     }
 
-    const ua = log.user_agent || '';
-    let browserName = 'Trình duyệt Web';
-    if (ua.includes('Chrome') && !ua.includes('Edg')) browserName = 'Google Chrome';
-    else if (ua.includes('Edg')) browserName = 'Microsoft Edge';
-    else if (ua.includes('Firefox')) browserName = 'Mozilla Firefox';
-    else if (ua.includes('Safari') && !ua.includes('Chrome')) browserName = 'Apple Safari';
-    else if (ua.includes('curl') || ua.includes('Postman') || ua.includes('python')) browserName = 'Tập lệnh / API Bot';
-
-    let osName = 'Không rõ HĐH';
-    if (ua.includes('Windows NT 10.0')) osName = 'Windows 10 / 11';
-    else if (ua.includes('Macintosh')) osName = 'macOS';
-    else if (ua.includes('Android')) osName = 'Android';
-    else if (ua.includes('iPhone') || ua.includes('iPad')) osName = 'iOS';
-    else if (ua.includes('Linux')) osName = 'Linux';
-
     const browserEl = document.getElementById('secDetailBrowser');
-    if (browserEl) browserEl.textContent = `${browserName} • ${osName}`;
+    if (browserEl) browserEl.textContent = browserSummary;
 
     const noteEl = document.getElementById('secDetailNote');
     if (noteEl) {
-      let noteContent = log.note || 'Không có ghi chú thêm từ máy chủ.';
-      if (isFailed && !log.note) {
-        noteContent = 'Đăng nhập sai mật khẩu hoặc thông tin xác thực không đúng. Hệ thống đã ghi lại để theo dõi brute-force.';
+      if (isDeletedAccount) {
+        const detailNoteText = log.note || `Tài khoản ${log.email || 'này'} đã bị Quản Trị Viên xóa vĩnh viễn khỏi hệ thống nhưng có yêu cầu đăng nhập lại.`;
+        noteEl.innerHTML = `
+          <div style="font-weight:600;color:#881337;">${sanitize(detailNoteText)}</div>
+          <div style="margin-top:8px;padding-top:8px;border-top:1px dashed #fecdd3;font-size:12px;color:var(--text-secondary);display:flex;flex-wrap:wrap;gap:12px;">
+            <span><strong>IP truy cập:</strong> ${sanitize(ipDisplay)}</span>
+            <span><strong>Trình duyệt / Thiết bị:</strong> ${sanitize(browserSummary)}</span>
+            <span><strong>Phản hồi hệ thống:</strong> Chặn đăng nhập (403 ACCOUNT_DELETED)</span>
+          </div>
+        `;
+        noteEl.style.borderLeftColor = '#be123c';
+      } else if (isBlockedAccount) {
+        const detailNoteText = log.note || `Tài khoản ${log.email || 'này'} đang bị Quản Trị Viên khóa nhưng có yêu cầu đăng nhập vào hệ thống.`;
+        noteEl.innerHTML = `
+          <div style="font-weight:600;color:#991b1b;">${sanitize(detailNoteText)}</div>
+          <div style="margin-top:8px;padding-top:8px;border-top:1px dashed #fed7aa;font-size:12px;color:var(--text-secondary);display:flex;flex-wrap:wrap;gap:12px;">
+            <span><strong>IP truy cập:</strong> ${sanitize(ipDisplay)}</span>
+            <span><strong>Trình duyệt / Thiết bị:</strong> ${sanitize(browserSummary)}</span>
+            <span><strong>Phản hồi hệ thống:</strong> Chặn đăng nhập (403 ACCOUNT_BLOCKED)</span>
+          </div>
+        `;
+        noteEl.style.borderLeftColor = '#ea580c';
+      } else {
+        let noteContent = log.note || 'Không có ghi chú thêm từ máy chủ.';
+        if (isFailed && !log.note) {
+          noteContent = 'Đăng nhập sai mật khẩu hoặc thông tin xác thực không đúng. Hệ thống đã ghi lại để theo dõi brute-force.';
+        }
+        noteEl.textContent = noteContent;
+        noteEl.style.borderLeftColor = isBlocked ? '#ef4444' : (isFailed ? '#f59e0b' : '#10b981');
       }
-      noteEl.textContent = noteContent;
-      noteEl.style.borderLeftColor = isBlocked ? '#ef4444' : (isFailed ? '#f59e0b' : '#10b981');
     }
 
     const uaEl = document.getElementById('secDetailUserAgent');
@@ -3924,9 +4075,10 @@
 
     const actionWrap = document.getElementById('secDetailUnlockActionWrap');
     if (actionWrap) {
-      if (isBlocked || (log.note && log.note.includes('khóa'))) {
+      const showIpUnlock = !isDeletedAccount && !isBlockedAccount && (isBlocked || (log.note && log.note.includes('khóa')));
+      if (showIpUnlock) {
         actionWrap.innerHTML = `
-          <button type="button" class="btn btn-outline btn-sm" style="border-color:#dc2626;color:#dc2626;" onclick="AdminCore.unlockSecurityTarget('ip:${log.ip_address}')">
+          <button type="button" class="btn btn-outline btn-sm" style="border-color:#dc2626;color:#dc2626;" onclick="AdminCore.unlockSecurityTarget('ip:${sanitize(log.ip_address || '')}')">
             <i data-lucide="unlock"></i> Mở Khóa IP Này Ngay
           </button>
         `;

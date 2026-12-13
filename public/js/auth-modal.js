@@ -395,14 +395,143 @@
             opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none;
         }
 
-        /* Message */
-        .ap-auth-msg {
-            font-size: 13.5px; padding: 10px 14px;
-            border-radius: 12px; margin-bottom: 12px;
-            display: none; font-weight: 500;
+        /* ── Structured Alert Banner (WCAG AAA Contrast in Dark + Warm-Cream Light Mode) ── */
+        @keyframes ap-msg-enter {
+            from { opacity: 0; transform: translate3d(0, -4px, 0); }
+            to   { opacity: 1; transform: translate3d(0, 0, 0); }
         }
-        .ap-auth-msg.error   { background: rgba(239,68,68,0.22);  color: #fca5a5; display: block; border-left: 4px solid #ef4444; }
-        .ap-auth-msg.success { background: rgba(16,185,129,0.22); color: #6ee7b7; display: block; border-left: 4px solid #10b981; }
+        .ap-auth-msg {
+            display: none;
+            width: 100%;
+            box-sizing: border-box;
+            padding: 11px 13px;
+            border-radius: 13px;
+            margin-bottom: 12px;
+            font-size: 13px;
+            line-height: 1.45;
+            font-weight: 500;
+            text-align: left;
+            animation: ap-msg-enter 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+        .ap-auth-msg.error,
+        .ap-auth-msg.success {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+        }
+        .ap-auth-msg-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 9px;
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 1px;
+        }
+        .ap-auth-msg-icon svg {
+            width: 16px;
+            height: 16px;
+            display: block;
+            flex-shrink: 0;
+        }
+        .ap-auth-msg-content {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .ap-auth-msg-title {
+            font-size: 13.5px;
+            font-weight: 800;
+            line-height: 1.3;
+            letter-spacing: -0.01em;
+            margin: 0;
+        }
+        .ap-auth-msg-body {
+            font-size: 12.75px;
+            font-weight: 500;
+            line-height: 1.45;
+            margin: 0;
+        }
+        .ap-auth-msg-body.is-single {
+            font-weight: 600;
+            padding-top: 4px;
+        }
+        .ap-auth-msg-meta {
+            font-size: 11.5px;
+            font-weight: 600;
+            line-height: 1.35;
+            margin-top: 3px;
+            opacity: 0.92;
+        }
+
+        /* Dark Mode: Default Error / INVALID_CREDENTIALS / Rate Limit */
+        .ap-auth-msg.error {
+            background: rgba(225, 29, 72, 0.18);
+            border: 1px solid rgba(251, 113, 133, 0.36);
+            border-left: 4px solid #f43f5e;
+            color: #fecdd3;
+        }
+        .ap-auth-msg.error .ap-auth-msg-icon {
+            background: rgba(244, 63, 94, 0.22);
+            border: 1px solid rgba(251, 113, 133, 0.34);
+            color: #fda4af;
+        }
+        .ap-auth-msg.error .ap-auth-msg-title { color: #ffe4e6; }
+        .ap-auth-msg.error .ap-auth-msg-body  { color: #fecdd3; }
+        .ap-auth-msg.error .ap-auth-msg-meta  { color: #fda4af; }
+
+        /* Dark Mode: ACCOUNT_DELETED (Rose/Crimson) */
+        .ap-auth-msg.error.ap-msg-deleted {
+            background: rgba(190, 18, 60, 0.24);
+            border: 1px solid rgba(251, 113, 133, 0.48);
+            border-left: 4px solid #fb7185;
+            color: #ffe4e6;
+            box-shadow: 0 6px 20px rgba(159, 18, 57, 0.22);
+        }
+        .ap-auth-msg.error.ap-msg-deleted .ap-auth-msg-icon {
+            background: rgba(225, 29, 72, 0.3);
+            border: 1px solid rgba(253, 164, 175, 0.42);
+            color: #ffe4e6;
+        }
+        .ap-auth-msg.error.ap-msg-deleted .ap-auth-msg-title { color: #fff1f2; }
+        .ap-auth-msg.error.ap-msg-deleted .ap-auth-msg-body  { color: #fecdd3; }
+        .ap-auth-msg.error.ap-msg-deleted .ap-auth-msg-meta  { color: #fda4af; }
+
+        /* Dark Mode: ACCOUNT_BLOCKED (Amber-Crimson Lock) */
+        .ap-auth-msg.error.ap-msg-blocked {
+            background: rgba(194, 65, 12, 0.24);
+            border: 1px solid rgba(251, 146, 60, 0.46);
+            border-left: 4px solid #f59e0b;
+            color: #fef3c7;
+            box-shadow: 0 6px 20px rgba(154, 52, 18, 0.22);
+        }
+        .ap-auth-msg.error.ap-msg-blocked .ap-auth-msg-icon {
+            background: rgba(245, 158, 11, 0.24);
+            border: 1px solid rgba(252, 211, 77, 0.4);
+            color: #fde68a;
+        }
+        .ap-auth-msg.error.ap-msg-blocked .ap-auth-msg-title { color: #fffbeb; }
+        .ap-auth-msg.error.ap-msg-blocked .ap-auth-msg-body  { color: #fde68a; }
+
+        /* Dark Mode: Success */
+        .ap-auth-msg.success {
+            background: rgba(16, 185, 129, 0.18);
+            border: 1px solid rgba(52, 211, 153, 0.36);
+            border-left: 4px solid #10b981;
+            color: #a7f3d0;
+        }
+        .ap-auth-msg.success .ap-auth-msg-icon {
+            background: rgba(16, 185, 129, 0.24);
+            border: 1px solid rgba(52, 211, 153, 0.38);
+            color: #6ee7b7;
+        }
+        .ap-auth-msg.success .ap-auth-msg-title { color: #ecfdf5; }
+        .ap-auth-msg.success .ap-auth-msg-body  { color: #a7f3d0; }
 
         body.ap-modal-open {
             overflow: hidden !important;
@@ -690,6 +819,126 @@
             -webkit-text-fill-color: rgba(255, 255, 255, 0.95) !important;
             text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8) !important;
         }
+
+        /* ── Alert Banner Light / Warm-Cream Mode Overrides (WCAG AAA Contrast) ── */
+        html.light-mode #ap-auth-modal .ap-auth-msg.error,
+        body.light-mode #ap-auth-modal .ap-auth-msg.error {
+            background: #fff1f2 !important;
+            background-color: #fff1f2 !important;
+            border: 1px solid #fecdd3 !important;
+            border-left: 4px solid #e11d48 !important;
+            color: #9f1239 !important;
+            -webkit-text-fill-color: #9f1239 !important;
+            box-shadow: 0 2px 10px rgba(190, 18, 60, 0.08) !important;
+        }
+        html.light-mode #ap-auth-modal .ap-auth-msg.error .ap-auth-msg-icon,
+        body.light-mode #ap-auth-modal .ap-auth-msg.error .ap-auth-msg-icon {
+            background: #ffe4e6 !important;
+            border: 1px solid #fda4af !important;
+            color: #be123c !important;
+            -webkit-text-fill-color: #be123c !important;
+        }
+        html.light-mode #ap-auth-modal .ap-auth-msg.error .ap-auth-msg-title,
+        body.light-mode #ap-auth-modal .ap-auth-msg.error .ap-auth-msg-title {
+            color: #881337 !important;
+            -webkit-text-fill-color: #881337 !important;
+        }
+        html.light-mode #ap-auth-modal .ap-auth-msg.error .ap-auth-msg-body,
+        body.light-mode #ap-auth-modal .ap-auth-msg.error .ap-auth-msg-body {
+            color: #9f1239 !important;
+            -webkit-text-fill-color: #9f1239 !important;
+        }
+        html.light-mode #ap-auth-modal .ap-auth-msg.error .ap-auth-msg-meta,
+        body.light-mode #ap-auth-modal .ap-auth-msg.error .ap-auth-msg-meta {
+            color: #881337 !important;
+            -webkit-text-fill-color: #881337 !important;
+        }
+
+        /* Light Mode: ACCOUNT_DELETED (Deep Crimson on Crisp Rose) */
+        html.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-deleted,
+        body.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-deleted {
+            background: #fff1f2 !important;
+            background-color: #fff1f2 !important;
+            border: 1px solid #fda4af !important;
+            border-left: 4px solid #be123c !important;
+            color: #881337 !important;
+            -webkit-text-fill-color: #881337 !important;
+            box-shadow: 0 4px 14px rgba(190, 18, 60, 0.12) !important;
+        }
+        html.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-deleted .ap-auth-msg-icon,
+        body.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-deleted .ap-auth-msg-icon {
+            background: #ffe4e6 !important;
+            border: 1px solid #fb7185 !important;
+            color: #be123c !important;
+            -webkit-text-fill-color: #be123c !important;
+        }
+        html.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-deleted .ap-auth-msg-title,
+        body.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-deleted .ap-auth-msg-title {
+            color: #881337 !important;
+            -webkit-text-fill-color: #881337 !important;
+        }
+        html.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-deleted .ap-auth-msg-body,
+        body.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-deleted .ap-auth-msg-body {
+            color: #9f1239 !important;
+            -webkit-text-fill-color: #9f1239 !important;
+        }
+
+        /* Light Mode: ACCOUNT_BLOCKED (Amber-Crimson Lock) */
+        html.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-blocked,
+        body.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-blocked {
+            background: #fff7ed !important;
+            background-color: #fff7ed !important;
+            border: 1px solid #fdba74 !important;
+            border-left: 4px solid #c2410c !important;
+            color: #7c2d12 !important;
+            -webkit-text-fill-color: #7c2d12 !important;
+            box-shadow: 0 4px 14px rgba(194, 65, 12, 0.11) !important;
+        }
+        html.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-blocked .ap-auth-msg-icon,
+        body.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-blocked .ap-auth-msg-icon {
+            background: #ffedd5 !important;
+            border: 1px solid #fb923c !important;
+            color: #c2410c !important;
+            -webkit-text-fill-color: #c2410c !important;
+        }
+        html.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-blocked .ap-auth-msg-title,
+        body.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-blocked .ap-auth-msg-title {
+            color: #7c2d12 !important;
+            -webkit-text-fill-color: #7c2d12 !important;
+        }
+        html.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-blocked .ap-auth-msg-body,
+        body.light-mode #ap-auth-modal .ap-auth-msg.error.ap-msg-blocked .ap-auth-msg-body {
+            color: #9a3412 !important;
+            -webkit-text-fill-color: #9a3412 !important;
+        }
+
+        /* Light Mode: Success */
+        html.light-mode #ap-auth-modal .ap-auth-msg.success,
+        body.light-mode #ap-auth-modal .ap-auth-msg.success {
+            background: #ecfdf5 !important;
+            background-color: #ecfdf5 !important;
+            border: 1px solid #a7f3d0 !important;
+            border-left: 4px solid #059669 !important;
+            color: #065f46 !important;
+            -webkit-text-fill-color: #065f46 !important;
+        }
+        html.light-mode #ap-auth-modal .ap-auth-msg.success .ap-auth-msg-icon,
+        body.light-mode #ap-auth-modal .ap-auth-msg.success .ap-auth-msg-icon {
+            background: #d1fae5 !important;
+            border: 1px solid #6ee7b7 !important;
+            color: #047857 !important;
+            -webkit-text-fill-color: #047857 !important;
+        }
+        html.light-mode #ap-auth-modal .ap-auth-msg.success .ap-auth-msg-title,
+        body.light-mode #ap-auth-modal .ap-auth-msg.success .ap-auth-msg-title {
+            color: #064e3b !important;
+            -webkit-text-fill-color: #064e3b !important;
+        }
+        html.light-mode #ap-auth-modal .ap-auth-msg.success .ap-auth-msg-body,
+        body.light-mode #ap-auth-modal .ap-auth-msg.success .ap-auth-msg-body {
+            color: #065f46 !important;
+            -webkit-text-fill-color: #065f46 !important;
+        }
         `;
         document.head.appendChild(s);
     }
@@ -726,12 +975,8 @@
         // 1. Instant CSS data-mode attribute switch
         modal.setAttribute('data-mode', mode);
 
-        // 2. Clear error/success
-        const msgEl = document.getElementById('ap-auth-msg');
-        if (msgEl) {
-            msgEl.className = 'ap-auth-msg';
-            msgEl.textContent = '';
-        }
+        // 2. Clear error/success cleanly
+        clearMsg(document.getElementById('ap-auth-msg'));
 
         // 3. Fast Input prefill & state
         const emailInput    = document.getElementById('ap-field-email');
@@ -848,7 +1093,7 @@
                     </div>
                 </div>
 
-                <div class="ap-auth-msg" id="ap-auth-msg"></div>
+                <div class="ap-auth-msg" id="ap-auth-msg" role="alert" aria-live="polite"></div>
 
                 <form id="ap-auth-form" autocomplete="on">
                     <!-- Tên hiển thị (Chỉ hiện khi Đăng ký) -->
@@ -1045,6 +1290,15 @@
                 }
             }, { passive: true });
 
+            form.addEventListener('input', (e) => {
+                if (e.target && e.target.matches('input.ap-auth-input')) {
+                    const msgEl = backdrop.querySelector('#ap-auth-msg');
+                    if (msgEl && msgEl.classList.contains('error')) {
+                        clearMsg(msgEl);
+                    }
+                }
+            });
+
             form.addEventListener('submit', async (e) => {
                 e.preventDefault();
                 await handleSubmit(backdrop);
@@ -1066,7 +1320,7 @@
             btn.disabled = true;
             const originalText = btn.innerHTML;
             btn.textContent = 'Đang gửi yêu cầu...';
-            msgEl.className = 'ap-auth-msg';
+            clearMsg(msgEl);
 
             try {
                 let result;
@@ -1079,14 +1333,14 @@
                 }
 
                 if (result.success) {
-                    showMsg(msgEl, '✓ ' + (result.message || 'Đã gửi yêu cầu khôi phục! Vui lòng kiểm tra hộp thư email của bạn.'), 'success');
+                    showMsg(msgEl, result.message || 'Đã gửi yêu cầu khôi phục! Vui lòng kiểm tra hộp thư email của bạn.', 'success');
                     setTimeout(() => {
                         window.switchAuthTab('login');
                         btn.disabled = false;
                         btn.innerHTML = originalText;
                     }, 2500);
                 } else {
-                    showMsg(msgEl, result.message || 'Không thể gửi yêu cầu, vui lòng thử lại', 'error');
+                    showMsg(msgEl, result.message || 'Không thể gửi yêu cầu, vui lòng thử lại', 'error', { code: result.code });
                     resetBtn(btn, originalText);
                 }
             } catch (err) {
@@ -1107,14 +1361,15 @@
         btn.disabled = true;
         const originalText = btn.innerHTML;
         btn.textContent = isLogin ? 'Đang xử lý đăng nhập...' : 'Đang xử lý đăng ký...';
-        msgEl.className = 'ap-auth-msg';
+        clearMsg(msgEl);
 
         try {
             let result;
             let registeredName = '';
+            const rememberMe = backdrop.querySelector('#ap-field-remember')?.checked ?? true;
             if (isLogin) {
                 if (typeof authService !== 'undefined' && authService.login) {
-                    result = await authService.login(email, password);
+                    result = await authService.login(email, password, rememberMe);
                 } else {
                     result = { success: true, message: 'Đăng nhập thành công!' };
                 }
@@ -1159,7 +1414,6 @@
             }
 
             if (result.success) {
-                const rememberMe = backdrop.querySelector('#ap-field-remember')?.checked ?? true;
                 try {
                     localStorage.setItem('ap_saved_login_email', email);
                     if (rememberMe && password) {
@@ -1171,7 +1425,7 @@
                     _cachedPass  = rememberMe ? password : '';
                 } catch (e) {}
 
-                showMsg(msgEl, isLogin ? '✓ Đăng nhập thành công!' : '✓ Đăng ký thành công!', 'success');
+                showMsg(msgEl, isLogin ? 'Đăng nhập thành công!' : 'Đăng ký thành công!', 'success');
                 setTimeout(() => {
                     removeModal(backdrop);
                     if (typeof updateUserUI === 'function') updateUserUI();
@@ -1192,7 +1446,12 @@
                     }
                 }, isLogin ? 600 : 500);
             } else {
-                showMsg(msgEl, result.message || 'Thất bại, vui lòng thử lại', 'error');
+                showMsg(msgEl, result.message || '', 'error', {
+                    code: result.code || '',
+                    deletedAt: result.deletedAt ?? result.deleted_at ?? null,
+                    status: result.status || 0,
+                    isLogin: isLogin
+                });
                 resetBtn(btn, originalText);
             }
         } catch (err) {
@@ -1201,10 +1460,117 @@
         }
     }
 
-    function showMsg(msgEl, text, type) {
+    const ALERT_ICONS = {
+        deleted: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" y1="8" x2="22" y2="13"/><line x1="22" y1="8" x2="17" y2="13"/></svg>',
+        blocked: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16" r="1"/></svg>',
+        ratelimit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+        error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+        success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>'
+    };
+
+    function escapeHtml(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function formatDeletedAt(rawDate) {
+        if (!rawDate) return '';
+        try {
+            const d = new Date(rawDate);
+            if (isNaN(d.getTime())) return '';
+            const formatted = new Intl.DateTimeFormat('vi-VN', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            }).format(d);
+            return 'Thời điểm xóa: ' + formatted;
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function clearMsg(msgEl) {
+        const el = msgEl || document.getElementById('ap-auth-msg');
+        if (!el) return;
+        el.className = 'ap-auth-msg';
+        el.innerHTML = '';
+        delete el.dataset.code;
+        delete el.dataset.variant;
+    }
+
+    function showMsg(msgEl, text, type, options) {
         if (!msgEl) return;
-        msgEl.textContent = text;
-        msgEl.className   = 'ap-auth-msg ' + type;
+        const opts = (options && typeof options === 'object') ? options : {};
+        const code = String(opts.code || '').toUpperCase();
+        const rawText = String(text || '').trim();
+
+        if (type === 'success') {
+            const cleanSuccess = rawText.replace(/^✓\s*/, '') || 'Thành công!';
+            msgEl.className = 'ap-auth-msg success ap-msg-success';
+            msgEl.dataset.variant = 'success';
+            delete msgEl.dataset.code;
+            msgEl.innerHTML =
+                '<span class="ap-auth-msg-icon">' + ALERT_ICONS.success + '</span>' +
+                '<div class="ap-auth-msg-content">' +
+                    '<div class="ap-auth-msg-body is-single">' + escapeHtml(cleanSuccess) + '</div>' +
+                '</div>';
+            return;
+        }
+
+        let variantClass = 'ap-msg-default';
+        let variantName = 'default';
+        let iconSvg = ALERT_ICONS.error;
+        let title = '';
+        let body = rawText;
+        let meta = '';
+
+        if (code === 'ACCOUNT_DELETED') {
+            variantClass = 'ap-msg-deleted';
+            variantName = 'deleted';
+            iconSvg = ALERT_ICONS.deleted;
+            title = 'Tài khoản đã bị xóa';
+            body = rawText || 'Tài khoản này đã bị Quản Trị Viên xóa vĩnh viễn khỏi hệ thống. Vui lòng liên hệ hỗ trợ nếu bạn cho rằng đây là nhầm lẫn.';
+            meta = formatDeletedAt(opts.deletedAt);
+        } else if (code === 'ACCOUNT_BLOCKED') {
+            variantClass = 'ap-msg-blocked';
+            variantName = 'blocked';
+            iconSvg = ALERT_ICONS.blocked;
+            title = 'Tài khoản đang bị khóa';
+            body = rawText || 'Tài khoản của bạn đã bị Quản Trị Viên khóa. Vui lòng liên hệ hỗ trợ để được giải đáp.';
+        } else if (code === 'RATE_LIMITED' || opts.status === 429) {
+            variantClass = 'ap-msg-ratelimit';
+            variantName = 'ratelimit';
+            iconSvg = ALERT_ICONS.ratelimit;
+            title = 'Quá nhiều yêu cầu';
+            body = rawText || 'Bạn đã thử quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.';
+        } else if (code === 'INVALID_CREDENTIALS') {
+            variantClass = 'ap-msg-invalid';
+            variantName = 'invalid';
+            iconSvg = ALERT_ICONS.error;
+            title = 'Đăng nhập không thành công';
+            body = rawText || 'Email hoặc mật khẩu không đúng. Vui lòng kiểm tra lại.';
+        } else {
+            body = rawText || 'Thất bại, vui lòng thử lại';
+        }
+
+        msgEl.className = 'ap-auth-msg error ' + variantClass;
+        msgEl.dataset.variant = variantName;
+        if (code) msgEl.dataset.code = code;
+        else delete msgEl.dataset.code;
+
+        msgEl.innerHTML =
+            '<span class="ap-auth-msg-icon">' + iconSvg + '</span>' +
+            '<div class="ap-auth-msg-content">' +
+                (title ? '<div class="ap-auth-msg-title">' + escapeHtml(title) + '</div>' : '') +
+                '<div class="ap-auth-msg-body' + (title ? '' : ' is-single') + '">' + escapeHtml(body) + '</div>' +
+                (meta ? '<div class="ap-auth-msg-meta">' + escapeHtml(meta) + '</div>' : '') +
+            '</div>';
     }
 
     function resetBtn(btn, originalHTML) {

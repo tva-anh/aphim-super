@@ -1129,10 +1129,27 @@ class AuthService {
                     body: JSON.stringify({ email, password, rememberMe })
                 });
 
-                const data = await response.json();
+                let data = {};
+                try {
+                    data = await response.json();
+                } catch (parseErr) {
+                    if (!response.ok) {
+                        const isRateLimited = response.status === 429;
+                        return {
+                            success: false,
+                            status: response.status,
+                            code: isRateLimited ? 'RATE_LIMITED' : 'HTTP_ERROR',
+                            message: isRateLimited
+                                ? 'Quá nhiều yêu cầu đăng nhập. Vui lòng thử lại sau ít phút.'
+                                : 'Không thể đăng nhập lúc này. Vui lòng thử lại sau.',
+                            deletedAt: null
+                        };
+                    }
+                    throw parseErr;
+                }
                 console.log('📊 Backend response:', data);
 
-                if (data.success) {
+                if (response.ok && data && data.success) {
                     this._tokenExpired = false;
                     try { sessionStorage.removeItem('ap_explicit_logout'); } catch (e) { }
                     this.saveUser(data.user);
@@ -1165,8 +1182,31 @@ class AuthService {
                     }
                     return { success: true, user: data.user };
                 }
-                console.log('❌ Login failed:', data.message);
-                return { success: false, message: data.message };
+
+                const resolvedCode = (data && data.code)
+                    ? String(data.code)
+                    : (response.status === 429
+                        ? 'RATE_LIMITED'
+                        : (response.status === 401 ? 'INVALID_CREDENTIALS' : ''));
+                const fallbackMessage = response.status === 429
+                    ? 'Quá nhiều yêu cầu đăng nhập. Vui lòng thử lại sau ít phút.'
+                    : (resolvedCode === 'ACCOUNT_DELETED'
+                        ? 'Tài khoản này đã bị Quản Trị Viên xóa vĩnh viễn khỏi hệ thống. Vui lòng liên hệ hỗ trợ nếu bạn cho rằng đây là nhầm lẫn.'
+                        : (resolvedCode === 'ACCOUNT_BLOCKED'
+                            ? 'Tài khoản của bạn đã bị Quản Trị Viên khóa. Vui lòng liên hệ hỗ trợ để được giải đáp.'
+                            : 'Email hoặc mật khẩu không đúng.'));
+                const deletedAt = (data && data.deletedAt !== undefined)
+                    ? data.deletedAt
+                    : ((data && data.deleted_at !== undefined) ? data.deleted_at : null);
+
+                console.log('❌ Login failed:', resolvedCode || response.status, (data && data.message) || fallbackMessage);
+                return {
+                    success: false,
+                    status: response.status,
+                    code: resolvedCode,
+                    message: (data && data.message) || fallbackMessage,
+                    deletedAt: deletedAt
+                };
             } catch (error) {
                 console.warn('⚠️ Backend not reachable, using local fallback mode for offline/demo login');
                 const fallbackUser = {

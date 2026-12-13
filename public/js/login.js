@@ -34,6 +34,307 @@ function setupAuthLeftPanel() {
     }, 100);
 }
 
+// Structured Login Alert Banner Styles & Helpers (WCAG AAA in Dark & Warm-Cream Light Mode)
+const LOGIN_ALERT_ICONS = {
+    deleted: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" y1="8" x2="22" y2="13"/><line x1="22" y1="8" x2="17" y2="13"/></svg>',
+    blocked: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16" r="1"/></svg>',
+    ratelimit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+    error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+    success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>'
+};
+
+function escapeLoginHtml(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function formatLoginDeletedAt(rawDate) {
+    if (!rawDate) return '';
+    try {
+        const d = new Date(rawDate);
+        if (isNaN(d.getTime())) return '';
+        return 'Thời điểm xóa: ' + new Intl.DateTimeFormat('vi-VN', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+        }).format(d);
+    } catch (e) {
+        return '';
+    }
+}
+
+function ensureLoginAlertStyles() {
+    if (document.getElementById('ap-login-alert-css')) return;
+    const style = document.createElement('style');
+    style.id = 'ap-login-alert-css';
+    style.textContent = `
+        .ap-login-alert {
+            display: none;
+            width: 100%;
+            box-sizing: border-box;
+            padding: 11px 13px;
+            border-radius: 13px;
+            margin-bottom: 14px;
+            font-size: 13px;
+            line-height: 1.45;
+            text-align: left;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+        }
+        .ap-login-alert.is-visible {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+        }
+        .ap-login-alert-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 9px;
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 1px;
+        }
+        .ap-login-alert-icon svg {
+            width: 16px;
+            height: 16px;
+            display: block;
+        }
+        .ap-login-alert-content {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .ap-login-alert-title {
+            font-size: 13.5px;
+            font-weight: 800;
+            line-height: 1.3;
+        }
+        .ap-login-alert-body {
+            font-size: 12.75px;
+            font-weight: 500;
+            line-height: 1.45;
+        }
+        .ap-login-alert-meta {
+            font-size: 11.5px;
+            font-weight: 600;
+            margin-top: 3px;
+            opacity: 0.92;
+        }
+        .ap-login-alert.ap-alert-error {
+            background: rgba(225, 29, 72, 0.18);
+            border: 1px solid rgba(251, 113, 133, 0.36);
+            border-left: 4px solid #f43f5e;
+            color: #fecdd3;
+        }
+        .ap-login-alert.ap-alert-error .ap-login-alert-icon {
+            background: rgba(244, 63, 94, 0.22);
+            border: 1px solid rgba(251, 113, 133, 0.34);
+            color: #fda4af;
+        }
+        .ap-login-alert.ap-alert-error .ap-login-alert-title { color: #ffe4e6; }
+        .ap-login-alert.ap-alert-error .ap-login-alert-body { color: #fecdd3; }
+        .ap-login-alert.ap-alert-deleted {
+            background: rgba(190, 18, 60, 0.24);
+            border: 1px solid rgba(251, 113, 133, 0.48);
+            border-left: 4px solid #fb7185;
+            color: #ffe4e6;
+        }
+        .ap-login-alert.ap-alert-deleted .ap-login-alert-icon {
+            background: rgba(225, 29, 72, 0.3);
+            border: 1px solid rgba(253, 164, 175, 0.42);
+            color: #ffe4e6;
+        }
+        .ap-login-alert.ap-alert-deleted .ap-login-alert-title { color: #fff1f2; }
+        .ap-login-alert.ap-alert-deleted .ap-login-alert-body { color: #fecdd3; }
+        .ap-login-alert.ap-alert-blocked {
+            background: rgba(194, 65, 12, 0.24);
+            border: 1px solid rgba(251, 146, 60, 0.46);
+            border-left: 4px solid #f59e0b;
+            color: #fef3c7;
+        }
+        .ap-login-alert.ap-alert-blocked .ap-login-alert-icon {
+            background: rgba(245, 158, 11, 0.24);
+            border: 1px solid rgba(252, 211, 77, 0.4);
+            color: #fde68a;
+        }
+        .ap-login-alert.ap-alert-blocked .ap-login-alert-title { color: #fffbeb; }
+        .ap-login-alert.ap-alert-blocked .ap-login-alert-body { color: #fde68a; }
+        .ap-login-alert.ap-alert-success {
+            background: rgba(16, 185, 129, 0.18);
+            border: 1px solid rgba(52, 211, 153, 0.36);
+            border-left: 4px solid #10b981;
+            color: #a7f3d0;
+        }
+        .ap-login-alert.ap-alert-success .ap-login-alert-icon {
+            background: rgba(16, 185, 129, 0.24);
+            border: 1px solid rgba(52, 211, 153, 0.38);
+            color: #6ee7b7;
+        }
+        html.light-mode .ap-login-alert.ap-alert-error,
+        body.light-mode .ap-login-alert.ap-alert-error {
+            background: #fff1f2 !important;
+            border: 1px solid #fecdd3 !important;
+            border-left: 4px solid #e11d48 !important;
+            color: #9f1239 !important;
+            -webkit-text-fill-color: #9f1239 !important;
+        }
+        html.light-mode .ap-login-alert.ap-alert-error .ap-login-alert-icon,
+        body.light-mode .ap-login-alert.ap-alert-error .ap-login-alert-icon {
+            background: #ffe4e6 !important;
+            border: 1px solid #fda4af !important;
+            color: #be123c !important;
+        }
+        html.light-mode .ap-login-alert.ap-alert-error .ap-login-alert-title,
+        body.light-mode .ap-login-alert.ap-alert-error .ap-login-alert-title {
+            color: #881337 !important;
+            -webkit-text-fill-color: #881337 !important;
+        }
+        html.light-mode .ap-login-alert.ap-alert-error .ap-login-alert-body,
+        body.light-mode .ap-login-alert.ap-alert-error .ap-login-alert-body {
+            color: #9f1239 !important;
+            -webkit-text-fill-color: #9f1239 !important;
+        }
+        html.light-mode .ap-login-alert.ap-alert-deleted,
+        body.light-mode .ap-login-alert.ap-alert-deleted {
+            background: #fff1f2 !important;
+            border: 1px solid #fda4af !important;
+            border-left: 4px solid #be123c !important;
+            color: #881337 !important;
+            -webkit-text-fill-color: #881337 !important;
+        }
+        html.light-mode .ap-login-alert.ap-alert-blocked,
+        body.light-mode .ap-login-alert.ap-alert-blocked {
+            background: #fff7ed !important;
+            border: 1px solid #fdba74 !important;
+            border-left: 4px solid #c2410c !important;
+            color: #7c2d12 !important;
+            -webkit-text-fill-color: #7c2d12 !important;
+        }
+        html.light-mode .ap-login-alert.ap-alert-blocked .ap-login-alert-icon,
+        body.light-mode .ap-login-alert.ap-alert-blocked .ap-login-alert-icon {
+            background: #ffedd5 !important;
+            border: 1px solid #fb923c !important;
+            color: #c2410c !important;
+        }
+        html.light-mode .ap-login-alert.ap-alert-blocked .ap-login-alert-title,
+        body.light-mode .ap-login-alert.ap-alert-blocked .ap-login-alert-title {
+            color: #7c2d12 !important;
+            -webkit-text-fill-color: #7c2d12 !important;
+        }
+        html.light-mode .ap-login-alert.ap-alert-blocked .ap-login-alert-body,
+        body.light-mode .ap-login-alert.ap-alert-blocked .ap-login-alert-body {
+            color: #9a3412 !important;
+            -webkit-text-fill-color: #9a3412 !important;
+        }
+        html.light-mode .ap-login-alert.ap-alert-success,
+        body.light-mode .ap-login-alert.ap-alert-success {
+            background: #ecfdf5 !important;
+            border: 1px solid #a7f3d0 !important;
+            border-left: 4px solid #059669 !important;
+            color: #065f46 !important;
+            -webkit-text-fill-color: #065f46 !important;
+        }
+    `;
+    document.head.appendChild(style);
+}
+
+function getOrCreateLoginAlertBox(form) {
+    ensureLoginAlertStyles();
+    let box = document.getElementById('ap-login-page-alert');
+    if (!box && form) {
+        box = document.createElement('div');
+        box.id = 'ap-login-page-alert';
+        box.className = 'ap-login-alert';
+        box.setAttribute('role', 'alert');
+        box.setAttribute('aria-live', 'polite');
+        form.insertBefore(box, form.firstChild);
+    }
+    return box;
+}
+
+function clearLoginAlert(form) {
+    const box = document.getElementById('ap-login-page-alert') || (form && form.querySelector('.ap-login-alert'));
+    if (!box) return;
+    box.className = 'ap-login-alert';
+    box.innerHTML = '';
+    delete box.dataset.code;
+}
+
+function renderLoginAlert(form, payload, type = 'error') {
+    const box = getOrCreateLoginAlertBox(form);
+    if (!box) return;
+
+    const isObj = payload && typeof payload === 'object';
+    const code = isObj ? String(payload.code || '').toUpperCase() : '';
+    const status = isObj ? Number(payload.status || 0) : 0;
+    const rawMsg = isObj ? String(payload.message || '').trim() : String(payload || '').trim();
+    const deletedAt = isObj ? (payload.deletedAt ?? payload.deleted_at ?? null) : null;
+
+    if (type === 'success') {
+        box.className = 'ap-login-alert is-visible ap-alert-success';
+        delete box.dataset.code;
+        box.innerHTML =
+            '<span class="ap-login-alert-icon">' + LOGIN_ALERT_ICONS.success + '</span>' +
+            '<div class="ap-login-alert-content">' +
+                '<div class="ap-login-alert-body">' + escapeLoginHtml(rawMsg || 'Đăng nhập thành công!') + '</div>' +
+            '</div>';
+        return;
+    }
+
+    let variantClass = 'ap-alert-error';
+    let iconSvg = LOGIN_ALERT_ICONS.error;
+    let title = '';
+    let body = rawMsg;
+    let meta = '';
+
+    if (code === 'ACCOUNT_DELETED') {
+        variantClass = 'ap-alert-error ap-alert-deleted';
+        iconSvg = LOGIN_ALERT_ICONS.deleted;
+        title = 'Tài khoản đã bị xóa';
+        body = rawMsg || 'Tài khoản này đã bị Quản Trị Viên xóa vĩnh viễn khỏi hệ thống. Vui lòng liên hệ hỗ trợ nếu bạn cho rằng đây là nhầm lẫn.';
+        meta = formatLoginDeletedAt(deletedAt);
+    } else if (code === 'ACCOUNT_BLOCKED') {
+        variantClass = 'ap-alert-error ap-alert-blocked';
+        iconSvg = LOGIN_ALERT_ICONS.blocked;
+        title = 'Tài khoản đang bị khóa';
+        body = rawMsg || 'Tài khoản của bạn đã bị Quản Trị Viên khóa. Vui lòng liên hệ hỗ trợ để được giải đáp.';
+    } else if (code === 'RATE_LIMITED' || status === 429) {
+        variantClass = 'ap-alert-error';
+        iconSvg = LOGIN_ALERT_ICONS.ratelimit;
+        title = 'Quá nhiều yêu cầu';
+        body = rawMsg || 'Bạn đã thử quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.';
+    } else if (code === 'INVALID_CREDENTIALS') {
+        variantClass = 'ap-alert-error';
+        iconSvg = LOGIN_ALERT_ICONS.error;
+        title = 'Đăng nhập không thành công';
+        body = rawMsg || 'Email hoặc mật khẩu không đúng. Vui lòng kiểm tra lại.';
+    } else {
+        body = rawMsg || 'Đăng nhập thất bại. Vui lòng thử lại.';
+    }
+
+    box.className = 'ap-login-alert is-visible ' + variantClass;
+    if (code) box.dataset.code = code;
+    else delete box.dataset.code;
+
+    box.innerHTML =
+        '<span class="ap-login-alert-icon">' + iconSvg + '</span>' +
+        '<div class="ap-login-alert-content">' +
+            (title ? '<div class="ap-login-alert-title">' + escapeLoginHtml(title) + '</div>' : '') +
+            '<div class="ap-login-alert-body">' + escapeLoginHtml(body) + '</div>' +
+            (meta ? '<div class="ap-login-alert-meta">' + escapeLoginHtml(meta) + '</div>' : '') +
+        '</div>';
+}
+
 // Setup login form
 function setupLoginForm() {
     const form = document.querySelector('form');
@@ -51,6 +352,12 @@ function setupLoginForm() {
         if (remInput) remInput.checked = true;
     } catch(e) {}
 
+    form.addEventListener('input', function (e) {
+        if (e.target && e.target.tagName === 'INPUT') {
+            clearLoginAlert(form);
+        }
+    });
+
     form.addEventListener('submit', async function (e) {
         e.preventDefault();
 
@@ -58,8 +365,10 @@ function setupLoginForm() {
         const password = document.getElementById('password').value;
         const rememberMe = document.getElementById('rememberMe')?.checked || false;
 
+        clearLoginAlert(form);
+
         if (!email || !password) {
-            showMessage('Vui l�ng nh?p d?y d? th�ng tin', 'error');
+            renderLoginAlert(form, 'Vui lòng nhập đầy đủ thông tin', 'error');
             return;
         }
 
@@ -67,24 +376,24 @@ function setupLoginForm() {
         const submitBtn = form.querySelector('button[type="submit"]');
         const originalText = submitBtn.textContent;
         submitBtn.disabled = true;
-        submitBtn.textContent = '�ang dang nh?p...';
+        submitBtn.textContent = 'Đang đăng nhập...';
 
         try {
             const result = await authService.login(email, password, rememberMe);
 
             if (result.success) {
-                showMessage('�ang nh?p th�nh c�ng!', 'success');
-                // Hi?n popup m?i v�o nh�m Telegram sau m?i l?n dang nh?p
+                renderLoginAlert(form, 'Đăng nhập thành công!', 'success');
+                // Hiện popup mời vào nhóm Telegram sau mỗi lần đăng nhập
                 const redirectUrl = new URLSearchParams(window.location.search).get('redirect');
                 const finalUrl = redirectUrl ? decodeURIComponent(redirectUrl) : 'index.html';
                 setTimeout(() => { showTelegramPopup(finalUrl); }, 800);
             } else {
-                showMessage(result.message, 'error');
+                renderLoginAlert(form, result, 'error');
                 submitBtn.disabled = false;
                 submitBtn.textContent = originalText;
             }
         } catch (error) {
-            showMessage('L?i dang nh?p: ' + error.message, 'error');
+            renderLoginAlert(form, 'Lỗi đăng nhập: ' + (error && error.message ? error.message : 'Không thể kết nối server'), 'error');
             submitBtn.disabled = false;
             submitBtn.textContent = originalText;
         }
