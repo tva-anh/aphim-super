@@ -13,6 +13,75 @@ const STORAGE_KEYS = {
 };
 
 
+// Lightweight privacy-safe client device signals (no canvas/WebGL fingerprinting)
+function getClientDeviceSignals() {
+    const DEVICE_ID_KEY = 'ap_device_id';
+    let deviceId = '';
+    try {
+        deviceId = localStorage.getItem(DEVICE_ID_KEY) || '';
+    } catch (e) { }
+
+    if (!deviceId) {
+        try {
+            if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+                deviceId = crypto.randomUUID();
+            } else if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+                const bytes = new Uint8Array(16);
+                crypto.getRandomValues(bytes);
+                bytes[6] = (bytes[6] & 0x0f) | 0x40;
+                bytes[8] = (bytes[8] & 0x3f) | 0x80;
+                const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+                deviceId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+            }
+        } catch (e) { }
+        if (!deviceId) {
+            deviceId = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12);
+        }
+        try {
+            localStorage.setItem(DEVICE_ID_KEY, deviceId);
+        } catch (e) { }
+    }
+
+    let tz = '';
+    try {
+        tz = (typeof Intl !== 'undefined' && Intl.DateTimeFormat)
+            ? (Intl.DateTimeFormat().resolvedOptions().timeZone || '')
+            : '';
+    } catch (e) { }
+    if (!tz) {
+        try { tz = 'off_' + new Date().getTimezoneOffset(); } catch (e) { }
+    }
+
+    const scr = (typeof screen !== 'undefined' && screen) ? screen : {};
+    const nav = (typeof navigator !== 'undefined' && navigator) ? navigator : {};
+    const platform = (nav.userAgentData && nav.userAgentData.platform) || nav.platform || '';
+    const rawTraits = [
+        `${scr.width || 0}x${scr.height || 0}x${scr.colorDepth || 0}`,
+        tz,
+        nav.language || '',
+        platform,
+        nav.hardwareConcurrency || '',
+        nav.maxTouchPoints || 0
+    ].join('|');
+
+    // Dual 32-bit FNV-1a + djb2 non-cryptographic hash -> 16-char hex fingerprint
+    let h1 = 0x811c9dc5;
+    let h2 = 5381;
+    for (let i = 0; i < rawTraits.length; i++) {
+        const ch = rawTraits.charCodeAt(i);
+        h1 ^= ch;
+        h1 = Math.imul(h1, 0x01000193);
+        h2 = ((h2 << 5) + h2) ^ ch;
+    }
+    const deviceFp = 'fp_' + (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+
+    return { device_id: deviceId, device_fp: deviceFp };
+}
+if (typeof window !== 'undefined') {
+    window.getClientDeviceSignals = getClientDeviceSignals;
+}
+
+
 class AuthService {
     constructor() {
         this.instanceId = 'tab_' + Math.random().toString(36).slice(2) + '_' + Date.now();
@@ -946,16 +1015,41 @@ class AuthService {
         const nameIcon = (extraProfile && (extraProfile.nameIcon || extraProfile.name_icon)) || '';
         const chosenAvatar = (extraProfile && extraProfile.avatar)
             || (typeof window.getDefaultAnimeAvatar === 'function' ? window.getDefaultAnimeAvatar(email || name, gender) : '/images/avatars/anime-girl-1.webp');
+        const deviceSignals = getClientDeviceSignals();
         if (this.useBackend) {
             try {
                 console.log('📝 Registering via backend:', email);
                 const response = await fetch(`${this.backendURL}/auth/register`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email, password, name, phone, rememberMe, gender, nameIcon, avatar: chosenAvatar })
+                    body: JSON.stringify({
+                        email,
+                        password,
+                        name,
+                        phone,
+                        rememberMe,
+                        gender,
+                        nameIcon,
+                        avatar: chosenAvatar,
+                        device_id: deviceSignals.device_id,
+                        device_fp: deviceSignals.device_fp
+                    })
                 });
 
-                const data = await response.json();
+                let data = {};
+                try {
+                    data = await response.json();
+                } catch (parseErr) {
+                    if (!response.ok) {
+                        return {
+                            success: false,
+                            message: response.status === 429
+                                ? 'Quá nhiều yêu cầu đăng ký. Vui lòng thử lại sau.'
+                                : 'Không thể đăng ký lúc này. Vui lòng thử lại sau.'
+                        };
+                    }
+                    throw parseErr;
+                }
                 console.log('📊 Backend response:', data);
 
                 if (data.success) {
@@ -979,7 +1073,7 @@ class AuthService {
                     return { success: true, user: data.user };
                 }
                 console.log('❌ Registration failed:', data.message);
-                return { success: false, message: data.message };
+                return { success: false, message: data.message, code: data.code || '' };
             } catch (error) {
                 console.warn('⚠️ Backend not reachable, using local fallback mode for offline/demo register');
                 const fallbackUser = {

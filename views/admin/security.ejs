@@ -1,5 +1,5 @@
 <%- include('partials/head', { title: 'Trung Tâm An Ninh & Phân Quyền Enterprise', activePage: 'security' }) %>
-<link rel="stylesheet" href="/css/admin-security.css?v=20261205admin12">
+<link rel="stylesheet" href="/css/admin-security.css?v=20261213antispam">
 
 <div class="admin-wrapper">
   <!-- Sidebar Navigation -->
@@ -48,7 +48,7 @@
           <!-- Injected via JavaScript -->
         </div>
 
-        <!-- 3. Segmented Zone Switcher Bar (Phân Chia 3 Phân Khu Rõ Ràng) -->
+        <!-- 3. Segmented Zone Switcher Bar (Phân Chia 4 Phân Khu Rõ Ràng) -->
         <nav class="sec-zone-bar" aria-label="Phân khu giám sát an ninh">
           <div class="sec-zone-tabs" role="tablist">
             <button type="button" role="tab" aria-selected="true" class="sec-zone-tab active" data-sec-tab="logs" onclick="AdminCore.switchSecurityTab('logs', this)">
@@ -65,6 +65,11 @@
               <i data-lucide="key-round"></i>
               <span>Phân Quyền &amp; Admin</span>
               <span class="sec-zone-tab-count" id="secTabBadgeRbac">0</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" class="sec-zone-tab" data-sec-tab="reg-abuse" onclick="AdminCore.switchSecurityTab('reg-abuse', this)">
+              <i data-lucide="user-x"></i>
+              <span>Chống Spam ĐK</span>
+              <span class="sec-zone-tab-count" id="secTabBadgeRegAbuse">0</span>
             </button>
           </div>
 
@@ -512,6 +517,268 @@
                     </div>
                   </div>
                 </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             ZONE 4: CHỐNG SPAM ĐĂNG KÝ ĐA TÀI KHOẢN (IP & DEVICE ANTI-SPAM)
+             ================================================================ -->
+        <section class="sec-pane" id="secPaneRegAbuse" role="tabpanel">
+          <!-- 4 Registration Anti-Spam KPI Cards -->
+          <div class="sec-kpi-grid">
+            <button type="button" class="sec-kpi-card tone-rose is-active" data-reg-kpi="open" onclick="AdminCore.filterRegAbuseFromKpi('open')">
+              <div class="sec-kpi-meta">
+                <div class="sec-kpi-label">Cảnh báo chưa xử lý</div>
+                <div class="sec-kpi-value rose" id="regAbuseOpenCount">0</div>
+                <div class="sec-kpi-hint">Cụm spam cần kiểm tra</div>
+              </div>
+              <div class="sec-kpi-icon rose">
+                <i data-lucide="shield-alert"></i>
+              </div>
+            </button>
+
+            <button type="button" class="sec-kpi-card tone-amber" data-reg-kpi="ip" onclick="AdminCore.filterRegAbuseFromKpi('ip')">
+              <div class="sec-kpi-meta">
+                <div class="sec-kpi-label">IP tạo nhiều TK</div>
+                <div class="sec-kpi-value amber" id="regAbuseIpCount">0</div>
+                <div class="sec-kpi-hint">Cụm trùng địa chỉ IP</div>
+              </div>
+              <div class="sec-kpi-icon amber">
+                <i data-lucide="network"></i>
+              </div>
+            </button>
+
+            <button type="button" class="sec-kpi-card tone-sky" data-reg-kpi="device" onclick="AdminCore.filterRegAbuseFromKpi('device')">
+              <div class="sec-kpi-meta">
+                <div class="sec-kpi-label">Thiết bị đa tài khoản</div>
+                <div class="sec-kpi-value sky" id="regAbuseDeviceCount">0</div>
+                <div class="sec-kpi-hint">Trùng Device ID / Fingerprint</div>
+              </div>
+              <div class="sec-kpi-icon sky">
+                <i data-lucide="smartphone"></i>
+              </div>
+            </button>
+
+            <button type="button" class="sec-kpi-card tone-emerald" data-reg-kpi="blocked" onclick="AdminCore.switchRegAbuseSubview('blocked')">
+              <div class="sec-kpi-meta">
+                <div class="sec-kpi-label">IP / Thiết bị đang chặn</div>
+                <div class="sec-kpi-value emerald" id="regAbuseBlockedCount">0</div>
+                <div class="sec-kpi-hint">Chặn tự động &amp; thủ công</div>
+              </div>
+              <div class="sec-kpi-icon emerald">
+                <i data-lucide="shield-ban"></i>
+              </div>
+            </button>
+          </div>
+
+          <!-- Compact Policy Settings Card -->
+          <div class="sec-card reg-policy-card">
+            <div class="reg-policy-head">
+              <div class="sec-card-title-group">
+                <div class="sec-card-icon">
+                  <i data-lucide="sliders-horizontal"></i>
+                </div>
+                <div>
+                  <h2 class="sec-card-title">Chính Sách Chống Spam Đăng Ký</h2>
+                  <p class="sec-card-desc">Thiết lập ngưỡng cảnh báo, giới hạn tạo tài khoản theo IP / Thiết bị và chế độ xử lý tự động</p>
+                </div>
+              </div>
+              <div class="reg-policy-head-right">
+                <span class="reg-mode-badge soft" id="regPolicyModeBadge">
+                  <i data-lucide="shield-check"></i>
+                  <span>Giới hạn mềm 24h</span>
+                </span>
+                <button type="button" class="btn btn-xs btn-outline reg-policy-toggle" id="btnToggleRegPolicy" onclick="AdminCore.toggleRegPolicyBody()" aria-expanded="true">
+                  <i data-lucide="chevron-up"></i>
+                  <span>Thu gọn</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="reg-policy-body" id="regPolicyBody">
+              <div class="reg-policy-grid">
+                <label class="reg-policy-field">
+                  <span class="reg-policy-label">Giới hạn IP / 24h</span>
+                  <input type="number" id="regPolicyMaxIp24h" class="form-control reg-policy-input" min="1" max="100" value="3">
+                </label>
+                <label class="reg-policy-field">
+                  <span class="reg-policy-label">Giới hạn Thiết bị / 24h</span>
+                  <input type="number" id="regPolicyMaxDevice24h" class="form-control reg-policy-input" min="1" max="100" value="2">
+                </label>
+                <label class="reg-policy-field">
+                  <span class="reg-policy-label">Ngưỡng báo IP</span>
+                  <input type="number" id="regPolicyAlertIp" class="form-control reg-policy-input" min="1" max="100" value="3">
+                </label>
+                <label class="reg-policy-field">
+                  <span class="reg-policy-label">Ngưỡng báo Thiết bị</span>
+                  <input type="number" id="regPolicyAlertDevice" class="form-control reg-policy-input" min="1" max="100" value="2">
+                </label>
+                <label class="reg-policy-field reg-policy-field-mode">
+                  <span class="reg-policy-label">Chế độ thực thi</span>
+                  <select id="regPolicyActionMode" class="form-control reg-policy-select">
+                    <option value="alert_only">Chỉ cảnh báo</option>
+                    <option value="soft_limit" selected>Giới hạn mềm 24h</option>
+                    <option value="strict_block">Chặn nghiêm ngặt</option>
+                  </select>
+                </label>
+                <div class="reg-policy-submit-wrap">
+                  <button type="button" class="btn btn-primary reg-policy-save-btn" id="btnSaveRegAbusePolicy" onclick="AdminCore.saveRegAbusePolicy()">
+                    <i data-lucide="save"></i>
+                    <span>Lưu chính sách</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Main Sub-View Card (Clusters | Blocked | Whitelist) -->
+          <div class="sec-card" id="regAbuseMainCard">
+            <div class="reg-subview-bar" role="tablist" aria-label="Chế độ xem chống spam đăng ký">
+              <button type="button" role="tab" aria-selected="true" class="reg-subview-btn active" data-reg-subview="clusters" onclick="AdminCore.switchRegAbuseSubview('clusters', this)">
+                <i data-lucide="radar"></i>
+                <span>Cảnh Báo &amp; Cụm Đáng Ngờ</span>
+                <span class="sec-mini-count" id="regSubCountClusters">0</span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" class="reg-subview-btn" data-reg-subview="blocked" onclick="AdminCore.switchRegAbuseSubview('blocked', this)">
+                <i data-lucide="shield-ban"></i>
+                <span>Danh Sách Đang Chặn</span>
+                <span class="sec-mini-count" id="regSubCountBlocked">0</span>
+              </button>
+              <button type="button" role="tab" aria-selected="false" class="reg-subview-btn" data-reg-subview="whitelist" onclick="AdminCore.switchRegAbuseSubview('whitelist', this)">
+                <i data-lucide="shield-check"></i>
+                <span>IP Tin Cậy (Whitelist)</span>
+                <span class="sec-mini-count" id="regSubCountWhitelist">0</span>
+              </button>
+            </div>
+
+            <!-- SUB-VIEW 1: CẢNH BÁO & CỤM ĐÁNG NGỜ -->
+            <div class="reg-subview-pane active" id="regSubviewClusters">
+              <div class="sec-toolbar">
+                <div class="sec-toolbar-row">
+                  <div class="sec-filter-group">
+                    <span class="sec-filter-label">Bộ lọc:</span>
+                    <button type="button" class="sec-pill-btn reg-filter-btn active" data-reg-filter="all" onclick="AdminCore.filterRegAbuse('all', this)">Tất cả</button>
+                    <button type="button" class="sec-pill-btn reg-filter-btn" data-reg-filter="open" onclick="AdminCore.filterRegAbuse('open', this)">
+                      <i data-lucide="alert-circle" style="color:#be123c;"></i> Chưa xử lý
+                    </button>
+                    <button type="button" class="sec-pill-btn reg-filter-btn" data-reg-filter="high" onclick="AdminCore.filterRegAbuse('high', this)">
+                      <i data-lucide="flame" style="color:#dc2626;"></i> Nguy cơ cao
+                    </button>
+                    <button type="button" class="sec-pill-btn reg-filter-btn" data-reg-filter="device" onclick="AdminCore.filterRegAbuse('device', this)">
+                      <i data-lucide="smartphone" style="color:#0284c7;"></i> Theo Thiết Bị
+                    </button>
+                    <button type="button" class="sec-pill-btn reg-filter-btn" data-reg-filter="ip" onclick="AdminCore.filterRegAbuse('ip', this)">
+                      <i data-lucide="network" style="color:#d97706;"></i> Theo IP
+                    </button>
+                  </div>
+
+                  <div class="sec-search-wrap">
+                    <i data-lucide="search"></i>
+                    <input type="text" id="regAbuseSearchInput" class="form-control sec-search-input" placeholder="Tìm IP, Email, Device ID..." oninput="AdminCore.searchRegAbuse(this.value)">
+                  </div>
+                </div>
+              </div>
+
+              <div class="table-responsive sec-table-scroll reg-table-scroll">
+                <table class="data-table reg-clusters-table">
+                  <thead>
+                    <tr>
+                      <th style="width: 24%;">NGUỒN (IP / THIẾT BỊ)</th>
+                      <th style="width: 13%;">SỐ TÀI KHOẢN</th>
+                      <th style="width: 22%;">MỤC ĐÍCH NGHI NGỜ</th>
+                      <th style="width: 14%;">ĐIỂM RỦI RO</th>
+                      <th style="width: 13%;">TRẠNG THÁI</th>
+                      <th style="width: 14%; text-align: right;">THAO TÁC</th>
+                    </tr>
+                  </thead>
+                  <tbody id="regAbuseTableBody">
+                    <% for (let i = 0; i < 5; i++) { %>
+                    <tr class="skeleton-row">
+                      <td><span class="skeleton-bar lg"></span></td>
+                      <td><span class="skeleton-bar sm"></span></td>
+                      <td><span class="skeleton-bar lg"></span></td>
+                      <td><span class="skeleton-bar md"></span></td>
+                      <td><span class="skeleton-bar sm"></span></td>
+                      <td style="text-align: right;"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>
+                    </tr>
+                    <% } %>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="table-pagination sec-pagination-footer" id="regAbusePaginationBar" style="display:none;">
+                <div class="pagination-info" id="regAbusePaginationInfo" style="font-size: 13px; color: var(--text-dim); display: flex; align-items: center; gap: 10px;">
+                  <span>0 cụm nghi ngờ</span>
+                </div>
+                <div class="pagination-controls" id="regAbusePaginationControls" style="display: flex; align-items: center; gap: 6px;"></div>
+              </div>
+            </div>
+
+            <!-- SUB-VIEW 2: DANH SÁCH ĐANG CHẶN (BLOCKED IPS & DEVICES) -->
+            <div class="reg-subview-pane" id="regSubviewBlocked">
+              <div class="reg-quick-form-bar">
+                <div class="reg-quick-form-fields">
+                  <div class="reg-quick-input-wrap">
+                    <i data-lucide="shield-ban"></i>
+                    <input type="text" id="regQuickBlockIpInput" class="form-control reg-quick-input" placeholder="Nhập địa chỉ IP cần chặn thủ công (vd: 113.161.x.x)">
+                  </div>
+                  <input type="text" id="regQuickBlockReasonInput" class="form-control reg-quick-reason" placeholder="Lý do chặn (vd: Spam clone cày Xu)">
+                </div>
+                <button type="button" class="btn btn-danger reg-quick-btn" id="btnQuickManualBlockIp" onclick="AdminCore.quickManualBlockIp()">
+                  <i data-lucide="shield-ban"></i>
+                  <span>Chặn IP ngay</span>
+                </button>
+              </div>
+
+              <div class="reg-blocked-grid">
+                <div class="reg-list-section">
+                  <div class="reg-list-section-head">
+                    <div class="reg-list-section-title">
+                      <i data-lucide="network"></i>
+                      <span>IP Đang Bị Chặn</span>
+                      <span class="sec-mini-count" id="regBlockedIpCountBadge">0</span>
+                    </div>
+                  </div>
+                  <div class="reg-entity-list" id="regBlockedIpsList">
+                    <div class="sec-empty-box">Đang tải danh sách IP bị chặn...</div>
+                  </div>
+                </div>
+
+                <div class="reg-list-section">
+                  <div class="reg-list-section-head">
+                    <div class="reg-list-section-title">
+                      <i data-lucide="smartphone"></i>
+                      <span>Thiết Bị Đang Bị Chặn</span>
+                      <span class="sec-mini-count" id="regBlockedDeviceCountBadge">0</span>
+                    </div>
+                  </div>
+                  <div class="reg-entity-list" id="regBlockedDevicesList">
+                    <div class="sec-empty-box">Đang tải danh sách thiết bị bị chặn...</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SUB-VIEW 3: IP TIN CẬY (WHITELIST) -->
+            <div class="reg-subview-pane" id="regSubviewWhitelist">
+              <div class="reg-quick-form-bar">
+                <div class="reg-quick-form-fields">
+                  <div class="reg-quick-input-wrap">
+                    <i data-lucide="shield-check"></i>
+                    <input type="text" id="regWhitelistIpInput" class="form-control reg-quick-input" placeholder="Nhập địa chỉ IP tin cậy (vd: WiFi văn phòng, quán net)">
+                  </div>
+                  <input type="text" id="regWhitelistNoteInput" class="form-control reg-quick-reason" placeholder="Ghi chú (vd: Quán Net VIP / WiFi KTX)">
+                </div>
+                <button type="button" class="btn btn-primary reg-quick-btn" id="btnQuickWhitelistIp" onclick="AdminCore.quickManualWhitelistIp()">
+                  <i data-lucide="plus-circle"></i>
+                  <span>Thêm Whitelist</span>
+                </button>
+              </div>
+
+              <div class="reg-entity-list" id="regWhitelistIpsList">
+                <div class="sec-empty-box">Đang tải danh sách IP tin cậy...</div>
               </div>
             </div>
           </div>

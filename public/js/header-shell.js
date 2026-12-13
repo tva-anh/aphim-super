@@ -137,6 +137,10 @@
                                                 iconClass = 'vip';
                                                 badgeText = 'Ưu đãi VIP';
                                                 iconSvg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>';
+                                            } else if (n.type === 'telegram' || n.type === 'community') {
+                                                iconClass = 'telegram';
+                                                badgeText = 'Cộng đồng';
+                                                iconSvg = '<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.665 3.717l-17.73 6.837c-1.21.486-1.203 1.161-.222 1.462l4.552 1.42 10.532-6.645c.498-.303.953-.14.579.192l-8.533 7.701h-.002l.002.001-.314 4.692c.46 0 .663-.211.921-.46l2.211-2.15 4.599 3.397c.848.467 1.457.227 1.668-.785l3.019-14.228c.309-1.239-.473-1.8-1.282-1.434z"/></svg>';
                                             } else if (n.type === 'movie') {
                                                 iconClass = 'movie';
                                                 badgeText = 'Phim mới';

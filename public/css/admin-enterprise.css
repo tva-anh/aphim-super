@@ -6377,6 +6377,487 @@ textarea.cs-input {
 }
 
 /* ================================================================
+   USER DANGER ZONE & 6-DIGIT SECURITY PIN DELETE MODAL
+   ================================================================ */
+.user-danger-zone-card {
+  margin-top: 14px;
+  background: linear-gradient(180deg, #fffafa 0%, #fff1f2 100%);
+  border: 1.5px solid #fecdd3;
+  border-radius: 12px;
+  padding: 15px 16px;
+}
+
+.user-danger-zone-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.user-danger-zone-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #be123c;
+  letter-spacing: -0.01em;
+}
+
+.user-danger-zone-title svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.user-danger-zone-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #9f1239;
+  background: rgba(225, 29, 72, 0.1);
+  border: 1px solid rgba(225, 29, 72, 0.22);
+  white-space: nowrap;
+}
+
+.user-danger-zone-pill svg {
+  width: 11px;
+  height: 11px;
+}
+
+.user-danger-zone-desc {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #7f1d1d;
+  margin: 0 0 12px 0;
+}
+
+.user-danger-zone-protected {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1px dashed #fda4af;
+  font-size: 12px;
+  font-weight: 600;
+  color: #881337;
+}
+
+.user-danger-zone-protected svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: #e11d48;
+}
+
+.btn-account-delete-danger {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1.5px solid #e11d48;
+  background: #ffffff;
+  color: #be123c;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 120ms ease;
+}
+
+.btn-account-delete-danger:hover {
+  background: #e11d48;
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(225, 29, 72, 0.28);
+}
+
+.btn-account-delete-danger:active {
+  transform: translateY(1px);
+}
+
+.btn-account-delete-danger svg {
+  width: 15px;
+  height: 15px;
+}
+
+.admin-pin-modal-box {
+  width: 472px;
+  max-width: 94vw;
+  background: #fffdf9;
+  color: var(--text-primary);
+  border: 1px solid #e7e0d3;
+  border-radius: 18px;
+  padding: 22px 24px 20px;
+  box-shadow: 0 28px 72px rgba(15, 23, 42, 0.28);
+  animation: modalPop 170ms var(--ease-spring);
+  max-height: 92vh;
+  overflow-y: auto;
+}
+
+.admin-pin-modal-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  margin-bottom: 14px;
+}
+
+.admin-pin-icon-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: #fff1f2;
+  color: #be123c;
+  border: 1px solid #fecdd3;
+}
+
+.admin-pin-icon-badge svg {
+  width: 20px;
+  height: 20px;
+}
+
+.admin-pin-title {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+  color: #1c1917;
+  margin: 0 0 3px 0;
+  line-height: 1.3;
+}
+
+.admin-pin-subtitle {
+  font-size: 12.5px;
+  color: #78716c;
+  margin: 0;
+  line-height: 1.45;
+}
+
+.admin-pin-target-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: #faf7f2;
+  border: 1px solid #e7e0d3;
+  margin-bottom: 13px;
+}
+
+.admin-pin-target-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-pin-target-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #1c1917;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-pin-target-meta {
+  font-size: 11.5px;
+  color: #78716c;
+  margin-top: 2px;
+  word-break: break-all;
+}
+
+.admin-pin-target-xu {
+  font-size: 12px;
+  font-weight: 800;
+  color: #b45309;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  padding: 4px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.admin-pin-warn-banner {
+  background: #fff1f2;
+  border: 1px solid #fda4af;
+  border-radius: 11px;
+  padding: 11px 13px;
+  margin-bottom: 12px;
+  color: #9f1239;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.admin-pin-warn-banner strong {
+  color: #881337;
+}
+
+.admin-pin-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: #faf7f2;
+  border: 1px solid #e7e0d3;
+  margin-bottom: 10px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #44403c;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.admin-pin-check-row:hover {
+  border-color: #d6cfc2;
+  background: #f5f0e6;
+}
+
+.admin-pin-check-row.is-danger {
+  background: #fff5f5;
+  border-color: #fecdd3;
+  color: #881337;
+  font-weight: 600;
+}
+
+.admin-pin-check-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  flex-shrink: 0;
+  accent-color: #e11d48;
+  cursor: pointer;
+}
+
+.admin-pin-section {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 13px;
+  background: #ffffff;
+  border: 1px solid #e7e0d3;
+}
+
+.admin-pin-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 11px;
+}
+
+.admin-pin-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #292524;
+}
+
+.admin-pin-label svg {
+  width: 14px;
+  height: 14px;
+  color: #be123c;
+}
+
+.admin-pin-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid #e7e0d3;
+  background: #faf7f2;
+  color: #57534e;
+  border-radius: 8px;
+  padding: 4px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.admin-pin-toggle-btn:hover {
+  background: #f3ede2;
+  color: #1c1917;
+}
+
+.admin-pin-toggle-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.admin-pin-slots {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+
+.admin-pin-slot {
+  width: 100%;
+  height: 52px;
+  border-radius: 11px;
+  border: 1.5px solid #d6cfc2;
+  background: #faf7f2;
+  color: #1c1917;
+  text-align: center;
+  font-family: 'Space Grotesk', monospace;
+  font-size: 21px;
+  font-weight: 800;
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+  -webkit-appearance: none;
+}
+
+.admin-pin-slot:focus {
+  border-color: #e11d48;
+  background: #ffffff;
+  box-shadow: 0 0 0 3.5px rgba(225, 29, 72, 0.14);
+}
+
+.admin-pin-slot.is-filled {
+  border-color: #1c1917;
+  background: #ffffff;
+}
+
+.admin-pin-slot.is-error {
+  border-color: #e11d48 !important;
+  background: #fff1f2 !important;
+  color: #be123c;
+}
+
+@keyframes adminPinShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+.admin-pin-slots.is-shaking {
+  animation: adminPinShake 320ms ease;
+}
+
+.admin-pin-hint {
+  margin-top: 9px;
+  font-size: 11.5px;
+  color: #78716c;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-pin-error-bar {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  color: #be123c;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.admin-pin-error-bar.show {
+  display: flex;
+}
+
+.admin-pin-error-bar svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.admin-pin-reason-input {
+  width: 100%;
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid #e7e0d3;
+  background: #faf7f2;
+  font-size: 12.5px;
+  color: #1c1917;
+  outline: none;
+}
+
+.admin-pin-reason-input:focus {
+  border-color: #a8a29e;
+  background: #ffffff;
+}
+
+.admin-pin-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #f0ebe1;
+}
+
+.admin-pin-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: 1px solid #be123c;
+  background: #e11d48;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 150ms ease, opacity 150ms ease, box-shadow 150ms ease;
+}
+
+.admin-pin-submit-btn:hover:not(:disabled) {
+  background: #be123c;
+  box-shadow: 0 6px 18px rgba(225, 29, 72, 0.3);
+}
+
+.admin-pin-submit-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.admin-pin-submit-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+@media (max-width: 480px) {
+  .admin-pin-modal-box {
+    padding: 18px 16px 16px;
+  }
+  .admin-pin-slots {
+    gap: 6px;
+  }
+  .admin-pin-slot {
+    height: 46px;
+    font-size: 18px;
+  }
+}
+
+/* ================================================================
    ♿ ACCESSIBILITY: RESPECT REDUCED MOTION PREFERENCE
    ================================================================ */
 @media (prefers-reduced-motion: reduce) {

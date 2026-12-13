@@ -11,6 +11,7 @@ const { requireAuth } = require('../middleware/auth.middleware');
 const rateLimit = require('express-rate-limit');
 const logger = require('../lib/logger');
 const SecurityLog = require('../models/SecurityLog');
+const regAntiSpam = require('../lib/regAntiSpam.service');
 
 // Per-user in-process async mutex để tránh race condition khi nhiều thiết bị/tab cùng ghi hồ sơ
 const userProfileLocks = new Map();
@@ -100,10 +101,13 @@ const registerLimiter = rateLimit({
 
 // Trích xuất IP thật của người dùng kể cả khi đứng sau Cloudflare / Nginx
 function getClientIp(req) {
-    return req.headers['cf-connecting-ip'] || 
-           (req.headers['x-forwarded-for'] ? req.headers['x-forwarded-for'].split(',')[0].trim() : null) || 
-           req.ip || 
-           req.socket?.remoteAddress || 
+    const cfIp = req.headers['cf-connecting-ip'];
+    if (cfIp && typeof cfIp === 'string' && cfIp.trim()) {
+        return cfIp.split(',')[0].trim();
+    }
+    return (req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : null) ||
+           req.ip ||
+           req.socket?.remoteAddress ||
            'Unknown';
 }
 
@@ -208,6 +212,52 @@ router.post('/register', registerLimiter, async (req, res) => {
             return res.status(400).json({ success: false, message: 'Mật khẩu phải ít nhất 8 ký tự, gồm ít nhất 1 chữ cái và 1 chữ số.' });
         }
 
+        // 🛡️ Chống spam đăng ký theo IP & Thiết bị trước khi tạo tài khoản trên Supabase
+        const clientIp  = getClientIp(req);
+        const userAgent = String(req.headers['user-agent'] || '');
+        const deviceId  = String(req.body.device_id || req.body.deviceId || req.headers['x-device-id'] || '').trim().slice(0, 128);
+        const deviceFp  = String(req.body.device_fp || req.body.deviceFp || req.headers['x-device-fp'] || '').trim().slice(0, 128);
+
+        let antiSpamCheck = { allowed: true };
+        try {
+            antiSpamCheck = await regAntiSpam.evaluatePreRegister({
+                ip: clientIp,
+                deviceId,
+                deviceFp
+            });
+        } catch (asErr) {
+            console.warn('[RegAntiSpam] Pre-register check degraded (fail-open):', asErr.message);
+        }
+
+        if (antiSpamCheck && !antiSpamCheck.allowed) {
+            logger.warn(`Registration blocked for ${email}: ${antiSpamCheck.code}`, { ip: clientIp });
+            regAntiSpam.recordBlockedAttempt({
+                ip: clientIp,
+                deviceId,
+                deviceFp,
+                email: email.trim().toLowerCase(),
+                userAgent,
+                reason: antiSpamCheck.reason,
+                code: antiSpamCheck.code
+            }).catch(err => console.warn('[RegAntiSpam] recordBlockedAttempt warn:', err.message));
+
+            try {
+                const adminRoutes = require('./admin.routes');
+                if (adminRoutes.invalidateAdminCache) {
+                    adminRoutes.invalidateAdminCache('notifications');
+                }
+            } catch (_) {}
+
+            const statusCode = antiSpamCheck.httpStatus || (
+                (antiSpamCheck.code === 'IP_BLOCKED' || antiSpamCheck.code === 'DEVICE_BLOCKED') ? 403 : 429
+            );
+            return res.status(statusCode).json({
+                success: false,
+                message: antiSpamCheck.message || 'Yêu cầu đăng ký tạm thời bị giới hạn do hệ thống chống spam.',
+                code: antiSpamCheck.code || 'REG_SPAM_BLOCKED'
+            });
+        }
+
         // Đăng ký qua Supabase Admin để tự động xác thực email ngay lập tức (không cần SMTP)
         const { data, error } = await supabaseAdmin.auth.admin.createUser({
             email: email.trim().toLowerCase(),
@@ -253,22 +303,37 @@ router.post('/register', registerLimiter, async (req, res) => {
             profile = pRes.data || { id: data.user.id, name: name.trim(), avatar_url: defaultAvatar };
         }
 
-        const clientIp = getClientIp(req);
         logger.info(`New user registered: ${email}`, { ip: clientIp });
         await SecurityLog.create({
             user_id: data.user.id,
             email: email.trim().toLowerCase(),
             action: 'register',
             ip_address: clientIp,
-            user_agent: req.headers['user-agent'],
+            user_agent: userAgent,
             status: 'success'
         }).catch(err => console.error('[SecurityLog] Error:', err.message));
+
+        // 🛡️ Ghi nhận sự kiện đăng ký & phân tích cụm IP/Thiết bị (bọc try/catch tuyệt đối không làm hỏng đăng ký)
+        try {
+            await regAntiSpam.recordAndAnalyzeRegistration({
+                userId: data.user.id,
+                email: email.trim().toLowerCase(),
+                name: name.trim(),
+                ip: clientIp,
+                deviceId,
+                deviceFp,
+                userAgent
+            });
+        } catch (regTrackErr) {
+            console.warn('[RegAntiSpam] Post-register tracking warn:', regTrackErr.message);
+        }
 
         try {
             const adminRoutes = require('./admin.routes');
             if (adminRoutes.invalidateAdminCache) {
                 adminRoutes.invalidateAdminCache('dashboard');
                 adminRoutes.invalidateAdminCache('users');
+                adminRoutes.invalidateAdminCache('notifications');
             }
         } catch (e) {}
 

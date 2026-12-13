@@ -34,7 +34,7 @@
   }
 
   function getAdminAssetVersion() {
-    return window.__ADMIN_ASSET_V__ || '20261212studio';
+    return window.__ADMIN_ASSET_V__ || '20261213antispam';
   }
 
   // Active page AbortController & cleanup registry (aborted on PJAX swap)
@@ -377,7 +377,7 @@
     } else if (routeKey === 'comments') {
       tasks.push(ensureStylesheet(`/css/admin-comments.css?v=${v}`));
     } else if (routeKey === 'security') {
-      tasks.push(ensureStylesheet(`/css/admin-security.css?v=${v}`));
+      tasks.push(ensureStylesheet('/css/admin-security.css?v=20261213antispam'));
     } else if (routeKey === 'subscriptions') {
       tasks.push(ensureStylesheet(`/css/admin-subscriptions.css?v=${v}`));
     } else if (routeKey === 'settings') {
@@ -522,7 +522,7 @@
     },
 
     async navigateTo(url, push = true) {
-      if (!url || url === window.location.pathname) return;
+      if (!url || url === (window.location.pathname + window.location.search)) return;
       const navId = ++this._navSeq;
 
       // Optimistic active tab highlight + close transient overlays immediately
@@ -674,7 +674,7 @@
       document.addEventListener('touchstart', handlePrefetchEvent, { passive: true });
 
       window.addEventListener('popstate', () => {
-        const url = window.location.pathname;
+        const url = window.location.pathname + window.location.search;
         if ((url.startsWith(pfx) || url.startsWith('/admin')) && !url.includes('/login')) {
           this.navigateTo(url, false);
         }
@@ -1218,15 +1218,53 @@
     }
   }
 
+  function isSecurityNotification(item) {
+    return !!(item && (item.type === 'security' || item.category === 'security'));
+  }
+
+  function extractSecurityAlertId(item) {
+    if (!item) return '';
+    if (item.alert_id) return String(item.alert_id);
+    if (item.alertId) return String(item.alertId);
+    if (typeof item.link === 'string') {
+      const m = item.link.match(/[?&]alert=([^&]+)/);
+      if (m) {
+        try { return decodeURIComponent(m[1]); } catch (_) { return m[1]; }
+      }
+    }
+    if (typeof item.id === 'string' && item.id.startsWith('reg_abuse_')) {
+      return item.id.slice('reg_abuse_'.length);
+    }
+    return '';
+  }
+
+  function buildNotificationTargetUrl(item) {
+    const pfx = getAdminPrefix();
+    if (isSecurityNotification(item)) {
+      const alertId = extractSecurityAlertId(item);
+      if (alertId) {
+        return `${pfx}/security?tab=reg-abuse&alert=${encodeURIComponent(alertId)}`;
+      }
+      const rawLink = String(item.link || '').trim();
+      if (rawLink.startsWith('/security')) return `${pfx}${rawLink}`;
+      if (rawLink.startsWith('/admin/security')) return `${pfx}${rawLink.slice('/admin'.length)}`;
+      if (rawLink.startsWith(pfx + '/security')) return rawLink;
+      return `${pfx}/security?tab=reg-abuse`;
+    }
+    return String(item && item.link ? item.link : '');
+  }
+
   function renderNotificationUI() {
     const badgeEl = document.getElementById('notificationCount');
     const unreadCountEl = document.getElementById('notificationUnreadCount');
+    const secTabBadgeEl = document.getElementById('notifSecurityCountBadge');
     const listEl = document.getElementById('notificationList');
     if (!listEl) return;
 
     const readIds = getReadNotificationIds();
     const unreadItems = notificationItems.filter(item => !readIds.includes(item.id));
     const unreadCount = unreadItems.length;
+    const unreadSecurityCount = unreadItems.filter(isSecurityNotification).length;
 
     if (badgeEl) {
       if (unreadCount > 0) {
@@ -1242,9 +1280,21 @@
       unreadCountEl.textContent = `${unreadCount} chưa đọc`;
     }
 
+    if (secTabBadgeEl) {
+      if (unreadSecurityCount > 0) {
+        secTabBadgeEl.textContent = unreadSecurityCount > 99 ? '99+' : String(unreadSecurityCount);
+        secTabBadgeEl.style.display = 'inline-block';
+      } else {
+        secTabBadgeEl.textContent = '0';
+        secTabBadgeEl.style.display = 'none';
+      }
+    }
+
     let displayItems = notificationItems;
     if (currentNotifFilter === 'unread') {
       displayItems = notificationItems.filter(item => !readIds.includes(item.id));
+    } else if (currentNotifFilter === 'security') {
+      displayItems = notificationItems.filter(isSecurityNotification);
     } else if (currentNotifFilter !== 'all') {
       displayItems = notificationItems.filter(item => item.category === currentNotifFilter);
     }
@@ -1252,8 +1302,8 @@
     if (displayItems.length === 0) {
       listEl.innerHTML = `
         <div class="notification-empty">
-          <i data-lucide="bell-off" style="width: 32px; height: 32px; color: #cbd5e1;"></i>
-          <span>Không có thông báo nào trong mục này</span>
+          <i data-lucide="${currentNotifFilter === 'security' ? 'shield-check' : 'bell-off'}" style="width: 32px; height: 32px; color: ${currentNotifFilter === 'security' ? '#10b981' : '#cbd5e1'};"></i>
+          <span>${currentNotifFilter === 'security' ? 'Không có cảnh báo an ninh nào đang mở' : 'Không có thông báo nào trong mục này'}</span>
         </div>
       `;
       renderScopedIcons(listEl);
@@ -1262,23 +1312,68 @@
 
     listEl.innerHTML = displayItems.map(item => {
       const isRead = readIds.includes(item.id);
+      const isSec = isSecurityNotification(item);
       const timeStr = formatTimeAgo(item.time);
-      const avatarSrc = item.avatar ? adminMediaThumb(item.avatar, 96, 80) : '';
-      const iconMarkup = avatarSrc
-        ? `<img src="${sanitize(avatarSrc)}" loading="lazy" decoding="async" alt="" class="notif-avatar" onerror="this.onerror=null; this.src='https://api.dicebear.com/7.x/bottts/svg?seed=${sanitize(item.id)}';">`
-        : `<div class="notif-icon-bubble ${item.badgeColor || 'blue'}"><i data-lucide="${item.icon || 'bell'}"></i></div>`;
+      const targetLink = buildNotificationTargetUrl(item);
+      const descText = item.desc || item.message || '';
+      const cleanTitle = String(item.title || '').replace(/^[\u26A0\uFE0F\uD83D\uDEA8\uD83D\uDEE1\s]+/, '').trim() || 'Thông báo hệ thống';
+
+      let iconMarkup = '';
+      let priorityPill = '';
+      let rowStyle = '';
+      let unreadDotStyle = '';
+
+      if (isSec) {
+        const sev = String(item.severity || item.risk_level || 'high').toLowerCase();
+        const isCriticalOrHigh = sev === 'critical' || sev === 'high';
+        const isMedium = sev === 'medium';
+
+        const bubbleStyle = isCriticalOrHigh
+          ? 'background:#fff1f2;color:#be123c;border:1px solid #fecdd3;'
+          : (isMedium
+            ? 'background:#fffbeb;color:#b45309;border:1px solid #fde68a;'
+            : 'background:#f0f9ff;color:#0369a1;border:1px solid #bae6fd;');
+
+        const pillLabel = sev === 'critical'
+          ? 'KHẨN CẤP'
+          : (sev === 'high' ? 'NGUY CƠ CAO' : (isMedium ? 'CẢNH BÁO' : 'AN NINH'));
+        const pillStyle = isCriticalOrHigh
+          ? 'background:#ffe4e6;color:#be123c;border:1px solid #fda4af;'
+          : (isMedium
+            ? 'background:#fef3c7;color:#b45309;border:1px solid #fcd34d;'
+            : 'background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;');
+
+        iconMarkup = `<div class="notif-icon-bubble notif-sec-bubble" style="${bubbleStyle}"><i data-lucide="shield-alert" style="width:18px;height:18px;"></i></div>`;
+        priorityPill = `<span class="notif-sec-pill" style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:9.5px;font-weight:800;letter-spacing:0.3px;line-height:1.4;flex-shrink:0;${pillStyle}">${pillLabel}</span>`;
+        if (!isRead) {
+          rowStyle = isCriticalOrHigh
+            ? 'border-left:3px solid #e11d48;background:linear-gradient(90deg, rgba(255,241,242,0.72) 0%, #ffffff 100%);'
+            : (isMedium
+              ? 'border-left:3px solid #d97706;background:linear-gradient(90deg, rgba(255,251,235,0.78) 0%, #ffffff 100%);'
+              : 'border-left:3px solid #0284c7;background:linear-gradient(90deg, rgba(240,249,255,0.75) 0%, #ffffff 100%);');
+          unreadDotStyle = isCriticalOrHigh ? 'background:#e11d48;' : (isMedium ? 'background:#d97706;' : 'background:#0284c7;');
+        }
+      } else {
+        const avatarSrc = item.avatar ? adminMediaThumb(item.avatar, 96, 80) : '';
+        iconMarkup = avatarSrc
+          ? `<img src="${sanitize(avatarSrc)}" loading="lazy" decoding="async" alt="" class="notif-avatar" onerror="this.onerror=null; this.src='https://api.dicebear.com/7.x/bottts/svg?seed=${sanitize(item.id)}';">`
+          : `<div class="notif-icon-bubble ${sanitize(item.badgeColor || 'blue')}"><i data-lucide="${sanitize(item.icon || 'bell')}"></i></div>`;
+      }
 
       return `
-        <div class="notif-item ${isRead ? 'read' : 'unread'}" data-id="${item.id}" onclick="AdminCore.handleNotificationClick('${item.id}', '${item.link || ''}')">
+        <div class="notif-item ${isRead ? 'read' : 'unread'} ${isSec ? 'is-security-alert' : ''}" style="${rowStyle}" data-id="${sanitize(item.id)}" data-link="${sanitize(targetLink)}" onclick="AdminCore.handleNotificationClick(this.dataset.id, this.dataset.link)">
           ${iconMarkup}
-          <div class="notif-content">
-            <div class="notif-title-row">
-              <span class="notif-title-text">${sanitize(item.title)}</span>
+          <div class="notif-content" style="padding-right:${!isRead ? '12px' : '0'};">
+            <div class="notif-title-row" style="gap:6px;">
+              <span class="notif-title-text" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;">
+                ${priorityPill}
+                <span>${sanitize(cleanTitle)}</span>
+              </span>
               <span class="notif-time">${timeStr}</span>
             </div>
-            <p class="notif-desc">${sanitize(item.desc)}</p>
+            <p class="notif-desc">${sanitize(descText)}</p>
           </div>
-          ${!isRead ? '<span class="notif-unread-dot"></span>' : ''}
+          ${!isRead ? `<span class="notif-unread-dot" style="${unreadDotStyle}"></span>` : ''}
         </div>
       `;
     }).join('');
@@ -1288,7 +1383,7 @@
 
   window.AdminCore.handleNotificationClick = function(id, link) {
     const readIds = getReadNotificationIds();
-    if (!readIds.includes(id)) {
+    if (id && !readIds.includes(id)) {
       readIds.push(id);
       saveReadNotificationIds(readIds);
     }
@@ -1299,12 +1394,46 @@
     if (dropdown) dropdown.classList.remove('open');
     if (btn) btn.classList.remove('active');
 
-    if (link && link !== window.location.pathname) {
-      const pfx = getAdminPrefix();
-      if (link.startsWith(pfx) || link.startsWith('/admin')) {
-        AdminNavigator.navigateTo(link);
+    let targetUrl = String(link || '').trim();
+    const matchedItem = notificationItems.find(it => String(it.id) === String(id));
+    if (!targetUrl && matchedItem) {
+      targetUrl = buildNotificationTargetUrl(matchedItem);
+    }
+
+    const pfx = getAdminPrefix();
+    if (targetUrl.startsWith('/security')) {
+      targetUrl = `${pfx}${targetUrl}`;
+    } else if (targetUrl.startsWith('/admin/security') && pfx !== '/admin') {
+      targetUrl = `${pfx}${targetUrl.slice('/admin'.length)}`;
+    }
+
+    if (!targetUrl) return;
+
+    try {
+      const parsed = new URL(targetUrl, window.location.origin);
+      const isSecurityTarget = parsed.pathname.replace(/\/+$/, '').endsWith('/security');
+      const onSecurityPage = !!document.getElementById('secPaneRegAbuse') || window.location.pathname.replace(/\/+$/, '').endsWith('/security');
+
+      if (isSecurityTarget && onSecurityPage) {
+        const targetTab = parsed.searchParams.get('tab') || 'reg-abuse';
+        const targetAlert = parsed.searchParams.get('alert') || (matchedItem ? extractSecurityAlertId(matchedItem) : '');
+        const cleanNextUrl = parsed.pathname + parsed.search;
+        try {
+          window.history.replaceState({ url: cleanNextUrl }, '', cleanNextUrl);
+        } catch (_) {}
+        switchSecurityTab(targetTab);
+        if (targetAlert) {
+          openRegAbuseInspector({ alertId: targetAlert });
+        }
+        return;
+      }
+    } catch (_) {}
+
+    if (targetUrl !== (window.location.pathname + window.location.search)) {
+      if (targetUrl.startsWith(pfx) || targetUrl.startsWith('/admin')) {
+        AdminNavigator.navigateTo(targetUrl);
       } else {
-        window.location.href = link;
+        window.location.href = targetUrl;
       }
     }
   };
@@ -1829,6 +1958,19 @@
     const vipInfo = detailsData?.vip || {};
     const stats = detailsData?.stats || {};
     const transactions = txsData || [];
+    const targetRoleLower = String(liveUser.role || 'user').trim().toLowerCase();
+    const isProtectedAdminTarget = ['admin', 'superadmin', 'super_admin'].includes(targetRoleLower);
+
+    // Lưu ngữ cảnh an toàn cho Modal Xác Thực PIN Xóa Tài Khoản (tránh chèn trực tiếp chuỗi vào inline onclick)
+    window._inspectedUserDeleteCtx = {
+      id: String(userId),
+      name: String(liveUser.name || 'Người dùng'),
+      email: String(liveUser.email || ''),
+      role: targetRoleLower,
+      xu: Number(liveUser.xu) || 0,
+      totalDepositVnd: Number(stats.total_spent_vnd) || 0,
+      isProtectedAdmin: isProtectedAdminTarget
+    };
 
     const avatarUrl = liveUser.avatar_url || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&auto=format&fit=crop&q=80';
     const avatarThumb = adminMediaThumb(avatarUrl, 128, 80);
@@ -2132,8 +2274,38 @@
             </button>
           `}
         </div>
+
+        <!-- VÙNG NGUY HIỂM: XÓA VĨNH VIỄN TÀI KHOẢN (XÁC THỰC MÃ PIN 6 SỐ) -->
+        <div class="user-danger-zone-card" id="userDangerZoneCard">
+          <div class="user-danger-zone-header">
+            <span class="user-danger-zone-title">
+              <i data-lucide="shield-alert"></i>
+              Vùng Nguy Hiểm — Xóa Tài Khoản
+            </span>
+            <span class="user-danger-zone-pill">
+              <i data-lucide="key-round"></i>
+              Bắt buộc PIN 6 số
+            </span>
+          </div>
+          <p class="user-danger-zone-desc">
+            Xóa vĩnh viễn tài khoản đăng nhập (Supabase Auth), hồ sơ, Xu/XP, lịch sử xem và tủ phim.
+            Nhật ký quản trị &amp; dấu vết chống spam IP/Thiết bị vẫn được giữ nguyên để đối soát.
+          </p>
+          ${isProtectedAdminTarget ? `
+            <div class="user-danger-zone-protected">
+              <i data-lucide="lock"></i>
+              <span>Tài khoản Quản Trị (Admin/SuperAdmin) được bảo vệ nghiêm ngặt — không thể xóa trực tiếp.</span>
+            </div>
+          ` : `
+            <button type="button" class="btn-account-delete-danger" id="btnOpenDeleteUserPinModal" onclick="AdminCore.openDeleteUserPinModal('${sanitize(String(userId))}')">
+              <i data-lucide="trash-2"></i>
+              Xóa Vĩnh Viễn Tài Khoản...
+            </button>
+          `}
+        </div>
       </div>
     `;
+    renderScopedIcons(content);
 
     // Save Profile Primary Button Action
     const primaryBtn = document.getElementById('drawerPrimaryBtn');
@@ -2562,6 +2734,7 @@
 
   // ─── 10B. SECURITY MONITOR, ADMIN AUDIT & RBAC ENGINE ───
   let cachedSecurityLogs = [];
+  let cachedActiveBruteLocks = [];
   let currentSecTab = 'logs';
   let currentSecScope = 'all';
   let currentSecFilter = 'all';
@@ -2615,7 +2788,7 @@
   }
 
   function switchSecurityTab(tabKey, btn) {
-    const valid = ['logs', 'audit', 'rbac'];
+    const valid = ['logs', 'audit', 'rbac', 'reg-abuse'];
     const target = valid.includes(tabKey) ? tabKey : 'logs';
     currentSecTab = target;
 
@@ -2632,7 +2805,8 @@
     const panes = {
       logs: document.getElementById('secPaneLogs'),
       audit: document.getElementById('secPaneAudit'),
-      rbac: document.getElementById('secPaneRbac')
+      rbac: document.getElementById('secPaneRbac'),
+      'reg-abuse': document.getElementById('secPaneRegAbuse')
     };
     Object.keys(panes).forEach(k => {
       const el = panes[k];
@@ -2642,6 +2816,9 @@
 
     if ((target === 'audit' || target === 'rbac') && !cachedSecurityRbac) {
       loadSecurityRbac(false);
+    }
+    if (target === 'reg-abuse' && !cachedRegAbuseData) {
+      loadRegAbuseOverview(false);
     }
 
     const activePane = panes[target];
@@ -2668,7 +2845,8 @@
   async function refreshSecurityCenter() {
     await Promise.all([
       loadSecurityLogs(true),
-      loadSecurityRbac(true)
+      loadSecurityRbac(true),
+      loadRegAbuseOverview(true)
     ]);
   }
 
@@ -2690,6 +2868,9 @@
   }
 
   function renderSecurityActionBadge(action, status) {
+    if (action === 'register_blocked') {
+      return `<span class="badge badge-rose" style="display:inline-flex;align-items:center;gap:4px;"><i data-lucide="user-x" style="width:12px;height:12px;"></i> Chặn Spam ĐK</span>`;
+    }
     if (status === 'blocked' || action === 'admin_brute_force_blocked' || action === 'admin_unauthorized_access') {
       return `<span class="badge badge-rose" style="display:inline-flex;align-items:center;gap:4px;"><i data-lucide="shield-ban" style="width:12px;height:12px;"></i> Bị Chặn / 403</span>`;
     }
@@ -2761,49 +2942,9 @@
         tabBadgeLogs.textContent = VN_NUMBER_FMT.format(cachedSecurityLogs.length);
       }
 
-      // Update Live Defense Status Pill in Header
-      const livePill = document.getElementById('secLiveDefenseBadge');
-      const lockCount = Array.isArray(data.active_locks) ? data.active_locks.length : 0;
-      if (livePill) {
-        if (lockCount > 0) {
-          livePill.classList.add('alert');
-          livePill.innerHTML = `<span class="sec-live-dot"></span> Đang chặn ${lockCount} đối tượng`;
-        } else {
-          livePill.classList.remove('alert');
-          livePill.innerHTML = `<span class="sec-live-dot"></span> Tường lửa đang hoạt động`;
-        }
-      }
-
-      // Update Active Lockout Banner
-      const threatBanner = document.getElementById('secActiveThreatBanner');
-      if (threatBanner) {
-        if (lockCount > 0) {
-          threatBanner.style.display = 'block';
-          threatBanner.innerHTML = `
-            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-              <div style="display:flex;align-items:center;gap:10px;">
-                <i data-lucide="shield-alert" style="width:24px;height:24px;color:#be123c;flex-shrink:0;"></i>
-                <div>
-                  <strong style="color:#991b1b;font-size:14px;">🚨 CẢNH BÁO AN NINH: Phát hiện ${data.active_locks.length} đối tượng đang bị tạm khóa</strong>
-                  <div style="font-size:12px;color:#991b1b;margin-top:2px;">
-                    ${data.active_locks.map(l => `<span>Mục tiêu: <strong style="color:#7f1d1d;">${sanitize(l.target)}</strong> (Sai ${l.attempts}/5 lần • Còn ${l.remainingMinutes} phút)</span>`).join(' | ')}
-                  </div>
-                </div>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                ${data.active_locks.map(l => `
-                  <button type="button" class="btn btn-xs btn-outline" style="border-color:#dc2626;color:#991b1b;background:#fee2e2;" onclick="AdminCore.unlockSecurityTarget('${sanitize(l.target)}')">
-                    <i data-lucide="unlock"></i> Mở Khóa ${sanitize(l.target)}
-                  </button>
-                `).join('')}
-              </div>
-            </div>
-          `;
-          renderScopedIcons(threatBanner);
-        } else {
-          threatBanner.style.display = 'none';
-        }
-      }
+      // Update Live Defense Status Pill & Unified Active Threat Banner
+      cachedActiveBruteLocks = Array.isArray(data.active_locks) ? data.active_locks : [];
+      renderSecurityThreatBanner();
 
       updateSecurityScopeCounts();
       renderFilteredSecurityLogs();
@@ -2983,7 +3124,7 @@
   // ─── 10C. ADMIN AUDIT TRAIL & RBAC PERMISSIONS ENGINE ───
   function classifyAdminAuditAction(action) {
     const a = String(action || '').toLowerCase();
-    if (['block_user', 'unblock_user', 'grant_vip', 'revoke_vip', 'update_full_profile', 'create_user', 'delete_user', 'update_role'].includes(a)) {
+    if (['block_user', 'unblock_user', 'grant_vip', 'revoke_vip', 'update_full_profile', 'create_user', 'delete_user', 'delete_user_pin_failed', 'update_role'].includes(a)) {
       return 'access';
     }
     if (['adjust_xu', 'confirm_payment', 'reject_payment', 'update_gamification', 'refund'].includes(a)) {
@@ -2994,19 +3135,21 @@
 
   function renderAuditActionBadge(action) {
     const map = {
-      grant_vip:           { label: 'Cấp Quyền VIP',       cls: 'badge-emerald', icon: 'sparkles' },
-      revoke_vip:          { label: 'Thu Hồi VIP',         cls: 'badge-rose',    icon: 'shield-off' },
-      block_user:          { label: 'Khóa Tài Khoản',      cls: 'badge-rose',    icon: 'user-x' },
-      unblock_user:        { label: 'Mở Khóa Tài Khoản',   cls: 'badge-emerald', icon: 'user-check' },
-      update_full_profile: { label: 'Sửa Hồ Sơ/Quyền',   cls: 'badge-cyan',    icon: 'user-cog' },
-      create_user:         { label: 'Tạo Tài Khoản',       cls: 'badge-cyan',    icon: 'user-plus' },
-      adjust_xu:           { label: 'Điều Chỉnh Xu',       cls: 'badge-amber',   icon: 'coins' },
-      update_gamification: { label: 'Sửa Xu / Level',      cls: 'badge-amber',   icon: 'award' },
-      confirm_payment:     { label: 'Duyệt Thanh Toán',    cls: 'badge-emerald', icon: 'check-circle-2' },
-      reject_payment:      { label: 'Từ Chối Thanh Toán',  cls: 'badge-rose',    icon: 'x-circle' },
-      update_settings:     { label: 'Đổi Cài Đặt',         cls: 'badge-cyan',    icon: 'sliders' },
-      hide_movie:          { label: 'Ẩn / Hiện Phim',      cls: 'badge-amber',   icon: 'eye-off' },
-      dmca_block:          { label: 'Chặn DMCA',           cls: 'badge-rose',    icon: 'shield-ban' }
+      grant_vip:              { label: 'Cấp Quyền VIP',       cls: 'badge-emerald', icon: 'sparkles' },
+      revoke_vip:             { label: 'Thu Hồi VIP',         cls: 'badge-rose',    icon: 'shield-off' },
+      block_user:             { label: 'Khóa Tài Khoản',      cls: 'badge-rose',    icon: 'user-x' },
+      unblock_user:           { label: 'Mở Khóa Tài Khoản',   cls: 'badge-emerald', icon: 'user-check' },
+      delete_user:            { label: 'Xóa Vĩnh Viễn TK',    cls: 'badge-rose',    icon: 'trash-2' },
+      delete_user_pin_failed: { label: 'Sai Mã PIN Xóa TK',   cls: 'badge-amber',   icon: 'key-round' },
+      update_full_profile:    { label: 'Sửa Hồ Sơ/Quyền',     cls: 'badge-cyan',    icon: 'user-cog' },
+      create_user:            { label: 'Tạo Tài Khoản',       cls: 'badge-cyan',    icon: 'user-plus' },
+      adjust_xu:              { label: 'Điều Chỉnh Xu',       cls: 'badge-amber',   icon: 'coins' },
+      update_gamification:    { label: 'Sửa Xu / Level',      cls: 'badge-amber',   icon: 'award' },
+      confirm_payment:        { label: 'Duyệt Thanh Toán',    cls: 'badge-emerald', icon: 'check-circle-2' },
+      reject_payment:         { label: 'Từ Chối Thanh Toán',  cls: 'badge-rose',    icon: 'x-circle' },
+      update_settings:        { label: 'Đổi Cài Đặt',         cls: 'badge-cyan',    icon: 'sliders' },
+      hide_movie:             { label: 'Ẩn / Hiện Phim',      cls: 'badge-amber',   icon: 'eye-off' },
+      dmca_block:             { label: 'Chặn DMCA',           cls: 'badge-rose',    icon: 'shield-ban' }
     };
     const info = map[action] || { label: action || 'Thao tác quản trị', cls: 'badge-cyan', icon: 'activity' };
     return `<span class="badge ${info.cls}" style="display:inline-flex;align-items:center;gap:4px;"><i data-lucide="${info.icon}" style="width:12px;height:12px;"></i> ${sanitize(info.label)}</span>`;
@@ -3848,6 +3991,1542 @@
   window.AdminCore.searchAdminAuditLogs = searchAdminAuditLogs;
   window.AdminCore.quickUnblockUserFromSecurity = quickUnblockUserFromSecurity;
 
+  // ─── 10D. REGISTRATION ANTI-SPAM & CLUSTER INSPECTOR ENGINE (ZONE 4) ───
+  let cachedRegAbuseData = null;
+  let cachedRegAbuseClusters = [];
+  let cachedRegAbuseSummary = { openAlerts: 0, ipClusters: 0, deviceClusters: 0, blockedTotal: 0, highRiskCount: 0, topPurpose: '' };
+  let cachedRegAbusePolicy = {
+    max_accounts_per_ip_24h: 3,
+    max_accounts_per_device_24h: 2,
+    alert_threshold_ip: 3,
+    alert_threshold_device: 2,
+    action_mode: 'soft_limit'
+  };
+  let cachedRegBlockedIps = [];
+  let cachedRegBlockedDevices = [];
+  let cachedRegWhitelistedIps = [];
+  let currentRegAbuseSubview = 'clusters';
+  let currentRegAbuseFilter = 'all';
+  let currentRegAbuseSearch = '';
+  let currentRegAbusePage = 1;
+  let regAbusePaginationMeta = { page: 1, limit: 20, total: 0, totalPages: 1 };
+  let regAbuseSearchTimer = null;
+  let currentInspectedCluster = null;
+  let selectedClusterUserIds = new Set();
+
+  function renderSecurityThreatBanner() {
+    const livePill = document.getElementById('secLiveDefenseBadge');
+    const threatBanner = document.getElementById('secActiveThreatBanner');
+    const lockCount = Array.isArray(cachedActiveBruteLocks) ? cachedActiveBruteLocks.length : 0;
+    const openAlerts = Number(cachedRegAbuseSummary?.openAlerts || 0);
+
+    if (livePill) {
+      if (lockCount > 0 || openAlerts > 0) {
+        livePill.classList.add('alert');
+        const parts = [];
+        if (lockCount > 0) parts.push(`Đang chặn ${lockCount} đối tượng`);
+        if (openAlerts > 0) parts.push(`${openAlerts} cảnh báo spam ĐK`);
+        livePill.innerHTML = `<span class="sec-live-dot"></span> ${parts.join(' • ')}`;
+      } else {
+        livePill.classList.remove('alert');
+        livePill.innerHTML = `<span class="sec-live-dot"></span> Tường lửa đang hoạt động`;
+      }
+    }
+
+    if (!threatBanner) return;
+    if (lockCount === 0 && openAlerts === 0) {
+      threatBanner.style.display = 'none';
+      threatBanner.innerHTML = '';
+      return;
+    }
+
+    const blocks = [];
+
+    if (lockCount > 0) {
+      blocks.push(`
+        <div class="sec-threat-row">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <i data-lucide="shield-alert" style="width:22px;height:22px;color:#be123c;flex-shrink:0;"></i>
+            <div>
+              <strong style="color:#991b1b;font-size:13.5px;">CẢNH BÁO XÂM NHẬP: Phát hiện ${lockCount} đối tượng đang bị tạm khóa Brute-Force</strong>
+              <div style="font-size:12px;color:#991b1b;margin-top:2px;">
+                ${cachedActiveBruteLocks.map(l => `<span>Mục tiêu: <strong style="color:#7f1d1d;">${sanitize(l.target)}</strong> (Sai ${Number(l.attempts) || 0}/5 lần • Còn ${Number(l.remainingMinutes) || 0} phút)</span>`).join(' | ')}
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${cachedActiveBruteLocks.map(l => `
+              <button type="button" class="btn btn-xs btn-outline" style="border-color:#dc2626;color:#991b1b;background:#fee2e2;" data-target="${sanitize(l.target)}" onclick="AdminCore.unlockSecurityTarget(this.dataset.target)">
+                <i data-lucide="unlock"></i> Mở Khóa ${sanitize(l.target)}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    if (openAlerts > 0) {
+      const highCnt = Number(cachedRegAbuseSummary?.highRiskCount || 0);
+      const topPurpose = cachedRegAbuseSummary?.topPurpose ? ` • Nghi ngờ chính: ${sanitize(cachedRegAbuseSummary.topPurpose)}` : '';
+      const detailLine = highCnt > 0
+        ? `Có <strong>${highCnt}</strong> cụm nguy cơ cao cần kiểm tra${topPurpose}.`
+        : `Phát hiện các IP / Thiết bị tạo nhiều tài khoản vượt ngưỡng an toàn${topPurpose}.`;
+
+      blocks.push(`
+        <div class="sec-threat-row">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <i data-lucide="user-x" style="width:22px;height:22px;color:#be123c;flex-shrink:0;"></i>
+            <div>
+              <strong style="color:#991b1b;font-size:13.5px;">CẢNH BÁO SPAM ĐĂNG KÝ: ${VN_NUMBER_FMT.format(openAlerts)} cụm tài khoản đáng ngờ chưa xử lý</strong>
+              <div style="font-size:12px;color:#991b1b;margin-top:2px;">${detailLine}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="sec-threat-cta-btn" onclick="AdminCore.switchSecurityTab('reg-abuse')">
+              <span>Xem cụm spam ngay</span>
+              <i data-lucide="arrow-right"></i>
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    threatBanner.style.display = 'block';
+    threatBanner.innerHTML = `<div class="sec-threat-stack">${blocks.join('<div class="sec-threat-divider"></div>')}</div>`;
+    renderScopedIcons(threatBanner);
+  }
+
+  function getRegPurposeMeta(purposeText) {
+    const t = String(purposeText || '').toLowerCase();
+    if (t.includes('wifi') || t.includes('quán net') || t.includes('chung') || t.includes('gia đình') || t.includes('văn phòng') || t.includes('hợp lệ')) {
+      return { tone: 'emerald', icon: 'wifi' };
+    }
+    if (t.includes('xu') || t.includes('điểm danh') || t.includes('cày') || t.includes('farm') || t.includes('thưởng') || t.includes('nhiệm vụ')) {
+      return { tone: 'amber', icon: 'coins' };
+    }
+    if (t.includes('bot') || t.includes('dồn dập') || t.includes('spam') || t.includes('seeding') || t.includes('bình luận') || t.includes('clone') || t.includes('tấn công')) {
+      return { tone: 'rose', icon: 'flame' };
+    }
+    return { tone: 'slate', icon: 'alert-circle' };
+  }
+
+  function getRegRiskMeta(scoreRaw, levelRaw) {
+    const score = Math.max(0, Math.min(100, Math.round(Number(scoreRaw) || 0)));
+    const lvl = String(levelRaw || '').toLowerCase();
+    if (lvl === 'critical' || score >= 85) return { key: 'critical', label: 'KHẨN CẤP', score };
+    if (lvl === 'high' || score >= 65) return { key: 'high', label: 'NGUY CƠ CAO', score };
+    if (lvl === 'medium' || score >= 35) return { key: 'medium', label: 'TRUNG BÌNH', score };
+    return { key: 'low', label: 'THẤP', score };
+  }
+
+  function shortRegDeviceHash(hash) {
+    const s = String(hash || '').trim();
+    if (!s) return 'Không rõ thiết bị';
+    if (s.length <= 16) return s;
+    return s.slice(0, 12) + '…' + s.slice(-4);
+  }
+
+  function formatRegDateTime(dateStr) {
+    if (!dateStr) return '—';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return '—';
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  }
+
+  function isIpInBlockedList(ip) {
+    if (!ip) return false;
+    return (cachedRegBlockedIps || []).some(item => String(item.ip || item) === String(ip));
+  }
+
+  function isIpInWhitelist(ip) {
+    if (!ip) return false;
+    return (cachedRegWhitelistedIps || []).some(item => String(item.ip || item) === String(ip));
+  }
+
+  function isDeviceInBlockedList(deviceId, deviceFp) {
+    const candidates = [deviceId, deviceFp].filter(Boolean).map(String);
+    if (!candidates.length) return false;
+    return (cachedRegBlockedDevices || []).some(item => {
+      const h = String(item.device_hash || item.deviceHash || item.hash || item || '');
+      return candidates.includes(h);
+    });
+  }
+
+  function normalizeRegAbuseOverviewPayload(json) {
+    const root = (json && typeof json === 'object' && json.data && typeof json.data === 'object' && !Array.isArray(json.data))
+      ? json.data
+      : (json || {});
+
+    const clusters = Array.isArray(root.clusters)
+      ? root.clusters
+      : (Array.isArray(root.alerts) ? root.alerts : (Array.isArray(root.items) ? root.items : []));
+
+    const policyObj = root.policy || root.config || {};
+    const blockedIps = Array.isArray(root.blocked_ips)
+      ? root.blocked_ips
+      : (Array.isArray(root.blockedIps) ? root.blockedIps : (Array.isArray(root.lists?.blocked_ips) ? root.lists.blocked_ips : []));
+    const blockedDevices = Array.isArray(root.blocked_devices)
+      ? root.blocked_devices
+      : (Array.isArray(root.blockedDevices) ? root.blockedDevices : (Array.isArray(root.lists?.blocked_devices) ? root.lists.blocked_devices : []));
+    const whitelistedIps = Array.isArray(root.whitelisted_ips)
+      ? root.whitelisted_ips
+      : (Array.isArray(root.whitelistedIps) ? root.whitelistedIps : (Array.isArray(root.lists?.whitelisted_ips) ? root.lists.whitelisted_ips : []));
+
+    const s = root.summary || root.stats || root.kpis || {};
+    const openAlerts = Number(
+      s.open_alerts ?? s.openAlerts ?? s.open ?? s.pending_alerts ??
+      clusters.filter(c => (c.status || 'open') === 'open').length
+    ) || 0;
+    const ipClusters = Number(
+      s.ip_clusters ?? s.ipClusters ?? s.multi_ip_count ?? s.suspicious_ips ??
+      clusters.filter(c => c.cluster_type === 'ip').length
+    ) || 0;
+    const deviceClusters = Number(
+      s.device_clusters ?? s.deviceClusters ?? s.multi_device_count ?? s.suspicious_devices ??
+      clusters.filter(c => c.cluster_type === 'device').length
+    ) || 0;
+    const blockedTotal = Number(
+      s.blocked_total ?? s.blockedTotal ?? s.blocked_count ?? (blockedIps.length + blockedDevices.length)
+    ) || 0;
+    const highRiskCount = Number(
+      s.critical_high_alerts ?? s.high_risk ?? s.highRisk ?? s.high_risk_alerts ??
+      clusters.filter(c => (c.status || 'open') === 'open' && (c.risk_level === 'high' || c.risk_level === 'critical' || Number(c.risk_score || 0) >= 65)).length
+    ) || 0;
+
+    const topOpen = clusters.find(c => (c.status || 'open') === 'open');
+    const topPurpose = s.top_purpose || (topOpen && (topOpen.primary_purpose || (Array.isArray(topOpen.suspected_purposes) ? topOpen.suspected_purposes[0] : ''))) || '';
+
+    const pag = root.pagination || {};
+    const total = Number(pag.total ?? root.total ?? clusters.length) || clusters.length;
+    const limit = Number(pag.limit ?? root.limit ?? 20) || 20;
+    const page = Number(pag.page ?? root.page ?? currentRegAbusePage ?? 1) || 1;
+    const totalPages = Math.max(1, Number(pag.totalPages ?? root.totalPages ?? pag.total_pages ?? root.total_pages ?? Math.ceil(total / limit)) || 1);
+
+    return {
+      clusters,
+      policy: {
+        max_accounts_per_ip_24h: Number(policyObj.max_accounts_per_ip_24h ?? 3) || 3,
+        max_accounts_per_device_24h: Number(policyObj.max_accounts_per_device_24h ?? 2) || 2,
+        alert_threshold_ip: Number(policyObj.alert_threshold_ip ?? 3) || 3,
+        alert_threshold_device: Number(policyObj.alert_threshold_device ?? 2) || 2,
+        action_mode: ['alert_only', 'soft_limit', 'strict_block'].includes(policyObj.action_mode) ? policyObj.action_mode : 'soft_limit'
+      },
+      blockedIps,
+      blockedDevices,
+      whitelistedIps,
+      summary: { openAlerts, ipClusters, deviceClusters, blockedTotal, highRiskCount, topPurpose },
+      pagination: { page, limit, total, totalPages }
+    };
+  }
+
+  async function loadRegAbuseOverview(force = false) {
+    const tbody = document.getElementById('regAbuseTableBody');
+    if (tbody && (!cachedRegAbuseData || force)) {
+      tbody.innerHTML = renderTableSkeleton(6, 5);
+    }
+
+    const token = getAdminToken();
+    const qs = new URLSearchParams();
+    if (currentRegAbuseFilter === 'open') qs.set('status', 'open');
+    else if (currentRegAbuseFilter === 'high') qs.set('risk', 'high_plus');
+    else if (currentRegAbuseFilter === 'device') qs.set('type', 'device');
+    else if (currentRegAbuseFilter === 'ip') qs.set('type', 'ip');
+    if (currentRegAbuseSearch) qs.set('search', currentRegAbuseSearch);
+    qs.set('page', String(currentRegAbusePage || 1));
+    qs.set('limit', '20');
+    if (force) qs.set('force', 'true');
+
+    try {
+      const res = await fetch(`/api/admin/security/reg-abuse?${qs.toString()}`, {
+        headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+        credentials: 'same-origin',
+        signal: getPageSignal()
+      });
+      if (!res.ok) throw new Error('Không thể tải dữ liệu chống spam đăng ký');
+      const json = await res.json();
+      if (json && json.success === false) throw new Error(json.message || 'Lỗi tải dữ liệu chống spam đăng ký');
+
+      const parsed = normalizeRegAbuseOverviewPayload(json);
+      cachedRegAbuseData = parsed;
+      cachedRegAbuseClusters = parsed.clusters;
+      cachedRegAbuseSummary = parsed.summary;
+      cachedRegAbusePolicy = parsed.policy;
+      cachedRegBlockedIps = parsed.blockedIps;
+      cachedRegBlockedDevices = parsed.blockedDevices;
+      cachedRegWhitelistedIps = parsed.whitelistedIps;
+      regAbusePaginationMeta = parsed.pagination;
+
+      renderRegAbuseOverview();
+      renderSecurityThreatBanner();
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      console.error('[RegAntiSpam Error]:', err);
+      if (tbody) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="sec-empty-box" style="color:var(--rose);">
+              <i data-lucide="alert-triangle" style="width:22px;height:22px;margin-bottom:6px;"></i>
+              <div>Không thể tải dữ liệu chống spam đăng ký: ${sanitize(err.message)}</div>
+            </td>
+          </tr>
+        `;
+        renderScopedIcons(tbody);
+      }
+    }
+  }
+
+  function renderRegAbuseOverview() {
+    const s = cachedRegAbuseSummary || {};
+    const setTxt = (id, v) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = VN_NUMBER_FMT.format(Number(v) || 0);
+    };
+
+    setTxt('regAbuseOpenCount', s.openAlerts);
+    setTxt('regAbuseIpCount', s.ipClusters);
+    setTxt('regAbuseDeviceCount', s.deviceClusters);
+    setTxt('regAbuseBlockedCount', s.blockedTotal);
+
+    const tabBadge = document.getElementById('secTabBadgeRegAbuse');
+    if (tabBadge) {
+      tabBadge.textContent = VN_NUMBER_FMT.format(s.openAlerts > 0 ? s.openAlerts : (cachedRegAbuseClusters.length || 0));
+    }
+
+    setTxt('regSubCountClusters', regAbusePaginationMeta.total || cachedRegAbuseClusters.length);
+    setTxt('regSubCountBlocked', (cachedRegBlockedIps.length || 0) + (cachedRegBlockedDevices.length || 0));
+    setTxt('regSubCountWhitelist', cachedRegWhitelistedIps.length || 0);
+
+    // Hydrate Policy Settings Inputs
+    const p = cachedRegAbusePolicy || {};
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined) el.value = val; };
+    setVal('regPolicyMaxIp24h', p.max_accounts_per_ip_24h);
+    setVal('regPolicyMaxDevice24h', p.max_accounts_per_device_24h);
+    setVal('regPolicyAlertIp', p.alert_threshold_ip);
+    setVal('regPolicyAlertDevice', p.alert_threshold_device);
+    setVal('regPolicyActionMode', p.action_mode);
+    renderRegPolicyModeBadge(p.action_mode);
+
+    renderRegAbuseClustersTable();
+    renderRegBlockedLists();
+    renderRegWhitelist();
+  }
+
+  function renderRegPolicyModeBadge(mode) {
+    const el = document.getElementById('regPolicyModeBadge');
+    if (!el) return;
+    const m = String(mode || 'soft_limit');
+    el.classList.remove('soft', 'strict', 'alert');
+    if (m === 'strict_block') {
+      el.classList.add('strict');
+      el.innerHTML = '<i data-lucide="shield-ban"></i><span>Chặn nghiêm ngặt</span>';
+    } else if (m === 'alert_only') {
+      el.classList.add('alert');
+      el.innerHTML = '<i data-lucide="eye"></i><span>Chỉ cảnh báo</span>';
+    } else {
+      el.classList.add('soft');
+      el.innerHTML = '<i data-lucide="shield-check"></i><span>Giới hạn mềm 24h</span>';
+    }
+    renderScopedIcons(el);
+  }
+
+  function renderRegAbuseClustersTable() {
+    const tbody = document.getElementById('regAbuseTableBody');
+    if (!tbody) return;
+
+    let list = Array.isArray(cachedRegAbuseClusters) ? cachedRegAbuseClusters.slice() : [];
+
+    // Idempotent client filter so instant UX works seamlessly with both live API and static fixtures
+    if (currentRegAbuseFilter === 'open') {
+      list = list.filter(c => (c.status || 'open') === 'open');
+    } else if (currentRegAbuseFilter === 'high') {
+      list = list.filter(c => {
+        const lvl = String(c.risk_level || '').toLowerCase();
+        return lvl === 'high' || lvl === 'critical' || Number(c.risk_score || 0) >= 65;
+      });
+    } else if (currentRegAbuseFilter === 'device') {
+      list = list.filter(c => String(c.cluster_type || '').toLowerCase() === 'device');
+    } else if (currentRegAbuseFilter === 'ip') {
+      list = list.filter(c => String(c.cluster_type || '').toLowerCase() === 'ip');
+    }
+
+    if (currentRegAbuseSearch) {
+      const q = currentRegAbuseSearch.toLowerCase();
+      list = list.filter(c => {
+        const hay = [
+          c.ip, c.cluster_key, c.device_id, c.device_fp, c.device_label,
+          c.primary_purpose,
+          ...(Array.isArray(c.suspected_purposes) ? c.suspected_purposes : []),
+          ...(Array.isArray(c.accounts) ? c.accounts.map(a => `${a.email || ''} ${a.name || ''}`) : [])
+        ].filter(Boolean).join(' ').toLowerCase();
+        return hay.includes(q);
+      });
+    }
+
+    renderRegAbusePagination(list.length);
+
+    if (!list.length) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6" class="sec-empty-box">
+            <i data-lucide="shield-check" style="width:28px;height:28px;color:var(--emerald);margin-bottom:6px;"></i>
+            <div>Không có cụm đăng ký đáng ngờ nào khớp với bộ lọc hiện tại.</div>
+          </td>
+        </tr>
+      `;
+      renderScopedIcons(tbody);
+      return;
+    }
+
+    tbody.innerHTML = list.map((c, idx) => {
+      const alertId = String(c._id || c.id || '');
+      const clusterType = String(c.cluster_type || (c.device_id && !c.ip ? 'device' : 'ip')).toLowerCase();
+      const isDevice = clusterType === 'device';
+      const rawClusterKey = String(c.cluster_key || '').replace(/^(?:ip|device):/i, '');
+      const primaryKey = isDevice ? (c.device_id || c.device_fp || rawClusterKey) : (c.ip || rawClusterKey);
+      const displayCode = isDevice ? shortRegDeviceHash(primaryKey) : (primaryKey || 'Không rõ IP');
+      const deviceLabel = c.device_label || (Array.isArray(c.accounts) && c.accounts[0]?.device_label) || '';
+      const subLine = isDevice
+        ? [deviceLabel || 'Thiết bị trình duyệt', c.ip ? `IP: ${c.ip}` : ''].filter(Boolean).join(' • ')
+        : [deviceLabel, c.device_id ? `Device: ${shortRegDeviceHash(c.device_id)}` : ''].filter(Boolean).join(' • ') || 'Nhiều tài khoản cùng IP';
+
+      const ipBlocked = !isDevice && (c.is_ip_blocked || isIpInBlockedList(c.ip));
+      const devBlocked = isDevice && (c.is_device_blocked || isDeviceInBlockedList(c.device_id, c.device_fp));
+      const isBlocked = ipBlocked || devBlocked;
+      const isWhitelisted = !isDevice && (c.is_ip_whitelisted || isIpInWhitelist(c.ip));
+
+      const accountCount = Number(c.account_count ?? (Array.isArray(c.accounts) ? c.accounts.length : 0)) || 0;
+      const accounts24h = Number(c.accounts_24h ?? 0) || 0;
+      const blockedAttempts = Number(c.blocked_attempts ?? 0) || 0;
+
+      const purposes = Array.isArray(c.suspected_purposes) && c.suspected_purposes.length
+        ? c.suspected_purposes.slice(0, 2)
+        : (c.primary_purpose ? [c.primary_purpose] : ['Cần kiểm tra thủ công']);
+
+      const risk = getRegRiskMeta(c.risk_score, c.risk_level);
+      const statusKey = String(c.status || 'open').toLowerCase();
+      const statusLabel = statusKey === 'resolved' ? 'Đã xử lý' : (statusKey === 'dismissed' ? 'Đã bỏ qua' : 'Chưa xử lý');
+      const lastTime = formatRelativeTime(c.last_triggered_at || c.updated_at || c.created_at);
+
+      return `
+        <tr style="cursor:pointer;${statusKey === 'open' && (risk.key === 'critical' || risk.key === 'high') ? 'background:rgba(225,29,72,0.035);' : ''}" data-alert-id="${sanitize(alertId)}" data-cluster-type="${sanitize(clusterType)}" data-cluster-key="${sanitize(primaryKey)}" onclick="AdminCore.openRegAbuseInspector({ alertId: this.dataset.alertId, type: this.dataset.clusterType, key: this.dataset.clusterKey })">
+          <td>
+            <div class="reg-source-cell">
+              <div class="reg-source-top">
+                <span class="reg-type-tag ${isDevice ? 'device' : 'ip'}">
+                  <i data-lucide="${isDevice ? 'smartphone' : 'network'}"></i>
+                  ${isDevice ? 'Thiết bị' : 'IP'}
+                </span>
+                <code class="sec-ip-code" title="${sanitize(primaryKey)}">${sanitize(displayCode)}</code>
+                ${isBlocked ? '<span class="reg-flag-pill blocked">Đang chặn</span>' : ''}
+                ${isWhitelisted ? '<span class="reg-flag-pill whitelisted">Whitelist</span>' : ''}
+              </div>
+              <div class="reg-source-sub" title="${sanitize(subLine)}">${sanitize(subLine)}</div>
+            </div>
+          </td>
+          <td>
+            <div class="reg-count-main">${VN_NUMBER_FMT.format(accountCount)} TK</div>
+            <div class="reg-count-sub ${accounts24h >= 2 ? 'hot' : ''}">+${VN_NUMBER_FMT.format(accounts24h)} / 24h</div>
+            ${blockedAttempts > 0 ? `<div style="font-size:10.5px;color:#be123c;font-weight:700;margin-top:3px;">Đã chặn ${VN_NUMBER_FMT.format(blockedAttempts)} lượt</div>` : ''}
+          </td>
+          <td>
+            <div class="reg-purpose-stack">
+              ${purposes.map(p => {
+                const pm = getRegPurposeMeta(p);
+                return `<span class="reg-purpose-pill ${pm.tone}"><i data-lucide="${pm.icon}"></i><span>${sanitize(p)}</span></span>`;
+              }).join('')}
+            </div>
+          </td>
+          <td>
+            <div class="reg-risk-cell">
+              <div class="reg-risk-head">
+                <span class="reg-risk-num ${risk.key}">${risk.score}/100</span>
+                <span class="reg-risk-lvl ${risk.key}">${risk.label}</span>
+              </div>
+              <div class="reg-risk-track">
+                <div class="reg-risk-fill ${risk.key}" style="width:${risk.score}%;"></div>
+              </div>
+            </div>
+          </td>
+          <td>
+            <span class="reg-status-pill ${statusKey === 'resolved' ? 'resolved' : (statusKey === 'dismissed' ? 'dismissed' : 'open')}">
+              <span class="sec-state-dot" style="background:${statusKey === 'resolved' ? '#059669' : (statusKey === 'dismissed' ? '#78716c' : '#dc2626')};"></span>
+              ${statusLabel}
+            </span>
+            <div class="reg-status-time">${sanitize(lastTime)}</div>
+          </td>
+          <td style="text-align:right;white-space:nowrap;" onclick="event.stopPropagation()">
+            <div class="reg-row-actions">
+              <button type="button" class="btn btn-xs btn-outline" style="color:#0369a1;border-color:#bae6fd;background:#f0f9ff;padding:4px 9px;" data-alert-id="${sanitize(alertId)}" data-cluster-type="${sanitize(clusterType)}" data-cluster-key="${sanitize(primaryKey)}" onclick="AdminCore.openRegAbuseInspector({ alertId: this.dataset.alertId, type: this.dataset.clusterType, key: this.dataset.clusterKey })" title="Mở phân tích chi tiết cụm tài khoản">
+                <i data-lucide="search"></i> Kiểm tra
+              </button>
+              ${isDevice ? `
+                <button type="button" class="btn btn-xs btn-outline" style="${isBlocked ? 'border-color:#059669;color:#047857;background:#ecfdf5;' : 'border-color:#fca5a5;color:#be123c;background:#fff1f2;'}padding:4px 8px;" data-device="${sanitize(primaryKey)}" data-label="${sanitize(deviceLabel)}" data-unblock="${isBlocked ? '1' : '0'}" onclick="AdminCore.toggleRegBlockDevice(this.dataset.device, this.dataset.label, this.dataset.unblock === '1')" title="${isBlocked ? 'Gỡ chặn thiết bị này' : 'Chặn thiết bị này'}">
+                  <i data-lucide="${isBlocked ? 'unlock' : 'shield-ban'}"></i> ${isBlocked ? 'Gỡ' : 'Chặn'}
+                </button>
+              ` : `
+                <button type="button" class="btn btn-xs btn-outline" style="${isBlocked ? 'border-color:#059669;color:#047857;background:#ecfdf5;' : 'border-color:#fca5a5;color:#be123c;background:#fff1f2;'}padding:4px 8px;" data-ip="${sanitize(primaryKey)}" data-unblock="${isBlocked ? '1' : '0'}" onclick="AdminCore.toggleRegBlockIp(this.dataset.ip, this.dataset.unblock === '1')" title="${isBlocked ? 'Gỡ chặn IP này' : 'Chặn IP này'}">
+                  <i data-lucide="${isBlocked ? 'unlock' : 'shield-ban'}"></i> ${isBlocked ? 'Gỡ' : 'Chặn'}
+                </button>
+              `}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    renderScopedIcons(tbody);
+  }
+
+  function renderRegAbusePagination(visibleCount) {
+    const bar = document.getElementById('regAbusePaginationBar');
+    const info = document.getElementById('regAbusePaginationInfo');
+    const ctrls = document.getElementById('regAbusePaginationControls');
+    if (!bar || !info || !ctrls) return;
+
+    const total = Math.max(visibleCount, Number(regAbusePaginationMeta.total) || visibleCount);
+    const totalPages = Math.max(1, Number(regAbusePaginationMeta.totalPages) || 1);
+    const page = Math.max(1, Number(regAbusePaginationMeta.page) || currentRegAbusePage || 1);
+
+    if (visibleCount === 0 && totalPages <= 1) {
+      bar.style.display = 'none';
+      return;
+    }
+
+    bar.style.display = 'flex';
+    info.innerHTML = `
+      <span>Hiển thị <strong>${VN_NUMBER_FMT.format(visibleCount)}</strong> / <strong>${VN_NUMBER_FMT.format(total)}</strong> cụm đáng ngờ</span>
+      <span class="pagination-badge-pill">Trang <b>${page}</b> / <b>${totalPages}</b></span>
+    `;
+
+    if (totalPages <= 1) {
+      ctrls.innerHTML = `<button type="button" class="btn btn-xs btn-primary" disabled style="padding:4px 10px;font-weight:700;">1</button>`;
+      return;
+    }
+
+    ctrls.innerHTML = `
+      <button type="button" class="btn btn-xs btn-outline" ${page <= 1 ? 'disabled' : ''} onclick="AdminCore.changeRegAbusePage(${page - 1})">Trước</button>
+      <span style="font-size:12px;font-weight:700;padding:0 6px;color:var(--text-secondary);">${page} / ${totalPages}</span>
+      <button type="button" class="btn btn-xs btn-outline" ${page >= totalPages ? 'disabled' : ''} onclick="AdminCore.changeRegAbusePage(${page + 1})">Sau</button>
+    `;
+  }
+
+  function renderRegBlockedLists() {
+    const ipListEl = document.getElementById('regBlockedIpsList');
+    const devListEl = document.getElementById('regBlockedDevicesList');
+    const ipBadge = document.getElementById('regBlockedIpCountBadge');
+    const devBadge = document.getElementById('regBlockedDeviceCountBadge');
+
+    if (ipBadge) ipBadge.textContent = VN_NUMBER_FMT.format(cachedRegBlockedIps.length || 0);
+    if (devBadge) devBadge.textContent = VN_NUMBER_FMT.format(cachedRegBlockedDevices.length || 0);
+
+    if (ipListEl) {
+      if (!cachedRegBlockedIps.length) {
+        ipListEl.innerHTML = `
+          <div class="sec-empty-box">
+            <i data-lucide="shield-check" style="width:24px;height:24px;color:var(--emerald);margin-bottom:6px;"></i>
+            <div>Chưa có địa chỉ IP nào bị chặn đăng ký.</div>
+          </div>
+        `;
+      } else {
+        ipListEl.innerHTML = cachedRegBlockedIps.map(item => {
+          const ip = typeof item === 'string' ? item : (item.ip || '');
+          const reason = (typeof item === 'object' && item.reason) ? item.reason : 'Chặn spam đăng ký';
+          const by = (typeof item === 'object' && item.blocked_by) ? item.blocked_by : 'Admin';
+          const at = (typeof item === 'object' && item.blocked_at) ? formatRegDateTime(item.blocked_at) : '—';
+          return `
+            <div class="reg-entity-item">
+              <div class="reg-entity-main">
+                <div class="reg-entity-top">
+                  <code class="sec-ip-code">${sanitize(ip)}</code>
+                  <span class="reg-flag-pill blocked">Đã chặn</span>
+                </div>
+                <div class="reg-entity-note">${sanitize(reason)}</div>
+                <div class="reg-entity-meta">Bởi: <strong>${sanitize(by)}</strong> • ${sanitize(at)}</div>
+              </div>
+              <button type="button" class="btn btn-xs btn-outline" style="border-color:#059669;color:#047857;background:#ecfdf5;flex-shrink:0;" data-ip="${sanitize(ip)}" onclick="AdminCore.toggleRegBlockIp(this.dataset.ip, true)">
+                <i data-lucide="unlock"></i> Gỡ chặn
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+      renderScopedIcons(ipListEl);
+    }
+
+    if (devListEl) {
+      if (!cachedRegBlockedDevices.length) {
+        devListEl.innerHTML = `
+          <div class="sec-empty-box">
+            <i data-lucide="smartphone" style="width:24px;height:24px;color:var(--emerald);margin-bottom:6px;"></i>
+            <div>Chưa có thiết bị nào bị chặn đăng ký.</div>
+          </div>
+        `;
+      } else {
+        devListEl.innerHTML = cachedRegBlockedDevices.map(item => {
+          const hash = typeof item === 'string' ? item : (item.device_hash || item.deviceHash || '');
+          const label = (typeof item === 'object' && item.label) ? item.label : 'Thiết bị trình duyệt';
+          const reason = (typeof item === 'object' && item.reason) ? item.reason : 'Chặn spam đa tài khoản';
+          const by = (typeof item === 'object' && item.blocked_by) ? item.blocked_by : 'Admin';
+          const at = (typeof item === 'object' && item.blocked_at) ? formatRegDateTime(item.blocked_at) : '—';
+          return `
+            <div class="reg-entity-item">
+              <div class="reg-entity-main">
+                <div class="reg-entity-top">
+                  <code class="sec-ip-code" title="${sanitize(hash)}">${sanitize(shortRegDeviceHash(hash))}</code>
+                  <span class="reg-type-tag device">${sanitize(label)}</span>
+                </div>
+                <div class="reg-entity-note">${sanitize(reason)}</div>
+                <div class="reg-entity-meta">Bởi: <strong>${sanitize(by)}</strong> • ${sanitize(at)}</div>
+              </div>
+              <button type="button" class="btn btn-xs btn-outline" style="border-color:#059669;color:#047857;background:#ecfdf5;flex-shrink:0;" data-device="${sanitize(hash)}" data-label="${sanitize(label)}" onclick="AdminCore.toggleRegBlockDevice(this.dataset.device, this.dataset.label, true)">
+                <i data-lucide="unlock"></i> Gỡ chặn
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+      renderScopedIcons(devListEl);
+    }
+  }
+
+  function renderRegWhitelist() {
+    const el = document.getElementById('regWhitelistIpsList');
+    if (!el) return;
+
+    if (!cachedRegWhitelistedIps.length) {
+      el.innerHTML = `
+        <div class="sec-empty-box">
+          <i data-lucide="wifi" style="width:24px;height:24px;color:#0284c7;margin-bottom:6px;"></i>
+          <div>Chưa có IP tin cậy (Whitelist) nào. Thêm IP WiFi văn phòng, quán net hoặc trường học để bỏ qua giới hạn IP.</div>
+        </div>
+      `;
+      renderScopedIcons(el);
+      return;
+    }
+
+    el.innerHTML = cachedRegWhitelistedIps.map(item => {
+      const ip = typeof item === 'string' ? item : (item.ip || '');
+      const note = (typeof item === 'object' && item.note) ? item.note : 'IP WiFi dùng chung tin cậy';
+      const by = (typeof item === 'object' && item.added_by) ? item.added_by : 'Admin';
+      const at = (typeof item === 'object' && item.added_at) ? formatRegDateTime(item.added_at) : '—';
+      return `
+        <div class="reg-entity-item">
+          <div class="reg-entity-main">
+            <div class="reg-entity-top">
+              <code class="sec-ip-code">${sanitize(ip)}</code>
+              <span class="reg-flag-pill whitelisted">Tin cậy (Whitelist)</span>
+            </div>
+            <div class="reg-entity-note">${sanitize(note)}</div>
+            <div class="reg-entity-meta">Thêm bởi: <strong>${sanitize(by)}</strong> • ${sanitize(at)}</div>
+          </div>
+          <button type="button" class="btn btn-xs btn-outline" style="border-color:#fca5a5;color:#be123c;background:#fff1f2;flex-shrink:0;" data-ip="${sanitize(ip)}" onclick="AdminCore.toggleRegWhitelistIp(this.dataset.ip, true)">
+            <i data-lucide="trash-2"></i> Gỡ
+          </button>
+        </div>
+      `;
+    }).join('');
+    renderScopedIcons(el);
+  }
+
+  function switchRegAbuseSubview(view, btn) {
+    const valid = ['clusters', 'blocked', 'whitelist'];
+    const target = valid.includes(view) ? view : 'clusters';
+    currentRegAbuseSubview = target;
+
+    document.querySelectorAll('.reg-subview-btn').forEach(b => {
+      const match = b.getAttribute('data-reg-subview') === target;
+      b.classList.toggle('active', match);
+      b.setAttribute('aria-selected', match ? 'true' : 'false');
+    });
+    if (btn) {
+      btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
+    }
+
+    const panes = {
+      clusters: document.getElementById('regSubviewClusters'),
+      blocked: document.getElementById('regSubviewBlocked'),
+      whitelist: document.getElementById('regSubviewWhitelist')
+    };
+    Object.keys(panes).forEach(k => {
+      if (panes[k]) panes[k].classList.toggle('active', k === target);
+    });
+
+    if (target === 'blocked') {
+      document.querySelectorAll('[data-reg-kpi]').forEach(c => {
+        c.classList.toggle('is-active', c.getAttribute('data-reg-kpi') === 'blocked');
+      });
+    }
+
+    if (panes[target]) renderScopedIcons(panes[target]);
+  }
+
+  function toggleRegPolicyBody() {
+    const card = document.querySelector('.reg-policy-card');
+    const btn = document.getElementById('btnToggleRegPolicy');
+    if (!card) return;
+    const isCollapsed = card.classList.toggle('is-collapsed');
+    if (btn) {
+      btn.setAttribute('aria-expanded', String(!isCollapsed));
+      btn.innerHTML = isCollapsed
+        ? '<i data-lucide="chevron-down"></i><span>Mở rộng</span>'
+        : '<i data-lucide="chevron-up"></i><span>Thu gọn</span>';
+      renderScopedIcons(btn);
+    }
+  }
+
+  function filterRegAbuse(filter, btn) {
+    currentRegAbuseFilter = filter || 'all';
+    currentRegAbusePage = 1;
+    document.querySelectorAll('.reg-filter-btn').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-reg-filter') === currentRegAbuseFilter);
+    });
+    document.querySelectorAll('[data-reg-kpi]').forEach(c => {
+      c.classList.toggle('is-active', c.getAttribute('data-reg-kpi') === currentRegAbuseFilter);
+    });
+    if (btn) btn.classList.add('active');
+    loadRegAbuseOverview(false);
+  }
+
+  function filterRegAbuseFromKpi(kpiKey) {
+    switchRegAbuseSubview('clusters');
+    filterRegAbuse(kpiKey);
+  }
+
+  function searchRegAbuse(query) {
+    clearTimeout(regAbuseSearchTimer);
+    regAbuseSearchTimer = setTimeout(() => {
+      currentRegAbuseSearch = String(query || '').trim();
+      currentRegAbusePage = 1;
+      loadRegAbuseOverview(false);
+    }, 220);
+  }
+
+  function changeRegAbusePage(page) {
+    currentRegAbusePage = Math.max(1, Number(page) || 1);
+    loadRegAbuseOverview(false);
+  }
+
+  async function saveRegAbusePolicy() {
+    const maxIp = parseInt(document.getElementById('regPolicyMaxIp24h')?.value, 10);
+    const maxDev = parseInt(document.getElementById('regPolicyMaxDevice24h')?.value, 10);
+    const alertIp = parseInt(document.getElementById('regPolicyAlertIp')?.value, 10);
+    const alertDev = parseInt(document.getElementById('regPolicyAlertDevice')?.value, 10);
+    const mode = document.getElementById('regPolicyActionMode')?.value || 'soft_limit';
+
+    if ([maxIp, maxDev, alertIp, alertDev].some(v => isNaN(v) || v < 1 || v > 100)) {
+      showToast('Các ngưỡng số lượng phải nằm trong khoảng 1 đến 100.', 'warning');
+      return;
+    }
+
+    const btn = document.getElementById('btnSaveRegAbusePolicy');
+    const origHtml = btn ? btn.innerHTML : '';
+    const token = getAdminToken();
+    try {
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i><span>Đang lưu...</span>';
+        renderScopedIcons(btn);
+      }
+
+      const res = await fetch('/api/admin/security/reg-abuse/policy', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          max_accounts_per_ip_24h: maxIp,
+          max_accounts_per_device_24h: maxDev,
+          alert_threshold_ip: alertIp,
+          alert_threshold_device: alertDev,
+          action_mode: mode
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || data.success === false) {
+        throw new Error(data.message || 'Không thể lưu chính sách chống spam');
+      }
+
+      cachedRegAbusePolicy = {
+        max_accounts_per_ip_24h: maxIp,
+        max_accounts_per_device_24h: maxDev,
+        alert_threshold_ip: alertIp,
+        alert_threshold_device: alertDev,
+        action_mode: mode
+      };
+      renderRegPolicyModeBadge(mode);
+      showToast(data.message || 'Đã cập nhật chính sách chống spam đăng ký!', 'success');
+    } catch (err) {
+      showToast(err.message || 'Lỗi khi lưu chính sách.', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml || '<i data-lucide="save"></i><span>Lưu chính sách</span>';
+        renderScopedIcons(btn);
+      }
+    }
+  }
+
+  async function quickManualBlockIp() {
+    const ipInput = document.getElementById('regQuickBlockIpInput');
+    const reasonInput = document.getElementById('regQuickBlockReasonInput');
+    const ip = String(ipInput?.value || '').trim();
+    const reason = String(reasonInput?.value || '').trim() || 'Chặn thủ công từ Trung Tâm An Ninh';
+    if (!ip) {
+      showToast('Vui lòng nhập địa chỉ IP cần chặn.', 'warning');
+      if (ipInput) ipInput.focus();
+      return;
+    }
+    const done = await toggleRegBlockIp(ip, false, reason, true);
+    if (done) {
+      if (ipInput) ipInput.value = '';
+      if (reasonInput) reasonInput.value = '';
+    }
+  }
+
+  async function quickManualWhitelistIp() {
+    const ipInput = document.getElementById('regWhitelistIpInput');
+    const noteInput = document.getElementById('regWhitelistNoteInput');
+    const ip = String(ipInput?.value || '').trim();
+    const note = String(noteInput?.value || '').trim() || 'IP WiFi dùng chung tin cậy';
+    if (!ip) {
+      showToast('Vui lòng nhập địa chỉ IP cần thêm vào Whitelist.', 'warning');
+      if (ipInput) ipInput.focus();
+      return;
+    }
+    const done = await toggleRegWhitelistIp(ip, false, note, true);
+    if (done) {
+      if (ipInput) ipInput.value = '';
+      if (noteInput) noteInput.value = '';
+    }
+  }
+
+  async function toggleRegBlockIp(ip, shouldUnblock = false, reason = '', skipConfirm = false) {
+    const cleanIp = String(ip || '').trim();
+    if (!cleanIp) return false;
+    if (!skipConfirm) {
+      const ok = await showConfirmDialog({
+        title: shouldUnblock ? 'Gỡ chặn địa chỉ IP' : 'Chặn đăng ký từ địa chỉ IP',
+        message: shouldUnblock
+          ? `Bạn có chắc muốn gỡ chặn đăng ký cho IP ${cleanIp} không?`
+          : `Chặn toàn bộ lượt đăng ký tài khoản mới từ IP ${cleanIp}?`,
+        confirmText: shouldUnblock ? 'Gỡ chặn IP' : 'Chặn IP ngay',
+        cancelText: 'Hủy',
+        danger: !shouldUnblock
+      });
+      if (!ok) return false;
+    }
+
+    const token = getAdminToken();
+    try {
+      const res = await fetch('/api/admin/security/reg-abuse/block-ip', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          ip: cleanIp,
+          reason: reason || (shouldUnblock ? 'Gỡ chặn từ Trung Tâm An Ninh' : 'Chặn IP spam đăng ký đa tài khoản'),
+          unblock: !!shouldUnblock
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || data.success === false) {
+        throw new Error(data.message || 'Thao tác với IP thất bại');
+      }
+      showToast(data.message || (shouldUnblock ? `Đã gỡ chặn IP ${cleanIp}` : `Đã chặn đăng ký từ IP ${cleanIp}`), 'success');
+      await loadRegAbuseOverview(true);
+      if (currentInspectedCluster && document.getElementById('slideDrawer')?.classList.contains('open')) {
+        await refreshCurrentRegInspector();
+      }
+      fetchNotifications(false);
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Lỗi kết nối khi cập nhật trạng thái IP.', 'error');
+      return false;
+    }
+  }
+
+  async function toggleRegBlockDevice(deviceHash, label = '', shouldUnblock = false, reason = '', skipConfirm = false) {
+    const cleanHash = String(deviceHash || '').trim();
+    if (!cleanHash) return false;
+    if (!skipConfirm) {
+      const ok = await showConfirmDialog({
+        title: shouldUnblock ? 'Gỡ chặn thiết bị' : 'Chặn đăng ký từ thiết bị này',
+        message: shouldUnblock
+          ? `Gỡ chặn thiết bị ${shortRegDeviceHash(cleanHash)}${label ? ` (${label})` : ''}?`
+          : `Chặn tất cả lượt đăng ký tài khoản mới từ thiết bị ${shortRegDeviceHash(cleanHash)}${label ? ` (${label})` : ''}?`,
+        confirmText: shouldUnblock ? 'Gỡ chặn Thiết Bị' : 'Chặn Thiết Bị',
+        cancelText: 'Hủy',
+        danger: !shouldUnblock
+      });
+      if (!ok) return false;
+    }
+
+    const token = getAdminToken();
+    try {
+      const res = await fetch('/api/admin/security/reg-abuse/block-device', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          device_hash: cleanHash,
+          label: label || 'Thiết bị trình duyệt',
+          reason: reason || (shouldUnblock ? 'Gỡ chặn thiết bị' : 'Chặn thiết bị tạo nhiều tài khoản clone'),
+          unblock: !!shouldUnblock
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || data.success === false) {
+        throw new Error(data.message || 'Thao tác với thiết bị thất bại');
+      }
+      showToast(data.message || (shouldUnblock ? 'Đã gỡ chặn thiết bị!' : 'Đã chặn thiết bị thành công!'), 'success');
+      await loadRegAbuseOverview(true);
+      if (currentInspectedCluster && document.getElementById('slideDrawer')?.classList.contains('open')) {
+        await refreshCurrentRegInspector();
+      }
+      fetchNotifications(false);
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Lỗi kết nối khi cập nhật trạng thái thiết bị.', 'error');
+      return false;
+    }
+  }
+
+  async function toggleRegWhitelistIp(ip, shouldRemove = false, note = '', skipConfirm = false) {
+    const cleanIp = String(ip || '').trim();
+    if (!cleanIp) return false;
+    if (!skipConfirm) {
+      const ok = await showConfirmDialog({
+        title: shouldRemove ? 'Gỡ IP khỏi Whitelist' : 'Đưa IP vào danh sách Tin Cậy (Whitelist)',
+        message: shouldRemove
+          ? `Gỡ IP ${cleanIp} khỏi danh sách IP tin cậy? Giới hạn đăng ký theo IP sẽ áp dụng lại.`
+          : `Đánh dấu IP ${cleanIp} là WiFi chung / Quán Net tin cậy để bỏ qua giới hạn theo IP?`,
+        confirmText: shouldRemove ? 'Gỡ Whitelist' : 'Thêm Whitelist',
+        cancelText: 'Hủy',
+        danger: !!shouldRemove
+      });
+      if (!ok) return false;
+    }
+
+    const token = getAdminToken();
+    try {
+      const res = await fetch('/api/admin/security/reg-abuse/whitelist-ip', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          ip: cleanIp,
+          note: note || 'WiFi dùng chung / Quán Net',
+          remove: !!shouldRemove
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || data.success === false) {
+        throw new Error(data.message || 'Không thể cập nhật Whitelist IP');
+      }
+      showToast(data.message || (shouldRemove ? `Đã gỡ IP ${cleanIp} khỏi Whitelist` : `Đã thêm IP ${cleanIp} vào Whitelist`), 'success');
+      await loadRegAbuseOverview(true);
+      if (currentInspectedCluster && document.getElementById('slideDrawer')?.classList.contains('open')) {
+        await refreshCurrentRegInspector();
+      }
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Lỗi kết nối khi cập nhật Whitelist.', 'error');
+      return false;
+    }
+  }
+
+  async function updateRegAlertStatus(alertId, status) {
+    const cleanId = String(alertId || '').trim();
+    if (!cleanId) {
+      showToast('Không xác định được mã cảnh báo để cập nhật.', 'warning');
+      return;
+    }
+    const noteEl = document.getElementById('regInspectorAdminNote');
+    const adminNote = String(noteEl?.value || '').trim();
+    const token = getAdminToken();
+    try {
+      const res = await fetch(`/api/admin/security/reg-abuse/alerts/${encodeURIComponent(cleanId)}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ status, admin_note: adminNote })
+      });
+      const data = await res.json();
+      if (!res.ok || data.success === false) {
+        throw new Error(data.message || 'Không thể cập nhật trạng thái cảnh báo');
+      }
+      const label = status === 'resolved' ? 'Đã xử lý' : (status === 'dismissed' ? 'Đã bỏ qua' : 'Mở lại');
+      showToast(data.message || `Đã chuyển cảnh báo sang trạng thái: ${label}`, 'success');
+      await loadRegAbuseOverview(true);
+      if (currentInspectedCluster && document.getElementById('slideDrawer')?.classList.contains('open')) {
+        await refreshCurrentRegInspector();
+      }
+      fetchNotifications(false);
+    } catch (err) {
+      showToast(err.message || 'Lỗi cập nhật trạng thái cảnh báo.', 'error');
+    }
+  }
+
+  function normalizeInspectedClusterPayload(json, fallbackParams) {
+    const root = (json && typeof json === 'object' && json.data && typeof json.data === 'object')
+      ? json.data
+      : ((json && json.cluster) ? json.cluster : (json || {}));
+
+    const alertObj = root.alert && typeof root.alert === 'object' ? root.alert : root;
+    const intentObj = root.intent && typeof root.intent === 'object' ? root.intent : alertObj;
+    const rawAccounts = Array.isArray(root.accounts)
+      ? root.accounts
+      : (Array.isArray(alertObj.accounts) ? alertObj.accounts : []);
+
+    const accounts = rawAccounts.map(a => ({
+      user_id: String(a.user_id || a.id || a._id || ''),
+      name: a.name || a.display_name || (a.email ? String(a.email).split('@')[0] : 'Thành viên'),
+      email: a.email || '',
+      role: String(a.role || 'user').toLowerCase(),
+      is_blocked: Boolean(a.is_blocked ?? a.blocked ?? false),
+      is_protected_admin: Boolean(a.is_protected_admin ?? false),
+      is_primary_account: Boolean(a.is_primary_account ?? false),
+      is_temp_mail: Boolean(a.isTempMail ?? a.is_temp_mail ?? false),
+      has_xu_activity: Boolean(a.hasXuActivity ?? a.has_xu_activity ?? false),
+      avatar_url: a.avatar_url || '',
+      registered_at: a.registered_at || a.created_at || null,
+      ip: a.ip || alertObj.ip || '',
+      device_id: a.device_id || alertObj.device_id || '',
+      device_fp: a.device_fp || alertObj.device_fp || '',
+      device_label: a.device_label || alertObj.device_label || '',
+      coins: Number(a.xu ?? a.coins ?? a.xu_lifetime ?? a.gamification?.coins ?? 0) || 0,
+      checkin_count: Number(a.streak ?? a.checkin_count ?? a.checkins ?? a.gamification?.total_checkins ?? 0) || 0,
+      comments_count: Number(a.commentCount ?? a.comments_count ?? a.comment_count ?? a.comments ?? 0) || 0,
+      watch_count: Number(a.distinctMoviesWatched ?? a.watchCount ?? a.watch_count ?? a.watched_count ?? a.movies_watched ?? a.watch_history_count ?? 0) || 0
+    }));
+
+    const ip = root.ip || alertObj.ip || (accounts[0]?.ip) || (fallbackParams?.type === 'ip' ? fallbackParams.key : '');
+    const deviceId = root.device_id || alertObj.device_id || (accounts[0]?.device_id) || (fallbackParams?.type === 'device' ? fallbackParams.key : '');
+    const deviceFp = root.device_fp || alertObj.device_fp || (accounts[0]?.device_fp) || '';
+    const deviceLabel = root.device_label || alertObj.device_label || (accounts[0]?.device_label) || 'Trình duyệt Web';
+
+    const statusFlags = root.flags || root.policy_status || {};
+    return {
+      alert_id: String(alertObj._id || alertObj.id || root.alert_id || fallbackParams?.alertId || ''),
+      cluster_type: String(alertObj.cluster_type || root.cluster_type || fallbackParams?.type || (deviceId && !ip ? 'device' : 'ip')).toLowerCase(),
+      cluster_key: String(alertObj.cluster_key || root.cluster_key || fallbackParams?.key || ip || deviceId || ''),
+      ip,
+      device_id: deviceId,
+      device_fp: deviceFp,
+      device_label: deviceLabel,
+      account_count: Number(alertObj.account_count ?? root.account_count ?? accounts.length) || accounts.length,
+      accounts_24h: Number(alertObj.accounts_24h ?? root.accounts_24h ?? 0) || 0,
+      blocked_attempts: Number(alertObj.blocked_attempts ?? root.blocked_attempts ?? 0) || 0,
+      risk_score: Number(intentObj.risk_score ?? alertObj.risk_score ?? 0) || 0,
+      risk_level: String(intentObj.risk_level || alertObj.risk_level || 'low').toLowerCase(),
+      suspected_purposes: Array.isArray(intentObj.suspected_purposes) && intentObj.suspected_purposes.length
+        ? intentObj.suspected_purposes
+        : (alertObj.primary_purpose ? [alertObj.primary_purpose] : ['Cần kiểm tra hành vi']),
+      primary_purpose: intentObj.primary_purpose || alertObj.primary_purpose || '',
+      evidence_tags: Array.isArray(intentObj.evidence_tags) ? intentObj.evidence_tags : (Array.isArray(alertObj.evidence_tags) ? alertObj.evidence_tags : []),
+      recommended_action: intentObj.recommended_action || alertObj.recommended_action || 'Kiểm tra danh sách tài khoản bên dưới trước khi khóa hoặc chặn.',
+      status: String(alertObj.status || 'open').toLowerCase(),
+      admin_note: alertObj.admin_note || '',
+      last_triggered_at: alertObj.last_triggered_at || alertObj.updated_at || alertObj.created_at || null,
+      is_ip_blocked: Boolean(root.is_ip_blocked ?? statusFlags.is_ip_blocked ?? isIpInBlockedList(ip)),
+      is_device_blocked: Boolean(root.is_device_blocked ?? statusFlags.is_device_blocked ?? isDeviceInBlockedList(deviceId, deviceFp)),
+      is_ip_whitelisted: Boolean(root.is_ip_whitelisted ?? statusFlags.is_ip_whitelisted ?? isIpInWhitelist(ip)),
+      accounts
+    };
+  }
+
+  let lastRegInspectorQuery = null;
+
+  async function refreshCurrentRegInspector() {
+    if (!lastRegInspectorQuery) return;
+    await openRegAbuseInspector(lastRegInspectorQuery, true);
+  }
+
+  async function openRegAbuseInspector(params, isRefresh = false) {
+    const q = params && typeof params === 'object' ? params : { alertId: String(params || '') };
+    lastRegInspectorQuery = q;
+    selectedClusterUserIds = new Set();
+
+    const initialSubtitle = q.key
+      ? `${q.type === 'device' ? 'Thiết bị' : 'IP'}: ${q.type === 'device' ? shortRegDeviceHash(q.key) : q.key}`
+      : (q.alertId ? `Mã cảnh báo: ${q.alertId}` : 'Đang nạp dữ liệu cụm tài khoản');
+
+    if (!isRefresh) {
+      openDrawer('Kiểm Tra Cụm Đăng Ký', initialSubtitle, {
+        icon: 'shield-alert',
+        drawerClass: 'sec-cluster-drawer',
+        statusHtml: '<span class="reg-status-pill open"><i data-lucide="loader-2" class="spin" style="width:11px;height:11px;"></i> Đang phân tích</span>'
+      });
+    }
+
+    const content = document.getElementById('drawerContent');
+    const primaryBtn = document.getElementById('drawerPrimaryBtn');
+    const footerMeta = document.getElementById('drawerFooterMeta');
+
+    if (primaryBtn) {
+      primaryBtn.style.display = 'inline-flex';
+      primaryBtn.innerHTML = '<i data-lucide="refresh-cw" style="width:14px;height:14px;"></i> Làm mới cụm';
+      primaryBtn.onclick = () => refreshCurrentRegInspector();
+      renderScopedIcons(primaryBtn);
+    }
+
+    if (content && !isRefresh) {
+      content.innerHTML = `
+        <div style="padding:40px 20px;text-align:center;color:var(--text-muted);">
+          <i data-lucide="loader-2" class="spin" style="width:26px;height:26px;color:#be123c;"></i>
+          <p style="margin-top:10px;font-size:13px;">Đang truy vấn hành vi Xu, bình luận, lịch sử xem và trạng thái tài khoản...</p>
+        </div>
+      `;
+      renderScopedIcons(content);
+    }
+
+    const qs = new URLSearchParams();
+    if (q.alertId) qs.set('alertId', q.alertId);
+    if (q.type) qs.set('type', q.type);
+    if (q.key) qs.set('key', q.key);
+
+    const token = getAdminToken();
+    try {
+      const res = await fetch(`/api/admin/security/reg-abuse/cluster?${qs.toString()}`, {
+        headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+        credentials: 'same-origin',
+        signal: getPageSignal()
+      });
+      if (!res.ok) throw new Error('Không thể tải chi tiết cụm đăng ký');
+      const json = await res.json();
+      if (json && json.success === false) throw new Error(json.message || 'Lỗi tải chi tiết cụm');
+
+      currentInspectedCluster = normalizeInspectedClusterPayload(json, q);
+      renderRegClusterInspectorDrawer(currentInspectedCluster);
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+      console.error('[Cluster Inspector Error]:', err);
+      if (content) {
+        content.innerHTML = `
+          <div class="reg-insp-card" style="text-align:center;padding:28px 18px;">
+            <i data-lucide="alert-triangle" style="width:28px;height:28px;color:#be123c;margin-bottom:8px;"></i>
+            <div style="font-size:13.5px;font-weight:700;color:#991b1b;">Không thể tải chi tiết cụm tài khoản</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">${sanitize(err.message)}</div>
+          </div>
+        `;
+        renderScopedIcons(content);
+      }
+      if (footerMeta) footerMeta.style.display = 'none';
+    }
+  }
+
+  function getOldestClusterAccountId(accounts) {
+    if (!Array.isArray(accounts) || !accounts.length) return '';
+    const explicitPrimary = accounts.find(acc => acc && acc.is_primary_account && acc.user_id);
+    if (explicitPrimary) return explicitPrimary.user_id;
+    let oldest = null;
+    accounts.forEach(acc => {
+      if (!acc || !acc.user_id) return;
+      const t = acc.registered_at ? new Date(acc.registered_at).getTime() : Infinity;
+      if (!oldest || t < oldest.time) {
+        oldest = { id: acc.user_id, time: t };
+      }
+    });
+    return oldest ? oldest.id : (accounts[0]?.user_id || '');
+  }
+
+  function isProtectedAdminAccount(acc) {
+    if (!acc) return false;
+    if (acc.is_protected_admin) return true;
+    const r = String(acc.role || '').toLowerCase();
+    return r === 'admin' || r === 'superadmin' || r === 'super_admin';
+  }
+
+  function renderRegClusterInspectorDrawer(cluster) {
+    const content = document.getElementById('drawerContent');
+    const titleEl = document.getElementById('drawerTitle');
+    const subtitleEl = document.getElementById('drawerSubtitle');
+    const statusSlot = document.getElementById('drawerStatusSlot');
+    const footerMeta = document.getElementById('drawerFooterMeta');
+    if (!content || !cluster) return;
+
+    const risk = getRegRiskMeta(cluster.risk_score, cluster.risk_level);
+    const isDevice = cluster.cluster_type === 'device';
+    const deviceHash = cluster.device_id || cluster.device_fp || '';
+    const oldestUserId = getOldestClusterAccountId(cluster.accounts);
+
+    if (titleEl) {
+      titleEl.textContent = isDevice ? 'Kiểm Tra Cụm Thiết Bị Đa Tài Khoản' : 'Kiểm Tra Cụm IP Đăng Ký Đa Tài Khoản';
+    }
+    if (subtitleEl) {
+      const subKey = isDevice ? shortRegDeviceHash(deviceHash || cluster.cluster_key) : (cluster.ip || cluster.cluster_key);
+      subtitleEl.textContent = `${isDevice ? 'Thiết bị' : 'IP'} ${subKey} • ${VN_NUMBER_FMT.format(cluster.account_count)} tài khoản (${VN_NUMBER_FMT.format(cluster.accounts_24h)} trong 24h)`;
+    }
+    if (statusSlot) {
+      const pillTone = risk.key === 'low' ? 'emerald' : (risk.key === 'medium' ? 'amber' : 'rose');
+      statusSlot.innerHTML = `<span class="reg-purpose-pill ${pillTone}" style="font-size:10.5px;font-weight:800;">${risk.label} • ${risk.score}/100</span>`;
+      statusSlot.style.display = '';
+    }
+
+    if (footerMeta) {
+      const stLabel = cluster.status === 'resolved' ? 'Đã xử lý' : (cluster.status === 'dismissed' ? 'Đã bỏ qua' : 'Đang mở');
+      footerMeta.innerHTML = `<span style="font-size:11.5px;color:var(--text-muted);font-weight:600;">Trạng thái: <strong style="color:var(--text-primary);">${stLabel}</strong> • Cập nhật ${sanitize(formatRelativeTime(cluster.last_triggered_at))}</span>`;
+      footerMeta.style.display = 'flex';
+    }
+
+    const sortedAccounts = (cluster.accounts || []).slice().sort((a, b) => {
+      const ta = a.registered_at ? new Date(a.registered_at).getTime() : 0;
+      const tb = b.registered_at ? new Date(b.registered_at).getTime() : 0;
+      return ta - tb;
+    });
+
+    const accountsHtml = sortedAccounts.length
+      ? sortedAccounts.map(acc => {
+          const isAdmin = isProtectedAdminAccount(acc);
+          const isOldest = acc.is_primary_account || (oldestUserId && acc.user_id === oldestUserId);
+          const isChecked = selectedClusterUserIds.has(acc.user_id);
+          const canSelect = !!acc.user_id && !isAdmin;
+          const statusBadge = acc.is_blocked
+            ? '<span class="badge badge-rose" style="font-size:10px;">Đã khóa</span>'
+            : '<span class="badge badge-emerald" style="font-size:10px;">Hoạt động</span>';
+          const roleTag = isAdmin
+            ? '<span class="reg-acc-admin-pill">ADMIN • Bảo vệ</span>'
+            : (acc.role === 'vip' ? '<span class="badge badge-amber" style="font-size:10px;">VIP</span>' : '');
+          const tempMailTag = acc.is_temp_mail
+            ? '<span class="reg-flag-pill blocked">Email tạm</span>'
+            : '';
+
+          return `
+            <div class="reg-acc-row ${isChecked ? 'is-selected' : ''} ${acc.is_blocked ? 'is-blocked' : ''}" data-acc-row="${sanitize(acc.user_id)}">
+              <input type="checkbox" class="reg-acc-check" data-user-id="${sanitize(acc.user_id)}" ${isChecked ? 'checked' : ''} ${!canSelect ? 'disabled title="Tài khoản quản trị được bảo vệ khỏi khóa hàng loạt"' : ''} onchange="AdminCore.toggleClusterAccountSelect(this.dataset.userId, this.checked)">
+              <div class="reg-acc-info">
+                <div class="reg-acc-head">
+                  <div class="reg-acc-name-group">
+                    <span class="reg-acc-name">${sanitize(acc.name)}</span>
+                    ${isOldest ? '<span class="reg-acc-orig-pill">TK Gốc</span>' : ''}
+                    ${roleTag}
+                    ${tempMailTag}
+                  </div>
+                  ${statusBadge}
+                </div>
+                <div class="reg-acc-email">${sanitize(acc.email || 'Không có email')} • ĐK: ${sanitize(formatRegDateTime(acc.registered_at))} (${sanitize(formatRelativeTime(acc.registered_at))})</div>
+                <div class="reg-acc-metrics">
+                  <span class="reg-metric-chip ${acc.coins > 0 || acc.has_xu_activity ? 'xu' : ''}"><i data-lucide="coins"></i> ${VN_NUMBER_FMT.format(acc.coins)} Xu</span>
+                  <span class="reg-metric-chip"><i data-lucide="message-square"></i> ${VN_NUMBER_FMT.format(acc.comments_count)} bình luận</span>
+                  <span class="reg-metric-chip ${acc.watch_count === 0 && (acc.coins > 0 || acc.has_xu_activity) ? 'zero-watch' : ''}"><i data-lucide="film"></i> ${VN_NUMBER_FMT.format(acc.watch_count)} phim đã xem</span>
+                  ${acc.checkin_count > 0 ? `<span class="reg-metric-chip xu"><i data-lucide="calendar-check"></i> Chuỗi ${VN_NUMBER_FMT.format(acc.checkin_count)} ngày</span>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')
+      : '<div class="sec-empty-box">Chưa có danh sách tài khoản chi tiết trong cụm này.</div>';
+
+    const evidenceHtml = (cluster.evidence_tags && cluster.evidence_tags.length)
+      ? `<ul class="reg-insp-evidence-list">${cluster.evidence_tags.map(tag => `
+          <li class="reg-insp-evidence-item">
+            <i data-lucide="alert-circle"></i>
+            <span>${sanitize(tag)}</span>
+          </li>
+        `).join('')}</ul>`
+      : '<div style="font-size:12px;color:var(--text-muted);margin-top:8px;">Chưa phát hiện dấu hiệu hành vi bất thường bổ sung.</div>';
+
+    const scoreBoxClass = risk.key === 'low' ? 'low' : (risk.key === 'medium' ? 'medium' : '');
+
+    content.innerHTML = `
+      <!-- 1. Header & Risk Summary Card -->
+      <div class="reg-insp-card">
+        <div class="reg-insp-card-title">
+          <span class="reg-insp-card-title-left"><i data-lucide="radar"></i> Tổng Quan Cụm &amp; Mức Độ Rủi Ro</span>
+          ${cluster.blocked_attempts > 0 ? `<span class="reg-flag-pill blocked">Đã chặn ${VN_NUMBER_FMT.format(cluster.blocked_attempts)} lượt ĐK</span>` : ''}
+        </div>
+        <div class="reg-insp-summary-grid">
+          <div class="reg-insp-meta-list">
+            <div class="reg-insp-meta-box">
+              <div class="reg-insp-meta-lbl">Địa chỉ IP</div>
+              <div class="reg-insp-meta-val" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <code class="sec-ip-code">${sanitize(cluster.ip || 'Không rõ')}</code>
+                ${cluster.is_ip_blocked ? '<span class="reg-flag-pill blocked">Đang chặn</span>' : ''}
+                ${cluster.is_ip_whitelisted ? '<span class="reg-flag-pill whitelisted">Whitelist</span>' : ''}
+              </div>
+            </div>
+            <div class="reg-insp-meta-box">
+              <div class="reg-insp-meta-lbl">Thiết bị &amp; Trình duyệt</div>
+              <div class="reg-insp-meta-val" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <code class="sec-ip-code" title="${sanitize(deviceHash)}">${sanitize(shortRegDeviceHash(deviceHash))}</code>
+                ${cluster.is_device_blocked ? '<span class="reg-flag-pill blocked">Đang chặn</span>' : ''}
+              </div>
+              <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">${sanitize(cluster.device_label)}</div>
+            </div>
+            <div class="reg-insp-meta-box">
+              <div class="reg-insp-meta-lbl">Tổng tài khoản</div>
+              <div class="reg-insp-meta-val">${VN_NUMBER_FMT.format(cluster.account_count)} tài khoản</div>
+            </div>
+            <div class="reg-insp-meta-box">
+              <div class="reg-insp-meta-lbl">Tạo trong 24 giờ</div>
+              <div class="reg-insp-meta-val" style="color:${cluster.accounts_24h >= 2 ? '#be123c' : 'var(--text-primary)'};">+${VN_NUMBER_FMT.format(cluster.accounts_24h)} tài khoản</div>
+            </div>
+          </div>
+
+          <div class="reg-insp-score-box ${scoreBoxClass}">
+            <div class="reg-insp-score-num reg-risk-num ${risk.key}">${risk.score}</div>
+            <div class="reg-insp-score-max">trên 100 điểm</div>
+            <span class="reg-purpose-pill ${risk.key === 'low' ? 'emerald' : (risk.key === 'medium' ? 'amber' : 'rose')}" style="margin-top:8px;font-size:10px;font-weight:800;">
+              ${risk.label}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Behavioral Intent Diagnosis Card -->
+      <div class="reg-insp-card">
+        <div class="reg-insp-card-title">
+          <span class="reg-insp-card-title-left"><i data-lucide="activity"></i> Phân tích mục đích tạo nhiều tài khoản</span>
+        </div>
+        <div class="reg-purpose-stack">
+          ${(cluster.suspected_purposes || []).map(p => {
+            const pm = getRegPurposeMeta(p);
+            return `<span class="reg-purpose-pill ${pm.tone}"><i data-lucide="${pm.icon}"></i><span>${sanitize(p)}</span></span>`;
+          }).join('')}
+        </div>
+        ${evidenceHtml}
+        <div class="reg-insp-recommend">
+          <i data-lucide="shield-check"></i>
+          <div><strong>Đề xuất xử lý:</strong> ${sanitize(cluster.recommended_action)}</div>
+        </div>
+      </div>
+
+      <!-- 3. Accounts Inside Cluster (with Checkboxes & Bulk Lock) -->
+      <div class="reg-insp-card">
+        <div class="reg-insp-card-title">
+          <span class="reg-insp-card-title-left"><i data-lucide="users"></i> Danh sách tài khoản trong cụm (${VN_NUMBER_FMT.format(sortedAccounts.length)})</span>
+          <span class="sec-mini-count" id="regClusterSelectedBadge">Đã chọn: 0</span>
+        </div>
+
+        <div class="reg-acc-toolbar">
+          <div class="reg-acc-toolbar-left">
+            <button type="button" class="btn btn-xs btn-outline" onclick="AdminCore.selectClusterSecondaryAccounts()">
+              <i data-lucide="check-square"></i> Chọn TK phụ (giữ TK gốc đầu tiên)
+            </button>
+            <button type="button" class="btn btn-xs btn-outline" onclick="AdminCore.toggleSelectAllClusterAccounts()">
+              <i data-lucide="list-checks"></i> Chọn tất cả
+            </button>
+          </div>
+          <button type="button" class="btn btn-xs btn-danger" id="btnRegBulkLockAccounts" disabled onclick="AdminCore.bulkLockSelectedClusterAccounts()">
+            <i data-lucide="lock"></i> Khóa hàng loạt TK đã chọn
+          </button>
+        </div>
+
+        <div class="reg-acc-list" id="regClusterAccountsList">
+          ${accountsHtml}
+        </div>
+      </div>
+
+      <!-- 4. 1-Click Resolution Action Bar -->
+      <div class="reg-insp-card">
+        <div class="reg-insp-card-title">
+          <span class="reg-insp-card-title-left"><i data-lucide="zap"></i> Thao Tác Xử Lý Nhanh (1-Click)</span>
+        </div>
+        <div class="reg-action-bar">
+          ${cluster.ip ? `
+            <button type="button" class="reg-action-btn ${cluster.is_ip_blocked ? 'emerald' : 'danger'}" data-ip="${sanitize(cluster.ip)}" data-unblock="${cluster.is_ip_blocked ? '1' : '0'}" onclick="AdminCore.toggleRegBlockIp(this.dataset.ip, this.dataset.unblock === '1')">
+              <i data-lucide="${cluster.is_ip_blocked ? 'unlock' : 'shield-ban'}"></i>
+              <span>${cluster.is_ip_blocked ? 'Gỡ chặn IP' : 'Chặn IP này'}</span>
+            </button>
+          ` : ''}
+
+          ${deviceHash ? `
+            <button type="button" class="reg-action-btn ${cluster.is_device_blocked ? 'emerald' : 'amber'}" data-device="${sanitize(deviceHash)}" data-label="${sanitize(cluster.device_label)}" data-unblock="${cluster.is_device_blocked ? '1' : '0'}" onclick="AdminCore.toggleRegBlockDevice(this.dataset.device, this.dataset.label, this.dataset.unblock === '1')">
+              <i data-lucide="${cluster.is_device_blocked ? 'unlock' : 'smartphone'}"></i>
+              <span>${cluster.is_device_blocked ? 'Gỡ chặn Thiết Bị' : 'Chặn Thiết Bị này'}</span>
+            </button>
+          ` : ''}
+
+          ${cluster.ip ? `
+            <button type="button" class="reg-action-btn ${cluster.is_ip_whitelisted ? 'slate' : 'emerald'}" data-ip="${sanitize(cluster.ip)}" data-remove="${cluster.is_ip_whitelisted ? '1' : '0'}" onclick="AdminCore.toggleRegWhitelistIp(this.dataset.ip, this.dataset.remove === '1')">
+              <i data-lucide="wifi"></i>
+              <span>${cluster.is_ip_whitelisted ? 'Gỡ Whitelist IP' : 'Whitelist IP (WiFi chung)'}</span>
+            </button>
+          ` : ''}
+
+          ${cluster.alert_id ? `
+            <button type="button" class="reg-action-btn emerald" data-alert-id="${sanitize(cluster.alert_id)}" onclick="AdminCore.updateRegAlertStatus(this.dataset.alertId, 'resolved')">
+              <i data-lucide="check-circle-2"></i>
+              <span>Đánh dấu Đã xử lý</span>
+            </button>
+            <button type="button" class="reg-action-btn slate" data-alert-id="${sanitize(cluster.alert_id)}" onclick="AdminCore.updateRegAlertStatus(this.dataset.alertId, 'dismissed')">
+              <i data-lucide="x-circle"></i>
+              <span>Bỏ qua</span>
+            </button>
+          ` : ''}
+        </div>
+        ${cluster.alert_id ? `
+          <div class="reg-action-note-row">
+            <input type="text" id="regInspectorAdminNote" class="form-control reg-action-note-input" placeholder="Ghi chú xử lý của quản trị viên (tùy chọn)..." value="${sanitize(cluster.admin_note || '')}">
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    updateClusterSelectionUI();
+    renderScopedIcons(content);
+  }
+
+  function updateClusterSelectionUI() {
+    const count = selectedClusterUserIds.size;
+    const badge = document.getElementById('regClusterSelectedBadge');
+    const lockBtn = document.getElementById('btnRegBulkLockAccounts');
+    if (badge) badge.textContent = `Đã chọn: ${count}`;
+    if (lockBtn) {
+      lockBtn.disabled = count === 0;
+      lockBtn.innerHTML = `<i data-lucide="lock"></i> Khóa hàng loạt TK đã chọn${count > 0 ? ` (${count})` : ''}`;
+      renderScopedIcons(lockBtn);
+    }
+
+    document.querySelectorAll('#regClusterAccountsList .reg-acc-row').forEach(row => {
+      const uid = row.getAttribute('data-acc-row');
+      const isSel = uid && selectedClusterUserIds.has(uid);
+      row.classList.toggle('is-selected', !!isSel);
+      const cb = row.querySelector('.reg-acc-check');
+      if (cb && !cb.disabled) cb.checked = !!isSel;
+    });
+  }
+
+  function toggleClusterAccountSelect(userId, checked) {
+    if (!userId) return;
+    if (checked) selectedClusterUserIds.add(String(userId));
+    else selectedClusterUserIds.delete(String(userId));
+    updateClusterSelectionUI();
+  }
+
+  function selectClusterSecondaryAccounts() {
+    if (!currentInspectedCluster || !Array.isArray(currentInspectedCluster.accounts)) return;
+    const oldestId = getOldestClusterAccountId(currentInspectedCluster.accounts);
+    selectedClusterUserIds = new Set();
+    currentInspectedCluster.accounts.forEach(acc => {
+      if (!acc || !acc.user_id) return;
+      if (isProtectedAdminAccount(acc)) return;
+      if (acc.is_primary_account || acc.user_id === oldestId) return;
+      if (!acc.is_blocked) {
+        selectedClusterUserIds.add(String(acc.user_id));
+      }
+    });
+    updateClusterSelectionUI();
+    if (selectedClusterUserIds.size === 0) {
+      showToast('Không có tài khoản phụ nào đang hoạt động để chọn thêm.', 'info');
+    } else {
+      showToast(`Đã chọn ${selectedClusterUserIds.size} tài khoản phụ (giữ nguyên tài khoản gốc đầu tiên).`, 'info');
+    }
+  }
+
+  function toggleSelectAllClusterAccounts() {
+    if (!currentInspectedCluster || !Array.isArray(currentInspectedCluster.accounts)) return;
+    const selectable = currentInspectedCluster.accounts.filter(acc => acc && acc.user_id && !isProtectedAdminAccount(acc) && !acc.is_blocked);
+    if (!selectable.length) {
+      showToast('Không còn tài khoản khả dụng nào để chọn.', 'info');
+      return;
+    }
+    const allSelected = selectable.every(acc => selectedClusterUserIds.has(String(acc.user_id)));
+    if (allSelected) {
+      selectedClusterUserIds = new Set();
+    } else {
+      selectedClusterUserIds = new Set(selectable.map(acc => String(acc.user_id)));
+    }
+    updateClusterSelectionUI();
+  }
+
+  async function bulkLockSelectedClusterAccounts() {
+    const ids = Array.from(selectedClusterUserIds);
+    if (!ids.length) {
+      showToast('Vui lòng chọn ít nhất 1 tài khoản cần khóa.', 'warning');
+      return;
+    }
+
+    const ok = await showConfirmDialog({
+      title: 'Khóa hàng loạt tài khoản clone',
+      message: `Bạn có chắc chắn muốn KHÓA ${ids.length} tài khoản đã chọn trong cụm này không?\nCác tài khoản bị khóa sẽ không thể đăng nhập hoặc nhận Xu (tài khoản Admin luôn được bảo vệ).`,
+      confirmText: `Khóa ${ids.length} tài khoản`,
+      cancelText: 'Hủy',
+      danger: true
+    });
+    if (!ok) return;
+
+    const btn = document.getElementById('btnRegBulkLockAccounts');
+    const token = getAdminToken();
+    try {
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Đang khóa...';
+        renderScopedIcons(btn);
+      }
+
+      const res = await fetch('/api/admin/security/reg-abuse/bulk-lock-accounts', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          user_ids: ids,
+          block: true,
+          reason: `Khóa hàng loạt cụm spam đăng ký (${currentInspectedCluster?.primary_purpose || currentInspectedCluster?.ip || 'Anti-Spam'})`,
+          alert_id: currentInspectedCluster?.alert_id || undefined
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || data.success === false) {
+        throw new Error(data.message || 'Không thể khóa hàng loạt tài khoản');
+      }
+
+      const affected = Number(data.affectedCount ?? ids.length) || ids.length;
+      const skipped = Array.isArray(data.skippedAdmins) ? data.skippedAdmins.length : (Number(data.skippedAdmins) || 0);
+      const skippedMsg = skipped > 0 ? ` (bỏ qua ${skipped} tài khoản Admin được bảo vệ)` : '';
+      showToast(data.message || `Đã khóa thành công ${affected} tài khoản${skippedMsg}!`, 'success');
+
+      selectedClusterUserIds = new Set();
+      await Promise.all([
+        refreshCurrentRegInspector(),
+        loadRegAbuseOverview(true),
+        loadSecurityRbac(true)
+      ]);
+      fetchNotifications(false);
+    } catch (err) {
+      showToast(err.message || 'Lỗi khi khóa hàng loạt tài khoản.', 'error');
+      updateClusterSelectionUI();
+    }
+  }
+
+  window.AdminCore.loadRegAbuseOverview = loadRegAbuseOverview;
+  window.AdminCore.switchRegAbuseSubview = switchRegAbuseSubview;
+  window.AdminCore.toggleRegPolicyBody = toggleRegPolicyBody;
+  window.AdminCore.filterRegAbuse = filterRegAbuse;
+  window.AdminCore.filterRegAbuseFromKpi = filterRegAbuseFromKpi;
+  window.AdminCore.searchRegAbuse = searchRegAbuse;
+  window.AdminCore.changeRegAbusePage = changeRegAbusePage;
+  window.AdminCore.saveRegAbusePolicy = saveRegAbusePolicy;
+  window.AdminCore.quickManualBlockIp = quickManualBlockIp;
+  window.AdminCore.quickManualWhitelistIp = quickManualWhitelistIp;
+  window.AdminCore.toggleRegBlockIp = toggleRegBlockIp;
+  window.AdminCore.toggleRegBlockDevice = toggleRegBlockDevice;
+  window.AdminCore.toggleRegWhitelistIp = toggleRegWhitelistIp;
+  window.AdminCore.updateRegAlertStatus = updateRegAlertStatus;
+  window.AdminCore.openRegAbuseInspector = openRegAbuseInspector;
+  window.AdminCore.toggleClusterAccountSelect = toggleClusterAccountSelect;
+  window.AdminCore.selectClusterSecondaryAccounts = selectClusterSecondaryAccounts;
+  window.AdminCore.toggleSelectAllClusterAccounts = toggleSelectAllClusterAccounts;
+  window.AdminCore.bulkLockSelectedClusterAccounts = bulkLockSelectedClusterAccounts;
+
   // ─── 11. EXPORT TO GLOBAL OBJECT ───
   Object.assign(window.AdminCore, {
     sanitize,
@@ -4005,6 +5684,446 @@
       } catch (e) {
         showToast('Lỗi kết nối máy chủ', 'error');
       }
+    },
+    openDeleteUserPinModal: async (userId) => {
+      const ctx = (window._inspectedUserDeleteCtx && String(window._inspectedUserDeleteCtx.id) === String(userId))
+        ? window._inspectedUserDeleteCtx
+        : (() => {
+            const u = (window._loadedUsersMap && window._loadedUsersMap[userId]) || {};
+            const r = String(u.role || 'user').trim().toLowerCase();
+            return {
+              id: String(userId),
+              name: String(u.name || 'Người dùng'),
+              email: String(u.email || ''),
+              role: r,
+              xu: Number(u.xu) || 0,
+              totalDepositVnd: Number(u.total_spent_vnd) || 0,
+              isProtectedAdmin: ['admin', 'superadmin', 'super_admin'].includes(r)
+            };
+          })();
+
+      if (ctx.isProtectedAdmin) {
+        showToast('Không thể xóa tài khoản quản trị (Admin/SuperAdmin).', 'error');
+        return;
+      }
+
+      const existing = document.getElementById('adminDeletePinBackdrop');
+      if (existing) existing.remove();
+
+      const backdrop = document.createElement('div');
+      backdrop.id = 'adminDeletePinBackdrop';
+      backdrop.className = 'admin-confirm-backdrop open';
+      backdrop.setAttribute('role', 'dialog');
+      backdrop.setAttribute('aria-modal', 'true');
+      backdrop.setAttribute('aria-labelledby', 'adminDeletePinTitle');
+
+      const hasDeposits = (Number(ctx.totalDepositVnd) || 0) > 0;
+      const depositFormatted = VN_CURRENCY_FMT.format(Number(ctx.totalDepositVnd) || 0);
+      const xuFormatted = VN_NUMBER_FMT.format(Number(ctx.xu) || 0);
+
+      backdrop.innerHTML = `
+        <div class="admin-pin-modal-box">
+          <div class="admin-pin-modal-head">
+            <div class="admin-pin-icon-badge">
+              <i data-lucide="shield-alert"></i>
+            </div>
+            <div style="flex:1;min-width:0;">
+              <h3 class="admin-pin-title" id="adminDeletePinTitle">Xác Thực Xóa Vĩnh Viễn Tài Khoản</h3>
+              <p class="admin-pin-subtitle">Thao tác này không thể hoàn tác. Vui lòng nhập đúng mã PIN bảo mật 6 số để thực thi.</p>
+            </div>
+          </div>
+
+          <div class="admin-pin-target-card">
+            <div class="admin-pin-target-info">
+              <div class="admin-pin-target-name">${sanitize(ctx.name)}</div>
+              <div class="admin-pin-target-meta">${sanitize(ctx.email || ctx.id)}</div>
+            </div>
+            <span class="admin-pin-target-xu">${xuFormatted} Xu</span>
+          </div>
+
+          <div id="delPinFinancialZone" style="${hasDeposits ? '' : 'display:none;'}">
+            <div class="admin-pin-warn-banner" id="delPinFinancialBanner">
+              <strong>Cảnh báo tài chính:</strong> Tài khoản này đã nạp <strong id="delPinDepositAmt">${sanitize(depositFormatted)}</strong>.
+              Khuyến nghị sử dụng nút <strong>Khóa tài khoản</strong> để giữ nguyên hóa đơn trên Supabase. Nếu vẫn xóa vĩnh viễn, bản sao đối soát sẽ được lưu vào Nhật Ký Quản Trị.
+            </div>
+            <label class="admin-pin-check-row is-danger" for="delPinFinancialConfirm">
+              <input type="checkbox" id="delPinFinancialConfirm">
+              <span>Tôi hiểu tài khoản này có giao dịch nạp tiền và xác nhận vẫn muốn xóa vĩnh viễn.</span>
+            </label>
+          </div>
+
+          <label class="admin-pin-check-row" for="delPinDeleteComments">
+            <input type="checkbox" id="delPinDeleteComments">
+            <span>Xóa luôn toàn bộ bình luận của tài khoản này <em>(nếu bỏ trống, bình luận cũ sẽ được ẩn danh thành &ldquo;Tài khoản đã xóa&rdquo;)</em>.</span>
+          </label>
+
+          <input type="text" id="delPinReasonInput" class="admin-pin-reason-input" maxlength="250" placeholder="Lý do xóa (lưu Nhật Ký Quản Trị — VD: Tài khoản clone spam Xu)...">
+
+          <div class="admin-pin-section">
+            <div class="admin-pin-section-head">
+              <span class="admin-pin-label">
+                <i data-lucide="key-round"></i>
+                Nhập Mã Xác Thực 6 Số (PIN)
+              </span>
+              <button type="button" class="admin-pin-toggle-btn" id="delPinToggleVis" aria-pressed="false">
+                <i data-lucide="eye"></i>
+                <span>Hiện mã</span>
+              </button>
+            </div>
+
+            <div class="admin-pin-slots" id="delPinSlots" role="group" aria-label="Mã PIN xác thực 6 chữ số">
+              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="one-time-code" class="admin-pin-slot" data-pin-idx="0" aria-label="Chữ số thứ 1">
+              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="1" aria-label="Chữ số thứ 2">
+              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="2" aria-label="Chữ số thứ 3">
+              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="3" aria-label="Chữ số thứ 4">
+              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="4" aria-label="Chữ số thứ 5">
+              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="5" aria-label="Chữ số thứ 6">
+            </div>
+
+            <div class="admin-pin-hint">
+              <span>Hỗ trợ dán trực tiếp 6 số • Xác thực an toàn phía máy chủ</span>
+              <span id="delPinAttemptsBadge">Tối đa 5 lần thử</span>
+            </div>
+
+            <div class="admin-pin-error-bar" id="delPinErrorBar" role="alert">
+              <i data-lucide="alert-circle"></i>
+              <span id="delPinErrorText"></span>
+            </div>
+          </div>
+
+          <div class="admin-pin-actions">
+            <button type="button" class="btn btn-outline" id="delPinCancelBtn">Hủy bỏ</button>
+            <button type="button" class="admin-pin-submit-btn" id="delPinSubmitBtn" disabled>
+              <i data-lucide="trash-2"></i>
+              <span id="delPinSubmitLabel">Xác Nhận Xóa Vĩnh Viễn</span>
+            </button>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(backdrop);
+      renderScopedIcons(backdrop);
+
+      const slotsWrap = backdrop.querySelector('#delPinSlots');
+      const slots = Array.from(backdrop.querySelectorAll('.admin-pin-slot'));
+      const toggleVisBtn = backdrop.querySelector('#delPinToggleVis');
+      const cancelBtn = backdrop.querySelector('#delPinCancelBtn');
+      const submitBtn = backdrop.querySelector('#delPinSubmitBtn');
+      const submitLabel = backdrop.querySelector('#delPinSubmitLabel');
+      const errorBar = backdrop.querySelector('#delPinErrorBar');
+      const errorText = backdrop.querySelector('#delPinErrorText');
+      const attemptsBadge = backdrop.querySelector('#delPinAttemptsBadge');
+      const financialZone = backdrop.querySelector('#delPinFinancialZone');
+      const financialAmtEl = backdrop.querySelector('#delPinDepositAmt');
+      const financialCheckbox = backdrop.querySelector('#delPinFinancialConfirm');
+      const deleteCommentsCheckbox = backdrop.querySelector('#delPinDeleteComments');
+      const reasonInput = backdrop.querySelector('#delPinReasonInput');
+
+      let requireFinancialCheck = hasDeposits;
+      let isPinVisible = false;
+      let isSubmitting = false;
+      let lockoutRemainingSec = 0;
+      let lockoutInterval = null;
+      const prevActive = document.activeElement;
+
+      function getPinValue() {
+        return slots.map((el) => String(el.value || '').replace(/\D/g, '').slice(0, 1)).join('');
+      }
+
+      function showError(msg) {
+        if (!msg) {
+          errorBar.classList.remove('show');
+          errorText.textContent = '';
+          return;
+        }
+        errorText.textContent = msg;
+        errorBar.classList.add('show');
+      }
+
+      function clearSlotErrors() {
+        slots.forEach((s) => s.classList.remove('is-error'));
+      }
+
+      function triggerPinShake() {
+        slotsWrap.classList.remove('is-shaking');
+        void slotsWrap.offsetWidth;
+        slotsWrap.classList.add('is-shaking');
+        slots.forEach((s) => s.classList.add('is-error'));
+      }
+
+      function updateSubmitState() {
+        const pin = getPinValue();
+        const pinReady = /^\d{6}$/.test(pin);
+        const financeReady = !requireFinancialCheck || Boolean(financialCheckbox && financialCheckbox.checked);
+        const locked = lockoutRemainingSec > 0;
+        submitBtn.disabled = isSubmitting || locked || !pinReady || !financeReady;
+      }
+
+      function startLockoutCountdown(seconds, customMsg) {
+        if (lockoutInterval) clearInterval(lockoutInterval);
+        lockoutRemainingSec = Math.max(1, parseInt(seconds, 10) || 60);
+        const renderTick = () => {
+          const mm = String(Math.floor(lockoutRemainingSec / 60)).padStart(2, '0');
+          const ss = String(lockoutRemainingSec % 60).padStart(2, '0');
+          attemptsBadge.textContent = `Tạm khóa ${mm}:${ss}`;
+          showError(customMsg || `Đã nhập sai quá nhiều lần. Vui lòng thử lại sau ${mm}:${ss}.`);
+          updateSubmitState();
+        };
+        renderTick();
+        lockoutInterval = setInterval(() => {
+          lockoutRemainingSec -= 1;
+          if (lockoutRemainingSec <= 0) {
+            clearInterval(lockoutInterval);
+            lockoutInterval = null;
+            lockoutRemainingSec = 0;
+            attemptsBadge.textContent = 'Có thể thử lại';
+            showError('');
+            clearSlotErrors();
+            updateSubmitState();
+            return;
+          }
+          renderTick();
+        }, 1000);
+      }
+
+      function cleanupAndClose() {
+        if (lockoutInterval) {
+          clearInterval(lockoutInterval);
+          lockoutInterval = null;
+        }
+        document.removeEventListener('keydown', onModalKeyDown, true);
+        backdrop.remove();
+        if (prevActive && typeof prevActive.focus === 'function') {
+          try { prevActive.focus(); } catch (_) {}
+        }
+      }
+
+      function onModalKeyDown(e) {
+        if (e.key === 'Escape' && !isSubmitting) {
+          e.preventDefault();
+          e.stopPropagation();
+          cleanupAndClose();
+        }
+      }
+
+      document.addEventListener('keydown', onModalKeyDown, true);
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop && !isSubmitting) cleanupAndClose();
+      });
+      cancelBtn.addEventListener('click', () => {
+        if (!isSubmitting) cleanupAndClose();
+      });
+
+      if (financialCheckbox) {
+        financialCheckbox.addEventListener('change', updateSubmitState);
+      }
+
+      toggleVisBtn.addEventListener('click', () => {
+        isPinVisible = !isPinVisible;
+        slots.forEach((el) => {
+          el.type = isPinVisible ? 'text' : 'password';
+        });
+        toggleVisBtn.setAttribute('aria-pressed', String(isPinVisible));
+        toggleVisBtn.innerHTML = isPinVisible
+          ? '<i data-lucide="eye-off"></i><span>Ẩn mã</span>'
+          : '<i data-lucide="eye"></i><span>Hiện mã</span>';
+        renderScopedIcons(toggleVisBtn);
+      });
+
+      slots.forEach((slot, idx) => {
+        slot.addEventListener('focus', () => {
+          slot.select();
+        });
+
+        slot.addEventListener('input', (e) => {
+          clearSlotErrors();
+          if (lockoutRemainingSec <= 0) showError('');
+          const digits = String(slot.value || '').replace(/\D/g, '');
+          if (!digits) {
+            slot.value = '';
+            slot.classList.remove('is-filled');
+            updateSubmitState();
+            return;
+          }
+          if (digits.length > 1) {
+            // Người dùng dán hoặc nhập nhiều số vào 1 ô
+            for (let i = 0; i < digits.length && idx + i < slots.length; i++) {
+              slots[idx + i].value = digits[i];
+              slots[idx + i].classList.add('is-filled');
+            }
+            const nextIdx = Math.min(slots.length - 1, idx + digits.length);
+            slots[nextIdx].focus();
+          } else {
+            slot.value = digits[0];
+            slot.classList.add('is-filled');
+            if (idx < slots.length - 1) {
+              slots[idx + 1].focus();
+            }
+          }
+          updateSubmitState();
+        });
+
+        slot.addEventListener('keydown', (e) => {
+          if (e.key === 'Backspace') {
+            clearSlotErrors();
+            if (slot.value) {
+              slot.value = '';
+              slot.classList.remove('is-filled');
+              updateSubmitState();
+            } else if (idx > 0) {
+              e.preventDefault();
+              slots[idx - 1].value = '';
+              slots[idx - 1].classList.remove('is-filled');
+              slots[idx - 1].focus();
+              updateSubmitState();
+            }
+          } else if (e.key === 'ArrowLeft' && idx > 0) {
+            e.preventDefault();
+            slots[idx - 1].focus();
+          } else if (e.key === 'ArrowRight' && idx < slots.length - 1) {
+            e.preventDefault();
+            slots[idx + 1].focus();
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (!submitBtn.disabled) submitBtn.click();
+          }
+        });
+
+        slot.addEventListener('paste', (e) => {
+          const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+          const digits = text.replace(/\D/g, '').slice(0, 6);
+          if (!digits) return;
+          e.preventDefault();
+          clearSlotErrors();
+          if (lockoutRemainingSec <= 0) showError('');
+          slots.forEach((s, i) => {
+            s.value = digits[i] || '';
+            s.classList.toggle('is-filled', Boolean(digits[i]));
+          });
+          if (digits.length >= 6) {
+            slots[5].focus();
+          } else {
+            slots[digits.length].focus();
+          }
+          updateSubmitState();
+        });
+      });
+
+      // Đồng bộ trạng thái khóa brute-force từ máy chủ ngay khi mở modal (non-blocking)
+      (async () => {
+        try {
+          const token = getAdminToken();
+          const stRes = await fetch('/api/admin/security/delete-pin/status', {
+            headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' },
+            credentials: 'same-origin'
+          });
+          if (!stRes.ok || !document.getElementById('adminDeletePinBackdrop')) return;
+          const stJson = await stRes.json();
+          const st = stJson && stJson.data;
+          if (!st) return;
+          if (st.locked && st.retryAfterSeconds > 0) {
+            startLockoutCountdown(st.retryAfterSeconds);
+          } else if (typeof st.remainingAttempts === 'number') {
+            attemptsBadge.textContent = `Còn ${st.remainingAttempts}/${st.maxAttempts || 5} lần thử`;
+          }
+        } catch (_) {}
+      })();
+
+      submitBtn.addEventListener('click', async () => {
+        if (isSubmitting || submitBtn.disabled) return;
+        const pin = getPinValue();
+        if (!/^\d{6}$/.test(pin)) {
+          triggerPinShake();
+          showError('Vui lòng nhập đủ 6 chữ số xác thực.');
+          return;
+        }
+        if (requireFinancialCheck && !(financialCheckbox && financialCheckbox.checked)) {
+          showError('Vui lòng tick xác nhận rủi ro giao dịch tài chính trước khi xóa.');
+          return;
+        }
+
+        isSubmitting = true;
+        submitBtn.disabled = true;
+        submitLabel.textContent = 'Đang xác thực & xóa...';
+        showError('');
+
+        try {
+          const token = getAdminToken();
+          const res = await fetch(`/api/admin/users/${encodeURIComponent(ctx.id)}`, {
+            method: 'DELETE',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + token,
+              'Accept': 'application/json'
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+              pin,
+              deleteComments: Boolean(deleteCommentsCheckbox && deleteCommentsCheckbox.checked),
+              confirmFinancialLoss: Boolean(financialCheckbox && financialCheckbox.checked),
+              reason: String(reasonInput ? reasonInput.value : '').trim()
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+
+          if (res.ok && data.success) {
+            cleanupAndClose();
+            closeDrawer();
+            AdminCache.clear('users_');
+            AdminCache.clear('dashboard_');
+            if (window._loadedUsersMap && window._loadedUsersMap[ctx.id]) {
+              delete window._loadedUsersMap[ctx.id];
+            }
+            showToast(data.message || `Đã xóa vĩnh viễn tài khoản ${ctx.name}!`, 'success');
+            if (typeof loadUsers === 'function') {
+              loadUsers();
+            } else if (typeof AdminCore.loadUsers === 'function') {
+              AdminCore.loadUsers();
+            }
+            return;
+          }
+
+          if (data.code === 'FINANCIAL_CONFIRM_REQUIRED') {
+            requireFinancialCheck = true;
+            if (financialZone) financialZone.style.display = '';
+            if (financialAmtEl && typeof data.confirmedDepositVnd === 'number') {
+              financialAmtEl.textContent = VN_CURRENCY_FMT.format(data.confirmedDepositVnd);
+            }
+            showError(data.message || 'Tài khoản có lịch sử nạp tiền. Vui lòng tick ô xác nhận ở trên rồi thử lại.');
+            return;
+          }
+
+          if (res.status === 429 || data.code === 'PIN_LOCKED') {
+            triggerPinShake();
+            slots.forEach((s) => { s.value = ''; s.classList.remove('is-filled'); });
+            startLockoutCountdown(data.retryAfterSeconds || 900, data.message);
+            return;
+          }
+
+          if (res.status === 403 && data.code === 'PIN_MISMATCH') {
+            triggerPinShake();
+            slots.forEach((s) => { s.value = ''; s.classList.remove('is-filled'); });
+            if (typeof data.remainingAttempts === 'number') {
+              attemptsBadge.textContent = `Còn ${data.remainingAttempts} lần thử`;
+            }
+            showError(data.message || 'Mã PIN 6 số không chính xác.');
+            setTimeout(() => { try { slots[0].focus(); } catch (_) {} }, 60);
+            return;
+          }
+
+          showError(data.message || 'Không thể xóa tài khoản. Vui lòng thử lại.');
+        } catch (err) {
+          showError('Lỗi kết nối tới máy chủ. Vui lòng thử lại.');
+        } finally {
+          isSubmitting = false;
+          submitLabel.textContent = 'Xác Nhận Xóa Vĩnh Viễn';
+          updateSubmitState();
+        }
+      });
+
+      setTimeout(() => {
+        try { slots[0].focus(); } catch (_) {}
+      }, 40);
     },
     editVipPack: (id, name, price, days, bonus) => {
       openSubPackModal('vip', id, name, price, days, bonus);
@@ -9174,7 +11293,7 @@
       }
     }
 
-    // 9. Security Access, Admin Audit & RBAC Permissions Center
+    // 9. Security Access, Admin Audit, RBAC & Registration Anti-Spam Center
     if (document.getElementById('securityLogsTableBody')) {
       currentSecTab = 'logs';
       currentSecScope = 'all';
@@ -9182,6 +11301,19 @@
       currentAuditCategory = 'all';
       loadSecurityLogs();
       loadSecurityRbac();
+      loadRegAbuseOverview();
+
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const tabParam = (sp.get('tab') || '').trim();
+        const alertParam = (sp.get('alert') || '').trim();
+        if (alertParam) {
+          switchSecurityTab('reg-abuse');
+          openRegAbuseInspector({ alertId: alertParam });
+        } else if (tabParam && ['logs', 'audit', 'rbac', 'reg-abuse'].includes(tabParam)) {
+          switchSecurityTab(tabParam);
+        }
+      } catch (_) {}
     }
 
     // 10. Settings Page (ensure frames catalog if needed)

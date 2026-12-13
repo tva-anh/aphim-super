@@ -194,6 +194,10 @@ function showRegisterModal() {
             const result = await authService.register(email, password, name, phone);
 
             if (result.success) {
+                const registeredName = name || result?.user?.name || '';
+                try {
+                    sessionStorage.setItem('aphim_just_registered', JSON.stringify({ userName: registeredName }));
+                } catch (_) {}
                 showMessage('�ang k� th�nh c�ng!', 'success');
                 modal.remove();
                 setTimeout(() => {

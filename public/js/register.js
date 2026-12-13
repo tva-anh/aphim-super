@@ -86,6 +86,10 @@ document.getElementById('registerForm').addEventListener('submit', async functio
     const result = await authService.register(email, password, name, phone, rememberMe);
 
     if (result.success) {
+        const registeredName = name || result?.user?.name || '';
+        try {
+            sessionStorage.setItem('aphim_just_registered', JSON.stringify({ userName: registeredName }));
+        } catch (_) {}
         showMessage('�ang k� th�nh c�ng!', 'success');
         setTimeout(() => {
             const redirectParam = new URLSearchParams(window.location.search).get('redirect');

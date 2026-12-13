@@ -1099,6 +1099,13 @@ html.light-mode .nav-bell-badge {
     color: #4f46e5;
 }
 
+.nav-notif-icon-box.telegram,
+.nav-notif-item.type-telegram .nav-notif-item-icon {
+    background: rgba(34, 158, 217, 0.16);
+    border: 1.5px solid rgba(34, 158, 217, 0.45);
+    color: #0284c7;
+}
+
 .nav-notif-pulse-dot {
     position: absolute;
     top: -2px;
@@ -1137,6 +1144,10 @@ html.light-mode .nav-bell-badge {
 .nav-notif-type-tag.vip { background: rgba(236, 72, 153, 0.2); color: #f472b6; }
 .nav-notif-type-tag.movie { background: rgba(56, 189, 248, 0.2); color: #38bdf8; }
 .nav-notif-type-tag.system { background: rgba(99, 102, 241, 0.2); color: #818cf8; }
+.nav-notif-type-tag.telegram,
+.nav-notif-item-badge.badge-telegram { background: rgba(34, 158, 217, 0.18); color: #0ea5e9; }
+html.light-mode .nav-notif-type-tag.telegram,
+html.light-mode .nav-notif-item-badge.badge-telegram { background: rgba(34, 158, 217, 0.14); color: #0369a1; }
 
 .nav-notif-item-time {
     font-size: 10.5px;

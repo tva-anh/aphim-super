@@ -20,6 +20,8 @@ const AdminLog     = require('../models/AdminLog');
 const framesMap    = require('../public/js/admin/frames-map.json');
 const trendsControl = require('../lib/trendsControl');
 const customStreams = require('../lib/customStreams');
+const regAntiSpam   = require('../lib/regAntiSpam.service');
+const adminDeletePin = require('../lib/adminDeletePin.service');
 
 function getStatelessAuthClient() {
     if (typeof createStatelessSupabaseClient === 'function') {
@@ -231,19 +233,20 @@ function setAdminCache(key, data, ttlMs = 30000) {
 
 function invalidateAdminCache(pattern = '') {
     adminCacheEpoch++;
-    if (!pattern) {
+    const cleanPattern = typeof pattern === 'string' ? pattern.trim() : '';
+    if (!cleanPattern) {
         adminServerCache.clear();
         adminSwrInFlight.clear();
         backgroundRefreshInProgress.clear();
     } else {
         for (const k of adminServerCache.keys()) {
-            if (k.includes(pattern)) adminServerCache.delete(k);
+            if (k.includes(cleanPattern)) adminServerCache.delete(k);
         }
         for (const k of adminSwrInFlight.keys()) {
-            if (k.includes(pattern)) adminSwrInFlight.delete(k);
+            if (k.includes(cleanPattern)) adminSwrInFlight.delete(k);
         }
         for (const k of backgroundRefreshInProgress.keys()) {
-            if (k.includes(pattern)) backgroundRefreshInProgress.delete(k);
+            if (k.includes(cleanPattern)) backgroundRefreshInProgress.delete(k);
         }
     }
 }
@@ -1373,6 +1376,330 @@ router.put('/users/:id/block', requireAdmin, async (req, res) => {
     }
 });
 
+// ── GET /api/admin/security/delete-pin/status — Trạng thái cấu hình & khóa brute-force mã PIN xóa TK ──
+router.get('/security/delete-pin/status', requireAdmin, async (req, res) => {
+    try {
+        const actor = getAdminRequestActor(req);
+        const status = await adminDeletePin.getPinStatus(actor.adminId, actor.ip);
+        return res.json({ success: true, data: status });
+    } catch (err) {
+        console.error('[Admin Delete PIN Status] Error:', err);
+        return res.status(500).json({ success: false, message: 'Lỗi máy chủ khi kiểm tra trạng thái mã PIN.' });
+    }
+});
+
+// ── PUT /api/admin/security/delete-pin — Đổi mã PIN 6 số (yêu cầu mã PIN hiện tại, lưu hash scrypt) ──
+router.put('/security/delete-pin', requireAdmin, async (req, res) => {
+    try {
+        const actor = getAdminRequestActor(req);
+        const { current_pin, new_pin } = req.body || {};
+
+        const result = await adminDeletePin.rotateAdminDeletePin({
+            currentPin: current_pin,
+            newPin: new_pin,
+            adminId: actor.adminId,
+            adminEmail: actor.adminEmail,
+            ip: actor.ip
+        });
+
+        if (!result.ok) {
+            if (result.code === 'PIN_MISMATCH' || result.code === 'PIN_LOCKED') {
+                logAuditNonBlocking(AdminLog, {
+                    admin_id: actor.adminId,
+                    admin_name: actor.adminName,
+                    action: 'delete_user_pin_failed',
+                    target_type: 'security',
+                    target_id: 'admin_delete_pin',
+                    target_name: 'Đổi mã PIN xóa tài khoản',
+                    before: null,
+                    after: { code: result.code, remainingAttempts: result.remainingAttempts },
+                    note: result.message,
+                    ip: actor.ip
+                });
+            }
+            const statusCode = result.code === 'PIN_LOCKED' ? 429 : (result.code === 'PIN_MISMATCH' ? 403 : 400);
+            return res.status(statusCode).json({
+                success: false,
+                code: result.code,
+                message: result.message,
+                remainingAttempts: result.remainingAttempts,
+                retryAfterSeconds: result.retryAfterSeconds
+            });
+        }
+
+        invalidateAdminCache('admin_logs');
+        logAuditNonBlocking(AdminLog, {
+            admin_id: actor.adminId,
+            admin_name: actor.adminName,
+            action: 'update_settings',
+            target_type: 'security',
+            target_id: 'admin_delete_pin',
+            target_name: 'Mã PIN 6 số Xóa Tài Khoản',
+            before: null,
+            after: { source: 'db', updatedAt: result.updatedAt },
+            note: 'Đã cập nhật mã PIN xác thực xóa tài khoản (hash scrypt)',
+            ip: actor.ip
+        });
+
+        return res.json({
+            success: true,
+            message: 'Đã cập nhật mã PIN 6 số xác thực xóa tài khoản thành công!',
+            updatedAt: result.updatedAt
+        });
+    } catch (err) {
+        console.error('[Admin Delete PIN Rotate] Error:', err);
+        return res.status(500).json({ success: false, message: 'Lỗi máy chủ khi đổi mã PIN.' });
+    }
+});
+
+// ── DELETE /api/admin/users/:id — Xóa vĩnh viễn tài khoản (Bắt buộc xác thực Mã PIN 6 số phía Server) ──
+router.delete('/users/:id', requireAdmin, async (req, res) => {
+    try {
+        const id = String(req.params.id || '').trim();
+        const {
+            pin,
+            deleteComments = false,
+            confirmFinancialLoss = false,
+            reason = ''
+        } = req.body || {};
+
+        if (!UUID_V4_REGEX.test(id)) {
+            return res.status(400).json({ success: false, message: 'ID tài khoản không hợp lệ.' });
+        }
+
+        const actor = getAdminRequestActor(req);
+
+        // Chốt bảo vệ 1: Không thể tự xóa chính mình
+        if (actor.adminId && id === actor.adminId) {
+            return res.status(400).json({
+                success: false,
+                code: 'SELF_DELETE_FORBIDDEN',
+                message: 'Từ chối thao tác: không thể tự xóa tài khoản quản trị đang đăng nhập.'
+            });
+        }
+
+        // Kiểm tra tồn tại trên Supabase (hỗ trợ cả trường hợp orphan profile chỉ còn trên profiles)
+        const [profileRes, authRes] = await Promise.all([
+            supabaseAdmin.from('profiles').select('*').eq('id', id).maybeSingle(),
+            supabaseAdmin.auth.admin.getUserById(id).catch((e) => ({ data: { user: null }, error: e }))
+        ]);
+
+        const profile = profileRes?.data || null;
+        const authUser = authRes?.data?.user || null;
+
+        if (!profile && !authUser) {
+            return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản trong hệ thống.' });
+        }
+
+        const targetRole = String(profile?.role || authUser?.user_metadata?.role || 'user').trim().toLowerCase();
+        const targetEmail = String(profile?.email || authUser?.email || '').trim();
+        const targetName = String(profile?.name || authUser?.user_metadata?.name || targetEmail || id).trim();
+
+        // Chốt bảo vệ 2: Tuyệt đối không cho xóa tài khoản quản trị (admin / superadmin)
+        if (PROTECTED_ADMIN_ROLES.has(targetRole)) {
+            return res.status(403).json({
+                success: false,
+                code: 'PROTECTED_ADMIN_FORBIDDEN',
+                message: 'Từ chối thao tác: không thể xóa tài khoản quản trị (Admin/SuperAdmin). Hãy hạ quyền trước nếu cần.'
+            });
+        }
+
+        // Chốt bảo vệ 3: Xác thực Mã PIN 6 số phía Server + khóa brute-force 5 lần / 15 phút
+        const pinCheck = await adminDeletePin.verifyAdminDeletePin({
+            pin,
+            adminId: actor.adminId,
+            ip: actor.ip
+        });
+
+        if (!pinCheck.ok) {
+            if (pinCheck.code === 'PIN_MISMATCH' || pinCheck.code === 'PIN_LOCKED') {
+                logAuditNonBlocking(AdminLog, {
+                    admin_id: actor.adminId,
+                    admin_name: actor.adminName,
+                    action: 'delete_user_pin_failed',
+                    target_type: 'user',
+                    target_id: id,
+                    target_name: targetName,
+                    before: { email: targetEmail, role: targetRole },
+                    after: { code: pinCheck.code, failedCount: pinCheck.failedCount, remainingAttempts: pinCheck.remainingAttempts },
+                    note: `Nhập sai mã PIN khi xóa tài khoản ${targetEmail || id}`,
+                    ip: actor.ip
+                });
+                invalidateAdminCache('admin_logs');
+            }
+            const statusCode = pinCheck.code === 'PIN_LOCKED' ? 429 : (pinCheck.code === 'PIN_MISMATCH' ? 403 : 400);
+            return res.status(statusCode).json({
+                success: false,
+                code: pinCheck.code,
+                message: pinCheck.message,
+                remainingAttempts: pinCheck.remainingAttempts,
+                retryAfterSeconds: pinCheck.retryAfterSeconds
+            });
+        }
+
+        // Chốt bảo vệ 4: Kiểm tra lịch sử nạp tiền thật (Supabase transactions có ON DELETE CASCADE)
+        const txQuery = await supabaseAdmin
+            .from('transactions')
+            .select('id, type, amount_vnd, xu_amount, status, created_at')
+            .eq('user_id', id);
+        const userTxs = Array.isArray(txQuery?.data) ? txQuery.data : [];
+        const confirmedTxs = userTxs.filter((t) => t.status === 'confirmed' && Number(t.amount_vnd) > 0);
+        const confirmedDepositVnd = confirmedTxs.reduce((sum, t) => sum + (Number(t.amount_vnd) || 0), 0);
+
+        if (confirmedDepositVnd > 0 && !confirmFinancialLoss) {
+            return res.status(409).json({
+                success: false,
+                code: 'FINANCIAL_CONFIRM_REQUIRED',
+                confirmedDepositVnd,
+                totalTxCount: userTxs.length,
+                message: `Tài khoản này đã nạp ${confirmedDepositVnd.toLocaleString('vi-VN')} đ. Cần xác nhận rõ trước khi xóa vĩnh viễn.`
+            });
+        }
+
+        // Chụp snapshot dữ liệu MongoDB trước khi xóa để lưu trọn vẹn vào Audit Log
+        const Comment = require('../models/Comment');
+        const WatchHistory = require('../models/WatchHistory');
+        const Playlist = require('../models/Playlist');
+        const UserNotification = require('../models/UserNotification');
+
+        const [gamifSnapshot, commentCountBefore] = await Promise.all([
+            Gamification.findOne({ user_id: id }).lean().catch(() => null),
+            Comment.countDocuments({ 'user.id': id }).catch(() => 0)
+        ]);
+
+        // Đá văng phiên đăng nhập realtime nếu user đang online
+        emitAdminUserRealtimeUpdate(
+            id,
+            { ...(profile || {}), is_blocked: true },
+            gamifSnapshot,
+            authUser?.user_metadata || null,
+            {
+                type: 'account_blocked',
+                is_blocked: true,
+                account_deleted: true,
+                message: 'Tài khoản của bạn đã bị xóa vĩnh viễn bởi Quản Trị Viên.'
+            }
+        );
+
+        // Bước 1: Xóa trên Supabase Auth (tự cascade profiles, vip_subscriptions, transactions)
+        let authDeleted = false;
+        if (authUser) {
+            const { error: delAuthErr } = await supabaseAdmin.auth.admin.deleteUser(id);
+            if (delAuthErr) {
+                const errMsg = String(delAuthErr.message || '').toLowerCase();
+                if (!errMsg.includes('not found') && !errMsg.includes('user not found')) {
+                    console.error('[Admin Delete User] Supabase auth deleteUser error:', delAuthErr);
+                    return res.status(500).json({
+                        success: false,
+                        message: `Không thể xóa tài khoản trên Supabase Auth: ${delAuthErr.message || 'Lỗi không xác định'}`
+                    });
+                }
+            } else {
+                authDeleted = true;
+            }
+        }
+
+        // Xóa dự phòng trường hợp orphan profile / vip_subscriptions còn sót lại
+        let profileDeleted = false;
+        try {
+            await supabaseAdmin.from('vip_subscriptions').delete().eq('user_id', id);
+            const { error: profDelErr } = await supabaseAdmin.from('profiles').delete().eq('id', id);
+            if (!profDelErr) profileDeleted = true;
+        } catch (cleanupSbErr) {
+            console.warn('[Admin Delete User] Supabase defensive cleanup warn:', cleanupSbErr.message);
+        }
+
+        // Bước 2: Dọn sạch dữ liệu người dùng trên MongoDB (giữ nguyên RegistrationEvent / RegistrationAlert để truy vết chống spam)
+        const shouldDeleteComments = Boolean(deleteComments);
+        const commentTask = shouldDeleteComments
+            ? Comment.deleteMany({ 'user.id': id })
+            : Comment.updateMany(
+                { 'user.id': id },
+                {
+                    $set: {
+                        'user.displayName': 'Tài khoản đã xóa',
+                        'user.name': 'Tài khoản đã xóa',
+                        'user.email': '',
+                        'user.avatarUrl': '',
+                        'user.avatar': '',
+                        'user.equippedFrame': '',
+                        'user.equippedFrameUrl': '',
+                        'user.equippedFrameClass': ''
+                    }
+                }
+            );
+
+        const mongoResults = await Promise.allSettled([
+            Gamification.deleteMany({ user_id: id }),
+            WatchHistory.deleteMany({ user_id: id }),
+            Playlist.deleteMany({ user_id: id }),
+            UserNotification.deleteMany({ user_id: id }),
+            commentTask
+        ]);
+
+        const commentOutcome = mongoResults[4]?.status === 'fulfilled' ? mongoResults[4].value : null;
+        const commentsAffected = shouldDeleteComments
+            ? Number(commentOutcome?.deletedCount || 0)
+            : Number(commentOutcome?.modifiedCount || 0);
+
+        // Bước 3: Xóa toàn bộ cache liên quan
+        invalidateAdminAuthCache(id);
+        invalidateAdminCache('dashboard');
+        invalidateAdminCache('users');
+        invalidateAdminCache('admin_logs');
+        invalidateAdminCache('notifications');
+        invalidateUserSyncCaches(id);
+
+        // Bước 4: Ghi Audit Log chi tiết (bao gồm snapshot tài chính để đối soát kế toán vĩnh viễn)
+        const cleanReason = String(reason || '').trim().slice(0, 300);
+        logAuditNonBlocking(AdminLog, {
+            admin_id: actor.adminId,
+            admin_name: actor.adminName,
+            action: 'delete_user',
+            target_type: 'user',
+            target_id: id,
+            target_name: targetName,
+            before: {
+                email: targetEmail,
+                name: targetName,
+                role: targetRole,
+                xu: typeof gamifSnapshot?.xu === 'number' ? gamifSnapshot.xu : (profile?.xu || 0),
+                confirmed_deposit_vnd: confirmedDepositVnd,
+                total_transactions: userTxs.length,
+                comment_count: commentCountBefore,
+                financial_snapshot: confirmedTxs.slice(0, 20)
+            },
+            after: {
+                deleted: true,
+                auth_deleted: authDeleted,
+                profile_deleted: profileDeleted,
+                comments_mode: shouldDeleteComments ? 'deleted' : 'anonymized',
+                comments_affected: commentsAffected
+            },
+            note: cleanReason || `Xóa vĩnh viễn tài khoản ${targetEmail || targetName} (xác thực PIN 6 số)`,
+            ip: actor.ip
+        });
+
+        return res.json({
+            success: true,
+            message: `Đã xóa vĩnh viễn tài khoản ${targetName}${targetEmail ? ` (${targetEmail})` : ''}.`,
+            deleted: {
+                id,
+                name: targetName,
+                email: targetEmail,
+                authDeleted,
+                profileDeleted,
+                deleteComments: shouldDeleteComments,
+                commentsAffected,
+                confirmedDepositVnd
+            }
+        });
+    } catch (err) {
+        console.error('[Admin Delete User] Error:', err);
+        return res.status(500).json({ success: false, message: 'Lỗi máy chủ khi xóa tài khoản.' });
+    }
+});
+
 // ── POST /api/admin/users/:id/adjust-xu — Điều chỉnh Xu ──────────────────────
 router.post('/users/:id/adjust-xu', requireAdmin, async (req, res) => {
     try {
@@ -2179,13 +2506,67 @@ router.get('/notifications', requireAdmin, async (req, res) => {
         const isForce = req.query.force === 'true' || req.query.force === '1';
 
         const swr = await getAdminSwr('notifications:latest', 20000, 120000, async () => {
-            const [recentUsersRes, recentTxRes, recentCommentsRes] = await Promise.all([
+            const [recentUsersRes, recentTxRes, recentCommentsRes, regAbuseAlerts] = await Promise.all([
                 supabaseAdmin.from('profiles').select('id, name, email, avatar_url, role, created_at').order('created_at', { ascending: false }).limit(10).then(r => r, () => ({ data: [] })),
                 supabaseAdmin.from('transactions').select('id, user_id, amount_vnd, type, status, created_at').order('created_at', { ascending: false }).limit(10).then(r => r, () => ({ data: [] })),
-                Comment ? Comment.find().select('_id content status createdAt user.name user.displayName user.avatarUrl user.avatar').sort({ createdAt: -1 }).limit(10).lean().catch(() => []) : []
+                Comment ? Comment.find().select('_id content status createdAt user.name user.displayName user.avatarUrl user.avatar').sort({ createdAt: -1 }).limit(10).lean().catch(() => []) : [],
+                (async () => {
+                    try {
+                        if (regAntiSpam && typeof regAntiSpam.getOpenAlertNotifications === 'function') {
+                            return await regAntiSpam.getOpenAlertNotifications(12);
+                        }
+                    } catch (e) {
+                        console.warn('[Admin] RegAntiSpam notifications warn:', e.message);
+                    }
+                    return [];
+                })()
             ]);
 
+            const securityItems = [];
             const items = [];
+
+            // 0. Cảnh báo an ninh chống spam đăng ký (ưu tiên đầu danh sách)
+            (Array.isArray(regAbuseAlerts) ? regAbuseAlerts : []).forEach((alert) => {
+                if (!alert) return;
+                const rawAlertId = String(alert.alertId || alert._id || String(alert.id || '').replace(/^reg_abuse_/, '')).trim();
+                if (!rawAlertId) return;
+
+                const clusterType = alert.cluster_type === 'device' ? 'device' : 'ip';
+                const riskScore = Number(alert.risk_score || 0);
+                const severity = alert.severity || alert.risk_level || (riskScore >= 75 ? 'critical' : riskScore >= 55 ? 'high' : riskScore >= 30 ? 'medium' : 'low');
+                const accountCount = Number(alert.account_count || 0);
+                const accounts24h = Number(alert.accounts_24h || 0);
+                const primaryPurpose = String(alert.primary_purpose || 'Tạo nhiều tài khoản bất thường');
+                const fallbackShortKey = clusterType === 'device'
+                    ? String(alert.device_label || alert.device_id || alert.device_fp || 'Thiết bị').slice(0, 28)
+                    : String(alert.ip || 'IP ẩn');
+                const fallbackLabel = clusterType === 'device' ? `Thiết bị ${fallbackShortKey}` : `IP ${fallbackShortKey}`;
+
+                const title = String(alert.title || `Cảnh báo Spam ĐK: ${fallbackLabel} (${accountCount} TK)`);
+                const message = String(alert.message || alert.desc || `${primaryPurpose} • ${accounts24h} TK trong 24h (Rủi ro ${riskScore}/100)`);
+                const link = String(alert.link || `/security?tab=reg-abuse&alert=${encodeURIComponent(rawAlertId)}`);
+
+                securityItems.push({
+                    id: alert.id || `reg_abuse_${rawAlertId}`,
+                    alertId: rawAlertId,
+                    type: 'security',
+                    category: 'security',
+                    severity,
+                    risk_score: riskScore,
+                    cluster_type: clusterType,
+                    account_count: accountCount,
+                    accounts_24h: accounts24h,
+                    primary_purpose: primaryPurpose,
+                    title,
+                    message,
+                    desc: message,
+                    icon: alert.icon || 'shield-alert',
+                    badgeColor: alert.badgeColor || ((severity === 'critical' || severity === 'high') ? 'rose' : 'amber'),
+                    link,
+                    read: false,
+                    time: alert.time || alert.last_triggered_at || alert.created_at || new Date().toISOString()
+                });
+            });
 
             // 1. Thành viên mới đăng ký
             (recentUsersRes?.data || []).forEach(u => {
@@ -2236,12 +2617,13 @@ router.get('/notifications', requireAdmin, async (req, res) => {
                 });
             });
 
-            // Sắp xếp theo thời gian mới nhất lên đầu
+            // Sắp xếp thông báo thường theo thời gian mới nhất lên đầu, giữ cảnh báo an ninh ở đầu danh sách
             items.sort((a, b) => new Date(b.time) - new Date(a.time));
 
             return {
                 success: true,
-                data: items.slice(0, 20)
+                openSecurityAlerts: securityItems.length,
+                data: [...securityItems, ...items.slice(0, 20)]
             };
         }, isForce);
 
@@ -2992,6 +3374,612 @@ router.post('/security/clear-logs', requireAdmin, async (req, res) => {
     } catch (err) {
         console.error('[Admin Security Clear Logs API] Error:', err);
         return res.status(500).json({ success: false, message: err.message });
+    }
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// CHỐNG SPAM ĐĂNG KÝ THEO IP & THIẾT BỊ (REGISTRATION ANTI-SPAM & ABUSE APIs)
+// ═════════════════════════════════════════════════════════════════════════════
+const PROTECTED_ADMIN_ROLES = new Set(['admin', 'superadmin', 'super_admin']);
+const UUID_V4_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const VALID_REG_ACTION_MODES = new Set(['alert_only', 'soft_limit', 'strict_block']);
+const VALID_REG_ALERT_STATUS = new Set(['open', 'resolved', 'dismissed']);
+const REG_POLICY_NUMERIC_FIELDS = [
+    'max_accounts_per_ip_24h',
+    'max_accounts_per_device_24h',
+    'alert_threshold_ip',
+    'alert_threshold_device',
+    'burst_window_minutes',
+    'burst_threshold'
+];
+
+function getAdminRequestActor(req) {
+    const adminId = String(req.admin?.id || req.admin?.profile?.id || '').trim();
+    const adminName = String(
+        req.admin?.profile?.name || req.admin?.user_metadata?.name || req.admin?.email || 'Admin'
+    ).trim();
+    const adminEmail = String(req.admin?.profile?.email || req.admin?.email || adminName).trim();
+    const ip = String(
+        req.headers['cf-connecting-ip']
+        || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()
+        || req.ip
+        || ''
+    ).trim();
+    return { adminId, adminName, adminEmail, ip };
+}
+
+function invalidateRegAbuseCaches() {
+    invalidateAdminCache('notifications');
+    invalidateAdminCache('security_logs');
+    invalidateAdminCache('security_rbac');
+    invalidateAdminCache('admin_logs');
+}
+
+// ── GET /api/admin/security/reg-abuse — Tổng quan KPI, Policy, Blacklist/Whitelist & Danh sách cụm cảnh báo ──
+router.get('/security/reg-abuse', requireAdmin, async (req, res) => {
+    try {
+        const data = await regAntiSpam.getOverviewAndClusters({
+            status: req.query.status,
+            type: req.query.type,
+            risk: req.query.risk,
+            search: req.query.search,
+            page: req.query.page,
+            limit: req.query.limit
+        });
+        return res.json({ success: true, data });
+    } catch (err) {
+        console.error('[Admin RegAntiSpam Overview API] Error:', err);
+        return res.status(500).json({ success: false, message: 'Lỗi máy chủ khi tải dữ liệu chống spam đăng ký.' });
+    }
+});
+
+// ── GET /api/admin/security/reg-abuse/cluster — Kiểm tra chi tiết cụm & hành vi + đồng bộ trạng thái profiles ──
+router.get('/security/reg-abuse/cluster', requireAdmin, async (req, res) => {
+    try {
+        const alertId = String(req.query.alertId || req.query.alert_id || '').trim();
+        const type = String(req.query.type || '').trim().toLowerCase();
+        const key = String(req.query.key || '').trim();
+
+        if (!alertId && !((type === 'ip' || type === 'device') && key)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Thiếu tham số alertId hoặc cặp type (ip|device) & key hợp lệ.'
+            });
+        }
+
+        const cluster = await regAntiSpam.inspectCluster({
+            alertId: alertId || undefined,
+            type: type || undefined,
+            key: key || undefined
+        });
+
+        if (!cluster) {
+            return res.status(404).json({
+                success: false,
+                message: 'Không tìm thấy cụm tài khoản hoặc cảnh báo yêu cầu.'
+            });
+        }
+
+        const actor = getAdminRequestActor(req);
+        const rawAccounts = Array.isArray(cluster.accounts) ? cluster.accounts : [];
+
+        // Enrich trạng thái tài khoản trực tiếp từ Supabase `profiles` (is_blocked, role, avatar_url, name, email)
+        const profileById = new Map();
+        const profileByEmail = new Map();
+        try {
+            const validUuids = Array.from(new Set(
+                rawAccounts
+                    .map(a => String(a?.user_id || '').trim())
+                    .filter(id => UUID_V4_REGEX.test(id))
+            ));
+
+            if (validUuids.length > 0) {
+                const { data: profsById } = await supabaseAdmin
+                    .from('profiles')
+                    .select('id, name, email, avatar_url, role, is_blocked, xu, level, created_at')
+                    .in('id', validUuids);
+                (profsById || []).forEach((p) => {
+                    if (p?.id) profileById.set(String(p.id), p);
+                    if (p?.email) profileByEmail.set(String(p.email).trim().toLowerCase(), p);
+                });
+            }
+
+            const missingEmails = Array.from(new Set(
+                rawAccounts
+                    .filter(a => !profileById.has(String(a?.user_id || '').trim()))
+                    .map(a => String(a?.email || '').trim().toLowerCase())
+                    .filter(Boolean)
+            ));
+
+            if (missingEmails.length > 0) {
+                const { data: profsByEmail } = await supabaseAdmin
+                    .from('profiles')
+                    .select('id, name, email, avatar_url, role, is_blocked, xu, level, created_at')
+                    .in('email', missingEmails);
+                (profsByEmail || []).forEach((p) => {
+                    if (p?.id) profileById.set(String(p.id), p);
+                    if (p?.email) profileByEmail.set(String(p.email).trim().toLowerCase(), p);
+                });
+            }
+        } catch (profileErr) {
+            console.warn('[Admin RegAntiSpam Cluster] Supabase profile enrichment warn:', profileErr.message);
+        }
+
+        let blockedAccountsCount = 0;
+        let activeAccountsCount = 0;
+
+        const enrichedAccounts = rawAccounts.map((acc) => {
+            const uid = String(acc?.user_id || '').trim();
+            const emailKey = String(acc?.email || '').trim().toLowerCase();
+            const profile = (uid && profileById.get(uid)) || (emailKey && profileByEmail.get(emailKey)) || null;
+            const resolvedId = String(profile?.id || uid || '');
+            const resolvedRole = String(profile?.role || 'user').trim();
+            const isBlocked = Boolean(profile?.is_blocked);
+            const isProtectedAdmin = PROTECTED_ADMIN_ROLES.has(resolvedRole.toLowerCase())
+                || (Boolean(actor.adminId) && resolvedId === actor.adminId);
+
+            if (isBlocked) blockedAccountsCount++;
+            else activeAccountsCount++;
+
+            return {
+                ...acc,
+                user_id: resolvedId,
+                name: profile?.name || acc?.name || (emailKey ? emailKey.split('@')[0] : 'Thành viên'),
+                email: profile?.email || acc?.email || '',
+                avatar_url: profile?.avatar_url || '',
+                role: resolvedRole,
+                is_blocked: isBlocked,
+                profile_found: Boolean(profile),
+                is_protected_admin: isProtectedAdmin
+            };
+        });
+
+        return res.json({
+            success: true,
+            data: {
+                ...cluster,
+                accounts: enrichedAccounts,
+                blocked_accounts_count: blockedAccountsCount,
+                active_accounts_count: activeAccountsCount
+            }
+        });
+    } catch (err) {
+        console.error('[Admin RegAntiSpam Inspect Cluster API] Error:', err);
+        return res.status(500).json({ success: false, message: 'Lỗi máy chủ khi kiểm tra chi tiết cụm tài khoản.' });
+    }
+});
+
+// ── POST /api/admin/security/reg-abuse/block-ip — Chặn hoặc gỡ chặn IP đăng ký ──
+router.post('/security/reg-abuse/block-ip', requireAdmin, async (req, res) => {
+    try {
+        const { ip, reason = '', unblock = false } = req.body || {};
+        const cleanIp = regAntiSpam.normalizeIp(ip);
+        if (!cleanIp) {
+            return res.status(400).json({ success: false, message: 'Địa chỉ IP không hợp lệ.' });
+        }
+
+        const actor = getAdminRequestActor(req);
+        const isUnblock = Boolean(unblock);
+        const result = await regAntiSpam.setBlockedIp({
+            ip: cleanIp,
+            reason: String(reason || '').trim(),
+            adminEmail: actor.adminEmail,
+            unblock: isUnblock
+        });
+
+        logAuditNonBlocking(AdminLog, {
+            admin_id: actor.adminId,
+            admin_name: actor.adminName,
+            action: isUnblock ? 'unblock_reg_ip' : 'block_reg_ip',
+            target_type: 'security',
+            target_id: result.ip,
+            target_name: result.ip,
+            before: { blocked: isUnblock },
+            after: { blocked: !isUnblock, ip: result.ip },
+            note: String(reason || '').trim() || (isUnblock ? `Gỡ chặn IP đăng ký ${result.ip}` : `Chặn IP spam đăng ký ${result.ip}`),
+            ip: actor.ip
+        });
+
+        invalidateRegAbuseCaches();
+
+        return res.json({
+            success: true,
+            message: isUnblock
+                ? `Đã gỡ chặn IP ${result.ip} thành công!`
+                : `Đã chặn IP ${result.ip} khỏi đăng ký tài khoản mới!`,
+            data: result
+        });
+    } catch (err) {
+        console.error('[Admin RegAntiSpam Block IP API] Error:', err);
+        return res.status(500).json({ success: false, message: err.message || 'Lỗi máy chủ khi cập nhật chặn IP.' });
+    }
+});
+
+// ── POST /api/admin/security/reg-abuse/block-device — Chặn hoặc gỡ chặn Thiết bị ──
+router.post('/security/reg-abuse/block-device', requireAdmin, async (req, res) => {
+    try {
+        const { device_hash, device_id, device_fp, label = '', reason = '', unblock = false } = req.body || {};
+        const cleanHash = regAntiSpam.sanitizeDeviceToken(device_hash || device_id || device_fp || '');
+        if (!cleanHash) {
+            return res.status(400).json({ success: false, message: 'Thiếu mã thiết bị (device_hash) hợp lệ.' });
+        }
+
+        const actor = getAdminRequestActor(req);
+        const isUnblock = Boolean(unblock);
+        const cleanLabel = String(label || '').trim();
+        const result = await regAntiSpam.setBlockedDevice({
+            device_hash: cleanHash,
+            label: cleanLabel,
+            reason: String(reason || '').trim(),
+            adminEmail: actor.adminEmail,
+            unblock: isUnblock
+        });
+
+        logAuditNonBlocking(AdminLog, {
+            admin_id: actor.adminId,
+            admin_name: actor.adminName,
+            action: isUnblock ? 'unblock_reg_device' : 'block_reg_device',
+            target_type: 'security',
+            target_id: result.device_hash,
+            target_name: cleanLabel || result.device_hash,
+            before: { blocked: isUnblock },
+            after: { blocked: !isUnblock, device_hash: result.device_hash, label: cleanLabel },
+            note: String(reason || '').trim() || (isUnblock ? `Gỡ chặn thiết bị ${cleanLabel || result.device_hash}` : `Chặn thiết bị spam ${cleanLabel || result.device_hash}`),
+            ip: actor.ip
+        });
+
+        invalidateRegAbuseCaches();
+
+        return res.json({
+            success: true,
+            message: isUnblock
+                ? 'Đã gỡ chặn thiết bị thành công!'
+                : 'Đã chặn thiết bị khỏi đăng ký tài khoản mới!',
+            data: result
+        });
+    } catch (err) {
+        console.error('[Admin RegAntiSpam Block Device API] Error:', err);
+        return res.status(500).json({ success: false, message: err.message || 'Lỗi máy chủ khi cập nhật chặn thiết bị.' });
+    }
+});
+
+// ── POST /api/admin/security/reg-abuse/whitelist-ip — Thêm hoặc gỡ IP khỏi Whitelist (WiFi chung) ──
+router.post('/security/reg-abuse/whitelist-ip', requireAdmin, async (req, res) => {
+    try {
+        const { ip, note = '', remove = false } = req.body || {};
+        const cleanIp = regAntiSpam.normalizeIp(ip);
+        if (!cleanIp) {
+            return res.status(400).json({ success: false, message: 'Địa chỉ IP không hợp lệ.' });
+        }
+
+        const actor = getAdminRequestActor(req);
+        const isRemove = Boolean(remove);
+        const cleanNote = String(note || '').trim();
+        const result = await regAntiSpam.setWhitelistIp({
+            ip: cleanIp,
+            note: cleanNote,
+            adminEmail: actor.adminEmail,
+            remove: isRemove
+        });
+
+        logAuditNonBlocking(AdminLog, {
+            admin_id: actor.adminId,
+            admin_name: actor.adminName,
+            action: isRemove ? 'remove_whitelist_reg_ip' : 'whitelist_reg_ip',
+            target_type: 'security',
+            target_id: result.ip,
+            target_name: result.ip,
+            before: { whitelisted: isRemove },
+            after: { whitelisted: !isRemove, ip: result.ip, note: cleanNote },
+            note: cleanNote || (isRemove ? `Gỡ IP ${result.ip} khỏi Whitelist` : `Thêm IP ${result.ip} vào Whitelist`),
+            ip: actor.ip
+        });
+
+        invalidateRegAbuseCaches();
+
+        return res.json({
+            success: true,
+            message: isRemove
+                ? `Đã gỡ IP ${result.ip} khỏi danh sách tin cậy!`
+                : `Đã thêm IP ${result.ip} vào danh sách tin cậy (Whitelist)!`,
+            data: result
+        });
+    } catch (err) {
+        console.error('[Admin RegAntiSpam Whitelist IP API] Error:', err);
+        return res.status(500).json({ success: false, message: err.message || 'Lỗi máy chủ khi cập nhật Whitelist IP.' });
+    }
+});
+
+// ── POST /api/admin/security/reg-abuse/bulk-lock-accounts — Khóa/Mở khóa hàng loạt tài khoản clone (bảo vệ tuyệt đối Admin & Self) ──
+router.post('/security/reg-abuse/bulk-lock-accounts', requireAdmin, async (req, res) => {
+    try {
+        const { user_ids, block = true, reason = '', alert_id = null, resolve_alert = true } = req.body || {};
+        if (!Array.isArray(user_ids) || user_ids.length === 0) {
+            return res.status(400).json({ success: false, message: 'Vui lòng chọn ít nhất 1 tài khoản để thực hiện.' });
+        }
+
+        const actor = getAdminRequestActor(req);
+        const shouldBlock = Boolean(block);
+        const cleanReason = String(reason || '').trim();
+
+        const requestedIds = Array.from(new Set(
+            user_ids.map(x => String(x || '').trim()).filter(Boolean)
+        )).slice(0, 200);
+
+        const skippedAdmins = [];
+        const skippedSet = new Set();
+        const candidateUuids = [];
+
+        for (const uid of requestedIds) {
+            if (actor.adminId && uid === actor.adminId) {
+                skippedSet.add(uid);
+                skippedAdmins.push({
+                    id: uid,
+                    email: actor.adminEmail,
+                    name: actor.adminName,
+                    role: String(req.admin?.profile?.role || 'admin'),
+                    reason: 'Không thể tự khóa/thay đổi chính tài khoản quản trị đang đăng nhập'
+                });
+                continue;
+            }
+            if (UUID_V4_REGEX.test(uid)) {
+                candidateUuids.push(uid);
+            }
+        }
+
+        let fetchedProfiles = [];
+        if (candidateUuids.length > 0) {
+            const { data: profiles, error: fetchErr } = await supabaseAdmin
+                .from('profiles')
+                .select('id, name, email, role, is_blocked, avatar_url, xu, level')
+                .in('id', candidateUuids);
+            if (fetchErr) throw fetchErr;
+            fetchedProfiles = Array.isArray(profiles) ? profiles : [];
+        }
+
+        const eligibleProfiles = [];
+        for (const p of fetchedProfiles) {
+            const pid = String(p?.id || '');
+            if (!pid) continue;
+            const roleLower = String(p?.role || '').trim().toLowerCase();
+            if (PROTECTED_ADMIN_ROLES.has(roleLower) || (actor.adminId && pid === actor.adminId)) {
+                if (!skippedSet.has(pid)) {
+                    skippedSet.add(pid);
+                    skippedAdmins.push({
+                        id: pid,
+                        email: p.email || '',
+                        name: p.name || '',
+                        role: p.role || 'admin',
+                        reason: 'Tài khoản quản trị (admin/superadmin) được bảo vệ nghiêm ngặt'
+                    });
+                }
+                continue;
+            }
+            eligibleProfiles.push(p);
+        }
+
+        if (eligibleProfiles.length === 0) {
+            if (skippedAdmins.length > 0) {
+                return res.status(403).json({
+                    success: false,
+                    affectedCount: 0,
+                    skippedAdmins,
+                    message: 'Từ chối thao tác: không thể khóa tài khoản quản trị (Admin/SuperAdmin) hoặc chính tài khoản của bạn.'
+                });
+            }
+            return res.status(404).json({
+                success: false,
+                affectedCount: 0,
+                skippedAdmins: [],
+                message: 'Không tìm thấy tài khoản hợp lệ nào trong hệ thống để cập nhật.'
+            });
+        }
+
+        const targetIds = eligibleProfiles.map(p => String(p.id));
+        const { error: updateErr } = await supabaseAdmin
+            .from('profiles')
+            .update({ is_blocked: shouldBlock })
+            .in('id', targetIds);
+        if (updateErr) throw updateErr;
+
+        for (const p of eligibleProfiles) {
+            const pid = String(p.id);
+            invalidateAdminAuthCache(pid);
+            invalidateUserSyncCaches(pid);
+            emitAdminUserRealtimeUpdate(
+                pid,
+                { ...p, is_blocked: shouldBlock },
+                null,
+                null,
+                {
+                    type: shouldBlock ? 'account_blocked' : 'account_unblocked',
+                    is_blocked: shouldBlock,
+                    message: shouldBlock
+                        ? 'Tài khoản của bạn đã bị tạm khóa do vi phạm chính sách đăng ký.'
+                        : 'Tài khoản của bạn đã được mở khóa.'
+                }
+            );
+        }
+
+        let resolvedAlert = null;
+        if (alert_id && resolve_alert !== false) {
+            try {
+                resolvedAlert = await regAntiSpam.updateAlertStatus(String(alert_id), {
+                    status: 'resolved',
+                    admin_note: cleanReason || `Đã ${shouldBlock ? 'khóa' : 'mở khóa'} hàng loạt ${targetIds.length} tài khoản`,
+                    adminEmail: actor.adminEmail
+                });
+            } catch (alertErr) {
+                console.warn('[Admin RegAntiSpam BulkLock] Optional resolve alert warn:', alertErr.message);
+            }
+        }
+
+        logAuditNonBlocking(AdminLog, {
+            admin_id: actor.adminId,
+            admin_name: actor.adminName,
+            action: shouldBlock ? 'bulk_block_reg_accounts' : 'bulk_unblock_reg_accounts',
+            target_type: 'user',
+            target_id: alert_id ? String(alert_id) : targetIds.slice(0, 5).join(','),
+            target_name: `${targetIds.length} tài khoản`,
+            before: { requested_count: requestedIds.length },
+            after: {
+                is_blocked: shouldBlock,
+                affected_count: targetIds.length,
+                affected_ids: targetIds,
+                skipped_admin_ids: skippedAdmins.map(s => s.id),
+                alert_id: alert_id ? String(alert_id) : null
+            },
+            note: cleanReason || (shouldBlock
+                ? `Khóa hàng loạt ${targetIds.length} tài khoản từ cảnh báo chống spam đăng ký`
+                : `Mở khóa hàng loạt ${targetIds.length} tài khoản`),
+            ip: actor.ip
+        });
+
+        invalidateAdminCache('users');
+        invalidateAdminCache('dashboard');
+        invalidateRegAbuseCaches();
+
+        return res.json({
+            success: true,
+            affectedCount: targetIds.length,
+            affectedIds: targetIds,
+            skippedAdmins,
+            alert: resolvedAlert,
+            message: shouldBlock
+                ? `Đã khóa thành công ${targetIds.length} tài khoản${skippedAdmins.length > 0 ? ` (đã bảo vệ và bỏ qua ${skippedAdmins.length} tài khoản Admin)` : ''}!`
+                : `Đã mở khóa thành công ${targetIds.length} tài khoản!`
+        });
+    } catch (err) {
+        console.error('[Admin RegAntiSpam Bulk Lock API] Error:', err);
+        return res.status(500).json({ success: false, message: 'Lỗi máy chủ khi xử lý hàng loạt tài khoản.' });
+    }
+});
+
+// ── PUT /api/admin/security/reg-abuse/policy — Cập nhật chính sách chống spam đăng ký ──
+router.put('/security/reg-abuse/policy', requireAdmin, async (req, res) => {
+    try {
+        const body = req.body || {};
+        const patch = {};
+
+        for (const field of REG_POLICY_NUMERIC_FIELDS) {
+            if (body[field] !== undefined && body[field] !== null && body[field] !== '') {
+                const rawVal = body[field];
+                const parsed = typeof rawVal === 'boolean' ? NaN : Number(rawVal);
+                if (!Number.isInteger(parsed) || parsed < 1 || parsed > 100) {
+                    return res.status(400).json({
+                        success: false,
+                        message: `Tham số "${field}" phải là số nguyên trong khoảng 1 đến 100.`
+                    });
+                }
+                patch[field] = parsed;
+            }
+        }
+
+        if (body.action_mode !== undefined) {
+            const mode = String(body.action_mode || '').trim();
+            if (!VALID_REG_ACTION_MODES.has(mode)) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Chế độ action_mode không hợp lệ (chỉ chấp nhận: alert_only, soft_limit, strict_block).'
+                });
+            }
+            patch.action_mode = mode;
+        }
+
+        if (Object.keys(patch).length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: 'Không có tham số chính sách nào được cung cấp để cập nhật.'
+            });
+        }
+
+        const actor = getAdminRequestActor(req);
+        const beforeState = await regAntiSpam.getPolicyDoc().catch(() => null);
+        const updated = await regAntiSpam.updatePolicy(patch, actor.adminEmail);
+
+        logAuditNonBlocking(AdminLog, {
+            admin_id: actor.adminId,
+            admin_name: actor.adminName,
+            action: 'update_reg_antispam_policy',
+            target_type: 'setting',
+            target_id: 'reg_antispam_policy',
+            target_name: 'Chính sách chống spam đăng ký',
+            before: beforeState?.policy || {},
+            after: updated?.policy || {},
+            note: `Cập nhật chính sách chống spam ĐK (chế độ: ${updated?.policy?.action_mode || patch.action_mode || ''})`,
+            ip: actor.ip
+        });
+
+        invalidateRegAbuseCaches();
+
+        return res.json({
+            success: true,
+            message: 'Đã lưu chính sách chống spam đăng ký thành công!',
+            data: updated
+        });
+    } catch (err) {
+        console.error('[Admin RegAntiSpam Update Policy API] Error:', err);
+        return res.status(500).json({ success: false, message: err.message || 'Lỗi máy chủ khi cập nhật chính sách.' });
+    }
+});
+
+// ── PUT /api/admin/security/reg-abuse/alerts/:id — Cập nhật trạng thái & ghi chú cảnh báo ──
+router.put('/security/reg-abuse/alerts/:id', requireAdmin, async (req, res) => {
+    try {
+        const alertId = String(req.params.id || '').trim();
+        const { status, admin_note } = req.body || {};
+
+        if (!alertId) {
+            return res.status(400).json({ success: false, message: 'Thiếu ID cảnh báo.' });
+        }
+        if (status === undefined && admin_note === undefined) {
+            return res.status(400).json({ success: false, message: 'Vui lòng cung cấp trạng thái (status) hoặc ghi chú (admin_note).' });
+        }
+        if (status !== undefined && !VALID_REG_ALERT_STATUS.has(String(status).trim())) {
+            return res.status(400).json({
+                success: false,
+                message: 'Trạng thái cảnh báo không hợp lệ (chỉ chấp nhận: open, resolved, dismissed).'
+            });
+        }
+
+        const actor = getAdminRequestActor(req);
+        const updated = await regAntiSpam.updateAlertStatus(alertId, {
+            status: status !== undefined ? String(status).trim() : undefined,
+            admin_note: admin_note !== undefined ? String(admin_note) : undefined,
+            adminEmail: actor.adminEmail
+        });
+
+        logAuditNonBlocking(AdminLog, {
+            admin_id: actor.adminId,
+            admin_name: actor.adminName,
+            action: 'update_reg_abuse_alert',
+            target_type: 'security',
+            target_id: alertId,
+            target_name: updated?.ip || updated?.device_label || updated?.cluster_key || alertId,
+            after: { status: updated?.status, admin_note: updated?.admin_note || '' },
+            note: String(admin_note || '').trim() || `Cập nhật trạng thái cảnh báo sang "${updated?.status || status}"`,
+            ip: actor.ip
+        });
+
+        invalidateRegAbuseCaches();
+
+        return res.json({
+            success: true,
+            message: updated?.status === 'resolved'
+                ? 'Đã đánh dấu cảnh báo là Đã xử lý!'
+                : (updated?.status === 'dismissed' ? 'Đã bỏ qua cảnh báo!' : 'Đã cập nhật cảnh báo thành công!'),
+            data: updated
+        });
+    } catch (err) {
+        const msg = err?.message || 'Lỗi máy chủ khi cập nhật cảnh báo.';
+        if (msg.includes('Không tìm thấy')) {
+            return res.status(404).json({ success: false, message: msg });
+        }
+        if (msg.includes('không hợp lệ')) {
+            return res.status(400).json({ success: false, message: msg });
+        }
+        console.error('[Admin RegAntiSpam Update Alert API] Error:', err);
+        return res.status(500).json({ success: false, message: msg });
     }
 });
 

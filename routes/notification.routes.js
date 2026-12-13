@@ -116,10 +116,29 @@ router.get('/', requireAuth, async (req, res) => {
                 message: 'Chào mừng bạn gia nhập thế giới phim 4K UltraHD. Hãy điểm danh mỗi ngày để nhận Xu và mở khóa các khung avatar độc quyền!',
                 detail: 'Khám phá hàng ngàn tựa phim bom tấn đỉnh cao hoàn toàn miễn phí không quảng cáo gián đoạn.',
                 type: 'system',
-                createdAt: req.user.created_at || new Date().toISOString(),
+                createdAt: req.user.created_at || new Date(Date.now() - 60000).toISOString(),
                 read: false,
                 isRead: false
             });
+            existingIds.add(welcomeId);
+            hasNewAutoNotifs = true;
+        }
+
+        // 4b. Gửi 1 lần duy nhất thông báo mời tham gia Cộng đồng Telegram chính thức (cho cả thành viên cũ & mới; tôn trọng deletedIds)
+        const tgNotifId = 'tg_community_2026_' + userId;
+        if (!existingIds.has(tgNotifId) && !deletedIds.has(tgNotifId)) {
+            storedNotifs.push({
+                id: tgNotifId,
+                title: 'Tham Gia Nhóm Telegram APhim!',
+                message: 'Cập nhật phim mới & tập mới nhanh nhất, nhận link dự phòng tức thì khi bị chặn và yêu cầu phim 4K / Song Ngữ.',
+                detail: 'Tham gia cộng đồng Telegram chính thức của APhim để nhận thông báo phim mới sớm nhất mỗi ngày, cập nhật tên miền dự phòng tức thì khi nhà mạng chặn và gửi yêu cầu phim 4K / Song Ngữ trực tiếp cho đội ngũ.',
+                type: 'telegram',
+                link: 'https://t.me/+VsCfrulXuXw1NTE9',
+                createdAt: new Date().toISOString(),
+                read: false,
+                isRead: false
+            });
+            existingIds.add(tgNotifId);
             hasNewAutoNotifs = true;
         }
 

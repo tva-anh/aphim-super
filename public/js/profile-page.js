@@ -5086,6 +5086,17 @@
               iconColor: '#38bdf8',
               iconSvg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg>`
             };
+          case 'telegram':
+          case 'community':
+            return {
+              tag: 'CỘNG ĐỒNG',
+              tagClass: 'telegram',
+              cardClass: 'type-telegram',
+              iconBg: 'rgba(34, 158, 217, 0.16)',
+              iconBorder: 'rgba(34, 158, 217, 0.38)',
+              iconColor: '#229ed9',
+              iconSvg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.665 3.717l-17.73 6.837c-1.21.486-1.203 1.161-.222 1.462l4.552 1.42 10.532-6.645c.498-.303.953-.14.579.192l-8.533 7.701h-.002l.002.001-.314 4.692c.46 0 .663-.211.921-.46l2.211-2.15 4.599 3.397c.848.467 1.457.227 1.668-.785l3.019-14.228c.309-1.239-.473-1.8-1.282-1.434z"/></svg>`
+            };
           default:
             return {
               tag: 'HỆ THỐNG',
@@ -5114,6 +5125,9 @@
           ctaButton = `<button onclick="event.stopPropagation(); switchTab('shop');" class="notif-btn-cta coin">Xem Tủ Đồ</button>`;
         } else if (n.type === 'movie') {
           ctaButton = `<a href="/" onclick="event.stopPropagation();" class="notif-btn-cta movie">Khám Phá Phim Ngay</a>`;
+        } else if (n.type === 'telegram' || n.type === 'community') {
+          const tgHref = (typeof n.link === 'string' && /^https?:\/\//i.test(n.link.trim())) ? n.link.trim() : 'https://t.me/+VsCfrulXuXw1NTE9';
+          ctaButton = `<a href="${_escHtml(tgHref)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation(); try { if (typeof gtag === 'function') gtag('event', 'telegram_notif_join', { source: 'profile_list' }); } catch (_) {}" class="notif-btn-cta telegram">Tham Gia Nhóm Telegram ↗</a>`;
         } else if (n.type === 'vip') {
           ctaButton = `<button onclick="event.stopPropagation(); openGamificationModal('streak');" class="notif-btn-cta vip">Nhận Đặc Quyền</button>`;
         }
@@ -5161,7 +5175,7 @@
         const unreadCount = allNotifs.filter(n => !n.read && !n.isRead).length;
         const coinCount = allNotifs.filter(n => n.type === 'coin' || n.type === 'reward' || n.type === 'success' || n.type === 'shop' || n.type === 'purchase').length;
         const movieCount = allNotifs.filter(n => n.type === 'movie').length;
-        const systemCount = allNotifs.filter(n => n.type === 'vip' || n.type === 'system' || n.type === 'admin').length;
+        const systemCount = allNotifs.filter(n => n.type === 'vip' || n.type === 'system' || n.type === 'admin' || n.type === 'telegram' || n.type === 'community').length;
 
         // Filter list
         let filtered = allNotifs.filter(n => {
@@ -5169,7 +5183,7 @@
           if (filter === 'unread' && !isUnread) return false;
           if (filter === 'coin' && !(n.type === 'coin' || n.type === 'reward' || n.type === 'success' || n.type === 'shop' || n.type === 'purchase')) return false;
           if (filter === 'movie' && n.type !== 'movie') return false;
-          if (filter === 'system' && !(n.type === 'vip' || n.type === 'system' || n.type === 'admin')) return false;
+          if (filter === 'system' && !(n.type === 'vip' || n.type === 'system' || n.type === 'admin' || n.type === 'telegram' || n.type === 'community')) return false;
 
           if (search) {
             const q = search.toLowerCase();
@@ -5553,6 +5567,9 @@
           ctaBtn = `<button onclick="closeProfileNotifDetail(); switchTab('shop');" class="btn-primary" style="padding:8px 16px; font-size:12px;">Xem Tủ Đồ</button>`;
         } else if (item.type === 'movie') {
           ctaBtn = `<a href="/" onclick="closeProfileNotifDetail();" class="btn-primary" style="padding:8px 16px; font-size:12px; text-decoration:none;">Khám Phá Phim Ngay</a>`;
+        } else if (item.type === 'telegram' || item.type === 'community') {
+          const tgHref = (typeof item.link === 'string' && /^https?:\/\//i.test(item.link.trim())) ? item.link.trim() : 'https://t.me/+VsCfrulXuXw1NTE9';
+          ctaBtn = `<a href="${_escHtml(tgHref)}" target="_blank" rel="noopener noreferrer" onclick="closeProfileNotifDetail(); try { if (typeof gtag === 'function') gtag('event', 'telegram_notif_join', { source: 'profile_modal' }); } catch (_) {}" class="btn-primary" style="padding:8px 16px; font-size:12px; text-decoration:none; background:linear-gradient(135deg,#29b6f6 0%,#0088cc 100%); color:#ffffff; border:none;">Tham Gia Nhóm Telegram ↗</a>`;
         } else if (item.type === 'vip') {
           ctaBtn = `<button onclick="closeProfileNotifDetail(); openGamificationModal('streak');" class="btn-primary" style="padding:8px 16px; font-size:12px;">Xem Gói VIP</button>`;
         }

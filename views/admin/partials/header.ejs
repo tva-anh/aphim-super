@@ -65,6 +65,7 @@
         <div class="notification-tabs">
           <button type="button" class="notif-tab active" data-tab="all" onclick="AdminCore.filterNotifications('all', this)">Tất cả</button>
           <button type="button" class="notif-tab" data-tab="unread" onclick="AdminCore.filterNotifications('unread', this)">Chưa đọc</button>
+          <button type="button" class="notif-tab" data-tab="security" onclick="AdminCore.filterNotifications('security', this)">An ninh <span id="notifSecurityCountBadge" style="display:none;margin-left:3px;padding:0 5px;border-radius:999px;background:#ffe4e6;color:#be123c;font-size:10px;font-weight:800;line-height:1.45;">0</span></button>
           <button type="button" class="notif-tab" data-tab="users" onclick="AdminCore.filterNotifications('users', this)">Đăng ký</button>
           <button type="button" class="notif-tab" data-tab="comments" onclick="AdminCore.filterNotifications('comments', this)">Bình luận</button>
           <button type="button" class="notif-tab" data-tab="orders" onclick="AdminCore.filterNotifications('orders', this)">Giao dịch</button>

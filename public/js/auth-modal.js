@@ -1111,6 +1111,7 @@
 
         try {
             let result;
+            let registeredName = '';
             if (isLogin) {
                 if (typeof authService !== 'undefined' && authService.login) {
                     result = await authService.login(email, password);
@@ -1146,6 +1147,7 @@
                     return;
                 }
 
+                registeredName = name;
                 const regGender = backdrop.querySelector('#ap-field-gender')?.value || 'other';
                 const regNameIcon = backdrop.querySelector('#ap-field-name-icon')?.value || '';
                 const regAvatar = backdrop.querySelector('#ap-field-avatar')?.value || '';
@@ -1180,7 +1182,15 @@
                     if (typeof window.rebuildBottomNav === 'function') {
                         window.rebuildBottomNav();
                     }
-                }, 600);
+                    if (!isLogin) {
+                        const finalName = registeredName || result?.user?.name || '';
+                        setTimeout(() => {
+                            if (typeof window.showTelegramWelcomeModal === 'function') {
+                                window.showTelegramWelcomeModal({ userName: finalName });
+                            }
+                        }, 190);
+                    }
+                }, isLogin ? 600 : 500);
             } else {
                 showMsg(msgEl, result.message || 'Thất bại, vui lòng thử lại', 'error');
                 resetBtn(btn, originalText);
