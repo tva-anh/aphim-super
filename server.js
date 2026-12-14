@@ -7325,13 +7325,28 @@ app.get(`${ADMIN_SECRET_PATH}/social-studio`, (req, res) => {
 
 // 10. Admin Login Portal
 app.get(`${ADMIN_SECRET_PATH}/login`, (req, res) => {
+    const isSecureReq = process.env.NODE_ENV === 'production' || req.secure || req.headers['x-forwarded-proto'] === 'https';
+
+    // Nếu bị đá về từ phiên hết hạn / đăng xuất -> server chủ động xóa sạch cả cookie HttpOnly & Secure để chặn tuyệt đối vòng lặp redirect
+    if (req.query.expired === '1' || req.query.logged_out === '1') {
+        const clearOpts = { path: '/', sameSite: 'Lax', secure: isSecureReq };
+        res.clearCookie('aphim_admin_token', { ...clearOpts, httpOnly: false });
+        res.clearCookie('aphim_admin_token', { path: '/' });
+        res.clearCookie('aphim_admin_session', { ...clearOpts, httpOnly: true });
+        res.clearCookie('aphim_admin_session', { path: '/' });
+        res.clearCookie('cinestream_admin_token', { ...clearOpts, httpOnly: false });
+        res.clearCookie('cinestream_admin_token', { path: '/' });
+        res.clearCookie('adminToken', { ...clearOpts, httpOnly: false });
+        res.clearCookie('adminToken', { path: '/' });
+    }
+
     // Generate secure CSRF token for this admin login session
     const crypto = require('crypto');
     const csrfToken = crypto.randomBytes(24).toString('hex');
     res.cookie('aphim_csrf_login', csrfToken, {
         httpOnly: true,
         sameSite: 'Lax',
-        secure: process.env.NODE_ENV === 'production' || req.secure || req.headers['x-forwarded-proto'] === 'https',
+        secure: isSecureReq,
         maxAge: 30 * 60 * 1000 // 30 phút
     });
 

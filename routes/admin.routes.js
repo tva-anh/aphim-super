@@ -809,9 +809,16 @@ router.post('/logout', (req, res) => {
         }
     } catch (_) {}
 
+    const isSecureReq = process.env.NODE_ENV === 'production' || req.secure || req.headers['x-forwarded-proto'] === 'https';
+    const clearOpts = { path: '/', sameSite: 'Lax', secure: isSecureReq };
+    res.clearCookie('aphim_admin_token', { ...clearOpts, httpOnly: false });
     res.clearCookie('aphim_admin_token', { path: '/' });
+    res.clearCookie('aphim_admin_session', { ...clearOpts, httpOnly: true });
     res.clearCookie('aphim_admin_session', { path: '/' });
+    res.clearCookie('cinestream_admin_token', { ...clearOpts, httpOnly: false });
     res.clearCookie('cinestream_admin_token', { path: '/' });
+    res.clearCookie('adminToken', { ...clearOpts, httpOnly: false });
+    res.clearCookie('adminToken', { path: '/' });
     return res.json({ success: true, message: 'Đã đăng xuất phiên làm việc admin.' });
 });
 

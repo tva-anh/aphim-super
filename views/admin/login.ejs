@@ -239,7 +239,8 @@
           }
           if (data.token && data.token.length < 3800) {
             var maxAge = remember ? '; max-age=604800' : '';
-            document.cookie = 'aphim_admin_token=' + data.token + '; path=/' + maxAge + '; SameSite=Lax';
+            var secFlag = window.location.protocol === 'https:' ? '; Secure' : '';
+            document.cookie = 'aphim_admin_token=' + data.token + '; path=/' + maxAge + '; SameSite=Lax' + secFlag;
           }
 
           showLoginToast('Đăng nhập thành công! Đang vào hệ thống...', 'success');

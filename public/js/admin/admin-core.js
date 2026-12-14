@@ -80,9 +80,16 @@
     return window.ADMIN_PREFIX || '/aphim-quan-tri-2026';
   }
 
-  function getAdminLoginUrl(redirectUrl) {
+  function getAdminLoginUrl(redirectUrl, opts) {
     const pfx = getAdminPrefix();
-    return pfx + '/login' + (redirectUrl ? '?redirect=' + encodeURIComponent(redirectUrl) : '');
+    const o = opts || {};
+    const params = [];
+    if (o.expired) params.push('expired=1');
+    if (o.loggedOut) params.push('logged_out=1');
+    if (redirectUrl && !String(redirectUrl).includes('/login')) {
+      params.push('redirect=' + encodeURIComponent(redirectUrl));
+    }
+    return pfx + '/login' + (params.length ? '?' + params.join('&') : '');
   }
 
   function getAdminToken() {
@@ -109,6 +116,9 @@
           } catch (_) {}
         }
         token = token.replace(/[\r\n\t]/g, '').trim();
+        if (!token || token === 'null' || token === 'undefined' || token === 'false' || token.length < 10) {
+          return '';
+        }
       }
       return token;
     } catch (e) {
@@ -117,26 +127,44 @@
   }
 
   function clearAllAdminAuthStorage() {
-    const storageKeys = ['aphim_admin_token', 'cinestream_admin_token', 'adminToken', 'aphim_admin_user'];
-    storageKeys.forEach((k) => {
-      try { localStorage.removeItem(k); } catch (_) {}
-      try { sessionStorage.removeItem(k); } catch (_) {}
-    });
-    const cookieKeys = ['aphim_admin_token', 'cinestream_admin_token', 'adminToken'];
-    cookieKeys.forEach((ck) => {
-      try {
-        document.cookie = `${ck}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
-      } catch (_) {}
-    });
+    if (typeof window.__aphimClearClientAdminAuth === 'function') {
+      window.__aphimClearClientAdminAuth();
+    } else {
+      const storageKeys = ['aphim_admin_token', 'cinestream_admin_token', 'adminToken', 'aphim_admin_user'];
+      storageKeys.forEach((k) => {
+        try { localStorage.removeItem(k); } catch (_) {}
+        try { sessionStorage.removeItem(k); } catch (_) {}
+      });
+      const cookieKeys = ['aphim_admin_token', 'cinestream_admin_token', 'adminToken'];
+      const host = window.location.hostname || '';
+      cookieKeys.forEach((ck) => {
+        try {
+          document.cookie = `${ck}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+          document.cookie = `${ck}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax`;
+          document.cookie = `${ck}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax; Secure`;
+          if (host && host.includes('.')) {
+            document.cookie = `${ck}=; path=/; domain=.${host}; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax; Secure`;
+            document.cookie = `${ck}=; path=/; domain=${host}; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax; Secure`;
+          }
+        } catch (_) {}
+      });
+    }
     AdminCache.clear();
   }
 
-  function handleAdminAuthExpired() {
+  let _isHandlingAdminAuthExpired = false;
+  async function handleAdminAuthExpired() {
+    if (_isHandlingAdminAuthExpired) return;
+    _isHandlingAdminAuthExpired = true;
     clearAllAdminAuthStorage();
     try {
-      fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => {});
+      const req = fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin', keepalive: true }).catch(() => {});
+      await Promise.race([
+        req,
+        new Promise((resolve) => setTimeout(resolve, 350))
+      ]);
     } catch (_) {}
-    window.location.replace(getAdminLoginUrl(window.location.pathname));
+    window.location.replace(getAdminLoginUrl(window.location.pathname, { expired: true }));
   }
 
   async function logoutAdmin(skipConfirm = false) {
@@ -164,7 +192,7 @@
         new Promise((resolve) => setTimeout(resolve, 600))
       ]);
     } catch (_) {}
-    window.location.href = getAdminLoginUrl();
+    window.location.href = getAdminLoginUrl('', { loggedOut: true });
     return true;
   }
 
@@ -2681,7 +2709,8 @@
         localStorage.setItem('cinestream_admin_token', data.token);
         localStorage.setItem('aphim_admin_user', JSON.stringify(data.admin));
         if (data.token && data.token.length < 3800) {
-          document.cookie = 'aphim_admin_token=' + data.token + '; path=/; max-age=604800; SameSite=Lax';
+          const secFlag = window.location.protocol === 'https:' ? '; Secure' : '';
+          document.cookie = 'aphim_admin_token=' + data.token + '; path=/; max-age=604800; SameSite=Lax' + secFlag;
         }
 
         showToast('Đăng nhập thành công! Đang vào hệ thống...', 'success');
@@ -2691,6 +2720,9 @@
           let redirect = params.get('redirect') || getAdminPrefix();
           if (redirect === '/admin' || redirect.startsWith('/admin/')) {
             redirect = redirect.replace('/admin', getAdminPrefix());
+          }
+          if (!redirect.startsWith('/') || redirect.startsWith('//') || redirect.includes('/login')) {
+            redirect = getAdminPrefix();
           }
           window.location.href = redirect;
         }, 500);
@@ -8228,7 +8260,7 @@
     const token = getAdminToken();
     if (!token) {
       if (!window.location.pathname.includes('/login')) {
-        window.location.replace(getAdminLoginUrl(window.location.pathname));
+        handleAdminAuthExpired();
       }
       return;
     }
@@ -9605,7 +9637,7 @@
 
     const token = getAdminToken();
     if (!token) {
-      window.location.replace(getAdminLoginUrl(window.location.pathname));
+      handleAdminAuthExpired();
       return;
     }
 
