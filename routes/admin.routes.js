@@ -725,7 +725,10 @@ router.post('/login', async (req, res) => {
         resetLoginRateLimit(`ip:${clientIp}`);
         resetLoginRateLimit(`email:${loginEmail}`);
 
-        const token = data.session.access_token;
+        // Luôn cấp phiên HMAC Admin gọn (~220 ký tự, thời hạn 7 ngày) thay vì Supabase JWT
+        // Tránh tuyệt đối lỗi JWT phình >20KB khi user_metadata lớn (gây rớt cookie/header & bị head.ejs xóa sạch)
+        const signedSession = signAdminSessionToken({ id: data.user.id, email: data.user.email });
+        const token = signedSession;
         const adminPayload = {
             id: data.user.id,
             email: data.user.email,
@@ -736,25 +739,20 @@ router.post('/login', async (req, res) => {
 
         // Ghi cookie phiên đăng nhập an toàn (SameSite=Lax, hỗ trợ cả client guard và server auth)
         const isSecureReq = process.env.NODE_ENV === 'production' || req.secure || req.headers['x-forwarded-proto'] === 'https';
-        if (token && token.length < 3800) {
-            res.cookie('aphim_admin_token', token, {
-                path: '/',
-                maxAge: 7 * 24 * 60 * 60 * 1000,
-                httpOnly: false,
-                sameSite: 'Lax',
-                secure: isSecureReq
-            });
-        }
-        try {
-            const signedSession = signAdminSessionToken({ id: data.user.id, email: data.user.email });
-            res.cookie('aphim_admin_session', signedSession, {
-                path: '/',
-                maxAge: 7 * 24 * 60 * 60 * 1000,
-                httpOnly: true,
-                sameSite: 'Lax',
-                secure: isSecureReq
-            });
-        } catch (_) {}
+        res.cookie('aphim_admin_token', signedSession, {
+            path: '/',
+            maxAge: 7 * 24 * 60 * 60 * 1000,
+            httpOnly: false,
+            sameSite: 'Lax',
+            secure: isSecureReq
+        });
+        res.cookie('aphim_admin_session', signedSession, {
+            path: '/',
+            maxAge: 7 * 24 * 60 * 60 * 1000,
+            httpOnly: true,
+            sameSite: 'Lax',
+            secure: isSecureReq
+        });
 
         // Xóa cookie CSRF đăng nhập tạm sau khi xác thực thành công
         res.clearCookie('aphim_csrf_login', { path: '/' });
