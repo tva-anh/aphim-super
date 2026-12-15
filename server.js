@@ -295,6 +295,17 @@ app.use(compression({
     threshold: 1024,
     filter: (req, res) => {
         if (req.headers['x-no-compression']) return false;
+        // Không nén luồng SSE (Server-Sent Events) để tránh gzip buffer làm treo kết nối realtime
+        const accept = String(req.headers.accept || '');
+        const ct = String(res.getHeader('Content-Type') || '');
+        if (
+            req.path === '/api/admin/tv/stream' ||
+            req.path === '/api/tv/stream' ||
+            accept.includes('text/event-stream') ||
+            ct.includes('text/event-stream')
+        ) {
+            return false;
+        }
         return compression.filter(req, res);
     }
 }));
@@ -455,7 +466,7 @@ app.use(cors({
     origin: true,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'If-None-Match', 'X-Requested-With', 'Range'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'If-None-Match', 'X-Requested-With', 'Range', 'x-tv-id', 'x-tv-hardware-id'],
     exposedHeaders: ['ETag']
 }));
 app.use(express.json({ limit: '100mb' }));
@@ -517,6 +528,7 @@ app.use('/api/transactions', paymentRoutes); // alias
 app.use('/api/settings', settingsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/admin/social-studio', require('./routes/socialStudio.routes'));
+app.use('/api/admin/tv', require('./routes/adminTv.routes'));
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/reels', reelsRoutes);
@@ -7332,6 +7344,17 @@ app.get(`${ADMIN_SECRET_PATH}/social-studio`, (req, res) => {
         activePage: 'social-studio',
         pageTitle: 'Social Studio AI',
         adminPrefix: ADMIN_SECRET_PATH
+    });
+});
+
+// 9B. Admin Smart TV & Fleet Management
+app.get(`${ADMIN_SECRET_PATH}/smart-tv`, (req, res) => {
+    res.render('admin/smart-tv', {
+        title: 'Trung Tâm Quản Lý Smart TV & Thiết Bị',
+        activePage: 'smart-tv',
+        pageTitle: 'Smart TV & Thiết Bị',
+        adminPrefix: ADMIN_SECRET_PATH,
+        adminPath: ADMIN_SECRET_PATH
     });
 });
 

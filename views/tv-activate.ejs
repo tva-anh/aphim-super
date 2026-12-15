@@ -4,34 +4,31 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow">
-    <meta name="theme-color" content="#090B10">
+    <meta name="theme-color" content="#07080C">
     <title>Kết Nối Smart TV — APhim</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg-obsidian: #090B10;
-            --bg-card: #12151E;
-            --bg-elevated: #181C28;
-            --bg-input: #0C0F16;
-            --border-subtle: rgba(255, 255, 255, 0.08);
-            --border-strong: rgba(255, 255, 255, 0.14);
-            --border-gold: rgba(245, 196, 81, 0.44);
+            --bg-studio: #07080C;
             --gold: #F5C451;
-            --gold-deep: #E2A832;
-            --gold-bright: #FAD97C;
-            --gold-soft: rgba(245, 196, 81, 0.12);
-            --status-emerald: #34D399;
-            --status-emerald-soft: rgba(52, 211, 153, 0.12);
-            --status-emerald-border: rgba(52, 211, 153, 0.38);
-            --vip-gold: #F5C451;
-            --vip-soft: rgba(245, 196, 81, 0.15);
-            --text-primary: #F3F6FA;
-            --text-secondary: #9CA6B8;
-            --text-muted: #687387;
+            --gold-deep: #E0A329;
+            --gold-bright: #FCE081;
+            --gold-ink: #FFE18C;
+            --gold-soft: rgba(245, 196, 81, 0.16);
+            --border-subtle: rgba(255, 255, 255, 0.14);
+            --border-strong: rgba(255, 255, 255, 0.24);
+            --border-gold: rgba(245, 196, 81, 0.52);
+            --emerald: #34D399;
+            --emerald-soft: rgba(52, 211, 153, 0.16);
+            --emerald-border: rgba(52, 211, 153, 0.44);
             --danger: #F43F5E;
-            --danger-soft: rgba(244, 63, 94, 0.12);
+            --danger-soft: rgba(244, 63, 94, 0.18);
+            --danger-border: rgba(244, 63, 94, 0.44);
+            --text-primary: #FFFFFF;
+            --text-secondary: #D4DCEB;
+            --text-muted: #A9B5C9;
         }
 
         * {
@@ -42,41 +39,216 @@
 
         html, body {
             min-height: 100%;
-            background:
-                radial-gradient(circle at 50% -12%, rgba(245, 196, 81, 0.11), transparent 52%),
-                radial-gradient(circle at 90% 100%, rgba(226, 168, 50, 0.06), transparent 46%),
-                var(--bg-obsidian);
+            width: 100%;
+            max-width: 100%;
+            background: var(--bg-studio);
             color: var(--text-primary);
             font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
             overflow-x: hidden;
         }
 
+        /* ==========================================
+           LIVE DENSE TILTED CINEMA POSTER BACKDROP
+           ========================================== */
+        .poster-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            overflow: hidden;
+            background: #07080C;
+            pointer-events: none;
+        }
+
+        .poster-wall {
+            position: absolute;
+            top: -18%;
+            left: -18%;
+            width: 136%;
+            height: 136%;
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 8px;
+            transform: rotate(-11deg) scale(1.06);
+            transform-origin: center center;
+            will-change: transform;
+        }
+
+        .poster-col {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        /* Mobile 5-column vertical stagger */
+        .poster-col:nth-child(1) { transform: translateY(0px); }
+        .poster-col:nth-child(2) { transform: translateY(-36px); }
+        .poster-col:nth-child(3) { transform: translateY(-14px); }
+        .poster-col:nth-child(4) { transform: translateY(-48px); }
+        .poster-col:nth-child(5) { transform: translateY(-22px); }
+
+        .poster-tile {
+            width: 100%;
+            aspect-ratio: 2 / 3;
+            border-radius: 9px;
+            overflow: hidden;
+            background: #131722;
+            opacity: 0.94;
+            border: 1px solid rgba(255, 255, 255, 0.10);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.48);
+            flex-shrink: 0;
+        }
+
+        .poster-tile img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+            filter: brightness(1.06) saturate(1.08);
+        }
+
+        /* Luminous light studio scrim so posters refract clearly through crystal glass */
+        .poster-scrim {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            pointer-events: none;
+            background: radial-gradient(
+                ellipse 68% 62% at 50% 50%,
+                rgba(7, 8, 12, 0.34) 0%,
+                rgba(7, 8, 12, 0.16) 64%,
+                rgba(7, 8, 12, 0.42) 100%
+            );
+        }
+
+        /* Tablet (768px - 1199px): 7 dense staggered columns (42 posters) */
+        @media (min-width: 768px) {
+            .poster-wall {
+                top: -21%;
+                left: -14%;
+                width: 128%;
+                height: 142%;
+                grid-template-columns: repeat(7, minmax(0, 1fr));
+                gap: 10px;
+            }
+
+            .poster-col {
+                gap: 10px;
+            }
+
+            .poster-col:nth-child(1) { transform: translateY(0px); }
+            .poster-col:nth-child(2) { transform: translateY(-58px); }
+            .poster-col:nth-child(3) { transform: translateY(-18px); }
+            .poster-col:nth-child(4) { transform: translateY(-76px); }
+            .poster-col:nth-child(5) { transform: translateY(-30px); }
+            .poster-col:nth-child(6) { transform: translateY(-68px); }
+            .poster-col:nth-child(7) { transform: translateY(-14px); }
+        }
+
+        /* Desktop (>= 1200px): 10 dense staggered columns (70 vivid posters) */
+        @media (min-width: 1200px) {
+            .poster-wall {
+                top: -24%;
+                left: -11%;
+                width: 122%;
+                height: 148%;
+                grid-template-columns: repeat(10, minmax(0, 1fr));
+                gap: 11px;
+            }
+
+            .poster-col {
+                gap: 11px;
+            }
+
+            .poster-col:nth-child(1) { transform: translateY(0px); }
+            .poster-col:nth-child(2) { transform: translateY(-72px); }
+            .poster-col:nth-child(3) { transform: translateY(-20px); }
+            .poster-col:nth-child(4) { transform: translateY(-96px); }
+            .poster-col:nth-child(5) { transform: translateY(-38px); }
+            .poster-col:nth-child(6) { transform: translateY(-84px); }
+            .poster-col:nth-child(7) { transform: translateY(-16px); }
+            .poster-col:nth-child(8) { transform: translateY(-68px); }
+            .poster-col:nth-child(9) { transform: translateY(-28px); }
+            .poster-col:nth-child(10) { transform: translateY(-88px); }
+        }
+
+        /* ==========================================
+           MAIN STAGE & CRYSTAL LIQUID GLASS CARD
+           ========================================== */
         .page {
+            position: relative;
+            z-index: 2;
             min-height: 100dvh;
+            width: 100%;
+            max-width: 100%;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            padding: 18px 14px 28px;
+            padding: max(22px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
         }
 
         .card {
+            position: relative;
+            z-index: 2;
             width: 100%;
-            max-width: 420px;
-            background: var(--bg-card);
-            border: 1px solid rgba(255, 255, 255, 0.10);
-            border-radius: 18px;
+            max-width: 400px;
+            min-width: 0;
+            margin: 0 auto;
+            overflow: hidden;
+            background: linear-gradient(
+                158deg,
+                rgba(255, 255, 255, 0.15) 0%,
+                rgba(22, 26, 38, 0.42) 48%,
+                rgba(11, 14, 22, 0.54) 100%
+            );
+            backdrop-filter: blur(26px) saturate(165%);
+            -webkit-backdrop-filter: blur(26px) saturate(165%);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            border-radius: 24px;
             padding: 24px 18px 22px;
-            box-shadow: 0 26px 68px rgba(0, 0, 0, 0.64);
+            box-shadow:
+                inset 0 1px 1px rgba(255, 255, 255, 0.36),
+                inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+                0 28px 72px rgba(0, 0, 0, 0.56);
         }
 
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 12%;
+            right: 12%;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.52) 32%, rgba(252, 224, 129, 0.75) 50%, rgba(255, 255, 255, 0.52) 68%, transparent);
+            pointer-events: none;
+        }
+
+        @media (min-width: 480px) {
+            .card {
+                max-width: 432px;
+                padding: 28px 26px 26px;
+            }
+        }
+
+        /* Brand Header */
         .brand {
             display: flex;
             align-items: center;
             justify-content: center;
             gap: 10px;
-            margin-bottom: 16px;
+            margin-bottom: 14px;
+        }
+
+        .brand-logo {
+            height: 38px;
+            width: auto;
+            max-width: 185px;
+            object-fit: contain;
+            display: block;
+            filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.45));
         }
 
         .brand-tv-pill {
@@ -84,13 +256,16 @@
             align-items: center;
             justify-content: center;
             padding: 4px 9px;
-            border-radius: 6px;
-            background: linear-gradient(180deg, rgba(245, 196, 81, 0.20) 0%, rgba(226, 168, 50, 0.10) 100%);
-            border: 1px solid rgba(245, 196, 81, 0.44);
-            color: var(--gold);
+            border-radius: 7px;
+            background: linear-gradient(180deg, rgba(252, 224, 129, 0.26) 0%, rgba(224, 163, 41, 0.14) 100%);
+            border: 1px solid rgba(245, 196, 81, 0.56);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 244, 200, 0.40),
+                0 4px 12px rgba(0, 0, 0, 0.30);
+            color: var(--gold-ink);
             font-size: 11px;
             font-weight: 700;
-            letter-spacing: 0.08em;
+            letter-spacing: 0.09em;
             line-height: 1;
             text-transform: uppercase;
             flex-shrink: 0;
@@ -98,75 +273,136 @@
 
         .heading {
             text-align: center;
-            font-size: 19px;
+            font-size: 20px;
             font-weight: 700;
-            letter-spacing: -0.015em;
+            letter-spacing: -0.02em;
+            color: #FFFFFF;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.42);
             margin-bottom: 5px;
         }
 
         .subtitle {
             text-align: center;
-            font-size: 13px;
+            text-wrap: balance;
+            font-size: 12.8px;
             line-height: 1.5;
             color: var(--text-secondary);
-            margin-bottom: 18px;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.38);
+            margin-bottom: 16px;
         }
 
+        /* ==========================================
+           CRYSTAL 6-BOX CODE ENTRY (XXX - XXX)
+           ========================================== */
         .code-section-label {
             display: block;
             text-align: center;
             font-size: 11px;
             font-weight: 600;
             text-transform: uppercase;
-            letter-spacing: 0.08em;
+            letter-spacing: 0.09em;
             color: var(--text-secondary);
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.38);
             margin-bottom: 8px;
         }
 
         .code-grid {
             display: grid;
-            grid-template-columns: repeat(6, minmax(0, 1fr));
-            gap: 7px;
+            width: 100%;
+            min-width: 0;
+            grid-template-columns: repeat(3, minmax(0, 1fr)) 10px repeat(3, minmax(0, 1fr));
+            align-items: center;
+            gap: 6px;
             margin-bottom: 14px;
+        }
+
+        @media (min-width: 420px) {
+            .code-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr)) 14px repeat(3, minmax(0, 1fr));
+                gap: 7px;
+            }
+        }
+
+        .code-dash {
+            width: 8px;
+            height: 2px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.36);
+            justify-self: center;
+        }
+
+        @media (min-width: 420px) {
+            .code-dash {
+                width: 10px;
+            }
         }
 
         .code-box {
             width: 100%;
-            height: 50px;
-            border-radius: 10px;
-            border: 1.5px solid var(--border-strong);
-            background: var(--bg-input);
-            color: var(--gold);
-            font-size: 22px;
+            min-width: 0;
+            height: 48px;
+            padding: 0;
+            -webkit-appearance: none;
+            appearance: none;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(255, 255, 255, 0.10);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.22),
+                0 6px 14px rgba(0, 0, 0, 0.22);
+            color: #FFFFFF;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.42);
+            font-size: 20px;
             font-weight: 700;
             font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
             text-align: center;
             text-transform: uppercase;
+            caret-color: var(--gold-bright);
             outline: none;
-            transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+            transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, transform 0.12s ease;
+        }
+
+        @media (min-width: 420px) {
+            .code-box {
+                height: 50px;
+                font-size: 22px;
+            }
+        }
+
+        .code-box.filled {
+            border-color: rgba(245, 196, 81, 0.58);
+            background: rgba(245, 196, 81, 0.14);
+            color: var(--gold-ink);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 240, 190, 0.34),
+                0 0 14px rgba(245, 196, 81, 0.18),
+                0 6px 14px rgba(0, 0, 0, 0.24);
         }
 
         .code-box:focus {
             border-color: var(--gold);
-            box-shadow: 0 0 0 3px rgba(245, 196, 81, 0.20);
+            background: rgba(245, 196, 81, 0.18);
+            color: var(--gold-ink);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 244, 200, 0.42),
+                0 0 0 3px rgba(245, 196, 81, 0.24),
+                0 8px 20px rgba(245, 196, 81, 0.18);
             transform: translateY(-1px);
         }
 
-        .code-box.filled {
-            border-color: var(--border-gold);
-            background: rgba(245, 196, 81, 0.06);
-        }
-
-        /* TV Device Preview Banner */
+        /* ==========================================
+           TV DEVICE RECOGNITION BANNER
+           ========================================== */
         .tv-device-banner {
             display: none;
             align-items: center;
             gap: 11px;
             padding: 11px 13px;
-            border-radius: 12px;
-            background: linear-gradient(135deg, rgba(245, 196, 81, 0.10) 0%, rgba(24, 28, 40, 0.72) 100%);
-            border: 1px solid rgba(245, 196, 81, 0.30);
-            margin-bottom: 14px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.09);
+            border: 1px solid rgba(255, 255, 255, 0.20);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+            margin-bottom: 13px;
         }
 
         .tv-device-banner.show {
@@ -174,12 +410,13 @@
         }
 
         .tv-banner-icon {
-            width: 34px;
-            height: 34px;
-            border-radius: 9px;
-            background: rgba(245, 196, 81, 0.14);
-            border: 1px solid rgba(245, 196, 81, 0.26);
-            color: var(--gold);
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: linear-gradient(155deg, rgba(245, 196, 81, 0.24) 0%, rgba(255, 255, 255, 0.10) 100%);
+            border: 1px solid rgba(245, 196, 81, 0.48);
+            box-shadow: inset 0 1px 0 rgba(255, 240, 190, 0.36);
+            color: var(--gold-bright);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -199,6 +436,7 @@
             font-weight: 600;
             color: var(--gold-bright);
             letter-spacing: 0.02em;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.40);
             margin-bottom: 2px;
         }
 
@@ -206,28 +444,31 @@
             width: 7px;
             height: 7px;
             border-radius: 50%;
-            background: var(--status-emerald);
-            box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.22);
+            background: var(--emerald);
+            box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.28);
             flex-shrink: 0;
         }
 
         .tv-banner-text {
             font-size: 12.5px;
             font-weight: 500;
-            color: var(--text-primary);
+            color: #FFFFFF;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.42);
             line-height: 1.4;
             word-break: break-word;
         }
 
+        /* Alerts */
         .alert {
             display: none;
             align-items: flex-start;
             gap: 9px;
             padding: 11px 12px;
-            border-radius: 11px;
-            font-size: 13px;
+            border-radius: 12px;
+            font-size: 12.8px;
             line-height: 1.45;
-            margin-bottom: 14px;
+            margin-bottom: 13px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
         }
 
         .alert.show {
@@ -236,51 +477,78 @@
 
         .alert-error {
             background: var(--danger-soft);
-            border: 1px solid rgba(244, 63, 94, 0.36);
-            color: #FDA4AF;
+            border: 1px solid var(--danger-border);
+            color: #FFE4E6;
         }
 
         .alert-info {
             background: var(--gold-soft);
             border: 1px solid var(--border-gold);
-            color: #FDE68A;
+            color: #FEF08A;
         }
 
         .divider {
             height: 1px;
-            background: var(--border-subtle);
-            margin: 14px 0 16px;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.20), transparent);
+            margin: 12px 0 14px;
         }
 
-        /* Segmented Login / Register Tabs */
+        /* ==========================================
+           MINIMALIST GOLD-UNDERLINE AUTH TABS
+           ========================================== */
         .auth-tabs {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 4px;
-            padding: 4px;
-            border-radius: 11px;
-            background: var(--bg-input);
-            border: 1px solid var(--border-subtle);
-            margin-bottom: 14px;
+            gap: 8px;
+            padding: 0 0 2px 0;
+            background: transparent;
+            border: none;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+            margin-bottom: 15px;
         }
 
         .auth-tab {
+            position: relative;
             height: 38px;
             border: none;
-            border-radius: 8px;
+            border-radius: 8px 8px 0 0;
             background: transparent;
-            color: var(--text-secondary);
+            color: #C4CEE0;
             font-family: inherit;
-            font-size: 13px;
-            font-weight: 600;
+            font-size: 13.5px;
+            font-weight: 500;
             cursor: pointer;
-            transition: background 0.15s ease, color 0.15s ease;
+            transition: color 0.16s ease;
+        }
+
+        .auth-tab::after {
+            content: '';
+            position: absolute;
+            left: 12%;
+            right: 12%;
+            bottom: -2px;
+            height: 2.5px;
+            border-radius: 2px;
+            background: linear-gradient(90deg, #E2A832, #FAD972);
+            opacity: 0;
+            transform: scaleX(0.65);
+            transition: opacity 0.18s ease, transform 0.18s ease;
+            pointer-events: none;
+        }
+
+        .auth-tab:hover:not(.active) {
+            color: #EEF2FA;
         }
 
         .auth-tab.active {
-            background: var(--bg-elevated);
-            color: var(--gold-bright);
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+            color: #FFFFFF;
+            font-weight: 600;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.42);
+        }
+
+        .auth-tab.active::after {
+            opacity: 1;
+            transform: scaleX(1);
         }
 
         .sub-panel {
@@ -291,15 +559,19 @@
             display: block;
         }
 
+        /* ==========================================
+           CRYSTAL TRANSLUCENT FORM INPUTS
+           ========================================== */
         .form-group {
             margin-bottom: 11px;
         }
 
         .form-label {
             display: block;
-            font-size: 12.5px;
-            font-weight: 600;
-            color: var(--text-secondary);
+            font-size: 12.2px;
+            font-weight: 500;
+            color: #E5ECF7;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.38);
             margin-bottom: 5px;
         }
 
@@ -309,16 +581,19 @@
 
         .text-input {
             width: 100%;
-            height: 44px;
-            padding: 0 13px;
-            border-radius: 10px;
-            border: 1px solid var(--border-strong);
-            background: var(--bg-input);
-            color: var(--text-primary);
+            min-width: 0;
+            max-width: 100%;
+            height: 45px;
+            padding: 0 14px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(10, 13, 22, 0.44);
+            box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.28);
+            color: #FFFFFF;
             font-family: inherit;
             font-size: 14.5px;
             outline: none;
-            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+            transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
         }
 
         .text-input::placeholder {
@@ -326,14 +601,18 @@
         }
 
         .text-input:focus {
-            border-color: var(--gold);
-            box-shadow: 0 0 0 3px rgba(245, 196, 81, 0.16);
+            border-color: rgba(245, 196, 81, 0.86);
+            background: rgba(10, 13, 22, 0.58);
+            box-shadow:
+                inset 0 1px 4px rgba(0, 0, 0, 0.34),
+                0 0 0 3px rgba(245, 196, 81, 0.22);
         }
 
         .field-hint {
-            margin-top: 4px;
+            margin-top: 5px;
             font-size: 11.5px;
-            color: var(--text-muted);
+            color: var(--text-secondary);
+            line-height: 1.4;
         }
 
         .pass-toggle {
@@ -345,50 +624,104 @@
             border: none;
             color: var(--text-secondary);
             padding: 6px;
+            border-radius: 8px;
             cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
+            transition: color 0.15s ease;
         }
 
-        /* User Badge when signed in */
+        .pass-toggle:hover {
+            color: #FFFFFF;
+        }
+
+        /* ==========================================
+           SIGNED-IN USER IDENTITY STRIP
+           ========================================== */
         .user-badge {
             display: flex;
             align-items: center;
-            gap: 11px;
-            padding: 12px;
-            border-radius: 13px;
-            background: var(--bg-elevated);
-            border: 1px solid var(--border-subtle);
+            gap: 8px;
+            min-width: 0;
+            padding: 10px;
+            border-radius: 15px;
+            background: rgba(255, 255, 255, 0.09);
+            border: 1px solid rgba(255, 255, 255, 0.20);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
             margin-bottom: 14px;
         }
 
         .avatar {
-            width: 44px;
-            height: 44px;
+            width: 38px;
+            height: 38px;
             border-radius: 50%;
-            background: linear-gradient(135deg, #1E2432, #0F131C);
-            border: 2px solid var(--border-gold);
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.18), rgba(15, 19, 28, 0.52));
+            border: 2px solid rgba(52, 211, 153, 0.72);
+            box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.18);
             display: flex;
             align-items: center;
             justify-content: center;
             font-weight: 700;
-            font-size: 16px;
-            color: var(--gold);
+            font-size: 15px;
+            color: var(--gold-ink);
             overflow: hidden;
             flex-shrink: 0;
         }
 
-        .avatar.is-vip {
-            border-color: var(--vip-gold);
-            color: var(--vip-gold);
-            box-shadow: 0 0 0 2px rgba(245, 196, 81, 0.18);
+        .avatar.is-vip,
+        .avatar.is-admin {
+            border-color: var(--gold);
+            box-shadow: 0 0 0 2.5px rgba(245, 196, 81, 0.26);
         }
 
-        .avatar img {
+        .avatar.avatar-sm {
+            width: 38px;
+            height: 38px;
+            font-size: 14px;
+        }
+
+        .avatar.has-frame {
+            overflow: visible;
+            border-color: transparent !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            position: relative;
+        }
+
+        .avatar-clip {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #27324a 0%, #151b2b 100%);
+            position: relative;
+            z-index: 1;
+        }
+
+        .avatar-frame-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 124%;
+            height: 124%;
+            max-width: none;
+            max-height: none;
+            object-fit: contain;
+            pointer-events: none;
+            z-index: 4;
+            display: block;
+        }
+
+        .avatar img:not(.avatar-frame-overlay) {
             width: 100%;
             height: 100%;
             object-fit: cover;
+            display: block;
         }
 
         .user-meta {
@@ -399,34 +732,65 @@
         .user-name-row {
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 5px;
         }
 
         .user-name {
-            font-size: 14.5px;
+            font-size: 13.5px;
             font-weight: 600;
-            color: var(--text-primary);
+            letter-spacing: -0.01em;
+            color: #FFFFFF;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.42);
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
 
-        .vip-pill {
-            display: none;
+        .vip-pill,
+        .role-pill {
+            display: inline-flex;
             align-items: center;
-            padding: 2px 7px;
+            justify-content: center;
+            padding: 2px 6px;
             border-radius: 999px;
-            background: var(--vip-soft);
-            border: 1px solid rgba(245, 196, 81, 0.45);
-            color: var(--vip-gold);
-            font-size: 10.5px;
+            font-size: 9.5px;
             font-weight: 700;
-            letter-spacing: 0.04em;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            line-height: 1.1;
             flex-shrink: 0;
         }
 
+        .vip-pill {
+            display: none;
+            background: rgba(245, 196, 81, 0.18);
+            border: 1px solid rgba(245, 196, 81, 0.54);
+            color: var(--gold-bright);
+        }
+
+        .vip-pill.is-admin,
+        .role-pill.is-admin {
+            background: linear-gradient(180deg, rgba(252, 224, 129, 0.28) 0%, rgba(224, 163, 41, 0.18) 100%);
+            border: 1px solid rgba(252, 224, 129, 0.60);
+            color: #FFE69C;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+        }
+
+        .vip-pill.is-vip,
+        .role-pill.is-vip {
+            background: rgba(245, 196, 81, 0.18);
+            border: 1px solid rgba(245, 196, 81, 0.54);
+            color: var(--gold-bright);
+        }
+
+        .role-pill.is-member {
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            color: #EEF2FA;
+        }
+
         .user-email {
-            font-size: 12px;
+            font-size: 11.8px;
             color: var(--text-secondary);
             white-space: nowrap;
             overflow: hidden;
@@ -435,47 +799,96 @@
         }
 
         .switch-btn {
-            background: transparent;
-            border: 1px solid var(--border-subtle);
-            color: var(--text-secondary);
+            background: rgba(255, 255, 255, 0.10);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+            color: #F1F5F9;
             font-family: inherit;
-            font-size: 11.5px;
+            font-size: 11px;
             font-weight: 500;
+            white-space: nowrap;
             cursor: pointer;
-            padding: 6px 9px;
-            border-radius: 8px;
+            padding: 5px 8px;
+            border-radius: 9px;
             flex-shrink: 0;
-            transition: color 0.15s ease, border-color 0.15s ease;
+            transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+        }
+
+        @media (min-width: 420px) {
+            .user-badge {
+                gap: 11px;
+                padding: 12px 13px;
+            }
+
+            .avatar {
+                width: 44px;
+                height: 44px;
+                font-size: 16px;
+            }
+
+            .user-name-row {
+                gap: 6px;
+            }
+
+            .user-name {
+                font-size: 14.5px;
+                letter-spacing: 0;
+            }
+
+            .vip-pill,
+            .role-pill {
+                padding: 2.5px 7px;
+                font-size: 10px;
+                letter-spacing: 0.06em;
+            }
+
+            .user-email {
+                font-size: 12px;
+            }
+
+            .switch-btn {
+                font-size: 11.5px;
+                padding: 6px 10px;
+            }
         }
 
         .switch-btn:hover {
             color: var(--gold-bright);
-            border-color: var(--border-gold);
+            border-color: rgba(245, 196, 81, 0.52);
+            background: rgba(245, 196, 81, 0.14);
         }
 
-        /* Buttons */
+        /* ==========================================
+           BRUSHED METALLIC GOLD & SATIN GLASS BUTTONS
+           ========================================== */
         .btn-primary {
             width: 100%;
             height: 48px;
-            border: 1px solid rgba(255, 226, 146, 0.42);
+            border: 1px solid rgba(255, 234, 166, 0.56);
             border-radius: 12px;
-            background: linear-gradient(180deg, var(--gold) 0%, var(--gold-deep) 100%);
-            color: #101217;
+            background: linear-gradient(180deg, #FCE081 0%, #E0A329 100%);
+            color: #0E1015;
             font-family: inherit;
             font-size: 15px;
             font-weight: 700;
+            letter-spacing: -0.005em;
+            text-decoration: none;
             cursor: pointer;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             gap: 8px;
-            transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
-            box-shadow: 0 10px 26px rgba(226, 168, 50, 0.22);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.50),
+                0 10px 26px rgba(224, 163, 41, 0.25);
+            transition: transform 0.12s ease, opacity 0.15s ease, box-shadow 0.16s ease, filter 0.16s ease;
         }
 
         .btn-primary:hover:not(:disabled) {
-            background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 100%);
-            box-shadow: 0 12px 30px rgba(245, 196, 81, 0.30);
+            filter: brightness(1.04);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.60),
+                0 14px 32px rgba(245, 196, 81, 0.34);
         }
 
         .btn-primary:active:not(:disabled) {
@@ -488,14 +901,46 @@
             box-shadow: none;
         }
 
+        .btn-secondary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            height: 45px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(255, 255, 255, 0.10);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20);
+            color: #FFFFFF;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.42);
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+        }
+
+        .btn-secondary:hover {
+            border-color: rgba(245, 196, 81, 0.52);
+            color: var(--gold-bright);
+            background: rgba(255, 255, 255, 0.16);
+        }
+
+        .btn-secondary:active {
+            transform: scale(0.985);
+        }
+
         .btn-reject {
             width: 100%;
             height: 42px;
             margin-top: 10px;
-            border-radius: 11px;
-            border: 1px solid rgba(244, 63, 94, 0.24);
-            background: transparent;
-            color: #FDA4AF;
+            border-radius: 12px;
+            border: 1px solid rgba(244, 63, 94, 0.36);
+            background: rgba(244, 63, 94, 0.12);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            color: #FFE4E6;
             font-family: inherit;
             font-size: 13.5px;
             font-weight: 600;
@@ -508,36 +953,13 @@
         }
 
         .btn-reject:hover:not(:disabled) {
-            background: var(--danger-soft);
-            border-color: rgba(244, 63, 94, 0.45);
+            background: rgba(244, 63, 94, 0.22);
+            border-color: rgba(244, 63, 94, 0.56);
         }
 
         .btn-reject:disabled {
             opacity: 0.5;
             cursor: not-allowed;
-        }
-
-        .btn-secondary {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 100%;
-            height: 45px;
-            border-radius: 11px;
-            border: 1px solid var(--border-strong);
-            background: var(--bg-elevated);
-            color: var(--text-primary);
-            font-family: inherit;
-            font-size: 14px;
-            font-weight: 600;
-            text-decoration: none;
-            cursor: pointer;
-            transition: border-color 0.15s ease, color 0.15s ease;
-        }
-
-        .btn-secondary:hover {
-            border-color: var(--border-gold);
-            color: var(--gold-bright);
         }
 
         .panel {
@@ -553,8 +975,8 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            padding: 18px 0;
-            gap: 10px;
+            padding: 20px 0;
+            gap: 11px;
             color: var(--text-secondary);
             font-size: 13.5px;
         }
@@ -572,75 +994,298 @@
             to { transform: rotate(360deg); }
         }
 
+        /* ==========================================
+           SCREEN 2: CELEBRATORY SUCCESS & REJECTED
+           ========================================== */
         .state-wrap {
             text-align: center;
-            padding: 10px 4px 4px;
+            padding: 4px 0 2px;
+            min-width: 0;
         }
 
-        .state-circle {
-            width: 64px;
-            height: 64px;
-            border-radius: 50%;
-            margin: 0 auto 14px;
+        /* Standalone Floating 3D Glossy Success Emblem */
+        .success-3d-wrap {
+            margin: 4px auto 14px;
             display: flex;
             align-items: center;
             justify-content: center;
         }
 
-        .state-circle.success {
-            background: var(--status-emerald-soft);
-            border: 2px solid var(--status-emerald);
-            color: var(--status-emerald);
+        .success-3d-icon {
+            width: 92px;
+            height: 92px;
+            object-fit: contain;
+            display: block;
+            border-radius: 50%;
+            filter:
+                drop-shadow(0 14px 28px rgba(16, 185, 129, 0.34))
+                drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+            animation: badge3dPop 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
 
-        .state-circle.rejected {
-            background: var(--danger-soft);
-            border: 2px solid var(--danger);
-            color: var(--danger);
+        @keyframes badge3dPop {
+            0% {
+                opacity: 0;
+                transform: scale(0.76) translateY(8px);
+            }
+            65% {
+                opacity: 1;
+                transform: scale(1.04) translateY(-1px);
+            }
+            100% {
+                opacity: 1;
+                transform: scale(1) translateY(0);
+            }
+        }
+
+        /* Clean Crystal Badge for Rejected State */
+        .rejected-badge {
+            width: 68px;
+            height: 68px;
+            margin: 4px auto 14px;
+            border-radius: 50%;
+            background: linear-gradient(155deg, rgba(244, 63, 94, 0.28) 0%, rgba(255, 255, 255, 0.08) 100%);
+            border: 1.5px solid rgba(253, 164, 175, 0.52);
+            box-shadow:
+                inset 0 1px 1px rgba(255, 255, 255, 0.34),
+                0 12px 26px rgba(244, 63, 94, 0.28);
+            color: #FFE4E6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: badge3dPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
 
         .state-title {
-            font-size: 19px;
+            font-size: 20px;
             font-weight: 700;
-            margin-bottom: 8px;
-            color: var(--text-primary);
+            letter-spacing: -0.02em;
+            line-height: 1.28;
+            color: #FFFFFF;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.42);
+            margin-bottom: 6px;
         }
 
         .state-desc {
-            font-size: 13.5px;
-            line-height: 1.55;
+            font-size: 13px;
+            line-height: 1.5;
+            text-wrap: balance;
             color: var(--text-secondary);
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.38);
             margin-bottom: 18px;
         }
 
-        .device-pill {
+        /* Crystal Translucent Live Sync Summary Card */
+        .success-summary {
+            text-align: left;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.09);
+            border: 1px solid rgba(255, 255, 255, 0.20);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.18),
+                0 12px 28px rgba(0, 0, 0, 0.28);
+            margin-bottom: 18px;
+            overflow: hidden;
+        }
+
+        .sync-row {
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            padding: 12px 14px;
+            min-width: 0;
+        }
+
+        .sync-row + .sync-row {
+            border-top: 1px solid rgba(255, 255, 255, 0.14);
+        }
+
+        .sync-tv-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 11px;
+            background: linear-gradient(155deg, rgba(245, 196, 81, 0.26) 0%, rgba(255, 255, 255, 0.10) 100%);
+            border: 1px solid rgba(245, 196, 81, 0.48);
+            box-shadow: inset 0 1px 0 rgba(255, 240, 190, 0.36);
+            color: var(--gold-bright);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .sync-info {
+            min-width: 0;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .sync-primary {
+            font-size: 13.8px;
+            font-weight: 600;
+            color: #FFFFFF;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.42);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .sync-meta {
+            font-size: 11.8px;
+            color: var(--text-secondary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .sync-live-chip {
             display: inline-flex;
             align-items: center;
-            gap: 7px;
-            padding: 6px 12px;
+            gap: 5px;
+            padding: 4px 9px;
             border-radius: 999px;
-            background: var(--bg-elevated);
-            border: 1px solid rgba(245, 196, 81, 0.28);
-            color: var(--text-primary);
-            font-size: 12.5px;
+            background: rgba(52, 211, 153, 0.18);
+            border: 1px solid rgba(52, 211, 153, 0.44);
+            color: #D1FAE5;
+            font-size: 11px;
             font-weight: 600;
-            margin-bottom: 14px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .sync-live-chip .live-dot {
+            width: 6px;
+            height: 6px;
+            box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.28);
+        }
+
+        .sync-benefits {
+            display: grid;
+            grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr) minmax(0, 1fr);
+            gap: 5px;
+            padding: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            border-top: 1px solid rgba(255, 255, 255, 0.14);
+        }
+
+        .benefit-chip {
+            min-width: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            padding: 5px 3px;
+            border-radius: 9px;
+            background: rgba(255, 255, 255, 0.10);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+            color: #FFFFFF;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.36);
+            font-size: 10px;
+            font-weight: 500;
+            letter-spacing: -0.015em;
+            white-space: nowrap;
+            overflow: hidden;
+        }
+
+        .benefit-chip svg {
+            width: 11px;
+            height: 11px;
+            color: var(--gold-bright);
+            flex-shrink: 0;
+        }
+
+        @media (min-width: 420px) {
+            .sync-benefits {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 6px;
+                padding: 10px 12px;
+            }
+
+            .benefit-chip {
+                gap: 5px;
+                padding: 6px 8px;
+                font-size: 11px;
+                letter-spacing: 0;
+            }
+
+            .benefit-chip svg {
+                width: 13px;
+                height: 13px;
+            }
+        }
+
+        .rejected-note {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-align: left;
+            padding: 12px 14px;
+            border-radius: 14px;
+            background: rgba(244, 63, 94, 0.14);
+            border: 1px solid rgba(244, 63, 94, 0.36);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+            color: #FFE4E6;
+            font-size: 12.5px;
+            line-height: 1.45;
+            margin-bottom: 18px;
+        }
+
+        .rejected-note svg {
+            width: 18px;
+            height: 18px;
+            color: #FB7185;
+            flex-shrink: 0;
+        }
+
+        .state-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
         }
 
         .footer-note {
-            margin-top: 16px;
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            max-width: 400px;
+            margin: 14px auto 0;
+            padding: 10px 16px;
+            border-radius: 18px;
+            background: rgba(255, 255, 255, 0.11);
+            backdrop-filter: blur(20px) saturate(150%);
+            -webkit-backdrop-filter: blur(20px) saturate(150%);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.24),
+                0 10px 26px rgba(0, 0, 0, 0.36);
             text-align: center;
             font-size: 11.5px;
-            color: var(--text-muted);
-            line-height: 1.5;
+            color: #E8EEF8;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.42);
+            line-height: 1.45;
+        }
+
+        @media (min-width: 480px) {
+            .footer-note {
+                max-width: 432px;
+            }
         }
     </style>
 </head>
 <body>
+    <!-- Live Dense Tilted Cinema Poster Wall Backdrop -->
+    <div class="poster-backdrop" id="posterBackdrop" aria-hidden="true">
+        <div class="poster-wall" id="posterWall"></div>
+        <div class="poster-scrim"></div>
+    </div>
+
     <main class="page">
         <section class="card" aria-labelledby="tvActivateHeading">
             <div class="brand">
-                <img src="/logo-aphim1.webp" alt="APhim Cinema" style="height:36px;width:auto;object-fit:contain;display:block;" />
+                <img src="/logo-aphim1.webp" alt="APhim Cinema" class="brand-logo" />
                 <span class="brand-tv-pill">TV</span>
             </div>
 
@@ -650,12 +1295,13 @@
 
                 <label class="code-section-label" for="codeBox0">Mã ghép nối TV (6 ký tự)</label>
                 <div class="code-grid" id="codeGrid" role="group" aria-label="Nhập 6 ký tự mã kích hoạt TV">
-                    <input id="codeBox0" class="code-box" type="text" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 1">
-                    <input id="codeBox1" class="code-box" type="text" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 2">
-                    <input id="codeBox2" class="code-box" type="text" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 3">
-                    <input id="codeBox3" class="code-box" type="text" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 4">
-                    <input id="codeBox4" class="code-box" type="text" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 5">
-                    <input id="codeBox5" class="code-box" type="text" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 6">
+                    <input id="codeBox0" class="code-box" type="text" size="1" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 1">
+                    <input id="codeBox1" class="code-box" type="text" size="1" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 2">
+                    <input id="codeBox2" class="code-box" type="text" size="1" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 3">
+                    <span class="code-dash" aria-hidden="true"></span>
+                    <input id="codeBox3" class="code-box" type="text" size="1" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 4">
+                    <input id="codeBox4" class="code-box" type="text" size="1" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 5">
+                    <input id="codeBox5" class="code-box" type="text" size="1" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 6">
                 </div>
 
                 <!-- TV Device Preview Banner (populated via POST /api/tv/pair/scanned) -->
@@ -711,7 +1357,7 @@
                             <div class="form-group">
                                 <label class="form-label" for="loginPassword">Mật khẩu</label>
                                 <div class="input-wrap">
-                                    <input id="loginPassword" class="text-input" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" style="padding-right:42px;" required>
+                                    <input id="loginPassword" class="text-input" type="password" autocomplete="current-password" placeholder="Nhập mật khẩu" style="padding-right:44px;" required>
                                     <button type="button" id="toggleLoginPassBtn" class="pass-toggle" aria-label="Hiện hoặc ẩn mật khẩu">
                                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
@@ -739,7 +1385,7 @@
                             <div class="form-group">
                                 <label class="form-label" for="regPassword">Mật khẩu</label>
                                 <div class="input-wrap">
-                                    <input id="regPassword" class="text-input" type="password" autocomplete="new-password" placeholder="Ít nhất 8 ký tự (chữ và số)" style="padding-right:42px;" required>
+                                    <input id="regPassword" class="text-input" type="password" autocomplete="new-password" placeholder="Ít nhất 8 ký tự (chữ và số)" style="padding-right:44px;" required>
                                     <button type="button" id="toggleRegPassBtn" class="pass-toggle" aria-label="Hiện hoặc ẩn mật khẩu đăng ký">
                                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
@@ -787,47 +1433,117 @@
                 </div>
             </div>
 
-            <!-- Success state -->
+            <!-- Screen 2: Celebratory Success State -->
             <div id="panelSuccess" class="panel">
                 <div class="state-wrap">
-                    <div class="state-circle success" aria-hidden="true">
-                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="20 6 9 17 4 12"></polyline>
-                        </svg>
+                    <div class="success-3d-wrap">
+                        <img src="/images/tv-success-3d.png" alt="Kết nối thành công" class="success-3d-icon" width="96" height="96" decoding="async" />
                     </div>
-                    <h2 class="state-title">Đã Kết Nối Smart TV!</h2>
-                    <div class="device-pill">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="2" y="4" width="20" height="13" rx="2"></rect>
-                            <path d="M8 21h8"></path>
-                        </svg>
-                        <span id="connectedDeviceLabel">Smart TV</span>
+
+                    <h2 class="state-title">Kết Nối Smart TV Thành Công</h2>
+                    <p class="state-desc">Màn hình TV đã tự động đăng nhập tài khoản của bạn.</p>
+
+                    <div class="success-summary" aria-label="Thông tin kết nối Smart TV">
+                        <div class="sync-row">
+                            <div class="sync-tv-icon" aria-hidden="true">
+                                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="2" y="4" width="20" height="13" rx="2.5"></rect>
+                                    <path d="M8 21h8"></path>
+                                    <path d="M12 17v4"></path>
+                                </svg>
+                            </div>
+                            <div class="sync-info">
+                                <span id="connectedDeviceName" class="sync-primary">Smart TV</span>
+                                <span id="connectedDeviceMeta" class="sync-meta">Đã đồng bộ qua mã ghép nối</span>
+                            </div>
+                            <span class="sync-live-chip">
+                                <span class="live-dot" aria-hidden="true"></span>
+                                <span>Đã kết nối</span>
+                            </span>
+                        </div>
+
+                        <div class="sync-row">
+                            <div class="avatar avatar-sm" id="successUserAvatar">A</div>
+                            <div class="sync-info">
+                                <span id="successUserName" class="sync-primary">Thành viên APhim</span>
+                                <span id="successUserEmail" class="sync-meta">Tài khoản APhim Cinema</span>
+                            </div>
+                            <span id="successUserRole" class="role-pill is-member">Thành viên</span>
+                        </div>
+
+                        <div class="sync-benefits">
+                            <span class="benefit-chip">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 3l2.2 5.3L19.5 10.5l-5.3 2.2L12 18l-2.2-5.3L4.5 10.5l5.3-2.2L12 3z"></path>
+                                </svg>
+                                <span>4K Ultra HD</span>
+                            </span>
+                            <span class="benefit-chip">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+                                </svg>
+                                <span>Đồng bộ Cloud</span>
+                            </span>
+                            <span class="benefit-chip">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                                    <polyline points="9 12 11 14 15 10"></polyline>
+                                </svg>
+                                <span>Phiên 90 ngày</span>
+                            </span>
+                        </div>
                     </div>
-                    <p class="state-desc">
-                        Tài khoản APhim của bạn đã tự động đăng nhập trên màn hình TV. Bạn có thể đóng trang này và thưởng thức phim ngay bây giờ.
-                    </p>
-                    <a href="/" class="btn-secondary">Về Trang Chủ APhim</a>
+
+                    <div class="state-actions">
+                        <a href="/" class="btn-primary">
+                            <span>Về Trang Chủ APhim</span>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                                <polyline points="12 5 19 12 12 19"></polyline>
+                            </svg>
+                        </a>
+                        <button type="button" id="btnPairAnother" class="btn-secondary">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="2" y="4" width="20" height="13" rx="2.5"></rect>
+                                <path d="M8 21h8"></path>
+                                <path d="M12 17v4"></path>
+                            </svg>
+                            <span>Kết nối thêm Smart TV khác</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            <!-- Rejected state -->
+            <!-- Screen 2: Rejected State -->
             <div id="panelRejected" class="panel">
                 <div class="state-wrap">
-                    <div class="state-circle rejected" aria-hidden="true">
-                        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <div class="rejected-badge" aria-hidden="true">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                             <line x1="18" y1="6" x2="6" y2="18"></line>
                             <line x1="6" y1="6" x2="18" y2="18"></line>
                         </svg>
                     </div>
+
                     <h2 class="state-title">Đã Từ Chối Yêu Cầu</h2>
-                    <p class="state-desc">
-                        Yêu cầu đăng nhập từ Smart TV đã bị hủy bỏ. Không có thiết bị nào được cấp quyền truy cập tài khoản của bạn.
-                    </p>
-                    <button type="button" id="retryAnotherCodeBtn" class="btn-secondary" style="margin-bottom:10px;">Nhập mã TV khác</button>
-                    <a href="/" class="btn-secondary" style="background:transparent;">Về Trang Chủ APhim</a>
+                    <p class="state-desc">Yêu cầu đăng nhập từ Smart TV đã bị hủy bỏ theo xác nhận của bạn.</p>
+
+                    <div class="rejected-note">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            <line x1="12" y1="8" x2="12" y2="12"></line>
+                            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                        </svg>
+                        <span>Không có thiết bị TV nào được cấp quyền truy cập vào tài khoản APhim của bạn.</span>
+                    </div>
+
+                    <div class="state-actions">
+                        <button type="button" id="retryAnotherCodeBtn" class="btn-primary">Nhập mã TV khác</button>
+                        <a href="/" class="btn-secondary">Về Trang Chủ APhim</a>
+                    </div>
                 </div>
             </div>
         </section>
+
         <p class="footer-note">Bảo mật phiên Smart TV 90 ngày — Mã kích hoạt tự hủy sau 5 phút.</p>
     </main>
 
@@ -838,6 +1554,7 @@
             var PASS_RE = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&]{8,}$/;
             var boxes = [0, 1, 2, 3, 4, 5].map(function (i) { return document.getElementById('codeBox' + i); });
 
+            var posterWallEl = document.getElementById('posterWall');
             var mainFlow = document.getElementById('mainFlow');
             var panelLoading = document.getElementById('panelLoading');
             var panelAuth = document.getElementById('panelAuth');
@@ -872,18 +1589,221 @@
             var rejectPairBtn = document.getElementById('rejectPairBtn');
             var switchAccountBtn = document.getElementById('switchAccountBtn');
             var retryAnotherCodeBtn = document.getElementById('retryAnotherCodeBtn');
+            var btnPairAnother = document.getElementById('btnPairAnother');
 
             var userAvatar = document.getElementById('userAvatar');
             var userName = document.getElementById('userName');
             var userEmail = document.getElementById('userEmail');
             var userVipPill = document.getElementById('userVipPill');
-            var connectedDeviceLabel = document.getElementById('connectedDeviceLabel');
+
+            var connectedDeviceName = document.getElementById('connectedDeviceName');
+            var connectedDeviceMeta = document.getElementById('connectedDeviceMeta');
+            var successUserAvatar = document.getElementById('successUserAvatar');
+            var successUserName = document.getElementById('successUserName');
+            var successUserEmail = document.getElementById('successUserEmail');
+            var successUserRole = document.getElementById('successUserRole');
 
             var authToken = '';
             var currentUser = null;
             var lastScannedCode = '';
+            var lastScannedDeviceName = '';
+            var lastScannedMaskedIp = '';
             var scanRequestId = 0;
 
+            /* ==========================================
+               LIVE DENSE CINEMA POSTER WALL LOADER
+               ========================================== */
+            var cachedPosterPool = [];
+            var cachedSparePool = [];
+            var activeWallTier = '';
+            var wallResizeTimer = null;
+
+            function getWallLayoutTier() {
+                var w = window.innerWidth || 390;
+                if (w >= 1200) return { key: 'desktop', cols: 10, rows: 7 };
+                if (w >= 768) return { key: 'tablet', cols: 7, rows: 6 };
+                return { key: 'mobile', cols: 5, rows: 7 };
+            }
+
+            function collectPosterPool(data) {
+                if (!data || typeof data !== 'object') return { primary: [], spare: [] };
+                var movies = [];
+                if (Array.isArray(data.hero)) movies = movies.concat(data.hero);
+                if (Array.isArray(data.rows)) {
+                    for (var r = 0; r < data.rows.length; r++) {
+                        if (data.rows[r] && Array.isArray(data.rows[r].items)) {
+                            movies = movies.concat(data.rows[r].items);
+                        }
+                    }
+                }
+                if (Array.isArray(data.spotlights)) {
+                    for (var s = 0; s < data.spotlights.length; s++) {
+                        var sp = data.spotlights[s];
+                        if (sp && sp.movie && typeof sp.movie === 'object') movies.push(sp.movie);
+                        else if (sp && typeof sp === 'object') movies.push(sp);
+                    }
+                }
+                if (Array.isArray(data.items)) movies = movies.concat(data.items);
+                if (Array.isArray(data.movies)) movies = movies.concat(data.movies);
+
+                var seen = Object.create(null);
+                var vertical = [];
+                var fallback = [];
+
+                function pushUrl(target, raw) {
+                    if (!raw || typeof raw !== 'string') return;
+                    var u = raw.trim();
+                    if (!u || /^data:image\/svg/i.test(u)) return;
+                    if (seen[u]) return;
+                    seen[u] = true;
+                    target.push(u);
+                }
+
+                for (var i = 0; i < movies.length; i++) {
+                    var m = movies[i];
+                    if (m && m.poster_url) pushUrl(vertical, m.poster_url);
+                }
+                if (vertical.length < 70) {
+                    for (var j = 0; j < movies.length; j++) {
+                        var mf = movies[j];
+                        if (mf && mf.thumb_url) pushUrl(fallback, mf.thumb_url);
+                    }
+                }
+
+                var combined = vertical.concat(fallback);
+                return {
+                    primary: combined.slice(0, 70),
+                    spare: combined.slice(70, 120)
+                };
+            }
+
+            function distributePosters(urls, cols, rows) {
+                var columns = [];
+                for (var c = 0; c < cols; c++) columns.push([]);
+                var n = urls.length;
+                if (!n) return columns;
+
+                var total = cols * rows;
+                if (n >= total) {
+                    for (var i = 0; i < total; i++) {
+                        columns[i % cols].push(urls[i]);
+                    }
+                    return columns;
+                }
+
+                var colUsed = [];
+                for (var u = 0; u < cols; u++) colUsed.push(Object.create(null));
+                var cursor = 0;
+
+                for (var row = 0; row < rows; row++) {
+                    for (var col = 0; col < cols; col++) {
+                        var idx = row * cols + col;
+                        var chosen = '';
+                        if (idx < n) {
+                            chosen = urls[idx];
+                        } else {
+                            var leftN = col > 0 ? columns[col - 1][row] : '';
+                            var topN = row > 0 ? columns[col][row - 1] : '';
+                            var base = (cursor + row * 3 + col * 2) % n;
+                            for (var step = 0; step < n; step++) {
+                                var cand = urls[(base + step) % n];
+                                if (cand !== leftN && cand !== topN && !colUsed[col][cand]) {
+                                    chosen = cand;
+                                    break;
+                                }
+                            }
+                            if (!chosen) {
+                                for (var step2 = 0; step2 < n; step2++) {
+                                    var cand2 = urls[(base + step2) % n];
+                                    if (cand2 !== leftN && cand2 !== topN) {
+                                        chosen = cand2;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (!chosen) chosen = urls[base];
+                            cursor = (cursor + 1) % n;
+                        }
+                        columns[col].push(chosen);
+                        colUsed[col][chosen] = true;
+                    }
+                }
+                return columns;
+            }
+
+            function renderPosterWall(forceRender) {
+                if (!posterWallEl || !cachedPosterPool.length) return;
+                var tier = getWallLayoutTier();
+                if (!forceRender && tier.key === activeWallTier) return;
+                activeWallTier = tier.key;
+
+                var colsData = distributePosters(cachedPosterPool, tier.cols, tier.rows);
+                var spareIdx = 0;
+                var frag = document.createDocumentFragment();
+
+                for (var c = 0; c < colsData.length; c++) {
+                    var colEl = document.createElement('div');
+                    colEl.className = 'poster-col';
+                    var colUrls = colsData[c];
+
+                    for (var r = 0; r < colUrls.length; r++) {
+                        var tile = document.createElement('div');
+                        tile.className = 'poster-tile';
+
+                        var img = document.createElement('img');
+                        img.alt = '';
+                        img.decoding = 'async';
+                        img.loading = 'eager';
+                        img.referrerPolicy = 'no-referrer';
+                        img.src = colUrls[r];
+                        img.onerror = (function (tileEl, imgEl) {
+                            var retried = false;
+                            return function () {
+                                if (!retried && spareIdx < cachedSparePool.length) {
+                                    retried = true;
+                                    imgEl.src = cachedSparePool[spareIdx++];
+                                    return;
+                                }
+                                tileEl.style.display = 'none';
+                            };
+                        })(tile, img);
+
+                        tile.appendChild(img);
+                        colEl.appendChild(tile);
+                    }
+                    frag.appendChild(colEl);
+                }
+
+                posterWallEl.innerHTML = '';
+                posterWallEl.appendChild(frag);
+            }
+
+            function loadCinemaPosterWall() {
+                if (!posterWallEl || typeof fetch !== 'function') return;
+                fetch('/api/tv/home', { method: 'GET' })
+                    .then(function (res) { return res.ok ? res.json() : null; })
+                    .then(function (data) {
+                        if (!data) return;
+                        var extracted = collectPosterPool(data);
+                        if (!extracted.primary.length) return;
+                        cachedPosterPool = extracted.primary;
+                        cachedSparePool = extracted.spare;
+                        renderPosterWall(true);
+                    })
+                    .catch(function () {});
+            }
+
+            window.addEventListener('resize', function () {
+                if (!cachedPosterPool.length) return;
+                clearTimeout(wallResizeTimer);
+                wallResizeTimer = setTimeout(function () {
+                    renderPosterWall(false);
+                }, 140);
+            });
+
+            /* ==========================================
+               PAIRING & AUTH HELPERS
+               ========================================== */
             function detectPhoneHint() {
                 try {
                     var ua = navigator.userAgent || '';
@@ -894,6 +1814,90 @@
                     if (/Windows/i.test(ua)) return 'Windows';
                 } catch (_) {}
                 return 'Điện thoại';
+            }
+
+            function getUserRoleInfo(user) {
+                var isAdmin = Boolean(
+                    user && (
+                        String(user.role || '').toLowerCase() === 'admin' ||
+                        String(user.email || '').toLowerCase() === 'admin@aphim.io.vn'
+                    )
+                );
+                var isVip = Boolean(
+                    user && (
+                        user.isVip ||
+                        (user.subscription && user.subscription.status === 'active' && String(user.subscription.plan || '').toUpperCase() !== 'FREE')
+                    )
+                );
+                if (isAdmin) return { label: 'ADMIN', cls: 'is-admin', highlight: true };
+                if (isVip) return { label: 'VIP', cls: 'is-vip', highlight: true };
+                return { label: 'Thành viên', cls: 'is-member', highlight: false };
+            }
+
+            function renderAvatarInto(containerEl, user, displayName, roleInfo) {
+                if (!containerEl) return;
+                containerEl.classList.toggle('is-admin', roleInfo.cls === 'is-admin');
+                containerEl.classList.toggle('is-vip', roleInfo.cls === 'is-vip');
+
+                var avatarSrc = (user && (user.avatar_url || user.avatar)) || '';
+                var frameUrl = (user && (user.equipped_frame_url || user.equippedFrameUrl)) || '';
+                containerEl.classList.toggle('has-frame', Boolean(frameUrl));
+
+                containerEl.innerHTML = '';
+                var host = containerEl;
+                if (frameUrl) {
+                    var clip = document.createElement('span');
+                    clip.className = 'avatar-clip';
+                    containerEl.appendChild(clip);
+                    host = clip;
+                }
+
+                if (avatarSrc) {
+                    var img = document.createElement('img');
+                    img.src = avatarSrc;
+                    img.alt = displayName;
+                    img.onerror = function () {
+                        host.textContent = displayName.charAt(0).toUpperCase();
+                    };
+                    host.appendChild(img);
+                } else {
+                    host.textContent = displayName.charAt(0).toUpperCase();
+                }
+
+                if (frameUrl) {
+                    var frameImg = document.createElement('img');
+                    frameImg.className = 'avatar-frame-overlay';
+                    frameImg.src = frameUrl;
+                    frameImg.alt = '';
+                    frameImg.setAttribute('aria-hidden', 'true');
+                    frameImg.onerror = function () {
+                        frameImg.remove();
+                        containerEl.classList.remove('has-frame');
+                    };
+                    containerEl.appendChild(frameImg);
+                }
+            }
+
+            function populateSuccessSummary(deviceName, maskedIp) {
+                var cleanDevice = deviceName || lastScannedDeviceName || 'Smart TV';
+                var cleanIp = maskedIp || lastScannedMaskedIp || '';
+                if (connectedDeviceName) connectedDeviceName.textContent = cleanDevice;
+                if (connectedDeviceMeta) {
+                    connectedDeviceMeta.textContent = cleanIp ? ('IP ' + cleanIp) : 'Đã đồng bộ qua mã ghép nối';
+                }
+
+                var u = currentUser;
+                var displayName = (u && u.name) ? u.name : 'Thành viên APhim';
+                var emailVal = (u && u.email) ? u.email : 'Tài khoản APhim Cinema';
+                var roleInfo = getUserRoleInfo(u);
+
+                if (successUserName) successUserName.textContent = displayName;
+                if (successUserEmail) successUserEmail.textContent = emailVal;
+                if (successUserRole) {
+                    successUserRole.textContent = roleInfo.label;
+                    successUserRole.className = 'role-pill ' + roleInfo.cls;
+                }
+                renderAvatarInto(successUserAvatar, u, displayName, roleInfo);
             }
 
             function showAlert(msg, type) {
@@ -912,7 +1916,9 @@
 
             function showTvBanner(deviceName, maskedIp) {
                 var cleanName = deviceName || 'Smart TV';
-                var ipPart = maskedIp ? (' • IP ' + maskedIp) : '';
+                lastScannedDeviceName = cleanName;
+                lastScannedMaskedIp = maskedIp || '';
+                var ipPart = maskedIp ? (' · IP ' + maskedIp) : '';
                 tvBannerText.textContent = 'Đang yêu cầu kết nối: ' + cleanName + ipPart;
                 tvDeviceBanner.classList.add('show');
             }
@@ -930,6 +1936,16 @@
                     panelSuccess.classList.remove('active');
                     panelRejected.classList.remove('active');
                 }
+            }
+
+            function resetForAnotherTv() {
+                clearAlert();
+                lastScannedCode = '';
+                lastScannedDeviceName = '';
+                lastScannedMaskedIp = '';
+                hideTvBanner();
+                showPanel(authToken ? 'confirm' : 'auth');
+                fillCode('', true);
             }
 
             function switchAuthTab(tabName) {
@@ -1087,28 +2103,16 @@
                 userName.textContent = displayName;
                 userEmail.textContent = (user && user.email) ? user.email : '';
 
-                var isVip = Boolean(
-                    user && (
-                        user.isVip ||
-                        (user.subscription && user.subscription.status === 'active' && String(user.subscription.plan || '').toUpperCase() !== 'FREE')
-                    )
-                );
-                userVipPill.style.display = isVip ? 'inline-flex' : 'none';
-                userAvatar.classList.toggle('is-vip', isVip);
-
-                var avatarSrc = (user && (user.avatar_url || user.avatar)) || '';
-                if (avatarSrc) {
-                    var img = document.createElement('img');
-                    img.src = avatarSrc;
-                    img.alt = displayName;
-                    img.onerror = function () {
-                        userAvatar.textContent = displayName.charAt(0).toUpperCase();
-                    };
-                    userAvatar.innerHTML = '';
-                    userAvatar.appendChild(img);
+                var roleInfo = getUserRoleInfo(user);
+                if (roleInfo.highlight) {
+                    userVipPill.textContent = roleInfo.label;
+                    userVipPill.className = 'vip-pill ' + roleInfo.cls;
+                    userVipPill.style.display = 'inline-flex';
                 } else {
-                    userAvatar.textContent = displayName.charAt(0).toUpperCase();
+                    userVipPill.style.display = 'none';
                 }
+
+                renderAvatarInto(userAvatar, user, displayName, roleInfo);
             }
 
             async function verifyExistingSession() {
@@ -1135,12 +2139,19 @@
                 showPanel('auth');
             }
 
+            var EYE_OPEN_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+            var EYE_OFF_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>';
+
             toggleLoginPassBtn.addEventListener('click', function () {
-                loginPassword.type = loginPassword.type === 'password' ? 'text' : 'password';
+                var nextType = loginPassword.type === 'password' ? 'text' : 'password';
+                loginPassword.type = nextType;
+                toggleLoginPassBtn.innerHTML = nextType === 'text' ? EYE_OFF_SVG : EYE_OPEN_SVG;
             });
 
             toggleRegPassBtn.addEventListener('click', function () {
-                regPassword.type = regPassword.type === 'password' ? 'text' : 'password';
+                var nextType = regPassword.type === 'password' ? 'text' : 'password';
+                regPassword.type = nextType;
+                toggleRegPassBtn.innerHTML = nextType === 'text' ? EYE_OFF_SVG : EYE_OPEN_SVG;
             });
 
             switchAccountBtn.addEventListener('click', function () {
@@ -1152,13 +2163,10 @@
                 loginEmail.focus();
             });
 
-            retryAnotherCodeBtn.addEventListener('click', function () {
-                clearAlert();
-                lastScannedCode = '';
-                hideTvBanner();
-                fillCode('', true);
-                showPanel(authToken ? 'confirm' : 'auth');
-            });
+            retryAnotherCodeBtn.addEventListener('click', resetForAnotherTv);
+            if (btnPairAnother) {
+                btnPairAnother.addEventListener('click', resetForAnotherTv);
+            }
 
             inlineLoginForm.addEventListener('submit', async function (e) {
                 e.preventDefault();
@@ -1282,9 +2290,7 @@
                         showAlert((json && json.message) || 'Mã ghép nối không hợp lệ hoặc đã hết hạn.');
                         return;
                     }
-                    var label = json.deviceName || 'Smart TV';
-                    if (json.maskedIp) label += ' • ' + json.maskedIp;
-                    connectedDeviceLabel.textContent = label;
+                    populateSuccessSummary(json.deviceName, json.maskedIp);
                     showPanel('success');
                 } catch (_) {
                     showAlert('Lỗi kết nối mạng. Vui lòng kiểm tra Wi-Fi và thử lại.');
@@ -1327,6 +2333,9 @@
                     rejectPairBtn.innerHTML = origHtml;
                 }
             });
+
+            // Start non-blocking Cinema Poster Wall immediately
+            loadCinemaPosterWall();
 
             // Initialize code from query param or server render
             var urlCode = '';

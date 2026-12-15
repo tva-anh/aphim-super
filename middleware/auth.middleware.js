@@ -4,36 +4,15 @@
  */
 const jwt = require('jsonwebtoken');
 const { supabaseAdmin } = require('../lib/supabase');
-const TvDeviceSession = require('../models/TvDeviceSession');
+const tvFleet = require('../lib/tvFleet.service');
 
-const TV_SESSION_TOUCH_INTERVAL_MS = 5 * 60 * 1000;
-
-/**
- * Kiểm tra trạng thái phiên Smart TV (revoked / cập nhật last_active_at non-blocking)
- * Non-fatal nếu MongoDB tạm thời không khả dụng.
- * @param {string} sid
- * @returns {Promise<{ revoked: boolean }>}
- */
-async function checkTvDeviceSession(sid) {
-    const cleanSid = String(sid || '').trim();
-    if (!cleanSid) return { revoked: false };
-    try {
-        const doc = await TvDeviceSession.findOne({ session_id: cleanSid }).maxTimeMS(2500).lean();
-        if (!doc) return { revoked: false };
-        if (doc.revoked === true) {
-            return { revoked: true };
-        }
-        const lastActiveMs = doc.last_active_at ? new Date(doc.last_active_at).getTime() : 0;
-        if (!lastActiveMs || (Date.now() - lastActiveMs > TV_SESSION_TOUCH_INTERVAL_MS)) {
-            TvDeviceSession.updateOne(
-                { session_id: cleanSid },
-                { $set: { last_active_at: new Date() } }
-            ).catch(() => {});
-        }
-        return { revoked: false };
-    } catch (_) {
-        return { revoked: false };
-    }
+async function loadSupabaseProfile(userId) {
+    const { data } = await supabaseAdmin
+        .from('profiles')
+        .select('*')
+        .eq('id', userId)
+        .single();
+    return data || {};
 }
 
 /**
@@ -128,34 +107,49 @@ async function requireAuth(req, res, next) {
             return res.status(401).json({ success: false, message: 'Chưa đăng nhập — thiếu token xác thực.' });
         }
 
-        // 1. Ưu tiên kiểm tra APhim Smart TV Session Token (local HS256, 0ms)
+        // 1. Ưu tiên kiểm tra APhim Smart TV Session Token (local HS256 + 60s RAM cache)
         const tvDecoded = verifyTvSessionToken(token);
         if (tvDecoded) {
-            const sessionCheck = await checkTvDeviceSession(tvDecoded.sid);
+            const headerHwId = String(req.headers['x-tv-hardware-id'] || '').trim();
+            const sessionCheck = await tvFleet.getCachedTvSessionCheck(
+                tvDecoded.sid,
+                tvDecoded.tvId,
+                headerHwId
+            );
+
+            if (sessionCheck.banned) {
+                return res.status(403).json({
+                    success: false,
+                    code: 'TV_DEVICE_BANNED',
+                    message: 'Thiết bị Smart TV này đã bị quản trị viên khóa truy cập.'
+                });
+            }
+
             if (sessionCheck.revoked) {
                 return res.status(401).json({
                     success: false,
                     code: 'SESSION_REVOKED',
-                    message: 'Phiên đăng nhập trên TV này đã bị đăng xuất từ xa.'
+                    message: 'Phiên đăng nhập Smart TV đã bị thu hồi. Vui lòng đăng nhập lại.'
                 });
             }
 
-            const { data: profile } = await supabaseAdmin
-                .from('profiles')
-                .select('*')
-                .eq('id', tvDecoded.sub)
-                .single();
+            const profile = await tvFleet.getCachedTvUserProfile(tvDecoded.sub, loadSupabaseProfile);
 
             if (profile?.is_blocked) {
                 return res.status(403).json({ success: false, message: 'Tài khoản của bạn đã bị khóa.' });
             }
 
+            const sid = String(tvDecoded.sid || '');
+            const tvId = String(tvDecoded.tvId || sessionCheck.doc?.tv_id || '');
+            req.tvSessionId = sid;
+            req.tvId = tvId;
+
             req.user = {
                 id: tvDecoded.sub,
                 email: tvDecoded.email || profile?.email || '',
                 isTvSession: true,
-                tvId: tvDecoded.tvId || '',
-                sessionId: tvDecoded.sid || '',
+                tvId,
+                sessionId: sid,
                 profile: profile || {}
             };
             return next();
@@ -199,23 +193,28 @@ async function optionalAuth(req, res, next) {
         if (token) {
             const tvDecoded = verifyTvSessionToken(token);
             if (tvDecoded) {
-                const sessionCheck = await checkTvDeviceSession(tvDecoded.sid);
-                if (sessionCheck.revoked) {
+                const headerHwId = String(req.headers['x-tv-hardware-id'] || '').trim();
+                const sessionCheck = await tvFleet.getCachedTvSessionCheck(
+                    tvDecoded.sid,
+                    tvDecoded.tvId,
+                    headerHwId
+                );
+                if (sessionCheck.banned || sessionCheck.revoked) {
                     return next();
                 }
 
-                const { data: profile } = await supabaseAdmin
-                    .from('profiles')
-                    .select('*')
-                    .eq('id', tvDecoded.sub)
-                    .single();
+                const profile = await tvFleet.getCachedTvUserProfile(tvDecoded.sub, loadSupabaseProfile);
                 if (!profile?.is_blocked) {
+                    const sid = String(tvDecoded.sid || '');
+                    const tvId = String(tvDecoded.tvId || sessionCheck.doc?.tv_id || '');
+                    req.tvSessionId = sid;
+                    req.tvId = tvId;
                     req.user = {
                         id: tvDecoded.sub,
                         email: tvDecoded.email || profile?.email || '',
                         isTvSession: true,
-                        tvId: tvDecoded.tvId || '',
-                        sessionId: tvDecoded.sid || '',
+                        tvId,
+                        sessionId: sid,
                         profile: profile || {}
                     };
                 }

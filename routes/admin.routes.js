@@ -23,6 +23,8 @@ const trendsControl = require('../lib/trendsControl');
 const customStreams = require('../lib/customStreams');
 const regAntiSpam   = require('../lib/regAntiSpam.service');
 const adminDeletePin = require('../lib/adminDeletePin.service');
+const tvFleet       = require('../lib/tvFleet.service');
+const TvDeviceSession = require('../models/TvDeviceSession');
 
 function getStatelessAuthClient() {
     if (typeof createStatelessSupabaseClient === 'function') {
@@ -1213,6 +1215,28 @@ router.get('/users/:id/details', requireAdmin, async (req, res) => {
             syncOwnedItemsTransactionsAsync(id, profile.owned_items, txs);
         }
 
+        // Thống kê Smart TV đang gắn của user (non-fatal)
+        let tvCount = 0;
+        let tvOnlineCount = 0;
+        try {
+            const activeTvSessions = await TvDeviceSession.find({ user_id: id, revoked: false })
+                .select('session_id tv_id')
+                .lean();
+            tvCount = activeTvSessions.length;
+            if (tvCount > 0 && typeof tvFleet.isSessionOnline === 'function') {
+                for (const s of activeTvSessions) {
+                    if (tvFleet.isSessionOnline(s.session_id, s.tv_id)) {
+                        tvOnlineCount++;
+                    }
+                }
+            }
+        } catch (tvErr) {
+            console.warn('[Admin Details] Smart TV count lookup skipped:', tvErr.message);
+        }
+
+        profile.tvCount = tvCount;
+        profile.tvOnlineCount = tvOnlineCount;
+
         return res.json({
             success: true,
             user: profile,
@@ -1223,12 +1247,16 @@ router.get('/users/:id/details', requireAdmin, async (req, res) => {
                 history: vipSubs
             },
             transactions: txs.slice(0, 50),
+            tvCount,
+            tvOnlineCount,
             stats: {
                 total_spent_vnd: totalVndSpent,
                 total_xu_spent: totalXuSpent,
                 total_xu_earned: totalXuEarned,
                 transactions_count: txs.length,
-                confirmed_count: countConfirmed
+                confirmed_count: countConfirmed,
+                tvCount,
+                tvOnlineCount
             }
         });
 
@@ -1344,6 +1372,17 @@ router.put('/users/:id/block', requireAdmin, async (req, res) => {
         if (!profile) return res.status(404).json({ success: false, message: 'Không tìm thấy user.' });
 
         await supabaseAdmin.from('profiles').update({ is_blocked: !!blocked }).eq('id', id);
+
+        if (blocked) {
+            try {
+                await tvFleet.revokeAllUserSessions(id, {
+                    reason: 'account_blocked',
+                    adminId: req.admin?.id || ''
+                });
+            } catch (tvErr) {
+                console.warn('[Admin Block User] Revoke Smart TV sessions warn:', tvErr.message);
+            }
+        }
 
         invalidateAdminAuthCache(id);
         invalidateAdminCache('dashboard');
@@ -1648,6 +1687,20 @@ router.delete('/users/:id', requireAdmin, async (req, res) => {
             ? Number(commentOutcome?.deletedCount || 0)
             : Number(commentOutcome?.modifiedCount || 0);
 
+        // Thu hồi toàn bộ phiên Smart TV của user khi xóa tài khoản (non-fatal)
+        let tvSessionsRevoked = 0;
+        try {
+            const tvRevokeRes = await tvFleet.revokeAllUserSessions(id, {
+                reason: 'account_deleted',
+                adminId: actor.adminId || ''
+            });
+            tvSessionsRevoked = typeof tvRevokeRes === 'number'
+                ? tvRevokeRes
+                : Number(tvRevokeRes?.revokedCount ?? tvRevokeRes?.modifiedCount ?? 0);
+        } catch (tvErr) {
+            console.warn('[Admin Delete User] Revoke Smart TV sessions warn:', tvErr.message);
+        }
+
         // Bước 3: Xóa toàn bộ cache liên quan
         invalidateAdminAuthCache(id);
         invalidateAdminCache('dashboard');
@@ -1699,7 +1752,8 @@ router.delete('/users/:id', requireAdmin, async (req, res) => {
                 auth_deleted: authDeleted,
                 profile_deleted: profileDeleted,
                 comments_mode: shouldDeleteComments ? 'deleted' : 'anonymized',
-                comments_affected: commentsAffected
+                comments_affected: commentsAffected,
+                tv_sessions_revoked: tvSessionsRevoked
             },
             note: cleanReason || `Xóa vĩnh viễn tài khoản ${targetEmail || targetName} (xác thực PIN 6 số)`,
             ip: actor.ip
@@ -1716,6 +1770,7 @@ router.delete('/users/:id', requireAdmin, async (req, res) => {
                 profileDeleted,
                 deleteComments: shouldDeleteComments,
                 commentsAffected,
+                tvSessionsRevoked,
                 confirmedDepositVnd
             }
         });

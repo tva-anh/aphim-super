@@ -12,7 +12,7 @@ const path = require('path');
 const axios = require('axios');
 const rateLimit = require('express-rate-limit');
 
-const { requireAuth, signTvSessionToken } = require('../middleware/auth.middleware');
+const { requireAuth, signTvSessionToken, verifyTvSessionToken } = require('../middleware/auth.middleware');
 const { supabaseAdmin, createStatelessSupabaseClient } = require('../lib/supabase');
 const TvPairSession = require('../models/TvPairSession');
 const TvDeviceSession = require('../models/TvDeviceSession');
@@ -24,7 +24,57 @@ const DeletedAccount = require('../models/DeletedAccount');
 const customStreams = require('../lib/customStreams');
 const bilingualService = require('../lib/bilingual.service');
 const trendsControl = require('../lib/trendsControl');
+const communityHub = require('../lib/communityHub.service');
+const tvFleet = require('../lib/tvFleet.service');
 const movieRoutes = require('./movie.routes');
+
+let framesNameMap = {};
+try {
+    framesNameMap = require('../public/js/admin/frames-map.json') || {};
+} catch (_) {
+    framesNameMap = {};
+}
+
+function resolveTvUserFrame(profile, gamif, meta) {
+    const p = profile || {};
+    const g = gamif || {};
+    const m = meta || {};
+    let resolved = { equippedFrame: '', equippedFrameUrl: '', equippedFrameClass: '' };
+    try {
+        if (communityHub && communityHub._internal && typeof communityHub._internal.resolveUserFrame === 'function') {
+            resolved = communityHub._internal.resolveUserFrame(p, {}, {
+                gamifEquippedFrame: typeof g.equipped_frame === 'string' ? g.equipped_frame.trim() : '',
+                gamifEquippedFrameUrl: typeof g.equipped_frame_url === 'string' ? g.equipped_frame_url.trim() : '',
+                gamifEquippedFrameClass: typeof g.equipped_frame_class === 'string' ? g.equipped_frame_class.trim() : '',
+                equippedFrame: String(m.equipped_frame ?? m.equippedFrame ?? '').trim(),
+                equippedFrameUrl: String(m.equipped_frame_url ?? m.equippedFrameUrl ?? '').trim(),
+                equippedFrameClass: String(m.equipped_frame_class ?? m.equippedFrameClass ?? '').trim()
+            }) || resolved;
+        }
+    } catch (_) {}
+
+    const frameId = String(resolved.equippedFrame || '').trim();
+    if (!frameId || frameId === 'frame_none' || frameId === 'none') {
+        const directUrl = String(resolved.equippedFrameUrl || '').trim();
+        const directClass = directUrl ? '' : String(resolved.equippedFrameClass || '').trim();
+        return {
+            equippedFrame: frameId === 'frame_none' ? 'frame_none' : '',
+            equippedFrameUrl: directUrl,
+            equippedFrameClass: directClass,
+            equippedFrameName: ''
+        };
+    }
+
+    const frameUrl = String(resolved.equippedFrameUrl || '').trim();
+    const frameClass = frameUrl ? '' : String(resolved.equippedFrameClass || '').trim();
+    const frameName = framesNameMap[frameId] || (frameId.startsWith('disc_frame_') ? 'Khung VIP' : '');
+    return {
+        equippedFrame: frameId,
+        equippedFrameUrl: frameUrl,
+        equippedFrameClass: frameClass,
+        equippedFrameName: frameName
+    };
+}
 
 const PUBLIC_SITE_ORIGIN = String(process.env.SITE_PUBLIC_URL || 'https://aphim.store').replace(/\/+$/, '');
 const TV_ACTIVATE_ORIGIN = String(process.env.TV_ACTIVATE_BASE_URL || 'https://aphim.store').replace(/\/+$/, '');
@@ -38,7 +88,7 @@ const PAIR_TTL_MS = PAIR_TTL_SECONDS * 1000;
 
 const pairLimiter = rateLimit({
     windowMs: 5 * 60 * 1000, // 5 phút
-    max: 40, // 40 requests / 5 phút / IP
+    max: 40, // 40 requests / 5 phút / IP (dùng cho scanned/reject/confirm)
     message: {
         success: false,
         message: 'Quá nhiều yêu cầu ghép nối TV từ IP của bạn, vui lòng thử lại sau 5 phút.'
@@ -46,6 +96,125 @@ const pairLimiter = rateLimit({
     standardHeaders: true,
     legacyHeaders: false
 });
+
+const pairCreatePerTvLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000, // 5 phút
+    max: 6, // Tối đa 6 mã QR mới / 5 phút / (IP + tvId) — chặn spam nút Tạo mã mới
+    keyGenerator: (req) => {
+        const ip = tvFleet.extractClientIp(req) || req.ip || 'unknown';
+        const ipPart = typeof rateLimit.ipKeyGenerator === 'function' ? rateLimit.ipKeyGenerator(ip) : ip;
+        const tvIdPart = String(req.body?.tvId || req.headers?.['x-tv-id'] || '').trim().slice(0, 64) || 'anon';
+        return `create-tv:${ipPart}:${tvIdPart}`;
+    },
+    validate: { keyGeneratorIpFallback: false },
+    message: {
+        success: false,
+        code: 'PAIR_CREATE_RATE_LIMITED',
+        message: 'Thiết bị TV này vừa tạo quá nhiều mã QR liên tiếp. Vui lòng đợi vài phút hoặc dùng mã hiện có.'
+    },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
+const pairCreatePerIpLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000, // 5 phút
+    max: 20, // Tối đa 20 mã QR mới / 5 phút / IP (bảo vệ CGNAT/gia đình nhiều TV nhưng chặn bot đổi tvId)
+    keyGenerator: (req) => {
+        const ip = tvFleet.extractClientIp(req) || req.ip || 'unknown';
+        const ipPart = typeof rateLimit.ipKeyGenerator === 'function' ? rateLimit.ipKeyGenerator(ip) : ip;
+        return `create-ip:${ipPart}`;
+    },
+    validate: { keyGeneratorIpFallback: false },
+    message: {
+        success: false,
+        code: 'PAIR_CREATE_IP_LIMITED',
+        message: 'Quá nhiều yêu cầu tạo mã QR từ địa chỉ mạng này, vui lòng thử lại sau 5 phút.'
+    },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
+const pairPollLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000, // 5 phút
+    max: 90, // 90 requests / 5 phút / (IP + code|tvId), tránh ảnh hưởng CGNAT
+    keyGenerator: (req) => {
+        const ip = tvFleet.extractClientIp(req) || req.ip || 'unknown';
+        const ipPart = typeof rateLimit.ipKeyGenerator === 'function' ? rateLimit.ipKeyGenerator(ip) : ip;
+        const codePart = String(req.params?.code || '').trim().toUpperCase().slice(0, 12);
+        const tvIdPart = String(req.query?.tvId || req.headers?.['x-tv-id'] || '').trim().slice(0, 64);
+        return `${ipPart}:${codePart || tvIdPart || 'anon'}`;
+    },
+    validate: { keyGeneratorIpFallback: false },
+    message: {
+        success: false,
+        message: 'Tần suất kiểm tra mã ghép nối quá cao, vui lòng đợi vài giây.'
+    },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
+// Bounded 5-min RAM cache for TV user tier (only queried on multi-stream check)
+const _tvUserTierCache = new Map();
+const TV_USER_TIER_CACHE_TTL_MS = 5 * 60 * 1000;
+const TV_USER_TIER_CACHE_MAX = 10000;
+
+function cacheTvUserTier(userId, info) {
+    const key = String(userId || '').trim();
+    if (!key || !info) return;
+    if (_tvUserTierCache.has(key)) _tvUserTierCache.delete(key);
+    else if (_tvUserTierCache.size >= TV_USER_TIER_CACHE_MAX) {
+        const oldest = _tvUserTierCache.keys().next().value;
+        if (oldest !== undefined) _tvUserTierCache.delete(oldest);
+    }
+    _tvUserTierCache.set(key, {
+        isVip: Boolean(info.isVip),
+        isAdmin: Boolean(info.isAdmin),
+        vipPlan: String(info.vipPlan || ''),
+        ts: Date.now()
+    });
+}
+
+async function resolveTvUserTierCached(userId) {
+    const cleanId = String(userId || '').trim();
+    if (!cleanId) return { isVip: false, isAdmin: false, vipPlan: '' };
+    const cached = _tvUserTierCache.get(cleanId);
+    if (cached && (Date.now() - cached.ts < TV_USER_TIER_CACHE_TTL_MS)) {
+        return cached;
+    }
+    try {
+        const [profile, subRes] = await Promise.all([
+            tvFleet.getCachedTvUserProfile(cleanId),
+            supabaseAdmin
+                .from('vip_subscriptions')
+                .select('plan, status, expires_at')
+                .eq('user_id', cleanId)
+                .eq('status', 'active')
+                .gt('expires_at', new Date().toISOString())
+                .order('expires_at', { ascending: false })
+                .limit(1)
+                .maybeSingle()
+                .then(({ data }) => data || null)
+                .catch(() => null)
+        ]);
+        const role = String(profile?.role || '').trim().toLowerCase();
+        const isAdmin = ['admin', 'superadmin', 'moderator'].includes(role);
+        const activeSub = Boolean(
+            subRes &&
+            subRes.status === 'active' &&
+            String(subRes.plan || 'VIP').toUpperCase() !== 'FREE' &&
+            (!subRes.expires_at || new Date(subRes.expires_at).getTime() > Date.now())
+        );
+        const info = {
+            isVip: Boolean(isAdmin || activeSub),
+            isAdmin,
+            vipPlan: activeSub ? String(subRes.plan || 'VIP') : (isAdmin ? 'ADMIN' : 'FREE')
+        };
+        cacheTvUserTier(cleanId, info);
+        return info;
+    } catch (_) {
+        return { isVip: false, isAdmin: false, vipPlan: '' };
+    }
+}
 
 function generatePairCode() {
     const bytes = crypto.randomBytes(6);
@@ -108,40 +277,71 @@ function maskIpAddress(ip) {
 
 async function createTvDeviceSessionRecord({
     userId,
+    userEmail = '',
     tvId,
     deviceName = 'Smart TV',
     req = null,
     ipAddress = '',
-    loginMethod = 'qr'
+    pairedByIp = '',
+    pairCodeHint = '',
+    loginMethod = 'qr',
+    deviceMeta = null
 } = {}) {
     const sessionId = crypto.randomBytes(16).toString('hex');
     const cleanUserId = String(userId || '').trim();
+    const cleanEmail = String(userEmail || '').trim().toLowerCase().slice(0, 160);
     const cleanTvId = String(tvId || '').trim() || `tv-${sessionId.slice(0, 8)}`;
-    const cleanDeviceName = String(deviceName || 'Smart TV').trim().slice(0, 80) || 'Smart TV';
-    const resolvedIp = String(ipAddress || getTvClientIp(req) || '').trim();
-    const maskedIp = maskIpAddress(resolvedIp);
-    const userAgent = String(req?.headers?.['user-agent'] || '').slice(0, 300);
-    const method = loginMethod === 'password' ? 'password' : 'qr';
+    const parsedMeta = (deviceMeta && typeof deviceMeta === 'object')
+        ? deviceMeta
+        : tvFleet.parseTvDeviceMeta(req, req?.body?.device_meta);
+    const cleanDeviceName = String(deviceName || parsedMeta.device_name || 'Smart TV').trim().slice(0, 80) || 'Smart TV';
+    const resolvedIp = String(ipAddress || tvFleet.extractClientIp(req) || '').trim();
+    const maskedIp = tvFleet.maskIp(resolvedIp);
+    const tvUserAgent = String(parsedMeta.tv_user_agent || '').slice(0, 320);
+    const userAgent = tvUserAgent || String(req?.headers?.['user-agent'] || '').slice(0, 300);
+    const method = ['qr', 'password', 'activation_code'].includes(loginMethod) ? loginMethod : 'qr';
     const now = new Date();
 
     try {
         if (cleanUserId && cleanTvId) {
+            const oldSessions = await TvDeviceSession.find(
+                { user_id: cleanUserId, tv_id: cleanTvId, revoked: false }
+            ).select('session_id').lean().catch(() => []);
+
             await TvDeviceSession.updateMany(
                 { user_id: cleanUserId, tv_id: cleanTvId, revoked: false },
-                { $set: { revoked: true, revoked_at: now } }
+                { $set: { revoked: true, revoked_at: now, revoked_reason: 'relogin_same_tv' } }
             );
+            for (const old of oldSessions || []) {
+                if (old?.session_id) tvFleet.invalidateSessionCache(old.session_id);
+            }
+
             await TvDeviceSession.create({
                 session_id: sessionId,
                 user_id: cleanUserId,
+                user_email: cleanEmail,
                 tv_id: cleanTvId,
+                hardware_id: String(parsedMeta.hardware_id || '').slice(0, 128),
                 device_name: cleanDeviceName,
+                platform: parsedMeta.platform || 'web-tv',
+                brand: String(parsedMeta.brand || 'Unknown').slice(0, 60),
+                model: String(parsedMeta.model || '').slice(0, 80),
+                os_version: String(parsedMeta.os_version || '').slice(0, 48),
+                app_version: String(parsedMeta.app_version || '1.1.0').slice(0, 32),
+                app_build: Number(parsedMeta.app_build) || 1,
+                screen_res: String(parsedMeta.screen_res || '').slice(0, 32),
+                is_leanback: Boolean(parsedMeta.is_leanback),
                 ip_address: resolvedIp,
                 masked_ip: maskedIp,
                 user_agent: userAgent,
+                tv_user_agent: tvUserAgent,
+                pair_code_hint: String(pairCodeHint || '').slice(0, 16),
+                paired_by_ip: String(pairedByIp || resolvedIp || '').slice(0, 64),
                 login_method: method,
                 revoked: false,
                 revoked_at: null,
                 created_at: now,
+                last_heartbeat_at: now,
                 last_active_at: now
             });
         }
@@ -555,26 +755,121 @@ function dedupeAndFilterItems(items, hiddenSet, limit = 24) {
 }
 
 // ==========================================
-// USER SNAPSHOT HELPER (Supabase + MongoDB)
+// SUPABASE CLOUD METADATA & USER SNAPSHOT HELPERS
 // ==========================================
-async function buildTvUserSnapshot(authUser) {
-    const userId = String(authUser.id);
-    let profile = authUser.profile || {};
-
-    if (!profile || Object.keys(profile).length === 0) {
+function withUserMetaLock(userId, fn) {
+    const locks = (global.__aphimUserMetaLocks = global.__aphimUserMetaLocks || new Map());
+    const key = String(userId || '').trim();
+    if (!key) return Promise.resolve().then(fn);
+    const prev = locks.get(key) || Promise.resolve();
+    let release;
+    const current = new Promise(resolve => { release = resolve; });
+    const tail = prev.catch(() => {}).then(() => current);
+    locks.set(key, tail);
+    return prev.catch(() => {}).then(async () => {
         try {
-            const { data } = await supabaseAdmin
+            return await fn();
+        } finally {
+            release();
+            if (locks.get(key) === tail) {
+                locks.delete(key);
+            }
+        }
+    });
+}
+
+async function fetchSupabaseAuthUser(userId) {
+    const cleanId = String(userId || '').trim();
+    if (!cleanId) return null;
+    try {
+        const { data, error } = await supabaseAdmin.auth.admin.getUserById(cleanId);
+        if (error) return null;
+        return data?.user || null;
+    } catch (err) {
+        console.warn('[TV CloudSync] fetchSupabaseAuthUser warn:', err.message);
+        return null;
+    }
+}
+
+async function syncUserMetadataCloud(userId, patchFn) {
+    const cleanId = String(userId || '').trim();
+    if (!cleanId || typeof patchFn !== 'function') return false;
+    return withUserMetaLock(cleanId, async () => {
+        try {
+            const sbUser = await fetchSupabaseAuthUser(cleanId);
+            if (!sbUser) return false;
+            const currentMeta = (sbUser.user_metadata && typeof sbUser.user_metadata === 'object' && !Array.isArray(sbUser.user_metadata))
+                ? { ...sbUser.user_metadata }
+                : {};
+            const patched = await patchFn(currentMeta);
+            if (patched === false) return false;
+            const nextMeta = (patched && typeof patched === 'object' && !Array.isArray(patched))
+                ? patched
+                : currentMeta;
+            const { error } = await supabaseAdmin.auth.admin.updateUserById(cleanId, {
+                user_metadata: nextMeta
+            });
+            if (error) {
+                console.warn('[TV CloudSync] updateUserById warn:', error.message);
+                return false;
+            }
+            try {
+                if (typeof global.clearUserProfileCache === 'function') {
+                    global.clearUserProfileCache(cleanId);
+                }
+            } catch (_) {}
+            return true;
+        } catch (err) {
+            console.warn('[TV CloudSync] syncUserMetadataCloud warn:', err.message);
+            return false;
+        }
+    });
+}
+
+function removeSlugFromWatchProgress(rawProgress, targetSlug) {
+    if (!rawProgress || typeof rawProgress !== 'object' || Array.isArray(rawProgress)) {
+        return {};
+    }
+    const cleanTarget = String(targetSlug || '').trim().toLowerCase();
+    if (!cleanTarget) return { ...rawProgress };
+    const next = {};
+    for (const [key, val] of Object.entries(rawProgress)) {
+        const keyLower = String(key || '').trim().toLowerCase();
+        const entrySlug = String(val?.slug || '').trim().toLowerCase();
+        if (
+            keyLower === cleanTarget ||
+            keyLower.startsWith(`${cleanTarget}_`) ||
+            entrySlug === cleanTarget
+        ) {
+            continue;
+        }
+        next[key] = val;
+    }
+    return next;
+}
+
+async function buildTvUserSnapshot(authUser, preloadedSbUser = null) {
+    const userId = String(authUser.id);
+    const hasProfile = Boolean(authUser.profile && Object.keys(authUser.profile).length > 0);
+    const hasPreloadedMeta = Boolean(
+        preloadedSbUser?.user_metadata && typeof preloadedSbUser.user_metadata === 'object'
+    );
+    const hasAuthMeta = Boolean(
+        authUser?.user_metadata && typeof authUser.user_metadata === 'object'
+    );
+    const needSbFetch = !preloadedSbUser && !hasAuthMeta;
+
+    const [fetchedProfile, subscription, gamif, fetchedSbUser] = await Promise.all([
+        hasProfile
+            ? Promise.resolve(authUser.profile)
+            : supabaseAdmin
                 .from('profiles')
                 .select('*')
                 .eq('id', userId)
-                .single();
-            if (data) profile = data;
-        } catch (_) {}
-    }
-
-    let subscription = null;
-    try {
-        const { data } = await supabaseAdmin
+                .single()
+                .then(({ data }) => data || {})
+                .catch(() => ({})),
+        supabaseAdmin
             .from('vip_subscriptions')
             .select('plan, status, expires_at')
             .eq('user_id', userId)
@@ -582,51 +877,447 @@ async function buildTvUserSnapshot(authUser) {
             .gt('expires_at', new Date().toISOString())
             .order('expires_at', { ascending: false })
             .limit(1)
-            .single();
-        subscription = data || null;
-    } catch (_) {}
+            .single()
+            .then(({ data }) => data || null)
+            .catch(() => null),
+        Gamification.findOne({ user_id: userId }).lean().catch(() => null),
+        needSbFetch ? fetchSupabaseAuthUser(userId) : Promise.resolve(preloadedSbUser)
+    ]);
 
-    let gamif = null;
-    try {
-        gamif = await Gamification.findOne({ user_id: userId }).lean();
-    } catch (_) {}
+    const profile = fetchedProfile || {};
+    const sbUser = fetchedSbUser || preloadedSbUser || null;
+    const meta = (hasPreloadedMeta ? preloadedSbUser.user_metadata : null)
+        || (sbUser?.user_metadata && typeof sbUser.user_metadata === 'object' ? sbUser.user_metadata : null)
+        || (hasAuthMeta ? authUser.user_metadata : null)
+        || {};
 
-    const email = authUser.email || profile.email || '';
-    const isVip = Boolean(
+    const email = authUser.email || profile.email || sbUser?.email || '';
+    const displayName = String(
+        profile.name ||
+        meta.name ||
+        meta.displayName ||
+        (email ? email.split('@')[0] : 'Thành viên APhim')
+    ).trim() || 'Thành viên APhim';
+
+    const role = String(profile.role || meta.role || 'user').trim().toLowerCase() || 'user';
+    const isAdmin = ['admin', 'superadmin', 'moderator'].includes(role);
+
+    const activeSubscriptionValid = Boolean(
         subscription &&
         subscription.status === 'active' &&
         String(subscription.plan || 'VIP').toUpperCase() !== 'FREE' &&
         (!subscription.expires_at || new Date(subscription.expires_at).getTime() > Date.now())
     );
 
-    const rawAvatar = profile.avatar_url || profile.avatar || authUser.user_metadata?.avatar_url || '';
+    const isVip = Boolean(isAdmin || activeSubscriptionValid);
+    const vipPlan = activeSubscriptionValid
+        ? (subscription.plan || 'VIP')
+        : (isAdmin ? 'ADMIN' : (subscription?.plan || 'FREE'));
+
+    let tierLabel = 'Thành viên';
+    if (isAdmin) {
+        tierLabel = (/super\s*admin/i.test(displayName) || role === 'superadmin')
+            ? 'Super Admin'
+            : 'Quản trị viên';
+    } else if (isVip) {
+        tierLabel = 'APhim VIP';
+    }
+
+    const rawStreak = gamif?.streak_current
+        ?? profile.streak_current
+        ?? meta.streakData?.streak
+        ?? meta.streak_data?.streak
+        ?? meta.streak_current
+        ?? 0;
+    const streak = Number.isFinite(Number(rawStreak)) ? Math.max(0, Number(rawStreak)) : 0;
+
+    const rawAvatar = profile.avatar_url || profile.avatar || meta.avatar_url || meta.avatar || '';
     const avatarUrl = rawAvatar ? normalizeTvImageUrl(rawAvatar) : '';
+    const frameInfo = resolveTvUserFrame(profile, gamif, meta);
+    const frameUrlNormalized = frameInfo.equippedFrameUrl
+        ? normalizeTvImageUrl(frameInfo.equippedFrameUrl)
+        : '';
+    const equippedColor = String(
+        gamif?.equipped_color || meta.equipped_color || meta.equippedColor || ''
+    ).trim();
+    const nameIcon = String(
+        gamif?.name_icon || meta.name_icon || meta.nameIcon || ''
+    ).trim();
+
+    cacheTvUserTier(userId, { isVip, isAdmin, vipPlan });
 
     return {
         id: userId,
-        name: profile.name || authUser.user_metadata?.name || (email ? email.split('@')[0] : 'Thành viên APhim'),
+        name: displayName,
         email,
         avatar_url: avatarUrl,
-        role: profile.role || 'user',
+        equipped_frame: frameInfo.equippedFrame || '',
+        equipped_frame_url: frameUrlNormalized,
+        equipped_frame_class: frameInfo.equippedFrameClass || '',
+        equipped_frame_name: frameInfo.equippedFrameName || '',
+        equippedFrame: frameInfo.equippedFrame || '',
+        equippedFrameUrl: frameUrlNormalized,
+        equippedFrameClass: frameInfo.equippedFrameClass || '',
+        equippedFrameName: frameInfo.equippedFrameName || '',
+        equipped_color: equippedColor,
+        name_icon: nameIcon,
+        role,
+        isAdmin,
         isVip,
-        vipPlan: subscription?.plan || 'FREE',
+        vipPlan,
+        tierLabel,
         vipExpiresAt: subscription?.expires_at || null,
-        createdAt: profile?.created_at || authUser?.created_at || null,
-        xu: Number(gamif?.xu ?? profile.xu ?? 0),
-        level: Number(gamif?.level ?? profile.level ?? 1)
+        createdAt: profile?.created_at || authUser?.created_at || sbUser?.created_at || null,
+        xu: Number(gamif?.xu ?? profile.xu ?? meta.xu ?? 0),
+        level: Number(gamif?.level ?? profile.level ?? meta.level ?? 1),
+        streak
     };
 }
 
 // ==========================================
-// 1. HEALTH CHECK
+// 1. HEALTH CHECK, REMOTE CONFIG & HEARTBEAT
 // ==========================================
 router.get('/health', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     return res.json({
         success: true,
         service: 'aphim-tv-bridge',
-        version: '1.0.0'
+        version: '1.1.0'
     });
+});
+
+// GET /api/tv/config (ETag 304 + device ban check)
+router.get('/config', async (req, res) => {
+    try {
+        const tvId = String(req.headers['x-tv-id'] || req.query?.tvId || '').trim().slice(0, 128);
+        const hardwareId = String(req.headers['x-tv-hardware-id'] || req.query?.hardwareId || '').trim().slice(0, 128);
+
+        const [config, banCheck] = await Promise.all([
+            tvFleet.getTvRemoteConfig(),
+            (tvId || hardwareId)
+                ? tvFleet.isDeviceBanned({ tvId, hardwareId })
+                : Promise.resolve({ banned: false, reason: '' })
+        ]);
+
+        const payloadDigest = crypto
+            .createHash('sha1')
+            .update(JSON.stringify({ config, banned: Boolean(banCheck.banned), banReason: banCheck.reason || '' }))
+            .digest('hex')
+            .slice(0, 12);
+        const etag = `W/"tvcfg-v${config.configVersion || 1}-b${banCheck.banned ? '1' : '0'}-${payloadDigest}"`;
+
+        res.setHeader('Cache-Control', 'private, no-cache');
+        res.setHeader('ETag', etag);
+        if (req.headers['if-none-match'] === etag) {
+            return res.status(304).end();
+        }
+
+        return res.json({
+            success: true,
+            config,
+            ...config,
+            banned: Boolean(banCheck.banned),
+            banReason: banCheck.reason || ''
+        });
+    } catch (err) {
+        console.error('[TV Config]', err.message);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi tải cấu hình Smart TV.'
+        });
+    }
+});
+
+// POST /api/tv/heartbeat (chấp nhận cả TV có Bearer token lẫn Guest TV — lưu RAM presenceMap, 0 DB write trực tiếp)
+router.post('/heartbeat', async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+
+        const authHeader = String(req.headers.authorization || '');
+        const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+        const tvDecoded = (bearerToken && bearerToken !== 'null' && bearerToken !== 'undefined')
+            ? verifyTvSessionToken(bearerToken)
+            : null;
+
+        const body = req.body || {};
+        const tvMeta = tvFleet.parseTvDeviceMeta(req, body.device_meta || body.deviceMeta);
+        const sid = String(tvDecoded?.sid || '').trim();
+        const userId = String(tvDecoded?.sub || '').trim();
+        const userEmail = String(tvDecoded?.email || '').trim();
+        const tvId = String(
+            tvDecoded?.tvId || body.tv_id || body.tvId || req.headers['x-tv-id'] || ''
+        ).trim().slice(0, 128);
+        const hardwareId = String(
+            body.hardware_id || body.hardwareId || tvMeta.hardware_id || req.headers['x-tv-hardware-id'] || ''
+        ).trim().slice(0, 128);
+        const clientIp = tvFleet.extractClientIp(req);
+        const state = String(body.state || 'idle').trim().toLowerCase() === 'watching' ? 'watching' : 'idle';
+        const watchingSlug = String(body.watchingSlug || body.watching_slug || '').trim().slice(0, 160);
+        const watchingTitle = String(body.watchingTitle || body.watching_title || body.watchingName || '').trim().slice(0, 180);
+        const appVersion = String(body.appVersion || body.app_version || tvMeta.app_version || '1.1.0').trim().slice(0, 32);
+
+        let banned = false;
+        let banReason = '';
+        let forceLogout = false;
+        let logoutReason = '';
+        let concurrentExceeded = false;
+
+        const banCheck = await tvFleet.isDeviceBanned({ tvId, hardwareId });
+        if (banCheck.banned) {
+            banned = true;
+            banReason = banCheck.reason || 'Thiết bị Smart TV này đã bị quản trị viên khóa truy cập.';
+        } else if (tvDecoded) {
+            const sessionCheck = await tvFleet.getCachedTvSessionCheck(sid, tvId, hardwareId);
+            if (sessionCheck.banned) {
+                banned = true;
+                banReason = sessionCheck.reason || 'Thiết bị Smart TV này đã bị quản trị viên khóa truy cập.';
+            } else if (sessionCheck.revoked) {
+                forceLogout = true;
+                logoutReason = sessionCheck.reason || 'Phiên đăng nhập Smart TV đã bị thu hồi. Vui lòng đăng nhập lại.';
+            }
+        }
+
+        if (!banned && !forceLogout && (sid || tvId)) {
+            tvFleet.recordPresence({
+                sid,
+                tvId,
+                hardwareId,
+                userId,
+                userEmail,
+                deviceName: tvMeta.device_name,
+                brand: tvMeta.brand,
+                model: tvMeta.model,
+                platform: tvMeta.platform,
+                appVersion,
+                ip: clientIp,
+                state,
+                watchingSlug,
+                watchingTitle
+            });
+
+            if (state === 'watching' && userId) {
+                const policy = await tvFleet.getTvPolicy();
+                const otherWatching = tvFleet.getConcurrentWatchingCount(userId, tvId);
+                const freeStreamLimit = policy?.maxConcurrentStreams?.free || 1;
+                if (otherWatching + 1 > freeStreamLimit) {
+                    const tierInfo = await resolveTvUserTierCached(userId);
+                    const limits = tvFleet.getUserTvLimits(tierInfo, policy);
+                    if (otherWatching + 1 > limits.maxConcurrentStreams) {
+                        concurrentExceeded = true;
+                    }
+                }
+            }
+        }
+
+        const remoteConfig = await tvFleet.getTvRemoteConfig();
+
+        return res.json({
+            success: true,
+            ok: true,
+            serverTime: Date.now(),
+            forceLogout,
+            banned,
+            banReason,
+            reason: banned ? banReason : logoutReason,
+            concurrentExceeded,
+            configVersion: remoteConfig.configVersion || 1
+        });
+    } catch (err) {
+        console.error('[TV Heartbeat]', err.message);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(500).json({
+            success: false,
+            ok: false,
+            message: 'Lỗi server khi xử lý nhịp tim Smart TV.'
+        });
+    }
+});
+
+// GET /api/tv/stream — SSE Realtime 2 chiều (<300ms) cho Smart TV (hỗ trợ cả TV đã đăng nhập lẫn Guest TV)
+router.get('/stream', async (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') {
+        res.flushHeaders();
+    }
+    try {
+        if (req.socket && typeof req.socket.setTimeout === 'function') {
+            req.socket.setTimeout(0);
+        }
+    } catch (_) {}
+
+    const sendEvent = (eventName, payload) => {
+        if (res.writableEnded || res.destroyed) return false;
+        try {
+            res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload ?? {})}\n\n`);
+            if (typeof res.flush === 'function') res.flush();
+            return true;
+        } catch (_) {
+            return false;
+        }
+    };
+
+    try {
+        const q = req.query || {};
+        const authHeader = String(req.headers.authorization || '');
+        const rawToken = String(
+            q.token || (authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '') || ''
+        ).trim();
+        const validRawToken = (rawToken && rawToken !== 'null' && rawToken !== 'undefined') ? rawToken : '';
+        const tvDecoded = validRawToken ? verifyTvSessionToken(validRawToken) : null;
+
+        const tvMeta = tvFleet.parseTvDeviceMeta(req, {
+            hardware_id: q.hardware_id || q.hardwareId || req.headers['x-tv-hardware-id'] || '',
+            brand: q.brand || '',
+            model: q.model || '',
+            platform: q.platform || '',
+            app_version: q.app_version || q.appVersion || '',
+            app_build: q.app_build || q.appBuild || '',
+            device_name: q.device_name || q.deviceName || ''
+        });
+
+        const sid = String(tvDecoded?.sid || '').trim();
+        const userId = String(tvDecoded?.sub || '').trim();
+        let userEmail = String(tvDecoded?.email || '').trim();
+        let tvId = String(
+            tvDecoded?.tvId || q.tv_id || q.tvId || req.headers['x-tv-id'] || ''
+        ).trim().slice(0, 128);
+        let hardwareId = String(
+            q.hardware_id || q.hardwareId || tvMeta.hardware_id || req.headers['x-tv-hardware-id'] || ''
+        ).trim().slice(0, 128);
+        let deviceName = tvMeta.device_name || 'Smart TV';
+        let brand = tvMeta.brand || 'Unknown';
+        let model = tvMeta.model || '';
+        let platform = tvMeta.platform || 'web-tv';
+        let appVersion = String(q.app_version || q.appVersion || tvMeta.app_version || '1.1.0').trim().slice(0, 32);
+        const clientIp = tvFleet.extractClientIp(req);
+
+        // 1. Kiểm tra khóa cứng thiết bị ngay khi mở stream
+        const banCheck = await tvFleet.isDeviceBanned({ tvId, hardwareId });
+        if (req.destroyed || res.writableEnded) return;
+        if (banCheck.banned) {
+            sendEvent('device_banned', {
+                tvId,
+                hardwareId,
+                reason: banCheck.reason || 'Thiết bị Smart TV này đã bị quản trị viên khóa truy cập.'
+            });
+            return res.end();
+        }
+
+        // 2. Nếu có TV session token -> kiểm tra trạng thái revoke/ban tức thì từ RAM cache
+        if (tvDecoded) {
+            const sessionCheck = await tvFleet.getCachedTvSessionCheck(sid, tvId, hardwareId);
+            if (req.destroyed || res.writableEnded) return;
+            if (sessionCheck.banned) {
+                sendEvent('device_banned', {
+                    tvId: sessionCheck.doc?.tv_id || tvId,
+                    hardwareId: sessionCheck.doc?.hardware_id || hardwareId,
+                    reason: sessionCheck.reason || 'Thiết bị Smart TV này đã bị quản trị viên khóa truy cập.'
+                });
+                return res.end();
+            }
+            if (sessionCheck.revoked) {
+                sendEvent('session_revoked', {
+                    sid,
+                    tvId: sessionCheck.doc?.tv_id || tvId,
+                    reason: sessionCheck.reason || 'Phiên đăng nhập Smart TV đã bị thu hồi.'
+                });
+                return res.end();
+            }
+            if (sessionCheck.doc) {
+                if (!tvId && sessionCheck.doc.tv_id) tvId = String(sessionCheck.doc.tv_id).trim();
+                if (!hardwareId && sessionCheck.doc.hardware_id) hardwareId = String(sessionCheck.doc.hardware_id).trim();
+                if (!userEmail && sessionCheck.doc.user_email) userEmail = String(sessionCheck.doc.user_email).trim();
+                if ((!q.device_name && !q.deviceName) && sessionCheck.doc.device_name) deviceName = sessionCheck.doc.device_name;
+                if (!q.brand && sessionCheck.doc.brand && sessionCheck.doc.brand !== 'Unknown') brand = sessionCheck.doc.brand;
+                if (!q.model && sessionCheck.doc.model) model = sessionCheck.doc.model;
+                if (!q.platform && sessionCheck.doc.platform) platform = sessionCheck.doc.platform;
+                if ((!q.app_version && !q.appVersion) && sessionCheck.doc.app_version) appVersion = sessionCheck.doc.app_version;
+            }
+        }
+
+        const remote = await tvFleet.getTvRemoteConfig();
+        if (req.destroyed || res.writableEnded) return;
+
+        // 3. Đăng ký socket SSE vào tvStreamClients (bounded MAX_TV_SSE_CLIENTS = 15000) & cập nhật presence ngay lập tức
+        const cleanup = tvFleet.registerTvStreamClient(res, {
+            sid,
+            tvId,
+            hardwareId,
+            userId,
+            userEmail,
+            deviceName,
+            brand,
+            model,
+            platform,
+            appVersion,
+            ip: clientIp,
+            state: String(q.state || '').trim().toLowerCase() === 'watching' ? 'watching' : '',
+            watchingSlug: String(q.watchingSlug || q.watching_slug || '').trim().slice(0, 160),
+            watchingTitle: String(q.watchingTitle || q.watching_title || '').trim().slice(0, 180)
+        });
+
+        if (!cleanup) {
+            sendEvent('server_busy', {
+                code: 'MAX_SSE_CLIENTS',
+                message: 'Hệ thống đang quá tải kết nối realtime, tự chuyển sang chế độ đồng bộ định kỳ.'
+            });
+            return res.end();
+        }
+
+        let closed = false;
+        let pingTimer = null;
+        const onClose = () => {
+            if (closed) return;
+            closed = true;
+            if (pingTimer) {
+                clearInterval(pingTimer);
+                pingTimer = null;
+            }
+            try { cleanup(); } catch (_) {}
+        };
+
+        req.on('close', onClose);
+        res.on('close', onClose);
+        res.on('error', onClose);
+
+        // 4. Gửi snapshot ban đầu ngay lập tức
+        sendEvent('connected', {
+            serverTime: Date.now(),
+            configVersion: remote?.configVersion || 1,
+            remote,
+            onlineStats: tvFleet.getOnlineStats()
+        });
+
+        // 5. Heartbeat comment : ping mỗi 25s (.unref()) giữ kết nối qua proxy/CDN & giữ sống presence
+        pingTimer = setInterval(() => {
+            if (closed || res.writableEnded || res.destroyed) {
+                onClose();
+                return;
+            }
+            try {
+                res.write(': ping\n\n');
+                if (typeof res.flush === 'function') res.flush();
+                if (typeof tvFleet.touchTvStreamPresence === 'function') {
+                    tvFleet.touchTvStreamPresence(sid, tvId);
+                }
+            } catch (_) {
+                onClose();
+            }
+        }, 25000);
+        if (typeof pingTimer.unref === 'function') {
+            pingTimer.unref();
+        }
+    } catch (err) {
+        console.error('[TV Stream SSE]', err.message);
+        if (!res.writableEnded && !res.destroyed) {
+            sendEvent('error', { message: 'Lỗi máy chủ khi khởi tạo luồng đồng bộ TV.' });
+            try { res.end(); } catch (_) {}
+        }
+    }
 });
 
 // ==========================================
@@ -634,7 +1325,7 @@ router.get('/health', (req, res) => {
 // ==========================================
 
 // POST /api/tv/pair/create
-router.post('/pair/create', pairLimiter, async (req, res) => {
+router.post('/pair/create', pairCreatePerTvLimiter, pairCreatePerIpLimiter, async (req, res) => {
     try {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         const rawTvId = String(req.body?.tvId || '').trim();
@@ -645,8 +1336,26 @@ router.post('/pair/create', pairLimiter, async (req, res) => {
             });
         }
 
-        const deviceName = String(req.body?.deviceName || 'Smart TV').trim().slice(0, 80) || 'Smart TV';
-        const clientIp = getTvClientIp(req);
+        const deviceMeta = tvFleet.parseTvDeviceMeta(req, req.body?.device_meta || req.body?.deviceMeta);
+        const hardwareId = deviceMeta.hardware_id || String(req.headers['x-tv-hardware-id'] || '').trim();
+
+        const banCheck = await tvFleet.isDeviceBanned({ tvId: rawTvId, hardwareId });
+        if (banCheck.banned) {
+            return res.status(403).json({
+                success: false,
+                code: 'TV_DEVICE_BANNED',
+                reason: banCheck.reason || 'Thiết bị Smart TV này đã bị quản trị viên khóa truy cập.',
+                message: banCheck.reason || 'Thiết bị Smart TV này đã bị quản trị viên khóa truy cập.'
+            });
+        }
+
+        const deviceName = String(deviceMeta.device_name || req.body?.deviceName || 'Smart TV').trim().slice(0, 80) || 'Smart TV';
+        const clientIp = tvFleet.extractClientIp(req);
+        const tvCountry = tvFleet.extractCountry(req);
+        const pairId = crypto.randomUUID();
+
+        // Đảm bảo 1 TV chỉ tồn tại đúng 1 mã QR đang sống tại 1 thời điểm
+        await tvFleet.supersedePendingPairsForTv(rawTvId);
 
         let createdCode = null;
         for (let attempt = 0; attempt < 5; attempt++) {
@@ -654,11 +1363,14 @@ router.post('/pair/create', pairLimiter, async (req, res) => {
             const codeHash = hashPairCode(candidate);
             try {
                 await TvPairSession.create({
+                    pair_id: pairId,
                     code_hash: codeHash,
                     code_hint: candidate.slice(-2),
                     tv_id: rawTvId,
                     device_name: deviceName,
                     ip_address: clientIp,
+                    tv_user_agent: deviceMeta.tv_user_agent || '',
+                    device_meta: deviceMeta,
                     status: 'pending',
                     created_at: new Date()
                 });
@@ -676,6 +1388,19 @@ router.post('/pair/create', pairLimiter, async (req, res) => {
                 message: 'Không thể khởi tạo mã ghép nối TV lúc này, vui lòng thử lại.'
             });
         }
+
+        tvFleet.upsertPairAuditCreate({
+            pairId,
+            codeHint: createdCode.slice(-2),
+            tvId: rawTvId,
+            hardwareId,
+            deviceName,
+            deviceMeta,
+            tvIp: clientIp,
+            tvCountry,
+            tvUserAgent: deviceMeta.tv_user_agent || '',
+            ttlSeconds: PAIR_TTL_SECONDS
+        }).catch(() => {});
 
         return res.json({
             success: true,
@@ -740,14 +1465,51 @@ router.post('/pair/scanned', pairLimiter, async (req, res) => {
         }
 
         const deviceHint = String(req.body?.deviceHint || '').trim().slice(0, 80);
+        const scannedIp = tvFleet.extractClientIp(req);
+        const phoneCountry = tvFleet.extractCountry(req);
+        const phoneUserAgent = String(req.headers['user-agent'] || '').slice(0, 320);
+
         if (session.status === 'pending') {
             session.status = 'scanned';
             session.scanned_at = new Date();
             session.scanned_device = deviceHint;
+            session.scanned_ip = scannedIp;
             await session.save();
-        } else if (!session.scanned_device && deviceHint) {
-            session.scanned_device = deviceHint;
-            await session.save();
+        } else {
+            let dirty = false;
+            if (!session.scanned_device && deviceHint) {
+                session.scanned_device = deviceHint;
+                dirty = true;
+            }
+            if (!session.scanned_ip && scannedIp) {
+                session.scanned_ip = scannedIp;
+                dirty = true;
+            }
+            if (dirty) await session.save();
+        }
+
+        if (session.pair_id) {
+            tvFleet.updatePairAuditScanned({
+                pairId: session.pair_id,
+                phoneIp: scannedIp,
+                phoneCountry,
+                phoneDeviceHint: deviceHint,
+                phoneUserAgent
+            }).catch(() => {});
+        }
+
+        // Báo tức thì qua SSE cho màn hình TV đang chờ (không gửi dữ liệu nhạy cảm)
+        if (session.tv_id) {
+            tvFleet.pushToTvClients(
+                { tvId: session.tv_id },
+                'pair_status',
+                {
+                    pairId: session.pair_id || '',
+                    codeHint: session.code_hint || code.slice(-2),
+                    status: 'scanned',
+                    scannedDevice: session.scanned_device || ''
+                }
+            );
         }
 
         const expiresInRemaining = Math.max(0, Math.ceil((PAIR_TTL_MS - elapsedMs) / 1000));
@@ -755,7 +1517,7 @@ router.post('/pair/scanned', pairLimiter, async (req, res) => {
             success: true,
             status: session.status,
             deviceName: session.device_name || 'Smart TV',
-            maskedIp: maskIpAddress(session.ip_address),
+            maskedIp: tvFleet.maskIp(session.ip_address),
             expiresInRemaining
         });
     } catch (err) {
@@ -779,10 +1541,14 @@ router.post('/pair/reject', pairLimiter, async (req, res) => {
             });
         }
 
+        const scannedIp = tvFleet.extractClientIp(req);
+        const phoneCountry = tvFleet.extractCountry(req);
+        const phoneUserAgent = String(req.headers['user-agent'] || '').slice(0, 320);
+
         const codeHash = hashPairCode(code);
         const updated = await TvPairSession.findOneAndUpdate(
             { code_hash: codeHash, status: { $in: ['pending', 'scanned'] } },
-            { $set: { status: 'rejected', tv_token: '' } },
+            { $set: { status: 'rejected', tv_token: '', scanned_ip: scannedIp } },
             { new: true }
         );
 
@@ -800,6 +1566,28 @@ router.post('/pair/reject', pairLimiter, async (req, res) => {
             });
         }
 
+        if (updated.pair_id) {
+            tvFleet.updatePairAuditRejected({
+                pairId: updated.pair_id,
+                phoneIp: scannedIp,
+                phoneCountry,
+                phoneUserAgent
+            }).catch(() => {});
+        }
+
+        // Báo tức thì qua SSE để màn hình TV dừng chờ ngay lập tức
+        if (updated.tv_id) {
+            tvFleet.pushToTvClients(
+                { tvId: updated.tv_id },
+                'pair_status',
+                {
+                    pairId: updated.pair_id || '',
+                    codeHint: updated.code_hint || code.slice(-2),
+                    status: 'rejected'
+                }
+            );
+        }
+
         return res.json({
             success: true,
             message: 'Đã từ chối yêu cầu kết nối TV.'
@@ -814,7 +1602,7 @@ router.post('/pair/reject', pairLimiter, async (req, res) => {
 });
 
 // GET /api/tv/pair/poll/:code?tvId=...
-router.get('/pair/poll/:code', async (req, res) => {
+router.get('/pair/poll/:code', pairPollLimiter, async (req, res) => {
     try {
         const rawTvId = String(req.query?.tvId || '').trim();
         if (!rawTvId) {
@@ -884,6 +1672,11 @@ router.get('/pair/poll/:code', async (req, res) => {
             return res.json({ success: true, status: 'rejected' });
         }
 
+        if (session.status === 'cancelled') {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+            return res.json({ success: true, status: 'expired' });
+        }
+
         if (session.status === 'confirmed') {
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
             // Atomic 1-time consumption: chuyển sang consumed và xóa sạch tv_token trong DB
@@ -895,6 +1688,10 @@ router.get('/pair/poll/:code', async (req, res) => {
 
             if (!consumedDoc || !consumedDoc.tv_token) {
                 return res.json({ success: true, status: 'consumed' });
+            }
+
+            if (consumedDoc.pair_id) {
+                tvFleet.updatePairAuditConsumed({ pairId: consumedDoc.pair_id }).catch(() => {});
             }
 
             return res.json({
@@ -949,14 +1746,71 @@ router.post('/pair/confirm', pairLimiter, requireAuth, async (req, res) => {
             });
         }
 
+        const phoneIp = tvFleet.extractClientIp(req);
+        const phoneCountry = tvFleet.extractCountry(req);
+        const phoneUserAgent = String(req.headers['user-agent'] || '').slice(0, 320);
+
+        // Dùng metadata & User-Agent TỪ TV (tuyệt đối KHÔNG lấy UA của điện thoại!)
+        const tvMeta = tvFleet.parseTvDeviceMeta(null, {
+            ...(session.device_meta && typeof session.device_meta === 'object' ? session.device_meta : {}),
+            device_name: session.device_name || session.device_meta?.device_name || 'Smart TV',
+            tv_user_agent: session.tv_user_agent || session.device_meta?.tv_user_agent || ''
+        });
+
+        const tvBanCheck = await tvFleet.isDeviceBanned({
+            tvId: session.tv_id,
+            hardwareId: tvMeta.hardware_id || ''
+        });
+        if (tvBanCheck.banned) {
+            if (session.pair_id) {
+                tvFleet.updatePairAuditRejected({
+                    pairId: session.pair_id,
+                    phoneIp,
+                    phoneCountry,
+                    phoneUserAgent,
+                    finalStatus: 'blocked'
+                }).catch(() => {});
+            }
+            return res.status(403).json({
+                success: false,
+                code: 'TV_DEVICE_BANNED',
+                reason: tvBanCheck.reason || 'Thiết bị Smart TV này đã bị quản trị viên khóa truy cập.',
+                message: tvBanCheck.reason || 'Thiết bị Smart TV này đã bị quản trị viên khóa truy cập.'
+            });
+        }
+
         const userSnapshot = await buildTvUserSnapshot(req.user);
+
+        const limitCheck = await tvFleet.enforceDeviceLimitOnLogin({
+            userId: userSnapshot.id,
+            isVip: userSnapshot.isVip,
+            isAdmin: userSnapshot.isAdmin,
+            vipPlan: userSnapshot.vipPlan,
+            currentTvId: session.tv_id
+        });
+        if (!limitCheck.allowed) {
+            return res.status(409).json({
+                success: false,
+                code: 'TV_DEVICE_LIMIT_REACHED',
+                message: `Tài khoản đã đạt giới hạn tối đa ${limitCheck.limit} Smart TV đang hoạt động. Vui lòng đăng xuất bớt thiết bị cũ trước khi kết nối TV mới.`,
+                limit: limitCheck.limit,
+                activeCount: limitCheck.activeCount,
+                activeSessions: limitCheck.activeSessions
+            });
+        }
+
+        const resolvedDeviceName = tvMeta.device_name || session.device_name || 'Smart TV';
         const sessionId = await createTvDeviceSessionRecord({
             userId: userSnapshot.id,
+            userEmail: userSnapshot.email,
             tvId: session.tv_id,
-            deviceName: session.device_name || 'Smart TV',
-            req,
-            ipAddress: session.ip_address || getTvClientIp(req),
-            loginMethod: 'qr'
+            deviceName: resolvedDeviceName,
+            req: null,
+            ipAddress: session.ip_address || phoneIp,
+            pairedByIp: phoneIp,
+            pairCodeHint: session.code_hint || code.slice(-2),
+            loginMethod: 'qr',
+            deviceMeta: tvMeta
         });
 
         const tvToken = signTvSessionToken({
@@ -970,12 +1824,50 @@ router.post('/pair/confirm', pairLimiter, requireAuth, async (req, res) => {
         session.user_id = userSnapshot.id;
         session.tv_token = tvToken;
         session.user_snapshot = userSnapshot;
+        if (!session.scanned_ip && phoneIp) {
+            session.scanned_ip = phoneIp;
+        }
         await session.save();
+
+        if (session.pair_id) {
+            tvFleet.updatePairAuditConfirmed({
+                pairId: session.pair_id,
+                userId: userSnapshot.id,
+                userEmail: userSnapshot.email,
+                sessionId,
+                phoneIp,
+                phoneCountry,
+                phoneUserAgent
+            }).catch(() => {});
+        }
+
+        // Đẩy tín hiệu confirmed qua SSE (KHÔNG truyền tv_token qua SSE; TV sẽ gọi 1 lượt pairPoll xác thực tvId+code để nhận token an toàn)
+        if (session.tv_id) {
+            tvFleet.pushToTvClients(
+                { tvId: session.tv_id },
+                'pair_status',
+                {
+                    pairId: session.pair_id || '',
+                    codeHint: session.code_hint || code.slice(-2),
+                    status: 'confirmed'
+                }
+            );
+        }
+
+        SecurityLog.create({
+            user_id: userSnapshot.id,
+            email: userSnapshot.email || userSnapshot.id,
+            action: 'tv_qr_login_success',
+            ip_address: session.ip_address || phoneIp,
+            user_agent: tvMeta.tv_user_agent || phoneUserAgent,
+            status: 'success',
+            note: `Smart TV QR login (${resolvedDeviceName})`
+        }).catch(() => {});
 
         return res.json({
             success: true,
-            deviceName: session.device_name || 'Smart TV',
-            maskedIp: maskIpAddress(session.ip_address),
+            deviceName: resolvedDeviceName,
+            maskedIp: tvFleet.maskIp(session.ip_address),
             message: 'Đã kết nối thành công với Smart TV!'
         });
     } catch (err) {
@@ -1007,9 +1899,22 @@ router.post('/auth/login', pairLimiter, async (req, res) => {
 
         const rawTvId = String(req.body?.tvId || '').trim().slice(0, 128)
             || `tv-${crypto.randomBytes(6).toString('hex')}`;
-        const deviceName = String(req.body?.deviceName || 'Smart TV').trim().slice(0, 80) || 'Smart TV';
-        const clientIp = getTvClientIp(req);
-        const userAgent = String(req.headers['user-agent'] || '');
+        const tvMeta = tvFleet.parseTvDeviceMeta(req, req.body?.device_meta || req.body?.deviceMeta);
+        const hardwareId = tvMeta.hardware_id || String(req.headers['x-tv-hardware-id'] || '').trim();
+
+        const banCheck = await tvFleet.isDeviceBanned({ tvId: rawTvId, hardwareId });
+        if (banCheck.banned) {
+            return res.status(403).json({
+                success: false,
+                code: 'TV_DEVICE_BANNED',
+                reason: banCheck.reason || 'Thiết bị Smart TV này đã bị quản trị viên khóa truy cập.',
+                message: banCheck.reason || 'Thiết bị Smart TV này đã bị quản trị viên khóa truy cập.'
+            });
+        }
+
+        const deviceName = String(tvMeta.device_name || req.body?.deviceName || 'Smart TV').trim().slice(0, 80) || 'Smart TV';
+        const clientIp = tvFleet.extractClientIp(req);
+        const userAgent = String(tvMeta.tv_user_agent || req.headers['user-agent'] || '');
 
         const authClient = createStatelessSupabaseClient();
         const { data, error } = await authClient.auth.signInWithPassword({
@@ -1143,6 +2048,29 @@ router.post('/auth/login', pairLimiter, async (req, res) => {
             });
         }
 
+        const userSnapshot = await buildTvUserSnapshot({
+            ...data.user,
+            profile: profile || {}
+        }, data.user);
+
+        const limitCheck = await tvFleet.enforceDeviceLimitOnLogin({
+            userId: userSnapshot.id,
+            isVip: userSnapshot.isVip,
+            isAdmin: userSnapshot.isAdmin,
+            vipPlan: userSnapshot.vipPlan,
+            currentTvId: rawTvId
+        });
+        if (!limitCheck.allowed) {
+            return res.status(409).json({
+                success: false,
+                code: 'TV_DEVICE_LIMIT_REACHED',
+                message: `Tài khoản đã đạt giới hạn tối đa ${limitCheck.limit} Smart TV đang hoạt động. Vui lòng đăng xuất bớt thiết bị cũ trước khi kết nối TV mới.`,
+                limit: limitCheck.limit,
+                activeCount: limitCheck.activeCount,
+                activeSessions: limitCheck.activeSessions
+            });
+        }
+
         SecurityLog.create({
             user_id: data.user.id,
             email: cleanEmail,
@@ -1154,17 +2082,15 @@ router.post('/auth/login', pairLimiter, async (req, res) => {
         }).catch(() => {});
 
         const sessionId = await createTvDeviceSessionRecord({
-            userId: data.user.id,
+            userId: userSnapshot.id,
+            userEmail: userSnapshot.email || cleanEmail,
             tvId: rawTvId,
             deviceName,
             req,
             ipAddress: clientIp,
-            loginMethod: 'password'
-        });
-
-        const userSnapshot = await buildTvUserSnapshot({
-            ...data.user,
-            profile: profile || {}
+            pairedByIp: clientIp,
+            loginMethod: 'password',
+            deviceMeta: tvMeta
         });
 
         const token = signTvSessionToken({
@@ -1202,13 +2128,15 @@ router.post('/auth/logout', requireAuth, async (req, res) => {
             if (sessionId) {
                 await TvDeviceSession.updateOne(
                     { session_id: sessionId, user_id: userId },
-                    { $set: { revoked: true, revoked_at: now } }
+                    { $set: { revoked: true, revoked_at: now, revoked_reason: 'user_logout' } }
                 );
+                tvFleet.invalidateSessionCache(sessionId);
             } else if (userId && tvId) {
                 await TvDeviceSession.updateMany(
                     { user_id: userId, tv_id: tvId, revoked: false },
-                    { $set: { revoked: true, revoked_at: now } }
+                    { $set: { revoked: true, revoked_at: now, revoked_reason: 'user_logout' } }
                 );
+                tvFleet.invalidateUserTvCache(userId);
             }
         } catch (dbErr) {
             console.warn('[TV Auth Logout] Session revoke warn:', dbErr.message);
@@ -1313,11 +2241,23 @@ router.delete('/sessions/others', requireAuth, async (req, res) => {
 
         let revokedCount = 0;
         try {
+            const otherDocs = await TvDeviceSession.find(filter).select('session_id').lean().catch(() => []);
+            const otherSids = otherDocs.map((d) => d.session_id).filter(Boolean);
             const result = await TvDeviceSession.updateMany(
                 filter,
-                { $set: { revoked: true, revoked_at: new Date() } }
+                { $set: { revoked: true, revoked_at: new Date(), revoked_reason: 'user_revoke_others' } }
             );
             revokedCount = Number(result?.modifiedCount ?? result?.nModified ?? 0);
+            if (userId) {
+                tvFleet.invalidateUserTvCache(userId);
+            }
+            if (otherSids.length > 0 && typeof tvFleet.pushToTvClients === 'function') {
+                tvFleet.pushToTvClients(
+                    { sid: otherSids },
+                    'session_revoked',
+                    { sid: otherSids[0], sessionIds: otherSids, reason: 'user_revoke_others' }
+                );
+            }
         } catch (dbErr) {
             console.warn('[TV Sessions] Revoke others warn:', dbErr.message);
         }
@@ -1358,13 +2298,23 @@ router.delete('/sessions/:sessionId', requireAuth, async (req, res) => {
             if (targetSessionId !== 'current') {
                 await TvDeviceSession.updateOne(
                     { user_id: userId, session_id: targetSessionId },
-                    { $set: { revoked: true, revoked_at: new Date() } }
+                    { $set: { revoked: true, revoked_at: new Date(), revoked_reason: 'user_revoke' } }
                 );
+                tvFleet.invalidateSessionCache(targetSessionId);
+                if (typeof tvFleet.pushToTvClients === 'function') {
+                    tvFleet.pushToTvClients(
+                        { sid: targetSessionId },
+                        'session_revoked',
+                        { sid: targetSessionId, reason: 'user_revoke' }
+                    );
+                }
             } else if (req.user.tvId) {
                 await TvDeviceSession.updateMany(
                     { user_id: userId, tv_id: String(req.user.tvId), revoked: false },
-                    { $set: { revoked: true, revoked_at: new Date() } }
+                    { $set: { revoked: true, revoked_at: new Date(), revoked_reason: 'user_revoke' } }
                 );
+                if (currentSessionId) tvFleet.invalidateSessionCache(currentSessionId);
+                if (userId) tvFleet.invalidateUserTvCache(userId);
             }
         } catch (dbErr) {
             console.warn('[TV Sessions] Revoke single warn:', dbErr.message);
@@ -1396,11 +2346,32 @@ router.delete('/history/:slug', requireAuth, async (req, res) => {
             });
         }
 
-        const doc = await WatchHistory.findOne({ user_id: userId });
-        if (doc && Array.isArray(doc.history)) {
-            doc.history = doc.history.filter(h => String(h?.slug || '').trim().toLowerCase() !== targetSlug);
-            await doc.save();
-        }
+        const mongoPromise = (async () => {
+            const doc = await WatchHistory.findOne({ user_id: userId });
+            if (doc && Array.isArray(doc.history)) {
+                doc.history = doc.history.filter(h => String(h?.slug || '').trim().toLowerCase() !== targetSlug);
+                await doc.save();
+            }
+        })();
+
+        const cloudPromise = syncUserMetadataCloud(userId, (meta) => {
+            const rawList = Array.isArray(meta.watchHistory)
+                ? meta.watchHistory
+                : (Array.isArray(meta.watch_history) ? meta.watch_history : []);
+            const filtered = rawList.filter(h => String(h?.slug || '').trim().toLowerCase() !== targetSlug);
+            meta.watchHistory = filtered;
+            meta.watch_history = filtered;
+
+            if (meta.watchProgress && typeof meta.watchProgress === 'object' && !Array.isArray(meta.watchProgress)) {
+                meta.watchProgress = removeSlugFromWatchProgress(meta.watchProgress, targetSlug);
+            }
+            if (meta.watch_progress && typeof meta.watch_progress === 'object' && !Array.isArray(meta.watch_progress)) {
+                meta.watch_progress = removeSlugFromWatchProgress(meta.watch_progress, targetSlug);
+            }
+            return meta;
+        });
+
+        await Promise.all([mongoPromise, cloudPromise]);
 
         return res.json({ success: true });
     } catch (err) {
@@ -1417,10 +2388,19 @@ router.delete('/history', requireAuth, async (req, res) => {
     try {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         const userId = String(req.user.id || '');
-        await WatchHistory.findOneAndUpdate(
-            { user_id: userId },
-            { $set: { history: [] } }
-        );
+        await Promise.all([
+            WatchHistory.findOneAndUpdate(
+                { user_id: userId },
+                { $set: { history: [] } }
+            ),
+            syncUserMetadataCloud(userId, (meta) => {
+                meta.watchHistory = [];
+                meta.watch_history = [];
+                meta.watchProgress = {};
+                meta.watch_progress = {};
+                return meta;
+            })
+        ]);
         return res.json({ success: true });
     } catch (err) {
         console.error('[TV History Clear All]', err.message);
@@ -4192,8 +5172,8 @@ function lookupMovieMetaFromRam(slug, historyList = []) {
         return normalizeTvMovieItem({
             slug: clean,
             name: fromHist.name || clean,
-            thumb_url: fromHist.thumb_url || '',
-            poster_url: fromHist.thumb_url || ''
+            thumb_url: fromHist.thumb_url || fromHist.poster_url || '',
+            poster_url: fromHist.poster_url || fromHist.thumb_url || ''
         });
     }
 
@@ -4203,48 +5183,353 @@ function lookupMovieMetaFromRam(slug, historyList = []) {
     return normalizeTvMovieItem({ slug: clean, name: clean.replace(/-/g, ' ') });
 }
 
+function toTimestampMs(val) {
+    if (!val) return 0;
+    if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+    const ms = new Date(val).getTime();
+    return Number.isFinite(ms) ? ms : 0;
+}
+
+function extractEpisodeFields(item) {
+    let episode = '';
+    let episodeName = String(item?.episode_name || '').trim();
+    if (item?.episodeSlug && typeof item.episodeSlug === 'string') {
+        episode = item.episodeSlug.trim();
+    }
+    if (item?.episode && typeof item.episode === 'object') {
+        if (!episode) {
+            episode = String(item.episode.slug || item.episode.episode || item.episode.name || '').trim();
+        }
+        if (!episodeName) {
+            episodeName = String(item.episode.name || item.episode.episode || '').trim();
+        }
+    } else if (item?.episode != null && String(item.episode).trim() !== '') {
+        const epStr = String(item.episode).trim();
+        if (!episode) {
+            episode = epStr;
+        } else if (!episodeName && epStr !== episode) {
+            episodeName = epStr;
+        }
+    }
+    return { episode, episode_name: episodeName };
+}
+
+function normalizeHistoryCandidate(item, forcedSlug = '') {
+    if (!item || typeof item !== 'object') return null;
+    const slug = String(forcedSlug || item.slug || '').trim().toLowerCase();
+    if (!slug) return null;
+
+    const rawProg = Number(item.progress_seconds ?? item.currentTime ?? 0);
+    const progress_seconds = Number.isFinite(rawProg) ? Math.max(0, Math.floor(rawProg)) : 0;
+
+    const rawDur = Number(item.duration_seconds ?? item.duration ?? 0);
+    const duration_seconds = Number.isFinite(rawDur) ? Math.max(0, Math.floor(rawDur)) : 0;
+
+    const rawPct = Number(item.progress_percent ?? item.percentage ?? 0);
+    const progress_percent = duration_seconds > 0
+        ? Math.min(100, Math.round((progress_seconds / duration_seconds) * 100))
+        : (Number.isFinite(rawPct) ? Math.min(100, Math.max(0, Math.round(rawPct))) : 0);
+
+    const { episode, episode_name } = extractEpisodeFields(item);
+    const rawWatchedAt = item.watched_at || item.watchedAt || item.updatedAt || null;
+    const watchedTs = toTimestampMs(rawWatchedAt);
+    const watched_at = watchedTs > 0 ? new Date(watchedTs).toISOString() : null;
+
+    const rawName = String(item.name || item.title || '').trim();
+    const name = rawName && rawName.toLowerCase() !== slug ? rawName : '';
+
+    return {
+        slug,
+        name,
+        thumb_url: normalizeTvImageUrl(item.thumb_url || item.thumb || ''),
+        poster_url: normalizeTvImageUrl(item.poster_url || item.poster || ''),
+        episode,
+        episode_name,
+        server_name: String(item.server_name || '').trim(),
+        watched_at,
+        watchedTs,
+        progress_seconds,
+        duration_seconds,
+        progress_percent,
+        year: parseYear(item.year)
+    };
+}
+
+function mergeTwoHistoryCandidates(existing, incoming) {
+    if (!existing) return incoming;
+    if (!incoming) return existing;
+
+    const incomingIsNewer =
+        incoming.watchedTs > existing.watchedTs ||
+        (incoming.watchedTs === existing.watchedTs && (
+            incoming.progress_seconds > existing.progress_seconds ||
+            (incoming.progress_seconds === existing.progress_seconds && !existing.name && Boolean(incoming.name))
+        ));
+
+    const newer = incomingIsNewer ? incoming : existing;
+    const older = incomingIsNewer ? existing : incoming;
+
+    const sameEpisode =
+        !newer.episode ||
+        !older.episode ||
+        newer.episode.toLowerCase() === older.episode.toLowerCase();
+
+    const useOlderProgress = newer.progress_seconds <= 0 && older.progress_seconds > 0 && sameEpisode;
+    const progress_seconds = useOlderProgress ? older.progress_seconds : newer.progress_seconds;
+    const duration_seconds = useOlderProgress
+        ? (older.duration_seconds || newer.duration_seconds)
+        : (newer.duration_seconds || (sameEpisode ? older.duration_seconds : 0));
+    const progress_percent = duration_seconds > 0
+        ? Math.min(100, Math.round((progress_seconds / duration_seconds) * 100))
+        : Math.min(
+            100,
+            Math.max(
+                0,
+                Math.round(
+                    useOlderProgress
+                        ? older.progress_percent
+                        : (newer.progress_percent || (sameEpisode ? older.progress_percent : 0))
+                )
+            )
+        );
+
+    return {
+        slug: newer.slug,
+        name: newer.name || older.name || '',
+        thumb_url: newer.thumb_url || older.thumb_url || '',
+        poster_url: newer.poster_url || older.poster_url || '',
+        episode: newer.episode || older.episode || '',
+        episode_name: newer.episode_name || older.episode_name || '',
+        server_name: newer.server_name || older.server_name || '',
+        watched_at: newer.watched_at || older.watched_at || null,
+        watchedTs: Math.max(newer.watchedTs, older.watchedTs),
+        progress_seconds,
+        duration_seconds,
+        progress_percent,
+        year: newer.year || older.year || null
+    };
+}
+
+function mergeTvCloudLibrary(watchDoc, sbMeta) {
+    const meta = (sbMeta && typeof sbMeta === 'object' && !Array.isArray(sbMeta)) ? sbMeta : {};
+    const historyMap = new Map();
+
+    const ingestHistoryList = (list) => {
+        if (!Array.isArray(list)) return;
+        for (const raw of list) {
+            const cand = normalizeHistoryCandidate(raw);
+            if (!cand) continue;
+            historyMap.set(cand.slug, mergeTwoHistoryCandidates(historyMap.get(cand.slug), cand));
+        }
+    };
+
+    // 1. MongoDB WatchHistory
+    ingestHistoryList(watchDoc?.history);
+
+    // 2. Supabase user_metadata watchHistory & watch_history
+    ingestHistoryList(meta.watchHistory);
+    ingestHistoryList(meta.watch_history);
+
+    // 3. Supabase user_metadata watchProgress (& watch_progress)
+    const progressSources = [meta.watchProgress, meta.watch_progress].filter(
+        obj => obj && typeof obj === 'object' && !Array.isArray(obj)
+    );
+    const progressBySlug = new Map();
+    for (const progObj of progressSources) {
+        const entries = Object.entries(progObj);
+        // Pass 1: base slug entries
+        for (const [key, val] of entries) {
+            if (!val || typeof val !== 'object') continue;
+            const cleanKey = String(key || '').trim().toLowerCase();
+            if (!cleanKey) continue;
+            const valSlug = String(val.slug || '').trim().toLowerCase();
+            const isBaseKey = !cleanKey.includes('_') || (valSlug && cleanKey === valSlug);
+            if (!isBaseKey) continue;
+            const baseSlug = valSlug || cleanKey;
+            const cand = normalizeHistoryCandidate(val, baseSlug);
+            if (!cand) continue;
+            if (cand.progress_seconds <= 0 && cand.duration_seconds <= 0 && cand.progress_percent <= 0 && cand.watchedTs <= 0) {
+                continue;
+            }
+            const prev = progressBySlug.get(baseSlug);
+            if (!prev || cand.watchedTs > prev.watchedTs || (cand.watchedTs === prev.watchedTs && cand.progress_seconds > prev.progress_seconds)) {
+                progressBySlug.set(baseSlug, cand);
+            }
+        }
+        // Pass 2: slug_ep entries — skip keys that only duplicate a base slug unless newer
+        for (const [key, val] of entries) {
+            if (!val || typeof val !== 'object') continue;
+            const cleanKey = String(key || '').trim().toLowerCase();
+            if (!cleanKey) continue;
+            const valSlug = String(val.slug || '').trim().toLowerCase();
+            const isBaseKey = !cleanKey.includes('_') || (valSlug && cleanKey === valSlug);
+            if (isBaseKey) continue;
+            const baseSlug = valSlug || cleanKey.slice(0, cleanKey.indexOf('_')).trim();
+            if (!baseSlug) continue;
+            const inferredEp = cleanKey.startsWith(`${baseSlug}_`) ? cleanKey.slice(baseSlug.length + 1) : '';
+            const enrichedVal = (!val.episode && !val.episodeSlug && inferredEp)
+                ? { ...val, episode: inferredEp }
+                : val;
+            const cand = normalizeHistoryCandidate(enrichedVal, baseSlug);
+            if (!cand) continue;
+            if (cand.progress_seconds <= 0 && cand.duration_seconds <= 0 && cand.progress_percent <= 0 && cand.watchedTs <= 0) {
+                continue;
+            }
+            const prev = progressBySlug.get(baseSlug);
+            if (!prev || cand.watchedTs > prev.watchedTs) {
+                progressBySlug.set(baseSlug, cand);
+            }
+        }
+    }
+
+    for (const cand of progressBySlug.values()) {
+        historyMap.set(cand.slug, mergeTwoHistoryCandidates(historyMap.get(cand.slug), cand));
+    }
+
+    // Sort newest watched_at first and slice top 60
+    const sortedHistory = Array.from(historyMap.values())
+        .sort((a, b) => b.watchedTs - a.watchedTs)
+        .slice(0, 60);
+
+    const history = sortedHistory.map((item) => {
+        let name = item.name;
+        let thumbUrl = item.thumb_url;
+        let posterUrl = item.poster_url;
+        let year = item.year;
+
+        if (!name || !thumbUrl || !posterUrl) {
+            const ramMeta = lookupMovieMetaFromRam(item.slug);
+            if (ramMeta) {
+                if (!name) name = ramMeta.name || '';
+                if (!thumbUrl) thumbUrl = ramMeta.thumb_url || ramMeta.backdrop_url || ramMeta.poster_url || '';
+                if (!posterUrl) posterUrl = ramMeta.poster_url || ramMeta.thumb_url || '';
+                if (!year && ramMeta.year) year = ramMeta.year;
+            }
+        }
+
+        if (!thumbUrl && posterUrl) thumbUrl = posterUrl;
+        if (!posterUrl && thumbUrl) posterUrl = thumbUrl;
+
+        return {
+            slug: item.slug,
+            name: name || item.slug.replace(/-/g, ' '),
+            thumb_url: thumbUrl,
+            poster_url: posterUrl,
+            episode: item.episode || '',
+            episode_name: item.episode_name || '',
+            server_name: item.server_name || '',
+            watched_at: item.watched_at || null,
+            progress_seconds: item.progress_seconds,
+            duration_seconds: item.duration_seconds,
+            progress_percent: item.progress_percent,
+            ...(year ? { year } : {})
+        };
+    });
+
+    const totalWatchSeconds = history.reduce(
+        (acc, h) => acc + Math.max(0, Number(h?.progress_seconds || 0)),
+        0
+    );
+
+    // 4. Merge Favorites from BOTH MongoDB watchDoc.favorites AND Supabase sbMeta.favorites
+    const favMap = new Map();
+    const ingestFavorites = (list) => {
+        if (!Array.isArray(list)) return;
+        for (const raw of list) {
+            if (!raw) continue;
+            if (typeof raw === 'string') {
+                const slug = raw.trim().toLowerCase();
+                if (!slug) continue;
+                if (!favMap.has(slug)) {
+                    favMap.set(slug, { slug });
+                }
+            } else if (typeof raw === 'object') {
+                const slug = String(raw.slug || raw.id || '').trim().toLowerCase();
+                if (!slug) continue;
+                const prev = favMap.get(slug);
+                if (!prev) {
+                    favMap.set(slug, { ...raw, slug });
+                } else {
+                    favMap.set(slug, {
+                        ...raw,
+                        ...prev,
+                        slug,
+                        name: prev.name || prev.title || raw.name || raw.title || '',
+                        thumb_url: prev.thumb_url || prev.thumb || raw.thumb_url || raw.thumb || '',
+                        poster_url: prev.poster_url || prev.poster || raw.poster_url || raw.poster || '',
+                        year: prev.year || raw.year || null,
+                        quality: prev.quality || raw.quality || '',
+                        lang: prev.lang || raw.lang || ''
+                    });
+                }
+            }
+        }
+    };
+
+    ingestFavorites(meta.favorites);
+    ingestFavorites(watchDoc?.favorites);
+
+    const favoriteSlugs = Array.from(favMap.keys());
+    const favorites = Array.from(favMap.values())
+        .slice(0, 100)
+        .map((favObj) => {
+            const slug = favObj.slug;
+            const ramItem = lookupMovieMetaFromRam(slug, history);
+            const hasRamImage = Boolean(ramItem && (ramItem.poster_url || ramItem.thumb_url));
+            const ramIsFallbackOnly =
+                !hasRamImage &&
+                (!ramItem?.name || ramItem.name.toLowerCase() === slug.replace(/-/g, ' '));
+
+            const webName = String(favObj.name || favObj.title || '').trim();
+            const webThumb = normalizeTvImageUrl(favObj.thumb_url || favObj.thumb || '');
+            const webPoster = normalizeTvImageUrl(favObj.poster_url || favObj.poster || '');
+            const webYear = parseYear(favObj.year);
+
+            return normalizeTvMovieItem({
+                ...(ramItem || {}),
+                slug,
+                name: (!ramIsFallbackOnly && ramItem?.name)
+                    ? ramItem.name
+                    : (webName || ramItem?.name || slug.replace(/-/g, ' ')),
+                poster_url: (ramItem?.poster_url) || webPoster || webThumb || '',
+                thumb_url: (ramItem?.thumb_url) || webThumb || webPoster || '',
+                backdrop_url: (ramItem?.backdrop_url) || webThumb || webPoster || '',
+                year: ramItem?.year || webYear || null,
+                quality: (!ramIsFallbackOnly && ramItem?.quality)
+                    ? ramItem.quality
+                    : (favObj.quality || ramItem?.quality || 'FHD'),
+                lang: (!ramIsFallbackOnly && ramItem?.lang)
+                    ? ramItem.lang
+                    : (favObj.lang || ramItem?.lang || 'Vietsub')
+            });
+        })
+        .filter(Boolean);
+
+    return {
+        history,
+        favorites,
+        favoriteSlugs,
+        totalWatchSeconds
+    };
+}
+
 router.get('/me', requireAuth, async (req, res) => {
     try {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         const userId = String(req.user.id);
 
-        const [userSnapshot, watchDoc, activeTvCount] = await Promise.all([
-            buildTvUserSnapshot(req.user),
+        const [sbUser, watchDoc, activeTvCount] = await Promise.all([
+            fetchSupabaseAuthUser(userId),
             WatchHistory.findOne({ user_id: userId }).lean().catch(() => null),
             TvDeviceSession.countDocuments({ user_id: userId, revoked: false }).catch(() => 0)
         ]);
 
-        const rawHistory = Array.isArray(watchDoc?.history) ? watchDoc.history : [];
-        const totalWatchSeconds = rawHistory.reduce(
-            (acc, h) => acc + Math.max(0, Number(h?.progress_seconds || 0)),
-            0
-        );
+        const sbMeta = (sbUser?.user_metadata && typeof sbUser.user_metadata === 'object')
+            ? sbUser.user_metadata
+            : (req.user?.user_metadata && typeof req.user.user_metadata === 'object' ? req.user.user_metadata : {});
 
-        const history = rawHistory.slice(0, 60).map(h => {
-            const thumb = normalizeTvImageUrl(h.thumb_url || '');
-            return {
-                slug: String(h.slug || ''),
-                name: String(h.name || h.slug || ''),
-                thumb_url: thumb,
-                poster_url: thumb,
-                episode: String(h.episode || ''),
-                episode_name: String(h.episode_name || ''),
-                server_name: String(h.server_name || ''),
-                watched_at: h.watched_at || null,
-                progress_seconds: Number(h.progress_seconds || 0),
-                duration_seconds: Number(h.duration_seconds || 0),
-                progress_percent: Number(h.progress_percent || 0)
-            };
-        });
-
-        const favoriteSlugs = Array.isArray(watchDoc?.favorites)
-            ? watchDoc.favorites.map(s => String(s || '').trim()).filter(Boolean)
-            : [];
-
-        const favorites = favoriteSlugs
-            .slice(0, 100)
-            .map(slug => lookupMovieMetaFromRam(slug, history))
-            .filter(Boolean);
+        const userSnapshot = await buildTvUserSnapshot(req.user, sbUser);
+        const { history, favorites, favoriteSlugs, totalWatchSeconds } = mergeTvCloudLibrary(watchDoc, sbMeta);
 
         return res.json({
             success: true,

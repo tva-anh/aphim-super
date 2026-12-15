@@ -46,6 +46,12 @@
       <span class="badge badge-emerald">PRO</span>
     </a>
 
+    <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : (typeof adminPath !== 'undefined' ? adminPath : '/aphim-quan-tri-2026') %>/smart-tv" class="nav-item <%= activePage === 'smart-tv' ? 'active' : '' %>" data-tooltip="Smart TV & Thiết Bị">
+      <div class="nav-item-icon"><i data-lucide="tv"></i></div>
+      <span class="nav-item-label">Smart TV &amp; Thiết Bị</span>
+      <span class="badge badge-emerald" id="sidebarTvOnlineBadge" style="display:none;">0 LIVE</span>
+    </a>
+
     <div class="nav-section-title">NỘI DUNG & TƯƠNG TÁC</div>
 
     <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/banners" class="nav-item <%= activePage === 'banners' ? 'active' : '' %>" data-tooltip="Banners & Slider">

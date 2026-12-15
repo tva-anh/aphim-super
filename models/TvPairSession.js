@@ -5,6 +5,11 @@
 const { mongoose } = require('../lib/mongodb');
 
 const TvPairSessionSchema = new mongoose.Schema({
+    pair_id: {
+        type: String,
+        default: '',
+        index: true
+    },
     code_hash: {
         type: String,
         required: true,
@@ -28,9 +33,17 @@ const TvPairSessionSchema = new mongoose.Schema({
         type: String,
         default: ''
     },
+    tv_user_agent: {
+        type: String,
+        default: ''
+    },
+    device_meta: {
+        type: mongoose.Schema.Types.Mixed,
+        default: null
+    },
     status: {
         type: String,
-        enum: ['pending', 'scanned', 'confirmed', 'rejected', 'consumed'],
+        enum: ['pending', 'scanned', 'confirmed', 'rejected', 'consumed', 'cancelled'],
         default: 'pending'
     },
     scanned_at: {
@@ -38,6 +51,10 @@ const TvPairSessionSchema = new mongoose.Schema({
         default: null
     },
     scanned_device: {
+        type: String,
+        default: ''
+    },
+    scanned_ip: {
         type: String,
         default: ''
     },

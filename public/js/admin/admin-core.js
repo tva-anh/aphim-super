@@ -281,17 +281,23 @@
   }
 
   function ensureStylesheet(href) {
-    const key = 'css:' + getAssetPathKey(href);
-    if (loadedAssetPromises.has(key)) return loadedAssetPromises.get(key);
+    const exactKey = 'css:' + String(href || '').trim();
+    if (loadedAssetPromises.has(exactKey)) return loadedAssetPromises.get(exactKey);
 
     const pathOnly = getAssetPathKey(href);
-    const existing = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).find(l => {
+    const samePathLinks = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).filter(l => {
       const h = l.getAttribute('href') || '';
       return getAssetPathKey(h) === pathOnly;
     });
-    if (existing) {
+    const exactMatch = samePathLinks.find(l => {
+      const h = (l.getAttribute('href') || '').trim();
+      return h === href || (l.href && l.href.endsWith(href));
+    });
+    if (exactMatch) {
+      // Remove any older stale versions of the same stylesheet to prevent cascade collisions
+      samePathLinks.forEach(l => { if (l !== exactMatch) l.remove(); });
       const resolved = Promise.resolve();
-      loadedAssetPromises.set(key, resolved);
+      loadedAssetPromises.set(exactKey, resolved);
       return resolved;
     }
 
@@ -299,11 +305,14 @@
       const link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = href;
-      link.onload = () => resolve();
+      link.onload = () => {
+        samePathLinks.forEach(l => { if (l !== link) l.remove(); });
+        resolve();
+      };
       link.onerror = () => resolve();
       document.head.appendChild(link);
     });
-    loadedAssetPromises.set(key, p);
+    loadedAssetPromises.set(exactKey, p);
     return p;
   }
 
@@ -408,6 +417,10 @@
       tasks.push(ensureStylesheet('/css/admin-security.css?v=20261213antispam'));
     } else if (routeKey === 'subscriptions') {
       tasks.push(ensureStylesheet(`/css/admin-subscriptions.css?v=${v}`));
+    } else if (routeKey === 'smart-tv') {
+      tasks.push(ensureStylesheet('/css/admin-smart-tv.css?v=20261215tv5'));
+      tasks.push(ensureScript('https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js', () => typeof window.Chart !== 'undefined'));
+      tasks.push(ensureScript('/js/admin/smart-tv-admin.js?v=20261215tv5', () => !!window.SmartTvAdmin));
     } else if (routeKey === 'settings') {
       tasks.push(
         ensureScript(`/js/admin/frames-catalog.js?v=${v}`, () => !!window.ADMIN_FRAMES_MAP)
@@ -1159,7 +1172,8 @@
 
     items.forEach(item => {
       item.classList.remove('active');
-      const text = item.textContent.toLowerCase();
+      const kw = (item.getAttribute('data-keywords') || '').toLowerCase();
+      const text = (item.textContent + ' ' + kw).toLowerCase();
       const matched = !q || text.includes(q);
       item.style.display = matched ? 'flex' : 'none';
       if (matched) visibleItems.push(item);
@@ -1914,12 +1928,235 @@
     if (targetBtn) targetBtn.classList.add('active');
     if (targetPane) targetPane.style.display = 'block';
 
-    const isReadOnlyTab = (tabId === 'ledger' || tabId === 'transactions');
+    const isReadOnlyTab = (tabId === 'ledger' || tabId === 'transactions' || tabId === 'smarttv');
     const footer = document.getElementById('drawerFooter') || document.querySelector('#slideDrawer .drawer-footer');
     if (footer) {
       footer.style.display = isReadOnlyTab ? 'none' : '';
     }
   };
+
+  let _sidebarTvSse = null;
+  let _sidebarTvSseRetryTimer = null;
+  let _sidebarTvSseRetries = 0;
+
+  function formatTvRealtimeToast(baseMsg, deliveredCount) {
+    const msg = String(baseMsg || '').trim();
+    if (typeof deliveredCount !== 'number' || !Number.isFinite(deliveredCount)) return msg;
+    if (/đồng bộ tức thì|smart tv đang mở|tv đang mở/i.test(msg)) return msg;
+    if (deliveredCount > 0) {
+      return `${msg} — Đã đồng bộ tức thì tới ${formatNumber(deliveredCount)} Smart TV đang mở.`;
+    }
+    return msg;
+  }
+
+  function updateSidebarTvBadge(onlineCount) {
+    const badge = document.getElementById('sidebarTvOnlineBadge');
+    if (!badge) return;
+    const count = Math.max(0, Number(onlineCount) || 0);
+    if (count > 0) {
+      badge.textContent = `${count} LIVE`;
+      badge.style.display = 'inline-flex';
+    } else {
+      badge.textContent = '0 LIVE';
+      badge.style.display = 'none';
+    }
+  }
+
+  function pauseSidebarTvStream() {
+    clearTimeout(_sidebarTvSseRetryTimer);
+    _sidebarTvSseRetryTimer = null;
+    if (_sidebarTvSse) {
+      try { _sidebarTvSse.close(); } catch (_) {}
+      _sidebarTvSse = null;
+    }
+  }
+
+  function startSidebarTvStream() {
+    if (typeof window.EventSource === 'undefined') return;
+    if (document.getElementById('tvAdminPageRoot')) {
+      pauseSidebarTvStream();
+      return;
+    }
+    if (!document.getElementById('sidebarTvOnlineBadge')) return;
+    if (_sidebarTvSse) return;
+
+    const token = getAdminToken();
+    const url = (token && token.length <= 4000)
+      ? '/api/admin/tv/stream?token=' + encodeURIComponent(token)
+      : '/api/admin/tv/stream';
+
+    let es;
+    try {
+      es = new window.EventSource(url, { withCredentials: true });
+    } catch (_) {
+      return;
+    }
+    _sidebarTvSse = es;
+
+    const syncFromPayload = (ev) => {
+      try {
+        const payload = JSON.parse(ev.data || '{}');
+        const stats = payload.onlineStats || payload.stats || payload;
+        const count = Number(stats.onlineTotal ?? stats.total);
+        if (Number.isFinite(count)) {
+          updateSidebarTvBadge(count);
+        }
+      } catch (_) {}
+    };
+
+    es.onopen = () => { _sidebarTvSseRetries = 0; };
+    es.addEventListener('init', (ev) => { _sidebarTvSseRetries = 0; syncFromPayload(ev); });
+    es.addEventListener('presence_update', syncFromPayload);
+    es.addEventListener('session_revoked', syncFromPayload);
+    es.addEventListener('device_banned', syncFromPayload);
+
+    es.onerror = () => {
+      if (_sidebarTvSse !== es) return;
+      pauseSidebarTvStream();
+      if (document.getElementById('tvAdminPageRoot') || document.hidden) return;
+      if (_sidebarTvSseRetries >= 4) return;
+      const delays = [5000, 12000, 25000, 45000];
+      const waitMs = delays[Math.min(_sidebarTvSseRetries, delays.length - 1)];
+      _sidebarTvSseRetries++;
+      _sidebarTvSseRetryTimer = setTimeout(() => {
+        if (!document.hidden && !document.getElementById('tvAdminPageRoot')) {
+          startSidebarTvStream();
+        }
+      }, waitMs);
+    };
+  }
+
+  function renderUserInspectorTvCards(userId, tvInfo) {
+    const devices = Array.isArray(tvInfo?.devices) ? tvInfo.devices : [];
+    if (devices.length === 0) {
+      return `
+        <div style="padding: 26px 16px; text-align: center; color: #78716c; background: #faf7f2; border: 1px dashed #d6ccbc; border-radius: 10px;">
+          <div style="margin-bottom: 6px;"><i data-lucide="tv" style="width: 24px; height: 24px; color: #a8a29e;"></i></div>
+          <div style="font-size: 13px; font-weight: 700; color: #44403c;">Chưa có thiết bị Smart TV nào gắn với tài khoản này</div>
+          <div style="font-size: 11.5px; margin-top: 2px;">Khi người dùng ghép mã QR hoặc đăng nhập trên Smart TV, thiết bị sẽ hiển thị tại đây.</div>
+        </div>
+      `;
+    }
+
+    return devices.map((dev) => {
+      const sid = String(dev.session_id || dev._id || '');
+      const tvId = String(dev.tv_id || '');
+      const devName = String(dev.device_name || 'Smart TV');
+      const brandModel = [dev.brand && dev.brand !== 'Unknown' ? dev.brand : '', dev.model || ''].filter(Boolean).join(' ') || (dev.platform_label || dev.platform || 'Web TV');
+      const isBanned = Boolean(dev.isBannedDevice || dev.is_banned);
+      const isRevoked = Boolean(dev.revoked);
+      const isOnline = Boolean(!isRevoked && dev.isOnline);
+      const isWatching = isOnline && dev.presenceState === 'watching';
+      const lastAct = dev.last_heartbeat_at || dev.last_active_at || dev.created_at;
+      const lastActText = lastAct ? new Date(lastAct).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+      const methodLabel = dev.login_method === 'qr' ? 'QR' : (dev.login_method === 'activation_code' ? 'Mã kích hoạt' : 'Mật khẩu');
+
+      let statusBadge = '<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800;background:#f5f0e6;color:#57534e;border:1px solid #e7e0d3;">Offline</span>';
+      if (isBanned) {
+        statusBadge = '<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800;background:#fef2f2;color:#be123c;border:1px solid #fecaca;">Bị khóa cứng</span>';
+      } else if (isRevoked) {
+        statusBadge = '<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800;background:#fffbeb;color:#b45309;border:1px solid #fde68a;">Đã đăng xuất</span>';
+      } else if (isWatching) {
+        statusBadge = '<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;"><span style="width:6px;height:6px;border-radius:50%;background:#4f46e5;"></span> Đang xem</span>';
+      } else if (isOnline) {
+        statusBadge = '<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;"><span style="width:6px;height:6px;border-radius:50%;background:#10b981;"></span> Online</span>';
+      }
+
+      const escJsAttr = (v) => sanitize(String(v ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' '));
+      const safeSid = escJsAttr(sid);
+      const safeTvId = escJsAttr(tvId);
+      const safeName = escJsAttr(devName);
+      const safeUid = escJsAttr(String(userId));
+
+      return `
+        <div style="background:#ffffff;border:1px solid #e7e0d3;border-radius:11px;padding:12px 14px;margin-bottom:10px;">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+            <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+              <div style="width:34px;height:34px;border-radius:9px;background:${isBanned ? '#fff1f2' : (isOnline ? '#ecfdf5' : '#f5f0e6')};border:1px solid ${isBanned ? '#fecdd3' : (isOnline ? '#a7f3d0' : '#e7e0d3')};color:${isBanned ? '#be123c' : (isOnline ? '#047857' : '#57534e')};display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                <i data-lucide="tv" style="width:16px;height:16px;"></i>
+              </div>
+              <div style="min-width:0;">
+                <div style="font-size:13px;font-weight:800;color:#1c1917;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${sanitize(devName)}</div>
+                <div style="font-size:11.5px;color:#78716c;margin-top:1px;">${sanitize(brandModel)} &middot; APK v${sanitize(dev.app_version || '1.1.0')} &middot; ${sanitize(methodLabel)}</div>
+              </div>
+            </div>
+            ${statusBadge}
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:9px;border-top:1px solid #f0eae0;">
+            <div style="font-size:11px;color:#57534e;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <code style="background:#e0f2fe;color:#0369a1;padding:1px 6px;border-radius:4px;font-weight:700;">${sanitize(dev.ip_address || '—')}</code>
+              <span>Hoạt động: ${sanitize(lastActText)}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              ${!isRevoked && sid ? `
+                <button type="button" class="btn btn-xs btn-outline" style="font-size:11px;padding:4px 9px;" onclick="AdminCore.revokeTvSessionQuick('${safeSid}', '${safeName}', function(){ AdminCore.refreshUserInspectorTvTab('${safeUid}'); })">
+                  <i data-lucide="log-out" style="width:12px;height:12px;"></i> Đăng xuất
+                </button>
+              ` : ''}
+              ${tvId ? (isBanned ? `
+                <button type="button" class="btn btn-xs btn-outline" style="font-size:11px;padding:4px 9px;color:#047857;border-color:#a7f3d0;background:#ecfdf5;" onclick="AdminCore.unbanTvDeviceQuick('${safeTvId}', '${safeName}', function(){ AdminCore.refreshUserInspectorTvTab('${safeUid}'); })">
+                  <i data-lucide="unlock" style="width:12px;height:12px;"></i> Mở khóa
+                </button>
+              ` : `
+                <button type="button" class="btn btn-xs btn-outline" style="font-size:11px;padding:4px 9px;color:#be123c;border-color:#fecdd3;background:#fff1f2;" onclick="AdminCore.openBanTvDevicePinModal({ tvId: '${safeTvId}', hardwareId: '${escJsAttr(dev.hardware_id || '')}', deviceName: '${safeName}', brand: '${escJsAttr(dev.brand || '')}', model: '${escJsAttr(dev.model || '')}', ip: '${escJsAttr(dev.ip_address || '')}' }, function(){ AdminCore.refreshUserInspectorTvTab('${safeUid}'); })">
+                  <i data-lucide="shield-ban" style="width:12px;height:12px;"></i> Khóa TV ID
+                </button>
+              `) : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function refreshUserInspectorTvTab(userId) {
+    if (!userId) return;
+    try {
+      const token = getAdminToken();
+      const res = await fetch(`/api/admin/tv/users/${encodeURIComponent(userId)}/devices`, {
+        headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' },
+        credentials: 'same-origin'
+      });
+      if (!res.ok) return;
+      const tvData = await res.json();
+      if (!tvData || !tvData.success) return;
+
+      const activeCount = Number(tvData.activeCount || 0);
+      const limit = Number(tvData.limit || 1);
+      const onlineCount = Number(tvData.onlineCount || 0);
+
+      if (window._inspectedUserDeleteCtx && String(window._inspectedUserDeleteCtx.id) === String(userId)) {
+        window._inspectedUserDeleteCtx.tvCount = activeCount;
+        window._inspectedUserDeleteCtx.tvOnlineCount = onlineCount;
+      }
+
+      const tabBtn = document.getElementById('inspTabBtn_smarttv');
+      if (tabBtn) tabBtn.textContent = `Smart TV (${activeCount})`;
+
+      const summaryTxt = document.getElementById('inspProfileTvSummaryText');
+      if (summaryTxt) {
+        summaryTxt.innerHTML = `Thiết bị Smart TV đã gắn: <strong>${activeCount} / ${limit} TV</strong> (${onlineCount} đang online)`;
+      }
+
+      const quotaEl = document.getElementById('inspSmartTvQuotaSummary');
+      if (quotaEl) {
+        quotaEl.innerHTML = `<strong>${activeCount} / ${limit} TV</strong> đang gắn &middot; <span style="color:#047857;font-weight:700;">${onlineCount} đang online</span>`;
+      }
+
+      const revokeAllBtn = document.getElementById('btnInspRevokeAllTv');
+      if (revokeAllBtn) revokeAllBtn.disabled = activeCount <= 0;
+
+      const listEl = document.getElementById('inspSmartTvListContainer');
+      if (listEl) {
+        listEl.innerHTML = renderUserInspectorTvCards(userId, tvData);
+        renderScopedIcons(listEl);
+      }
+
+      if (window.SmartTvAdmin && typeof window.SmartTvAdmin.refreshAll === 'function' && document.getElementById('tvAdminPageRoot')) {
+        window.SmartTvAdmin.refreshAll(false);
+      }
+    } catch (_) {}
+  }
 
   async function inspectUser(userOrId, nameArg, emailArg, roleArg, xuArg, levelArg, streakArg) {
     let user = null;
@@ -1929,6 +2166,7 @@
       user = window._loadedUsersMap ? window._loadedUsersMap[userOrId] : null;
     }
     const userId = user?.id || userOrId;
+    ensureStylesheet(`/css/admin-users.css?v=${getAdminAssetVersion()}`);
 
     openDrawer(`Quản Trị Thành Viên`, `ID: ${userId}`);
     const content = document.getElementById('drawerContent');
@@ -1945,15 +2183,23 @@
     const token = getAdminToken();
     let detailsData = null;
     let txsData = null;
+    let tvData = null;
 
     try {
-      const resDetails = await fetch(`/api/admin/users/${userId}/details`, {
-        headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' },
-        credentials: 'same-origin',
-        signal: getPageSignal()
-      });
+      const [resDetails, resTv] = await Promise.all([
+        fetch(`/api/admin/users/${encodeURIComponent(userId)}/details`, {
+          headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' },
+          credentials: 'same-origin',
+          signal: getPageSignal()
+        }),
+        fetch(`/api/admin/tv/users/${encodeURIComponent(userId)}/devices`, {
+          headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' },
+          credentials: 'same-origin',
+          signal: getPageSignal()
+        }).catch(() => null)
+      ]);
 
-      if (resDetails.ok) {
+      if (resDetails && resDetails.ok) {
         const jsonD = await resDetails.json();
         if (jsonD.success) {
           detailsData = jsonD;
@@ -1964,8 +2210,15 @@
         }
       }
 
+      if (resTv && resTv.ok) {
+        const jsonTv = await resTv.json().catch(() => null);
+        if (jsonTv && jsonTv.success) {
+          tvData = jsonTv;
+        }
+      }
+
       if (!Array.isArray(txsData)) {
-        const resTxs = await fetch(`/api/admin/users/${userId}/transactions?limit=50`, {
+        const resTxs = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/transactions?limit=50`, {
           headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' },
           credentials: 'same-origin',
           signal: getPageSignal()
@@ -1989,6 +2242,17 @@
     const targetRoleLower = String(liveUser.role || 'user').trim().toLowerCase();
     const isProtectedAdminTarget = ['admin', 'superadmin', 'super_admin'].includes(targetRoleLower);
 
+    const tvDevicesList = Array.isArray(tvData?.devices) ? tvData.devices : [];
+    const tvActiveCount = typeof tvData?.activeCount === 'number'
+      ? tvData.activeCount
+      : (typeof liveUser.tvCount === 'number' ? liveUser.tvCount : tvDevicesList.filter(d => !d.revoked).length);
+    const tvOnlineCount = typeof tvData?.onlineCount === 'number'
+      ? tvData.onlineCount
+      : (typeof liveUser.tvOnlineCount === 'number' ? liveUser.tvOnlineCount : tvDevicesList.filter(d => !d.revoked && d.isOnline).length);
+    const tvLimit = typeof tvData?.limit === 'number'
+      ? tvData.limit
+      : (isProtectedAdminTarget ? 20 : (vipInfo.active || targetRoleLower === 'vip' ? 3 : 1));
+
     // Lưu ngữ cảnh an toàn cho Modal Xác Thực PIN Xóa Tài Khoản (tránh chèn trực tiếp chuỗi vào inline onclick)
     window._inspectedUserDeleteCtx = {
       id: String(userId),
@@ -1997,6 +2261,8 @@
       role: targetRoleLower,
       xu: Number(liveUser.xu) || 0,
       totalDepositVnd: Number(stats.total_spent_vnd) || 0,
+      tvCount: tvActiveCount,
+      tvOnlineCount: tvOnlineCount,
       isProtectedAdmin: isProtectedAdminTarget
     };
 
@@ -2058,8 +2324,8 @@
         </div>
       </div>
 
-      <!-- 4 MODERN TABS NAVIGATION -->
-      <div class="inspector-nav-tabs">
+      <!-- 5 MODERN TABS NAVIGATION -->
+      <div class="inspector-nav-tabs" style="display:flex;flex-wrap:wrap;gap:4px;background:#f5f0e6;padding:4px;border-radius:10px;margin-bottom:16px;">
         <button type="button" class="insp-tab-btn active" id="inspTabBtn_profile" onclick="AdminCore.switchUserInspectorTab('profile')">
           Hồ Sơ
         </button>
@@ -2067,10 +2333,13 @@
           Tiêu Xu (${transactions.length})
         </button>
         <button type="button" class="insp-tab-btn" id="inspTabBtn_inventory" onclick="AdminCore.switchUserInspectorTab('inventory')">
-          Túi Đồ & Khung (${ownedItems.length})
+          Túi Đồ (${ownedItems.length})
         </button>
         <button type="button" class="insp-tab-btn" id="inspTabBtn_actions" onclick="AdminCore.switchUserInspectorTab('actions')">
           Thao Tác
+        </button>
+        <button type="button" class="insp-tab-btn" id="inspTabBtn_smarttv" onclick="AdminCore.switchUserInspectorTab('smarttv')">
+          Smart TV (${tvActiveCount})
         </button>
       </div>
 
@@ -2094,6 +2363,19 @@
             <div class="stat-tile-title">GÓI VIP HIỆN TẠI</div>
             <div class="stat-tile-val" style="color: #7c3aed; font-size: 14px;">${vipStatusText}</div>
           </div>
+        </div>
+
+        <!-- SMART TV QUICK SUMMARY STRIP -->
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 13px;background:#faf7f2;border:1px solid ${tvActiveCount > tvLimit ? '#fda4af' : '#e7e0d3'};border-radius:10px;margin-bottom:14px;">
+          <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#292524;">
+            <span style="width:28px;height:28px;border-radius:8px;background:${tvOnlineCount > 0 ? '#ecfdf5' : '#ffffff'};border:1px solid ${tvOnlineCount > 0 ? '#a7f3d0' : '#e7e0d3'};color:${tvOnlineCount > 0 ? '#047857' : '#4f46e5'};display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+              <i data-lucide="tv" style="width:14px;height:14px;"></i>
+            </span>
+            <span id="inspProfileTvSummaryText">Thiết bị Smart TV đã gắn: <strong>${tvActiveCount} / ${tvLimit} TV</strong> (${tvOnlineCount} đang online)</span>
+          </div>
+          <button type="button" class="btn btn-xs btn-outline" style="font-size:11.5px;padding:4px 10px;font-weight:700;" onclick="AdminCore.switchUserInspectorTab('smarttv')">
+            Quản lý Smart TV
+          </button>
         </div>
 
         <div style="background: #ffffff; border: 1px solid #e7e0d3; border-radius: 10px; padding: 14px; margin-bottom: 12px;">
@@ -2330,6 +2612,25 @@
               Xóa Vĩnh Viễn Tài Khoản...
             </button>
           `}
+        </div>
+      </div>
+
+      <!-- TAB 5: SMART TV & THIẾT BỊ ĐÃ GẮN -->
+      <div class="insp-tab-pane" id="inspTabPane_smarttv" style="display: none;">
+        <div style="background:#faf7f2;border:1px solid #e7e0d3;border-radius:11px;padding:12px 14px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#78716c;">HẠN MỨC SMART TV THEO GÓI</div>
+            <div id="inspSmartTvQuotaSummary" style="font-size:13.5px;color:#1c1917;margin-top:2px;">
+              <strong>${tvActiveCount} / ${tvLimit} TV</strong> đang gắn &middot; <span style="color:#047857;font-weight:700;">${tvOnlineCount} đang online</span>
+            </div>
+          </div>
+          <button type="button" class="btn btn-xs btn-danger" id="btnInspRevokeAllTv" ${tvActiveCount <= 0 ? 'disabled' : ''} style="font-size:11.5px;padding:6px 11px;display:inline-flex;align-items:center;gap:5px;" onclick="AdminCore.revokeAllUserTvFromInspector('${sanitize(String(userId).replace(/\\/g, '\\\\').replace(/'/g, "\\'"))}', '${sanitize(String(liveUser.name || liveUser.email || 'Người dùng').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' '))}')">
+            <i data-lucide="log-out" style="width:13px;height:13px;"></i> Đăng xuất tất cả TV
+          </button>
+        </div>
+
+        <div id="inspSmartTvListContainer">
+          ${renderUserInspectorTvCards(userId, tvData || { devices: [] })}
         </div>
       </div>
     `;
@@ -5882,6 +6183,7 @@
               role: r,
               xu: Number(u.xu) || 0,
               totalDepositVnd: Number(u.total_spent_vnd) || 0,
+              tvCount: Number(u.tvCount) || 0,
               isProtectedAdmin: ['admin', 'superadmin', 'super_admin'].includes(r)
             };
           })();
@@ -5902,6 +6204,7 @@
       backdrop.setAttribute('aria-labelledby', 'adminDeletePinTitle');
 
       const hasDeposits = (Number(ctx.totalDepositVnd) || 0) > 0;
+      const tvCount = Math.max(0, Number(ctx.tvCount) || 0);
       const depositFormatted = VN_CURRENCY_FMT.format(Number(ctx.totalDepositVnd) || 0);
       const xuFormatted = VN_NUMBER_FMT.format(Number(ctx.xu) || 0);
 
@@ -5924,6 +6227,15 @@
             </div>
             <span class="admin-pin-target-xu">${xuFormatted} Xu</span>
           </div>
+
+          ${tvCount > 0 ? `
+            <div class="admin-pin-warn-banner" style="background:#fffbeb;border-color:#fcd34d;color:#92400e;display:flex;align-items:flex-start;gap:8px;">
+              <i data-lucide="tv" style="width:16px;height:16px;flex-shrink:0;margin-top:2px;color:#b45309;"></i>
+              <div>
+                <strong style="color:#78350f;">Lưu ý Smart TV:</strong> Thao tác xóa sẽ tự động thu hồi vĩnh viễn toàn bộ <strong style="color:#78350f;">${tvCount} phiên Smart TV</strong> đang gắn với tài khoản này.
+              </div>
+            </div>
+          ` : ''}
 
           <div id="delPinFinancialZone" style="${hasDeposits ? '' : 'display:none;'}">
             <div class="admin-pin-warn-banner" id="delPinFinancialBanner">
@@ -6309,6 +6621,469 @@
         try { slots[0].focus(); } catch (_) {}
       }, 40);
     },
+    openBanTvDevicePinModal: (deviceCtx, onSuccess) => {
+      const ctx = deviceCtx && typeof deviceCtx === 'object' ? deviceCtx : {};
+      const tvId = String(ctx.tvId || ctx.tv_id || '').trim();
+      if (!tvId) {
+        showToast('Thiếu mã thiết bị TV (tv_id) để khóa cứng.', 'error');
+        return;
+      }
+
+      const existing = document.getElementById('adminBanTvPinBackdrop');
+      if (existing) existing.remove();
+
+      const deviceName = String(ctx.deviceName || ctx.device_name || 'Smart TV').trim();
+      const brandModel = [ctx.brand && ctx.brand !== 'Unknown' ? ctx.brand : '', ctx.model || ''].filter(Boolean).join(' ') || 'Smart TV';
+
+      const backdrop = document.createElement('div');
+      backdrop.id = 'adminBanTvPinBackdrop';
+      backdrop.className = 'admin-confirm-backdrop open';
+      backdrop.setAttribute('role', 'dialog');
+      backdrop.setAttribute('aria-modal', 'true');
+      backdrop.setAttribute('aria-labelledby', 'adminBanTvPinTitle');
+
+      backdrop.innerHTML = `
+        <div class="admin-pin-modal-box">
+          <div class="admin-pin-modal-head">
+            <div class="admin-pin-icon-badge">
+              <i data-lucide="shield-ban"></i>
+            </div>
+            <div style="flex:1;min-width:0;">
+              <h3 class="admin-pin-title" id="adminBanTvPinTitle">Xác Thực Khóa Cứng Thiết Bị Smart TV</h3>
+              <p class="admin-pin-subtitle">Thiết bị bị khóa sẽ bị đăng xuất ngay lập tức và chặn vĩnh viễn mọi lượt ghép QR / đăng nhập mới. Bắt buộc xác thực PIN 6 số.</p>
+            </div>
+          </div>
+
+          <div class="admin-pin-target-card">
+            <div class="admin-pin-target-info">
+              <div class="admin-pin-target-name">${sanitize(deviceName)}</div>
+              <div class="admin-pin-target-meta">${sanitize(brandModel)} &middot; TV ID: ${sanitize(tvId)}</div>
+            </div>
+            <span class="admin-pin-target-xu" style="background:#fef2f2;color:#be123c;border-color:#fecaca;">KHÓA TV</span>
+          </div>
+
+          <input type="text" id="banTvPinReasonInput" class="admin-pin-reason-input" maxlength="280" placeholder="Lý do khóa thiết bị (VD: Chia sẻ VIP trái phép, spam mã QR...)" value="${sanitize(ctx.defaultReason || '')}">
+
+          <div class="admin-pin-section">
+            <div class="admin-pin-section-head">
+              <span class="admin-pin-label">
+                <i data-lucide="key-round"></i>
+                Nhập Mã Xác Thực 6 Số (PIN)
+              </span>
+              <button type="button" class="admin-pin-toggle-btn" id="banTvPinToggleVis" aria-pressed="false">
+                <i data-lucide="eye"></i>
+                <span>Hiện mã</span>
+              </button>
+            </div>
+
+            <div class="admin-pin-slots" id="banTvPinSlots" role="group" aria-label="Mã PIN xác thực 6 chữ số">
+              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="one-time-code" class="admin-pin-slot" data-pin-idx="0" aria-label="Chữ số thứ 1">
+              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="1" aria-label="Chữ số thứ 2">
+              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="2" aria-label="Chữ số thứ 3">
+              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="3" aria-label="Chữ số thứ 4">
+              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="4" aria-label="Chữ số thứ 5">
+              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="5" aria-label="Chữ số thứ 6">
+            </div>
+
+            <div class="admin-pin-hint">
+              <span>Hỗ trợ dán trực tiếp 6 số &middot; Xác thực an toàn phía máy chủ</span>
+              <span id="banTvPinAttemptsBadge">Tối đa 5 lần thử</span>
+            </div>
+
+            <div class="admin-pin-error-bar" id="banTvPinErrorBar" role="alert">
+              <i data-lucide="alert-circle"></i>
+              <span id="banTvPinErrorText"></span>
+            </div>
+          </div>
+
+          <div class="admin-pin-actions">
+            <button type="button" class="btn btn-outline" id="banTvPinCancelBtn">Hủy bỏ</button>
+            <button type="button" class="admin-pin-submit-btn" id="banTvPinSubmitBtn" disabled>
+              <i data-lucide="shield-ban"></i>
+              <span id="banTvPinSubmitLabel">Xác Nhận Khóa Cứng TV</span>
+            </button>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(backdrop);
+      renderScopedIcons(backdrop);
+
+      const slotsWrap = backdrop.querySelector('#banTvPinSlots');
+      const slots = Array.from(backdrop.querySelectorAll('.admin-pin-slot'));
+      const toggleVisBtn = backdrop.querySelector('#banTvPinToggleVis');
+      const cancelBtn = backdrop.querySelector('#banTvPinCancelBtn');
+      const submitBtn = backdrop.querySelector('#banTvPinSubmitBtn');
+      const submitLabel = backdrop.querySelector('#banTvPinSubmitLabel');
+      const errorBar = backdrop.querySelector('#banTvPinErrorBar');
+      const errorText = backdrop.querySelector('#banTvPinErrorText');
+      const attemptsBadge = backdrop.querySelector('#banTvPinAttemptsBadge');
+      const reasonInput = backdrop.querySelector('#banTvPinReasonInput');
+
+      let isPinVisible = false;
+      let isSubmitting = false;
+      let lockoutRemainingSec = 0;
+      let lockoutInterval = null;
+      const prevActive = document.activeElement;
+
+      function getPinValue() {
+        return slots.map((el) => String(el.value || '').replace(/\D/g, '').slice(0, 1)).join('');
+      }
+
+      function showError(msg) {
+        if (!msg) {
+          errorBar.classList.remove('show');
+          errorText.textContent = '';
+          return;
+        }
+        errorText.textContent = msg;
+        errorBar.classList.add('show');
+      }
+
+      function clearSlotErrors() {
+        slots.forEach((s) => s.classList.remove('is-error'));
+      }
+
+      function triggerPinShake() {
+        slotsWrap.classList.remove('is-shaking');
+        void slotsWrap.offsetWidth;
+        slotsWrap.classList.add('is-shaking');
+        slots.forEach((s) => s.classList.add('is-error'));
+      }
+
+      function updateSubmitState() {
+        const pinReady = /^\d{6}$/.test(getPinValue());
+        submitBtn.disabled = isSubmitting || lockoutRemainingSec > 0 || !pinReady;
+      }
+
+      function startLockoutCountdown(seconds, customMsg) {
+        if (lockoutInterval) clearInterval(lockoutInterval);
+        lockoutRemainingSec = Math.max(1, parseInt(seconds, 10) || 60);
+        const renderTick = () => {
+          const mm = String(Math.floor(lockoutRemainingSec / 60)).padStart(2, '0');
+          const ss = String(lockoutRemainingSec % 60).padStart(2, '0');
+          attemptsBadge.textContent = `Tạm khóa ${mm}:${ss}`;
+          showError(customMsg || `Đã nhập sai quá nhiều lần. Vui lòng thử lại sau ${mm}:${ss}.`);
+          updateSubmitState();
+        };
+        renderTick();
+        lockoutInterval = setInterval(() => {
+          lockoutRemainingSec -= 1;
+          if (lockoutRemainingSec <= 0) {
+            clearInterval(lockoutInterval);
+            lockoutInterval = null;
+            lockoutRemainingSec = 0;
+            attemptsBadge.textContent = 'Có thể thử lại';
+            showError('');
+            clearSlotErrors();
+            updateSubmitState();
+            return;
+          }
+          renderTick();
+        }, 1000);
+      }
+
+      function cleanupAndClose() {
+        if (lockoutInterval) {
+          clearInterval(lockoutInterval);
+          lockoutInterval = null;
+        }
+        document.removeEventListener('keydown', onModalKeyDown, true);
+        backdrop.remove();
+        if (prevActive && typeof prevActive.focus === 'function') {
+          try { prevActive.focus(); } catch (_) {}
+        }
+      }
+
+      function onModalKeyDown(e) {
+        if (e.key === 'Escape' && !isSubmitting) {
+          e.preventDefault();
+          e.stopPropagation();
+          cleanupAndClose();
+        }
+      }
+
+      document.addEventListener('keydown', onModalKeyDown, true);
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop && !isSubmitting) cleanupAndClose();
+      });
+      cancelBtn.addEventListener('click', () => {
+        if (!isSubmitting) cleanupAndClose();
+      });
+
+      toggleVisBtn.addEventListener('click', () => {
+        isPinVisible = !isPinVisible;
+        slots.forEach((el) => { el.type = isPinVisible ? 'text' : 'password'; });
+        toggleVisBtn.setAttribute('aria-pressed', String(isPinVisible));
+        toggleVisBtn.innerHTML = isPinVisible
+          ? '<i data-lucide="eye-off"></i><span>Ẩn mã</span>'
+          : '<i data-lucide="eye"></i><span>Hiện mã</span>';
+        renderScopedIcons(toggleVisBtn);
+      });
+
+      slots.forEach((slot, idx) => {
+        slot.addEventListener('focus', () => slot.select());
+        slot.addEventListener('input', () => {
+          clearSlotErrors();
+          if (lockoutRemainingSec <= 0) showError('');
+          const digits = String(slot.value || '').replace(/\D/g, '');
+          if (!digits) {
+            slot.value = '';
+            slot.classList.remove('is-filled');
+            updateSubmitState();
+            return;
+          }
+          if (digits.length > 1) {
+            for (let i = 0; i < digits.length && idx + i < slots.length; i++) {
+              slots[idx + i].value = digits[i];
+              slots[idx + i].classList.add('is-filled');
+            }
+            slots[Math.min(slots.length - 1, idx + digits.length)].focus();
+          } else {
+            slot.value = digits[0];
+            slot.classList.add('is-filled');
+            if (idx < slots.length - 1) slots[idx + 1].focus();
+          }
+          updateSubmitState();
+        });
+        slot.addEventListener('keydown', (e) => {
+          if (e.key === 'Backspace') {
+            clearSlotErrors();
+            if (slot.value) {
+              slot.value = '';
+              slot.classList.remove('is-filled');
+              updateSubmitState();
+            } else if (idx > 0) {
+              e.preventDefault();
+              slots[idx - 1].value = '';
+              slots[idx - 1].classList.remove('is-filled');
+              slots[idx - 1].focus();
+              updateSubmitState();
+            }
+          } else if (e.key === 'ArrowLeft' && idx > 0) {
+            e.preventDefault();
+            slots[idx - 1].focus();
+          } else if (e.key === 'ArrowRight' && idx < slots.length - 1) {
+            e.preventDefault();
+            slots[idx + 1].focus();
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (!submitBtn.disabled) submitBtn.click();
+          }
+        });
+        slot.addEventListener('paste', (e) => {
+          const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+          const digits = text.replace(/\D/g, '').slice(0, 6);
+          if (!digits) return;
+          e.preventDefault();
+          clearSlotErrors();
+          if (lockoutRemainingSec <= 0) showError('');
+          slots.forEach((s, i) => {
+            s.value = digits[i] || '';
+            s.classList.toggle('is-filled', Boolean(digits[i]));
+          });
+          slots[digits.length >= 6 ? 5 : digits.length].focus();
+          updateSubmitState();
+        });
+      });
+
+      (async () => {
+        try {
+          const token = getAdminToken();
+          const stRes = await fetch('/api/admin/security/delete-pin/status', {
+            headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' },
+            credentials: 'same-origin'
+          });
+          if (!stRes.ok || !document.getElementById('adminBanTvPinBackdrop')) return;
+          const stJson = await stRes.json();
+          const st = stJson && stJson.data;
+          if (!st) return;
+          if (st.locked && st.retryAfterSeconds > 0) {
+            startLockoutCountdown(st.retryAfterSeconds);
+          } else if (typeof st.remainingAttempts === 'number') {
+            attemptsBadge.textContent = `Còn ${st.remainingAttempts}/${st.maxAttempts || 5} lần thử`;
+          }
+        } catch (_) {}
+      })();
+
+      submitBtn.addEventListener('click', async () => {
+        if (isSubmitting || submitBtn.disabled) return;
+        const pin = getPinValue();
+        if (!/^\d{6}$/.test(pin)) {
+          triggerPinShake();
+          showError('Vui lòng nhập đủ 6 chữ số xác thực.');
+          return;
+        }
+        isSubmitting = true;
+        submitBtn.disabled = true;
+        submitLabel.textContent = 'Đang xác thực & khóa...';
+        showError('');
+
+        try {
+          const token = getAdminToken();
+          const res = await fetch(`/api/admin/tv/devices/${encodeURIComponent(tvId)}/ban`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + token,
+              'Accept': 'application/json'
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+              pin,
+              reason: String(reasonInput ? reasonInput.value : '').trim() || 'Vi phạm chính sách sử dụng Smart TV',
+              hardwareId: ctx.hardwareId || ctx.hardware_id || '',
+              deviceName,
+              brand: ctx.brand || '',
+              model: ctx.model || '',
+              ip: ctx.ip || ctx.ip_address || ''
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+
+          if (res.ok && data.success) {
+            cleanupAndClose();
+            showToast(formatTvRealtimeToast(data.message || `Đã khóa cứng thiết bị "${deviceName}"!`, data.deliveredCount), 'warning');
+            if (typeof onSuccess === 'function') onSuccess(data);
+            return;
+          }
+
+          if (res.status === 429 || data.code === 'PIN_LOCKED') {
+            triggerPinShake();
+            slots.forEach((s) => { s.value = ''; s.classList.remove('is-filled'); });
+            startLockoutCountdown(data.retryAfterSeconds || 900, data.message);
+            return;
+          }
+
+          if (res.status === 403 && data.code === 'PIN_MISMATCH') {
+            triggerPinShake();
+            slots.forEach((s) => { s.value = ''; s.classList.remove('is-filled'); });
+            if (typeof data.remainingAttempts === 'number') {
+              attemptsBadge.textContent = `Còn ${data.remainingAttempts} lần thử`;
+            }
+            showError(data.message || 'Mã PIN 6 số không chính xác.');
+            setTimeout(() => { try { slots[0].focus(); } catch (_) {} }, 60);
+            return;
+          }
+
+          showError(data.message || 'Không thể khóa thiết bị Smart TV.');
+        } catch (err) {
+          showError('Lỗi kết nối máy chủ. Vui lòng thử lại.');
+        } finally {
+          isSubmitting = false;
+          submitLabel.textContent = 'Xác Nhận Khóa Cứng TV';
+          updateSubmitState();
+        }
+      });
+
+      setTimeout(() => { try { slots[0].focus(); } catch (_) {} }, 40);
+    },
+    revokeTvSessionQuick: async (sessionId, deviceName, onSuccess) => {
+      if (!sessionId) return;
+      const ok = await showConfirmDialog({
+        title: 'Đăng xuất Smart TV từ xa',
+        message: `Xác nhận đăng xuất ngay lập tức thiết bị "${deviceName || sessionId}"? Người xem trên TV sẽ cần đăng nhập lại.`,
+        confirmText: 'Đăng xuất TV',
+        cancelText: 'Hủy',
+        danger: true
+      });
+      if (!ok) return;
+      try {
+        const token = getAdminToken();
+        const res = await fetch(`/api/admin/tv/sessions/${encodeURIComponent(sessionId)}/revoke`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + token,
+            'Accept': 'application/json'
+          },
+          credentials: 'same-origin',
+          body: JSON.stringify({ reason: 'admin_revoked' })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          showToast(formatTvRealtimeToast(data.message || 'Đã đăng xuất Smart TV thành công!', data.deliveredCount), 'success');
+          if (typeof onSuccess === 'function') onSuccess(data);
+        } else {
+          showToast(data.message || 'Không thể đăng xuất Smart TV.', 'error');
+        }
+      } catch (e) {
+        showToast('Lỗi kết nối máy chủ.', 'error');
+      }
+    },
+    unbanTvDeviceQuick: async (tvIdOrBanId, deviceName, onSuccess) => {
+      if (!tvIdOrBanId) return;
+      const ok = await showConfirmDialog({
+        title: 'Mở khóa thiết bị Smart TV',
+        message: `Mở khóa thiết bị "${deviceName || tvIdOrBanId}" để cho phép ghép mã QR và đăng nhập lại?`,
+        confirmText: 'Mở khóa TV',
+        cancelText: 'Hủy'
+      });
+      if (!ok) return;
+      try {
+        const token = getAdminToken();
+        const res = await fetch(`/api/admin/tv/devices/${encodeURIComponent(tvIdOrBanId)}/ban`, {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + token,
+            'Accept': 'application/json'
+          },
+          credentials: 'same-origin',
+          body: JSON.stringify({ reason: 'admin_unbanned' })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          showToast(data.message || 'Đã mở khóa thiết bị Smart TV!', 'success');
+          if (typeof onSuccess === 'function') onSuccess(data);
+        } else {
+          showToast(data.message || 'Không thể mở khóa thiết bị.', 'error');
+        }
+      } catch (e) {
+        showToast('Lỗi kết nối máy chủ.', 'error');
+      }
+    },
+    revokeAllUserTvFromInspector: async (userId, userName, onSuccess) => {
+      if (!userId) return;
+      const ok = await showConfirmDialog({
+        title: 'Đăng xuất toàn bộ Smart TV',
+        message: `Đăng xuất ngay lập tức tất cả thiết bị Smart TV đang gắn với tài khoản "${userName || userId}"?`,
+        confirmText: 'Đăng xuất tất cả TV',
+        cancelText: 'Hủy',
+        danger: true
+      });
+      if (!ok) return;
+      try {
+        const token = getAdminToken();
+        const res = await fetch(`/api/admin/tv/users/${encodeURIComponent(userId)}/revoke-all`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + token,
+            'Accept': 'application/json'
+          },
+          credentials: 'same-origin',
+          body: JSON.stringify({ reason: 'admin_revoke_all', userName: userName || '' })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          showToast(formatTvRealtimeToast(data.message || 'Đã đăng xuất toàn bộ Smart TV của thành viên!', data.deliveredCount), 'success');
+          await refreshUserInspectorTvTab(userId);
+          if (typeof onSuccess === 'function') onSuccess(data);
+        } else {
+          showToast(data.message || 'Không thể thu hồi phiên Smart TV.', 'error');
+        }
+      } catch (e) {
+        showToast('Lỗi kết nối máy chủ.', 'error');
+      }
+    },
+    refreshUserInspectorTvTab,
+    updateSidebarTvBadge,
+    pauseSidebarTvStream,
+    startSidebarTvStream,
+    showConfirmDialog,
+    renderScopedIcons,
+    getPageSignal,
     editVipPack: (id, name, price, days, bonus) => {
       openSubPackModal('vip', id, name, price, days, bonus);
     },
@@ -11208,6 +11983,11 @@
       try { dashboardChartInstance.destroy(); } catch (_) {}
       dashboardChartInstance = null;
     }
+    if (window.SmartTvAdmin && typeof window.SmartTvAdmin.destroy === 'function') {
+      try { window.SmartTvAdmin.destroy(); } catch (_) {}
+    }
+    const banTvModal = document.getElementById('adminBanTvPinBackdrop');
+    if (banTvModal) banTvModal.remove();
     lastDashboardPayloadHash = '';
     lastMoviesRenderState = null;
     moviesGridRendered = false;
@@ -11227,6 +12007,37 @@
     initSidebarCollapse();
     initDataMasking();
     initNotificationDropdown();
+
+    // Non-fatal lightweight sidebar Smart TV live badge sync (initial + SSE realtime on non-smart-tv pages)
+    (async () => {
+      try {
+        const badgeEl = document.getElementById('sidebarTvOnlineBadge');
+        if (!badgeEl) return;
+        if (!document.getElementById('tvAdminPageRoot')) {
+          startSidebarTvStream();
+        }
+        const token = getAdminToken();
+        const headers = { 'Accept': 'application/json' };
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+        const res = await fetch('/api/admin/tv/overview', {
+          headers,
+          credentials: 'same-origin'
+        });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (data && data.success) {
+          const online = Number(data.onlineTotal ?? data.kpis?.onlineTotal ?? 0) || 0;
+          updateSidebarTvBadge(online);
+        }
+      } catch (_) {}
+    })();
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !document.getElementById('tvAdminPageRoot')) {
+        _sidebarTvSseRetries = 0;
+        startSidebarTvStream();
+      }
+    });
 
     // Delegated header/sidebar action buttons & UI click audio (ZERO el.onclick overwrites!)
     document.addEventListener('click', (e) => {
@@ -11500,7 +12311,29 @@
       } catch (_) {}
     }
 
-    // 10. Settings Page (ensure frames catalog if needed)
+    // 10. Smart TV & Devices Management Center
+    if (activePage === 'smart-tv' || document.getElementById('tvAdminPageRoot')) {
+      pauseSidebarTvStream();
+      const bootSmartTv = () => {
+        if (window.SmartTvAdmin && typeof window.SmartTvAdmin.init === 'function') {
+          window.SmartTvAdmin.init(isPjax);
+        }
+      };
+      if (window.SmartTvAdmin && typeof window.Chart !== 'undefined') {
+        ensureStylesheet('/css/admin-smart-tv.css?v=20261215tv5');
+        bootSmartTv();
+      } else {
+        Promise.all([
+          ensureStylesheet('/css/admin-smart-tv.css?v=20261215tv5'),
+          ensureScript('https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js', () => typeof window.Chart !== 'undefined'),
+          ensureScript('/js/admin/smart-tv-admin.js?v=20261215tv5', () => !!window.SmartTvAdmin)
+        ]).then(bootSmartTv);
+      }
+    } else {
+      startSidebarTvStream();
+    }
+
+    // 11. Settings Page (ensure frames catalog if needed)
     if (activePage === 'settings') {
       ensureScript(`/js/admin/frames-catalog.js?v=${v}`, () => !!window.ADMIN_FRAMES_MAP).then(mergeDynamicFramesMap);
     }

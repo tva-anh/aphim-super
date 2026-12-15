@@ -8,7 +8,7 @@
     <!-- Immediate Authentication Guard & Static Asset Version -->
     <script>
       window.ADMIN_PREFIX = '<%= typeof adminPrefix !== "undefined" ? adminPrefix : "/aphim-quan-tri-2026" %>';
-      window.__ADMIN_ASSET_V__ = '20261214authfix';
+      window.__ADMIN_ASSET_V__ = '20261215tv5';
       window.__aphimAdminIsValidToken = function(val, maxLen) {
         if (!val || typeof val !== 'string') return false;
         var clean = val.trim();
@@ -179,13 +179,16 @@
     <!-- Lucide Icons (Pinned 1.88.0 for { root } scoping support + defer) -->
     <script src="https://unpkg.com/lucide@1.88.0/dist/umd/lucide.min.js" defer></script>
 
-    <% if (typeof activePage !== 'undefined' && activePage === 'dashboard') { %>
-    <!-- Chart.js for Pro Analytics (Dashboard only + defer) -->
+    <% if (typeof activePage !== 'undefined' && (activePage === 'dashboard' || activePage === 'smart-tv')) { %>
+    <!-- Chart.js for Pro Analytics (Dashboard & Smart TV + defer) -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
     <% } %>
 
     <!-- Enterprise Master Admin Stylesheet -->
     <link rel="stylesheet" href="/css/admin-enterprise.css?v=20261213pin">
+    <% if (typeof activePage !== 'undefined' && activePage === 'smart-tv') { %>
+    <link rel="stylesheet" href="/css/admin-smart-tv.css?v=20261215tv5">
+    <% } %>
 
     <script>
       (function() {
