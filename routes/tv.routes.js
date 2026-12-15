@@ -1,0 +1,5303 @@
+/**
+ * routes/tv.routes.js
+ * Isolated Smart TV Backend Bridge cho APhim TV (tv.aphim.store & Android TV / Tizen / webOS)
+ * Chia sẻ 100% kho phim thật, Custom R2/M3U8/VIP streams, Song Ngữ subtitles, 4K catalog,
+ * Supabase Auth/VIP và MongoDB WatchHistory/Favorites/Gamification.
+ */
+const express = require('express');
+const router = express.Router();
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const axios = require('axios');
+const rateLimit = require('express-rate-limit');
+
+const { requireAuth, signTvSessionToken } = require('../middleware/auth.middleware');
+const { supabaseAdmin, createStatelessSupabaseClient } = require('../lib/supabase');
+const TvPairSession = require('../models/TvPairSession');
+const TvDeviceSession = require('../models/TvDeviceSession');
+const WatchHistory = require('../models/WatchHistory');
+const Gamification = require('../models/Gamification');
+const MovieOverride = require('../models/MovieOverride');
+const SecurityLog = require('../models/SecurityLog');
+const DeletedAccount = require('../models/DeletedAccount');
+const customStreams = require('../lib/customStreams');
+const bilingualService = require('../lib/bilingual.service');
+const trendsControl = require('../lib/trendsControl');
+const movieRoutes = require('./movie.routes');
+
+const PUBLIC_SITE_ORIGIN = String(process.env.SITE_PUBLIC_URL || 'https://aphim.store').replace(/\/+$/, '');
+const TV_ACTIVATE_ORIGIN = String(process.env.TV_ACTIVATE_BASE_URL || 'https://aphim.store').replace(/\/+$/, '');
+
+// ==========================================
+// PAIR CODE & SECURITY HELPERS
+// ==========================================
+const PAIR_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 chars (no 0/O/1/I)
+const PAIR_TTL_SECONDS = 300;
+const PAIR_TTL_MS = PAIR_TTL_SECONDS * 1000;
+
+const pairLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000, // 5 phút
+    max: 40, // 40 requests / 5 phút / IP
+    message: {
+        success: false,
+        message: 'Quá nhiều yêu cầu ghép nối TV từ IP của bạn, vui lòng thử lại sau 5 phút.'
+    },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
+function generatePairCode() {
+    const bytes = crypto.randomBytes(6);
+    let code = '';
+    for (let i = 0; i < 6; i++) {
+        code += PAIR_CODE_ALPHABET[bytes[i] & 31];
+    }
+    return code;
+}
+
+function normalizePairCode(raw) {
+    const clean = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!/^[A-HJ-NP-Z2-9]{6}$/.test(clean)) return null;
+    return clean;
+}
+
+function hashPairCode(code) {
+    const salt = process.env.JWT_SECRET || process.env.SUPABASE_SERVICE_KEY || 'aphim-tv-pair-salt-v1';
+    return crypto.createHash('sha256').update(`${code}:${salt}`).digest('hex');
+}
+
+function getTvClientIp(req) {
+    if (!req) return '';
+    const cfIp = req.headers?.['cf-connecting-ip'];
+    if (cfIp && typeof cfIp === 'string' && cfIp.trim()) {
+        return cfIp.split(',')[0].trim();
+    }
+    const xff = req.headers?.['x-forwarded-for'];
+    if (xff && typeof xff === 'string' && xff.trim()) {
+        return xff.split(',')[0].trim();
+    }
+    const raw = req.ip || req.socket?.remoteAddress || '';
+    return String(raw).replace(/^::ffff:/i, '').trim();
+}
+
+function maskIpAddress(ip) {
+    const raw = String(ip || '').trim();
+    if (!raw || raw.toLowerCase() === 'unknown') return 'Ẩn danh';
+    const clean = raw.replace(/^::ffff:/i, '');
+
+    if (clean === '::1' || clean === '127.0.0.1') {
+        return '127.0.*.*';
+    }
+
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(clean)) {
+        const parts = clean.split('.');
+        return `${parts[0]}.${parts[1]}.*.*`;
+    }
+
+    if (clean.includes(':')) {
+        const parts = clean.split(':').filter(Boolean);
+        if (parts.length >= 2) {
+            return `${parts[0]}:${parts[1]}:*:*`;
+        }
+        return `${parts[0] || '::'}:*`;
+    }
+
+    return clean.slice(0, 12);
+}
+
+async function createTvDeviceSessionRecord({
+    userId,
+    tvId,
+    deviceName = 'Smart TV',
+    req = null,
+    ipAddress = '',
+    loginMethod = 'qr'
+} = {}) {
+    const sessionId = crypto.randomBytes(16).toString('hex');
+    const cleanUserId = String(userId || '').trim();
+    const cleanTvId = String(tvId || '').trim() || `tv-${sessionId.slice(0, 8)}`;
+    const cleanDeviceName = String(deviceName || 'Smart TV').trim().slice(0, 80) || 'Smart TV';
+    const resolvedIp = String(ipAddress || getTvClientIp(req) || '').trim();
+    const maskedIp = maskIpAddress(resolvedIp);
+    const userAgent = String(req?.headers?.['user-agent'] || '').slice(0, 300);
+    const method = loginMethod === 'password' ? 'password' : 'qr';
+    const now = new Date();
+
+    try {
+        if (cleanUserId && cleanTvId) {
+            await TvDeviceSession.updateMany(
+                { user_id: cleanUserId, tv_id: cleanTvId, revoked: false },
+                { $set: { revoked: true, revoked_at: now } }
+            );
+            await TvDeviceSession.create({
+                session_id: sessionId,
+                user_id: cleanUserId,
+                tv_id: cleanTvId,
+                device_name: cleanDeviceName,
+                ip_address: resolvedIp,
+                masked_ip: maskedIp,
+                user_agent: userAgent,
+                login_method: method,
+                revoked: false,
+                revoked_at: null,
+                created_at: now,
+                last_active_at: now
+            });
+        }
+    } catch (err) {
+        console.warn('[TV DeviceSession] Create warn (non-fatal):', err.message);
+    }
+
+    return sessionId;
+}
+
+// ==========================================
+// URL & METADATA NORMALIZATION HELPERS
+// ==========================================
+function stripHtmlTags(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/gi, ' ')
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&#0*39;|&apos;/gi, "'")
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function normalizeSearchText(str) {
+    return String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[đĐ]/g, 'd')
+        .replace(/[^a-z0-9\s-]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function normalizeTvImageUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    const u = rawUrl.trim();
+    if (!u || /^data:image\/svg/i.test(u)) return '';
+    if (/^https?:\/\//i.test(u)) {
+        return u
+            .replace(/^http:\/\/phimimg\.com/i, 'https://phimimg.com')
+            .replace('phimimg.com/uploads/movies/upload/vod/', 'phimimg.com/upload/vod/')
+            .replace('phimimg.com/uploads/movies/img/', 'oncdn.vip/img/')
+            .replace('img.phimapi.com', 'phimimg.com')
+            .replace('img.ophimimg.com', 'phimimg.com');
+    }
+    const clean = u.replace(/^\/+/, '');
+    if (clean.startsWith('img/')) return `https://oncdn.vip/${clean}`;
+    if (clean.startsWith('uploads/movies/upload/vod/')) {
+        return `https://phimimg.com/${clean.replace('uploads/movies/', '')}`;
+    }
+    if (clean.startsWith('uploads/') || clean.startsWith('upload/')) {
+        return `https://phimimg.com/${clean}`;
+    }
+    if (/^\d{8}-\d+\//.test(clean)) {
+        return `https://phimimg.com/upload/vod/${clean}`;
+    }
+    if (u.startsWith('/')) {
+        return `${PUBLIC_SITE_ORIGIN}${u}`;
+    }
+    return `https://phimimg.com/uploads/movies/${clean}`;
+}
+
+function getApiOrigin(req) {
+    if (!req) return PUBLIC_SITE_ORIGIN;
+    const host = req.get ? req.get('host') : (req.headers && req.headers.host);
+    if (!host) return PUBLIC_SITE_ORIGIN;
+    const lowerHost = String(host).toLowerCase();
+    if (lowerHost.startsWith('localhost') || lowerHost.startsWith('127.0.0.1')) {
+        return `${req.protocol || 'http'}://${host}`;
+    }
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+    return `${proto === 'http' && !lowerHost.includes('localhost') ? 'https' : proto}://${host}`;
+}
+
+function resolveTvMediaUrl(rawUrl, apiOrigin) {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    const u = rawUrl.trim();
+    if (!u) return '';
+    if (/^https?:\/\//i.test(u)) return u;
+    if (u.startsWith('//')) return `https:${u}`;
+    if (u.startsWith('/')) return `${apiOrigin || PUBLIC_SITE_ORIGIN}${u}`;
+    return u;
+}
+
+function parseYear(rawYear) {
+    if (typeof rawYear === 'number' && rawYear >= 1900 && rawYear <= 2100) return rawYear;
+    const m = String(rawYear || '').match(/\b(19\d{2}|20\d{2})\b/);
+    return m ? parseInt(m[1], 10) : null;
+}
+
+function extractNamesList(arr) {
+    if (!Array.isArray(arr)) {
+        if (typeof arr === 'string' && arr.trim()) {
+            return arr.split(',').map(s => s.trim()).filter(Boolean);
+        }
+        return [];
+    }
+    return arr
+        .map(item => (typeof item === 'string' ? item.trim() : String(item?.name || '').trim()))
+        .filter(Boolean);
+}
+
+// ==========================================
+// IN-MEMORY CATALOG LOADERS (0ms RAM)
+// ==========================================
+const PHIM_4K_PATH = path.join(__dirname, '..', 'data', 'phim4k_catalog.json');
+const BILINGUAL_CATALOG_PATH = path.join(__dirname, '..', 'data', 'bilingual_catalog.json');
+const SITEMAP_CATALOG_PATH = path.join(__dirname, '..', 'data', 'sitemap-catalog.json');
+
+let _4kCache = { items: [], slugSet: new Set(), mtimeMs: 0, checkedAt: 0 };
+function load4kCatalog() {
+    const now = Date.now();
+    if (_4kCache.checkedAt && (now - _4kCache.checkedAt < 60000)) {
+        return _4kCache;
+    }
+    _4kCache.checkedAt = now;
+    try {
+        if (!fs.existsSync(PHIM_4K_PATH)) return _4kCache;
+        const stat = fs.statSync(PHIM_4K_PATH);
+        if (stat.mtimeMs !== _4kCache.mtimeMs || _4kCache.items.length === 0) {
+            const parsed = JSON.parse(fs.readFileSync(PHIM_4K_PATH, 'utf8'));
+            const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : []);
+            const slugSet = new Set();
+            arr.forEach(it => {
+                if (it && it.slug) {
+                    const clean = String(it.slug).toLowerCase().trim();
+                    if (clean) {
+                        slugSet.add(clean);
+                        try {
+                            const canonical = bilingualService.getCanonicalSlug(clean);
+                            if (canonical) slugSet.add(String(canonical).toLowerCase().trim());
+                        } catch (_) {}
+                    }
+                }
+            });
+            _4kCache = { items: arr, slugSet, mtimeMs: stat.mtimeMs, checkedAt: now };
+        }
+    } catch (err) {
+        console.warn('[TV Bridge] Lỗi đọc phim4k_catalog.json:', err.message);
+    }
+    return _4kCache;
+}
+
+let _bilingualSlugCache = { set: new Set(), ts: 0 };
+function getBilingualSlugSet() {
+    const now = Date.now();
+    if (_bilingualSlugCache.set.size > 0 && (now - _bilingualSlugCache.ts < 5 * 60 * 1000)) {
+        return _bilingualSlugCache.set;
+    }
+    const set = new Set();
+    try {
+        const list = bilingualService.getBilingualSlugs();
+        if (Array.isArray(list)) {
+            for (const s of list) {
+                const clean = String(s || '').toLowerCase().trim();
+                if (clean) set.add(clean);
+            }
+        }
+    } catch (_) {}
+    _bilingualSlugCache = { set, ts: now };
+    return set;
+}
+
+let _bilingualCatalogCache = { items: [], mtimeMs: 0, checkedAt: 0 };
+function loadBilingualCatalogLocal() {
+    const now = Date.now();
+    if (_bilingualCatalogCache.checkedAt && (now - _bilingualCatalogCache.checkedAt < 60000)) {
+        return _bilingualCatalogCache.items;
+    }
+    _bilingualCatalogCache.checkedAt = now;
+    try {
+        if (!fs.existsSync(BILINGUAL_CATALOG_PATH)) return _bilingualCatalogCache.items;
+        const stat = fs.statSync(BILINGUAL_CATALOG_PATH);
+        if (stat.mtimeMs !== _bilingualCatalogCache.mtimeMs || _bilingualCatalogCache.items.length === 0) {
+            const parsed = JSON.parse(fs.readFileSync(BILINGUAL_CATALOG_PATH, 'utf8'));
+            if (Array.isArray(parsed)) {
+                _bilingualCatalogCache = { items: parsed, mtimeMs: stat.mtimeMs, checkedAt: now };
+            }
+        }
+    } catch (_) {}
+    return _bilingualCatalogCache.items;
+}
+
+let _localSeoIndex = null;
+function getLocalSeoCatalog() {
+    if (Array.isArray(global.seoCatalogMovies) && global.seoCatalogMovies.length > 0) {
+        return global.seoCatalogMovies;
+    }
+    if (_localSeoIndex) return _localSeoIndex;
+    try {
+        if (!fs.existsSync(SITEMAP_CATALOG_PATH)) {
+            _localSeoIndex = [];
+            return _localSeoIndex;
+        }
+        const parsed = JSON.parse(fs.readFileSync(SITEMAP_CATALOG_PATH, 'utf8'));
+        const arr = Array.isArray(parsed) ? parsed : (parsed?.movies || parsed?.items || []);
+        _localSeoIndex = arr
+            .filter(m => m && m.slug && m.name)
+            .map(m => ({
+                slug: String(m.slug).toLowerCase().trim(),
+                name: String(m.name),
+                origin_name: String(m.origin_name || ''),
+                normName: normalizeSearchText(m.name),
+                normOrigin: normalizeSearchText(m.origin_name || ''),
+                normSlug: normalizeSearchText(String(m.slug).replace(/-/g, ' ')),
+                poster_url: m.poster_url || m.thumb_url || '',
+                thumb_url: m.thumb_url || m.poster_url || '',
+                year: parseYear(m.year || m.updated_at),
+                quality: m.quality || 'FHD',
+                lang: m.lang || 'Vietsub',
+                episode_current: m.episode_current || ''
+            }));
+    } catch (_) {
+        _localSeoIndex = [];
+    }
+    return _localSeoIndex;
+}
+
+// Hidden slugs cache (5 min TTL, fail-open instantly if MongoDB disconnected/slow)
+let _hiddenSlugCache = { set: new Set(), ts: 0 };
+async function getHiddenSlugSet() {
+    const now = Date.now();
+    if (_hiddenSlugCache.ts && (now - _hiddenSlugCache.ts < 5 * 60 * 1000)) {
+        return _hiddenSlugCache.set;
+    }
+    try {
+        // Avoid Mongoose 10s bufferTimeoutMS stall when MongoDB is not connected
+        if (!MovieOverride?.db || MovieOverride.db.readyState !== 1) {
+            _hiddenSlugCache = { set: _hiddenSlugCache.set, ts: now - 4 * 60 * 1000 };
+            return _hiddenSlugCache.set;
+        }
+        const docs = await Promise.race([
+            MovieOverride.find({ is_hidden: true }).select('slug -_id').maxTimeMS(1200).lean(),
+            new Promise((resolve) => {
+                const t = setTimeout(() => resolve(null), 1300);
+                if (typeof t.unref === 'function') t.unref();
+            })
+        ]);
+        if (!Array.isArray(docs)) return _hiddenSlugCache.set;
+        const set = new Set(docs.map(d => String(d.slug || '').toLowerCase().trim()).filter(Boolean));
+        _hiddenSlugCache = { set, ts: now };
+        return set;
+    } catch (_) {
+        return _hiddenSlugCache.set;
+    }
+}
+
+function extractTmdbRating(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const candidates = [
+        raw.tmdb?.vote_average,
+        raw.tmdb_rating,
+        raw.rating,
+        raw.vote_average,
+        raw.imdb?.vote_average
+    ];
+    for (const val of candidates) {
+        const num = Number(val);
+        if (Number.isFinite(num) && num >= 1 && num <= 10) {
+            return Number(num.toFixed(1));
+        }
+    }
+    return null;
+}
+
+/**
+ * Resolves vertical poster vs 16:9 landscape backdrop accurately across every CDN:
+ * - phimimg.com: `*-thumb.*` (and `upload/vod/` thumb) is 16:9 landscape; `*-poster.*` is 2:3 vertical.
+ * - img.nguonc.com: `poster_url` is 1280x720 landscape; `thumb_url` is 336x504 vertical.
+ * - onflixcdn.com: `/thumbnail` is 1280x720 landscape; `/poster` is vertical.
+ * - cinema.momocdn.net: `-tbn1.` is 16:9 landscape; `-tbnpo.` is vertical.
+ * - image.tmdb.org: `/w1280/` or `/original/` is landscape; `/w500/` is vertical.
+ * - vsmov.com / oncdn.vip: `thumb_url` is landscape; `poster_url` is vertical.
+ */
+function resolveTvImageRoles(rawPoster, rawThumb, rawBackdrop) {
+    const p = normalizeTvImageUrl(rawPoster);
+    const t = normalizeTvImageUrl(rawThumb);
+    const b = normalizeTvImageUrl(rawBackdrop);
+
+    const pool = [b, t, p].filter(Boolean);
+    if (pool.length === 0) {
+        return { posterUrl: '', thumbUrl: '', backdropUrl: '' };
+    }
+
+    const isKkThumb = (u) => /phimimg\.com/i.test(u) && /-thumb(?:-\d+)?\.(webp|jpg|jpeg|png)(\?|$)/i.test(u);
+    const isKkPoster = (u) => /phimimg\.com/i.test(u) && /-poster(?:-\d+)?\.(webp|jpg|jpeg|png)(\?|$)/i.test(u);
+    const isOnflixLand = (u) => /onflixcdn\.com/i.test(u) && /\/thumbnail(\?|$)/i.test(u);
+    const isOnflixPort = (u) => /onflixcdn\.com/i.test(u) && /\/poster(\?|$)/i.test(u);
+    const isMomoLand = (u) => /momocdn\.net/i.test(u) && /-tbn1\./i.test(u);
+    const isMomoPort = (u) => /momocdn\.net/i.test(u) && /-tbnpo\./i.test(u);
+    const isTmdbLand = (u) => /image\.tmdb\.org\/t\/p\/(w1280|original)\//i.test(u);
+    const isTmdbPort = (u) => /image\.tmdb\.org\/t\/p\/w(342|500|780)\//i.test(u);
+
+    let posterUrl = p || t || b;
+    let backdropUrl = b || t || p;
+
+    // 1. Explicit filename/path rules (100% deterministic across all sources)
+    const explicitLand = pool.find((u) => isKkThumb(u) || isOnflixLand(u) || isMomoLand(u) || isTmdbLand(u));
+    const explicitPort = pool.find((u) => isKkPoster(u) || isOnflixPort(u) || isMomoPort(u) || isTmdbPort(u));
+
+    if (explicitLand) backdropUrl = explicitLand;
+    if (explicitPort) posterUrl = explicitPort;
+
+    // 2. NguonC CDN: raw poster_url is 1280x720 landscape, raw thumb_url is 336x504 portrait
+    if (!explicitLand && p && t && p !== t && /img\.nguonc\.com/i.test(p) && /img\.nguonc\.com/i.test(t)) {
+        backdropUrl = p;
+        posterUrl = t;
+    }
+
+    // 3. Avoid letting a known portrait URL occupy backdropUrl when a distinct candidate exists
+    if (backdropUrl === explicitPort && pool.length > 1) {
+        const alt = pool.find((u) => u !== explicitPort);
+        if (alt) backdropUrl = alt;
+    }
+
+    const thumbUrl = backdropUrl || t || posterUrl;
+    return {
+        posterUrl: posterUrl || thumbUrl,
+        thumbUrl,
+        backdropUrl: backdropUrl || thumbUrl || posterUrl
+    };
+}
+
+function normalizeTvMovieItem(raw, opts = {}) {
+    if (!raw || !raw.slug) return null;
+    const rawSlug = String(raw.slug).toLowerCase().trim();
+    if (!rawSlug) return null;
+
+    let canonicalSlug = rawSlug;
+    try {
+        canonicalSlug = bilingualService.getCanonicalSlug(rawSlug) || rawSlug;
+    } catch (_) {}
+
+    const fourKSet = load4kCatalog().slugSet;
+    const biSet = getBilingualSlugSet();
+
+    const { posterUrl, thumbUrl, backdropUrl } = resolveTvImageRoles(
+        raw.poster_url || raw.poster || raw.fallback_poster || '',
+        raw.thumb_url || raw.fallback_poster || '',
+        raw.backdrop_url || ''
+    );
+
+    const quality = String(raw.quality || (opts.force4k ? '4K' : 'FHD')).trim() || 'FHD';
+    const lang = String(raw.lang || (opts.forceBilingual ? 'Song Ngữ' : 'Vietsub')).trim() || 'Vietsub';
+    const is4k = Boolean(
+        opts.force4k ||
+        raw.is_4k ||
+        raw.has_4k ||
+        fourKSet.has(rawSlug) ||
+        fourKSet.has(canonicalSlug) ||
+        /\b4k\b/i.test(quality)
+    );
+    const isBilingual = Boolean(
+        opts.forceBilingual ||
+        raw.is_bilingual ||
+        raw.is_song_ngu ||
+        raw.is_songngu ||
+        biSet.has(rawSlug) ||
+        biSet.has(canonicalSlug) ||
+        /song\s*ng[uữ]/i.test(lang)
+    );
+
+    const category = extractNamesList(raw.category);
+    const country = extractNamesList(raw.country);
+    const rating = extractTmdbRating(raw);
+    const time = String(raw.time || '').trim();
+    const content = stripHtmlTags(raw.content || raw.synopsis || raw.description || '').slice(0, 280);
+
+    return {
+        slug: canonicalSlug,
+        name: String(raw.name || raw.title || canonicalSlug).trim(),
+        origin_name: String(raw.origin_name || raw.original_name || '').trim(),
+        thumb_url: thumbUrl,
+        poster_url: posterUrl || thumbUrl,
+        backdrop_url: backdropUrl,
+        year: parseYear(raw.year || raw.release_date),
+        quality: is4k && !/4k/i.test(quality) ? '4K' : quality,
+        lang,
+        time,
+        episode_current: String(raw.episode_current || raw.duration || raw.status_note || '').trim(),
+        category,
+        country,
+        rating,
+        tmdb_rating: rating,
+        content,
+        is_4k: is4k,
+        is_bilingual: isBilingual
+    };
+}
+
+function dedupeAndFilterItems(items, hiddenSet, limit = 24) {
+    const out = [];
+    const seen = new Set();
+    for (const raw of items || []) {
+        const item = raw && raw.poster_url !== undefined && raw.is_4k !== undefined && raw.is_bilingual !== undefined
+            ? raw
+            : normalizeTvMovieItem(raw);
+        if (!item || !item.slug) continue;
+        if (hiddenSet && hiddenSet.has(item.slug)) continue;
+        if (seen.has(item.slug)) continue;
+        seen.add(item.slug);
+        out.push(item);
+        if (out.length >= limit) break;
+    }
+    return out;
+}
+
+// ==========================================
+// USER SNAPSHOT HELPER (Supabase + MongoDB)
+// ==========================================
+async function buildTvUserSnapshot(authUser) {
+    const userId = String(authUser.id);
+    let profile = authUser.profile || {};
+
+    if (!profile || Object.keys(profile).length === 0) {
+        try {
+            const { data } = await supabaseAdmin
+                .from('profiles')
+                .select('*')
+                .eq('id', userId)
+                .single();
+            if (data) profile = data;
+        } catch (_) {}
+    }
+
+    let subscription = null;
+    try {
+        const { data } = await supabaseAdmin
+            .from('vip_subscriptions')
+            .select('plan, status, expires_at')
+            .eq('user_id', userId)
+            .eq('status', 'active')
+            .gt('expires_at', new Date().toISOString())
+            .order('expires_at', { ascending: false })
+            .limit(1)
+            .single();
+        subscription = data || null;
+    } catch (_) {}
+
+    let gamif = null;
+    try {
+        gamif = await Gamification.findOne({ user_id: userId }).lean();
+    } catch (_) {}
+
+    const email = authUser.email || profile.email || '';
+    const isVip = Boolean(
+        subscription &&
+        subscription.status === 'active' &&
+        String(subscription.plan || 'VIP').toUpperCase() !== 'FREE' &&
+        (!subscription.expires_at || new Date(subscription.expires_at).getTime() > Date.now())
+    );
+
+    const rawAvatar = profile.avatar_url || profile.avatar || authUser.user_metadata?.avatar_url || '';
+    const avatarUrl = rawAvatar ? normalizeTvImageUrl(rawAvatar) : '';
+
+    return {
+        id: userId,
+        name: profile.name || authUser.user_metadata?.name || (email ? email.split('@')[0] : 'Thành viên APhim'),
+        email,
+        avatar_url: avatarUrl,
+        role: profile.role || 'user',
+        isVip,
+        vipPlan: subscription?.plan || 'FREE',
+        vipExpiresAt: subscription?.expires_at || null,
+        createdAt: profile?.created_at || authUser?.created_at || null,
+        xu: Number(gamif?.xu ?? profile.xu ?? 0),
+        level: Number(gamif?.level ?? profile.level ?? 1)
+    };
+}
+
+// ==========================================
+// 1. HEALTH CHECK
+// ==========================================
+router.get('/health', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({
+        success: true,
+        service: 'aphim-tv-bridge',
+        version: '1.0.0'
+    });
+});
+
+// ==========================================
+// 2. QR / 6-CHAR DEVICE PAIRING FLOW
+// ==========================================
+
+// POST /api/tv/pair/create
+router.post('/pair/create', pairLimiter, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        const rawTvId = String(req.body?.tvId || '').trim();
+        if (!rawTvId || rawTvId.length < 3 || rawTvId.length > 128) {
+            return res.status(400).json({
+                success: false,
+                message: 'Thiếu hoặc sai định dạng tvId (từ 3 đến 128 ký tự).'
+            });
+        }
+
+        const deviceName = String(req.body?.deviceName || 'Smart TV').trim().slice(0, 80) || 'Smart TV';
+        const clientIp = getTvClientIp(req);
+
+        let createdCode = null;
+        for (let attempt = 0; attempt < 5; attempt++) {
+            const candidate = generatePairCode();
+            const codeHash = hashPairCode(candidate);
+            try {
+                await TvPairSession.create({
+                    code_hash: codeHash,
+                    code_hint: candidate.slice(-2),
+                    tv_id: rawTvId,
+                    device_name: deviceName,
+                    ip_address: clientIp,
+                    status: 'pending',
+                    created_at: new Date()
+                });
+                createdCode = candidate;
+                break;
+            } catch (err) {
+                if (err && err.code === 11000) continue; // hiếm gặp trùng hash -> sinh lại
+                throw err;
+            }
+        }
+
+        if (!createdCode) {
+            return res.status(503).json({
+                success: false,
+                message: 'Không thể khởi tạo mã ghép nối TV lúc này, vui lòng thử lại.'
+            });
+        }
+
+        return res.json({
+            success: true,
+            code: createdCode,
+            tvId: rawTvId,
+            deviceName,
+            expiresIn: PAIR_TTL_SECONDS,
+            activateUrl: `${TV_ACTIVATE_ORIGIN}/tv-activate?code=${createdCode}`
+        });
+    } catch (err) {
+        console.error('[TV Pair Create]', err.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi tạo mã ghép nối TV.'
+        });
+    }
+});
+
+// POST /api/tv/pair/scanned (Phone opened QR / entered 6-char code)
+router.post('/pair/scanned', pairLimiter, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        const code = normalizePairCode(req.body?.code);
+        if (!code) {
+            return res.status(400).json({
+                success: false,
+                message: 'Mã ghép nối phải gồm đúng 6 ký tự hợp lệ.'
+            });
+        }
+
+        const codeHash = hashPairCode(code);
+        const session = await TvPairSession.findOne({ code_hash: codeHash });
+
+        if (!session) {
+            return res.status(404).json({
+                success: false,
+                message: 'Mã ghép nối không tồn tại hoặc đã hết hạn.'
+            });
+        }
+
+        const createdMs = session.created_at ? new Date(session.created_at).getTime() : 0;
+        const elapsedMs = Date.now() - createdMs;
+        if (!createdMs || elapsedMs > PAIR_TTL_MS) {
+            return res.status(410).json({
+                success: false,
+                message: 'Mã ghép nối đã hết hạn (quá 5 phút). Vui lòng tạo mã mới trên TV.'
+            });
+        }
+
+        if (session.status === 'rejected') {
+            return res.status(410).json({
+                success: false,
+                message: 'Yêu cầu kết nối TV này đã bị từ chối.'
+            });
+        }
+
+        if (session.status !== 'pending' && session.status !== 'scanned') {
+            return res.status(410).json({
+                success: false,
+                message: 'Mã ghép nối này đã được sử dụng.'
+            });
+        }
+
+        const deviceHint = String(req.body?.deviceHint || '').trim().slice(0, 80);
+        if (session.status === 'pending') {
+            session.status = 'scanned';
+            session.scanned_at = new Date();
+            session.scanned_device = deviceHint;
+            await session.save();
+        } else if (!session.scanned_device && deviceHint) {
+            session.scanned_device = deviceHint;
+            await session.save();
+        }
+
+        const expiresInRemaining = Math.max(0, Math.ceil((PAIR_TTL_MS - elapsedMs) / 1000));
+        return res.json({
+            success: true,
+            status: session.status,
+            deviceName: session.device_name || 'Smart TV',
+            maskedIp: maskIpAddress(session.ip_address),
+            expiresInRemaining
+        });
+    } catch (err) {
+        console.error('[TV Pair Scanned]', err.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi kiểm tra mã ghép nối TV.'
+        });
+    }
+});
+
+// POST /api/tv/pair/reject (Phone rejected connection request)
+router.post('/pair/reject', pairLimiter, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        const code = normalizePairCode(req.body?.code);
+        if (!code) {
+            return res.status(400).json({
+                success: false,
+                message: 'Mã ghép nối phải gồm đúng 6 ký tự hợp lệ.'
+            });
+        }
+
+        const codeHash = hashPairCode(code);
+        const updated = await TvPairSession.findOneAndUpdate(
+            { code_hash: codeHash, status: { $in: ['pending', 'scanned'] } },
+            { $set: { status: 'rejected', tv_token: '' } },
+            { new: true }
+        );
+
+        if (!updated) {
+            const existing = await TvPairSession.findOne({ code_hash: codeHash }).lean();
+            if (existing && existing.status === 'rejected') {
+                return res.json({
+                    success: true,
+                    message: 'Đã từ chối yêu cầu kết nối TV.'
+                });
+            }
+            return res.status(404).json({
+                success: false,
+                message: 'Mã ghép nối không tồn tại, đã được sử dụng hoặc đã hết hạn.'
+            });
+        }
+
+        return res.json({
+            success: true,
+            message: 'Đã từ chối yêu cầu kết nối TV.'
+        });
+    } catch (err) {
+        console.error('[TV Pair Reject]', err.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi từ chối yêu cầu kết nối TV.'
+        });
+    }
+});
+
+// GET /api/tv/pair/poll/:code?tvId=...
+router.get('/pair/poll/:code', async (req, res) => {
+    try {
+        const rawTvId = String(req.query?.tvId || '').trim();
+        if (!rawTvId) {
+            res.setHeader('Cache-Control', 'no-store');
+            return res.status(400).json({
+                success: false,
+                message: 'Thiếu tham số tvId.'
+            });
+        }
+
+        const code = normalizePairCode(req.params.code);
+        if (!code) {
+            res.setHeader('Cache-Control', 'no-store');
+            return res.json({ success: true, status: 'expired' });
+        }
+
+        const codeHash = hashPairCode(code);
+        const session = await TvPairSession.findOne({ code_hash: codeHash });
+
+        if (!session) {
+            res.setHeader('Cache-Control', 'no-store');
+            return res.json({ success: true, status: 'expired' });
+        }
+
+        const createdMs = session.created_at ? new Date(session.created_at).getTime() : 0;
+        if (!createdMs || (Date.now() - createdMs > PAIR_TTL_MS)) {
+            res.setHeader('Cache-Control', 'no-store');
+            return res.json({ success: true, status: 'expired' });
+        }
+
+        // Anti-hijack: chỉ thiết bị TV tạo ra mã mới được phép poll mã đó
+        if (String(session.tv_id) !== rawTvId) {
+            res.setHeader('Cache-Control', 'no-store');
+            return res.status(403).json({
+                success: false,
+                status: 'forbidden',
+                message: 'Mã ghép nối không thuộc thiết bị Smart TV này.'
+            });
+        }
+
+        if (session.status === 'pending') {
+            const etag = `"tvpair-${session._id || codeHash.slice(0, 12)}-pending"`;
+            res.setHeader('Cache-Control', 'private, no-cache');
+            res.setHeader('ETag', etag);
+            if (req.headers['if-none-match'] === etag) {
+                return res.status(304).end();
+            }
+            return res.json({ success: true, status: 'pending' });
+        }
+
+        if (session.status === 'scanned') {
+            const etag = `"tvpair-${session._id || codeHash.slice(0, 12)}-scanned"`;
+            res.setHeader('Cache-Control', 'private, no-cache');
+            res.setHeader('ETag', etag);
+            if (req.headers['if-none-match'] === etag) {
+                return res.status(304).end();
+            }
+            return res.json({
+                success: true,
+                status: 'scanned',
+                scannedDevice: session.scanned_device || ''
+            });
+        }
+
+        if (session.status === 'rejected') {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+            return res.json({ success: true, status: 'rejected' });
+        }
+
+        if (session.status === 'confirmed') {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+            // Atomic 1-time consumption: chuyển sang consumed và xóa sạch tv_token trong DB
+            const consumedDoc = await TvPairSession.findOneAndUpdate(
+                { code_hash: codeHash, tv_id: rawTvId, status: 'confirmed' },
+                { $set: { status: 'consumed', tv_token: '' } },
+                { new: false }
+            );
+
+            if (!consumedDoc || !consumedDoc.tv_token) {
+                return res.json({ success: true, status: 'consumed' });
+            }
+
+            return res.json({
+                success: true,
+                status: 'confirmed',
+                token: consumedDoc.tv_token,
+                user: consumedDoc.user_snapshot || null
+            });
+        }
+
+        res.setHeader('Cache-Control', 'no-store');
+        return res.json({ success: true, status: 'consumed' });
+    } catch (err) {
+        console.error('[TV Pair Poll]', err.message);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi kiểm tra trạng thái ghép nối TV.'
+        });
+    }
+});
+
+// POST /api/tv/pair/confirm (requireAuth)
+router.post('/pair/confirm', pairLimiter, requireAuth, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        const code = normalizePairCode(req.body?.code);
+        if (!code) {
+            return res.status(400).json({
+                success: false,
+                message: 'Mã ghép nối phải gồm đúng 6 ký tự hợp lệ.'
+            });
+        }
+
+        const codeHash = hashPairCode(code);
+        const session = await TvPairSession.findOne({
+            code_hash: codeHash,
+            status: { $in: ['pending', 'scanned'] }
+        });
+        if (!session) {
+            return res.status(404).json({
+                success: false,
+                message: 'Mã ghép nối không tồn tại, đã được sử dụng hoặc đã hết hạn.'
+            });
+        }
+
+        const createdMs = session.created_at ? new Date(session.created_at).getTime() : 0;
+        if (!createdMs || (Date.now() - createdMs > PAIR_TTL_MS)) {
+            return res.status(410).json({
+                success: false,
+                message: 'Mã ghép nối đã hết hạn (quá 5 phút). Vui lòng tạo mã mới trên TV.'
+            });
+        }
+
+        const userSnapshot = await buildTvUserSnapshot(req.user);
+        const sessionId = await createTvDeviceSessionRecord({
+            userId: userSnapshot.id,
+            tvId: session.tv_id,
+            deviceName: session.device_name || 'Smart TV',
+            req,
+            ipAddress: session.ip_address || getTvClientIp(req),
+            loginMethod: 'qr'
+        });
+
+        const tvToken = signTvSessionToken({
+            id: userSnapshot.id,
+            email: userSnapshot.email,
+            tvId: session.tv_id,
+            sessionId
+        });
+
+        session.status = 'confirmed';
+        session.user_id = userSnapshot.id;
+        session.tv_token = tvToken;
+        session.user_snapshot = userSnapshot;
+        await session.save();
+
+        return res.json({
+            success: true,
+            deviceName: session.device_name || 'Smart TV',
+            maskedIp: maskIpAddress(session.ip_address),
+            message: 'Đã kết nối thành công với Smart TV!'
+        });
+    } catch (err) {
+        console.error('[TV Pair Confirm]', err.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi xác nhận đăng nhập TV.'
+        });
+    }
+});
+
+// ==========================================
+// 2B. SMART TV PASSWORD AUTH, DEVICE SESSIONS & WATCH HISTORY MANAGEMENT
+// ==========================================
+
+// POST /api/tv/auth/login
+router.post('/auth/login', pairLimiter, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+        const password = String(req.body?.password || '');
+
+        if (!cleanEmail || !password) {
+            return res.status(400).json({
+                success: false,
+                message: 'Vui lòng nhập đầy đủ email và mật khẩu.'
+            });
+        }
+
+        const rawTvId = String(req.body?.tvId || '').trim().slice(0, 128)
+            || `tv-${crypto.randomBytes(6).toString('hex')}`;
+        const deviceName = String(req.body?.deviceName || 'Smart TV').trim().slice(0, 80) || 'Smart TV';
+        const clientIp = getTvClientIp(req);
+        const userAgent = String(req.headers['user-agent'] || '');
+
+        const authClient = createStatelessSupabaseClient();
+        const { data, error } = await authClient.auth.signInWithPassword({
+            email: cleanEmail,
+            password
+        });
+
+        if (error || !data?.user) {
+            // 1. Check DeletedAccount tombstone
+            let tombstone = null;
+            try {
+                tombstone = await DeletedAccount.findOne({
+                    email: cleanEmail,
+                    re_registered_at: null
+                }).sort({ deleted_at: -1 }).lean();
+            } catch (tombErr) {
+                console.warn('[TV Auth Login] DeletedAccount lookup warn:', tombErr.message);
+            }
+
+            if (tombstone) {
+                SecurityLog.create({
+                    user_id: tombstone.user_id || '',
+                    email: cleanEmail,
+                    action: 'login_deleted_account',
+                    ip_address: clientIp,
+                    user_agent: userAgent,
+                    status: 'blocked',
+                    note: 'Smart TV login attempt on deleted account'
+                }).catch(() => {});
+
+                return res.status(403).json({
+                    success: false,
+                    code: 'ACCOUNT_DELETED',
+                    message: 'Tài khoản này đã bị Quản Trị Viên xóa vĩnh viễn khỏi hệ thống.'
+                });
+            }
+
+            // 2. Check profiles.is_blocked
+            let blockedProfile = null;
+            try {
+                const { data: existingProfile, error: profErr } = await supabaseAdmin
+                    .from('profiles')
+                    .select('id, email, is_blocked')
+                    .eq('email', cleanEmail)
+                    .maybeSingle();
+                if (!profErr && existingProfile && existingProfile.is_blocked === true) {
+                    blockedProfile = existingProfile;
+                }
+            } catch (profErr) {
+                console.warn('[TV Auth Login] Blocked profile check warn:', profErr.message);
+            }
+
+            if (blockedProfile) {
+                SecurityLog.create({
+                    user_id: blockedProfile.id || '',
+                    email: cleanEmail,
+                    action: 'login_blocked',
+                    ip_address: clientIp,
+                    user_agent: userAgent,
+                    status: 'blocked',
+                    note: 'Smart TV login attempt on blocked account'
+                }).catch(() => {});
+
+                return res.status(403).json({
+                    success: false,
+                    code: 'ACCOUNT_BLOCKED',
+                    message: 'Tài khoản của bạn đã bị Quản Trị Viên khóa. Vui lòng liên hệ hỗ trợ.'
+                });
+            }
+
+            // 3. Invalid credentials
+            SecurityLog.create({
+                email: cleanEmail,
+                action: 'login_failed',
+                ip_address: clientIp,
+                user_agent: userAgent,
+                status: 'failed',
+                note: error?.message || 'Smart TV invalid credentials'
+            }).catch(() => {});
+
+            return res.status(401).json({
+                success: false,
+                code: 'INVALID_CREDENTIALS',
+                message: 'Email hoặc mật khẩu không đúng.'
+            });
+        }
+
+        let { data: profile } = await supabaseAdmin
+            .from('profiles')
+            .select('*')
+            .eq('id', data.user.id)
+            .single();
+
+        if (!profile) {
+            const meta = data.user.user_metadata || {};
+            const initialProfile = {
+                id: data.user.id,
+                name: meta.name || meta.displayName || (cleanEmail ? cleanEmail.split('@')[0] : 'Thành viên APhim'),
+                avatar_url: meta.avatar_url || meta.avatar || '',
+                xu: meta.xu || 150,
+                xp: meta.xp || 0,
+                level: meta.level || 1
+            };
+            try {
+                const { data: createdProfile } = await supabaseAdmin
+                    .from('profiles')
+                    .upsert(initialProfile, { onConflict: 'id' })
+                    .select('*')
+                    .single();
+                profile = createdProfile || initialProfile;
+            } catch (_) {
+                profile = initialProfile;
+            }
+        }
+
+        if (profile?.is_blocked) {
+            SecurityLog.create({
+                user_id: data.user.id,
+                email: cleanEmail,
+                action: 'login_blocked',
+                ip_address: clientIp,
+                user_agent: userAgent,
+                status: 'blocked',
+                note: 'Smart TV login attempt on blocked account'
+            }).catch(() => {});
+
+            return res.status(403).json({
+                success: false,
+                code: 'ACCOUNT_BLOCKED',
+                message: 'Tài khoản của bạn đã bị Quản Trị Viên khóa. Vui lòng liên hệ hỗ trợ.'
+            });
+        }
+
+        SecurityLog.create({
+            user_id: data.user.id,
+            email: cleanEmail,
+            action: 'login_success',
+            ip_address: clientIp,
+            user_agent: userAgent,
+            status: 'success',
+            note: `Smart TV login (${deviceName})`
+        }).catch(() => {});
+
+        const sessionId = await createTvDeviceSessionRecord({
+            userId: data.user.id,
+            tvId: rawTvId,
+            deviceName,
+            req,
+            ipAddress: clientIp,
+            loginMethod: 'password'
+        });
+
+        const userSnapshot = await buildTvUserSnapshot({
+            ...data.user,
+            profile: profile || {}
+        });
+
+        const token = signTvSessionToken({
+            id: userSnapshot.id,
+            email: userSnapshot.email,
+            tvId: rawTvId,
+            sessionId
+        });
+
+        return res.json({
+            success: true,
+            token,
+            user: userSnapshot,
+            sessionId
+        });
+    } catch (err) {
+        console.error('[TV Auth Login]', err.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi đăng nhập Smart TV.'
+        });
+    }
+});
+
+// POST /api/tv/auth/logout (requireAuth)
+router.post('/auth/logout', requireAuth, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        const userId = String(req.user.id || '');
+        const sessionId = String(req.user.sessionId || '').trim();
+        const tvId = String(req.user.tvId || '').trim();
+        const now = new Date();
+
+        try {
+            if (sessionId) {
+                await TvDeviceSession.updateOne(
+                    { session_id: sessionId, user_id: userId },
+                    { $set: { revoked: true, revoked_at: now } }
+                );
+            } else if (userId && tvId) {
+                await TvDeviceSession.updateMany(
+                    { user_id: userId, tv_id: tvId, revoked: false },
+                    { $set: { revoked: true, revoked_at: now } }
+                );
+            }
+        } catch (dbErr) {
+            console.warn('[TV Auth Logout] Session revoke warn:', dbErr.message);
+        }
+
+        if (req.user.email) {
+            SecurityLog.create({
+                user_id: userId,
+                email: req.user.email,
+                action: 'logout',
+                ip_address: getTvClientIp(req),
+                user_agent: String(req.headers['user-agent'] || ''),
+                status: 'success',
+                note: 'Smart TV logout'
+            }).catch(() => {});
+        }
+
+        return res.json({ success: true });
+    } catch (err) {
+        console.error('[TV Auth Logout]', err.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi đăng xuất Smart TV.'
+        });
+    }
+});
+
+// GET /api/tv/sessions (requireAuth)
+router.get('/sessions', requireAuth, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        const userId = String(req.user.id || '');
+        const currentSessionId = String(req.user.sessionId || '').trim();
+        const currentTvId = String(req.user.tvId || '').trim();
+
+        let docs = [];
+        try {
+            docs = await TvDeviceSession.find({ user_id: userId, revoked: false })
+                .sort({ last_active_at: -1 })
+                .limit(20)
+                .lean();
+        } catch (dbErr) {
+            console.warn('[TV Sessions] List warn:', dbErr.message);
+        }
+
+        const sessions = docs.map(doc => ({
+            sessionId: String(doc.session_id || ''),
+            tvId: String(doc.tv_id || ''),
+            deviceName: doc.device_name || 'Smart TV',
+            maskedIp: doc.masked_ip || maskIpAddress(doc.ip_address),
+            loginMethod: doc.login_method || 'qr',
+            createdAt: doc.created_at || null,
+            lastActiveAt: doc.last_active_at || doc.created_at || null,
+            isCurrent: Boolean(
+                (currentSessionId && doc.session_id === currentSessionId) ||
+                (!currentSessionId && currentTvId && doc.tv_id === currentTvId)
+            )
+        }));
+
+        const hasCurrent = sessions.some(s => s.isCurrent);
+        if (!hasCurrent) {
+            const nowIso = new Date().toISOString();
+            sessions.unshift({
+                sessionId: currentSessionId || 'current',
+                tvId: currentTvId || 'current-tv',
+                deviceName: 'Smart TV hiện tại',
+                maskedIp: maskIpAddress(getTvClientIp(req)),
+                loginMethod: 'qr',
+                createdAt: nowIso,
+                lastActiveAt: nowIso,
+                isCurrent: true
+            });
+        }
+
+        return res.json({
+            success: true,
+            sessions: sessions.slice(0, 20)
+        });
+    } catch (err) {
+        console.error('[TV Sessions List]', err.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi tải danh sách thiết bị TV.'
+        });
+    }
+});
+
+// DELETE /api/tv/sessions/others (requireAuth) — MUST be registered BEFORE /sessions/:sessionId
+router.delete('/sessions/others', requireAuth, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        const userId = String(req.user.id || '');
+        const currentSessionId = String(req.user.sessionId || '').trim();
+        const currentTvId = String(req.user.tvId || '').trim();
+
+        const filter = { user_id: userId, revoked: false };
+        if (currentSessionId) {
+            filter.session_id = { $ne: currentSessionId };
+        } else if (currentTvId) {
+            filter.tv_id = { $ne: currentTvId };
+        }
+
+        let revokedCount = 0;
+        try {
+            const result = await TvDeviceSession.updateMany(
+                filter,
+                { $set: { revoked: true, revoked_at: new Date() } }
+            );
+            revokedCount = Number(result?.modifiedCount ?? result?.nModified ?? 0);
+        } catch (dbErr) {
+            console.warn('[TV Sessions] Revoke others warn:', dbErr.message);
+        }
+
+        return res.json({
+            success: true,
+            revokedCount
+        });
+    } catch (err) {
+        console.error('[TV Sessions Revoke Others]', err.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi đăng xuất các thiết bị TV khác.'
+        });
+    }
+});
+
+// DELETE /api/tv/sessions/:sessionId (requireAuth)
+router.delete('/sessions/:sessionId', requireAuth, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        const userId = String(req.user.id || '');
+        const targetSessionId = String(req.params.sessionId || '').trim();
+        if (!targetSessionId) {
+            return res.status(400).json({
+                success: false,
+                message: 'Thiếu mã phiên thiết bị.'
+            });
+        }
+
+        const currentSessionId = String(req.user.sessionId || '').trim();
+        const revokedCurrent = Boolean(
+            (currentSessionId && targetSessionId === currentSessionId) ||
+            targetSessionId === 'current'
+        );
+
+        try {
+            if (targetSessionId !== 'current') {
+                await TvDeviceSession.updateOne(
+                    { user_id: userId, session_id: targetSessionId },
+                    { $set: { revoked: true, revoked_at: new Date() } }
+                );
+            } else if (req.user.tvId) {
+                await TvDeviceSession.updateMany(
+                    { user_id: userId, tv_id: String(req.user.tvId), revoked: false },
+                    { $set: { revoked: true, revoked_at: new Date() } }
+                );
+            }
+        } catch (dbErr) {
+            console.warn('[TV Sessions] Revoke single warn:', dbErr.message);
+        }
+
+        return res.json({
+            success: true,
+            revokedCurrent
+        });
+    } catch (err) {
+        console.error('[TV Sessions Revoke]', err.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi đăng xuất thiết bị TV.'
+        });
+    }
+});
+
+// DELETE /api/tv/history/:slug (requireAuth)
+router.delete('/history/:slug', requireAuth, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        const userId = String(req.user.id || '');
+        const targetSlug = String(req.params.slug || '').trim().toLowerCase();
+        if (!targetSlug) {
+            return res.status(400).json({
+                success: false,
+                message: 'Thiếu slug phim cần xóa.'
+            });
+        }
+
+        const doc = await WatchHistory.findOne({ user_id: userId });
+        if (doc && Array.isArray(doc.history)) {
+            doc.history = doc.history.filter(h => String(h?.slug || '').trim().toLowerCase() !== targetSlug);
+            await doc.save();
+        }
+
+        return res.json({ success: true });
+    } catch (err) {
+        console.error('[TV History Delete Item]', err.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi xóa phim khỏi lịch sử xem.'
+        });
+    }
+});
+
+// DELETE /api/tv/history (requireAuth)
+router.delete('/history', requireAuth, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        const userId = String(req.user.id || '');
+        await WatchHistory.findOneAndUpdate(
+            { user_id: userId },
+            { $set: { history: [] } }
+        );
+        return res.json({ success: true });
+    } catch (err) {
+        console.error('[TV History Clear All]', err.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi xóa toàn bộ lịch sử xem.'
+        });
+    }
+});
+
+// ==========================================
+// 3. CROSS-CDN RESOLVER HELPERS & MOVIE CACHE
+// ==========================================
+const TV_MOVIE_CACHE_TTL_MS = 5 * 60 * 1000;
+const TV_MOVIE_EMPTY_CACHE_TTL_MS = 45 * 1000;
+const TV_MOVIE_CACHE_MAX = 300;
+const tvMovieDetailCache = new Map();
+
+function setTvMovieCache(slug, data, ttlMs = TV_MOVIE_CACHE_TTL_MS) {
+    if (!slug) return;
+    if (tvMovieDetailCache.has(slug)) tvMovieDetailCache.delete(slug);
+    else if (tvMovieDetailCache.size >= TV_MOVIE_CACHE_MAX) {
+        const oldest = tvMovieDetailCache.keys().next().value;
+        if (oldest !== undefined) tvMovieDetailCache.delete(oldest);
+    }
+    tvMovieDetailCache.set(slug, { data, ts: Date.now(), ttlMs });
+}
+
+const TV_HTTP_HEADERS = {
+    'Accept': 'application/json',
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+};
+
+function slugifyTvText(str) {
+    const clean = normalizeSearchText(str || '')
+        .replace(/[^a-z0-9\s-]/g, ' ')
+        .trim()
+        .replace(/[\s_-]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+    return clean && clean.length <= 180 ? clean : '';
+}
+
+function cleanMetadataList(raw) {
+    const list = extractNamesList(raw);
+    const out = [];
+    const seen = new Set();
+    for (const item of list) {
+        const trimmed = String(item || '').trim();
+        if (!trimmed) continue;
+        const lower = trimmed.toLowerCase();
+        if (
+            lower === 'đang cập nhật' ||
+            lower === 'dang cap nhat' ||
+            lower === 'n/a' ||
+            lower === 'unknown' ||
+            lower === 'null' ||
+            lower === '-'
+        ) {
+            continue;
+        }
+        if (seen.has(lower)) continue;
+        seen.add(lower);
+        out.push(trimmed);
+    }
+    return out;
+}
+
+function isMeaningfulText(str, minLen = 1) {
+    const s = stripHtmlTags(str || '');
+    if (!s || s.length < minLen) return false;
+    const lower = s.toLowerCase();
+    return lower !== 'đang cập nhật' && lower !== 'dang cap nhat' && lower !== 'n/a' && lower !== 'null';
+}
+
+function extractAltSlugFromImageUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    const u = rawUrl.trim();
+    if (!u) return '';
+    // Matches phimimg.com/uploads/movies/20260708/dong-dieu-yeu-thuong-poster.webp
+    // and variants like -thumb-2.webp or /uploads/movies/<altSlug>-poster.jpg
+    const m = u.match(/(?:phimimg\.com|img\.phimapi\.com|ophimimg\.com)?\/uploads\/movies\/(?:\d{6,8}\/)?([a-z0-9-]+?)-(?:thumb|poster)(?:-\d+)?\.(?:webp|jpe?g|png)(?:\?|$)/i);
+    if (!m || !m[1]) return '';
+    const slug = m[1].toLowerCase().trim();
+    if (!slug || /^\d+$/.test(slug) || slug.length < 2) return '';
+    return slug;
+}
+
+function lookupLocalCatalogRecords(rawSlug, querySlug) {
+    const targets = new Set([rawSlug, querySlug].filter(Boolean));
+    const records = [];
+
+    // 1. Custom R2 / VIP streams
+    const custom = customStreams.getBySlug(rawSlug, true) || (querySlug !== rawSlug ? customStreams.getBySlug(querySlug, true) : null);
+    if (custom) records.push({ source: 'custom', data: custom });
+
+    // 2. 4K catalog
+    const fourK = (load4kCatalog().items || []).find(m => m && m.slug && targets.has(String(m.slug).toLowerCase().trim()));
+    if (fourK) records.push({ source: '4k', data: fourK });
+
+    // 3. Bilingual catalog
+    const bi = loadBilingualCatalogLocal().find(m => m && m.slug && targets.has(String(m.slug).toLowerCase().trim()));
+    if (bi) records.push({ source: 'bilingual', data: bi });
+
+    // 4. Home cache (if warm)
+    if (tvHomeCache && tvHomeCache.data) {
+        const heroHit = (tvHomeCache.data.hero || []).find(m => m && targets.has(String(m.slug).toLowerCase().trim()));
+        if (heroHit) records.push({ source: 'home_hero', data: heroHit });
+        else if (Array.isArray(tvHomeCache.data.rows)) {
+            for (const row of tvHomeCache.data.rows) {
+                const rowHit = (row.items || []).find(m => m && targets.has(String(m.slug).toLowerCase().trim()));
+                if (rowHit) {
+                    records.push({ source: 'home_row', data: rowHit });
+                    break;
+                }
+            }
+        }
+    }
+
+    // 5. Global SEO / Sitemap catalog
+    const seoHit = getLocalSeoCatalog().find(m => m && m.slug && targets.has(String(m.slug).toLowerCase().trim()));
+    if (seoHit) records.push({ source: 'seo', data: seoHit });
+
+    return records;
+}
+
+function extractCandidateSlugs(rawSlug, querySlug, metaItems = []) {
+    const imgAltSlugs = [];
+    const nameAltSlugs = [];
+    const seen = new Set();
+
+    const addUnique = (bucket, s) => {
+        const clean = String(s || '').toLowerCase().trim();
+        if (!clean || clean.length < 2 || clean.length > 180 || /[^a-z0-9-]/.test(clean)) return;
+        if (seen.has(clean)) return;
+        seen.add(clean);
+        bucket.push(clean);
+    };
+
+    const primarySlugs = [];
+    addUnique(primarySlugs, querySlug);
+    addUnique(primarySlugs, rawSlug);
+
+    for (const m of metaItems || []) {
+        if (!m || typeof m !== 'object') continue;
+        // Image-embedded slug (highest precision: phimimg.com/uploads/movies/.../<altSlug>-(thumb|poster).webp)
+        for (const u of [m.thumb_url, m.poster_url, m.backdrop_url, m.poster, m.fallback_poster]) {
+            const alt = extractAltSlugFromImageUrl(u);
+            if (alt) addUnique(imgAltSlugs, alt);
+        }
+        // Vietnamese name & parenthetical variants
+        const rawName = String(m.name || m.title || '').trim();
+        if (rawName) {
+            addUnique(nameAltSlugs, slugifyTvText(rawName));
+            const strippedParen = rawName.replace(/\([^)]*\)/g, ' ').trim();
+            if (strippedParen && strippedParen !== rawName) {
+                addUnique(nameAltSlugs, slugifyTvText(strippedParen));
+            }
+            const parenMatch = rawName.match(/\(([^)]+)\)/);
+            if (parenMatch && parenMatch[1]) {
+                addUnique(nameAltSlugs, slugifyTvText(parenMatch[1]));
+            }
+        }
+        const rawOrigin = String(m.origin_name || m.original_name || '').trim();
+        if (rawOrigin) {
+            addUnique(nameAltSlugs, slugifyTvText(rawOrigin));
+        }
+    }
+
+    return {
+        primarySlugs,
+        imgAltSlugs,
+        nameAltSlugs
+    };
+}
+
+function parseNguonCMovie(nm, fallbackSlug = '') {
+    if (!nm || typeof nm !== 'object') return null;
+    const catNames = [];
+    const countryNames = [];
+    let yearFromCat = null;
+    let typeFromCat = '';
+
+    if (nm.category && typeof nm.category === 'object') {
+        Object.values(nm.category).forEach((grp) => {
+            const gName = String(grp?.group?.name || '').toLowerCase();
+            if (!Array.isArray(grp?.list)) return;
+            if (gName.includes('thể loại') || gName.includes('the loai')) {
+                grp.list.forEach((c) => {
+                    if (c?.name) catNames.push(String(c.name).trim());
+                });
+            } else if (gName.includes('quốc gia') || gName.includes('quoc gia')) {
+                grp.list.forEach((c) => {
+                    if (c?.name) countryNames.push(String(c.name).trim());
+                });
+            } else if (gName.includes('năm') || gName.includes('nam')) {
+                const firstYear = parseYear(grp.list[0]?.name);
+                if (firstYear) yearFromCat = firstYear;
+            } else if (gName.includes('định dạng') || gName.includes('dinh dang')) {
+                const fmt = String(grp.list[0]?.name || '').toLowerCase();
+                if (fmt.includes('bộ') || fmt.includes('bo')) typeFromCat = 'series';
+                else if (fmt.includes('lẻ') || fmt.includes('le')) typeFromCat = 'single';
+            }
+        });
+    }
+
+    const servers = [];
+    if (Array.isArray(nm.episodes)) {
+        nm.episodes.forEach((sv, idx) => {
+            const items = Array.isArray(sv?.items) ? sv.items : [];
+            if (items.length === 0) return;
+            const mapped = items
+                .map((it, eIdx) => {
+                    if (!it) return null;
+                    const rawName = String(it.name || `${eIdx + 1}`).trim();
+                    const epName = /^(full|tập|tap|ova|special)/i.test(rawName) ? rawName : `Tập ${rawName}`;
+                    const epSlug = String(it.slug || `tap-${rawName}`).toLowerCase().trim();
+                    const m3u8 = String(it.m3u8 || '').trim();
+                    const embed = String(it.embed || '').trim();
+                    if (!m3u8 && !embed) return null;
+                    return { name: epName, slug: epSlug, link_m3u8: m3u8, link_embed: embed };
+                })
+                .filter(Boolean);
+            if (mapped.length > 0) {
+                servers.push({
+                    server_name: sv.server_name ? `${sv.server_name} (Dự Phòng)` : `Dự Phòng #${idx + 1}`,
+                    is_custom: false,
+                    is_bilingual: false,
+                    server_data: mapped
+                });
+            }
+        });
+    }
+
+    const movie = {
+        slug: String(nm.slug || fallbackSlug).toLowerCase().trim(),
+        name: String(nm.name || '').trim(),
+        origin_name: String(nm.original_name || nm.origin_name || '').trim(),
+        thumb_url: nm.thumb_url || nm.thumb_url_webp || '',
+        poster_url: nm.poster_url || nm.poster_url_webp || '',
+        content: nm.description || nm.content || '',
+        quality: nm.quality || 'FHD',
+        lang: nm.language || nm.lang || 'Vietsub',
+        year: parseYear(nm.year) || yearFromCat || parseYear(nm.created),
+        episode_current: nm.current_episode || '',
+        episode_total: nm.total_episodes || '',
+        time: nm.time || '',
+        type: typeFromCat || (servers[0]?.server_data?.length > 1 ? 'series' : 'single'),
+        category: catNames,
+        country: countryNames,
+        actor: nm.casts ? String(nm.casts).split(',').map(s => s.trim()).filter(Boolean) : [],
+        director: nm.director ? String(nm.director).split(',').map(s => s.trim()).filter(Boolean) : [],
+        tmdb: nm.tmdb || null,
+        imdb: nm.imdb || null
+    };
+
+    return { source: 'nguonc', slug: movie.slug, movie, servers };
+}
+
+function parseOphimPayload(data, fallbackSlug = '') {
+    if (!data || typeof data !== 'object') return null;
+    // Support BOTH OPhim v1 (/v1/api/phim/:slug -> data.data.item) and legacy (/phim/:slug -> data.movie)
+    const item = data?.data?.item || (data?.status && data?.movie ? data.movie : null);
+    if (!item || typeof item !== 'object') return null;
+
+    const cdnImg = String(data?.data?.APP_DOMAIN_CDN_IMAGE || 'https://img.ophim.live').replace(/\/+$/, '');
+    const fixImg = (u) => {
+        if (!u || typeof u !== 'string') return '';
+        const clean = u.trim();
+        if (!clean) return '';
+        if (/^https?:\/\//i.test(clean)) return clean;
+        if (clean.startsWith('uploads/')) return `${cdnImg}/${clean}`;
+        return `${cdnImg}/uploads/movies/${clean.replace(/^\/+/, '')}`;
+    };
+
+    const rawEpisodes = Array.isArray(item.episodes)
+        ? item.episodes
+        : (Array.isArray(data.episodes) ? data.episodes : []);
+
+    const servers = [];
+    rawEpisodes.forEach((sv, idx) => {
+        if (sv && Array.isArray(sv.server_data) && sv.server_data.length > 0) {
+            servers.push({
+                server_name: sv.server_name ? `${sv.server_name} (OPhim)` : `OPhim #${idx + 1}`,
+                is_custom: false,
+                is_bilingual: false,
+                server_data: sv.server_data
+            });
+        }
+    });
+
+    const movie = {
+        ...item,
+        slug: String(item.slug || fallbackSlug).toLowerCase().trim(),
+        thumb_url: fixImg(item.thumb_url),
+        poster_url: fixImg(item.poster_url)
+    };
+
+    return { source: 'ophim', slug: movie.slug, movie, servers };
+}
+
+async function fetchKkPhimDetail(slug, timeoutMs = 3400) {
+    if (!slug) return null;
+    try {
+        const res = await axios.get(`https://phimapi.com/phim/${encodeURIComponent(slug)}`, {
+            timeout: timeoutMs,
+            headers: TV_HTTP_HEADERS
+        });
+        if (!res.data?.status || !res.data.movie) return null;
+        const servers = [];
+        if (Array.isArray(res.data.episodes)) {
+            res.data.episodes.forEach((sv, idx) => {
+                if (sv && Array.isArray(sv.server_data) && sv.server_data.length > 0) {
+                    servers.push({
+                        server_name: sv.server_name || `Vietsub #${idx + 1}`,
+                        is_custom: false,
+                        is_bilingual: false,
+                        server_data: sv.server_data
+                    });
+                }
+            });
+        }
+        return {
+            source: 'kkphim',
+            slug: String(res.data.movie.slug || slug).toLowerCase().trim(),
+            movie: res.data.movie,
+            servers
+        };
+    } catch (_) {
+        return null;
+    }
+}
+
+async function fetchOphimDetail(slug, timeoutMs = 2800) {
+    if (!slug) return null;
+    try {
+        const res = await axios.get(`https://ophim1.com/v1/api/phim/${encodeURIComponent(slug)}`, {
+            timeout: timeoutMs,
+            headers: TV_HTTP_HEADERS
+        });
+        return parseOphimPayload(res.data, slug);
+    } catch (_) {
+        return null;
+    }
+}
+
+async function fetchNguonCDetail(slug, timeoutMs = 3000) {
+    if (!slug) return null;
+    try {
+        const res = await axios.get(`https://phim.nguonc.com/api/film/${encodeURIComponent(slug)}`, {
+            timeout: timeoutMs,
+            headers: TV_HTTP_HEADERS
+        });
+        if (res.data?.status !== 'success' || !res.data.movie) return null;
+        return parseNguonCMovie(res.data.movie, slug);
+    } catch (_) {
+        return null;
+    }
+}
+
+async function fetchSlugAcrossCdns(slug, timeouts = {}) {
+    const [kk, op, nc] = await Promise.allSettled([
+        fetchKkPhimDetail(slug, timeouts.kk || 3400),
+        fetchOphimDetail(slug, timeouts.op || 2600),
+        fetchNguonCDetail(slug, timeouts.nc || 3000)
+    ]);
+    return {
+        kk: kk.status === 'fulfilled' ? kk.value : null,
+        op: op.status === 'fulfilled' ? op.value : null,
+        nc: nc.status === 'fulfilled' ? nc.value : null
+    };
+}
+
+function scoreUpstreamSearchCandidate(cand, target) {
+    if (!cand || !cand.slug) return 0;
+    const cName = normalizeSearchText(cand.name || '');
+    const cOrigin = normalizeSearchText(cand.origin_name || cand.original_name || '');
+    const cSlugText = normalizeSearchText(String(cand.slug).replace(/-/g, ' '));
+    const cYear = parseYear(cand.year);
+
+    const tNames = target.normNames || [];
+    const tOrigins = target.normOrigins || [];
+    const tYear = target.year || null;
+
+    let score = 0;
+
+    const tokenOverlap = (a, b) => {
+        if (!a || !b) return 0;
+        const sa = new Set(a.split(' ').filter(t => t.length > 1));
+        const sb = new Set(b.split(' ').filter(t => t.length > 1));
+        if (sa.size === 0 || sb.size === 0) return 0;
+        let hit = 0;
+        sa.forEach(t => { if (sb.has(t)) hit++; });
+        return hit / Math.max(sa.size, sb.size);
+    };
+
+    for (const to of tOrigins) {
+        if (!to) continue;
+        if (cOrigin && cOrigin === to) score = Math.max(score, 110);
+        else if (cName && cName === to) score = Math.max(score, 95);
+        else if (cOrigin && (cOrigin.includes(to) || to.includes(cOrigin))) {
+            const ov = tokenOverlap(cOrigin, to);
+            score = Math.max(score, Math.round(60 + ov * 35));
+        } else if (cOrigin) {
+            const ov = tokenOverlap(cOrigin, to);
+            if (ov >= 0.65) score = Math.max(score, Math.round(ov * 85));
+        }
+    }
+
+    for (const tn of tNames) {
+        if (!tn) continue;
+        if (cName && cName === tn) score = Math.max(score, 105);
+        else if (cSlugText && cSlugText === tn) score = Math.max(score, 92);
+        else if (cName && (cName.includes(tn) || tn.includes(cName))) {
+            const ov = tokenOverlap(cName, tn);
+            score = Math.max(score, Math.round(58 + ov * 36));
+        } else if (cName) {
+            const ov = tokenOverlap(cName, tn);
+            if (ov >= 0.65) score = Math.max(score, Math.round(ov * 82));
+        }
+    }
+
+    if (score === 0) return 0;
+
+    if (tYear && cYear) {
+        const diff = Math.abs(tYear - cYear);
+        if (diff === 0) score += 25;
+        else if (diff === 1) score += 10;
+        else if (diff >= 3) score -= 35;
+    }
+
+    return score;
+}
+
+async function searchUpstreamBestMatches(metaList, triedSlugsSet, timeoutMs = 2600) {
+    const rawNames = [];
+    const rawOrigins = [];
+    let targetYear = null;
+
+    for (const m of metaList || []) {
+        if (!m || typeof m !== 'object') continue;
+        if (m.name) rawNames.push(String(m.name).trim());
+        if (m.origin_name || m.original_name) rawOrigins.push(String(m.origin_name || m.original_name).trim());
+        if (!targetYear) targetYear = parseYear(m.year);
+    }
+
+    const normNames = [];
+    const normOrigins = [];
+    const addNorm = (arr, s) => {
+        const n = normalizeSearchText(s);
+        if (n && !arr.includes(n)) arr.push(n);
+    };
+
+    rawNames.forEach(n => {
+        addNorm(normNames, n);
+        const stripped = n.replace(/\([^)]*\)/g, ' ').trim();
+        if (stripped && stripped !== n) addNorm(normNames, stripped);
+        const paren = n.match(/\(([^)]+)\)/);
+        if (paren && paren[1]) addNorm(normNames, paren[1]);
+    });
+    rawOrigins.forEach(o => {
+        addNorm(normOrigins, o);
+        const stripped = o.replace(/\([^)]*\)/g, ' ').trim();
+        if (stripped && stripped !== o) addNorm(normOrigins, stripped);
+    });
+
+    // Pick up to 2 crispest search keywords (prefer origin_name first, then clean Vietnamese name)
+    const keywords = [];
+    const pushKw = (kw) => {
+        const clean = String(kw || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!clean || clean.length < 2) return;
+        const norm = normalizeSearchText(clean);
+        if (keywords.some(existing => normalizeSearchText(existing) === norm)) return;
+        keywords.push(clean);
+    };
+    if (rawOrigins[0]) pushKw(rawOrigins[0]);
+    if (rawNames[0]) pushKw(rawNames[0]);
+    const activeKeywords = keywords.slice(0, 2);
+    if (activeKeywords.length === 0) return [];
+
+    const tasks = [];
+    for (const kw of activeKeywords) {
+        const enc = encodeURIComponent(kw);
+        tasks.push(
+            axios.get(`https://phimapi.com/v1/api/tim-kiem?keyword=${enc}&limit=10&page=1`, { timeout: timeoutMs, headers: TV_HTTP_HEADERS })
+                .then(r => ({ cdn: 'kkphim', items: r.data?.data?.items || r.data?.items || [] }))
+                .catch(() => ({ cdn: 'kkphim', items: [] }))
+        );
+        tasks.push(
+            axios.get(`https://ophim1.com/v1/api/tim-kiem?keyword=${enc}`, { timeout: Math.min(2200, timeoutMs), headers: TV_HTTP_HEADERS })
+                .then(r => ({ cdn: 'ophim', items: r.data?.data?.items || r.data?.items || [] }))
+                .catch(() => ({ cdn: 'ophim', items: [] }))
+        );
+        tasks.push(
+            axios.get(`https://phim.nguonc.com/api/films/search?keyword=${enc}`, { timeout: timeoutMs, headers: TV_HTTP_HEADERS })
+                .then(r => ({ cdn: 'nguonc', items: r.data?.items || r.data?.data?.items || [] }))
+                .catch(() => ({ cdn: 'nguonc', items: [] }))
+        );
+    }
+
+    const results = await Promise.all(tasks);
+    const target = { normNames, normOrigins, year: targetYear };
+    const bestByCdn = new Map();
+
+    for (const batch of results) {
+        for (const item of batch.items || []) {
+            if (!item || !item.slug) continue;
+            const cSlug = String(item.slug).toLowerCase().trim();
+            if (!cSlug || triedSlugsSet.has(`${batch.cdn}:${cSlug}`)) continue;
+            const sc = scoreUpstreamSearchCandidate(item, target);
+            if (sc < 62) continue;
+            const prev = bestByCdn.get(batch.cdn);
+            if (!prev || sc > prev.score) {
+                bestByCdn.set(batch.cdn, { cdn: batch.cdn, slug: cSlug, score: sc });
+            }
+        }
+    }
+
+    return Array.from(bestByCdn.values()).sort((a, b) => b.score - a.score);
+}
+
+function dedupeUpstreamServers(servers) {
+    const out = [];
+    const seen = new Set();
+    for (const sv of servers || []) {
+        if (!sv || !Array.isArray(sv.server_data) || sv.server_data.length === 0) continue;
+        const firstEp = sv.server_data[0] || {};
+        const sig = `${String(sv.server_name || '').toLowerCase()}|${sv.server_data.length}|${firstEp.link_m3u8 || firstEp.link_embed || ''}`;
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+        out.push(sv);
+    }
+    return out;
+}
+
+function mergeRichMovieSources(sources) {
+    const list = (sources || []).filter(Boolean);
+    let bestContent = '';
+    let bestName = '';
+    let bestOrigin = '';
+    let bestYear = null;
+    let bestTime = '';
+    let bestEpCurrent = '';
+    let bestEpTotal = '';
+    let bestStatus = '';
+    let bestType = '';
+    let bestQuality = '';
+    let bestLang = '';
+    let bestTrailer = '';
+    let bestRating = null;
+    let bestCategories = [];
+    let bestCountries = [];
+    let bestActors = [];
+    let bestDirectors = [];
+
+    const posterCandidates = [];
+    const thumbCandidates = [];
+    const backdropCandidates = [];
+
+    for (const src of list) {
+        if (!bestName && isMeaningfulText(src.name)) bestName = String(src.name).trim();
+        if (!bestOrigin && isMeaningfulText(src.origin_name || src.original_name)) {
+            bestOrigin = String(src.origin_name || src.original_name).trim();
+        }
+        if (!bestYear) bestYear = parseYear(src.year || src.release_date);
+        if (!bestTime && isMeaningfulText(src.time)) bestTime = String(src.time).trim();
+        if (!bestEpCurrent && isMeaningfulText(src.episode_current || src.current_episode)) {
+            bestEpCurrent = String(src.episode_current || src.current_episode).trim();
+        }
+        if (!bestEpTotal && isMeaningfulText(src.episode_total || src.total_episodes)) {
+            bestEpTotal = String(src.episode_total || src.total_episodes).trim();
+        }
+        if (!bestStatus && isMeaningfulText(src.status)) bestStatus = String(src.status).trim();
+        if (!bestType && isMeaningfulText(src.type)) bestType = String(src.type).trim();
+        if (!bestQuality && isMeaningfulText(src.quality)) bestQuality = String(src.quality).trim();
+        if (!bestLang && isMeaningfulText(src.lang || src.language)) bestLang = String(src.lang || src.language).trim();
+        if (!bestTrailer && isMeaningfulText(src.trailer_url)) bestTrailer = String(src.trailer_url).trim();
+        if (!bestRating) bestRating = extractTmdbRating(src);
+
+        const cleanedContent = stripHtmlTags(src.content || src.description || src.synopsis || '');
+        if (cleanedContent.length > bestContent.length) {
+            bestContent = cleanedContent;
+        }
+
+        if (bestCategories.length === 0) {
+            const cats = cleanMetadataList(src.category);
+            if (cats.length > 0) bestCategories = cats;
+        }
+        if (bestCountries.length === 0) {
+            const ctrs = cleanMetadataList(src.country);
+            if (ctrs.length > 0) bestCountries = ctrs;
+        }
+        if (bestActors.length === 0) {
+            const acts = cleanMetadataList(src.actor || src.casts);
+            if (acts.length > 0) bestActors = acts;
+        }
+        if (bestDirectors.length === 0) {
+            const dirs = cleanMetadataList(src.director);
+            if (dirs.length > 0) bestDirectors = dirs;
+        }
+
+        if (src.poster_url) posterCandidates.push(src.poster_url);
+        if (src.thumb_url) thumbCandidates.push(src.thumb_url);
+        if (src.backdrop_url) backdropCandidates.push(src.backdrop_url);
+    }
+
+    // Resolve crisp 16:9 landscape backdrop vs 2:3 vertical poster across all candidate URLs
+    const allImageRoles = resolveTvImageRoles(
+        posterCandidates[0] || '',
+        thumbCandidates[0] || '',
+        backdropCandidates[0] || ''
+    );
+    let posterUrl = allImageRoles.posterUrl;
+    let thumbUrl = allImageRoles.thumbUrl;
+    let backdropUrl = allImageRoles.backdropUrl;
+
+    if ((!backdropUrl || backdropUrl === posterUrl) && (thumbCandidates.length > 1 || posterCandidates.length > 1 || backdropCandidates.length > 1)) {
+        for (let i = 1; i < Math.max(posterCandidates.length, thumbCandidates.length, backdropCandidates.length); i++) {
+            const altRoles = resolveTvImageRoles(
+                posterCandidates[i] || posterUrl,
+                thumbCandidates[i] || thumbUrl,
+                backdropCandidates[i] || ''
+            );
+            if (altRoles.backdropUrl && altRoles.backdropUrl !== altRoles.posterUrl) {
+                backdropUrl = altRoles.backdropUrl;
+                thumbUrl = altRoles.thumbUrl;
+                if (!posterUrl) posterUrl = altRoles.posterUrl;
+                break;
+            }
+        }
+    }
+
+    return {
+        name: bestName,
+        origin_name: bestOrigin,
+        year: bestYear,
+        time: bestTime,
+        episode_current: bestEpCurrent,
+        episode_total: bestEpTotal,
+        status: bestStatus,
+        type: bestType,
+        quality: bestQuality,
+        lang: bestLang,
+        trailer_url: bestTrailer,
+        rating: bestRating,
+        content: bestContent,
+        category: bestCategories,
+        country: bestCountries,
+        actor: bestActors,
+        director: bestDirectors,
+        posterUrl,
+        thumbUrl,
+        backdropUrl
+    };
+}
+
+// ==========================================
+// 3B. SHARED TMDB HELPERS & HD BACKDROP ENRICHER
+// ==========================================
+const TMDB_API_KEY = process.env.TMDB_API_KEY || '5fb3c8d9ad2ca4cd2029836befcc3ab5';
+const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
+const TMDB_PROFILE_BASE = 'https://image.tmdb.org/t/p/w185';
+const TMDB_BACKDROP_BASE = 'https://image.tmdb.org/t/p/w1280';
+
+const TV_BACKDROP_CACHE_MAX = 800;
+const TV_BACKDROP_TTL_MS = 24 * 60 * 60 * 1000; // 24h hit TTL
+const TV_BACKDROP_MISS_TTL_MS = 6 * 60 * 60 * 1000; // 6h negative cache TTL
+const tvBackdropCache = new Map();
+const tvBackdropInFlight = new Map();
+
+const VI_DIACRITIC_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
+function getLruEntry(map, key) {
+    if (!key) return undefined;
+    const entry = map.get(key);
+    if (!entry) return undefined;
+    if (Date.now() - entry.ts >= entry.ttlMs) {
+        map.delete(key);
+        return undefined;
+    }
+    map.delete(key);
+    map.set(key, entry);
+    return entry.value;
+}
+
+function setLruEntry(map, key, value, maxSize, ttlMs) {
+    if (!key) return;
+    if (map.has(key)) map.delete(key);
+    else if (map.size >= maxSize) {
+        const oldest = map.keys().next().value;
+        if (oldest !== undefined) map.delete(oldest);
+    }
+    map.set(key, { value, ts: Date.now(), ttlMs });
+}
+
+function hasVietnameseChars(str) {
+    return VI_DIACRITIC_RE.test(String(str || ''));
+}
+
+function normalizeCastTitleExact(str) {
+    return String(str || '')
+        .toLowerCase()
+        .normalize('NFC')
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function normalizeCastTitleAscii(str) {
+    return normalizeSearchText(str)
+        .replace(/-/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function stripSeasonSuffixAscii(str) {
+    return String(str || '')
+        .replace(/\b(phan|mua|tap|season|part|ss|vol|volume)\s*\d+\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function scoreCastTitleAgainstTargets(candTitles, targets) {
+    let best = 0;
+    const matchedTargetIndices = new Set();
+    for (const rawCand of candTitles) {
+        if (!rawCand) continue;
+        const cExact = normalizeCastTitleExact(rawCand);
+        const cAscii = normalizeCastTitleAscii(rawCand);
+        const cCompact = cAscii.replace(/\s+/g, '');
+        const cBase = stripSeasonSuffixAscii(cAscii);
+        const cTokens = cAscii ? cAscii.split(' ').filter(Boolean) : [];
+        if (!cExact && !cAscii) continue;
+
+        targets.forEach((t, idx) => {
+            let local = 0;
+            if (t.exact && cExact && cExact === t.exact) local = 1000;
+            else if (t.ascii && cAscii && cAscii === t.ascii) local = 880;
+            else if (t.compact && cCompact && cCompact === t.compact && cCompact.length >= 3) local = 820;
+            else if (t.base && cBase && cBase === t.base && cBase.length >= 4) local = 680;
+            else if (t.ascii && cAscii) {
+                const shorter = t.ascii.length <= cAscii.length ? t.ascii : cAscii;
+                const longer = t.ascii.length <= cAscii.length ? cAscii : t.ascii;
+                const shorterWords = shorter.split(' ').filter(Boolean);
+                if ((shorterWords.length >= 2 || shorter.length >= 6) && longer.startsWith(shorter + ' ')) {
+                    local = 520;
+                } else if (shorter.length >= 2 && cAscii.startsWith(t.ascii + ' ')) {
+                    local = 460;
+                } else if (t.tokens.length >= 2 && cTokens.length >= 2) {
+                    const cSet = new Set(cTokens);
+                    const tSet = new Set(t.tokens);
+                    let inter = 0;
+                    for (const tok of tSet) if (cSet.has(tok)) inter++;
+                    const union = new Set([...tSet, ...cSet]).size;
+                    const jaccard = union > 0 ? inter / union : 0;
+                    if ((inter === tSet.size || inter === cSet.size) && jaccard >= 0.65) local = 380;
+                    else if (jaccard >= 0.75) local = 350;
+                }
+            }
+            if (local >= 500) matchedTargetIndices.add(idx);
+            if (local > best) best = local;
+        });
+    }
+    return { best, multiMatchBonus: matchedTargetIndices.size >= 2 ? 220 : 0 };
+}
+
+async function runBoundedPool(items, concurrency, workerFn) {
+    if (!Array.isArray(items) || items.length === 0) return [];
+    const results = new Array(items.length);
+    let nextIdx = 0;
+    const workerCount = Math.max(1, Math.min(concurrency, items.length));
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+        while (nextIdx < items.length) {
+            const idx = nextIdx++;
+            results[idx] = await workerFn(items[idx], idx);
+        }
+    }));
+    return results;
+}
+
+function isTmdbHdBackdropUrl(url) {
+    return typeof url === 'string' && /^https?:\/\/image\.tmdb\.org\/t\/p\/(w1280|original)\//i.test(url.trim());
+}
+
+function buildTmdbBackdropUrl(backdropPath) {
+    if (!backdropPath || typeof backdropPath !== 'string') return null;
+    const trimmed = backdropPath.trim();
+    if (!trimmed) return null;
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return `${TMDB_BACKDROP_BASE}${trimmed.startsWith('/') ? trimmed : `/${trimmed}`}`;
+}
+
+function cleanTmdbSearchQuery(raw) {
+    return String(raw || '')
+        .normalize('NFKC')
+        .replace(/\(\s*(?:season|part|phần|phan|mùa|mua|tập|tap|ss|vol|volume)\s*\d+[^)]*\)/gi, ' ')
+        .replace(/\b(?:season|part|phần|phan|mùa|mua|ss)\s*\d+\b/gi, ' ')
+        .replace(/\s*\([^)]*\)\s*/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 120);
+}
+
+function getBackdropCacheKeys(movie) {
+    if (!movie || typeof movie !== 'object') return [];
+    const keys = [];
+    const slug = String(movie.slug || '').toLowerCase().trim();
+    const resolvedSlug = String(movie.resolved_slug || '').toLowerCase().trim();
+    if (slug) keys.push(`slug:${slug}`);
+    if (resolvedSlug && resolvedSlug !== slug) keys.push(`slug:${resolvedSlug}`);
+    const normOrigin = normalizeCastTitleAscii(cleanTmdbSearchQuery(movie.origin_name || movie.original_name || '') || movie.origin_name || movie.original_name || '');
+    const normName = normalizeCastTitleAscii(cleanTmdbSearchQuery(movie.name || movie.title || '') || movie.name || movie.title || '');
+    const year = parseYear(movie.year || movie.release_date) || '';
+    const titlePart = normOrigin || normName;
+    if (titlePart) keys.push(`title:${titlePart}|${year}`);
+    return keys;
+}
+
+function getCachedTmdbBackdrop(movie) {
+    const keys = getBackdropCacheKeys(movie);
+    for (const k of keys) {
+        const hit = getLruEntry(tvBackdropCache, k);
+        if (hit !== undefined) return hit;
+    }
+    return undefined;
+}
+
+function setCachedTmdbBackdrop(movie, value, ttlMs) {
+    const keys = getBackdropCacheKeys(movie);
+    for (const k of keys) {
+        setLruEntry(tvBackdropCache, k, value, TV_BACKDROP_CACHE_MAX, ttlMs);
+    }
+}
+
+async function queryTmdbMultiRaw(query, language = 'en-US', timeoutMs = 2400) {
+    if (!query) return { results: [], networkError: false };
+    try {
+        const res = await axios.get(`${TMDB_BASE_URL}/search/multi`, {
+            params: {
+                api_key: TMDB_API_KEY,
+                query,
+                language,
+                include_adult: false,
+                page: 1
+            },
+            timeout: timeoutMs,
+            headers: TV_HTTP_HEADERS
+        });
+        const results = Array.isArray(res.data?.results) ? res.data.results : [];
+        return { results, networkError: false };
+    } catch (_) {
+        return { results: [], networkError: true };
+    }
+}
+
+function pickBestTmdbBackdropCandidate(candidates, movie, targetTitles) {
+    const cleanTargets = Array.from(new Set((targetTitles || []).map(s => String(s || '').trim()).filter(Boolean)));
+    if (!cleanTargets.length || !Array.isArray(candidates) || !candidates.length) return null;
+
+    const targets = cleanTargets.map(str => {
+        const exact = normalizeCastTitleExact(str);
+        const ascii = normalizeCastTitleAscii(str);
+        return {
+            exact,
+            ascii,
+            compact: ascii.replace(/\s+/g, ''),
+            base: stripSeasonSuffixAscii(ascii),
+            tokens: ascii ? ascii.split(' ').filter(Boolean) : []
+        };
+    }).filter(t => t.exact || t.ascii);
+
+    const parsedYear = parseYear(movie.year || movie.release_date);
+    const rawType = String(movie.type || '').toLowerCase();
+    const movieMetaText = `${movie.name || ''} ${movie.origin_name || movie.original_name || ''} ${movie.slug || ''}`;
+    const hasSeasonTag = /\b(?:season|part|phần|phan|mùa|mua|ss)\s*[2-9]\d*\b|(?:-(?:p|phan|mua|ss)|-)[2-9]\d*$/i.test(movieMetaText);
+    const countries = Array.isArray(movie.country) ? movie.country.join(' ') : String(movie.country || '');
+    const expectVietnameseOrigin = /vi[eệ]t\s*nam/i.test(countries) || (!movie.origin_name && hasVietnameseChars(movie.name));
+
+    let bestCand = null;
+    let bestScore = -Infinity;
+
+    for (const cand of candidates) {
+        if (!cand || (cand.media_type !== 'movie' && cand.media_type !== 'tv')) continue;
+        if (typeof cand.backdrop_path !== 'string' || !cand.backdrop_path.trim()) continue;
+
+        const candTitles = Array.isArray(cand._allTitles) && cand._allTitles.length
+            ? cand._allTitles
+            : [cand.title, cand.name, cand.original_title, cand.original_name].filter(Boolean);
+
+        const { best: titleScore, multiMatchBonus } = scoreCastTitleAgainstTargets(candTitles, targets);
+        if (titleScore < 350) continue;
+
+        let score = titleScore + multiMatchBonus;
+
+        // Media type hint (gentle nudge, never hard-reject)
+        if (rawType === 'series' || rawType === 'hoathinh' || rawType === 'tvshows') {
+            score += cand.media_type === 'tv' ? 75 : -35;
+        } else if (rawType === 'single') {
+            score += cand.media_type === 'movie' ? 75 : -35;
+        }
+
+        // Year proximity (protect against wrong-decade collisions on short/generic titles)
+        const candYear = parseYear(cand.release_date || cand.first_air_date);
+        if (parsedYear && candYear) {
+            const diff = Math.abs(candYear - parsedYear);
+            if (diff === 0) {
+                score += 280;
+            } else if (diff === 1) {
+                score += 160;
+            } else if (diff === 2) {
+                score += 60;
+            } else if (cand.media_type === 'tv' && hasSeasonTag && candYear < parsedYear && (parsedYear - candYear) <= 20) {
+                score += 60;
+            } else if (diff <= 4) {
+                score -= 160;
+            } else {
+                const isMultiWord = targets.some(t => t.tokens.length >= 2);
+                if (cand.media_type === 'tv' && isMultiWord && candYear < parsedYear && (parsedYear - candYear) <= 10) {
+                    score -= 160;
+                } else {
+                    score -= 700;
+                }
+            }
+        }
+
+        if (expectVietnameseOrigin && cand.original_language === 'vi') {
+            score += 160;
+        }
+
+        score += Math.min(80, Math.log10(Math.max(0, Number(cand.vote_count) || 0) + 1) * 24);
+        score += Math.min(40, Math.log10(Math.max(0, Number(cand.popularity) || 0) + 1) * 16);
+
+        if (score > bestScore) {
+            bestScore = score;
+            bestCand = cand;
+        }
+    }
+
+    if (!bestCand || bestScore < 420) return null;
+    return bestCand;
+}
+
+async function resolveTmdbHdBackdrop(movie, opts = {}) {
+    if (!movie || typeof movie !== 'object') return null;
+
+    // 0. Already a native TMDB w1280/original URL
+    const existingHd = [movie.hero_backdrop_url, movie.backdrop_url].find(isTmdbHdBackdropUrl);
+    if (existingHd) {
+        const clean = existingHd.trim();
+        setCachedTmdbBackdrop(movie, clean, TV_BACKDROP_TTL_MS);
+        return clean;
+    }
+
+    // 1. 0ms LRU RAM cache lookup (hits cached 24h, misses cached 6h)
+    const cached = getCachedTmdbBackdrop(movie);
+    if (cached !== undefined) return cached;
+
+    const cacheKeys = getBackdropCacheKeys(movie);
+    const flightKey = cacheKeys[0] || '';
+    if (flightKey && tvBackdropInFlight.has(flightKey)) {
+        return tvBackdropInFlight.get(flightKey);
+    }
+
+    const timeoutMs = Math.max(800, Number(opts.timeoutMs) || 2400);
+
+    const task = (async () => {
+        const rawOrigin = String(movie.origin_name || movie.original_name || '').trim();
+        const rawName = String(movie.name || movie.title || '').trim();
+        const cleanOrigin = cleanTmdbSearchQuery(rawOrigin) || rawOrigin;
+        const cleanName = cleanTmdbSearchQuery(rawName) || rawName;
+        const normOrigin = normalizeCastTitleAscii(cleanOrigin);
+        const normName = normalizeCastTitleAscii(cleanName);
+
+        const targetTitles = [rawOrigin, cleanOrigin, rawName, cleanName];
+        const parenMatch = rawName.match(/\(([^)]+)\)/);
+        if (parenMatch && parenMatch[1]) targetTitles.push(parenMatch[1].trim());
+        const originParenMatch = rawOrigin.match(/\(([^)]+)\)/);
+        if (originParenMatch && originParenMatch[1] && !/^(?:season|part|phần|phan|mùa|mua)\s*\d+/i.test(originParenMatch[1].trim())) {
+            targetTitles.push(originParenMatch[1].trim());
+        }
+
+        // Try origin_name first if distinct & non-empty, else name
+        const queries = [];
+        if (cleanOrigin && (!cleanName || normOrigin !== normName)) {
+            queries.push({
+                query: cleanOrigin,
+                language: hasVietnameseChars(cleanOrigin) ? 'vi-VN' : 'en-US'
+            });
+            if (cleanName) {
+                queries.push({
+                    query: cleanName,
+                    language: hasVietnameseChars(cleanName) ? 'vi-VN' : 'en-US'
+                });
+            }
+        } else if (cleanName) {
+            queries.push({
+                query: cleanName,
+                language: hasVietnameseChars(cleanName) ? 'vi-VN' : 'en-US'
+            });
+        } else if (cleanOrigin) {
+            queries.push({
+                query: cleanOrigin,
+                language: hasVietnameseChars(cleanOrigin) ? 'vi-VN' : 'en-US'
+            });
+        }
+
+        if (queries.length === 0) return null;
+
+        const mergedMap = new Map();
+        const mergeBatch = (list) => {
+            for (const item of list || []) {
+                if (!item || (item.media_type !== 'movie' && item.media_type !== 'tv') || !item.id) continue;
+                const idKey = `${item.media_type}:${item.id}`;
+                const itemTitles = [item.title, item.name, item.original_title, item.original_name].filter(Boolean);
+                const existing = mergedMap.get(idKey);
+                if (existing) {
+                    existing._allTitles = Array.from(new Set([...(existing._allTitles || []), ...itemTitles]));
+                    if (!existing.backdrop_path && item.backdrop_path) existing.backdrop_path = item.backdrop_path;
+                } else {
+                    mergedMap.set(idKey, { ...item, _allTitles: Array.from(new Set(itemTitles)) });
+                }
+            }
+        };
+
+        const startedAt = Date.now();
+        let hadNetworkError = false;
+
+        // First search: origin_name (or name if origin_name is empty/identical)
+        const firstRes = await queryTmdbMultiRaw(queries[0].query, queries[0].language, timeoutMs);
+        if (firstRes.networkError) hadNetworkError = true;
+        mergeBatch(firstRes.results);
+
+        let best = pickBestTmdbBackdropCandidate(Array.from(mergedMap.values()), movie, targetTitles);
+
+        // Fallback search: try Vietnamese/secondary name if distinct and budget allows
+        if (!best && queries.length > 1) {
+            const elapsed = Date.now() - startedAt;
+            const remaining = timeoutMs - elapsed;
+            if (remaining >= 500) {
+                const secondRes = await queryTmdbMultiRaw(queries[1].query, queries[1].language, Math.max(700, remaining));
+                if (secondRes.networkError) hadNetworkError = true;
+                mergeBatch(secondRes.results);
+                best = pickBestTmdbBackdropCandidate(Array.from(mergedMap.values()), movie, targetTitles);
+            }
+        }
+
+        const hdUrl = best ? buildTmdbBackdropUrl(best.backdrop_path) : null;
+        if (hdUrl) {
+            setCachedTmdbBackdrop(movie, hdUrl, TV_BACKDROP_TTL_MS);
+            return hdUrl;
+        }
+
+        if (!hadNetworkError) {
+            setCachedTmdbBackdrop(movie, null, TV_BACKDROP_MISS_TTL_MS);
+        }
+        return null;
+    })().finally(() => {
+        if (flightKey) tvBackdropInFlight.delete(flightKey);
+    });
+
+    if (flightKey) tvBackdropInFlight.set(flightKey, task);
+    return task;
+}
+
+function applyTmdbHdBackdrop(item, hdUrl) {
+    if (!item || !hdUrl) return item;
+    return {
+        ...item,
+        hero_backdrop_url: hdUrl,
+        backdrop_url: hdUrl,
+        thumb_url: item.thumb_url || item.backdrop_url || item.poster_url || ''
+    };
+}
+
+function scoreTvBackdropUrl(url) {
+    if (!url || typeof url !== 'string') return 0;
+    const u = url.trim();
+    if (!u) return 0;
+    if (isTmdbHdBackdropUrl(u)) return 4;
+    if (
+        (/phimimg\.com/i.test(u) && /-thumb(?:-\d+)?\.(webp|jpg|jpeg|png)(\?|$)/i.test(u)) ||
+        (/onflixcdn\.com/i.test(u) && /\/thumbnail(\?|$)/i.test(u)) ||
+        (/momocdn\.net/i.test(u) && /-tbn1\./i.test(u))
+    ) {
+        return 3;
+    }
+    if (
+        (/phimimg\.com/i.test(u) && /-poster(?:-\d+)?\.(webp|jpg|jpeg|png)(\?|$)/i.test(u)) ||
+        (/onflixcdn\.com/i.test(u) && /\/poster(\?|$)/i.test(u)) ||
+        (/momocdn\.net/i.test(u) && /-tbnpo\./i.test(u)) ||
+        /image\.tmdb\.org\/t\/p\/w(342|500|780)\//i.test(u)
+    ) {
+        return 0;
+    }
+    return 2;
+}
+
+async function enrichMoviesWithTmdbBackdrops(movies, { concurrency = 6, overallCapMs = 2800, perItemTimeoutMs = 2400 } = {}) {
+    const hdBySlug = new Map();
+    if (!Array.isArray(movies) || movies.length === 0) return hdBySlug;
+
+    const pending = [];
+    const seen = new Set();
+
+    for (const m of movies) {
+        if (!m || !m.slug || seen.has(m.slug)) continue;
+        seen.add(m.slug);
+        if (isTmdbHdBackdropUrl(m.hero_backdrop_url || m.backdrop_url)) {
+            hdBySlug.set(m.slug, (m.hero_backdrop_url || m.backdrop_url).trim());
+            continue;
+        }
+        const cached = getCachedTmdbBackdrop(m);
+        if (cached !== undefined) {
+            if (cached) hdBySlug.set(m.slug, cached);
+            continue;
+        }
+        pending.push(m);
+    }
+
+    if (pending.length === 0) return hdBySlug;
+
+    const poolPromise = runBoundedPool(pending, concurrency, async (m) => {
+        try {
+            const hdUrl = await resolveTmdbHdBackdrop(m, { timeoutMs: perItemTimeoutMs });
+            if (hdUrl) hdBySlug.set(m.slug, hdUrl);
+        } catch (_) {}
+    });
+
+    await Promise.race([
+        poolPromise,
+        new Promise((resolve) => {
+            const t = setTimeout(resolve, overallCapMs);
+            if (typeof t.unref === 'function') t.unref();
+        })
+    ]);
+
+    return hdBySlug;
+}
+
+// ==========================================
+// 4. TV HOME (90s RAM CACHE + SWR + RICH VIEON LINEUP)
+// ==========================================
+const TV_HOME_TTL_MS = 90 * 1000;
+const TV_HOME_STALE_MS = 15 * 60 * 1000;
+let tvHomeCache = null; // { data, ts }
+let tvHomeInFlight = null;
+
+async function safePhimApiList(cleanPath, timeoutMs = 4000) {
+    try {
+        if (movieRoutes && typeof movieRoutes.fetchPhimApiCached === 'function') {
+            const data = await Promise.race([
+                movieRoutes.fetchPhimApiCached(cleanPath),
+                new Promise(resolve => {
+                    const t = setTimeout(() => resolve(null), timeoutMs);
+                    if (typeof t.unref === 'function') t.unref();
+                })
+            ]);
+            if (data) return data;
+        }
+        const res = await axios.get(`https://phimapi.com${cleanPath.startsWith('/') ? cleanPath : '/' + cleanPath}`, {
+            timeout: timeoutMs,
+            headers: TV_HTTP_HEADERS
+        });
+        return res.data || null;
+    } catch (_) {
+        return null;
+    }
+}
+
+function extractPhimApiItems(payload) {
+    if (!payload) return [];
+    if (Array.isArray(payload.items)) return payload.items;
+    if (Array.isArray(payload.data?.items)) return payload.data.items;
+    return [];
+}
+
+function extractPhimApiTotal(payload) {
+    if (!payload || typeof payload !== 'object') return 0;
+    const pag = payload?.data?.params?.pagination || payload?.pagination || {};
+    const total = Number(pag.totalItems || 0);
+    return Number.isFinite(total) && total > 0 ? total : 0;
+}
+
+async function fetchTrendingItemsFast() {
+    try {
+        const storedTrends = trendsControl.getStoredTrends();
+        if (Array.isArray(storedTrends) && storedTrends.length > 0) {
+            const matched = await Promise.race([
+                trendsControl.matchTrendsWithMovies(storedTrends),
+                new Promise(resolve => {
+                    const t = setTimeout(() => resolve([]), 2500);
+                    if (typeof t.unref === 'function') t.unref();
+                })
+            ]);
+            if (Array.isArray(matched) && matched.length > 0) {
+                return matched;
+            }
+        }
+    } catch (_) {}
+    const freshData = await safePhimApiList('/danh-sach/phim-moi-cap-nhat?page=1', 3500);
+    return extractPhimApiItems(freshData);
+}
+
+async function enrichHeroItem(item, timeoutMs = 2500) {
+    if (!item || !item.slug) return item;
+    const needsEnrich =
+        !isMeaningfulText(item.content, 20) ||
+        !isMeaningfulText(item.time) ||
+        !Array.isArray(item.category) ||
+        item.category.length === 0 ||
+        !Array.isArray(item.country) ||
+        item.country.length === 0 ||
+        !item.rating;
+    if (!needsEnrich) return item;
+
+    const applySourceMeta = (src) => {
+        if (!src || typeof src !== 'object') return item;
+        const nextContent = isMeaningfulText(item.content, 20)
+            ? item.content
+            : stripHtmlTags(src.content || src.description || src.synopsis || '').slice(0, 320);
+        const nextTime = isMeaningfulText(item.time) ? item.time : (isMeaningfulText(src.time) ? String(src.time).trim() : '');
+        const nextCategory = (Array.isArray(item.category) && item.category.length > 0)
+            ? item.category
+            : cleanMetadataList(src.category);
+        const nextCountry = (Array.isArray(item.country) && item.country.length > 0)
+            ? item.country
+            : cleanMetadataList(src.country);
+        const nextRating = item.rating || extractTmdbRating(src);
+        const nextEp = item.episode_current || String(src.episode_current || src.current_episode || '').trim();
+        const roles = resolveTvImageRoles(
+            item.poster_url || src.poster_url || '',
+            item.thumb_url || src.thumb_url || '',
+            item.backdrop_url || src.backdrop_url || ''
+        );
+        return {
+            ...item,
+            content: nextContent,
+            time: nextTime,
+            category: nextCategory,
+            country: nextCountry,
+            rating: nextRating,
+            tmdb_rating: nextRating,
+            episode_current: nextEp,
+            poster_url: item.poster_url || roles.posterUrl,
+            thumb_url: item.thumb_url || roles.thumbUrl,
+            backdrop_url: item.backdrop_url || roles.backdropUrl
+        };
+    };
+
+    // 1. Check RAM caches first (0ms)
+    const cachedDetail = tvMovieDetailCache.get(item.slug);
+    if (cachedDetail && cachedDetail.data?.movie) {
+        return applySourceMeta(cachedDetail.data.movie);
+    }
+    const customHit = customStreams.getBySlug(item.slug, true);
+    if (customHit && isMeaningfulText(customHit.content, 20)) {
+        const merged = applySourceMeta(customHit);
+        if (merged.content && merged.time && merged.category.length > 0 && merged.rating) {
+            return merged;
+        }
+    }
+
+    // 2. Smart candidate slug resolution (handles mismatched 4K slugs like dong-bo-tinh-yeu -> dong-dieu-yeu-thuong)
+    const { primarySlugs, imgAltSlugs, nameAltSlugs } = extractCandidateSlugs(item.slug, item.slug, [item]);
+    const probeSlugs = [...new Set([...imgAltSlugs, ...primarySlugs, ...nameAltSlugs])].slice(0, 2);
+
+    // 3. Bounded parallel upstream fetch (KKPhim + NguonC)
+    const requests = [];
+    for (const sl of probeSlugs) {
+        requests.push(fetchKkPhimDetail(sl, timeoutMs));
+        requests.push(fetchNguonCDetail(sl, Math.min(2200, timeoutMs)));
+    }
+
+    const results = await Promise.allSettled(requests);
+    const hits = results
+        .filter(r => r.status === 'fulfilled' && r.value && r.value.movie)
+        .map(r => r.value);
+
+    // Prefer KKPhim first, then NguonC
+    hits.sort((a, b) => (a.source === 'kkphim' ? -1 : 1) - (b.source === 'kkphim' ? -1 : 1));
+    let enriched = item;
+    for (const hit of hits) {
+        const merged = applySourceMeta(hit.movie);
+        enriched = {
+            ...enriched,
+            content: isMeaningfulText(enriched.content, 20) ? enriched.content : merged.content,
+            time: isMeaningfulText(enriched.time) ? enriched.time : merged.time,
+            category: enriched.category?.length ? enriched.category : merged.category,
+            country: enriched.country?.length ? enriched.country : merged.country,
+            rating: enriched.rating || merged.rating,
+            tmdb_rating: enriched.tmdb_rating || merged.tmdb_rating,
+            episode_current: enriched.episode_current || merged.episode_current,
+            poster_url: enriched.poster_url || merged.poster_url,
+            thumb_url: enriched.thumb_url || merged.thumb_url,
+            backdrop_url: enriched.backdrop_url || merged.backdrop_url
+        };
+        if (isMeaningfulText(enriched.content, 20) && enriched.category?.length && enriched.country?.length) {
+            break;
+        }
+    }
+
+    return enriched;
+}
+
+async function enrichHeroItems(heroList) {
+    if (!Array.isArray(heroList) || heroList.length === 0) return [];
+    const settled = await Promise.race([
+        Promise.allSettled(heroList.map((it) => enrichHeroItem(it, 2400))),
+        new Promise((resolve) => {
+            const t = setTimeout(() => resolve(heroList.map((value) => ({ status: 'fulfilled', value }))), 2800);
+            if (typeof t.unref === 'function') t.unref();
+        })
+    ]);
+    return settled.map((r, idx) => (r.status === 'fulfilled' && r.value ? r.value : heroList[idx]));
+}
+
+function buildSpotlightObject(movie, cfg) {
+    if (!movie || !movie.slug) return null;
+    const catLine = Array.isArray(movie.category) && movie.category.length > 0
+        ? movie.category.slice(0, 3).join(' • ')
+        : '';
+    const fallbackContent = catLine
+        ? `${movie.name}${movie.year ? ` (${movie.year})` : ''} — ${catLine}. Trải nghiệm chất lượng ${movie.quality || 'FHD'} mượt mà trên màn hình lớn APhim TV.`
+        : `${movie.name}${movie.year ? ` (${movie.year})` : ''} — Tuyển chọn chất lượng ${movie.quality || 'FHD'} sắc nét trên APhim TV.`;
+
+    return {
+        id: cfg.id,
+        eyebrow: cfg.eyebrow,
+        slug: movie.slug,
+        name: movie.name,
+        origin_name: movie.origin_name || '',
+        hero_backdrop_url: movie.hero_backdrop_url || '',
+        backdrop_url: movie.backdrop_url || movie.thumb_url || movie.poster_url || '',
+        thumb_url: movie.thumb_url || movie.backdrop_url || movie.poster_url || '',
+        poster_url: movie.poster_url || movie.thumb_url || '',
+        year: movie.year || null,
+        quality: movie.quality || 'FHD',
+        lang: movie.lang || 'Vietsub',
+        episode_current: movie.episode_current || '',
+        time: movie.time || '',
+        rating: movie.rating || null,
+        tmdb_rating: movie.tmdb_rating || movie.rating || null,
+        category: Array.isArray(movie.category) ? movie.category : [],
+        country: Array.isArray(movie.country) ? movie.country : [],
+        content: isMeaningfulText(movie.content, 20) ? movie.content : fallbackContent,
+        ctaLabel: cfg.ctaLabel || 'Xem ngay',
+        ctaCategory: cfg.ctaCategory || '',
+        ctaCountry: cfg.ctaCountry || ''
+    };
+}
+
+async function buildTvHomePayload() {
+    if (tvHomeInFlight) return tvHomeInFlight;
+
+    tvHomeInFlight = (async () => {
+        const hiddenSet = await getHiddenSlugSet();
+        const fourKRaw = load4kCatalog().items || [];
+        const customRaw = customStreams.getAll(true) || [];
+        const biLocalCatalog = loadBilingualCatalogLocal();
+
+        const [
+            trendingRes,
+            latestRes,
+            seriesRes,
+            singleRes,
+            animeRes,
+            cinemaRes,
+            krRes,
+            cnRes,
+            usRes,
+            vnRes,
+            bilingualRes
+        ] = await Promise.allSettled([
+            fetchTrendingItemsFast(),
+            safePhimApiList('/danh-sach/phim-moi-cap-nhat?page=1', 4000),
+            safePhimApiList('/v1/api/danh-sach/phim-bo?page=1&limit=20', 4000),
+            safePhimApiList('/v1/api/danh-sach/phim-le?page=1&limit=20', 4000),
+            safePhimApiList('/v1/api/danh-sach/hoat-hinh?page=1&limit=20', 4000),
+            safePhimApiList('/v1/api/danh-sach/phim-chieu-rap?page=1&limit=20', 4000),
+            safePhimApiList('/v1/api/quoc-gia/han-quoc?page=1&limit=20', 4000),
+            safePhimApiList('/v1/api/quoc-gia/trung-quoc?page=1&limit=20', 4000),
+            safePhimApiList('/v1/api/quoc-gia/au-my?page=1&limit=20', 4000),
+            safePhimApiList('/v1/api/quoc-gia/viet-nam?page=1&limit=20', 4000),
+            Promise.race([
+                Promise.resolve(bilingualService.fetchBilingualMoviesPage(1)),
+                new Promise(resolve => {
+                    const t = setTimeout(() => resolve(null), 2500);
+                    if (typeof t.unref === 'function') t.unref();
+                })
+            ])
+        ]);
+
+        const fourKItems = dedupeAndFilterItems(
+            fourKRaw.map(m => normalizeTvMovieItem(m, { force4k: true })),
+            hiddenSet,
+            20
+        );
+
+        const customItems = dedupeAndFilterItems(
+            customRaw.map(m => normalizeTvMovieItem(m)),
+            hiddenSet,
+            18
+        );
+
+        const latestPayload = latestRes.status === 'fulfilled' ? latestRes.value : null;
+        const latestRaw = extractPhimApiItems(latestPayload);
+        const latestItems = dedupeAndFilterItems(latestRaw, hiddenSet, 20);
+
+        const trendingRaw = trendingRes.status === 'fulfilled' && Array.isArray(trendingRes.value)
+            ? trendingRes.value
+            : [];
+        const trendingItems = dedupeAndFilterItems([...trendingRaw, ...latestRaw], hiddenSet, 20);
+
+        const seriesPayload = seriesRes.status === 'fulfilled' ? seriesRes.value : null;
+        const seriesItems = dedupeAndFilterItems(extractPhimApiItems(seriesPayload), hiddenSet, 20);
+
+        const singlePayload = singleRes.status === 'fulfilled' ? singleRes.value : null;
+        const singleItems = dedupeAndFilterItems(extractPhimApiItems(singlePayload), hiddenSet, 20);
+
+        const animePayload = animeRes.status === 'fulfilled' ? animeRes.value : null;
+        const animeItems = dedupeAndFilterItems(extractPhimApiItems(animePayload), hiddenSet, 20);
+
+        const cinemaPayload = cinemaRes.status === 'fulfilled' ? cinemaRes.value : null;
+        const cinemaUpstream = extractPhimApiItems(cinemaPayload);
+        const cinemaItems = dedupeAndFilterItems([...customItems, ...cinemaUpstream, ...singleItems], hiddenSet, 20);
+
+        const krPayload = krRes.status === 'fulfilled' ? krRes.value : null;
+        const krItems = dedupeAndFilterItems(extractPhimApiItems(krPayload), hiddenSet, 20);
+
+        const cnPayload = cnRes.status === 'fulfilled' ? cnRes.value : null;
+        const cnItems = dedupeAndFilterItems(extractPhimApiItems(cnPayload), hiddenSet, 20);
+
+        const usPayload = usRes.status === 'fulfilled' ? usRes.value : null;
+        const usItems = dedupeAndFilterItems(extractPhimApiItems(usPayload), hiddenSet, 20);
+
+        const vnPayload = vnRes.status === 'fulfilled' ? vnRes.value : null;
+        const vnItems = dedupeAndFilterItems(extractPhimApiItems(vnPayload), hiddenSet, 20);
+
+        const bilingualRaw = bilingualRes.status === 'fulfilled' && Array.isArray(bilingualRes.value?.items)
+            ? bilingualRes.value.items
+            : biLocalCatalog.slice(0, 20);
+        const bilingualItems = dedupeAndFilterItems(
+            bilingualRaw.map(m => normalizeTvMovieItem(m, { forceBilingual: true })),
+            hiddenSet,
+            20
+        );
+
+        // Hero banner: ưu tiên top phim 4K + Custom VIP + Thịnh Hành có ảnh đẹp
+        const heroPool = [
+            ...fourKItems.slice(0, 4),
+            ...customItems.slice(0, 2),
+            ...trendingItems.slice(0, 4),
+            ...bilingualItems.slice(0, 2)
+        ];
+        const rawHero = dedupeAndFilterItems(heroPool, hiddenSet, 6);
+
+        // Pick 3 distinct Spotlight featured movies (1: 4K Exclusive, 2: Bilingual/Cinema, 3: Korean/Chinese Hot)
+        const pickDistinctSpotlight = (pool, usedSet) => {
+            const withArt = (pool || []).find(m => m && m.slug && !usedSet.has(m.slug) && m.backdrop_url);
+            if (withArt) return withArt;
+            return (pool || []).find(m => m && m.slug && !usedSet.has(m.slug)) || null;
+        };
+
+        const spotlightUsed = new Set(rawHero[0] ? [rawHero[0].slug] : []);
+        const spot1Raw = pickDistinctSpotlight([...fourKItems.slice(1), ...customItems, ...fourKItems], spotlightUsed);
+        if (spot1Raw) spotlightUsed.add(spot1Raw.slug);
+
+        const spot2Raw = pickDistinctSpotlight([...bilingualItems, ...cinemaItems, ...usItems], spotlightUsed);
+        if (spot2Raw) spotlightUsed.add(spot2Raw.slug);
+
+        const spot3Raw = pickDistinctSpotlight([...krItems, ...cnItems, ...trendingItems], spotlightUsed);
+        if (spot3Raw) spotlightUsed.add(spot3Raw.slug);
+
+        // Pre-select distinct top candidate movies for the 8 Cinema Hub collection tiles
+        const biTotalCount = biLocalCatalog.length || Number(bilingualRes.value?.pagination?.totalItems || 0) || bilingualItems.length;
+        const collectionSpecs = [
+            {
+                id: 'phim-4k',
+                title: 'Phim 4K Siêu Nét',
+                subtitle: 'Ultra HD & R2 VIP tốc độ cao',
+                kicker: 'ULTRA HD 4K',
+                category: 'phim-4k',
+                country: '',
+                accent: '#D4A843',
+                pool: fourKItems,
+                count: fourKRaw.length || fourKItems.length
+            },
+            {
+                id: 'han-quoc',
+                title: 'Phim Hàn Quốc',
+                subtitle: 'K-Drama tâm lý, hình sự & lãng mạn',
+                kicker: 'K-DRAMA',
+                category: '',
+                country: 'han-quoc',
+                accent: '#20C952',
+                pool: krItems,
+                count: extractPhimApiTotal(krPayload) || krItems.length
+            },
+            {
+                id: 'trung-quoc',
+                title: 'Phim Trung Quốc',
+                subtitle: 'Cổ trang, tiên hiệp & ngôn tình hot',
+                kicker: 'C-DRAMA',
+                category: '',
+                country: 'trung-quoc',
+                accent: '#E56B6F',
+                pool: cnItems,
+                count: extractPhimApiTotal(cnPayload) || cnItems.length
+            },
+            {
+                id: 'au-my',
+                title: 'Phim Âu Mỹ',
+                subtitle: 'Bom tấn Hollywood & series ăn khách',
+                kicker: 'HOLLYWOOD',
+                category: '',
+                country: 'au-my',
+                accent: '#3B82F6',
+                pool: usItems,
+                count: extractPhimApiTotal(usPayload) || usItems.length
+            },
+            {
+                id: 'chieu-rap',
+                title: 'Phim Chiếu Rạp',
+                subtitle: 'Điện ảnh màn ảnh rộng tuyển chọn',
+                kicker: 'BOX OFFICE',
+                category: 'chieu-rap',
+                country: '',
+                accent: '#F59E0B',
+                pool: cinemaItems,
+                count: (extractPhimApiTotal(cinemaPayload) || cinemaItems.length) + customRaw.length
+            },
+            {
+                id: 'hoat-hinh',
+                title: 'Hoạt Hình & Anime',
+                subtitle: 'Anime Nhật Bản & hoạt hình 3D',
+                kicker: 'ANIME & GIA ĐÌNH',
+                category: 'hoat-hinh',
+                country: '',
+                accent: '#A855F7',
+                pool: animeItems,
+                count: extractPhimApiTotal(animePayload) || animeItems.length
+            },
+            {
+                id: 'song-ngu',
+                title: 'Phim Song Ngữ',
+                subtitle: 'Phụ đề kép Anh - Việt chuẩn xác',
+                kicker: 'PHỤ ĐỀ KÉP',
+                category: 'song-ngu',
+                country: '',
+                accent: '#14B8A6',
+                pool: bilingualItems,
+                count: biTotalCount
+            },
+            {
+                id: 'viet-nam',
+                title: 'Phim Việt Nam',
+                subtitle: 'Điện ảnh & truyền hình Việt đặc sắc',
+                kicker: 'ĐIỆN ẢNH VIỆT',
+                category: '',
+                country: 'viet-nam',
+                accent: '#EF4444',
+                pool: vnItems,
+                count: extractPhimApiTotal(vnPayload) || vnItems.length
+            }
+        ];
+
+        const prePickedCollectionMovies = [];
+        const preUsedColSlugs = new Set();
+        for (const spec of collectionSpecs) {
+            const topSlice = (spec.pool || []).slice(0, 3);
+            const fallbackSlice = (spec.pool || []).slice(3, 10);
+            const pickBestUnused = (list) => list.find(m => m && m.slug && !preUsedColSlugs.has(m.slug) && (m.backdrop_url || m.thumb_url));
+            const chosen = pickBestUnused(topSlice) || pickBestUnused(fallbackSlice) || topSlice[0] || null;
+            if (chosen && chosen.slug) {
+                preUsedColSlugs.add(chosen.slug);
+                prePickedCollectionMovies.push(chosen);
+            }
+        }
+
+        // Enrich Hero (6) + Spotlights (3) metadata AND TMDB Native w1280 HD Backdrops IN PARALLEL (2.8s cap!)
+        const enrichTargets = dedupeAndFilterItems(
+            [...rawHero, spot1Raw, spot2Raw, spot3Raw].filter(Boolean),
+            hiddenSet,
+            10
+        );
+        const tmdbBackdropTargets = dedupeAndFilterItems(
+            [...rawHero, spot1Raw, spot2Raw, spot3Raw, ...prePickedCollectionMovies].filter(Boolean),
+            hiddenSet,
+            18
+        );
+
+        const [enrichedBatch, tmdbHdBySlug] = await Promise.all([
+            enrichHeroItems(enrichTargets),
+            enrichMoviesWithTmdbBackdrops(tmdbBackdropTargets, {
+                concurrency: 6,
+                overallCapMs: 2800,
+                perItemTimeoutMs: 2400
+            })
+        ]);
+
+        const richBySlug = new Map(
+            enrichedBatch.map((h) => {
+                const hdUrl = tmdbHdBySlug.get(h.slug) || getCachedTmdbBackdrop(h) || null;
+                return [h.slug, hdUrl ? applyTmdbHdBackdrop(h, hdUrl) : h];
+            })
+        );
+
+        const resolveRichMovie = (rawMovie) => {
+            if (!rawMovie) return null;
+            const rich = richBySlug.get(rawMovie.slug) || rawMovie;
+            if (rich.hero_backdrop_url) return rich;
+            const hdUrl = tmdbHdBySlug.get(rich.slug) || getCachedTmdbBackdrop(rich) || null;
+            return hdUrl ? applyTmdbHdBackdrop(rich, hdUrl) : rich;
+        };
+
+        const hero = rawHero.map(resolveRichMovie);
+
+        const spotlights = [
+            spot1Raw ? buildSpotlightObject(resolveRichMovie(spot1Raw), {
+                id: 'spotlight-4k',
+                eyebrow: 'TUYỂN TẬP ĐỘC QUYỀN 4K',
+                ctaLabel: 'Xem ngay bản 4K',
+                ctaCategory: 'phim-4k',
+                ctaCountry: ''
+            }) : null,
+            spot2Raw ? buildSpotlightObject(resolveRichMovie(spot2Raw), {
+                id: 'spotlight-song-ngu-rap',
+                eyebrow: 'PHIM SONG NGỮ & CHIẾU RẠP NỔI BẬT',
+                ctaLabel: 'Xem ngay',
+                ctaCategory: spot2Raw.is_bilingual ? 'song-ngu' : 'chieu-rap',
+                ctaCountry: ''
+            }) : null,
+            spot3Raw ? buildSpotlightObject(resolveRichMovie(spot3Raw), {
+                id: 'spotlight-chau-a',
+                eyebrow: 'PHIM HÀN - TRUNG ĐANG GÂY SỐT',
+                ctaLabel: 'Khám phá ngay',
+                ctaCategory: '',
+                ctaCountry: 'han-quoc'
+            }) : null
+        ].filter(Boolean);
+
+        // 8 Curated Cinema Hub Tiles with distinct HD/landscape artwork + editorial kicker
+        const usedCollectionSlugs = new Set();
+        const usedCollectionImages = new Set();
+        let prevCollectionImage = '';
+
+        const pickCollectionArtwork = (pool) => {
+            const items = Array.isArray(pool) ? pool : [];
+            const scoreCandidate = (m) => {
+                if (!m || !m.slug) return null;
+                const hdUrl = m.hero_backdrop_url || tmdbHdBySlug.get(m.slug) || getCachedTmdbBackdrop(m) || '';
+                const fallbackThumb = m.thumb_url || m.backdrop_url || m.poster_url || '';
+                const bestUrl = hdUrl || m.backdrop_url || fallbackThumb;
+                if (!bestUrl) return null;
+                return {
+                    slug: m.slug,
+                    backdropUrl: bestUrl,
+                    thumbUrl: fallbackThumb || bestUrl,
+                    tier: scoreTvBackdropUrl(bestUrl)
+                };
+            };
+
+            const selectFromSlice = (slice, requireGloballyDistinct) => {
+                let best = null;
+                for (const m of slice) {
+                    const cand = scoreCandidate(m);
+                    if (!cand) continue;
+                    if (cand.backdropUrl === prevCollectionImage) continue;
+                    if (requireGloballyDistinct && (usedCollectionSlugs.has(cand.slug) || usedCollectionImages.has(cand.backdropUrl))) {
+                        continue;
+                    }
+                    if (!best || cand.tier > best.tier) {
+                        best = cand;
+                        if (best.tier >= 4) break;
+                    }
+                }
+                return best;
+            };
+
+            const top3 = items.slice(0, 3);
+            const rest = items.slice(3, 16);
+            const chosen =
+                selectFromSlice(top3, true) ||
+                selectFromSlice(rest, true) ||
+                selectFromSlice(top3, false) ||
+                selectFromSlice(rest, false) ||
+                (items[0] ? scoreCandidate(items[0]) : null);
+
+            if (chosen) {
+                usedCollectionSlugs.add(chosen.slug);
+                usedCollectionImages.add(chosen.backdropUrl);
+                prevCollectionImage = chosen.backdropUrl;
+                return { backdrop_url: chosen.backdropUrl, thumb_url: chosen.thumbUrl };
+            }
+            return { backdrop_url: '', thumb_url: '' };
+        };
+
+        const collections = collectionSpecs.map((spec) => {
+            const art = pickCollectionArtwork(spec.pool);
+            return {
+                id: spec.id,
+                title: spec.title,
+                subtitle: spec.subtitle,
+                kicker: spec.kicker,
+                category: spec.category,
+                country: spec.country,
+                accent: spec.accent,
+                count: spec.count,
+                backdrop_url: art.backdrop_url,
+                thumb_url: art.thumb_url
+            };
+        });
+
+        const hydrateRowItems = (list) =>
+            (list || []).map((it) => {
+                const rich = richBySlug.get(it.slug);
+                const cachedHd = !rich?.hero_backdrop_url ? (tmdbHdBySlug.get(it.slug) || getCachedTmdbBackdrop(it) || '') : '';
+                if (!rich && !cachedHd) return it;
+                const heroHd = rich?.hero_backdrop_url || cachedHd || '';
+                return {
+                    ...it,
+                    ...(heroHd ? { hero_backdrop_url: heroHd, backdrop_url: heroHd } : {}),
+                    content: it.content || rich?.content || '',
+                    time: it.time || rich?.time || '',
+                    category: (it.category && it.category.length > 0) ? it.category : (rich?.category || []),
+                    country: (it.country && it.country.length > 0) ? it.country : (rich?.country || []),
+                    rating: it.rating || rich?.rating || null,
+                    tmdb_rating: it.tmdb_rating || rich?.tmdb_rating || null
+                };
+            });
+
+        const candidateRows = [
+            { id: 'thinh-hanh', title: 'Thịnh Hành 24h', category: 'phim-moi', country: '', items: hydrateRowItems(trendingItems) },
+            { id: 'phim-4k', title: 'Phim 4K Siêu Nét', category: 'phim-4k', country: '', items: hydrateRowItems(fourKItems) },
+            { id: 'han-quoc', title: 'Phim Hàn Quốc Đang Hot', category: '', country: 'han-quoc', items: hydrateRowItems(krItems) },
+            { id: 'trung-quoc', title: 'Phim Trung Quốc Đặc Sắc', category: '', country: 'trung-quoc', items: hydrateRowItems(cnItems) },
+            { id: 'au-my', title: 'Phim Âu Mỹ Bom Tấn', category: '', country: 'au-my', items: hydrateRowItems(usItems) },
+            { id: 'phim-moi', title: 'Phim Mới Cập Nhật', category: 'phim-moi', country: '', items: hydrateRowItems(latestItems) },
+            { id: 'phim-bo', title: 'Phim Bộ Đặc Sắc', category: 'phim-bo', country: '', items: hydrateRowItems(seriesItems) },
+            { id: 'phim-le', title: 'Phim Lẻ Tuyển Chọn', category: 'phim-le', country: '', items: hydrateRowItems(singleItems) },
+            { id: 'chieu-rap', title: 'Phim Chiếu Rạp', category: 'chieu-rap', country: '', items: hydrateRowItems(cinemaItems) },
+            { id: 'hoat-hinh', title: 'Hoạt Hình & Anime', category: 'hoat-hinh', country: '', items: hydrateRowItems(animeItems) },
+            { id: 'song-ngu', title: 'Phim Song Ngữ Anh - Việt', category: 'song-ngu', country: '', items: hydrateRowItems(bilingualItems) },
+            { id: 'viet-nam', title: 'Phim Việt Nam Nổi Bật', category: '', country: 'viet-nam', items: hydrateRowItems(vnItems) }
+        ];
+
+        const rows = candidateRows.filter(r => Array.isArray(r.items) && r.items.length > 0);
+        const payload = { success: true, hero, collections, spotlights, rows };
+
+        if (rows.length > 0) {
+            tvHomeCache = { data: payload, ts: Date.now() };
+        }
+        return payload;
+    })().finally(() => {
+        tvHomeInFlight = null;
+    });
+
+    return tvHomeInFlight;
+}
+
+router.get('/home', async (req, res) => {
+    try {
+        const now = Date.now();
+        if (tvHomeCache) {
+            const age = now - tvHomeCache.ts;
+            if (age < TV_HOME_TTL_MS) {
+                res.setHeader('X-TV-Cache', 'HIT');
+                res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=90, stale-while-revalidate=300');
+                return res.json(tvHomeCache.data);
+            }
+            if (age < TV_HOME_STALE_MS) {
+                buildTvHomePayload().catch(() => {});
+                res.setHeader('X-TV-Cache', 'STALE');
+                res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=90, stale-while-revalidate=300');
+                return res.json(tvHomeCache.data);
+            }
+        }
+
+        const payload = await buildTvHomePayload();
+        res.setHeader('X-TV-Cache', 'MISS');
+        res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=90, stale-while-revalidate=300');
+        return res.json(payload);
+    } catch (err) {
+        console.error('[TV Home]', err.message);
+        if (tvHomeCache && tvHomeCache.data) {
+            return res.json(tvHomeCache.data);
+        }
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(500).json({
+            success: false,
+            hero: [],
+            collections: [],
+            spotlights: [],
+            rows: [],
+            message: 'Không thể tải trang chủ Smart TV lúc này.'
+        });
+    }
+});
+
+// ==========================================
+// 5. TV MOVIE DETAIL (Bulletproof Cross-CDN Resolver + Custom R2 + Bilingual + Related)
+// ==========================================
+function normalizeSubtitleTracks(rawSubs, apiOrigin, epSlug = '') {
+    if (!Array.isArray(rawSubs)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const s of rawSubs) {
+        if (!s) continue;
+        const url = resolveTvMediaUrl(s.url || s.src || s.direct_url || '', apiOrigin);
+        if (!url) continue;
+        const directUrl = s.direct_url ? resolveTvMediaUrl(s.direct_url, apiOrigin) : url;
+        const lang = String(s.language || s.lang || s.srclang || 'vi').toLowerCase().trim();
+        const key = `${lang}|${url}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({
+            label: String(s.label || s.name || (lang === 'en' ? 'English' : 'Tiếng Việt')).trim(),
+            language: lang,
+            url,
+            direct_url: directUrl,
+            ...(epSlug ? { episode_slug: epSlug } : {})
+        });
+    }
+    return out;
+}
+
+function normalizeEpisodeServers(servers, apiOrigin) {
+    if (!Array.isArray(servers)) return [];
+    const normalized = [];
+    for (const sv of servers) {
+        if (!sv || !Array.isArray(sv.server_data) || sv.server_data.length === 0) continue;
+        const serverData = sv.server_data
+            .map((ep, idx) => {
+                if (!ep) return null;
+                const epName = String(ep.name || `Tập ${idx + 1}`).trim();
+                const epSlug = String(ep.slug || `tap-${idx + 1}`).trim().toLowerCase();
+                const linkM3u8 = resolveTvMediaUrl(ep.link_m3u8 || '', apiOrigin);
+                const linkEmbed = resolveTvMediaUrl(ep.link_embed || '', apiOrigin);
+                if (!linkM3u8 && !linkEmbed) return null;
+                return {
+                    name: epName,
+                    slug: epSlug,
+                    link_m3u8: linkM3u8,
+                    link_embed: linkEmbed,
+                    subtitles: normalizeSubtitleTracks(ep.subtitles, apiOrigin, epSlug)
+                };
+            })
+            .filter(Boolean);
+
+        if (serverData.length === 0) continue;
+        normalized.push({
+            server_name: String(sv.server_name || 'Server Chính').trim(),
+            is_custom: Boolean(sv.is_custom),
+            is_bilingual: Boolean(sv.is_bilingual),
+            server_data: serverData
+        });
+    }
+    return normalized;
+}
+
+function pickRelatedMovies(currentSlug, categories = [], limit = 12, extraExclude = []) {
+    const cleanCurrent = String(currentSlug || '').toLowerCase().trim();
+    const seen = new Set([cleanCurrent, ...(extraExclude || []).map(s => String(s || '').toLowerCase().trim())].filter(Boolean));
+    const targetCats = new Set((categories || []).map(c => normalizeSearchText(c)).filter(Boolean));
+
+    const matchedByCat = [];
+    const generalPool = [];
+
+    const addFromPool = (pool, opts = {}) => {
+        for (const raw of pool || []) {
+            if (!raw || !raw.slug) continue;
+            const item = normalizeTvMovieItem(raw, opts);
+            if (!item || seen.has(item.slug)) continue;
+            seen.add(item.slug);
+            const itemCats = Array.isArray(item.category) ? item.category : [];
+            const hasOverlap = targetCats.size > 0 && itemCats.some(c => targetCats.has(normalizeSearchText(c)));
+            if (hasOverlap) {
+                matchedByCat.push(item);
+            } else {
+                generalPool.push(item);
+            }
+            if (matchedByCat.length + generalPool.length >= limit * 4) break;
+        }
+    };
+
+    // 1. Ưu tiên lấy từ cache Home (nhanh, ảnh 16:9 chuẩn, đầy đủ category)
+    if (tvHomeCache && tvHomeCache.data && Array.isArray(tvHomeCache.data.rows)) {
+        for (const row of tvHomeCache.data.rows) {
+            addFromPool(row.items);
+        }
+    }
+
+    // 2. Bổ sung từ 4K catalog & Song Ngữ catalog (luôn có sẵn kể cả cold-start)
+    addFromPool(load4kCatalog().items, { force4k: true });
+    addFromPool(loadBilingualCatalogLocal().slice(0, 40), { forceBilingual: true });
+
+    // 3. Nếu vẫn thiếu, lấy thêm từ local sitemap catalog
+    if (matchedByCat.length + generalPool.length < limit) {
+        addFromPool(getLocalSeoCatalog().slice(0, 60));
+    }
+
+    // Xoay deterministically phần general theo hash của currentSlug để mỗi phim có dải đề xuất đa dạng
+    let rotatedGeneral = generalPool;
+    if (generalPool.length > limit) {
+        let hash = 0;
+        for (let i = 0; i < cleanCurrent.length; i++) {
+            hash = ((hash << 5) - hash) + cleanCurrent.charCodeAt(i);
+            hash |= 0;
+        }
+        const offset = Math.abs(hash) % Math.max(1, generalPool.length - limit);
+        rotatedGeneral = [...generalPool.slice(offset), ...generalPool.slice(0, offset)];
+    }
+
+    return [...matchedByCat, ...rotatedGeneral].slice(0, limit);
+}
+
+router.get('/movie/:slug', async (req, res) => {
+    try {
+        const rawSlug = String(req.params.slug || '').trim().toLowerCase();
+        if (!rawSlug || rawSlug.length > 200 || /[^a-z0-9_-]/.test(rawSlug)) {
+            return res.status(400).json({ success: false, message: 'Slug phim không hợp lệ.' });
+        }
+
+        const apiOrigin = getApiOrigin(req);
+        let querySlug = rawSlug;
+        try {
+            const cSlug = bilingualService.getCanonicalSlug(rawSlug);
+            if (cSlug) querySlug = cSlug;
+        } catch (_) {}
+
+        // Step f (fast path): 5-min RAM cache hit (<2ms)
+        const cached = tvMovieDetailCache.get(rawSlug) || tvMovieDetailCache.get(querySlug);
+        if (cached && (Date.now() - cached.ts < (cached.ttlMs || TV_MOVIE_CACHE_TTL_MS))) {
+            let cachedMovie = cached.data.movie;
+            if (cachedMovie && !isTmdbHdBackdropUrl(cachedMovie.hero_backdrop_url)) {
+                const cachedHd = getCachedTmdbBackdrop(cachedMovie);
+                if (cachedHd) {
+                    cachedMovie = applyTmdbHdBackdrop(cachedMovie, cachedHd);
+                    cached.data.movie = cachedMovie;
+                }
+            }
+            const hydratedEpisodes = normalizeEpisodeServers(cached.data.rawEpisodes, apiOrigin);
+            const hydratedSubs = collectTopLevelSubtitles(hydratedEpisodes);
+            res.setHeader('X-TV-Cache', 'HIT');
+            res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300, stale-while-revalidate=600');
+            return res.json({
+                success: true,
+                movie: cachedMovie,
+                episodes: hydratedEpisodes,
+                subtitles: hydratedSubs,
+                related: cached.data.related
+            });
+        }
+
+        // Step a: Inspect local RAM catalogs (customStreams, phim4k_catalog, bilingual_catalog, homeCache, seoCatalog)
+        const localRecords = lookupLocalCatalogRecords(rawSlug, querySlug);
+        const customItem = localRecords.find(r => r.source === 'custom')?.data || null;
+        const localMetaList = localRecords.map(r => r.data);
+
+        // Step b: Extract image-embedded alt slugs (phimimg.com/uploads/movies/.../<altSlug>-(thumb|poster).webp) + title slug variants
+        const { primarySlugs, imgAltSlugs, nameAltSlugs } = extractCandidateSlugs(rawSlug, querySlug, localMetaList);
+
+        const kkHits = [];
+        const opHits = [];
+        const ncHits = [];
+        const triedCdnSlugs = new Set();
+        const triedDirectSlugs = new Set();
+
+        const recordCdnBatch = (slug, batch) => {
+            triedDirectSlugs.add(slug);
+            triedCdnSlugs.add(`kkphim:${slug}`);
+            triedCdnSlugs.add(`ophim:${slug}`);
+            triedCdnSlugs.add(`nguonc:${slug}`);
+            if (batch?.kk) kkHits.push(batch.kk);
+            if (batch?.op) opHits.push(batch.op);
+            if (batch?.nc) ncHits.push(batch.nc);
+        };
+
+        const countUpstreamEpisodes = () => {
+            let total = 0;
+            for (const h of [...kkHits, ...opHits, ...ncHits]) {
+                if (Array.isArray(h?.servers)) {
+                    for (const sv of h.servers) total += sv?.server_data?.length || 0;
+                }
+            }
+            return total;
+        };
+
+        const hasGoodContent = () => {
+            if (isMeaningfulText(customItem?.content, 30)) return true;
+            for (const h of [...kkHits, ...opHits, ...ncHits]) {
+                if (isMeaningfulText(h?.movie?.content, 30)) return true;
+            }
+            return false;
+        };
+
+        // Step c (Wave 1): Parallel fetch KKPhim + OPhim + NguonC for querySlug AND top image-embedded altSlug!
+        const wave1Slugs = [];
+        for (const s of [...primarySlugs.slice(0, 1), ...imgAltSlugs.slice(0, 1)]) {
+            if (s && !wave1Slugs.includes(s)) wave1Slugs.push(s);
+        }
+        if (wave1Slugs.length === 0) wave1Slugs.push(querySlug);
+
+        const wave1Batches = await Promise.all(
+            wave1Slugs.map(sl => fetchSlugAcrossCdns(sl, { kk: 3500, op: 2500, nc: 3000 }))
+        );
+        wave1Slugs.forEach((sl, idx) => recordCdnBatch(sl, wave1Batches[idx]));
+
+        // Step c2 (Wave 2): If still missing episodes OR rich content, probe remaining image/title slug candidates
+        if (countUpstreamEpisodes() === 0 || !hasGoodContent()) {
+            const wave2Slugs = [...imgAltSlugs.slice(1), ...primarySlugs.slice(1), ...nameAltSlugs]
+                .filter(s => s && !triedDirectSlugs.has(s))
+                .slice(0, 2);
+
+            if (wave2Slugs.length > 0) {
+                const wave2Batches = await Promise.all(
+                    wave2Slugs.map(sl => fetchSlugAcrossCdns(sl, { kk: 2800, op: 2200, nc: 2600 }))
+                );
+                wave2Slugs.forEach((sl, idx) => recordCdnBatch(sl, wave2Batches[idx]));
+            }
+        }
+
+        // Step d (Wave 3): Fast parallel upstream search by origin_name and/or name if STILL missing episodes or content
+        if (countUpstreamEpisodes() === 0 || !hasGoodContent()) {
+            const searchClues = [
+                ...localMetaList,
+                ...kkHits.map(h => h.movie),
+                ...opHits.map(h => h.movie),
+                ...ncHits.map(h => h.movie)
+            ].filter(Boolean);
+
+            // If no local/upstream title existed at all, use cleaned slug text as search clue
+            if (searchClues.length === 0) {
+                searchClues.push({ name: rawSlug.replace(/[-_]+/g, ' ') });
+            }
+
+            const bestMatches = await searchUpstreamBestMatches(searchClues, triedCdnSlugs, 2600);
+            if (bestMatches.length > 0) {
+                const detailTasks = bestMatches.map(async (m) => {
+                    triedCdnSlugs.add(`${m.cdn}:${m.slug}`);
+                    if (m.cdn === 'kkphim') return { cdn: 'kkphim', hit: await fetchKkPhimDetail(m.slug, 2800) };
+                    if (m.cdn === 'ophim') return { cdn: 'ophim', hit: await fetchOphimDetail(m.slug, 2400) };
+                    if (m.cdn === 'nguonc') return { cdn: 'nguonc', hit: await fetchNguonCDetail(m.slug, 2800) };
+                    return { cdn: m.cdn, hit: null };
+                });
+
+                const resolved = await Promise.allSettled(detailTasks);
+                for (const r of resolved) {
+                    if (r.status !== 'fulfilled' || !r.value?.hit) continue;
+                    const { cdn, hit } = r.value;
+                    if (cdn === 'kkphim') kkHits.push(hit);
+                    else if (cdn === 'ophim') opHits.push(hit);
+                    else if (cdn === 'nguonc') ncHits.push(hit);
+                }
+
+                // If one CDN found a strong matched slug, also grab backup servers from KKPhim/NguonC on that matched slug if still sparse
+                const topMatchedSlug = bestMatches[0]?.slug;
+                if (topMatchedSlug && countUpstreamEpisodes() === 0 && !triedDirectSlugs.has(topMatchedSlug)) {
+                    const extraBatch = await fetchSlugAcrossCdns(topMatchedSlug, { kk: 2600, op: 2000, nc: 2400 });
+                    recordCdnBatch(topMatchedSlug, extraBatch);
+                }
+            }
+        }
+
+        // Collect all upstream servers ordered KKPhim -> OPhim -> NguonC and deduplicate
+        const rawUpstreamServers = [];
+        for (const h of [...kkHits, ...opHits, ...ncHits]) {
+            if (Array.isArray(h?.servers)) {
+                for (const sv of h.servers) rawUpstreamServers.push(sv);
+            }
+        }
+        const upstreamServers = dedupeUpstreamServers(rawUpstreamServers);
+
+        const allMetaSources = [
+            customItem,
+            ...kkHits.map(h => h.movie),
+            ...opHits.map(h => h.movie),
+            ...ncHits.map(h => h.movie),
+            ...localMetaList.filter(m => m !== customItem)
+        ].filter(Boolean);
+
+        if (allMetaSources.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: 'Không tìm thấy thông tin phim.'
+            });
+        }
+
+        const mergedMeta = mergeRichMovieSources(allMetaSources);
+        const resolvedUpstreamSlug = kkHits[0]?.slug || opHits[0]?.slug || ncHits[0]?.slug || querySlug;
+
+        // Step e1: Bilingual Subtitles lookup (check querySlug & resolvedUpstreamSlug)
+        let bilingualServer = null;
+        try {
+            const biSet = getBilingualSlugSet();
+            const isBi = biSet.has(rawSlug) ||
+                biSet.has(querySlug) ||
+                biSet.has(resolvedUpstreamSlug) ||
+                bilingualService.isBilingualCandidate(querySlug, mergedMeta) ||
+                Boolean(bilingualService.getBilingualCached(querySlug)) ||
+                Boolean(resolvedUpstreamSlug !== querySlug && bilingualService.getBilingualCached(resolvedUpstreamSlug));
+
+            if (isBi) {
+                const epCount = upstreamServers[0]?.server_data?.length || 0;
+                const biLookupSlug = (biSet.has(resolvedUpstreamSlug) && !biSet.has(querySlug))
+                    ? resolvedUpstreamSlug
+                    : querySlug;
+                bilingualServer = await Promise.race([
+                    bilingualService.getBilingualServer(
+                        biLookupSlug,
+                        mergedMeta.name || '',
+                        mergedMeta.origin_name || '',
+                        mergedMeta.year,
+                        mergedMeta.type || '',
+                        epCount
+                    ),
+                    new Promise(resolve => {
+                        const t = setTimeout(() => resolve(null), 2400);
+                        if (typeof t.unref === 'function') t.unref();
+                    })
+                ]);
+
+                if (bilingualServer && Array.isArray(bilingualServer.server_data) && bilingualServer.server_data.length > 0) {
+                    const needsStreamPatch = bilingualServer.server_data.some(ep =>
+                        !ep.link_m3u8 ||
+                        ep.link_m3u8.includes('chophim') ||
+                        ep.link_m3u8.includes('stringdeptrai') ||
+                        ep.link_m3u8.includes('/api/playback/manifest')
+                    );
+                    if (needsStreamPatch && upstreamServers.length > 0) {
+                        bilingualService.attachWorkingStreamsToBilingual(bilingualServer, upstreamServers, true);
+                    }
+                }
+            }
+        } catch (biErr) {
+            console.warn('[TV Detail] Bilingual lookup warn:', biErr.message);
+        }
+
+        // Step e2: Assemble ordered servers: [APhim Custom R2/VIP] -> [Song Ngữ] -> [Upstream KKPhim/OPhim/NguonC]
+        const rawMergedServers = [];
+        if (customItem && Array.isArray(customItem.episodes) && customItem.episodes.length > 0) {
+            customItem.episodes.forEach((sv, idx) => {
+                rawMergedServers.push({
+                    server_name: sv.server_name || (idx === 0 ? 'APhim VIP Server (R2)' : `APhim VIP #${idx + 1}`),
+                    is_custom: true,
+                    is_bilingual: false,
+                    server_data: sv.server_data || []
+                });
+            });
+        }
+
+        if (bilingualServer && Array.isArray(bilingualServer.server_data) && bilingualServer.server_data.length > 0) {
+            rawMergedServers.push({
+                server_name: bilingualServer.server_name || 'Song Ngữ (Việt - Anh)',
+                is_custom: false,
+                is_bilingual: true,
+                server_data: bilingualServer.server_data
+            });
+        }
+
+        for (const sv of upstreamServers) {
+            rawMergedServers.push(sv);
+        }
+
+        const fourKSet = load4kCatalog().slugSet;
+        const biSet = getBilingualSlugSet();
+        const is4k = Boolean(
+            fourKSet.has(rawSlug) ||
+            fourKSet.has(querySlug) ||
+            fourKSet.has(resolvedUpstreamSlug) ||
+            /\b4k\b/i.test(String(mergedMeta.quality || customItem?.quality || ''))
+        );
+        const isBilingual = Boolean(
+            bilingualServer ||
+            biSet.has(rawSlug) ||
+            biSet.has(querySlug) ||
+            biSet.has(resolvedUpstreamSlug) ||
+            /song\s*ng[uữ]/i.test(String(mergedMeta.lang || ''))
+        );
+
+        const firstServerCount = rawMergedServers[0]?.server_data?.length || 0;
+        const normalizedMovie = {
+            slug: querySlug,
+            resolved_slug: resolvedUpstreamSlug,
+            name: mergedMeta.name || querySlug,
+            origin_name: mergedMeta.origin_name || '',
+            thumb_url: mergedMeta.thumbUrl,
+            poster_url: mergedMeta.posterUrl || mergedMeta.thumbUrl,
+            backdrop_url: mergedMeta.backdropUrl,
+            year: mergedMeta.year,
+            quality: is4k ? '4K' : (mergedMeta.quality || 'FHD'),
+            lang: mergedMeta.lang || (isBilingual ? 'Song Ngữ' : 'Vietsub'),
+            time: mergedMeta.time || '',
+            episode_current: mergedMeta.episode_current || (firstServerCount > 1 ? `Tập ${firstServerCount}` : (firstServerCount === 1 ? 'Full' : '')),
+            episode_total: mergedMeta.episode_total || String(firstServerCount || '1'),
+            status: mergedMeta.status || 'ongoing',
+            type: mergedMeta.type || (firstServerCount > 1 ? 'series' : 'single'),
+            content: mergedMeta.content || '',
+            actor: mergedMeta.actor,
+            director: mergedMeta.director,
+            category: mergedMeta.category,
+            country: mergedMeta.country,
+            trailer_url: mergedMeta.trailer_url || '',
+            rating: mergedMeta.rating,
+            tmdb_rating: mergedMeta.rating,
+            is_4k: is4k,
+            is_bilingual: isBilingual,
+            is_custom: Boolean(customItem)
+        };
+
+        // Step e3: TMDB Native w1280 HD Backdrop (0ms if cached in tvBackdropCache, non-blocking 1.4s race if uncached)
+        try {
+            const cachedHdBackdrop = getCachedTmdbBackdrop(normalizedMovie);
+            let hdBackdropUrl = cachedHdBackdrop !== undefined ? cachedHdBackdrop : null;
+            if (cachedHdBackdrop === undefined) {
+                hdBackdropUrl = await Promise.race([
+                    resolveTmdbHdBackdrop(normalizedMovie, { timeoutMs: 2400 }),
+                    new Promise((resolve) => {
+                        const t = setTimeout(() => resolve(null), 1400);
+                        if (typeof t.unref === 'function') t.unref();
+                    })
+                ]);
+            }
+            if (hdBackdropUrl) {
+                normalizedMovie.hero_backdrop_url = hdBackdropUrl;
+                normalizedMovie.backdrop_url = hdBackdropUrl;
+            }
+        } catch (_) {}
+
+        const related = pickRelatedMovies(querySlug, normalizedMovie.category, 12, [rawSlug, resolvedUpstreamSlug]);
+
+        // Step f: RAM cache (5 min TTL when episodes resolved, 45s TTL if empty so reload retries cleanly)
+        const hydratedEpisodes = normalizeEpisodeServers(rawMergedServers, apiOrigin);
+        const subtitles = collectTopLevelSubtitles(hydratedEpisodes);
+        const cacheTtl = hydratedEpisodes.length > 0 ? TV_MOVIE_CACHE_TTL_MS : TV_MOVIE_EMPTY_CACHE_TTL_MS;
+
+        setTvMovieCache(rawSlug, { movie: normalizedMovie, rawEpisodes: rawMergedServers, related }, cacheTtl);
+        if (querySlug !== rawSlug) {
+            setTvMovieCache(querySlug, { movie: normalizedMovie, rawEpisodes: rawMergedServers, related }, cacheTtl);
+        }
+
+        res.setHeader('X-TV-Cache', 'MISS');
+        res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=300, stale-while-revalidate=600');
+        return res.json({
+            success: true,
+            movie: normalizedMovie,
+            episodes: hydratedEpisodes,
+            subtitles,
+            related
+        });
+    } catch (err) {
+        console.error('[TV Movie Detail]', err.message);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi tải chi tiết phim.'
+        });
+    }
+});
+
+function collectTopLevelSubtitles(episodes) {
+    const tracks = [];
+    const seen = new Set();
+    for (const sv of episodes || []) {
+        const firstWithSub = (sv.server_data || []).find(ep => Array.isArray(ep.subtitles) && ep.subtitles.length > 0);
+        if (!firstWithSub) continue;
+        for (const sub of firstWithSub.subtitles) {
+            const key = `${sub.language}|${sub.url}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            tracks.push(sub);
+        }
+    }
+    return tracks;
+}
+
+// ==========================================
+// 6. TV BROWSE (Categories + Country + Genre/Year + Pagination)
+// ==========================================
+const BROWSE_TITLES = {
+    'phim-moi': 'Phim Mới Cập Nhật',
+    'phim-bo': 'Phim Bộ',
+    'phim-le': 'Phim Lẻ',
+    'hoat-hinh': 'Hoạt Hình & Anime',
+    'chieu-rap': 'Phim Chiếu Rạp',
+    'phim-4k': 'Phim 4K Siêu Nét',
+    'song-ngu': 'Phim Song Ngữ',
+    'quoc-gia': 'Phim Quốc Gia'
+};
+
+const COUNTRY_TITLES = {
+    'han-quoc': 'Phim Hàn Quốc',
+    'trung-quoc': 'Phim Trung Quốc',
+    'au-my': 'Phim Âu Mỹ',
+    'viet-nam': 'Phim Việt Nam',
+    'nhat-ban': 'Phim Nhật Bản',
+    'thai-lan': 'Phim Thái Lan',
+    'hong-kong': 'Phim Hồng Kông',
+    'dai-loan': 'Phim Đài Loan',
+    'an-do': 'Phim Ấn Độ',
+    'anh': 'Phim Anh',
+    'phap': 'Phim Pháp'
+};
+
+const TV_BROWSE_TTL_MS = 90 * 1000;
+const TV_BROWSE_CACHE_MAX = 200;
+const tvBrowseCache = new Map();
+
+function setTvBrowseCache(key, data) {
+    if (tvBrowseCache.has(key)) tvBrowseCache.delete(key);
+    else if (tvBrowseCache.size >= TV_BROWSE_CACHE_MAX) {
+        const oldest = tvBrowseCache.keys().next().value;
+        if (oldest !== undefined) tvBrowseCache.delete(oldest);
+    }
+    tvBrowseCache.set(key, { data, ts: Date.now() });
+}
+
+router.get('/browse', async (req, res) => {
+    try {
+        const rawCat = String(req.query.category || '').toLowerCase().trim();
+        const genre = String(req.query.genre || '').toLowerCase().trim().replace(/[^a-z0-9-]/g, '');
+        let country = String(req.query.country || '').toLowerCase().trim().replace(/[^a-z0-9-]/g, '');
+        const year = String(req.query.year || '').trim().replace(/[^0-9]/g, '').slice(0, 4);
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = Math.max(1, Math.min(48, parseInt(req.query.limit, 10) || 24));
+
+        // Allow passing country slug either as ?country=han-quoc OR ?category=han-quoc
+        let category = 'phim-moi';
+        if (!country && COUNTRY_TITLES[rawCat]) {
+            country = rawCat;
+            category = 'quoc-gia';
+        } else if (country && (!rawCat || rawCat === 'quoc-gia' || rawCat === 'phim-moi')) {
+            category = 'quoc-gia';
+        } else if (BROWSE_TITLES[rawCat]) {
+            category = rawCat;
+        }
+
+        const cacheKey = `${category}|${genre}|${country}|${year}|${page}|${limit}`;
+        const cached = tvBrowseCache.get(cacheKey);
+        if (cached && (Date.now() - cached.ts < TV_BROWSE_TTL_MS)) {
+            res.setHeader('X-TV-Cache', 'HIT');
+            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=90, stale-while-revalidate=300');
+            return res.json(cached.data);
+        }
+
+        const hiddenSet = await getHiddenSlugSet();
+        let title = BROWSE_TITLES[category] || 'Danh Sách Phim';
+        if (country) {
+            const countryLabel = COUNTRY_TITLES[country] || '';
+            if (category === 'quoc-gia' || category === 'phim-moi') {
+                title = countryLabel || 'Phim Quốc Gia';
+            } else if (countryLabel) {
+                title = `${BROWSE_TITLES[category]} ${countryLabel.replace(/^Phim\s+/i, '')}`;
+            }
+        }
+
+        let items = [];
+        let total = 0;
+        let totalPages = 1;
+
+        if (category === 'phim-4k') {
+            let pool = (load4kCatalog().items || [])
+                .map(m => normalizeTvMovieItem(m, { force4k: true }))
+                .filter(m => m && !hiddenSet.has(m.slug));
+            if (year) {
+                pool = pool.filter(m => String(m.year || '') === year);
+            }
+            total = pool.length;
+            totalPages = Math.max(1, Math.ceil(total / limit));
+            const start = (page - 1) * limit;
+            items = pool.slice(start, start + limit);
+        } else if (category === 'song-ngu') {
+            let pool = loadBilingualCatalogLocal();
+            if (!pool || pool.length === 0) {
+                const biPage = await bilingualService.fetchBilingualMoviesPage(page);
+                pool = biPage?.items || [];
+                total = biPage?.pagination?.totalItems || pool.length;
+                totalPages = biPage?.pagination?.totalPages || 1;
+                items = dedupeAndFilterItems(
+                    pool.map(m => normalizeTvMovieItem(m, { forceBilingual: true })),
+                    hiddenSet,
+                    limit
+                );
+            } else {
+                let mapped = pool
+                    .map(m => normalizeTvMovieItem(m, { forceBilingual: true }))
+                    .filter(m => m && !hiddenSet.has(m.slug));
+                if (year) {
+                    mapped = mapped.filter(m => String(m.year || '') === year);
+                }
+                total = mapped.length;
+                totalPages = Math.max(1, Math.ceil(total / limit));
+                const start = (page - 1) * limit;
+                items = mapped.slice(start, start + limit);
+            }
+        } else {
+            // PhimAPI categories & countries (quoc-gia, phim-moi, phim-bo, phim-le, hoat-hinh, chieu-rap)
+            const qs = new URLSearchParams();
+            qs.set('page', String(page));
+            qs.set('limit', String(limit));
+            if (genre) qs.set('category', genre);
+            if (country) qs.set('country', country);
+            if (year) qs.set('year', year);
+
+            let apiPath = '';
+            if (category === 'quoc-gia' && country) {
+                qs.delete('country');
+                apiPath = `/v1/api/quoc-gia/${country}?${qs.toString()}`;
+            } else if (category === 'phim-moi') {
+                if (genre) {
+                    qs.delete('category');
+                    apiPath = `/v1/api/the-loai/${genre}?${qs.toString()}`;
+                } else if (country) {
+                    qs.delete('country');
+                    apiPath = `/v1/api/quoc-gia/${country}?${qs.toString()}`;
+                } else if (year) {
+                    qs.delete('year');
+                    apiPath = `/v1/api/nam/${year}?${qs.toString()}`;
+                } else {
+                    apiPath = `/danh-sach/phim-moi-cap-nhat?page=${page}`;
+                }
+            } else if (category === 'chieu-rap') {
+                apiPath = `/v1/api/danh-sach/phim-chieu-rap?${qs.toString()}`;
+            } else {
+                apiPath = `/v1/api/danh-sach/${category}?${qs.toString()}`;
+            }
+
+            let upstreamData = await safePhimApiList(apiPath, 4500);
+            let rawItems = extractPhimApiItems(upstreamData);
+
+            // Use upstream Vietnamese country title if custom slug wasn't in COUNTRY_TITLES
+            if (country && !COUNTRY_TITLES[country] && upstreamData?.data?.titlePage) {
+                title = `Phim ${String(upstreamData.data.titlePage).trim()}`;
+            }
+
+            // Fallback cho chieu-rap nếu PhimAPI chưa trả danh sách phim-chieu-rap
+            if (category === 'chieu-rap' && rawItems.length === 0) {
+                upstreamData = await safePhimApiList(`/v1/api/danh-sach/phim-le?${qs.toString()}`, 4000);
+                rawItems = extractPhimApiItems(upstreamData);
+            }
+
+            // Ghép phim R2 / Custom Chiếu Rạp lên đầu trang 1 mục Chiếu Rạp
+            if (category === 'chieu-rap' && page === 1 && !genre && !country) {
+                let customList = customStreams.getAll(true) || [];
+                if (year) customList = customList.filter(c => String(c.year || '') === year);
+                rawItems = [...customList, ...rawItems];
+            }
+
+            items = dedupeAndFilterItems(rawItems, hiddenSet, limit);
+
+            const pag = upstreamData?.data?.params?.pagination || upstreamData?.pagination || {};
+            total = Number(pag.totalItems || 0) || items.length;
+            totalPages = Number(pag.totalPages || 0) || Math.max(1, Math.ceil(total / limit));
+        }
+
+        const payload = {
+            success: true,
+            title,
+            category,
+            country,
+            items,
+            page,
+            totalPages,
+            total
+        };
+
+        if (items.length > 0) {
+            setTvBrowseCache(cacheKey, payload);
+        }
+        res.setHeader('X-TV-Cache', 'MISS');
+        res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=90, stale-while-revalidate=300');
+        return res.json(payload);
+    } catch (err) {
+        console.error('[TV Browse]', err.message);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(500).json({
+            success: false,
+            title: 'Danh Sách Phim',
+            items: [],
+            page: 1,
+            totalPages: 1,
+            total: 0,
+            message: 'Không thể tải danh sách phim.'
+        });
+    }
+});
+
+// ==========================================
+// 6. TV SEARCH (RAM Catalogs + PhimAPI + SEO Fallback)
+// ==========================================
+const TV_SEARCH_TTL_MS = 2 * 60 * 1000;
+const TV_SEARCH_CACHE_MAX = 300;
+const tvSearchCache = new Map();
+
+let _fastSeoSearchIndex = null;
+let _fastSeoSourceRef = null;
+let _fastSeoSourceLen = 0;
+
+function getFastSeoSearchIndex() {
+    const raw = getLocalSeoCatalog();
+    if (_fastSeoSearchIndex && _fastSeoSourceRef === raw && _fastSeoSourceLen === raw.length) {
+        return _fastSeoSearchIndex;
+    }
+    const indexed = new Array(raw.length);
+    let count = 0;
+    for (let i = 0; i < raw.length; i++) {
+        const m = raw[i];
+        if (!m || !m.slug || !m.name) continue;
+        const normName = m.normName || normalizeSearchText(m.name);
+        const normOrigin = m.normOrigin || normalizeSearchText(m.origin_name || '');
+        const normSlug = m.normSlug || normalizeSearchText(String(m.slug).replace(/-/g, ' '));
+        const yearNum = parseYear(m.year || m.updated_at) || 0;
+        indexed[count++] = {
+            raw: m,
+            normName,
+            normOrigin,
+            normSlug,
+            paddedName: ` ${normName}`,
+            paddedOrigin: normOrigin ? ` ${normOrigin}` : '',
+            yearNum
+        };
+    }
+    indexed.length = count;
+    _fastSeoSearchIndex = indexed;
+    _fastSeoSourceRef = raw;
+    _fastSeoSourceLen = raw.length;
+    return indexed;
+}
+
+function setTvSearchCache(key, data) {
+    if (tvSearchCache.has(key)) tvSearchCache.delete(key);
+    else if (tvSearchCache.size >= TV_SEARCH_CACHE_MAX) {
+        const oldest = tvSearchCache.keys().next().value;
+        if (oldest !== undefined) tvSearchCache.delete(oldest);
+    }
+    tvSearchCache.set(key, { data, ts: Date.now() });
+}
+
+function scoreMovieSearchMatch(nName, nOrigin, nSlug, paddedName, paddedOrigin, normQ, tokens) {
+    if (nName === normQ || (nOrigin && nOrigin === normQ)) return 120;
+    if (nName.startsWith(normQ) || (nOrigin && nOrigin.startsWith(normQ))) return 102;
+    const spacedQ = ` ${normQ}`;
+    if (paddedName.includes(spacedQ) || (paddedOrigin && paddedOrigin.includes(spacedQ))) return 88;
+    if (tokens.length >= 2) {
+        let allWordStartName = true;
+        let allInName = true;
+        let allInAny = true;
+        for (let t = 0; t < tokens.length; t++) {
+            const tok = tokens[t];
+            const wordStart = paddedName.includes(` ${tok}`) || (paddedOrigin && paddedOrigin.includes(` ${tok}`));
+            if (!wordStart) allWordStartName = false;
+            const inName = nName.includes(tok);
+            if (!inName) allInName = false;
+            if (!inName && !(nOrigin && nOrigin.includes(tok)) && !nSlug.includes(tok)) {
+                allInAny = false;
+                break;
+            }
+        }
+        if (allWordStartName) return 72;
+        if (allInName) return 58;
+        if (allInAny) return 48;
+    }
+    if (normQ.length >= 2 && (nName.includes(normQ) || (nOrigin && nOrigin.includes(normQ)) || nSlug.includes(normQ))) {
+        return 38;
+    }
+    return 0;
+}
+
+function collectScoredPoolMatches(pool, normQ, tokens, targetArr, opts = {}) {
+    if (!normQ || !Array.isArray(pool) || pool.length === 0) return;
+    const boost = opts.boost || 0;
+    for (let i = 0; i < pool.length; i++) {
+        const m = pool[i];
+        if (!m || !m.slug) continue;
+        const nName = m.normName || normalizeSearchText(m.name || '');
+        const nOrigin = m.normOrigin || normalizeSearchText(m.origin_name || '');
+        const nSlug = m.normSlug || normalizeSearchText(String(m.slug).replace(/-/g, ' '));
+        const score = scoreMovieSearchMatch(
+            nName,
+            nOrigin,
+            nSlug,
+            ` ${nName}`,
+            nOrigin ? ` ${nOrigin}` : '',
+            normQ,
+            tokens
+        );
+        if (score > 0) {
+            targetArr.push({
+                score: score + boost,
+                yearNum: parseYear(m.year || m.updated_at) || 0,
+                movie: m,
+                opts
+            });
+        }
+    }
+}
+
+function collectScoredSeoMatches(normQ, tokens, targetArr, limit) {
+    if (!normQ) return;
+    const index = getFastSeoSearchIndex();
+    if (!index || index.length === 0) return;
+    const maxEarlyHits = Math.max(limit * 4, 80);
+    let prefixHits = 0;
+
+    for (let i = 0; i < index.length; i++) {
+        const entry = index[i];
+        const score = scoreMovieSearchMatch(
+            entry.normName,
+            entry.normOrigin,
+            entry.normSlug,
+            entry.paddedName,
+            entry.paddedOrigin,
+            normQ,
+            tokens
+        );
+        if (score > 0) {
+            targetArr.push({ score, yearNum: entry.yearNum, movie: entry.raw, opts: null });
+            if (normQ.length === 1 && score >= 100) {
+                prefixHits += 1;
+                if (prefixHits >= maxEarlyHits) break;
+            }
+        }
+    }
+}
+
+// Pre-warm 27k RAM search index quietly 2.5s after module load so even the 1st keystroke is <15ms
+setTimeout(() => {
+    try { getFastSeoSearchIndex(); } catch (_) {}
+}, 2500).unref();
+
+router.get('/search', async (req, res) => {
+    try {
+        const q = String(req.query.q || req.query.keyword || '').trim();
+        const limit = Math.max(1, Math.min(48, parseInt(req.query.limit, 10) || 24));
+
+        if (!q) {
+            res.setHeader('Cache-Control', 'public, max-age=60');
+            return res.json({ success: true, q: '', items: [], suggestions: [], total: 0 });
+        }
+
+        const normQ = normalizeSearchText(q);
+        const cacheKey = `${normQ}|${limit}`;
+        const cached = tvSearchCache.get(cacheKey);
+        if (cached && (Date.now() - cached.ts < TV_SEARCH_TTL_MS)) {
+            res.setHeader('X-TV-Cache', 'HIT');
+            res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=90');
+            return res.json(cached.data);
+        }
+
+        const hiddenSet = await getHiddenSlugSet();
+        const tokens = normQ.split(' ').filter(Boolean);
+        const scoredCandidates = [];
+
+        // 1. Custom R2 / VIP streams (0ms RAM)
+        try {
+            const customHits = customStreams.searchStreams(q, true) || [];
+            for (const m of customHits) {
+                scoredCandidates.push({ score: 112, yearNum: parseYear(m.year) || 2026, movie: m, opts: null });
+            }
+        } catch (_) {}
+
+        // 2. 4K catalog (0ms RAM)
+        collectScoredPoolMatches(load4kCatalog().items, normQ, tokens, scoredCandidates, { force4k: true, boost: 5 });
+
+        // 3. Bilingual catalog (0ms RAM)
+        collectScoredPoolMatches(loadBilingualCatalogLocal(), normQ, tokens, scoredCandidates, { forceBilingual: true, boost: 4 });
+
+        // 4. Pre-indexed 27,700+ Local SEO Catalog RAM (~2-5ms instant search!)
+        collectScoredSeoMatches(normQ, tokens, scoredCandidates, limit);
+
+        // Global relevance sort across ALL catalogs (exact/startsWith ALWAYS wins over scattered token match!)
+        scoredCandidates.sort((a, b) => (b.score - a.score) || (b.yearNum - a.yearNum));
+
+        const combined = [];
+        const takeCap = Math.min(scoredCandidates.length, limit * 2);
+        for (let i = 0; i < takeCap; i++) {
+            const c = scoredCandidates[i];
+            const normItem = normalizeTvMovieItem(c.movie, c.opts || {});
+            if (normItem) combined.push(normItem);
+        }
+
+        let dedupedLocal = dedupeAndFilterItems(combined, hiddenSet, limit);
+        const topScore = scoredCandidates.length > 0 ? scoredCandidates[0].score : 0;
+
+        // 5. Upstream PhimAPI search ONLY when RAM has fewer than 8 hits (or low relevance) AND query >= 3 chars
+        const shouldQueryUpstream = normQ.length >= 3 && (dedupedLocal.length < 8 || topScore < 72);
+        if (shouldQueryUpstream) {
+            try {
+                const apiRes = await axios.get(
+                    `https://phimapi.com/v1/api/tim-kiem?keyword=${encodeURIComponent(q)}&limit=${limit}&page=1`,
+                    {
+                        timeout: 1200,
+                        headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' }
+                    }
+                );
+                const apiItems = apiRes.data?.data?.items || apiRes.data?.items || [];
+                if (Array.isArray(apiItems) && apiItems.length > 0) {
+                    const upstreamScored = [];
+                    collectScoredPoolMatches(apiItems, normQ, tokens, upstreamScored, { boost: 2 });
+                    const mergedAll = [...scoredCandidates.slice(0, takeCap), ...upstreamScored];
+                    mergedAll.sort((a, b) => (b.score - a.score) || (b.yearNum - a.yearNum));
+                    const mergedItems = [];
+                    for (let i = 0; i < Math.min(mergedAll.length, limit * 2); i++) {
+                        const ni = normalizeTvMovieItem(mergedAll[i].movie, mergedAll[i].opts || {});
+                        if (ni) mergedItems.push(ni);
+                    }
+                    dedupedLocal = dedupeAndFilterItems(mergedItems, hiddenSet, limit);
+                }
+            } catch (_) {}
+        }
+
+        const items = dedupedLocal;
+        const suggestionSet = new Set();
+        const suggestions = [];
+        for (let i = 0; i < items.length && suggestions.length < 5; i++) {
+            const name = String(items[i]?.name || '').trim();
+            const key = normalizeSearchText(name);
+            if (name && key && key !== normQ && !suggestionSet.has(key)) {
+                suggestionSet.add(key);
+                suggestions.push(name);
+            }
+        }
+
+        const payload = {
+            success: true,
+            q,
+            items,
+            suggestions,
+            total: items.length
+        };
+
+        if (items.length > 0) {
+            setTvSearchCache(cacheKey, payload);
+        }
+        res.setHeader('X-TV-Cache', shouldQueryUpstream ? 'UPSTREAM' : 'RAM-FAST');
+        res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=90');
+        return res.json(payload);
+    } catch (err) {
+        console.error('[TV Search]', err.message);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(500).json({
+            success: false,
+            q: String(req.query.q || ''),
+            items: [],
+            suggestions: [],
+            total: 0,
+            message: 'Lỗi server khi tìm kiếm phim.'
+        });
+    }
+});
+
+// ==========================================
+// 7. TV ACCOUNT PROFILE + HISTORY + FAVORITES (requireAuth)
+// ==========================================
+function lookupMovieMetaFromRam(slug, historyList = []) {
+    const clean = String(slug || '').toLowerCase().trim();
+    if (!clean) return null;
+
+    const custom = customStreams.getBySlug(clean, true);
+    if (custom) return normalizeTvMovieItem(custom);
+
+    const k4 = load4kCatalog().items.find(m => m && m.slug === clean);
+    if (k4) return normalizeTvMovieItem(k4, { force4k: true });
+
+    const bi = loadBilingualCatalogLocal().find(m => m && m.slug === clean);
+    if (bi) return normalizeTvMovieItem(bi, { forceBilingual: true });
+
+    const fromHist = (historyList || []).find(h => h && String(h.slug).toLowerCase() === clean);
+    if (fromHist) {
+        return normalizeTvMovieItem({
+            slug: clean,
+            name: fromHist.name || clean,
+            thumb_url: fromHist.thumb_url || '',
+            poster_url: fromHist.thumb_url || ''
+        });
+    }
+
+    const seoItem = getLocalSeoCatalog().find(m => m && m.slug === clean);
+    if (seoItem) return normalizeTvMovieItem(seoItem);
+
+    return normalizeTvMovieItem({ slug: clean, name: clean.replace(/-/g, ' ') });
+}
+
+router.get('/me', requireAuth, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        const userId = String(req.user.id);
+
+        const [userSnapshot, watchDoc, activeTvCount] = await Promise.all([
+            buildTvUserSnapshot(req.user),
+            WatchHistory.findOne({ user_id: userId }).lean().catch(() => null),
+            TvDeviceSession.countDocuments({ user_id: userId, revoked: false }).catch(() => 0)
+        ]);
+
+        const rawHistory = Array.isArray(watchDoc?.history) ? watchDoc.history : [];
+        const totalWatchSeconds = rawHistory.reduce(
+            (acc, h) => acc + Math.max(0, Number(h?.progress_seconds || 0)),
+            0
+        );
+
+        const history = rawHistory.slice(0, 60).map(h => {
+            const thumb = normalizeTvImageUrl(h.thumb_url || '');
+            return {
+                slug: String(h.slug || ''),
+                name: String(h.name || h.slug || ''),
+                thumb_url: thumb,
+                poster_url: thumb,
+                episode: String(h.episode || ''),
+                episode_name: String(h.episode_name || ''),
+                server_name: String(h.server_name || ''),
+                watched_at: h.watched_at || null,
+                progress_seconds: Number(h.progress_seconds || 0),
+                duration_seconds: Number(h.duration_seconds || 0),
+                progress_percent: Number(h.progress_percent || 0)
+            };
+        });
+
+        const favoriteSlugs = Array.isArray(watchDoc?.favorites)
+            ? watchDoc.favorites.map(s => String(s || '').trim()).filter(Boolean)
+            : [];
+
+        const favorites = favoriteSlugs
+            .slice(0, 100)
+            .map(slug => lookupMovieMetaFromRam(slug, history))
+            .filter(Boolean);
+
+        return res.json({
+            success: true,
+            user: userSnapshot,
+            history,
+            favorites,
+            favoriteSlugs,
+            stats: {
+                historyCount: history.length,
+                favoritesCount: favorites.length,
+                totalWatchMinutes: Math.round(totalWatchSeconds / 60),
+                activeTvCount: Math.max(1, Number(activeTvCount) || 0)
+            },
+            telegramUrl: 'https://t.me/+VsCfrulXuXw1NTE9',
+            upgradeUrl: `${TV_ACTIVATE_ORIGIN}/vip`,
+            currentSessionId: req.user.sessionId || ''
+        });
+    } catch (err) {
+        console.error('[TV Me]', err.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi server khi tải thông tin tài khoản TV.'
+        });
+    }
+});
+
+// ==========================================
+// 8. TV CAST & CREW PORTRAITS (TMDB + Wikipedia Fallback)
+// ==========================================
+const TV_CAST_CACHE_MAX = 500;
+const TV_CAST_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24h
+const TV_CAST_EMPTY_TTL_MS = 5 * 60 * 1000; // 5m transient fallback
+const tvCastCache = new Map();
+
+const TV_PERSON_PHOTO_CACHE_MAX = 1500;
+const TV_PERSON_PHOTO_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const TV_PERSON_PHOTO_MISS_TTL_MS = 6 * 60 * 60 * 1000; // 6h negative cache
+const tvPersonPhotoCache = new Map();
+
+const TV_PERSON_ID_SEARCH_CACHE_MAX = 1500;
+const TV_PERSON_ID_SEARCH_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const TV_PERSON_ID_SEARCH_MISS_TTL_MS = 6 * 60 * 60 * 1000; // 6h negative cache
+const tvPersonIdSearchCache = new Map();
+
+const PERSON_PREFIX_RE = /^(?:(?:ns[uư]t|nsnd|ngh[eệ]\s*s[iĩ](?:\s*(?:[uư]u\s*t[uú]|nh[aâ]n\s*d[aâ]n))?|[đd][aạ]o\s*di[eễ]n|di[eễ]n\s*vi[eê]n|ca\s*s[iĩ]|mc|danh\s*h[aà]i|nh[aà]\s*s[aả]n\s*xu[aấ]t|bi[eê]n\s*k[iị]ch)[\s.:–-]+)+/iu;
+const WIKI_REJECT_IMAGE_RE = /\.svg(\?|$)|logo|flag|map|icon|emblem|coat_of_arms|signature|disambig|placeholder|question_book/i;
+
+function isNonLatinText(str) {
+    const s = String(str || '').trim();
+    return Boolean(s) && !/[a-zA-Z]/.test(s);
+}
+
+function stripPersonTitlePrefixes(raw) {
+    return String(raw || '')
+        .normalize('NFKC')
+        .trim()
+        .replace(PERSON_PREFIX_RE, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function normalizePersonKey(raw) {
+    const stripped = stripPersonTitlePrefixes(raw);
+    return normalizeSearchText(stripped)
+        .replace(/-/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function cleanCharacterName(raw) {
+    return String(raw || '')
+        .normalize('NFKC')
+        .replace(/\s*\((?:uncredited|voice)\)\s*/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 80);
+}
+
+function isMatchingPersonName(nameA, nameB) {
+    const keyA = normalizePersonKey(nameA);
+    const keyB = normalizePersonKey(nameB);
+    if (!keyA || !keyB) return false;
+    if (keyA === keyB) return true;
+    const compactA = keyA.replace(/\s+/g, '');
+    const compactB = keyB.replace(/\s+/g, '');
+    if (compactA.length >= 4 && compactA === compactB) return true;
+    const tokensA = keyA.split(' ').filter(Boolean);
+    const tokensB = keyB.split(' ').filter(Boolean);
+    if (tokensA.length >= 2 && tokensA.length === tokensB.length) {
+        const sortedA = [...tokensA].sort().join(' ');
+        const sortedB = [...tokensB].sort().join(' ');
+        if (sortedA === sortedB) return true;
+    }
+    return false;
+}
+
+function pickPreferredPersonName(currentName, incomingName, preferIncoming = false) {
+    const cur = String(currentName || '').normalize('NFKC').trim();
+    const inc = String(incomingName || '').normalize('NFKC').trim();
+    if (!cur) return inc;
+    if (!inc) return cur;
+    if (isNonLatinText(cur) && !isNonLatinText(inc)) return inc;
+    if (!isNonLatinText(cur) && isNonLatinText(inc)) return cur;
+    const curVi = hasVietnameseChars(cur);
+    const incVi = hasVietnameseChars(inc);
+    if (incVi && !curVi) return inc;
+    if (curVi && !incVi) return cur;
+    return preferIncoming ? inc : cur;
+}
+
+function pickBestTmdbMediaCandidate(candidates, targetTitles, targetYear, expectVietnameseOrigin) {
+    const cleanTargets = Array.from(new Set((targetTitles || []).map(s => String(s || '').trim()).filter(Boolean)));
+    if (!cleanTargets.length || !Array.isArray(candidates) || !candidates.length) return null;
+
+    const targets = cleanTargets.map(str => {
+        const exact = normalizeCastTitleExact(str);
+        const ascii = normalizeCastTitleAscii(str);
+        return {
+            exact,
+            ascii,
+            compact: ascii.replace(/\s+/g, ''),
+            base: stripSeasonSuffixAscii(ascii),
+            tokens: ascii ? ascii.split(' ').filter(Boolean) : []
+        };
+    }).filter(t => t.exact || t.ascii);
+
+    const parsedYear = parseYear(targetYear);
+    let bestCand = null;
+    let bestScore = -Infinity;
+
+    for (const cand of candidates) {
+        if (!cand || (cand.media_type !== 'movie' && cand.media_type !== 'tv')) continue;
+        const candTitles = Array.isArray(cand._allTitles) && cand._allTitles.length
+            ? cand._allTitles
+            : [cand.title, cand.name, cand.original_title, cand.original_name].filter(Boolean);
+
+        const { best: titleScore, multiMatchBonus } = scoreCastTitleAgainstTargets(candTitles, targets);
+        if (titleScore < 350) continue;
+
+        let score = titleScore + multiMatchBonus;
+
+        const candYear = parseYear(cand.release_date || cand.first_air_date);
+        if (parsedYear && candYear) {
+            const diff = Math.abs(candYear - parsedYear);
+            if (diff === 0) score += 250;
+            else if (diff === 1) score += 150;
+            else if (diff === 2) score += 60;
+            else if (diff >= 5) score -= 450;
+            else score -= 120;
+        }
+
+        if (expectVietnameseOrigin && cand.original_language === 'vi') {
+            score += 180;
+        }
+
+        score += Math.min(90, Math.log10(Math.max(0, Number(cand.vote_count) || 0) + 1) * 28);
+        score += Math.min(40, Math.log10(Math.max(0, Number(cand.popularity) || 0) + 1) * 18);
+
+        if (score > bestScore) {
+            bestScore = score;
+            bestCand = cand;
+        }
+    }
+
+    if (!bestCand || bestScore < 350) return null;
+    return bestCand;
+}
+
+async function searchTmdbMultiForCast(query, language = 'vi-VN', timeoutMs = 4000) {
+    if (!query) return [];
+    try {
+        const res = await axios.get(`${TMDB_BASE_URL}/search/multi`, {
+            params: {
+                api_key: TMDB_API_KEY,
+                query,
+                language,
+                include_adult: false,
+                page: 1
+            },
+            timeout: timeoutMs,
+            headers: TV_HTTP_HEADERS
+        });
+        const results = res.data?.results;
+        return Array.isArray(results) ? results : [];
+    } catch (_) {
+        return [];
+    }
+}
+
+function normalizeTmdbPersonId(rawId) {
+    const n = Number(rawId);
+    return Number.isFinite(n) && n > 0 ? Math.trunc(n) : null;
+}
+
+async function fetchTmdbCreditsForCast(mediaType, id, language = 'vi-VN', timeoutMs = 4000) {
+    if (!mediaType || !id) return null;
+    let baseCredits = null;
+    try {
+        const res = await axios.get(`${TMDB_BASE_URL}/${mediaType}/${id}/credits`, {
+            params: {
+                api_key: TMDB_API_KEY,
+                language
+            },
+            timeout: timeoutMs,
+            headers: TV_HTTP_HEADERS
+        });
+        if (res.data && typeof res.data === 'object') {
+            baseCredits = res.data;
+        }
+    } catch (_) {
+        baseCredits = null;
+    }
+
+    const baseCast = Array.isArray(baseCredits?.cast) ? baseCredits.cast : [];
+    const baseCrew = Array.isArray(baseCredits?.crew) ? baseCredits.crew : [];
+    const basePhotographedCast = baseCast.filter(c => Boolean(c && c.profile_path)).length;
+
+    // TV series /credits often returns only 2-3 billed leads; enrich with /aggregate_credits when sparse
+    if (mediaType === 'tv' && (!baseCredits || basePhotographedCast < 6)) {
+        try {
+            const aggRes = await axios.get(`${TMDB_BASE_URL}/tv/${id}/aggregate_credits`, {
+                params: {
+                    api_key: TMDB_API_KEY,
+                    language
+                },
+                timeout: timeoutMs,
+                headers: TV_HTTP_HEADERS
+            });
+            const agg = aggRes.data && typeof aggRes.data === 'object' ? aggRes.data : null;
+            if (agg) {
+                const mergedCast = [...baseCast];
+                const seenCastIds = new Set(baseCast.map(c => normalizeTmdbPersonId(c?.id)).filter(Boolean));
+                for (const c of (Array.isArray(agg.cast) ? agg.cast : [])) {
+                    if (!c) continue;
+                    const cid = normalizeTmdbPersonId(c.id);
+                    if (cid && seenCastIds.has(cid)) continue;
+                    if (cid) seenCastIds.add(cid);
+                    const primaryChar = c.character || (Array.isArray(c.roles) && c.roles[0]?.character) || '';
+                    mergedCast.push({ ...c, character: primaryChar });
+                }
+
+                const mergedCrew = [...baseCrew];
+                const seenCrewIds = new Set(baseCrew.map(c => normalizeTmdbPersonId(c?.id)).filter(Boolean));
+                for (const c of (Array.isArray(agg.crew) ? agg.crew : [])) {
+                    if (!c) continue;
+                    const cid = normalizeTmdbPersonId(c.id);
+                    if (cid && seenCrewIds.has(cid)) continue;
+                    const jobs = Array.isArray(c.jobs) ? c.jobs : [];
+                    const dirJob = jobs.find(j => j && j.job === 'Director') ||
+                        jobs.find(j => j && /director/i.test(String(j.job || '')));
+                    if (cid) seenCrewIds.add(cid);
+                    mergedCrew.push({
+                        ...c,
+                        job: c.job || dirJob?.job || jobs[0]?.job || ''
+                    });
+                }
+
+                return {
+                    ...(baseCredits || {}),
+                    cast: mergedCast,
+                    crew: mergedCrew
+                };
+            }
+        } catch (_) {
+            // keep baseCredits fallback
+        }
+    }
+
+    return baseCredits;
+}
+
+async function searchTmdbPersonIdsForName(rawName, timeoutMs = 3000) {
+    const cleaned = stripPersonTitlePrefixes(rawName);
+    const personKey = normalizePersonKey(cleaned);
+    if (!cleaned || !personKey || cleaned.length < 2) return [];
+
+    const cached = getLruEntry(tvPersonIdSearchCache, personKey);
+    if (cached !== undefined) return cached;
+
+    try {
+        const res = await axios.get(`${TMDB_BASE_URL}/search/person`, {
+            params: {
+                api_key: TMDB_API_KEY,
+                query: cleaned,
+                include_adult: false,
+                page: 1
+            },
+            timeout: timeoutMs,
+            headers: TV_HTTP_HEADERS
+        });
+        const results = Array.isArray(res.data?.results) ? res.data.results : [];
+        const ids = [];
+        const seen = new Set();
+        for (const p of results.slice(0, 5)) {
+            const numId = normalizeTmdbPersonId(p?.id);
+            if (numId && !seen.has(numId)) {
+                seen.add(numId);
+                ids.push(numId);
+            }
+        }
+        setLruEntry(
+            tvPersonIdSearchCache,
+            personKey,
+            ids,
+            TV_PERSON_ID_SEARCH_CACHE_MAX,
+            ids.length > 0 ? TV_PERSON_ID_SEARCH_TTL_MS : TV_PERSON_ID_SEARCH_MISS_TTL_MS
+        );
+        return ids;
+    } catch (_) {
+        return [];
+    }
+}
+
+function buildTmdbProfileUrl(profilePath) {
+    if (!profilePath || typeof profilePath !== 'string') return '';
+    const trimmed = profilePath.trim();
+    if (!trimmed) return '';
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return `${TMDB_PROFILE_BASE}${trimmed.startsWith('/') ? trimmed : `/${trimmed}`}`;
+}
+
+function scoreTmdbPersonMatch(person, targetKey, preferDirector) {
+    if (!person || !person.profile_path) return -1;
+    const names = [person.name, person.original_name].filter(Boolean);
+    const targetCompact = targetKey.replace(/\s+/g, '');
+    const targetTokens = targetKey.split(' ').filter(Boolean);
+    const targetSorted = [...targetTokens].sort().join(' ');
+    const isShortTarget = targetCompact.length <= 2;
+
+    let nameScore = 0;
+    for (const rawName of names) {
+        const pKey = normalizePersonKey(rawName);
+        if (!pKey) continue;
+        const pCompact = pKey.replace(/\s+/g, '');
+        if (pKey === targetKey) {
+            nameScore = Math.max(nameScore, 1000);
+            continue;
+        }
+        if (isShortTarget) continue;
+        if (pCompact.length >= 4 && pCompact === targetCompact) {
+            nameScore = Math.max(nameScore, 880);
+            continue;
+        }
+        const pTokens = pKey.split(' ').filter(Boolean);
+        if (targetTokens.length >= 2 && pTokens.length === targetTokens.length) {
+            if ([...pTokens].sort().join(' ') === targetSorted) {
+                nameScore = Math.max(nameScore, 720);
+                continue;
+            }
+        }
+        if (targetTokens.length >= 2 && pTokens.length >= 2) {
+            const pSet = new Set(pTokens);
+            let inter = 0;
+            for (const t of targetTokens) if (pSet.has(t)) inter++;
+            if (inter === targetTokens.length || inter === pTokens.length) {
+                const ratio = inter / Math.max(targetTokens.length, pTokens.length);
+                if (ratio >= 0.66) nameScore = Math.max(nameScore, 460);
+            }
+        }
+    }
+
+    if (nameScore === 0) return -1;
+
+    let score = nameScore;
+    const dept = String(person.known_for_department || '');
+    if (preferDirector && dept === 'Directing') score += 160;
+    else if (!preferDirector && dept === 'Acting') score += 120;
+    else if (dept === 'Acting' || dept === 'Directing') score += 70;
+
+    score += Math.min(50, Math.log10(Math.max(0, Number(person.popularity) || 0) + 1) * 20);
+    return score;
+}
+
+async function fetchWikiSummaryPhoto(lang, cleanedName, timeoutMs = 3500) {
+    if (!cleanedName || cleanedName.length < 2) return { url: '', networkError: false };
+    const titleSlug = cleanedName.replace(/\s+/g, '_');
+    const url = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(titleSlug)}`;
+    try {
+        const res = await axios.get(url, {
+            timeout: timeoutMs,
+            headers: {
+                Accept: 'application/json',
+                'User-Agent': 'APhimTV/1.0 (https://aphim.store)'
+            },
+            validateStatus: (status) => status >= 200 && status < 500
+        });
+        if (res.status !== 200 || !res.data || res.data.type === 'disambiguation') {
+            return { url: '', networkError: false };
+        }
+        const rawSrc = String(res.data?.thumbnail?.source || '').trim();
+        if (!rawSrc || !/^https?:\/\//i.test(rawSrc) || WIKI_REJECT_IMAGE_RE.test(rawSrc)) {
+            return { url: '', networkError: false };
+        }
+        return { url: rawSrc.replace(/^http:\/\//i, 'https://'), networkError: false };
+    } catch (_) {
+        return { url: '', networkError: true };
+    }
+}
+
+async function resolvePersonPortraitPhoto(rawName, preferDirector = false) {
+    const cleaned = stripPersonTitlePrefixes(rawName);
+    const personKey = normalizePersonKey(cleaned);
+    if (!cleaned || !personKey) return '';
+
+    const cached = getLruEntry(tvPersonPhotoCache, personKey);
+    if (cached !== undefined) return cached;
+
+    let networkError = false;
+
+    // 1. TMDB /search/person (3.5s timeout)
+    try {
+        const res = await axios.get(`${TMDB_BASE_URL}/search/person`, {
+            params: {
+                api_key: TMDB_API_KEY,
+                query: cleaned,
+                include_adult: false,
+                page: 1
+            },
+            timeout: 3500,
+            headers: TV_HTTP_HEADERS
+        });
+        const results = Array.isArray(res.data?.results) ? res.data.results : [];
+        let bestPerson = null;
+        let bestScore = -1;
+        for (const p of results) {
+            const sc = scoreTmdbPersonMatch(p, personKey, preferDirector);
+            if (sc > bestScore) {
+                bestScore = sc;
+                bestPerson = p;
+            }
+        }
+        if (bestPerson && bestPerson.profile_path) {
+            const photoUrl = buildTmdbProfileUrl(bestPerson.profile_path);
+            setLruEntry(tvPersonPhotoCache, personKey, photoUrl, TV_PERSON_PHOTO_CACHE_MAX, TV_PERSON_PHOTO_TTL_MS);
+            return photoUrl;
+        }
+        // Fallback: if strict match missed on a multi-word name, accept top acting/directing profile only when first/last token overlaps
+        if (!bestPerson && personKey.length >= 4) {
+            const targetTokens = personKey.split(' ').filter(Boolean);
+            const fallbackTop = results.find(p => {
+                if (!p || !p.profile_path) return false;
+                if (p.known_for_department !== 'Acting' && p.known_for_department !== 'Directing') return false;
+                const pKey = normalizePersonKey(p.name || p.original_name || '');
+                const pTokens = pKey.split(' ').filter(Boolean);
+                return targetTokens.length >= 2 && pTokens.some(tok => tok.length >= 3 && targetTokens.includes(tok));
+            });
+            if (fallbackTop && fallbackTop.profile_path) {
+                const photoUrl = buildTmdbProfileUrl(fallbackTop.profile_path);
+                setLruEntry(tvPersonPhotoCache, personKey, photoUrl, TV_PERSON_PHOTO_CACHE_MAX, TV_PERSON_PHOTO_TTL_MS);
+                return photoUrl;
+            }
+        }
+    } catch (_) {
+        networkError = true;
+    }
+
+    // 2. Wikipedia VI then EN fallback (skip single-char stage names like "L")
+    if (cleaned.length >= 2) {
+        const viRes = await fetchWikiSummaryPhoto('vi', cleaned, 3500);
+        if (viRes.url) {
+            setLruEntry(tvPersonPhotoCache, personKey, viRes.url, TV_PERSON_PHOTO_CACHE_MAX, TV_PERSON_PHOTO_TTL_MS);
+            return viRes.url;
+        }
+        if (viRes.networkError) networkError = true;
+
+        const enRes = await fetchWikiSummaryPhoto('en', cleaned, 3500);
+        if (enRes.url) {
+            setLruEntry(tvPersonPhotoCache, personKey, enRes.url, TV_PERSON_PHOTO_CACHE_MAX, TV_PERSON_PHOTO_TTL_MS);
+            return enRes.url;
+        }
+        if (enRes.networkError) networkError = true;
+    }
+
+    if (!networkError) {
+        setLruEntry(tvPersonPhotoCache, personKey, '', TV_PERSON_PHOTO_CACHE_MAX, TV_PERSON_PHOTO_MISS_TTL_MS);
+    }
+    return '';
+}
+
+// GET /api/tv/cast?slug=...&title=...&origin=...&year=...&actors=...&directors=...
+router.get('/cast', async (req, res) => {
+    try {
+        const cleanSlug = String(req.query.slug || '').trim().toLowerCase().slice(0, 180);
+        const cleanTitle = String(req.query.title || '').trim().slice(0, 180);
+        const cleanOrigin = String(req.query.origin || '').trim().slice(0, 180);
+        const parsedYear = parseYear(req.query.year);
+        const providedActors = cleanMetadataList(req.query.actors).slice(0, 12);
+        const providedDirectors = cleanMetadataList(req.query.directors).slice(0, 4);
+
+        if (!cleanTitle && !cleanOrigin && providedActors.length === 0 && providedDirectors.length === 0) {
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+            return res.status(200).json({ success: true, cast: [] });
+        }
+
+        const cacheKey = [
+            cleanSlug,
+            normalizeCastTitleAscii(cleanTitle),
+            normalizeCastTitleAscii(cleanOrigin),
+            parsedYear || '',
+            providedDirectors.map(normalizePersonKey).join(','),
+            providedActors.map(normalizePersonKey).join(',')
+        ].join('|');
+
+        const cachedCast = getLruEntry(tvCastCache, cacheKey);
+        if (cachedCast !== undefined) {
+            res.setHeader('X-TV-Cache', 'HIT');
+            res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400');
+            return res.status(200).json({ success: true, cast: cachedCast });
+        }
+
+        // Step A — TMDB Movie/TV Credits lookup (1–2 fast parallel calls, 4s timeout)
+        let tmdbDirectors = [];
+        let tmdbCast = [];
+        let matchedOriginalLanguage = '';
+
+        const searchTasks = [];
+        const normTitle = normalizeCastTitleAscii(cleanTitle);
+        const normOrigin = normalizeCastTitleAscii(cleanOrigin);
+        if (cleanOrigin) {
+            searchTasks.push(searchTmdbMultiForCast(cleanOrigin, 'en-US', 4000));
+        }
+        if (cleanTitle && (!cleanOrigin || normTitle !== normOrigin)) {
+            searchTasks.push(searchTmdbMultiForCast(cleanTitle, 'vi-VN', 4000));
+        }
+
+        if (searchTasks.length > 0) {
+            const batches = await Promise.all(searchTasks);
+            const mergedCandidatesMap = new Map();
+            for (const list of batches) {
+                for (const item of list) {
+                    if (!item || (item.media_type !== 'movie' && item.media_type !== 'tv') || !item.id) continue;
+                    const idKey = `${item.media_type}:${item.id}`;
+                    const itemTitles = [item.title, item.name, item.original_title, item.original_name].filter(Boolean);
+                    const existing = mergedCandidatesMap.get(idKey);
+                    if (existing) {
+                        const titleSet = new Set([...(existing._allTitles || []), ...itemTitles]);
+                        existing._allTitles = Array.from(titleSet);
+                    } else {
+                        mergedCandidatesMap.set(idKey, { ...item, _allTitles: Array.from(new Set(itemTitles)) });
+                    }
+                }
+            }
+
+            const allProvidedNames = [...providedDirectors, ...providedActors];
+            const expectVietnameseOrigin =
+                allProvidedNames.some(hasVietnameseChars) ||
+                (!cleanOrigin && hasVietnameseChars(cleanTitle));
+
+            const bestMatch = pickBestTmdbMediaCandidate(
+                Array.from(mergedCandidatesMap.values()),
+                [cleanOrigin, cleanTitle].filter(Boolean),
+                parsedYear,
+                expectVietnameseOrigin
+            );
+
+            if (bestMatch) {
+                matchedOriginalLanguage = String(bestMatch.original_language || '').trim().toLowerCase();
+                const creditsLang = matchedOriginalLanguage === 'vi' ? 'vi-VN' : 'en-US';
+                const credits = await fetchTmdbCreditsForCast(bestMatch.media_type, bestMatch.id, creditsLang, 4000);
+                if (credits) {
+                    const pickTmdbName = (p) => {
+                        const n = String(p?.name || '').normalize('NFKC').trim();
+                        const orig = String(p?.original_name || '').normalize('NFKC').trim();
+                        if (matchedOriginalLanguage === 'vi' && hasVietnameseChars(orig) && !hasVietnameseChars(n)) {
+                            return orig;
+                        }
+                        if (isNonLatinText(n) && orig && !isNonLatinText(orig)) return orig;
+                        return n || orig;
+                    };
+
+                    const rawCrew = Array.isArray(credits.crew) ? credits.crew : [];
+                    let dirCrew = rawCrew.filter(c => c && c.job === 'Director');
+                    if (dirCrew.length === 0) {
+                        dirCrew = rawCrew.filter(c => c && c.department === 'Directing' && /director/i.test(String(c.job || '')));
+                    }
+                    const seenDirKeys = new Set();
+                    const seenDirIds = new Set();
+                    for (const d of dirCrew) {
+                        const dId = normalizeTmdbPersonId(d?.id);
+                        const dName = pickTmdbName(d);
+                        const dKey = normalizePersonKey(dName);
+                        if (!dName || !dKey) continue;
+                        if ((dId && seenDirIds.has(dId)) || seenDirKeys.has(dKey)) continue;
+                        if (dId) seenDirIds.add(dId);
+                        seenDirKeys.add(dKey);
+                        tmdbDirectors.push({
+                            tmdbId: dId,
+                            name: dName,
+                            original_name: String(d?.original_name || '').normalize('NFKC').trim(),
+                            character: '',
+                            avatar_url: buildTmdbProfileUrl(d.profile_path),
+                            is_director: true
+                        });
+                        if (tmdbDirectors.length >= 4) break;
+                    }
+
+                    const rawCast = Array.isArray(credits.cast) ? credits.cast : [];
+                    const seenCastKeys = new Set();
+                    const seenCastIds = new Set();
+                    for (const c of rawCast) {
+                        const cId = normalizeTmdbPersonId(c?.id);
+                        const cName = pickTmdbName(c);
+                        const cKey = normalizePersonKey(cName);
+                        if (!cName || !cKey) continue;
+                        if ((cId && seenCastIds.has(cId)) || seenCastKeys.has(cKey)) continue;
+                        if (cId) seenCastIds.add(cId);
+                        seenCastKeys.add(cKey);
+                        tmdbCast.push({
+                            tmdbId: cId,
+                            name: cName,
+                            original_name: String(c?.original_name || '').normalize('NFKC').trim(),
+                            character: cleanCharacterName(c.character),
+                            avatar_url: buildTmdbProfileUrl(c.profile_path),
+                            is_director: false
+                        });
+                        if (tmdbCast.length >= 16) break;
+                    }
+                }
+            }
+        }
+
+        // Step B — Merge & Enrich with provided directors + actors (tracked by BOTH tmdbId AND normalized name)
+        const tmdbDirById = new Map();
+        const tmdbCastById = new Map();
+        const tmdbCreditIds = new Set();
+        const tmdbPhotographedKeys = new Set();
+
+        for (const d of tmdbDirectors) {
+            if (d.tmdbId) {
+                tmdbDirById.set(d.tmdbId, d);
+                tmdbCreditIds.add(d.tmdbId);
+            }
+            if (d.avatar_url) {
+                tmdbPhotographedKeys.add(d.tmdbId ? `id:${d.tmdbId}` : `name:${normalizePersonKey(d.name)}`);
+            }
+        }
+        for (const c of tmdbCast) {
+            if (c.tmdbId) {
+                tmdbCastById.set(c.tmdbId, c);
+                tmdbCreditIds.add(c.tmdbId);
+            }
+            if (c.avatar_url) {
+                tmdbPhotographedKeys.add(c.tmdbId ? `id:${c.tmdbId}` : `name:${normalizePersonKey(c.name)}`);
+            }
+        }
+
+        const isTmdbNameDirectMatch = (localName, tmdbPerson) => {
+            if (!localName || !tmdbPerson) return false;
+            if (isMatchingPersonName(localName, tmdbPerson.name)) return true;
+            if (tmdbPerson.original_name) {
+                if (isMatchingPersonName(localName, tmdbPerson.original_name)) return true;
+                const aNorm = String(localName).normalize('NFKC').trim().toLowerCase();
+                const bNorm = String(tmdbPerson.original_name).normalize('NFKC').trim().toLowerCase();
+                if (aNorm && aNorm === bNorm) return true;
+            }
+            return false;
+        };
+
+        const findDirectTmdbCredit = (localName) => {
+            const fromCast = tmdbCast.find(c => isTmdbNameDirectMatch(localName, c)) || null;
+            const fromDir = tmdbDirectors.find(d => isTmdbNameDirectMatch(localName, d)) || null;
+            return { fromCast, fromDir };
+        };
+
+        // Step B.1 — Sino-Vietnamese / localized alias bridge via TMDB /search/person (bounded parallel, 3s timeout)
+        const providedResolvedTmdbId = new Map(); // normalizedLocalName -> numeric tmdbId
+        const tmdbIdToProvidedDisplay = new Map(); // numeric tmdbId -> clean local Vietnamese name
+        const unmatchedLocalQueue = [];
+        const queuedLocalKeys = new Set();
+
+        const queueUnmatchedLocal = (rawName) => {
+            const cleaned = stripPersonTitlePrefixes(rawName) || String(rawName || '').normalize('NFKC').trim();
+            const key = normalizePersonKey(cleaned);
+            if (!cleaned || !key || queuedLocalKeys.has(key)) return;
+            const direct = findDirectTmdbCredit(cleaned);
+            if (direct.fromCast || direct.fromDir) {
+                const directId = direct.fromCast?.tmdbId || direct.fromDir?.tmdbId || null;
+                if (directId) {
+                    providedResolvedTmdbId.set(key, directId);
+                    if (!tmdbIdToProvidedDisplay.has(directId)) {
+                        tmdbIdToProvidedDisplay.set(directId, cleaned);
+                    }
+                }
+                return;
+            }
+            queuedLocalKeys.add(key);
+            unmatchedLocalQueue.push({ cleaned, key });
+        };
+
+        if (tmdbCreditIds.size > 0) {
+            for (const dirName of providedDirectors) queueUnmatchedLocal(dirName);
+            for (const actName of providedActors) queueUnmatchedLocal(actName);
+
+            if (unmatchedLocalQueue.length > 0) {
+                await runBoundedPool(unmatchedLocalQueue, 6, async (item) => {
+                    const candidateIds = await searchTmdbPersonIdsForName(item.cleaned, 3000);
+                    const matchedId = candidateIds.find(id => tmdbCreditIds.has(id)) || null;
+                    if (matchedId) {
+                        providedResolvedTmdbId.set(item.key, matchedId);
+                        const existingDisplay = tmdbIdToProvidedDisplay.get(matchedId);
+                        tmdbIdToProvidedDisplay.set(
+                            matchedId,
+                            existingDisplay
+                                ? pickPreferredPersonName(existingDisplay, item.cleaned, false)
+                                : item.cleaned
+                        );
+                    }
+                });
+            }
+        }
+
+        // Duplicate Suppression Guard for Non-Vietnamese titles (original_language !== 'vi')
+        const tmdbPhotographedCount = tmdbPhotographedKeys.size;
+        const isNonVietnameseTitle = Boolean(matchedOriginalLanguage && matchedOriginalLanguage !== 'vi');
+        const isEastAsianTitle = ['zh', 'cn', 'ja', 'ko', 'yue'].includes(matchedOriginalLanguage);
+        const hasRichTmdbPhotos = tmdbPhotographedCount >= 4;
+        const shouldSuppressUnmatchedLocal = (rawName) => {
+            if (!isNonVietnameseTitle) return false;
+            if (hasRichTmdbPhotos) return true;
+            if (isEastAsianTitle && tmdbPhotographedCount >= 3 && hasVietnameseChars(rawName)) return true;
+            return false;
+        };
+
+        const entries = [];
+        const entryByTmdbId = new Map(); // Map<number, entry>
+        const entryByNormKey = new Map(); // Map<string, entry>
+
+        const registerEntryIndices = (entry, ...aliasNames) => {
+            if (entry.tmdbId) {
+                entryByTmdbId.set(entry.tmdbId, entry);
+            }
+            const selfKey = normalizePersonKey(entry.name);
+            if (selfKey) entryByNormKey.set(selfKey, entry);
+            if (entry.original_name) {
+                const origKey = normalizePersonKey(entry.original_name);
+                if (origKey) entryByNormKey.set(origKey, entry);
+            }
+            for (const alias of aliasNames) {
+                const aliasKey = normalizePersonKey(alias);
+                if (aliasKey) entryByNormKey.set(aliasKey, entry);
+            }
+        };
+
+        const findEntry = (name, tmdbId = null) => {
+            const numId = normalizeTmdbPersonId(tmdbId);
+            if (numId && entryByTmdbId.has(numId)) {
+                return entryByTmdbId.get(numId);
+            }
+            const key = normalizePersonKey(name);
+            if (key && entryByNormKey.has(key)) {
+                return entryByNormKey.get(key);
+            }
+            if (name) {
+                return entries.find(e =>
+                    isMatchingPersonName(e.name, name) ||
+                    (e.original_name && isMatchingPersonName(e.original_name, name))
+                ) || null;
+            }
+            return null;
+        };
+
+        const upsertPerson = ({
+            tmdbId = null,
+            name,
+            originalName = '',
+            aliasNames = [],
+            isDirector = false,
+            isActor = false,
+            character = '',
+            avatarUrl = '',
+            preferProvidedName = false
+        }) => {
+            const cleanDisplay = stripPersonTitlePrefixes(name) || String(name || '').normalize('NFKC').trim();
+            if (!cleanDisplay || !normalizePersonKey(cleanDisplay)) return null;
+            const numId = normalizeTmdbPersonId(tmdbId);
+
+            // Check by tmdbId first, then display name, then any provided aliases
+            let existing = findEntry(cleanDisplay, numId);
+            if (!existing && Array.isArray(aliasNames)) {
+                for (const alias of aliasNames) {
+                    if (!alias) continue;
+                    existing = findEntry(alias, null);
+                    if (existing) break;
+                }
+            }
+
+            if (existing) {
+                if (!existing.tmdbId && numId) existing.tmdbId = numId;
+                existing.name = pickPreferredPersonName(existing.name, cleanDisplay, preferProvidedName);
+                if (!existing.original_name && originalName) existing.original_name = originalName;
+                existing.is_director = existing.is_director || Boolean(isDirector);
+                existing.is_actor = existing.is_actor || Boolean(isActor);
+                if (!existing.character && character) existing.character = character;
+                if (!existing.avatar_url && avatarUrl) existing.avatar_url = avatarUrl;
+                registerEntryIndices(existing, cleanDisplay, originalName, ...(Array.isArray(aliasNames) ? aliasNames : []));
+                return existing;
+            }
+
+            const created = {
+                tmdbId: numId,
+                name: cleanDisplay,
+                original_name: String(originalName || '').normalize('NFKC').trim(),
+                is_director: Boolean(isDirector),
+                is_actor: Boolean(isActor),
+                character: character || '',
+                avatar_url: avatarUrl || ''
+            };
+            entries.push(created);
+            registerEntryIndices(created, cleanDisplay, originalName, ...(Array.isArray(aliasNames) ? aliasNames : []));
+            return created;
+        };
+
+        const findTmdbInfoForProvided = (rawName) => {
+            const cleaned = stripPersonTitlePrefixes(rawName) || String(rawName || '').normalize('NFKC').trim();
+            const key = normalizePersonKey(cleaned);
+            const bridgedId = key ? (providedResolvedTmdbId.get(key) || null) : null;
+
+            let fromCast = bridgedId ? (tmdbCastById.get(bridgedId) || null) : null;
+            let fromDir = bridgedId ? (tmdbDirById.get(bridgedId) || null) : null;
+
+            if (!fromCast && !fromDir) {
+                const direct = findDirectTmdbCredit(cleaned);
+                fromCast = direct.fromCast;
+                fromDir = direct.fromDir;
+            } else {
+                if (!fromCast && fromDir) {
+                    fromCast = tmdbCast.find(c => (fromDir.tmdbId && c.tmdbId === fromDir.tmdbId) || isMatchingPersonName(c.name, fromDir.name)) || null;
+                }
+                if (!fromDir && fromCast) {
+                    fromDir = tmdbDirectors.find(d => (fromCast.tmdbId && d.tmdbId === fromCast.tmdbId) || isMatchingPersonName(d.name, fromCast.name)) || null;
+                }
+            }
+
+            const matchedId = bridgedId || fromCast?.tmdbId || fromDir?.tmdbId || null;
+            return {
+                matched: Boolean(fromCast || fromDir),
+                cleanedName: cleaned,
+                tmdbId: matchedId,
+                tmdbName: fromCast?.name || fromDir?.name || '',
+                originalName: fromCast?.original_name || fromDir?.original_name || '',
+                avatarUrl: fromCast?.avatar_url || fromDir?.avatar_url || '',
+                character: fromCast?.character || '',
+                inTmdbCast: Boolean(fromCast),
+                inTmdbDir: Boolean(fromDir)
+            };
+        };
+
+        const tmdbCastWithPhotos = tmdbCast.filter(c => Boolean(c.avatar_url)).length;
+        const hasStrongTmdbCast = tmdbCastWithPhotos >= 3;
+
+        // 1. Directors first (provided directors enriched/merged with TMDB, then remaining TMDB directors)
+        for (const dirName of providedDirectors) {
+            const match = findTmdbInfoForProvided(dirName);
+            if (!match.matched && shouldSuppressUnmatchedLocal(dirName)) {
+                continue;
+            }
+            const displayName = pickPreferredPersonName(match.tmdbName, match.cleanedName, true);
+            upsertPerson({
+                tmdbId: match.tmdbId,
+                name: displayName,
+                originalName: match.originalName,
+                aliasNames: [match.tmdbName, match.cleanedName],
+                isDirector: true,
+                isActor: match.inTmdbCast,
+                character: match.character,
+                avatarUrl: match.avatarUrl,
+                preferProvidedName: true
+            });
+        }
+        for (const tDir of tmdbDirectors) {
+            if (entries.filter(e => e.is_director).length >= 3 && !findEntry(tDir.name, tDir.tmdbId)) break;
+            const matchCast = tmdbCast.find(c =>
+                (tDir.tmdbId && c.tmdbId === tDir.tmdbId) || isMatchingPersonName(c.name, tDir.name)
+            );
+            const bridgedDisplay = tDir.tmdbId ? tmdbIdToProvidedDisplay.get(tDir.tmdbId) : '';
+            const displayName = bridgedDisplay
+                ? pickPreferredPersonName(tDir.name, bridgedDisplay, true)
+                : tDir.name;
+            upsertPerson({
+                tmdbId: tDir.tmdbId || matchCast?.tmdbId || null,
+                name: displayName,
+                originalName: tDir.original_name || matchCast?.original_name || '',
+                aliasNames: [tDir.name, bridgedDisplay].filter(Boolean),
+                isDirector: true,
+                isActor: Boolean(matchCast),
+                character: matchCast?.character || '',
+                avatarUrl: tDir.avatar_url || matchCast?.avatar_url || '',
+                preferProvidedName: Boolean(bridgedDisplay)
+            });
+        }
+
+        // 2. Cast: strong TMDB credits prioritized & merged with provided Vietnamese display names
+        if (hasStrongTmdbCast) {
+            for (const tActor of tmdbCast) {
+                const bridgedDisplay = tActor.tmdbId ? tmdbIdToProvidedDisplay.get(tActor.tmdbId) : '';
+                const matchedProvided = bridgedDisplay ||
+                    providedActors.find(pName => isTmdbNameDirectMatch(pName, tActor)) || '';
+                const cleanProvided = matchedProvided
+                    ? (stripPersonTitlePrefixes(matchedProvided) || String(matchedProvided).normalize('NFKC').trim())
+                    : '';
+                const displayName = cleanProvided
+                    ? pickPreferredPersonName(tActor.name, cleanProvided, true)
+                    : tActor.name;
+                upsertPerson({
+                    tmdbId: tActor.tmdbId,
+                    name: displayName,
+                    originalName: tActor.original_name,
+                    aliasNames: [tActor.name, cleanProvided].filter(Boolean),
+                    isActor: true,
+                    character: tActor.character,
+                    avatarUrl: tActor.avatar_url,
+                    preferProvidedName: Boolean(cleanProvided)
+                });
+            }
+            for (const pActor of providedActors) {
+                const match = findTmdbInfoForProvided(pActor);
+                if (findEntry(match.cleanedName, match.tmdbId)) {
+                    upsertPerson({
+                        tmdbId: match.tmdbId,
+                        name: pickPreferredPersonName(match.tmdbName, match.cleanedName, true),
+                        originalName: match.originalName,
+                        aliasNames: [match.tmdbName, match.cleanedName],
+                        isActor: true,
+                        character: match.character,
+                        avatarUrl: match.avatarUrl,
+                        preferProvidedName: true
+                    });
+                    continue;
+                }
+                if (!match.matched && shouldSuppressUnmatchedLocal(pActor)) {
+                    continue;
+                }
+                upsertPerson({
+                    tmdbId: match.tmdbId,
+                    name: match.cleanedName,
+                    originalName: match.originalName,
+                    aliasNames: [match.tmdbName, match.cleanedName],
+                    isActor: true,
+                    character: match.character,
+                    avatarUrl: match.avatarUrl,
+                    preferProvidedName: true
+                });
+            }
+        } else {
+            for (const pActor of providedActors) {
+                const match = findTmdbInfoForProvided(pActor);
+                if (!match.matched && shouldSuppressUnmatchedLocal(pActor)) {
+                    continue;
+                }
+                const displayName = pickPreferredPersonName(match.tmdbName, match.cleanedName, true);
+                upsertPerson({
+                    tmdbId: match.tmdbId,
+                    name: displayName,
+                    originalName: match.originalName,
+                    aliasNames: [match.tmdbName, match.cleanedName],
+                    isDirector: match.inTmdbDir,
+                    isActor: true,
+                    character: match.character,
+                    avatarUrl: match.avatarUrl,
+                    preferProvidedName: true
+                });
+            }
+            for (const tActor of tmdbCast) {
+                const bridgedDisplay = tActor.tmdbId ? tmdbIdToProvidedDisplay.get(tActor.tmdbId) : '';
+                const displayName = bridgedDisplay
+                    ? pickPreferredPersonName(tActor.name, bridgedDisplay, true)
+                    : tActor.name;
+                upsertPerson({
+                    tmdbId: tActor.tmdbId,
+                    name: displayName,
+                    originalName: tActor.original_name,
+                    aliasNames: [tActor.name, bridgedDisplay].filter(Boolean),
+                    isActor: true,
+                    character: tActor.character,
+                    avatarUrl: tActor.avatar_url,
+                    preferProvidedName: Boolean(bridgedDisplay)
+                });
+            }
+        }
+
+        // Strict deduplication by BOTH tmdbId AND normalized name
+        const dedupeCastEntries = (list) => {
+            const seenIds = new Set();
+            const seenKeys = new Set();
+            const out = [];
+            for (const item of list) {
+                if (!item || !item.name) continue;
+                const key = normalizePersonKey(item.name);
+                if (!key) continue;
+                if (item.tmdbId && seenIds.has(item.tmdbId)) continue;
+                if (seenKeys.has(key)) continue;
+                if (item.tmdbId) seenIds.add(item.tmdbId);
+                seenKeys.add(key);
+                out.push(item);
+            }
+            return out;
+        };
+
+        // Always sort photographed members ahead of unphotographed fallback, Directors first among photographed
+        const getEntrySortBucket = (e) => {
+            const hasPhoto = Boolean(e.avatar_url);
+            if (hasPhoto && e.is_director) return 0;
+            if (hasPhoto) return 1;
+            if (e.is_director) return 2;
+            return 3;
+        };
+
+        const sortCastEntries = (list) => list
+            .map((entry, idx) => ({ entry, idx, bucket: getEntrySortBucket(entry) }))
+            .sort((a, b) => (a.bucket !== b.bucket ? a.bucket - b.bucket : a.idx - b.idx))
+            .map(item => item.entry);
+
+        let cappedEntries = sortCastEntries(dedupeCastEntries(entries)).slice(0, 12);
+
+        // 3. Bounded parallel portrait lookup (max 8 concurrent, 3.5s timeout each) for any missing avatar_url
+        const missingEntries = cappedEntries.filter(e => !e.avatar_url);
+        if (missingEntries.length > 0) {
+            let resolvedAnyMissing = false;
+            await runBoundedPool(missingEntries, 8, async (entry) => {
+                const resolvedPhoto = await resolvePersonPortraitPhoto(entry.name, entry.is_director);
+                if (resolvedPhoto) {
+                    entry.avatar_url = resolvedPhoto;
+                    resolvedAnyMissing = true;
+                }
+            });
+            if (resolvedAnyMissing) {
+                cappedEntries = sortCastEntries(dedupeCastEntries(cappedEntries)).slice(0, 12);
+            }
+        }
+
+        const cast = cappedEntries.map(e => ({
+            tmdbId: e.tmdbId || null,
+            name: e.name,
+            role: e.is_director && e.is_actor
+                ? 'Đạo diễn • Diễn viên'
+                : (e.is_director ? 'Đạo diễn' : 'Diễn viên'),
+            character: e.character || '',
+            avatar_url: e.avatar_url || '',
+            is_director: Boolean(e.is_director)
+        }));
+
+        const resolvedCount = cast.filter(c => Boolean(c.avatar_url)).length;
+        const ttlMs = (resolvedCount > 0 || cast.length === 0) ? TV_CAST_CACHE_TTL_MS : TV_CAST_EMPTY_TTL_MS;
+        setLruEntry(tvCastCache, cacheKey, cast, TV_CAST_CACHE_MAX, ttlMs);
+
+        res.setHeader('X-TV-Cache', 'MISS');
+        res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400');
+        return res.status(200).json({ success: true, cast });
+    } catch (err) {
+        console.warn('[TV Cast]', err.message);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(200).json({ success: true, cast: [] });
+    }
+});
+
+module.exports = router;
