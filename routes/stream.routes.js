@@ -179,6 +179,56 @@ function applyStreamCorsHeaders(req, res) {
     res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges, Content-Type, ETag');
 }
 
+const STREAM_PUBLIC_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*aphim\.(?:store|io\.vn)$/;
+const STREAM_HOST_PORT_RE = /^([a-z0-9.-]+)(?::(\d{1,5}))?$/;
+
+function resolveStreamPublicOrigin(req) {
+    const rawForwardedHost = String(req?.headers?.['x-forwarded-host'] || '').split(',')[0].trim();
+    const rawHost = rawForwardedHost || String((req?.get ? req.get('host') : req?.headers?.host) || '').trim();
+    if (rawHost) {
+        const match = STREAM_HOST_PORT_RE.exec(rawHost.toLowerCase());
+        if (match) {
+            const hostOnly = match[1];
+            const portStr = match[2] || '';
+            const portNum = portStr ? parseInt(portStr, 10) : 0;
+            const hasValidPort = !portStr || (portNum >= 1 && portNum <= 65535);
+            if (hasValidPort) {
+                if (hostOnly === 'localhost' || hostOnly === '127.0.0.1' || isPrivateLanIpv4(hostOnly)) {
+                    const rawProto = String(req?.headers?.['x-forwarded-proto'] || req?.protocol || 'http')
+                        .split(',')[0]
+                        .trim()
+                        .toLowerCase();
+                    const proto = rawProto === 'https' ? 'https' : 'http';
+                    return `${proto}://${hostOnly}${portStr ? ':' + portNum : ''}`;
+                }
+                if (STREAM_PUBLIC_HOST_RE.test(hostOnly) && (!portStr || portNum === 443)) {
+                    return `https://${hostOnly}`;
+                }
+            }
+        }
+    }
+    const isTvApiNode = String(process.env.TV_NODE_ROLE || '').trim().toLowerCase() === 'tv-api';
+    const fallback = isTvApiNode
+        ? (process.env.TV_API_PUBLIC_ORIGIN || 'https://tv-api.aphim.store')
+        : (process.env.PUBLIC_SITE_ORIGIN || process.env.SITE_PUBLIC_URL || 'https://aphim.store');
+    return String(fallback).trim().replace(/\/+$/, '');
+}
+
+function sendStreamUpstreamError(req, res, message = 'Stream upstream unavailable') {
+    if (!res || res.headersSent || res.writableEnded) return;
+    if (req) {
+        applyStreamCorsHeaders(req, res);
+    }
+    if (!res.getHeader('Access-Control-Allow-Origin')) {
+        res.removeHeader('Access-Control-Allow-Credentials');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.vary('Origin');
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    // Dùng HTTP 503 (tránh 502/504) để Cloudflare không ghi đè trang lỗi HTML làm mất CORS header
+    return res.status(503).json({ error: message });
+}
+
 function sanitizeStreamUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== 'string') return '';
     return rawUrl.trim().replace(/\.(m3u8|mp4|webm|m4v|mov|mkv)\/+($|[?#])/i, '.$1$2');
@@ -439,7 +489,7 @@ async function fetchSafeUpstream(initialUrl, axiosOptions, maxHops = MAX_SAFE_RE
  * - Idle socket timeout 30s trên luồng response (sau 15s header timeout)
  * - Hủy luồng upstream khi client ngắt kết nối sớm qua res.on('close') thay vì req.on('close')
  */
-function attachUpstreamStreamGuards(upstream, res, label) {
+function attachUpstreamStreamGuards(upstream, res, label, req = null) {
     const stream = upstream && upstream.data;
     if (!stream || typeof stream.on !== 'function') return;
 
@@ -480,7 +530,7 @@ function attachUpstreamStreamGuards(upstream, res, label) {
         clearIdleTimer();
         console.warn(`[StreamProxy] Upstream stream closed (${label}):`, streamErr?.message || 'stream error');
         if (!res.headersSent) {
-            try { res.status(502).json({ error: 'Stream upstream unavailable' }); } catch (_) {}
+            try { sendStreamUpstreamError(req, res, 'Stream upstream unavailable'); } catch (_) {}
         } else {
             try { res.end(); } catch (_) {}
         }
@@ -501,9 +551,9 @@ function attachUpstreamStreamGuards(upstream, res, label) {
 /**
  * Viết lại toàn bộ URI tương đối trong HLS M3U8 (hỗ trợ chuẩn HLS v3-v7, Twitter video.twimg.com fMP4/.m4s + audio tách riêng)
  * - Nếu upstream cho phép CORS (*): giải thành URL tuyệt đối trực tiếp (CDN chạy full tốc độ, 0 tải băng thông server).
- * - Nếu upstream khóa CORS: tự động bọc qua endpoint nội bộ có chữ ký HMAC `/api/stream/_hls`.
+ * - Nếu upstream khóa CORS: tự động bọc qua endpoint nội bộ có chữ ký HMAC `${apiOrigin}/api/stream/_hls`.
  */
-function rewriteHlsPlaylist(m3u8Text, baseUrl, needsProxySubResources = false) {
+function rewriteHlsPlaylist(m3u8Text, baseUrl, needsProxySubResources = false, apiOrigin = '') {
     if (typeof m3u8Text !== 'string' || !m3u8Text.includes('#EXTM3U')) return m3u8Text;
 
     const resolveUri = (uri) => {
@@ -521,7 +571,7 @@ function rewriteHlsPlaylist(m3u8Text, baseUrl, needsProxySubResources = false) {
         const abs = parsed.href;
         if (!needsProxySubResources) return abs;
         const sig = signHlsProxyUrl(abs);
-        return `/api/stream/_hls?u=${encodeURIComponent(abs)}&s=${sig}`;
+        return `${apiOrigin}/api/stream/_hls?u=${encodeURIComponent(abs)}&s=${sig}`;
     };
 
     const lines = m3u8Text.split(/\r?\n/);
@@ -596,7 +646,8 @@ async function handleSignedHlsSubProxy(req, res) {
         if (isLikelyM3u8 && typeof upstream.data === 'string' && upstream.data.includes('#EXTM3U')) {
             const finalUrl = upstream._resolvedUrl || urlCheck.url;
             const acao = String(upstream.headers['access-control-allow-origin'] || '').trim();
-            const rewritten = rewriteHlsPlaylist(upstream.data, finalUrl, acao !== '*' || isRefererBlockedHost(finalUrl));
+            const apiOrigin = resolveStreamPublicOrigin(req);
+            const rewritten = rewriteHlsPlaylist(upstream.data, finalUrl, acao !== '*' || isRefererBlockedHost(finalUrl), apiOrigin);
             res.status(200);
             res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
             res.setHeader('Cache-Control', 'public, max-age=120, no-transform');
@@ -620,7 +671,7 @@ async function handleSignedHlsSubProxy(req, res) {
             return res.send(upstream.data);
         }
 
-        attachUpstreamStreamGuards(upstream, res, '_hls');
+        attachUpstreamStreamGuards(upstream, res, '_hls', req);
         upstream.data.pipe(res);
     } catch (err) {
         console.warn('[StreamProxy:_hls] Upstream error:', err.message);
@@ -628,7 +679,7 @@ async function handleSignedHlsSubProxy(req, res) {
             if (err && err.code === 'SSRF_BLOCKED') {
                 return res.status(403).json({ error: 'Forbidden upstream target' });
             }
-            return res.status(502).json({ error: 'Stream upstream unavailable' });
+            return sendStreamUpstreamError(req, res, 'Stream upstream unavailable');
         }
     }
 }
@@ -723,7 +774,8 @@ async function handleStreamProxy(req, res) {
             // Nếu CDN gốc mở CORS (*) và không chặn Referer, viết thẳng sang URL tuyệt đối để tải tối đa băng thông CDN.
             // Nếu CDN gốc khóa CORS hoặc chặn Referer (vd: video.twimg.com), bọc qua endpoint nội bộ có chữ ký HMAC để phát 100% mọi trình duyệt.
             const needsProxySub = acao !== '*' || isRefererBlockedHost(finalUrl);
-            const rewritten = rewriteHlsPlaylist(bodyText, finalUrl, needsProxySub);
+            const apiOrigin = resolveStreamPublicOrigin(req);
+            const rewritten = rewriteHlsPlaylist(bodyText, finalUrl, needsProxySub, apiOrigin);
 
             return res.status(200).send(rewritten);
         } catch (err) {
@@ -732,7 +784,7 @@ async function handleStreamProxy(req, res) {
                 if (err && err.code === 'SSRF_BLOCKED') {
                     return res.status(403).json({ error: 'Forbidden upstream target' });
                 }
-                return res.status(502).json({ error: 'Stream upstream unavailable' });
+                return sendStreamUpstreamError(req, res, 'Stream upstream unavailable');
             }
             return;
         }
@@ -803,7 +855,7 @@ async function handleStreamProxy(req, res) {
             return res.end();
         }
 
-        attachUpstreamStreamGuards(upstream, res, cleanSlug);
+        attachUpstreamStreamGuards(upstream, res, cleanSlug, req);
         upstream.data.pipe(res);
 
     } catch (err) {
@@ -812,7 +864,7 @@ async function handleStreamProxy(req, res) {
             if (err && err.code === 'SSRF_BLOCKED') {
                 return res.status(403).json({ error: 'Forbidden upstream target' });
             }
-            return res.status(502).json({ error: 'Stream upstream unavailable' });
+            return sendStreamUpstreamError(req, res, 'Stream upstream unavailable');
         }
     }
 }

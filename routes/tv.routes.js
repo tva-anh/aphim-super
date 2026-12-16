@@ -5584,6 +5584,61 @@ function pickRelatedMovies(currentSlug, categories = [], limit = 12, extraExclud
     return [...matchedByCat, ...rotatedGeneral].slice(0, limit);
 }
 
+function unwrapProxyTargetUrl(rawUrl) {
+    const clean = String(rawUrl || '').trim();
+    if (!clean) return '';
+    if (/\/api\/proxy\/(?:m3u8|media)\b|\/api\/bilingual\/(?:stream|media)\b/i.test(clean)) {
+        try {
+            const parsed = new URL(clean, 'https://tv-api.aphim.store');
+            const inner = parsed.searchParams.get('url');
+            if (inner) return inner.trim();
+        } catch (_) {}
+    }
+    return clean;
+}
+
+function classifyTvServerStreamTier(sv) {
+    if (!sv || !Array.isArray(sv.server_data) || sv.server_data.length === 0) return 5;
+    if (sv.is_custom) return 0;
+    const firstWithM3u8 = sv.server_data.find(ep => ep && String(ep.link_m3u8 || '').trim());
+    if (!firstWithM3u8) return 4; // embed-only
+    const rawM3u8 = String(firstWithM3u8.link_m3u8 || '').trim();
+    const realUrl = unwrapProxyTargetUrl(rawM3u8).toLowerCase();
+
+    if (
+        rawM3u8.includes('/api/stream/') ||
+        realUrl.includes('.r2.dev') ||
+        realUrl.includes('cloudflarestorage.com') ||
+        realUrl.includes('cdn.aphim.')
+    ) {
+        return 0;
+    }
+    if (
+        realUrl.includes('vicdn.cc') ||
+        realUrl.includes('oncdn.vip') ||
+        realUrl.includes('vsmov.com') ||
+        realUrl.includes('streamvsmov.com')
+    ) {
+        return 1;
+    }
+    if (
+        realUrl.includes('kkphimplayer') ||
+        /\bkvp\d+\./i.test(realUrl) ||
+        realUrl.includes('phim1280.tv')
+    ) {
+        return 3;
+    }
+    return 2;
+}
+
+function sortTvServersByStreamHealth(servers) {
+    if (!Array.isArray(servers) || servers.length <= 1) return servers || [];
+    return servers
+        .map((sv, idx) => ({ sv, idx, tier: classifyTvServerStreamTier(sv) }))
+        .sort((a, b) => (a.tier - b.tier) || (a.idx - b.idx))
+        .map((entry) => entry.sv);
+}
+
 async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg) {
     // Step a: Inspect local RAM catalogs (customStreams, phim4k_catalog, bilingual_catalog, homeCache, seoCatalog)
     const localRecords = lookupLocalCatalogRecords(rawSlug, querySlug);
@@ -5697,14 +5752,14 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg) {
         }
     }
 
-    // Collect all upstream servers ordered KKPhim -> OPhim -> NguonC and deduplicate
+    // Collect all upstream servers ordered by stream health (healthy non-KKPhim first, KKPhim/KVP next, embed-only last) and deduplicate
     const rawUpstreamServers = [];
     for (const h of [...kkHits, ...opHits, ...ncHits]) {
         if (Array.isArray(h?.servers)) {
             for (const sv of h.servers) rawUpstreamServers.push(sv);
         }
     }
-    const upstreamServers = dedupeUpstreamServers(rawUpstreamServers);
+    const upstreamServers = sortTvServersByStreamHealth(dedupeUpstreamServers(rawUpstreamServers));
 
     const allMetaSources = [
         customItem,
@@ -5748,7 +5803,9 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg) {
             const biLookupSlug = (biSet.has(resolvedUpstreamSlug) && !biSet.has(querySlug))
                 ? resolvedUpstreamSlug
                 : querySlug;
-            bilingualServer = await Promise.race([
+            let biTimedOut = false;
+            let biTimer = null;
+            const biLookupPromise = Promise.resolve(
                 bilingualService.getBilingualServer(
                     biLookupSlug,
                     mergedMeta.name || '',
@@ -5756,12 +5813,30 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg) {
                     mergedMeta.year,
                     mergedMeta.type || '',
                     epCount
-                ),
+                )
+            ).catch(() => null);
+
+            bilingualServer = await Promise.race([
+                biLookupPromise,
                 new Promise(resolve => {
-                    const t = setTimeout(() => resolve(null), 2400);
-                    if (typeof t.unref === 'function') t.unref();
+                    biTimer = setTimeout(() => {
+                        biTimedOut = true;
+                        resolve(null);
+                    }, 4500);
+                    if (typeof biTimer.unref === 'function') biTimer.unref();
                 })
             ]);
+            if (biTimer) clearTimeout(biTimer);
+
+            if (biTimedOut) {
+                // Nếu lookup Song Ngữ hoàn tất nền sau 4.5s, xóa cache detail cũ để lần tải tiếp theo nhận ngay luồng Song Ngữ/ViCDN sạch
+                biLookupPromise.then((lateBi) => {
+                    if (lateBi && Array.isArray(lateBi.server_data) && lateBi.server_data.length > 0) {
+                        tvMovieDetailCache.delete(rawSlug);
+                        if (querySlug !== rawSlug) tvMovieDetailCache.delete(querySlug);
+                    }
+                }).catch(() => {});
+            }
 
             if (bilingualServer && Array.isArray(bilingualServer.server_data) && bilingualServer.server_data.length > 0) {
                 const needsStreamPatch = bilingualServer.server_data.some(ep =>
@@ -5779,7 +5854,8 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg) {
         console.warn('[TV Detail] Bilingual lookup warn:', biErr.message);
     }
 
-    // Step e2: Assemble ordered servers: [APhim Custom R2/VIP] -> [Song Ngữ] -> [Upstream KKPhim/OPhim/NguonC]
+    // Step e2: Assemble ordered servers:
+    // [APhim Custom R2/VIP] -> [Clean Bilingual (vicdn/oncdn/non-KKPhim) & Healthy Non-KKPhim Upstreams] -> [KKPhim-patched Bilingual] -> [KKPhim/KVP & Embed-only Upstreams]
     const rawMergedServers = [];
     if (customItem && Array.isArray(customItem.episodes) && customItem.episodes.length > 0) {
         customItem.episodes.forEach((sv, idx) => {
@@ -5792,17 +5868,34 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg) {
         });
     }
 
-    if (bilingualServer && Array.isArray(bilingualServer.server_data) && bilingualServer.server_data.length > 0) {
-        rawMergedServers.push({
+    const bilingualEntry = (bilingualServer && Array.isArray(bilingualServer.server_data) && bilingualServer.server_data.length > 0)
+        ? {
             server_name: bilingualServer.server_name || 'Song Ngữ (Việt - Anh)',
             is_custom: false,
             is_bilingual: true,
             server_data: bilingualServer.server_data
-        });
+        }
+        : null;
+
+    const bilingualTier = bilingualEntry ? classifyTvServerStreamTier(bilingualEntry) : 99;
+    const healthyUpstreams = [];
+    const degradedUpstreams = [];
+    for (const sv of upstreamServers) {
+        if (classifyTvServerStreamTier(sv) <= 2) {
+            healthyUpstreams.push(sv);
+        } else {
+            degradedUpstreams.push(sv);
+        }
     }
 
-    for (const sv of upstreamServers) {
-        rawMergedServers.push(sv);
+    if (bilingualEntry && bilingualTier <= 2) {
+        rawMergedServers.push(bilingualEntry);
+        for (const sv of healthyUpstreams) rawMergedServers.push(sv);
+        for (const sv of degradedUpstreams) rawMergedServers.push(sv);
+    } else {
+        for (const sv of healthyUpstreams) rawMergedServers.push(sv);
+        if (bilingualEntry) rawMergedServers.push(bilingualEntry);
+        for (const sv of degradedUpstreams) rawMergedServers.push(sv);
     }
 
     const fourKSet = load4kCatalog().slugSet;

@@ -2725,6 +2725,63 @@ function decryptVicdnAesGcm(txt) {
     }
 }
 
+const PUBLIC_API_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*aphim\.(?:store|io\.vn)$/;
+const STRICT_HOST_PORT_RE = /^([a-z0-9.-]+)(?::(\d{1,5}))?$/;
+
+function isValidPrivateLanIpv4(hostname) {
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(hostname);
+    if (!m) return false;
+    const octets = m.slice(1).map(Number);
+    if (octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+    const [a, b] = octets;
+    return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+
+function resolvePublicApiOrigin(req) {
+    const rawForwardedHost = String(req?.headers?.['x-forwarded-host'] || '').split(',')[0].trim();
+    const rawHost = rawForwardedHost || String((req?.get ? req.get('host') : req?.headers?.host) || '').trim();
+    if (rawHost) {
+        const match = STRICT_HOST_PORT_RE.exec(rawHost.toLowerCase());
+        if (match) {
+            const hostOnly = match[1];
+            const portStr = match[2] || '';
+            const portNum = portStr ? parseInt(portStr, 10) : 0;
+            const hasValidPort = !portStr || (portNum >= 1 && portNum <= 65535);
+            if (hasValidPort) {
+                if (hostOnly === 'localhost' || hostOnly === '127.0.0.1' || isValidPrivateLanIpv4(hostOnly)) {
+                    const rawProto = String(req?.headers?.['x-forwarded-proto'] || req?.protocol || 'http')
+                        .split(',')[0]
+                        .trim()
+                        .toLowerCase();
+                    const proto = rawProto === 'https' ? 'https' : 'http';
+                    return `${proto}://${hostOnly}${portStr ? ':' + portNum : ''}`;
+                }
+                if (PUBLIC_API_HOST_RE.test(hostOnly) && (!portStr || portNum === 443)) {
+                    return `https://${hostOnly}`;
+                }
+            }
+        }
+    }
+    const envOrigin = IS_TV_API_NODE
+        ? (process.env.TV_API_PUBLIC_ORIGIN || 'https://tv-api.aphim.store')
+        : (process.env.PUBLIC_SITE_ORIGIN || process.env.SITE_PUBLIC_URL || 'https://aphim.store');
+    return String(envOrigin).trim().replace(/\/+$/, '');
+}
+
+function sendProxyUpstreamError(res, message, { json = false } = {}) {
+    if (!res || res.headersSent || res.writableEnded) return;
+    res.removeHeader('Access-Control-Allow-Credentials');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', '*');
+    res.vary('Origin');
+    res.setHeader('Cache-Control', 'no-store');
+    // Dùng HTTP 503 (tránh 502/504 để Cloudflare không ghi đè thành trang HTML lỗi mất CORS header)
+    if (json) {
+        return res.status(503).json({ error: message });
+    }
+    return res.status(503).type('text/plain; charset=utf-8').send(message);
+}
+
 app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
     const rawTargetUrl = req.query.url;
     if (!rawTargetUrl || typeof rawTargetUrl !== 'string' || !rawTargetUrl.startsWith('http')) {
@@ -2736,12 +2793,14 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
         return res.status(403).send('Forbidden upstream target');
     }
     const targetUrl = urlCheck.url;
+    const apiOrigin = resolvePublicApiOrigin(req);
     try {
         const ua = String(req.headers['user-agent'] || '');
         const isAppleNative = req.query.native === '1' ||
             /iPhone|iPad|iPod/i.test(ua) ||
             (/Macintosh/i.test(ua) && /Safari/i.test(ua) && !/Chrome|Chromium|Edg/i.test(ua));
-        const cacheKey = isAppleNative ? `${targetUrl}|apple` : targetUrl;
+        const baseCacheKey = isAppleNative ? `${targetUrl}|apple` : targetUrl;
+        const cacheKey = `${apiOrigin}|${baseCacheKey}`;
 
         const cachedM3u8 = m3u8Cache.get(cacheKey);
         if (cachedM3u8 && (Date.now() - cachedM3u8.time < 30 * 60 * 1000)) {
@@ -2749,6 +2808,7 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
             res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
             res.setHeader('Access-Control-Allow-Origin', '*');
             res.setHeader('Access-Control-Allow-Headers', '*');
+            res.vary('Origin');
             res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60');
             res.setHeader('X-Proxy-Cache', 'HIT');
             return res.send(cachedM3u8.content);
@@ -2787,6 +2847,7 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
         res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Headers', '*');
+        res.vary('Origin');
         res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60');
         res.setHeader('X-Proxy-Cache', 'MISS');
 
@@ -2922,13 +2983,13 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
                             // 🛡️ Với #EXT-X-MAP (fMP4 init segment của vicdn.cc ngụy trang đuôi .png + image/png):
                             // LUÔN bọc qua /api/proxy/media/init.mp4 để trả về Content-Type: video/mp4 chuẩn cho iPhone/Safari & mọi trình phát
                             if (isMapTag && !isPlaylist) {
-                                return `URI="/api/proxy/media/init.mp4?url=${encodeURIComponent(absUri)}${sigParam}"`;
+                                return `URI="${apiOrigin}/api/proxy/media/init.mp4?url=${encodeURIComponent(absUri)}${sigParam}"`;
                             }
                             if (!isPlaylist && ((absUri.includes('vicdn.cc') && !isAppleNative) || /kvp\d+\./i.test(absUri) || absUri.includes('kkphim'))) {
                                 return `URI="${absUri}"`;
                             }
                             const endpoint = isPlaylist ? '/api/proxy/m3u8' : (absUri.includes('vicdn.cc') ? '/api/proxy/media/seg.m4s' : '/api/proxy/media');
-                            return `URI="${endpoint}?url=${encodeURIComponent(absUri)}${sigParam}"`;
+                            return `URI="${apiOrigin}${endpoint}?url=${encodeURIComponent(absUri)}${sigParam}"`;
                         });
                     }
                     rewritten.push(line);
@@ -2949,7 +3010,7 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
                 }
                 const endpoint = isPlaylist ? '/api/proxy/m3u8' : (absUrl.includes('vicdn.cc') ? '/api/proxy/media/seg.m4s' : '/api/proxy/media');
                 const nativeSuffix = (isPlaylist && isAppleNative) ? '&native=1' : '';
-                rewritten.push(`${endpoint}?url=${encodeURIComponent(absUrl)}${nativeSuffix}${sigParam}`);
+                rewritten.push(`${apiOrigin}${endpoint}?url=${encodeURIComponent(absUrl)}${nativeSuffix}${sigParam}`);
             }
             m3u8Content = rewritten.join('\n');
         }
@@ -2962,7 +3023,7 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
         res.send(m3u8Content);
     } catch (err) {
         console.error('[Proxy M3U8 Error]:', err.message);
-        res.status(502).send('Error proxying m3u8');
+        return sendProxyUpstreamError(res, 'Error proxying m3u8');
     }
 });
 
@@ -3024,7 +3085,7 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
         });
         upstream.data.on('error', () => {
             if (!res.headersSent) {
-                try { res.status(502).send('Upstream media stream error'); } catch (_) {}
+                try { sendProxyUpstreamError(res, 'Upstream media stream error'); } catch (_) {}
             } else if (!res.writableEnded) {
                 try { res.end(); } catch (_) {}
             }
@@ -3034,6 +3095,7 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
         res.removeHeader('Access-Control-Allow-Credentials');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, Accept');
+        res.vary('Origin');
 
         let isSubtitle = targetUrl.includes('.vtt') || targetUrl.includes('sub_') || targetUrl.includes('seg=') || (upstream.headers['content-type'] && upstream.headers['content-type'].includes('text/vtt'));
         let contentType = isSubtitle ? 'text/vtt; charset=utf-8' : (upstream.headers['content-type'] || 'video/mp2t');
@@ -3102,7 +3164,7 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
         activeUnmasker = tsUnmasker;
         tsUnmasker.on('error', () => {
             if (!res.headersSent) {
-                try { res.status(502).send('Error proxying media chunk'); } catch (_) {}
+                try { sendProxyUpstreamError(res, 'Error proxying media chunk'); } catch (_) {}
             } else if (!res.writableEnded) {
                 try { res.end(); } catch (_) {}
             }
@@ -3111,7 +3173,7 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
         upstream.data.pipe(tsUnmasker).pipe(res);
     } catch (err) {
         console.error('[Proxy Media Error]:', err.message);
-        res.status(502).send('Error proxying media chunk');
+        return sendProxyUpstreamError(res, 'Error proxying media chunk');
     }
 });
 
@@ -3249,7 +3311,7 @@ app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
         } catch (_) {}
     }
 
-    res.status(502).send('Error proxying vtt');
+    return sendProxyUpstreamError(res, 'Error proxying vtt');
 });
 
 // ==========================================
@@ -3336,7 +3398,7 @@ async function vidsrcResolve(tmdb, season, episode) {
     return result;
 }
 
-function vidsrcRewritePlaylist(text, baseUrl, token) {
+function vidsrcRewritePlaylist(text, baseUrl, token, apiOrigin = '') {
     return text.split('\n').map(line => {
         const t = line.trim();
         if (!t || t.startsWith('#')) return line;
@@ -3344,7 +3406,7 @@ function vidsrcRewritePlaylist(text, baseUrl, token) {
         try { abs = new URL(t, baseUrl).href; } catch (e) { return line; }
         trustUpstreamHost(abs);
         const sig = signProxyUrl(abs);
-        const proxied = `/api/vidsrc/hls?url=${encodeURIComponent(abs)}&token=${encodeURIComponent(token)}&sig=${sig}`;
+        const proxied = `${apiOrigin}/api/vidsrc/hls?url=${encodeURIComponent(abs)}&token=${encodeURIComponent(token)}&sig=${sig}`;
         return proxied;
     }).join('\n');
 }
@@ -3354,21 +3416,24 @@ app.get('/api/vidsrc/master', async (req, res) => {
     const s = parseInt(req.query.s, 10);
     const e = parseInt(req.query.e, 10);
     if (!tmdb || !s || !e) return res.status(400).send('Missing tmdb/s/e');
+    const apiOrigin = resolvePublicApiOrigin(req);
     try {
         const { masterUrl, token } = await vidsrcResolve(tmdb, s, e);
         const plRes = await fetch(masterUrl + '?token=' + encodeURIComponent(token), {
             headers: { 'User-Agent': VIDSRC_UA, 'Referer': 'https://stellarconductornexus.com/' }
         });
-        if (!plRes.ok) return res.status(502).send('vidsrc master fetch failed: ' + plRes.status);
+        if (!plRes.ok) return sendProxyUpstreamError(res, 'vidsrc master fetch failed: ' + plRes.status);
         const text = await plRes.text();
-        const rewritten = vidsrcRewritePlaylist(text, masterUrl, token);
+        const rewritten = vidsrcRewritePlaylist(text, masterUrl, token, apiOrigin);
+        res.removeHeader('Access-Control-Allow-Credentials');
         res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
         res.setHeader('Access-Control-Allow-Origin', '*');
+        res.vary('Origin');
         res.setHeader('Cache-Control', 'no-store');
         return res.send(rewritten);
     } catch (err) {
         console.error('[VidSrcProxy] master error:', err.message);
-        return res.status(502).json({ error: err.message });
+        return sendProxyUpstreamError(res, err.message, { json: true });
     }
 });
 
@@ -3382,32 +3447,45 @@ app.get('/api/vidsrc/hls', async (req, res) => {
         return res.status(403).send('Forbidden upstream target');
     }
     target = urlCheck.url;
+    const apiOrigin = resolvePublicApiOrigin(req);
     try {
         const sep = target.includes('?') ? '&' : '?';
         const fetchUrl = token ? target + sep + 'token=' + encodeURIComponent(token) : target;
         const upstream = await fetch(fetchUrl, { headers: { 'User-Agent': VIDSRC_UA, 'Referer': 'https://stellarconductornexus.com/' } });
-        if (!upstream.ok) return res.status(upstream.status).send('vidsrc hls fetch failed: ' + upstream.status);
+        if (!upstream.ok) {
+            if (upstream.status === 502 || upstream.status === 504) {
+                return sendProxyUpstreamError(res, 'vidsrc hls fetch failed: ' + upstream.status);
+            }
+            res.removeHeader('Access-Control-Allow-Credentials');
+            res.setHeader('Access-Control-Allow-Origin', '*');
+            res.vary('Origin');
+            return res.status(upstream.status).send('vidsrc hls fetch failed: ' + upstream.status);
+        }
 
         const buf = Buffer.from(await upstream.arrayBuffer());
         const head = buf.slice(0, 40).toString('utf8');
 
         // Playlist (kể cả khi disguised text/plain hoặc text/html)
         if (head.trimStart().startsWith('#EXTM3U')) {
-            const rewritten = vidsrcRewritePlaylist(buf.toString('utf8'), target, token || '');
+            const rewritten = vidsrcRewritePlaylist(buf.toString('utf8'), target, token || '', apiOrigin);
+            res.removeHeader('Access-Control-Allow-Credentials');
             res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
             res.setHeader('Access-Control-Allow-Origin', '*');
+            res.vary('Origin');
             res.setHeader('Cache-Control', 'no-store');
             return res.send(rewritten);
         }
 
         // Segment nhị phân (ts/mp4 disguised .html) → trả nguyên bytes
+        res.removeHeader('Access-Control-Allow-Credentials');
         res.setHeader('Content-Type', 'video/mp2t');
         res.setHeader('Access-Control-Allow-Origin', '*');
+        res.vary('Origin');
         res.setHeader('Cache-Control', 'public, max-age=86400');
         return res.send(buf);
     } catch (err) {
         console.error('[VidSrcProxy] hls error:', err.message);
-        if (!res.headersSent) res.status(502).json({ error: err.message });
+        return sendProxyUpstreamError(res, err.message, { json: true });
     }
 });
 
