@@ -5,6 +5,7 @@
  */
 const express = require('express');
 const router = express.Router();
+const crypto = require('crypto');
 const dns = require('dns');
 const net = require('net');
 const axios = require('axios');
@@ -258,6 +259,12 @@ function hasCriticalConfigChanges(incomingRemote, beforeRemote) {
         const nextUrl = String(incomingRemote.apkDownloadUrl || '').trim();
         const prevUrl = String(prev.apkDownloadUrl || '').trim();
         if (nextUrl !== prevUrl) changed.push('apkDownloadUrl');
+    }
+
+    if (incomingRemote.apkSha256 !== undefined) {
+        const nextSha = String(incomingRemote.apkSha256 || '').trim().toLowerCase();
+        const prevSha = String(prev.apkSha256 || '').trim().toLowerCase();
+        if (nextSha !== prevSha) changed.push('apkSha256');
     }
 
     const criticalBoolFields = [
@@ -816,15 +823,43 @@ router.post('/broadcast-now', async (req, res) => {
         }
 
         const beforeRemote = await tvFleet.getTvRemoteConfig();
+        const saveToBellInbox = Boolean(body.saveToBellInbox);
+        const bellTitle = sanitizeText(body.title || body.bellTitle, 120);
+        const bellActionRoute = String(body.actionRoute || '').trim().toLowerCase();
+        const remotePatch = {
+            broadcastTicker: {
+                enabled,
+                text,
+                level,
+                expiresAt
+            }
+        };
+
+        let savedNotification = null;
+        if (enabled && saveToBellInbox) {
+            const rawNotifLvl = String(body.notificationLevel || level || 'info').trim().toLowerCase();
+            const notifLevel = (rawNotifLvl === 'critical' || rawNotifLvl === 'urgent' || rawNotifLvl === 'danger')
+                ? 'urgent'
+                : (rawNotifLvl === 'warning' ? 'warning' : (rawNotifLvl === 'gold' ? 'gold' : 'info'));
+            const candidate = {
+                id: `notif_${crypto.randomBytes(4).toString('hex')}`,
+                title: bellTitle || 'Thông báo từ APhim TV',
+                body: text,
+                level: notifLevel,
+                createdAt: new Date().toISOString(),
+                expiresAt,
+                actionRoute: bellActionRoute
+            };
+            const existingNotifs = Array.isArray(beforeRemote?.notifications) ? beforeRemote.notifications : [];
+            const nextNotifs = typeof tvFleet.sanitizeTvNotifications === 'function'
+                ? tvFleet.sanitizeTvNotifications([candidate, ...existingNotifs])
+                : [candidate, ...existingNotifs].slice(0, 10);
+            remotePatch.notifications = nextNotifs;
+            savedNotification = nextNotifs[0] || null;
+        }
+
         const updatedRemote = await tvFleet.updateTvRemoteConfig(
-            {
-                broadcastTicker: {
-                    enabled,
-                    text,
-                    level,
-                    expiresAt
-                }
-            },
+            remotePatch,
             {
                 adminId: actor.adminId,
                 adminEmail: actor.adminEmail,
@@ -842,25 +877,35 @@ router.post('/broadcast-now', async (req, res) => {
             action: 'tv_broadcast_now',
             target_type: 'tv_broadcast',
             target_id: 'broadcast_ticker',
-            target_name: enabled ? 'Phát Thông Báo Smart TV Tức Thì' : 'Tắt Thông Báo Smart TV',
-            before: { broadcastTicker: beforeRemote?.broadcastTicker || null },
+            target_name: enabled
+                ? (savedNotification ? 'Phát Thông Báo Smart TV & Lưu Hộp Chuông' : 'Phát Thông Báo Smart TV Tức Thì')
+                : 'Tắt Thông Báo Smart TV',
+            before: {
+                broadcastTicker: beforeRemote?.broadcastTicker || null,
+                notificationsCount: Array.isArray(beforeRemote?.notifications) ? beforeRemote.notifications.length : 0
+            },
             after: {
                 broadcastTicker: updatedRemote?.broadcastTicker || null,
+                savedNotification,
+                notificationsCount: Array.isArray(updatedRemote?.notifications) ? updatedRemote.notifications.length : 0,
                 configVersion,
                 deliveredCount
             },
             note: enabled
-                ? `Phát sóng ticker tức thì (${level}): "${text.slice(0, 120)}" tới ${deliveredCount} Smart TV đang mở`
+                ? `Phát sóng ticker tức thì (${level})${savedNotification ? ' + lưu Chuông TV' : ''}: "${text.slice(0, 120)}" tới ${deliveredCount} Smart TV đang mở`
                 : `Tắt thanh thông báo TV và đồng bộ tới ${deliveredCount} Smart TV đang mở`
         });
 
         return res.json({
             success: true,
             message: enabled
-                ? `Đã đồng bộ tức thì thông báo tới ${deliveredCount} Smart TV đang mở.`
+                ? (savedNotification
+                    ? `Đã phát sóng tức thì & lưu vào Chuông Thông báo trên ${deliveredCount} Smart TV đang mở.`
+                    : `Đã đồng bộ tức thì thông báo tới ${deliveredCount} Smart TV đang mở.`)
                 : `Đã tắt thông báo và đồng bộ tức thì tới ${deliveredCount} Smart TV đang mở.`,
             deliveredCount,
             configVersion,
+            savedNotification,
             remote: updatedRemote
         });
     } catch (err) {
@@ -2648,8 +2693,26 @@ router.put('/config', requireTvSuperAdmin, async (req, res) => {
             if (incomingRemote.minAppBuild !== undefined) {
                 cleanRemote.minAppBuild = clampInt(incomingRemote.minAppBuild, beforeRemote?.minAppBuild ?? 1, 1, 999999);
             }
+            if (incomingRemote.latestAppBuild !== undefined) {
+                cleanRemote.latestAppBuild = clampInt(incomingRemote.latestAppBuild, beforeRemote?.latestAppBuild ?? 0, 0, 999999);
+            }
             if (incomingRemote.latestAppVersion !== undefined) {
                 cleanRemote.latestAppVersion = sanitizeText(incomingRemote.latestAppVersion, 32) || '1.1.0';
+            }
+            if (incomingRemote.webBuildVersion !== undefined) {
+                cleanRemote.webBuildVersion = sanitizeText(incomingRemote.webBuildVersion, 48);
+            }
+            if (incomingRemote.notifications !== undefined) {
+                if (!Array.isArray(incomingRemote.notifications)) {
+                    return res.status(400).json({
+                        success: false,
+                        code: 'INVALID_NOTIFICATIONS',
+                        message: 'Danh sách thông báo Chuông TV (notifications) phải là một mảng hợp lệ.'
+                    });
+                }
+                cleanRemote.notifications = typeof tvFleet.sanitizeTvNotifications === 'function'
+                    ? tvFleet.sanitizeTvNotifications(incomingRemote.notifications)
+                    : [];
             }
             if (incomingRemote.forceUpdate !== undefined) {
                 cleanRemote.forceUpdate = Boolean(incomingRemote.forceUpdate);

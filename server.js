@@ -366,14 +366,21 @@ app.use(compression({
     threshold: 1024,
     filter: (req, res) => {
         if (req.headers['x-no-compression']) return false;
-        // Không nén luồng SSE (Server-Sent Events) để tránh gzip buffer làm treo kết nối realtime
+        // Không nén luồng SSE hoặc phân đoạn video nhị phân (tránh gzip buffer làm treo SSE hoặc tăng độ trễ phát phim)
+        const reqPath = String(req.path || '');
         const accept = String(req.headers.accept || '');
-        const ct = String(res.getHeader('Content-Type') || '');
+        const ct = String(res.getHeader('Content-Type') || '').toLowerCase();
         if (
-            req.path === '/api/admin/tv/stream' ||
-            req.path === '/api/tv/stream' ||
+            reqPath === '/api/admin/tv/stream' ||
+            reqPath === '/api/tv/stream' ||
+            reqPath.startsWith('/api/proxy/media') ||
+            reqPath.startsWith('/api/bilingual/media') ||
+            reqPath.startsWith('/api/stream/') ||
             accept.includes('text/event-stream') ||
-            ct.includes('text/event-stream')
+            ct.includes('text/event-stream') ||
+            ct.startsWith('video/') ||
+            ct.startsWith('audio/') ||
+            ct.startsWith('application/octet-stream')
         ) {
             return false;
         }
@@ -2782,6 +2789,12 @@ function sendProxyUpstreamError(res, message, { json = false } = {}) {
     return res.status(503).type('text/plain; charset=utf-8').send(message);
 }
 
+const m3u8InFlight = new Map();
+const m3u8UpstreamRawCache = new Map();
+const MAX_M3U8_UPSTREAM_RAW_ITEMS = 400;
+const M3U8_CACHE_FRESH_MS = 30 * 60 * 1000;
+const M3U8_CACHE_STALE_MS = 2 * 60 * 60 * 1000;
+
 app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
     const rawTargetUrl = req.query.url;
     if (!rawTargetUrl || typeof rawTargetUrl !== 'string' || !rawTargetUrl.startsWith('http')) {
@@ -2794,234 +2807,289 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
     }
     const targetUrl = urlCheck.url;
     const apiOrigin = resolvePublicApiOrigin(req);
-    try {
-        const ua = String(req.headers['user-agent'] || '');
-        const isAppleNative = req.query.native === '1' ||
-            /iPhone|iPad|iPod/i.test(ua) ||
-            (/Macintosh/i.test(ua) && /Safari/i.test(ua) && !/Chrome|Chromium|Edg/i.test(ua));
-        const baseCacheKey = isAppleNative ? `${targetUrl}|apple` : targetUrl;
-        const cacheKey = `${apiOrigin}|${baseCacheKey}`;
+    const ua = String(req.headers['user-agent'] || '');
+    const isAppleNative = req.query.native === '1' ||
+        /iPhone|iPad|iPod/i.test(ua) ||
+        (/Macintosh/i.test(ua) && /Safari/i.test(ua) && !/Chrome|Chromium|Edg/i.test(ua));
+    const baseCacheKey = isAppleNative ? `${targetUrl}|apple` : targetUrl;
+    const cacheKey = `${apiOrigin}|${baseCacheKey}`;
+    const now = Date.now();
 
-        const cachedM3u8 = m3u8Cache.get(cacheKey);
-        if (cachedM3u8 && (Date.now() - cachedM3u8.time < 30 * 60 * 1000)) {
+    const cachedM3u8 = m3u8Cache.get(cacheKey);
+    if (cachedM3u8 && (now - cachedM3u8.time < M3U8_CACHE_FRESH_MS)) {
+        res.removeHeader('Access-Control-Allow-Credentials');
+        res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Headers', '*');
+        res.vary('Origin');
+        res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=600, stale-while-revalidate=1800');
+        res.setHeader('X-Proxy-Cache', 'HIT');
+        return res.send(cachedM3u8.content);
+    }
+
+    try {
+        let inflightPromise = m3u8InFlight.get(cacheKey);
+        if (!inflightPromise) {
+            inflightPromise = (async () => {
+                const isAntiLeech = targetUrl.includes('oncdn.vip') || targetUrl.includes('tophim.vip');
+                const isVicdn = targetUrl.includes('vicdn.cc');
+                const isVsmov = targetUrl.includes('streamvsmov.com') || targetUrl.includes('vsmov.com');
+
+                let m3u8Content = '';
+                const rawCached = m3u8UpstreamRawCache.get(targetUrl);
+                if (rawCached && (Date.now() - rawCached.time < M3U8_CACHE_FRESH_MS)) {
+                    m3u8Content = rawCached.content;
+                } else {
+                    const headers = {
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                        'Accept': '*/*',
+                        'Accept-Encoding': 'gzip, deflate, br'
+                    };
+                    if (isAntiLeech) {
+                        headers['Referer'] = 'https://tophim.vip/';
+                        headers['Origin'] = 'https://tophim.vip';
+                    } else if (isVicdn) {
+                        headers['Referer'] = 'https://vicdn.cc/';
+                        headers['Origin'] = 'https://vicdn.cc';
+                    } else if (isVsmov) {
+                        headers['Referer'] = 'https://v9.streamvsmov.com/';
+                        headers['Origin'] = 'https://v9.streamvsmov.com';
+                    }
+
+                    const response = await axios.get(targetUrl, {
+                        timeout: 12000,
+                        maxRedirects: 3,
+                        responseType: 'text',
+                        decompress: true,
+                        maxContentLength: 2 * 1024 * 1024,
+                        maxBodyLength: 2 * 1024 * 1024,
+                        httpAgent: cdnHttpAgent,
+                        httpsAgent: cdnHttpsAgent,
+                        headers
+                    });
+
+                    m3u8Content = response.data;
+                    if (isVicdn && typeof m3u8Content === 'string' && m3u8Content.includes('#ENC-AESGCM')) {
+                        m3u8Content = decryptVicdnAesGcm(m3u8Content);
+                    }
+                    if (typeof m3u8Content === 'string' && m3u8Content.includes('#EXTM3U')) {
+                        if (m3u8UpstreamRawCache.size >= MAX_M3U8_UPSTREAM_RAW_ITEMS) {
+                            const oldestRawKey = m3u8UpstreamRawCache.keys().next().value;
+                            m3u8UpstreamRawCache.delete(oldestRawKey);
+                        }
+                        m3u8UpstreamRawCache.set(targetUrl, { time: Date.now(), content: m3u8Content });
+                    }
+                }
+
+                if (typeof m3u8Content === 'string' && m3u8Content.includes('#EXTM3U')) {
+                    // 🛡️ LÀM SẠCH M3U8 MEDIA PLAYLIST (Khôi phục phân đoạn gốc convertv9/*.ts -> *.ts & cắt quảng cáo /v9/<hash>/segment_*.ts gây rè tiếng)
+                    if (m3u8Content.includes('#EXTINF:') && (m3u8Content.includes('DISCONTINUITY') || m3u8Content.includes('convertv') || m3u8Content.includes('/v9/') || m3u8Content.includes('adjump'))) {
+                        const rawLines = m3u8Content.split(/\r?\n/);
+                        const cleanLines = [];
+                        let pendingDisc = false;
+                        let suppressNextDisc = false;
+                        let hasEmittedSeg = false;
+                        const isAdSeg = (u) => /(\/v\d+\/[a-f0-9]{16,}\/segment_\d+\.ts|\/adjump\/|\/ad_segment\/|\/ads\/segment_)/i.test(u);
+                        const cvRegex = /(^|\/)(convertv\d+)\/([^\/]+\.ts(?:\?.*)?)$/i;
+
+                        for (let idx = 0; idx < rawLines.length; idx++) {
+                            const l = rawLines[idx].trim();
+                            if (!l) continue;
+                            if (l === '#EXT-X-DISCONTINUITY') {
+                                if (!suppressNextDisc && hasEmittedSeg) pendingDisc = true;
+                                continue;
+                            }
+                            if (l.startsWith('#EXTINF:')) {
+                                const meta = [l];
+                                let j = idx + 1;
+                                while (j < rawLines.length) {
+                                    const nt = rawLines[j].trim();
+                                    if (!nt) { j++; continue; }
+                                    if (nt.startsWith('#') && !nt.startsWith('#EXTINF:') && nt !== '#EXT-X-DISCONTINUITY' && !nt.startsWith('#EXT-X-ENDLIST')) {
+                                        meta.push(nt);
+                                        j++;
+                                        continue;
+                                    }
+                                    break;
+                                }
+                                if (j < rawLines.length && !rawLines[j].trim().startsWith('#')) {
+                                    let segUri = rawLines[j].trim();
+                                    idx = j;
+                                    if (isAdSeg(segUri)) {
+                                        pendingDisc = false;
+                                        suppressNextDisc = true;
+                                        if (cleanLines.length > 0 && cleanLines[cleanLines.length - 1] === '#EXT-X-KEY:METHOD=NONE') {
+                                            cleanLines.pop();
+                                        }
+                                        continue;
+                                    }
+                                    if (cvRegex.test(segUri)) {
+                                        segUri = segUri.replace(cvRegex, '$1$3');
+                                        pendingDisc = false;
+                                        suppressNextDisc = true;
+                                    } else {
+                                        if (pendingDisc && !suppressNextDisc && hasEmittedSeg) {
+                                            cleanLines.push('#EXT-X-DISCONTINUITY');
+                                        }
+                                        pendingDisc = false;
+                                        suppressNextDisc = false;
+                                    }
+                                    for (const m of meta) cleanLines.push(m);
+                                    cleanLines.push(segUri);
+                                    hasEmittedSeg = true;
+                                    continue;
+                                }
+                            }
+                            if (l === '#EXT-X-KEY:METHOD=NONE') {
+                                let la = idx + 1;
+                                let nextU = '';
+                                while (la < rawLines.length && la <= idx + 5) {
+                                    const nl = rawLines[la].trim();
+                                    if (nl && !nl.startsWith('#')) { nextU = nl; break; }
+                                    la++;
+                                }
+                                if (nextU && isAdSeg(nextU)) continue;
+                            }
+                            cleanLines.push(l);
+                        }
+                        m3u8Content = cleanLines.join('\n');
+                    }
+
+                    const base = new URL(targetUrl);
+                    const lines = m3u8Content.split('\n');
+                    const trustedHostsInReq = new Set();
+                    const trustHostOnce = (absHref) => {
+                        try {
+                            const h = new URL(absHref).hostname.toLowerCase();
+                            if (h && !trustedHostsInReq.has(h)) {
+                                trustedHostsInReq.add(h);
+                                trustUpstreamHost(absHref);
+                            }
+                        } catch (_) {}
+                    };
+
+                    // Thu thập các GROUP-ID audio tách rời hợp lệ (có URI="...") để chỉ giữ AUDIO="..." khi thực sự có track audio tương ứng
+                    const validAudioGroups = new Set();
+                    for (const rawLine of lines) {
+                        const t = rawLine.trim();
+                        if (/^#EXT-X-MEDIA:.*\bTYPE=AUDIO\b/i.test(t) && /\bURI="[^"]+"/i.test(t)) {
+                            const groupMatch = t.match(/\bGROUP-ID="([^"]+)"/i);
+                            if (groupMatch && groupMatch[1]) {
+                                validAudioGroups.add(groupMatch[1]);
+                            }
+                        }
+                    }
+                    const rewritten = [];
+                    for (let line of lines) {
+                        const trimmed = line.trim();
+                        if (!trimmed) continue;
+
+                        // 🛡️ TRIỆT TIÊU SUB ĐEN & LỖI FRAG PARSING ERROR:
+                        if (trimmed.startsWith('#EXT-X-MEDIA:TYPE=SUBTITLES')) {
+                            continue;
+                        }
+
+                        // 🛡️ TRIỆT TIÊU MÀN HÌNH ĐEN TRÊN SAFARI MOBILE:
+                        if (/^#EXT-X-MEDIA:.*\bTYPE=AUDIO\b/i.test(trimmed) && !/\bURI="[^"]+"/i.test(trimmed)) {
+                            continue;
+                        }
+
+                        // Xóa thuộc tính SUBTITLES="..." và chỉ xóa AUDIO="..." khi không có #EXT-X-MEDIA:TYPE=AUDIO (có URI) khớp GROUP-ID
+                        if (trimmed.startsWith('#EXT-X-STREAM-INF:')) {
+                            line = line.replace(/,SUBTITLES="[^"]+"/g, '');
+                            line = line.replace(/(^\s*#EXT-X-STREAM-INF:|,)\s*AUDIO="([^"]+)"(,)?/g, (match, prefix, groupId, trailingComma) => {
+                                if (validAudioGroups.has(groupId)) return match;
+                                if (prefix.trim().startsWith('#EXT-X-STREAM-INF:')) {
+                                    return prefix;
+                                }
+                                return trailingComma || '';
+                            });
+                        }
+
+                        // 🛡️ Bọc 100% mọi URI trong các thẻ EXT-X-MEDIA (AUDIO), EXT-X-KEY, EXT-X-MAP
+                        if (trimmed.startsWith('#')) {
+                            const isMapTag = trimmed.startsWith('#EXT-X-MAP');
+                            if (trimmed.includes('URI="')) {
+                                line = line.replace(/URI="([^"]+)"/g, (match, uri) => {
+                                    let absUri;
+                                    try { absUri = new URL(uri, base).href; } catch (e) { absUri = uri; }
+                                    const isPlaylist = absUri.includes('.m3u8') || absUri.includes('format=m3u8') || absUri.includes('media=');
+                                    // 🛡️ Với #EXT-X-MAP (fMP4 init segment của vicdn.cc ngụy trang đuôi .png + image/png):
+                                    // LUÔN bọc qua /api/proxy/media/init.mp4 để trả về Content-Type: video/mp4 chuẩn cho iPhone/Safari & mọi trình phát
+                                    if (isMapTag && !isPlaylist) {
+                                        trustHostOnce(absUri);
+                                        const sigParam = `&sig=${signProxyUrl(absUri)}`;
+                                        return `URI="${apiOrigin}/api/proxy/media/init.mp4?url=${encodeURIComponent(absUri)}${sigParam}"`;
+                                    }
+                                    if (!isPlaylist && ((absUri.includes('vicdn.cc') && !isAppleNative) || /kvp\d+\./i.test(absUri) || absUri.includes('kkphim'))) {
+                                        return `URI="${absUri}"`;
+                                    }
+                                    trustHostOnce(absUri);
+                                    const sigParam = `&sig=${signProxyUrl(absUri)}`;
+                                    const endpoint = isPlaylist ? '/api/proxy/m3u8' : (absUri.includes('vicdn.cc') ? '/api/proxy/media/seg.m4s' : '/api/proxy/media');
+                                    return `URI="${apiOrigin}${endpoint}?url=${encodeURIComponent(absUri)}${sigParam}"`;
+                                });
+                            }
+                            rewritten.push(line);
+                            continue;
+                        }
+
+                        // 🛡️ Bọc phân đoạn video .ts / .m4s, variant playlist
+                        let absUrl;
+                        try { absUrl = new URL(trimmed, base).href; } catch (e) { absUrl = trimmed; }
+
+                        const isPlaylist = absUrl.includes('.m3u8') || absUrl.includes('format=m3u8') || absUrl.includes('media=');
+                        // ⚡ Desktop & Android (hls.js): tải trực tiếp từ CDN vicdn.cc, kvp*.com, kkphim (không tốn HMAC/trust trên hàng trăm segment trực tiếp!)
+                        if (!isPlaylist && ((absUrl.includes('vicdn.cc') && !isAppleNative) || /kvp\d+\./i.test(absUrl) || absUrl.includes('kkphim'))) {
+                            rewritten.push(absUrl);
+                            continue;
+                        }
+                        trustHostOnce(absUrl);
+                        const sigParam = `&sig=${signProxyUrl(absUrl)}`;
+                        const endpoint = isPlaylist ? '/api/proxy/m3u8' : (absUrl.includes('vicdn.cc') ? '/api/proxy/media/seg.m4s' : '/api/proxy/media');
+                        const nativeSuffix = (isPlaylist && isAppleNative) ? '&native=1' : '';
+                        rewritten.push(`${apiOrigin}${endpoint}?url=${encodeURIComponent(absUrl)}${nativeSuffix}${sigParam}`);
+                    }
+                    m3u8Content = rewritten.join('\n');
+                }
+                // Chỉ lưu vào RAM Cache khi nội dung thực sự là playlist #EXTM3U hợp lệ (tránh cache trang lỗi HTML/challenge)
+                if (typeof m3u8Content === 'string' && m3u8Content.includes('#EXTM3U')) {
+                    if (m3u8Cache.size >= MAX_M3U8_CACHE_ITEMS) {
+                        const firstKey = m3u8Cache.keys().next().value;
+                        m3u8Cache.delete(firstKey);
+                    }
+                    m3u8Cache.set(cacheKey, { time: Date.now(), content: m3u8Content });
+                }
+                return m3u8Content;
+            })().finally(() => {
+                if (m3u8InFlight.get(cacheKey) === inflightPromise) {
+                    m3u8InFlight.delete(cacheKey);
+                }
+            });
+            m3u8InFlight.set(cacheKey, inflightPromise);
+        }
+
+        const finalContent = await inflightPromise;
+        res.removeHeader('Access-Control-Allow-Credentials');
+        res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Headers', '*');
+        res.vary('Origin');
+        res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=600, stale-while-revalidate=1800');
+        res.setHeader('X-Proxy-Cache', 'MISS');
+        return res.send(finalContent);
+    } catch (err) {
+        // Phục vụ bản stale cache (tối đa 2 giờ) nếu upstream gốc tạm lỗi để tránh đứt luồng Smart TV
+        if (cachedM3u8 && (Date.now() - cachedM3u8.time < M3U8_CACHE_STALE_MS)) {
             res.removeHeader('Access-Control-Allow-Credentials');
             res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
             res.setHeader('Access-Control-Allow-Origin', '*');
             res.setHeader('Access-Control-Allow-Headers', '*');
             res.vary('Origin');
             res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60');
-            res.setHeader('X-Proxy-Cache', 'HIT');
+            res.setHeader('X-Proxy-Cache', 'STALE');
             return res.send(cachedM3u8.content);
         }
-
-        const isAntiLeech = targetUrl.includes('oncdn.vip') || targetUrl.includes('tophim.vip');
-        const isVicdn = targetUrl.includes('vicdn.cc');
-        const isVsmov = targetUrl.includes('streamvsmov.com') || targetUrl.includes('vsmov.com');
-        const headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-            'Accept': '*/*'
-        };
-        if (isAntiLeech) {
-            headers['Referer'] = 'https://tophim.vip/';
-            headers['Origin'] = 'https://tophim.vip';
-        } else if (isVicdn) {
-            headers['Referer'] = 'https://vicdn.cc/';
-            headers['Origin'] = 'https://vicdn.cc';
-        } else if (isVsmov) {
-            headers['Referer'] = 'https://v9.streamvsmov.com/';
-            headers['Origin'] = 'https://v9.streamvsmov.com';
-        }
-
-        const response = await axios.get(targetUrl, {
-            timeout: 12000,
-            maxRedirects: 3,
-            responseType: 'text',
-            maxContentLength: 2 * 1024 * 1024,
-            maxBodyLength: 2 * 1024 * 1024,
-            httpAgent: cdnHttpAgent,
-            httpsAgent: cdnHttpsAgent,
-            headers
-        });
-
-        res.removeHeader('Access-Control-Allow-Credentials');
-        res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Headers', '*');
-        res.vary('Origin');
-        res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60');
-        res.setHeader('X-Proxy-Cache', 'MISS');
-
-        let m3u8Content = response.data;
-        if (isVicdn && typeof m3u8Content === 'string' && m3u8Content.includes('#ENC-AESGCM')) {
-            m3u8Content = decryptVicdnAesGcm(m3u8Content);
-        }
-
-        if (typeof m3u8Content === 'string' && m3u8Content.includes('#EXTM3U')) {
-            // 🛡️ LÀM SẠCH M3U8 MEDIA PLAYLIST (Khôi phục phân đoạn gốc convertv9/*.ts -> *.ts & cắt quảng cáo /v9/<hash>/segment_*.ts gây rè tiếng)
-            if (m3u8Content.includes('#EXTINF:') && (m3u8Content.includes('DISCONTINUITY') || m3u8Content.includes('convertv') || m3u8Content.includes('/v9/') || m3u8Content.includes('adjump'))) {
-                const rawLines = m3u8Content.split(/\r?\n/);
-                const cleanLines = [];
-                let pendingDisc = false;
-                let suppressNextDisc = false;
-                let hasEmittedSeg = false;
-                const isAdSeg = (u) => /(\/v\d+\/[a-f0-9]{16,}\/segment_\d+\.ts|\/adjump\/|\/ad_segment\/|\/ads\/segment_)/i.test(u);
-                const cvRegex = /(^|\/)(convertv\d+)\/([^\/]+\.ts(?:\?.*)?)$/i;
-
-                for (let idx = 0; idx < rawLines.length; idx++) {
-                    const l = rawLines[idx].trim();
-                    if (!l) continue;
-                    if (l === '#EXT-X-DISCONTINUITY') {
-                        if (!suppressNextDisc && hasEmittedSeg) pendingDisc = true;
-                        continue;
-                    }
-                    if (l.startsWith('#EXTINF:')) {
-                        const meta = [l];
-                        let j = idx + 1;
-                        while (j < rawLines.length) {
-                            const nt = rawLines[j].trim();
-                            if (!nt) { j++; continue; }
-                            if (nt.startsWith('#') && !nt.startsWith('#EXTINF:') && nt !== '#EXT-X-DISCONTINUITY' && !nt.startsWith('#EXT-X-ENDLIST')) {
-                                meta.push(nt);
-                                j++;
-                                continue;
-                            }
-                            break;
-                        }
-                        if (j < rawLines.length && !rawLines[j].trim().startsWith('#')) {
-                            let segUri = rawLines[j].trim();
-                            idx = j;
-                            if (isAdSeg(segUri)) {
-                                pendingDisc = false;
-                                suppressNextDisc = true;
-                                if (cleanLines.length > 0 && cleanLines[cleanLines.length - 1] === '#EXT-X-KEY:METHOD=NONE') {
-                                    cleanLines.pop();
-                                }
-                                continue;
-                            }
-                            if (cvRegex.test(segUri)) {
-                                segUri = segUri.replace(cvRegex, '$1$3');
-                                pendingDisc = false;
-                                suppressNextDisc = true;
-                            } else {
-                                if (pendingDisc && !suppressNextDisc && hasEmittedSeg) {
-                                    cleanLines.push('#EXT-X-DISCONTINUITY');
-                                }
-                                pendingDisc = false;
-                                suppressNextDisc = false;
-                            }
-                            for (const m of meta) cleanLines.push(m);
-                            cleanLines.push(segUri);
-                            hasEmittedSeg = true;
-                            continue;
-                        }
-                    }
-                    if (l === '#EXT-X-KEY:METHOD=NONE') {
-                        let la = idx + 1;
-                        let nextU = '';
-                        while (la < rawLines.length && la <= idx + 5) {
-                            const nl = rawLines[la].trim();
-                            if (nl && !nl.startsWith('#')) { nextU = nl; break; }
-                            la++;
-                        }
-                        if (nextU && isAdSeg(nextU)) continue;
-                    }
-                    cleanLines.push(l);
-                }
-                m3u8Content = cleanLines.join('\n');
-            }
-
-            const base = new URL(targetUrl);
-            const lines = m3u8Content.split('\n');
-            // Thu thập các GROUP-ID audio tách rời hợp lệ (có URI="...") để chỉ giữ AUDIO="..." khi thực sự có track audio tương ứng
-            const validAudioGroups = new Set();
-            for (const rawLine of lines) {
-                const t = rawLine.trim();
-                if (/^#EXT-X-MEDIA:.*\bTYPE=AUDIO\b/i.test(t) && /\bURI="[^"]+"/i.test(t)) {
-                    const groupMatch = t.match(/\bGROUP-ID="([^"]+)"/i);
-                    if (groupMatch && groupMatch[1]) {
-                        validAudioGroups.add(groupMatch[1]);
-                    }
-                }
-            }
-            const rewritten = [];
-            for (let line of lines) {
-                const trimmed = line.trim();
-                if (!trimmed) continue;
-
-                // 🛡️ TRIỆT TIÊU SUB ĐEN & LỖI FRAG PARSING ERROR:
-                if (trimmed.startsWith('#EXT-X-MEDIA:TYPE=SUBTITLES')) {
-                    continue;
-                }
-
-                // 🛡️ TRIỆT TIÊU MÀN HÌNH ĐEN TRÊN SAFARI MOBILE:
-                if (/^#EXT-X-MEDIA:.*\bTYPE=AUDIO\b/i.test(trimmed) && !/\bURI="[^"]+"/i.test(trimmed)) {
-                    continue;
-                }
-
-                // Xóa thuộc tính SUBTITLES="..." và chỉ xóa AUDIO="..." khi không có #EXT-X-MEDIA:TYPE=AUDIO (có URI) khớp GROUP-ID
-                if (trimmed.startsWith('#EXT-X-STREAM-INF:')) {
-                    line = line.replace(/,SUBTITLES="[^"]+"/g, '');
-                    line = line.replace(/(^\s*#EXT-X-STREAM-INF:|,)\s*AUDIO="([^"]+)"(,)?/g, (match, prefix, groupId, trailingComma) => {
-                        if (validAudioGroups.has(groupId)) return match;
-                        if (prefix.trim().startsWith('#EXT-X-STREAM-INF:')) {
-                            return prefix;
-                        }
-                        return trailingComma || '';
-                    });
-                }
-
-                // 🛡️ Bọc 100% mọi URI trong các thẻ EXT-X-MEDIA (AUDIO), EXT-X-KEY, EXT-X-MAP
-                if (trimmed.startsWith('#')) {
-                    const isMapTag = trimmed.startsWith('#EXT-X-MAP');
-                    if (trimmed.includes('URI="')) {
-                        line = line.replace(/URI="([^"]+)"/g, (match, uri) => {
-                            let absUri;
-                            try { absUri = new URL(uri, base).href; } catch (e) { absUri = uri; }
-                            trustUpstreamHost(absUri);
-                            const sigParam = `&sig=${signProxyUrl(absUri)}`;
-                            const isPlaylist = absUri.includes('.m3u8') || absUri.includes('format=m3u8') || absUri.includes('media=');
-                            // 🛡️ Với #EXT-X-MAP (fMP4 init segment của vicdn.cc ngụy trang đuôi .png + image/png):
-                            // LUÔN bọc qua /api/proxy/media/init.mp4 để trả về Content-Type: video/mp4 chuẩn cho iPhone/Safari & mọi trình phát
-                            if (isMapTag && !isPlaylist) {
-                                return `URI="${apiOrigin}/api/proxy/media/init.mp4?url=${encodeURIComponent(absUri)}${sigParam}"`;
-                            }
-                            if (!isPlaylist && ((absUri.includes('vicdn.cc') && !isAppleNative) || /kvp\d+\./i.test(absUri) || absUri.includes('kkphim'))) {
-                                return `URI="${absUri}"`;
-                            }
-                            const endpoint = isPlaylist ? '/api/proxy/m3u8' : (absUri.includes('vicdn.cc') ? '/api/proxy/media/seg.m4s' : '/api/proxy/media');
-                            return `URI="${apiOrigin}${endpoint}?url=${encodeURIComponent(absUri)}${sigParam}"`;
-                        });
-                    }
-                    rewritten.push(line);
-                    continue;
-                }
-
-                // 🛡️ Bọc phân đoạn video .ts / .m4s, variant playlist
-                let absUrl;
-                try { absUrl = new URL(trimmed, base).href; } catch (e) { absUrl = trimmed; }
-                trustUpstreamHost(absUrl);
-                const sigParam = `&sig=${signProxyUrl(absUrl)}`;
-
-                const isPlaylist = absUrl.includes('.m3u8') || absUrl.includes('format=m3u8') || absUrl.includes('media=');
-                // ⚡ Desktop & Android (hls.js): tải trực tiếp từ CDN vicdn.cc, kvp*.com, kkphim; Riêng iPhone/Safari (isAppleNative): đi qua /api/proxy/media/seg.m4s để đổi image/png -> video/mp4
-                if (!isPlaylist && ((absUrl.includes('vicdn.cc') && !isAppleNative) || /kvp\d+\./i.test(absUrl) || absUrl.includes('kkphim'))) {
-                    rewritten.push(absUrl);
-                    continue;
-                }
-                const endpoint = isPlaylist ? '/api/proxy/m3u8' : (absUrl.includes('vicdn.cc') ? '/api/proxy/media/seg.m4s' : '/api/proxy/media');
-                const nativeSuffix = (isPlaylist && isAppleNative) ? '&native=1' : '';
-                rewritten.push(`${apiOrigin}${endpoint}?url=${encodeURIComponent(absUrl)}${nativeSuffix}${sigParam}`);
-            }
-            m3u8Content = rewritten.join('\n');
-        }
-        // Lưu vào RAM Cache
-        if (m3u8Cache.size >= MAX_M3U8_CACHE_ITEMS) {
-            const firstKey = m3u8Cache.keys().next().value;
-            m3u8Cache.delete(firstKey);
-        }
-        m3u8Cache.set(cacheKey, { time: Date.now(), content: m3u8Content });
-        res.send(m3u8Content);
-    } catch (err) {
         console.error('[Proxy M3U8 Error]:', err.message);
         return sendProxyUpstreamError(res, 'Error proxying m3u8');
     }
@@ -3045,7 +3113,8 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
         const isVsmov = targetUrl.includes('streamvsmov.com') || targetUrl.includes('vsmov.com');
         const headers = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-            'Accept': '*/*'
+            'Accept': '*/*',
+            'Accept-Encoding': 'identity'
         };
         if (isAntiLeech) {
             headers['Referer'] = 'https://tophim.vip/';
@@ -3097,8 +3166,12 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
         res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, Accept');
         res.vary('Origin');
 
-        let isSubtitle = targetUrl.includes('.vtt') || targetUrl.includes('sub_') || targetUrl.includes('seg=') || (upstream.headers['content-type'] && upstream.headers['content-type'].includes('text/vtt'));
-        let contentType = isSubtitle ? 'text/vtt; charset=utf-8' : (upstream.headers['content-type'] || 'video/mp2t');
+        const upstreamCt = String(upstream.headers['content-type'] || '').toLowerCase();
+        const isSubtitle = targetUrl.includes('.vtt') ||
+            targetUrl.includes('sub_') ||
+            (targetUrl.includes('seg=') && /(?:sub|vtt|caption)/i.test(targetUrl)) ||
+            upstreamCt.includes('text/vtt');
+        const contentType = isSubtitle ? 'text/vtt; charset=utf-8' : (upstream.headers['content-type'] || 'video/mp2t');
 
         if (isSubtitle) {
             res.setHeader('Content-Type', contentType);
@@ -3113,13 +3186,18 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
 
         // 🛡️ BỘ LỌC GIẢI MÃ MẶT NẠ 188-BYTE PNG CHO VIDEO TS & TỰ ĐỘNG NHẬN DIỆN FMP4 (OnCDN, ViCDN Anti-Leech)
         // - OnCDN chèn 188 byte PNG header vào đầu file .ts -> bóc 188 bytes rác, trả về video/mp2t.
-        // - ViCDN ngụy trang phân đoạn fMP4 (ftyp / styp / moof / sidx) dưới đuôi .png và Content-Type: image/png -> trả về chuẩn video/mp4 cho iPhone/Safari!
+        // - ViCDN ngụy trang phân đoạn fMP4 (ftyp / styp / moof / sidx / mdat / emsg / free / prft / moov) dưới đuôi .png / .jpg và Content-Type: image/png | image/jpeg -> trả về chuẩn video/mp4!
         let headerBuf = Buffer.alloc(0);
         let inspected = false;
+        const FMP4_BOX_TYPES = new Set(['ftyp', 'styp', 'moof', 'sidx', 'mdat', 'emsg', 'free', 'prft', 'moov']);
 
         const applyMediaHeaders = (isMasked, buf) => {
             const boxType = (buf && buf.length >= 8) ? buf.subarray(4, 8).toString('ascii') : '';
-            const isFmp4 = !isMasked && (boxType === 'ftyp' || boxType === 'styp' || boxType === 'moof' || boxType === 'sidx' || boxType === 'mdat' || (req.params && req.params.filename && /\.(mp4|m4s)$/i.test(req.params.filename)));
+            const startsWithTsSync = Boolean(buf && buf.length > 0 && buf[0] === 0x47);
+            const isFmp4 = !isMasked && !startsWithTsSync && (
+                FMP4_BOX_TYPES.has(boxType) ||
+                Boolean(req.params && req.params.filename && /\.(mp4|m4s)$/i.test(req.params.filename))
+            );
             res.setHeader('Content-Type', isFmp4 ? 'video/mp4' : 'video/mp2t');
             res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
             if (upstream.headers['accept-ranges']) res.setHeader('Accept-Ranges', upstream.headers['accept-ranges']);
@@ -3185,28 +3263,61 @@ if (!fs.existsSync(VTT_CACHE_DIR)) {
     try { fs.mkdirSync(VTT_CACHE_DIR, { recursive: true }); } catch (_) {}
 }
 
-app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
-    let targetUrl = req.query.url;
-    if (!targetUrl || typeof targetUrl !== 'string') return res.status(400).send('Invalid url');
-    if (!targetUrl.startsWith('http')) {
-        targetUrl = 'https://chophim.cc' + (targetUrl.startsWith('/') ? '' : '/') + targetUrl;
+const DEAD_CHOPHIM_VTT_HOST_RE = /^(?:[a-z0-9-]+\.)?chophim\.(?:ink|lat|cam)$/i;
+const ANY_CHOPHIM_VTT_HOST_RE = /^(?:[a-z0-9-]+\.)?chophim\.(?:cc|tv|ink|lat|cam)$/i;
+
+function normalizeVttMirrorTargetUrl(rawUrl) {
+    let u = String(rawUrl || '').trim();
+    if (!u) return { normalizedUrl: '', rawUrl: '', isChophim: false };
+    if (!u.startsWith('http')) {
+        u = 'https://chophim.cc' + (u.startsWith('/') ? '' : '/') + u;
     }
-    const urlCheck = await validateSafeUpstreamUrl(targetUrl, { sig: req.query.sig });
+    try {
+        const parsed = new URL(u);
+        const host = parsed.hostname.toLowerCase();
+        const isChophim = ANY_CHOPHIM_VTT_HOST_RE.test(host);
+        if (DEAD_CHOPHIM_VTT_HOST_RE.test(host)) {
+            parsed.protocol = 'https:';
+            parsed.hostname = 'chophim.cc';
+            return { normalizedUrl: parsed.href, rawUrl: u, isChophim: true };
+        }
+        return { normalizedUrl: parsed.href, rawUrl: u, isChophim };
+    } catch (_) {
+        return { normalizedUrl: u, rawUrl: u, isChophim: false };
+    }
+}
+
+app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
+    const incomingUrl = req.query.url;
+    if (!incomingUrl || typeof incomingUrl !== 'string') return res.status(400).send('Invalid url');
+
+    // Chuẩn hóa các mirror ChoPhim đã chết DNS / trỏ về private IP (chophim.ink -> 192.168.1.1, chophim.lat -> ENOTFOUND)
+    // sang mirror sống https://chophim.cc TRƯỚC khi chạy validateSafeUpstreamUrl (vẫn giữ 100% lớp bảo vệ chống SSRF!)
+    const { normalizedUrl, rawUrl: originalResolvedUrl, isChophim } = normalizeVttMirrorTargetUrl(incomingUrl);
+    const urlCheck = await validateSafeUpstreamUrl(normalizedUrl, { sig: req.query.sig });
     if (!urlCheck.safe) {
-        logger.warn(`[SSRF Shield] Blocked /api/proxy/vtt target: ${targetUrl} (${urlCheck.reason})`, { ip: req.ip });
+        logger.warn(`[SSRF Shield] Blocked /api/proxy/vtt target: ${normalizedUrl} (${urlCheck.reason})`, { ip: req.ip });
         return res.status(403).send('Forbidden upstream target');
     }
-    targetUrl = urlCheck.url;
+    const targetUrl = urlCheck.url;
 
     const nodeCrypto = require('crypto');
     const urlHash = nodeCrypto.createHash('md5').update(targetUrl).digest('hex');
     const diskCachePath = path.join(VTT_CACHE_DIR, `${urlHash}.vtt`);
+    const legacyRawHash = (originalResolvedUrl && originalResolvedUrl !== targetUrl)
+        ? nodeCrypto.createHash('md5').update(originalResolvedUrl).digest('hex')
+        : '';
+    const legacyDiskCachePath = legacyRawHash ? path.join(VTT_CACHE_DIR, `${legacyRawHash}.vtt`) : '';
 
-    // ⚡ 1. TỨC THÌ 0MS: Đọc ngay từ bộ nhớ đệm ổ cứng nếu đã lưu trước đó (Bất tử dù nguồn gốc có sập)
-    if (fs.existsSync(diskCachePath)) {
+    // ⚡ 1. TỨC THÌ 0MS: Đọc ngay từ bộ nhớ đệm ổ cứng nếu đã lưu trước đó (kiểm tra cả hash chuẩn hóa lẫn hash cũ)
+    for (const candidatePath of [diskCachePath, legacyDiskCachePath]) {
+        if (!candidatePath || !fs.existsSync(candidatePath)) continue;
         try {
-            const cachedVtt = fs.readFileSync(diskCachePath, 'utf8');
+            const cachedVtt = fs.readFileSync(candidatePath, 'utf8');
             if (cachedVtt && cachedVtt.length > 20) {
+                if (candidatePath !== diskCachePath) {
+                    fs.writeFile(diskCachePath, cachedVtt, 'utf8', () => {});
+                }
                 res.removeHeader('Access-Control-Allow-Credentials');
                 res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
                 res.setHeader('Access-Control-Allow-Origin', '*');
@@ -3230,6 +3341,9 @@ app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
     } else if (isSofaflix) {
         reqHeaders['Referer'] = 'https://sofaflix.cam/';
         reqHeaders['Origin'] = 'https://sofaflix.cam';
+    } else if (isChophim) {
+        reqHeaders['Referer'] = 'https://chophim.cc/';
+        reqHeaders['Origin'] = 'https://chophim.cc';
     }
 
     // 2. Thử tải từ nguồn chính
@@ -3246,14 +3360,17 @@ app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
             const lines = data.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
             if (lines.length > 0) {
                 const subSegUrl = new URL(lines[0], targetUrl).href;
-                const segRes = await axios.get(subSegUrl, {
-                    timeout: 8000,
-                    responseType: 'text',
-                    httpAgent: cdnHttpAgent,
-                    httpsAgent: cdnHttpsAgent,
-                    headers: reqHeaders
-                });
-                data = segRes.data;
+                const segCheck = await validateSafeUpstreamUrl(subSegUrl, { sig: req.query.sig });
+                if (segCheck.safe) {
+                    const segRes = await axios.get(segCheck.url, {
+                        timeout: 8000,
+                        responseType: 'text',
+                        httpAgent: cdnHttpAgent,
+                        httpsAgent: cdnHttpsAgent,
+                        headers: reqHeaders
+                    });
+                    data = segRes.data;
+                }
             }
         }
         if (typeof data === 'string' && data.length > 20) {
@@ -3267,40 +3384,48 @@ app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
             return res.send(data);
         }
     } catch (err) {
-        // Nguồn chính lỗi -> tiếp tục fallback mirror
+        // Nguồn chính lỗi -> tiếp tục fallback mirror sống
     }
 
-    // 3. Fallback qua các Mirror ChoPhim nếu là link cũ của ChoPhim
-    const mirrors = [
-        targetUrl.replace(/^https?:\/\/[^\/]+/, 'https://chophim.cc'),
-        targetUrl.replace(/^https?:\/\/[^\/]+/, 'https://chophim.tv'),
-        targetUrl.replace(/^https?:\/\/[^\/]+/, 'https://chophim.ink')
-    ];
+    // 3. Fallback qua các Mirror ChoPhim đang sống (chophim.cc / chophim.tv — bỏ qua chophim.ink đã chết DNS)
+    if (isChophim) {
+        const liveMirrors = [
+            targetUrl.replace(/^https?:\/\/[^\/]+/, 'https://chophim.cc'),
+            targetUrl.replace(/^https?:\/\/[^\/]+/, 'https://chophim.tv')
+        ].filter((u, i, arr) => u !== targetUrl && arr.indexOf(u) === i);
 
-    for (const urlToFetch of mirrors) {
-        try {
-            const response = await axios.get(urlToFetch, {
-                timeout: 6000,
-                responseType: 'text',
-                httpAgent: cdnHttpAgent,
-                httpsAgent: cdnHttpsAgent,
-                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
-            });
-            if (response.data && typeof response.data === 'string' && response.data.length > 20) {
-                fs.writeFile(diskCachePath, response.data, 'utf8', () => {});
-                res.removeHeader('Access-Control-Allow-Credentials');
-                res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
-                res.setHeader('Access-Control-Allow-Origin', '*');
-                res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800, immutable');
-                return res.send(response.data);
-            }
-        } catch (_) {}
+        for (const urlToFetch of liveMirrors) {
+            try {
+                const mirrorCheck = await validateSafeUpstreamUrl(urlToFetch);
+                if (!mirrorCheck.safe) continue;
+                const response = await axios.get(mirrorCheck.url, {
+                    timeout: 6000,
+                    responseType: 'text',
+                    httpAgent: cdnHttpAgent,
+                    httpsAgent: cdnHttpsAgent,
+                    headers: {
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                        'Referer': 'https://chophim.cc/'
+                    }
+                });
+                if (response.data && typeof response.data === 'string' && response.data.length > 20) {
+                    fs.writeFile(diskCachePath, response.data, 'utf8', () => {});
+                    res.removeHeader('Access-Control-Allow-Credentials');
+                    res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
+                    res.setHeader('Access-Control-Allow-Origin', '*');
+                    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800, immutable');
+                    res.setHeader('X-Subtitle-Shield', 'MIRROR-FALLBACK');
+                    return res.send(response.data);
+                }
+            } catch (_) {}
+        }
     }
 
     // 4. Cứu hộ cuối cùng: Nếu có bất kỳ file cache cũ nào còn lưu
-    if (fs.existsSync(diskCachePath)) {
+    for (const candidatePath of [diskCachePath, legacyDiskCachePath]) {
+        if (!candidatePath || !fs.existsSync(candidatePath)) continue;
         try {
-            const cachedVtt = fs.readFileSync(diskCachePath, 'utf8');
+            const cachedVtt = fs.readFileSync(candidatePath, 'utf8');
             if (cachedVtt) {
                 res.removeHeader('Access-Control-Allow-Credentials');
                 res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
@@ -4155,6 +4280,17 @@ let cachedMobile3DShowcaseTime = 0;
 let mobile3DShowcaseInFlight = null;
 
 global.invalidateMobile3DShowcaseCache = function() {
+    cachedMobile3DShowcase = null;
+    cachedMobile3DShowcaseTime = 0;
+    if (global.invalidateSettingsRouteCache) global.invalidateSettingsRouteCache();
+    if (global.invalidateHomepageCache) global.invalidateHomepageCache();
+};
+
+global.invalidateAllShowcaseCaches = function() {
+    cachedHeroSlides = null;
+    cachedHeroSlidesTime = 0;
+    cachedHeroAutoSlide = null;
+    cachedHeroAutoSlideTime = 0;
     cachedMobile3DShowcase = null;
     cachedMobile3DShowcaseTime = 0;
     if (global.invalidateSettingsRouteCache) global.invalidateSettingsRouteCache();

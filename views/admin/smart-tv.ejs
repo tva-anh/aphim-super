@@ -1014,13 +1014,17 @@
                   <span>Chuỗi cung ứng &amp; Phát hành APK</span>
                 </div>
 
-                <div class="tv-form-2col">
+                <div class="tv-form-3col">
                   <div class="tv-field-block">
                     <label class="tv-field-label" for="cfgLatestAppVersion">Phiên bản mới nhất (Version Name)</label>
                     <input type="text" id="cfgLatestAppVersion" class="form-control" placeholder="vd: 1.2.0" value="1.1.0">
                   </div>
                   <div class="tv-field-block">
-                    <label class="tv-field-label" for="cfgMinAppBuild">Mã Build tối thiểu (minAppBuild)</label>
+                    <label class="tv-field-label" for="cfgLatestAppBuild" title="Khi latestAppBuild > build hiện tại trên TV, Chuông Thông báo hiện badge cập nhật OTA (không chặn xem)">Mã Build mới nhất (latestAppBuild)</label>
+                    <input type="number" id="cfgLatestAppBuild" class="form-control" min="0" max="999999" value="0" placeholder="vd: 10200">
+                  </div>
+                  <div class="tv-field-block">
+                    <label class="tv-field-label" for="cfgMinAppBuild" title="Build thấp hơn mức này bị chặn bắt buộc khi bật Ép cập nhật (HTTP 426)">Mã Build tối thiểu (minAppBuild)</label>
                     <input type="number" id="cfgMinAppBuild" class="form-control" min="1" max="999999" value="1">
                   </div>
                 </div>
@@ -1045,7 +1049,10 @@
                 </div>
 
                 <div class="tv-field-block">
-                  <label class="tv-field-label" for="cfgApkSha256">Mã băm SHA-256 tệp APK (64 ký tự hex — Supply-Chain Integrity)</label>
+                  <div class="tv-label-row">
+                    <label class="tv-field-label" for="cfgApkSha256">Mã băm SHA-256 tệp APK (64 ký tự hex — Supply-Chain Integrity)</label>
+                    <span class="tv-pin-tag-inline">Đổi SHA-256 cần PIN</span>
+                  </div>
                   <input type="text" id="cfgApkSha256" class="form-control tv-mono-input" maxlength="64" placeholder="VD: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855">
                 </div>
 
@@ -1073,10 +1080,14 @@
                   <span>Trang tải ứng dụng <code>/tai-app</code> &amp; Ghi chú phát hành</span>
                 </div>
 
-                <div class="tv-form-2col">
+                <div class="tv-form-3col">
                   <div class="tv-field-block">
                     <label class="tv-field-label" for="cfgTvWebOrigin">Origin Web TV chính thức (https://)</label>
                     <input type="url" id="cfgTvWebOrigin" class="form-control" placeholder="https://aphim.store">
+                  </div>
+                  <div class="tv-field-block">
+                    <label class="tv-field-label" for="cfgWebBuildVersion" title="Phiên bản Web TV SPA (hiển thị chuông cập nhật Web trên Samsung/LG/trình duyệt)">Phiên bản Web TV (webBuildVersion)</label>
+                    <input type="text" id="cfgWebBuildVersion" class="form-control" maxlength="48" placeholder="VD: 2026.12.16-1">
                   </div>
                   <div class="tv-field-block">
                     <label class="tv-field-label" for="cfgTaiAppBanner">Banner thông báo trang /tai-app</label>
@@ -1386,6 +1397,31 @@
                   <input type="datetime-local" id="cfgTickerExpiresAt" class="form-control">
                 </div>
 
+                <!-- Bell Inbox Storage Option (OTA Notification Center on Smart TV) -->
+                <div class="tv-field-block tv-broadcast-field" style="padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.02);">
+                  <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;font-weight:600;color:#e5e7eb;" for="cfgBroadcastSaveToBell">
+                    <input type="checkbox" id="cfgBroadcastSaveToBell" style="width:16px;height:16px;accent-color:#f59e0b;">
+                    <span>Lưu thêm vào Chuông Thông báo trên Smart TV (tối đa 10 tin mới nhất)</span>
+                  </label>
+                  <div id="tvBroadcastBellMetaRow" class="tv-form-2col" style="margin-top:8px;display:none;">
+                    <div class="tv-field-block" style="margin:0;">
+                      <label class="tv-field-label" for="cfgBroadcastBellTitle">Tiêu đề hộp thư Chuông TV</label>
+                      <input type="text" id="cfgBroadcastBellTitle" class="form-control" maxlength="120" placeholder="VD: Thông báo mới từ APhim TV">
+                    </div>
+                    <div class="tv-field-block" style="margin:0;">
+                      <label class="tv-field-label" for="cfgBroadcastActionRoute">Nút điều hướng TV (tùy chọn)</label>
+                      <select id="cfgBroadcastActionRoute" class="form-control">
+                        <option value="">Không điều hướng</option>
+                        <option value="home">Trang chủ (home)</option>
+                        <option value="browse">Kho phim (browse)</option>
+                        <option value="library">Thư viện (library)</option>
+                        <option value="pair">Kết nối tài khoản (pair)</option>
+                        <option value="settings">Cài đặt / Cập nhật (settings)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
                 <!-- Instant SSE Realtime Broadcast Trigger -->
                 <div class="tv-instant-push-box">
                   <div class="tv-instant-push-copy">
@@ -1396,6 +1432,20 @@
                     <i data-lucide="zap"></i>
                     <span>Gửi Tức Thì Lên TV</span>
                   </button>
+                </div>
+
+                <!-- Active Bell Inbox List -->
+                <div class="tv-field-block tv-broadcast-field" style="margin-top:12px;">
+                  <div class="tv-label-row" style="align-items:center;">
+                    <label class="tv-field-label" style="margin:0;">
+                      Hộp thư Chuông Thông báo TV đang lưu (<span id="tvBellNotificationsCount">0</span>/10)
+                    </label>
+                    <button type="button" class="tv-inline-action-btn" id="btnClearBellNotifications" style="display:none;" onclick="window.SmartTvAdmin && window.SmartTvAdmin.clearAllBellNotifications()" title="Xóa toàn bộ thông báo đang lưu trong Chuông TV">
+                      <i data-lucide="trash-2"></i>
+                      <span>Xóa tất cả</span>
+                    </button>
+                  </div>
+                  <div id="tvBellNotificationsList" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;"></div>
                 </div>
               </div>
 

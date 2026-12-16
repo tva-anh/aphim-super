@@ -47,6 +47,7 @@
 
   const CRITICAL_FIELD_LABELS = {
     apkDownloadUrl: 'Link tải APK',
+    apkSha256: 'Mã băm SHA-256 APK',
     maintenanceMode: 'Chế độ bảo trì (503)',
     forceUpdate: 'Ép cập nhật (426)',
     pausePairing: 'Tạm dừng ghép QR',
@@ -3788,12 +3789,14 @@
     if (radioMode) radioMode.checked = true;
 
     setInputVal('cfgLatestAppVersion', remote.latestAppVersion || '1.1.0');
+    setInputVal('cfgLatestAppBuild', remote.latestAppBuild ?? 0);
     setInputVal('cfgMinAppBuild', remote.minAppBuild ?? 1);
     setInputVal('cfgApkDownloadUrl', remote.apkDownloadUrl || '');
     setInputVal('cfgApkSha256', remote.apkSha256 || '');
     setInputVal('cfgApkSizeMb', remote.apkSizeMb || '');
     setInputVal('cfgDownloaderCode', remote.downloaderCode || '');
     setInputVal('cfgTvWebOrigin', remote.tvWebOrigin || '');
+    setInputVal('cfgWebBuildVersion', remote.webBuildVersion || '');
     setInputVal('cfgTaiAppBanner', remote.taiAppBanner || '');
     setInputVal('cfgTvHeroMode', remote.tvHeroMode === 'featured_sync' ? 'featured_sync' : 'auto');
     setInputVal('cfgReleaseNotes', remote.releaseNotes || '');
@@ -3834,6 +3837,7 @@
     }
 
     updateConfigStatusChip(remote);
+    renderBellNotificationsList(remote.notifications);
     updateBroadcastPreview();
     syncConfigControlStates();
     markConfigDirty(false);
@@ -3934,12 +3938,14 @@
     // APK & /tai-app fields
     if (
       strDiff('cfgLatestAppVersion', remote.latestAppVersion || '1.1.0') ||
+      numDiff('cfgLatestAppBuild', remote.latestAppBuild ?? 0) ||
       numDiff('cfgMinAppBuild', remote.minAppBuild ?? 1) ||
       strDiff('cfgApkDownloadUrl', remote.apkDownloadUrl || '') ||
       String(document.getElementById('cfgApkSha256')?.value || '').trim().toLowerCase() !== String(remote.apkSha256 || '').trim().toLowerCase() ||
       strDiff('cfgApkSizeMb', remote.apkSizeMb || '') ||
       strDiff('cfgDownloaderCode', remote.downloaderCode || '') ||
       strDiff('cfgTvWebOrigin', remote.tvWebOrigin || '') ||
+      strDiff('cfgWebBuildVersion', remote.webBuildVersion || '') ||
       strDiff('cfgTaiAppBanner', remote.taiAppBanner || '') ||
       strDiff('cfgReleaseNotes', remote.releaseNotes || '') ||
       strDiff('cfgMaintenanceMessage', remote.maintenanceMessage || '')
@@ -4161,7 +4167,15 @@
 
     const rawBuild = parseInt(document.getElementById('cfgMinAppBuild')?.value, 10);
     const buildNum = Number.isFinite(rawBuild) && rawBuild >= 1 ? rawBuild : 1;
-    setText('cfgSummaryBuild', `Build >= ${buildNum}`);
+    const rawLatestBuild = parseInt(document.getElementById('cfgLatestAppBuild')?.value, 10);
+    const latestBuildNum = Number.isFinite(rawLatestBuild) && rawLatestBuild > 0 ? rawLatestBuild : 0;
+    setText('cfgSummaryBuild', latestBuildNum > 0 ? `Build >= ${buildNum} · Mới #${latestBuildNum}` : `Build >= ${buildNum}`);
+
+    const bellMetaRow = document.getElementById('tvBroadcastBellMetaRow');
+    const saveToBellCb = document.getElementById('cfgBroadcastSaveToBell');
+    if (bellMetaRow && saveToBellCb) {
+      bellMetaRow.style.display = saveToBellCb.checked ? '' : 'none';
+    }
 
     const apkUrl = String(document.getElementById('cfgApkDownloadUrl')?.value || '').trim();
     const isDirectApk = Boolean(apkUrl);
@@ -4544,6 +4558,10 @@
       changed.push('apkDownloadUrl');
     }
 
+    if (String(nextRemote.apkSha256 || '').trim().toLowerCase() !== String(prev.apkSha256 || '').trim().toLowerCase()) {
+      changed.push('apkSha256');
+    }
+
     const boolFields = [
       'maintenanceMode',
       'forceUpdate',
@@ -4577,15 +4595,103 @@
     return changed;
   }
 
+  function renderBellNotificationsList(list) {
+    const container = document.getElementById('tvBellNotificationsList');
+    const countEl = document.getElementById('tvBellNotificationsCount');
+    const clearBtn = document.getElementById('btnClearBellNotifications');
+    const items = Array.isArray(list) ? list : [];
+    if (countEl) countEl.textContent = String(items.length);
+    if (clearBtn) clearBtn.style.display = items.length > 0 ? '' : 'none';
+    if (!container) return;
+
+    if (items.length === 0) {
+      container.innerHTML = '<div style="font-size:12px;color:#94a3b8;padding:8px 10px;border-radius:8px;border:1px dashed rgba(255,255,255,0.08);">Chưa có thông báo nào được lưu trong Chuông TV. Bật tùy chọn "Lưu thêm vào Chuông Thông báo" khi phát sóng để thêm tin.</div>';
+      return;
+    }
+
+    const levelColor = {
+      urgent: '#ef4444',
+      warning: '#f59e0b',
+      gold: '#eab308',
+      info: '#38bdf8'
+    };
+
+    container.innerHTML = items.map((item) => {
+      const id = String(item?.id || '');
+      const lvl = String(item?.level || 'info').toLowerCase();
+      const accent = levelColor[lvl] || '#38bdf8';
+      const title = esc(item?.title || 'Thông báo từ APhim TV');
+      const bodyText = esc(item?.body || '');
+      const created = item?.createdAt ? fmtDateTime(item.createdAt) : '';
+      const routeBadge = item?.actionRoute ? ` · <code>${esc(item.actionRoute)}</code>` : '';
+      return `
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.08);border-left:3px solid ${accent};background:rgba(15,23,42,0.55);">
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:12.5px;font-weight:700;color:#f8fafc;line-height:1.3;">${title}</div>
+            ${bodyText ? `<div style="font-size:12px;color:#cbd5e1;margin-top:2px;word-break:break-word;">${bodyText}</div>` : ''}
+            <div style="font-size:11px;color:#94a3b8;margin-top:4px;">${esc(lvl.toUpperCase())}${created ? ` · ${esc(created)}` : ''}${routeBadge}</div>
+          </div>
+          <button type="button" class="tv-inline-action-btn" style="flex-shrink:0;padding:4px 8px;" onclick="window.SmartTvAdmin && window.SmartTvAdmin.removeBellNotification('${escAttr(id)}')" title="Xóa thông báo này khỏi Chuông TV">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+      `;
+    }).join('');
+    renderIcons(container);
+  }
+
+  async function updateBellNotifications(nextList, successMsg) {
+    try {
+      const { ok, data } = await tvApi('/config', {
+        method: 'PUT',
+        body: { remote: { notifications: nextList } }
+      });
+      if (ok && data && data.success) {
+        if (!state.configCache) state.configCache = {};
+        if (data.remote) {
+          state.configCache.remote = data.remote;
+          updateConfigStatusChip(data.remote);
+          renderBellNotificationsList(data.remote.notifications);
+        }
+        toast(buildRealtimeToast(successMsg || 'Đã cập nhật Hộp thư Chuông Thông báo TV.', data.deliveredCount), 'success');
+      } else {
+        toast(data?.message || 'Không thể cập nhật danh sách Chuông Thông báo TV.', 'error');
+      }
+    } catch (_) {
+      toast('Lỗi kết nối máy chủ khi cập nhật Chuông Thông báo TV.', 'error');
+    }
+  }
+
+  async function removeBellNotification(notifId) {
+    if (!notifId) return;
+    const current = Array.isArray(state.configCache?.remote?.notifications)
+      ? state.configCache.remote.notifications
+      : [];
+    const nextList = current.filter((n) => String(n?.id || '') !== String(notifId));
+    await updateBellNotifications(nextList, 'Đã xóa thông báo khỏi Chuông TV.');
+  }
+
+  async function clearAllBellNotifications() {
+    const current = Array.isArray(state.configCache?.remote?.notifications)
+      ? state.configCache.remote.notifications
+      : [];
+    if (current.length === 0) return;
+    await updateBellNotifications([], 'Đã xóa toàn bộ thông báo trong Chuông TV.');
+  }
+
   function handleBroadcastSuccess(data, enabled) {
     if (!state.configCache) state.configCache = {};
     if (data.remote) {
       state.configCache.remote = data.remote;
       updateConfigStatusChip(data.remote);
+      renderBellNotificationsList(data.remote.notifications);
       const bt = data.remote.broadcastTicker || {};
       setChecked('cfgTickerEnabled', Boolean(bt.enabled));
       setInputVal('cfgTickerText', bt.text || '');
       setInputVal('cfgTickerExpiresAt', toDatetimeLocalVal(bt.expiresAt));
+      if (data.savedNotification) {
+        setInputVal('cfgBroadcastBellTitle', '');
+      }
       const rawLvl = String(bt.level || 'info').toLowerCase();
       const normLvl = rawLvl === 'critical'
         ? 'critical'
@@ -4614,6 +4720,9 @@
     const level = document.querySelector('input[name="tvTickerLevel"]:checked')?.value || 'info';
     const rawExp = String(document.getElementById('cfgTickerExpiresAt')?.value || '').trim();
     const expiresAt = rawExp ? new Date(rawExp).toISOString() : null;
+    const saveToBellInbox = Boolean(document.getElementById('cfgBroadcastSaveToBell')?.checked);
+    const title = String(document.getElementById('cfgBroadcastBellTitle')?.value || '').trim().slice(0, 120);
+    const actionRoute = String(document.getElementById('cfgBroadcastActionRoute')?.value || '').trim();
 
     let enabled = Boolean(toggleEl?.checked);
     const wasSavedEnabled = Boolean(state.configCache?.remote?.broadcastTicker?.enabled);
@@ -4629,6 +4738,8 @@
       if (textEl) textEl.focus();
       return;
     }
+
+    const broadcastBody = { enabled, text, level, expiresAt, saveToBellInbox, title, actionRoute };
 
     const core = getCore();
     const needsPin = level === 'urgent' || level === 'critical';
@@ -4649,7 +4760,7 @@
         onConfirm: async ({ pin }) => {
           return tvApi('/broadcast-now', {
             method: 'POST',
-            body: { enabled, text, level, expiresAt, pin }
+            body: { ...broadcastBody, pin }
           });
         }
       });
@@ -4672,7 +4783,7 @@
     try {
       const { ok, status, data } = await tvApi('/broadcast-now', {
         method: 'POST',
-        body: { enabled, text, level, expiresAt }
+        body: broadcastBody
       });
       if (ok && data.success) {
         handleBroadcastSuccess(data, enabled);
@@ -4788,7 +4899,9 @@
       },
       remote: {
         latestAppVersion: String(document.getElementById('cfgLatestAppVersion')?.value || '1.1.0').trim(),
+        latestAppBuild: Math.max(0, parseInt(document.getElementById('cfgLatestAppBuild')?.value, 10) || 0),
         minAppBuild: parseInt(document.getElementById('cfgMinAppBuild')?.value, 10) || 1,
+        webBuildVersion: String(document.getElementById('cfgWebBuildVersion')?.value || '').trim().slice(0, 48),
         apkDownloadUrl: apkUrl,
         apkSha256,
         apkSizeMb: String(document.getElementById('cfgApkSizeMb')?.value || '').trim(),
@@ -5188,6 +5301,8 @@
     populateConfigForm,
     saveConfig,
     broadcastNow,
+    removeBellNotification,
+    clearAllBellNotifications,
     updateBroadcastPreview,
     stepNum,
     setQrThreshold,
