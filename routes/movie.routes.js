@@ -75,7 +75,12 @@ router.get('/hidden/list', async (req, res) => {
     }
 });
 
-// ── GET /api/movies/ping-server — Đo độ trễ HTTP máy chủ video (Hỗ trợ cả link trực tiếp & link Proxy Song Ngữ) ─────────────
+// ── GET /api/movies/ping-server — Đo độ trễ HTTP máy chủ video (Hỗ trợ cả link trực tiếp & link Proxy Song Ngữ, cache 15s + hủy body chống leak socket) ─────────────
+const PING_SERVER_CACHE_TTL_MS = 15 * 1000;
+const MAX_PING_SERVER_CACHE = 300;
+const pingServerCache = new Map();    // targetUrl -> { payload, time }
+const pingServerInFlight = new Map(); // targetUrl -> Promise<payload>
+
 router.get('/ping-server', async (req, res) => {
     let targetUrl = req.query.url;
     if (!targetUrl || typeof targetUrl !== 'string') {
@@ -102,61 +107,103 @@ router.get('/ping-server', async (req, res) => {
     }
     targetUrl = urlCheck.url;
 
-    const startTime = Date.now();
-    try {
+    const cachedPing = pingServerCache.get(targetUrl);
+    if (cachedPing && (Date.now() - cachedPing.time < PING_SERVER_CACHE_TTL_MS)) {
+        res.setHeader('X-Ping-Cache', 'HIT');
+        res.setHeader('Cache-Control', 'public, max-age=15');
+        return res.json(cachedPing.payload);
+    }
+
+    if (pingServerInFlight.has(targetUrl)) {
+        const sharedPayload = await pingServerInFlight.get(targetUrl);
+        res.setHeader('X-Ping-Cache', 'COALESCED');
+        res.setHeader('Cache-Control', 'public, max-age=15');
+        return res.json(sharedPayload);
+    }
+
+    const pingPromise = (async () => {
+        const startTime = Date.now();
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 3500);
+        if (typeof timeout.unref === 'function') timeout.unref();
+        try {
+            // 2. Tự động đính kèm Referer Anti-Leech theo từng nhà cung cấp CDN
+            const reqHeaders = {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                'Accept': '*/*'
+            };
 
-        // 2. Tự động đính kèm Referer Anti-Leech theo từng nhà cung cấp CDN
-        const reqHeaders = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-            'Accept': '*/*'
-        };
+            if (targetUrl.includes('oncdn.vip') || targetUrl.includes('tophim.vip')) {
+                reqHeaders['Referer'] = 'https://tophim.vip/';
+                reqHeaders['Origin'] = 'https://tophim.vip';
+            } else if (targetUrl.includes('vicdn.cc')) {
+                reqHeaders['Referer'] = 'https://vicdn.cc/';
+                reqHeaders['Origin'] = 'https://vicdn.cc';
+            } else if (targetUrl.includes('streamvsmov.com') || targetUrl.includes('vsmov.com')) {
+                reqHeaders['Referer'] = 'https://v9.streamvsmov.com/';
+                reqHeaders['Origin'] = 'https://v9.streamvsmov.com';
+            }
 
-        if (targetUrl.includes('oncdn.vip') || targetUrl.includes('tophim.vip')) {
-            reqHeaders['Referer'] = 'https://tophim.vip/';
-            reqHeaders['Origin'] = 'https://tophim.vip';
-        } else if (targetUrl.includes('vicdn.cc')) {
-            reqHeaders['Referer'] = 'https://vicdn.cc/';
-            reqHeaders['Origin'] = 'https://vicdn.cc';
-        } else if (targetUrl.includes('streamvsmov.com') || targetUrl.includes('vsmov.com')) {
-            reqHeaders['Referer'] = 'https://v9.streamvsmov.com/';
-            reqHeaders['Origin'] = 'https://v9.streamvsmov.com';
-        }
-
-        let response = await fetch(targetUrl, {
-            method: 'HEAD',
-            redirect: 'manual',
-            signal: controller.signal,
-            headers: reqHeaders
-        });
-
-        // 3. Nếu HEAD bị 403 hoặc 405 (một số CDN chặn method HEAD), thử lại bằng GET với Range byte nhỏ
-        if (response.status === 403 || response.status === 405) {
-            reqHeaders['Range'] = 'bytes=0-10';
-            response = await fetch(targetUrl, {
-                method: 'GET',
+            let response = await fetch(targetUrl, {
+                method: 'HEAD',
                 redirect: 'manual',
                 signal: controller.signal,
                 headers: reqHeaders
             });
-        }
 
-        clearTimeout(timeout);
-        const latency = Date.now() - startTime;
-        return res.json({
-            success: true,
-            status: response.status,
-            latency: latency,
-            ok: response.status < 400
-        });
-    } catch (err) {
-        return res.json({
-            success: false,
-            latency: -1,
-            error: err.name === 'AbortError' ? 'timeout' : err.message
-        });
-    }
+            // 3. Nếu HEAD bị 403 hoặc 405 (một số CDN chặn method HEAD), hủy body cũ và thử lại bằng GET với Range byte nhỏ
+            if (response.status === 403 || response.status === 405) {
+                try { await response.body?.cancel?.(); } catch (_) {}
+                reqHeaders['Range'] = 'bytes=0-10';
+                response = await fetch(targetUrl, {
+                    method: 'GET',
+                    redirect: 'manual',
+                    signal: controller.signal,
+                    headers: reqHeaders
+                });
+            }
+
+            const status = response.status;
+            // Giải phóng ngay body Undici để trả socket về pool (chống rò rỉ socket)
+            try { await response.body?.cancel?.(); } catch (_) {}
+
+            const latency = Date.now() - startTime;
+            const payload = {
+                success: true,
+                status,
+                latency,
+                ok: status < 400
+            };
+            if (pingServerCache.size >= MAX_PING_SERVER_CACHE) {
+                const oldestKey = pingServerCache.keys().next().value;
+                if (oldestKey !== undefined) pingServerCache.delete(oldestKey);
+            }
+            pingServerCache.set(targetUrl, { payload, time: Date.now() });
+            return payload;
+        } catch (err) {
+            const failPayload = {
+                success: false,
+                latency: -1,
+                error: err.name === 'AbortError' ? 'timeout' : err.message
+            };
+            if (pingServerCache.size >= MAX_PING_SERVER_CACHE) {
+                const oldestKey = pingServerCache.keys().next().value;
+                if (oldestKey !== undefined) pingServerCache.delete(oldestKey);
+            }
+            pingServerCache.set(targetUrl, { payload: failPayload, time: Date.now() });
+            return failPayload;
+        } finally {
+            clearTimeout(timeout);
+        }
+    })().finally(() => {
+        pingServerInFlight.delete(targetUrl);
+    });
+
+    pingServerInFlight.set(targetUrl, pingPromise);
+    const resultPayload = await pingPromise;
+    res.setHeader('X-Ping-Cache', 'MISS');
+    res.setHeader('Cache-Control', 'public, max-age=15');
+    return res.json(resultPayload);
 });
 
 // ── POST /api/movies/hide — Admin ────────────────────────────────────────────
@@ -231,9 +278,15 @@ let _upstreamActive = 0;
 let _lastUpstreamAt = 0;
 let _drainUpstreamTimer = null;
 const MAX_UPSTREAM_CONCURRENT = 3;
+const MAX_UPSTREAM_QUEUE_SIZE = 40;
 const MIN_UPSTREAM_GAP_MS = 220;
 
 function enqueuePhimApiFetch(taskFn) {
+    if (_upstreamQueue.length >= MAX_UPSTREAM_QUEUE_SIZE) {
+        const err = new Error('PhimAPI upstream queue overloaded');
+        err.code = 'UPSTREAM_QUEUE_FULL';
+        return Promise.reject(err);
+    }
     return new Promise((resolve, reject) => {
         _upstreamQueue.push({ taskFn, resolve, reject });
         drainUpstreamQueue();
@@ -295,10 +348,12 @@ async function refreshPhimApiProxy(cleanPath) {
                 }
                 if (response.status === 429 && attempt < 3) {
                     const retryAfter = parseInt(response.headers.get('retry-after') || '0', 10);
+                    try { await response.body?.cancel?.(); } catch (_) {}
                     const waitMs = Math.max(900 * (attempt + 1), (isNaN(retryAfter) ? 0 : retryAfter * 1000));
                     await new Promise(r => setTimeout(r, Math.min(waitMs, 3000)));
                     continue;
                 }
+                try { await response.body?.cancel?.(); } catch (_) {}
                 return { errorStatus: response.status };
             } catch (err) {
                 clearTimeout(timeoutId);
@@ -365,6 +420,17 @@ router.get('/phimapi-proxy', async (req, res) => {
         }
         return res.status(fresh?.errorStatus || 502).json({ status: false, message: 'Nguồn phimapi trả về mã lỗi' });
     } catch (err) {
+        if (err && err.code === 'UPSTREAM_QUEUE_FULL') {
+            const rawPath = String(req.query.path || '').trim();
+            const cleanPath = rawPath.startsWith('/') ? rawPath : '/' + rawPath;
+            const stale = apiProxyCache.get(cleanPath);
+            if (stale && stale.data) {
+                res.setHeader('X-Proxy-Cache', 'STALE-OVERLOAD');
+                return res.json(stale.data);
+            }
+            res.setHeader('Retry-After', '3');
+            return res.status(503).json({ status: false, message: 'Hệ thống đang quá tải nhẹ, vui lòng thử lại sau vài giây' });
+        }
         return res.status(502).json({ status: false, message: 'Proxy lỗi kết nối', error: err.message });
     }
 });

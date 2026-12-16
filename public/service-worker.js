@@ -4,7 +4,7 @@
  * Features: Static Assets Cache + Ultra-Fast Movie Poster & Image Caching (Cache-First 0ms)
  */
 
-const STATIC_CACHE = 'aphim-static-v77';
+const STATIC_CACHE = 'aphim-static-v78';
 const IMAGE_CACHE = 'aphim-images-v2';
 const MAX_IMAGE_ENTRIES = 120;
 
@@ -97,31 +97,46 @@ self.addEventListener('fetch', (event) => {
   const isUserMediaPath = /\/(?:avatars|covers)\//i.test(url.pathname);
   const isCacheBustedImageQuery = url.searchParams.has('v') || url.searchParams.has('t');
 
-  if ((req.destination === 'image' || isImageFile) && (isUserMediaPath || isCacheBustedImageQuery)) {
+  if (req.destination === 'image' && (isUserMediaPath || isCacheBustedImageQuery)) {
+    let trimResolve;
+    const backgroundWork = new Promise((resolve) => { trimResolve = resolve; });
+    event.waitUntil(backgroundWork);
     event.respondWith(
       caches.open(IMAGE_CACHE).then(async (cache) => {
         try {
           const networkResponse = await fetch(req);
           if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
-            cache.put(req, networkResponse.clone()).catch(() => {});
-            setTimeout(() => trimCache(IMAGE_CACHE, MAX_IMAGE_ENTRIES), 2000);
+            cache.put(req, networkResponse.clone())
+              .then(() => trimCache(IMAGE_CACHE, MAX_IMAGE_ENTRIES))
+              .catch(() => {})
+              .finally(() => trimResolve());
+          } else {
+            trimResolve();
           }
           return networkResponse;
         } catch (fetchErr) {
+          trimResolve();
           const fallback = await cache.match(req);
           return fallback || new Response('', { status: 408, statusText: 'Request Timeout' });
         }
+      }).catch((err) => {
+        trimResolve();
+        throw err;
       })
     );
     return;
   }
 
   // 🚀 PIPELINE 1B: MOVIE POSTER & THUMBNAIL IMAGES (Cache-First with Background Fallback)
-  if (isImageHost || (req.destination === 'image' && isImageFile)) {
+  if (req.destination === 'image' && (isImageHost || isImageFile)) {
+    let trimResolve;
+    const backgroundWork = new Promise((resolve) => { trimResolve = resolve; });
+    event.waitUntil(backgroundWork);
     event.respondWith(
       caches.open(IMAGE_CACHE).then(async (cache) => {
         const cachedResponse = await cache.match(req);
         if (cachedResponse) {
+          trimResolve();
           return cachedResponse; // ⚡ Tức thì 0ms từ bộ nhớ đệm
         }
 
@@ -129,16 +144,24 @@ self.addEventListener('fetch', (event) => {
           const networkResponse = await fetch(req);
           // Opaque response (type === 'opaque') từ cross-origin CDN vẫn lưu cache hợp lệ
           if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
-            cache.put(req, networkResponse.clone()).catch(() => {});
-            // Dọn bớt nếu vượt quá giới hạn
-            setTimeout(() => trimCache(IMAGE_CACHE, MAX_IMAGE_ENTRIES), 2000);
+            // Dọn bớt nếu vượt quá giới hạn (bọc trong event.waitUntil để SW không bị dừng giữa chừng)
+            cache.put(req, networkResponse.clone())
+              .then(() => trimCache(IMAGE_CACHE, MAX_IMAGE_ENTRIES))
+              .catch(() => {})
+              .finally(() => trimResolve());
+          } else {
+            trimResolve();
           }
           return networkResponse;
         } catch (fetchErr) {
+          trimResolve();
           // Nếu mất mạng hoặc server CDN lỗi, thử tìm lại cache
           const fallback = await cache.match(req);
           return fallback || new Response('', { status: 408, statusText: 'Request Timeout' });
         }
+      }).catch((err) => {
+        trimResolve();
+        throw err;
       })
     );
     return;

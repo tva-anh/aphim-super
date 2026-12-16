@@ -525,108 +525,14 @@
         }
     };
 
-    // Tự động kiểm tra lỗi video player để nhắc đổi server khi cần
+    // Tự động dọn banner cảnh báo nếu còn tồn tại (không tự bật popup nhắc đổi server đè lên video nữa,
+    // vì watch.js đã tự động chuyển sang máy chủ dự phòng mượt mà khi nguồn lỗi; người dùng vẫn có thể bấm nút [Máy chủ] bất cứ lúc nào).
     function setupPlayerErrorAutoCheck() {
-        const checkAndPromptAltServer = async () => {
-            const episodes = (window.currentMovie && window.currentMovie.episodes) || window.initialEpisodes || [];
-            if (!episodes || episodes.length <= 1) return;
-
-            const currentIdx = typeof window.currentServerIndex === 'number' ? window.currentServerIndex : 0;
-            const currentEpName = window.currentEpisode?.name || '';
-
-            for (let i = 0; i < episodes.length; i++) {
-                if (i === currentIdx) continue;
-                const testUrl = getServerTestUrl(episodes[i], currentEpName);
-                if (!testUrl) continue;
-
-                const res = await measureHttpPing(testUrl);
-                if (res.ok && res.status !== 'error') {
-                    const altTitle = getCleanServerTitle(episodes[i], i, episodes);
-                    showStallServerAlert(i, altTitle, res.ping);
-                    break;
-                }
-            }
-        };
-
-        const attachVideoListeners = () => {
-            const video = document.getElementById('videoPlayer') || document.querySelector('video');
-            if (!video || video._hasPingListeners) return;
-            video._hasPingListeners = true;
-
-            video.addEventListener('error', () => {
-                console.warn('[PingEngine] Video Player báo lỗi phát stream.');
-                checkAndPromptAltServer();
-            });
-
-            let stallTimer = null;
-            video.addEventListener('waiting', () => {
-                if (!stallTimer) {
-                    stallTimer = setTimeout(() => {
-                        if (video.paused) return;
-                        console.warn('[PingEngine] Video bị nghẽn buffer > 9s.');
-                        checkAndPromptAltServer();
-                    }, 9000);
-                }
-            });
-
-            video.addEventListener('playing', () => {
-                if (stallTimer) {
-                    clearTimeout(stallTimer);
-                    stallTimer = null;
-                }
-                dismissStallAlert();
-            });
-        };
-
-        setInterval(attachVideoListeners, 2000);
+        dismissStallAlert();
     }
 
-    // Banner gợi ý đổi server khi phát hiện video nghẽn
-    function showStallServerAlert(targetIndex, targetName, latency) {
-        if (document.getElementById('stallServerAlertBanner')) return;
-
-        const mainPlayerBox = document.getElementById('main-player-box') || document.getElementById('playerPlaceholder')?.parentElement;
-        if (!mainPlayerBox) return;
-
-        const banner = document.createElement('div');
-        banner.id = 'stallServerAlertBanner';
-        banner.className = 'stall-server-alert-banner';
-        banner.style.cssText = `
-            position: absolute;
-            bottom: 60px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 9999;
-            background: rgba(18, 22, 30, 0.94);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid rgba(245, 158, 11, 0.5);
-            box-shadow: 0 10px 25px rgba(0,0,0,0.7), 0 0 15px rgba(245, 158, 11, 0.2);
-            border-radius: 12px;
-            padding: 8px 14px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            max-width: 92%;
-            animation: fadeInDown 0.3s ease;
-        `;
-
-        banner.innerHTML = `
-            <span class="material-icons-round text-amber-400 text-lg flex-shrink-0 animate-bounce">wifi_tethering_error</span>
-            <span class="text-xs text-gray-200 leading-snug">
-                Máy chủ hiện tại phản hồi chậm. Bấm đổi sang <b class="text-amber-400">${targetName}</b> (${latency}ms) để xem mượt hơn!
-            </span>
-            <button type="button" onclick="window.selectServerFromPingModal(${targetIndex})"
-                class="px-2.5 py-1 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black font-extrabold text-[11px] rounded-lg shadow transition-transform hover:scale-105 flex-shrink-0 cursor-pointer">
-                Đổi ngay
-            </button>
-            <button type="button" onclick="document.getElementById('stallServerAlertBanner')?.remove()"
-                class="text-gray-400 hover:text-white p-0.5 flex-shrink-0">
-                <span class="material-icons-round text-sm">close</span>
-            </button>
-        `;
-
-        mainPlayerBox.appendChild(banner);
+    function showStallServerAlert() {
+        // Disabled intentionally to avoid interrupting playback with recurring switch-server popups
     }
 
     function dismissStallAlert() {

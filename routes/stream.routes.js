@@ -35,44 +35,67 @@ const UPSTREAM_HEADER_TIMEOUT_MS = 15000;
 const STREAM_IDLE_TIMEOUT_MS = 30000;
 const MAX_SAFE_REDIRECT_HOPS = 2;
 
-// Cache 30s cho danh sách phim ẩn trong MongoDB MovieOverride (fail-open nếu DB mất kết nối)
+// Cache 30s cho danh sách phim ẩn trong MongoDB MovieOverride (SWR + Single-Flight, fail-open nếu DB mất kết nối)
 const STREAM_HIDDEN_CACHE_TTL_MS = 30 * 1000;
-let streamHiddenCache = { set: new Set(), ts: 0 };
+let streamHiddenCache = { set: new Set(), ts: 0, loaded: false };
+let streamHiddenInflight = null;
 
 function invalidateStreamHiddenCache() {
-    streamHiddenCache = { set: new Set(), ts: 0 };
+    streamHiddenCache = { set: new Set(), ts: 0, loaded: false };
 }
 global.invalidateStreamHiddenCache = invalidateStreamHiddenCache;
 
+function refreshStreamHiddenSlugSet() {
+    if (streamHiddenInflight) return streamHiddenInflight;
+    if (!MovieOverride || !MovieOverride.db || MovieOverride.db.readyState !== 1) {
+        // Fail-open ngay lập tức nếu MongoDB chưa sẵn sàng; thử lại sau 5s
+        streamHiddenCache = {
+            set: streamHiddenCache.set,
+            ts: Date.now() - (STREAM_HIDDEN_CACHE_TTL_MS - 5000),
+            loaded: streamHiddenCache.loaded
+        };
+        return Promise.resolve(streamHiddenCache.set);
+    }
+    const promise = (async () => {
+        try {
+            const docs = await Promise.race([
+                MovieOverride.find({ is_hidden: true }).select('slug -_id').maxTimeMS(1200).lean(),
+                new Promise((resolve) => {
+                    const t = setTimeout(() => resolve(null), 1300);
+                    if (typeof t.unref === 'function') t.unref();
+                })
+            ]);
+            if (!Array.isArray(docs)) {
+                return streamHiddenCache.set;
+            }
+            const nextSet = new Set(
+                docs.map(d => String(d.slug || '').toLowerCase().trim()).filter(Boolean)
+            );
+            streamHiddenCache = { set: nextSet, ts: Date.now(), loaded: true };
+            return nextSet;
+        } catch (_) {
+            return streamHiddenCache.set;
+        } finally {
+            if (streamHiddenInflight === promise) {
+                streamHiddenInflight = null;
+            }
+        }
+    })();
+    streamHiddenInflight = promise;
+    return promise;
+}
+
 async function getStreamHiddenSlugSet() {
     const now = Date.now();
-    if (streamHiddenCache.ts && (now - streamHiddenCache.ts < STREAM_HIDDEN_CACHE_TTL_MS)) {
-        return streamHiddenCache.set;
-    }
-    try {
-        if (!MovieOverride || !MovieOverride.db || MovieOverride.db.readyState !== 1) {
-            // Fail-open ngay lập tức nếu MongoDB chưa sẵn sàng; thử lại sau 5s
-            streamHiddenCache = { set: streamHiddenCache.set, ts: now - (STREAM_HIDDEN_CACHE_TTL_MS - 5000) };
+    if (streamHiddenCache.loaded) {
+        if (now - streamHiddenCache.ts < STREAM_HIDDEN_CACHE_TTL_MS) {
             return streamHiddenCache.set;
         }
-        const docs = await Promise.race([
-            MovieOverride.find({ is_hidden: true }).select('slug -_id').maxTimeMS(1200).lean(),
-            new Promise((resolve) => {
-                const t = setTimeout(() => resolve(null), 1300);
-                if (typeof t.unref === 'function') t.unref();
-            })
-        ]);
-        if (!Array.isArray(docs)) {
-            return streamHiddenCache.set;
-        }
-        const nextSet = new Set(
-            docs.map(d => String(d.slug || '').toLowerCase().trim()).filter(Boolean)
-        );
-        streamHiddenCache = { set: nextSet, ts: now };
-        return nextSet;
-    } catch (_) {
+        // SWR + Single-Flight: trả về tức thì RAM cache hiện có và refresh nền 1 promise duy nhất
+        refreshStreamHiddenSlugSet().catch(() => {});
         return streamHiddenCache.set;
     }
+    return refreshStreamHiddenSlugSet();
 }
 
 // DNS validation cache (5 phút, tối đa 1000 hostname)

@@ -7,6 +7,8 @@ const router  = express.Router();
 const { requireAdmin } = require('../middleware/adminAuth.middleware');
 const { supabaseAdmin } = require('../lib/supabase');
 const AdminLog = require('../models/AdminLog');
+const SiteSetting = require('../models/SiteSetting');
+const tvFleet = require('../lib/tvFleet.service');
 const { uploadAdminInterestImage } = require('../lib/adminMediaStorage');
 
 // ── In-Memory SWR Cache cho các settings & backdrops endpoints (0ms RAM + single-flight + bounded) ──
@@ -454,46 +456,379 @@ router.get('/desktop-hero-showcase', async (req, res) => {
     }
 });
 
-// ── PUT /api/settings/desktop-hero-showcase — Admin cập nhật Hero Showcase Desktop ──
-router.put('/desktop-hero-showcase', requireAdmin, async (req, res) => {
+function parseOptionalSyncFlag(val, defaultVal = true) {
+    if (val === undefined || val === null) return defaultVal;
+    if (typeof val === 'boolean') return val;
+    if (typeof val === 'number') return val !== 0;
+    if (typeof val === 'string') {
+        const lower = val.trim().toLowerCase();
+        if (lower === 'false' || lower === '0' || lower === 'no' || lower === 'off' || lower === '') return false;
+        if (lower === 'true' || lower === '1' || lower === 'yes' || lower === 'on') return true;
+    }
+    return Boolean(val);
+}
+
+function isMongoSiteSettingConnected() {
     try {
-        const { items } = req.body;
-        if (!Array.isArray(items)) {
-            return res.status(400).json({ success: false, message: 'Dữ liệu items phải là mảng danh sách phim.' });
+        return Boolean(SiteSetting && SiteSetting.db && SiteSetting.db.readyState === 1);
+    } catch (_) {
+        return false;
+    }
+}
+
+function extractPrimitiveRating(it) {
+    if (!it || typeof it !== 'object') return '9.2';
+    const candidates = [
+        typeof it.imdb === 'object' && it.imdb !== null ? it.imdb.vote_average : it.imdb,
+        it.vote_average,
+        typeof it.tmdb === 'object' && it.tmdb !== null ? it.tmdb.vote_average : null,
+        it.rating
+    ];
+    for (const raw of candidates) {
+        if (raw === undefined || raw === null || raw === '') continue;
+        if (typeof raw === 'object') continue;
+        const num = Number(raw);
+        if (Number.isFinite(num) && num > 0) {
+            return String(Math.round(num * 10) / 10);
+        }
+        const str = String(raw).trim();
+        if (str && str !== '0' && str !== 'N/A' && str !== '[object Object]') {
+            return str;
+        }
+    }
+    return '9.2';
+}
+
+/**
+ * Chuyển đổi sạch danh sách Hero Banner Desktop -> Mobile 3D Showcase
+ * Bảo toàn thứ tự mảng, chuẩn hóa toàn bộ trường và làm phẳng imdb/vote_average thành chuỗi nguyên thủy (chống [object Object]).
+ */
+function mapDesktopHeroToMobileShowcase(items) {
+    if (!Array.isArray(items)) return [];
+    const seenSlugs = new Set();
+    const mapped = [];
+
+    for (const it of items) {
+        if (!it || typeof it !== 'object') continue;
+        const slug = String(it.slug || it.movieSlug || '').trim();
+        const name = String(it.name || it.title || '').trim();
+        if (!slug && !name) continue;
+
+        const dedupeKey = slug ? slug.toLowerCase() : '';
+        if (dedupeKey) {
+            if (seenSlugs.has(dedupeKey)) continue;
+            seenSlugs.add(dedupeKey);
         }
 
-        await supabaseAdmin.from('system_settings').upsert({
-            key: 'desktop_hero_showcase',
-            value: items,
-            category: 'content',
-            updated_at: new Date().toISOString()
-        }, { onConflict: 'key' });
+        const origin_name = String(it.origin_name || it.originName || '').trim();
+        const poster_url = String(
+            it.poster_url || it.posterUrl || it.thumb_url || it.thumbUrl || it.imageUrl || ''
+        ).trim();
+        const thumb_url = String(
+            it.thumb_url || it.thumbUrl || it.imageUrl || it.poster_url || it.posterUrl || ''
+        ).trim();
+        const quality = String(it.quality || 'FHD').trim() || 'FHD';
+        const year = String(it.year || '2026').trim() || '2026';
+        const lang = String(it.lang || 'Vietsub Full').trim() || 'Vietsub Full';
+        const episode_current = String(it.episode_current || it.episodeCurrent || 'Full').trim() || 'Full';
+        const imdb = extractPrimitiveRating(it);
+        const content = String(it.content || it.overview || '')
+            .replace(/<[^>]*>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        const category = Array.isArray(it.category)
+            ? it.category
+                .map((c) => {
+                    if (!c) return null;
+                    if (typeof c === 'string') {
+                        const cName = c.trim();
+                        return cName ? { name: cName, slug: '' } : null;
+                    }
+                    if (typeof c === 'object') {
+                        const cName = String(c.name || c.title || '').trim();
+                        const cSlug = String(c.slug || '').trim();
+                        return (cName || cSlug) ? { name: cName, slug: cSlug } : null;
+                    }
+                    return null;
+                })
+                .filter(Boolean)
+            : [];
 
+        mapped.push({
+            slug,
+            name,
+            origin_name,
+            poster_url,
+            thumb_url,
+            quality,
+            year,
+            lang,
+            episode_current,
+            imdb,
+            vote_average: imdb,
+            content,
+            category
+        });
+    }
+
+    return mapped;
+}
+
+async function loadExistingDesktopHeroShowcase() {
+    try {
+        const { data: row, error } = await supabaseAdmin
+            .from('system_settings')
+            .select('value')
+            .eq('key', 'desktop_hero_showcase')
+            .maybeSingle();
+        if (!error && row && Array.isArray(row.value) && row.value.length > 0) {
+            return row.value;
+        }
+    } catch (e) {
+        console.warn('[Desktop Hero Sync] Supabase read fallback warning:', e.message);
+    }
+
+    if (isMongoSiteSettingConnected()) {
+        try {
+            const doc = await SiteSetting.findOne({ key: 'desktop_hero_showcase' })
+                .maxTimeMS(3000)
+                .lean();
+            if (doc && doc.value) {
+                if (Array.isArray(doc.value) && doc.value.length > 0) return doc.value;
+                if (Array.isArray(doc.value.items) && doc.value.items.length > 0) return doc.value.items;
+            }
+        } catch (e) {
+            console.warn('[Desktop Hero Sync] MongoDB read fallback warning:', e.message);
+        }
+    }
+
+    return [];
+}
+
+async function handleSaveAndSyncDesktopHeroShowcase(req, res, { allowFallbackRead = false, auditAction = 'update_desktop_hero_showcase' } = {}) {
+    try {
+        const body = req.body && typeof req.body === 'object' ? req.body : {};
+        const syncMobile = parseOptionalSyncFlag(body.syncMobile, true);
+        const syncTv = parseOptionalSyncFlag(body.syncTv, true);
+
+        let items = body.items;
+        if (allowFallbackRead && (!Array.isArray(items) || items.length === 0)) {
+            items = await loadExistingDesktopHeroShowcase();
+            if (!Array.isArray(items) || items.length === 0) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Chưa có danh sách phim Hero Desktop để đồng bộ.'
+                });
+            }
+        } else if (!Array.isArray(items)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Dữ liệu items phải là mảng danh sách phim.'
+            });
+        }
+
+        const syncedAt = new Date().toISOString();
+        const actorName = String(req.admin?.profile?.name || req.admin?.email || 'Admin').trim();
+        const adminInfo = {
+            adminId: req.admin?.id || '',
+            id: req.admin?.id || '',
+            email: req.admin?.email || actorName
+        };
+
+        // 1. Lưu cấu hình Hero Desktop vào Supabase system_settings (nguồn Web SSR)
+        const { error: desktopUpsertErr } = await supabaseAdmin
+            .from('system_settings')
+            .upsert({
+                key: 'desktop_hero_showcase',
+                value: items,
+                category: 'content',
+                updated_at: syncedAt
+            }, { onConflict: 'key' });
+        if (desktopUpsertErr) {
+            throw desktopUpsertErr;
+        }
+
+        // 2. Await lưu bản mirror vào MongoDB Atlas SiteSetting TRƯỚC khi phát Redis Pub/Sub (chống race condition 2-VPS)
+        if (isMongoSiteSettingConnected()) {
+            try {
+                await SiteSetting.findOneAndUpdate(
+                    { key: 'desktop_hero_showcase' },
+                    {
+                        $set: {
+                            key: 'desktop_hero_showcase',
+                            value: {
+                                items,
+                                syncMobile: Boolean(syncMobile),
+                                syncTv: Boolean(syncTv),
+                                syncedAt,
+                                updatedBy: actorName
+                            }
+                        }
+                    },
+                    { upsert: true, returnDocument: 'after' }
+                ).maxTimeMS(3000);
+            } catch (mongoErr) {
+                console.warn('[Desktop Hero Sync] MongoDB SiteSetting mirror warning:', mongoErr.message);
+            }
+        }
+
+        // 3. Đồng bộ sang Mobile 3D Showcase nếu bật syncMobile
+        let mobileItems = [];
+        let mobileSynced = false;
+        if (syncMobile) {
+            mobileItems = mapDesktopHeroToMobileShowcase(items);
+            const { error: mobileUpsertErr } = await supabaseAdmin
+                .from('system_settings')
+                .upsert({
+                    key: 'mobile_3d_showcase',
+                    value: mobileItems,
+                    category: 'content',
+                    updated_at: syncedAt
+                }, { onConflict: 'key' });
+            if (mobileUpsertErr) {
+                throw mobileUpsertErr;
+            }
+            mobileSynced = true;
+            invalidateSettingsCache('mobile-3d-showcase');
+            if (typeof global.invalidateMobile3DShowcaseCache === 'function') {
+                global.invalidateMobile3DShowcaseCache();
+            }
+        }
+
+        // 4. Xóa sạch cache Desktop + Trang chủ
         invalidateSettingsCache('desktop-hero-showcase');
         invalidateSettingsCache('admin:all-settings');
         if (typeof global.invalidateHeroCache === 'function') {
             global.invalidateHeroCache();
+        }
+        if (typeof global.invalidateHomepageCache === 'function') {
+            global.invalidateHomepageCache();
+        }
+        if (typeof global.invalidateAllShowcaseCaches === 'function') {
+            global.invalidateAllShowcaseCaches();
+        }
+
+        // 5. Đồng bộ sang Smart TV (cập nhật tvHeroMode='featured_sync', xóa cache TV + phát Redis Pub/Sub & SSE)
+        let tvSynced = false;
+        let tvHeroMode = 'auto';
+        let deliveredTvCount = 0;
+
+        try {
+            if (tvFleet && typeof tvFleet.getTvRemoteConfig === 'function') {
+                const currentRemote = await tvFleet.getTvRemoteConfig(false);
+                if (currentRemote && currentRemote.tvHeroMode) {
+                    tvHeroMode = currentRemote.tvHeroMode;
+                }
+            }
+        } catch (tvReadErr) {
+            console.warn('[Desktop Hero Sync] getTvRemoteConfig warning:', tvReadErr.message);
+        }
+
+        if (syncTv) {
+            try {
+                if (tvHeroMode !== 'featured_sync' && tvFleet && typeof tvFleet.updateTvRemoteConfig === 'function') {
+                    const updatedRemote = await tvFleet.updateTvRemoteConfig({ tvHeroMode: 'featured_sync' }, adminInfo);
+                    tvHeroMode = updatedRemote?.tvHeroMode || 'featured_sync';
+                } else {
+                    tvHeroMode = 'featured_sync';
+                }
+            } catch (tvCfgErr) {
+                console.warn('[Desktop Hero Sync] updateTvRemoteConfig warning:', tvCfgErr.message);
+            }
+
+            if (typeof global.invalidateTvCatalogCaches === 'function') {
+                global.invalidateTvCatalogCaches();
+            }
+
+            try {
+                if (tvFleet && typeof tvFleet.broadcastCatalogUpdated === 'function') {
+                    const tvRes = tvFleet.broadcastCatalogUpdated({
+                        scope: 'hero',
+                        count: items.length,
+                        label: `Đồng bộ Hero Banner (${items.length} phim) → Smart TV`,
+                        actor: actorName
+                    });
+                    deliveredTvCount = Number(tvRes?.deliveredTvCount) || 0;
+                } else if (tvFleet && typeof tvFleet.publishCatalogCacheInvalidation === 'function') {
+                    tvFleet.publishCatalogCacheInvalidation({ scope: 'hero' });
+                }
+                tvSynced = true;
+            } catch (tvBroadcastErr) {
+                console.warn('[Desktop Hero Sync] broadcastCatalogUpdated warning:', tvBroadcastErr.message);
+            }
+        } else {
+            if (typeof global.invalidateTvCatalogCaches === 'function') {
+                global.invalidateTvCatalogCaches();
+            }
+            if (tvFleet && typeof tvFleet.publishCatalogCacheInvalidation === 'function') {
+                tvFleet.publishCatalogCacheInvalidation({ scope: 'hero' });
+            }
         }
 
         try {
             if (AdminLog && req.admin) {
                 AdminLog.create({
                     admin_id: req.admin.id,
-                    admin_name: req.admin.profile?.name || req.admin.email || 'Admin',
-                    action: 'update_desktop_hero_showcase',
+                    admin_name: actorName,
+                    action: auditAction,
                     target_type: 'showcase',
-                    after: items,
+                    after: {
+                        desktopCount: items.length,
+                        mobileSynced,
+                        mobileCount: mobileSynced ? mobileItems.length : 0,
+                        tvSynced,
+                        tvCount: tvSynced ? items.length : 0,
+                        tvHeroMode,
+                        deliveredTvCount,
+                        syncedAt
+                    },
                     ip: req.ip
                 }).catch(e => console.warn('[AdminLog warning]', e.message));
             }
-        } catch(logErr) {}
+        } catch (logErr) {}
 
-        return res.json({ success: true, message: 'Đã lưu cấu hình Hero Showcase Desktop thành công!', data: items });
+        let message = `Đã lưu Hero Desktop (${items.length} phim) thành công!`;
+        if (mobileSynced && tvSynced) {
+            message = `Đã lưu Hero Desktop (${items.length} phim) & đồng bộ tức thì sang Mobile (${mobileItems.length} phim) + Smart TV (${items.length} phim)!`;
+        } else if (mobileSynced) {
+            message = `Đã lưu Hero Desktop (${items.length} phim) & đồng bộ sang Mobile (${mobileItems.length} phim)!`;
+        } else if (tvSynced) {
+            message = `Đã lưu Hero Desktop (${items.length} phim) & đồng bộ sang Smart TV (${items.length} phim)!`;
+        }
+
+        return res.json({
+            success: true,
+            message,
+            data: items,
+            desktopCount: items.length,
+            mobileSynced,
+            mobileCount: mobileSynced ? mobileItems.length : 0,
+            mobileItems: mobileSynced ? mobileItems : undefined,
+            tvSynced,
+            tvCount: tvSynced ? items.length : 0,
+            tvHeroMode,
+            deliveredTvCount,
+            syncedAt
+        });
     } catch (err) {
-        console.error('[Desktop Hero Showcase Save Error]', err);
+        console.error('[Desktop Hero Showcase Save/Sync Error]', err);
         return res.status(500).json({ success: false, message: 'Lỗi server: ' + err.message });
     }
-});
+}
+
+// ── PUT / POST /api/settings/desktop-hero-showcase — Admin lưu & tự động đồng bộ Hero sang Mobile + Smart TV ──
+router.put('/desktop-hero-showcase', requireAdmin, (req, res) =>
+    handleSaveAndSyncDesktopHeroShowcase(req, res, { allowFallbackRead: false, auditAction: 'update_desktop_hero_showcase' })
+);
+
+router.post('/desktop-hero-showcase', requireAdmin, (req, res) =>
+    handleSaveAndSyncDesktopHeroShowcase(req, res, { allowFallbackRead: false, auditAction: 'update_desktop_hero_showcase' })
+);
+
+// ── POST /api/settings/desktop-hero-showcase/sync-all — Đồng bộ 1 chạm Hero Desktop → Mobile 3D + Smart TV ──
+router.post('/desktop-hero-showcase/sync-all', requireAdmin, (req, res) =>
+    handleSaveAndSyncDesktopHeroShowcase(req, res, { allowFallbackRead: true, auditAction: 'sync_desktop_hero_all_platforms' })
+);
 
 // ── GET /api/settings/desktop-hero-autoslide — Public/Admin ──────────────────────
 router.get('/desktop-hero-autoslide', async (req, res) => {
@@ -1444,5 +1779,7 @@ router.delete('/banners/:id', requireAdmin, async (req, res) => {
 global.prewarmPublicSettingsCache = function () {
     getCachedSettingEntry('public', SETTINGS_SWR_TTL, fetchPublicSettingsData).catch(() => {});
 };
+
+router.mapDesktopHeroToMobileShowcase = mapDesktopHeroToMobileShowcase;
 
 module.exports = router;

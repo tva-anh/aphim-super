@@ -2,8 +2,8 @@
 <html class="dark" lang="vi">
 <head>
 <%- include('partials/head') %>
-<link rel="preconnect" href="https://a.kvp726.com" crossorigin>
-<link rel="preconnect" href="https://b.kvp726.com" crossorigin>
+<link rel="preconnect" href="https://phim.nguonc.com" crossorigin>
+<link rel="preconnect" href="https://phimapi.com" crossorigin>
 <link rel="preconnect" href="https://vip.opstream16.com" crossorigin>
 <link rel="dns-prefetch" href="https://s1.phim128.tv">
 <link rel="stylesheet" href="/css/watch-page.css?v=20261211cinema2" />
@@ -73,23 +73,6 @@ style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#f
 <span id="watchToEarnText" class="watch-to-earn-text font-extrabold text-xs">💎 Cày Xu:
 0/15p</span>
 </div>
-</div>
-<div id="dismissibleNotice"
-class="mt-1.5 flex items-center justify-between bg-[#161822]/80 border border-white/10 rounded-lg px-3.5 py-1.5 text-xs text-gray-300 shadow-sm backdrop-blur-md transition-all"
-style="margin-bottom: 14px !important;">
-<div class="flex items-center gap-2 text-left justify-start min-w-0">
-<span
-class="material-icons-round text-amber-400/90 text-sm flex-shrink-0 notice-info-icon">info</span>
-<span class="font-normal text-[11.5px] sm:text-[12.5px] text-gray-300 leading-snug">Nếu video bị
-lỗi hoặc không tải được, bạn hãy bấm nút <button type="button" onclick="openServerPingModal(this, event)"
-class="text-white font-semibold underline decoration-amber-400 decoration-1 underline-offset-2 hover:text-amber-300 cursor-pointer transition-colors notice-btn-highlight"
-title="Bấm để chọn máy chủ">[Máy chủ]</button> ở bên dưới để chuyển đổi máy chủ phát nhé!</span>
-</div>
-<button type="button" onclick="document.getElementById('dismissibleNotice').remove()"
-class="notice-close-btn text-gray-400 hover:text-white transition-colors p-1 ml-2 flex-shrink-0"
-title="Đóng thông báo">
-<span class="material-icons-round text-sm">close</span>
-</button>
 </div>
 </div>
 <div id="watch-main-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start mb-24 pb-16">
@@ -505,7 +488,7 @@ style="width: 100%; background: transparent; border: none; outline: none; color:
 style="position: absolute; top: 16px; right: 18px; font-size: 11px; color: #64748b; font-weight: 500; user-select: none;">0
 / 1000</span>
 <div class="ap-attached-gif-wrap" id="ap-gif-preview-main" style="display: none;">
-<img id="ap-gif-preview-img-main" src=""
+<img id="ap-gif-preview-img-main" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
 style="width: 100%; max-height: 150px; display: block; object-fit: cover; border-radius: 10px;"
 alt="GIF đã chọn">
 <button type="button" class="ap-gif-remove-btn"
@@ -534,7 +517,7 @@ style="position: relative; display: inline-flex; align-items: center;">
 <button type="button" class="ap-btn-emoji-trigger"
 style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 20px; color: #fcd576; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.2s;"
 onclick="window.toggleEmojiPopover && window.toggleEmojiPopover('main', event)">
-<img src="https://cdn.jsdelivr.net/gh/AlanTran-IT/static-assets@emojis/1f929.webp" onerror="this.onerror=null;this.src='/images/emojis/smile.webp';" width="20" height="20" alt="Biểu cảm" style="width:20px;height:20px;object-fit:contain;display:block;flex-shrink:0;">
+<img src="https://cdn.jsdelivr.net/gh/AlanTran-IT/static-assets@emojis/1f929.webp" onerror="this.onerror=null;this.src='/images/emojis/smile.webp';" width="20" height="20" loading="lazy" decoding="async" alt="Biểu cảm" style="width:20px;height:20px;object-fit:contain;display:block;flex-shrink:0;">
 <span style="color: #fcd576;">Biểu cảm</span>
 </button>
 <div class="ap-emoji-popover" id="ap-emoji-drop-main"></div>
@@ -634,7 +617,7 @@ isBilingualWatchMovie = catList.some(c => (typeof c === 'string' ? c : (c.name |
 }
 %>
 <% const ssrWatchName = (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name).trim() : 'Xem Phim Online'; %>
-<img id="sidebar-poster" src="<%= ssrWatchPoster %>" data-fallback="<%= rawOriginWatchP %>" onerror="this.removeAttribute('srcset');if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}" decoding="async" alt="Xem phim <%= ssrWatchName %> Vietsub Full HD" class="w-full h-full object-cover" />
+<img id="sidebar-poster" src="<%= ssrWatchPoster || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' %>" data-fallback="<%= rawOriginWatchP %>" onerror="this.removeAttribute('srcset');if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}" decoding="async" alt="Xem phim <%= ssrWatchName %> Vietsub Full HD" class="w-full h-full object-cover" />
 <span id="sidebar-poster-badge"
 style="<%= isBilingualWatchMovie ? 'background: linear-gradient(135deg, #a855f7 0%, #7c3aed 100%); color: #ffffff;' : 'display: none;' %>"
 class="absolute top-1 right-1 text-[9px] font-extrabold px-1.5 py-0.5 rounded shadow-md z-10 inline-flex items-center whitespace-nowrap leading-none select-none pointer-events-none">Song Ngữ</span>
@@ -866,7 +849,6 @@ const fbWatchSchema = {
 <% } %>
 <div style="height: 8px; width: 100%; clear: both; display: block;" class="w-full"></div>
 </main>
-<%- include('partials/footer') %>
 <script>
 (function () {
 try {
@@ -924,23 +906,23 @@ document.head.appendChild(link);
 } catch (e) { }
 })();
 </script>
-<%# ⚡ RENDER SỚM danh sách MÁY CHỦ + TẬP từ dữ liệu SSR.
-Đặt TRƯỚC mọi script nặng: script `defer` chạy theo đúng thứ tự trong DOM,
-nên file này (rất nhẹ) chạy ngay khi HTML parse xong ⇒ nút Vietsub / Lồng Tiếng
-+ lưới tập hiện ra tức thì, KHÔNG phải chờ hls.js / lottie / watch.js (233KB)...
-Lưu ý: watch.js gọi lại ApWatchEarlyRender.* để không lệch giao diện. %>
+<%# ⚡ ƯU TIÊN NẠP & THỰC THI LUỒNG PLAYER TRƯỚC FOOTER:
+Đặt watch-early-render, hls.min.js (?v=1.5.20 để SW trả 0ms Cache-First), api, user và watch.js
+TRƯỚC partials/footer để trình duyệt tải & thực thi trình phát ngay lập tức,
+không bị 13 script phụ ở footer (user-ui, gamification, telegram, catfish...) xếp hàng chặn. %>
 <script src="/js/watch-early-render.js?v=20261129a" defer></script>
-<script src="/js/hls.min.js" defer></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js" defer></script>
+<script src="/js/hls.min.js?v=1.5.20" defer></script>
 <script src="/js/api.js?v=108" defer></script>
 <script src="/js/user.js?v=101" defer></script>
+<script src="/js/watch.js?v=20261216perf1" defer></script>
+<%- include('partials/footer') %>
 <script src="/js/rating.js?v=100" defer></script>
 <script src="/js/tmdb-api.js?v=20261205" defer></script>
 <script src="/js/playlist-service.js?v=215" defer></script>
 <script src="/js/playlist-modal.js?v=215" defer></script>
-<script src="/js/watch.js?v=20261211cinema2" defer></script>
-<script src="/js/watch-ui-init.js?v=221" defer></script>
-<script src="/js/watch-server-ping.js?v=20261125" defer></script>
+<script src="/js/watch-ui-init.js?v=20261216perf1" defer></script>
+<script src="/js/watch-server-ping.js?v=20261216perf2" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js" async></script>
 <script>
 (function () {
 var sidebarLoaded = false;
@@ -959,7 +941,7 @@ injectScript('/js/top-weekly-sidebar.js?v=10016');
 function loadComments() {
 if (commentsLoaded) return;
 commentsLoaded = true;
-injectScript('/js/firebase-comments.js?v=20261208sync2');
+injectScript('/js/firebase-comments.js?v=20261216perf1');
 }
 function scheduleSecondaryWidgets() {
 var runSidebar = function () {

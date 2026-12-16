@@ -1,5 +1,5 @@
 <%- include('partials/head', { title: 'Quản Lý Banners & Hero Slider', activePage: 'banners' }) %>
-<link rel="stylesheet" href="/css/admin-banners.css?v=20261205admin5">
+<link rel="stylesheet" href="/css/admin-banners.css?v=20261216sync1">
 
 <div class="admin-wrapper">
   <!-- Sidebar Navigation -->
@@ -12,6 +12,214 @@
 
     <!-- Page Body -->
     <main class="admin-content">
+      <style>
+        /* Cross-Platform Hero Sync Bar (Warm Cream Champagne Ceramic-Glass — PJAX-safe inside .admin-main) */
+        @keyframes heroSyncSpin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        @keyframes mobileSyncFlash {
+          0% { box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.32); }
+          45% { box-shadow: 0 0 0 5px rgba(5, 150, 105, 0.18); }
+          100% { box-shadow: 0 0 0 0 rgba(5, 150, 105, 0); }
+        }
+        .hero-sync-spin {
+          animation: heroSyncSpin 0.85s linear infinite;
+        }
+        .hero-cross-sync-card {
+          margin-bottom: 12px;
+          padding: 10px 15px;
+          background: linear-gradient(135deg, rgba(255, 253, 248, 0.98) 0%, rgba(250, 246, 238, 0.96) 60%, rgba(242, 251, 247, 0.94) 100%);
+          border: 1px solid rgba(217, 119, 6, 0.28);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 3px 12px rgba(78, 64, 45, 0.05);
+          border-radius: 13px;
+          display: flex;
+          flex-direction: column;
+          gap: 9px;
+          transition: border-color 160ms ease, background 160ms ease;
+        }
+        .hero-cross-sync-card.is-sync-off {
+          background: var(--bg-secondary, #faf7f2);
+          border-color: var(--border-default, #e7e0d3);
+        }
+        .hero-sync-lead {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          width: 100%;
+          min-width: 0;
+        }
+        .hero-sync-icon-box {
+          width: 34px;
+          height: 34px;
+          border-radius: 9px;
+          background: linear-gradient(135deg, rgba(217, 119, 6, 0.14) 0%, rgba(5, 150, 105, 0.14) 100%);
+          border: 1px solid rgba(5, 150, 105, 0.28);
+          color: #047857;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .hero-sync-icon-box svg {
+          width: 17px;
+          height: 17px;
+        }
+        .hero-cross-sync-card.is-sync-off .hero-sync-icon-box {
+          background: rgba(120, 113, 108, 0.1);
+          border-color: var(--border-default, #e7e0d3);
+          color: var(--text-muted, #6b6560);
+        }
+        .hero-sync-text-col {
+          flex: 1 1 auto;
+          min-width: 0;
+        }
+        .hero-sync-title-row {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+          line-height: 1.3;
+        }
+        .hero-sync-desc {
+          margin: 2px 0 0 0;
+          font-size: 11.5px;
+          line-height: 1.35;
+          color: var(--text-muted, #6b6560);
+        }
+        .hero-platform-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          font-size: 10.5px;
+          font-weight: 800;
+          letter-spacing: 0.2px;
+          padding: 2px 9px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.92);
+          color: #92400e;
+          border: 1px solid rgba(217, 119, 6, 0.3);
+          box-shadow: 0 1px 2px rgba(78, 64, 45, 0.04);
+          white-space: nowrap;
+        }
+        .hero-platform-pill svg {
+          width: 11px;
+          height: 11px;
+          color: #b45309;
+        }
+        .hero-sync-status-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          font-size: 10.5px;
+          font-weight: 700;
+          font-variant-numeric: tabular-nums;
+          padding: 2px 9px;
+          border-radius: 999px;
+          background: rgba(5, 150, 105, 0.12);
+          color: #047857;
+          border: 1px solid rgba(5, 150, 105, 0.28);
+          white-space: nowrap;
+        }
+        .hero-sync-status-pill .hero-sync-dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: #10b981;
+          box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22);
+          flex-shrink: 0;
+        }
+        .hero-sync-status-pill.is-off {
+          background: var(--bg-surface, #ffffff);
+          color: var(--text-muted, #6b6560);
+          border-color: var(--border-default, #e7e0d3);
+        }
+        .hero-sync-status-pill.is-off .hero-sync-dot {
+          background: #a8a29e;
+          box-shadow: none;
+        }
+        .hero-sync-status-pill.is-desktop-only {
+          background: rgba(217, 119, 6, 0.12);
+          color: #b45309;
+          border-color: rgba(217, 119, 6, 0.28);
+        }
+        .hero-sync-status-pill.is-desktop-only .hero-sync-dot {
+          background: #d97706;
+          box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.2);
+        }
+        .hero-sync-controls {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-wrap: wrap;
+          width: 100%;
+          padding-top: 8px;
+          border-top: 1px dashed rgba(217, 119, 6, 0.22);
+        }
+        .hero-cross-sync-card.is-sync-off .hero-sync-controls {
+          border-top-color: var(--border-default, #e7e0d3);
+        }
+        .hero-sync-toggle-pill {
+          height: 32px;
+          padding: 0 11px;
+          font-size: 12px;
+          border-color: rgba(5, 150, 105, 0.28);
+          background: rgba(255, 255, 255, 0.94);
+          box-shadow: 0 1px 3px rgba(78, 64, 45, 0.04);
+        }
+        .hero-cross-sync-card.is-sync-off .hero-sync-toggle-pill {
+          border-color: var(--border-default, #e7e0d3);
+        }
+        .btn-top-sync-emerald {
+          height: 32px;
+          padding: 0 13px;
+          font-size: 12px;
+          background: linear-gradient(135deg, rgba(5, 150, 105, 0.11) 0%, rgba(2, 132, 199, 0.09) 100%);
+          border: 1px solid rgba(5, 150, 105, 0.38);
+          color: #047857;
+          font-weight: 800;
+          box-shadow: 0 2px 8px rgba(5, 150, 105, 0.12);
+        }
+        .btn-top-sync-emerald svg {
+          width: 14px;
+          height: 14px;
+        }
+        .btn-top-sync-emerald:hover:not(:disabled) {
+          background: linear-gradient(135deg, #059669 0%, #047857 100%);
+          border-color: #047857;
+          color: #ffffff;
+          box-shadow: 0 5px 16px rgba(5, 150, 105, 0.3);
+          transform: translateY(-1px);
+        }
+        .btn-top-sync-emerald:disabled,
+        .btn-top-action:disabled {
+          opacity: 0.65;
+          cursor: not-allowed;
+          transform: none !important;
+        }
+        .mobile-sync-indicator {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          font-size: 11px;
+          font-weight: 700;
+          font-variant-numeric: tabular-nums;
+          padding: 3px 9px;
+          border-radius: 999px;
+          background: rgba(5, 150, 105, 0.11);
+          color: #047857;
+          border: 1px solid rgba(5, 150, 105, 0.28);
+        }
+        .mobile-sync-indicator svg {
+          width: 12px;
+          height: 12px;
+        }
+        #mobileShowcaseList.is-just-synced {
+          border-radius: 14px;
+          animation: mobileSyncFlash 1.15s ease-out;
+        }
+      </style>
 
       <!-- Section Header -->
       <div class="banners-page-header">
@@ -31,21 +239,57 @@
            ============================================== -->
       <div class="admin-section-panel panel-gold">
         <div class="panel-header-row">
-          <div>
+          <div style="flex: 1 1 420px; min-width: 0;">
             <div style="display: flex; align-items: center; gap: 9px; flex-wrap: wrap;">
               <span class="banners-section-badge gold">
                 <i data-lucide="monitor"></i> DESKTOP EXCLUSIVE (100vh Cinema)
               </span>
               <h2 id="desktopHeroSectionTitle" class="banners-section-title">Hero Showcase Điện Ảnh Desktop (Phim Chính #1 &amp; Dải Thumbnails)</h2>
             </div>
-            <p class="banners-section-desc">Chia rõ 2 phần: Bên trái là Banner Hero chính mở đầu trang chủ; Bên phải là dải Thumbnails tiếp theo. Bạn có thể thêm, xóa, đổi thứ tự thumbnails tùy thích và trang chủ sẽ hiển thị chính xác theo cấu hình.</p>
+            <p class="banners-section-desc">Chia rõ 2 phần: Bên trái là Banner Hero chính mở đầu trang chủ; Bên phải là dải Thumbnails tiếp theo. Bạn có thể thêm, xóa, đổi thứ tự thumbnails tùy thích và đồng bộ tức thì sang Mobile &amp; Smart TV chỉ với 1 lần lưu.</p>
           </div>
-          <div style="display: flex; align-items: center; gap: 10px;">
-            <button class="btn-top-action btn-top-gold-outline" id="btnOpenAddDesktopHero" onclick="if(window.DesktopHeroAdmin){DesktopHeroAdmin.openHeroModal();}else{AdminNotice.toast('Đang tải công cụ, vui lòng thử lại sau 1 giây!','info');}">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <button type="button" class="btn-top-action btn-top-gold-outline" id="btnOpenAddDesktopHero" onclick="if(window.DesktopHeroAdmin){DesktopHeroAdmin.openHeroModal();}else if(window.AdminNotice){AdminNotice.toast('Đang tải công cụ, vui lòng thử lại sau 1 giây!','info');}">
               <i data-lucide="plus-circle"></i> Thêm Phim / Thumbnail
             </button>
-            <button class="btn-top-action btn-top-gold-solid" onclick="if(window.DesktopHeroAdmin)DesktopHeroAdmin.saveHeroConfig()" id="btnSaveDesktopHero">
-              <i data-lucide="save"></i> Lưu Cấu Hình Hero Desktop
+            <button type="button" class="btn-top-action btn-top-gold-solid" onclick="if(window.DesktopHeroAdmin)DesktopHeroAdmin.saveHeroConfig()" id="btnSaveDesktopHero">
+              <i data-lucide="save"></i> Lưu &amp; Đồng Bộ Mobile + TV
+            </button>
+          </div>
+        </div>
+
+        <!-- Thanh Đồng Bộ Đa Nền Tảng (Desktop → Mobile 3D Showcase & Smart TV Hero) -->
+        <div id="heroCrossSyncCard" class="hero-cross-sync-card">
+          <div class="hero-sync-lead">
+            <div class="hero-sync-icon-box" aria-hidden="true">
+              <i data-lucide="refresh-cw"></i>
+            </div>
+            <div class="hero-sync-text-col">
+              <div class="hero-sync-title-row">
+                <span style="font-size: 13px; font-weight: 800; color: var(--text-primary, #1c1917);">Đồng Bộ Hero Đa Nền Tảng</span>
+                <span class="hero-platform-pill" title="Cấu hình 1 lần — áp dụng đồng thời cho Web Desktop, Mobile 3D Showcase và Smart TV">
+                  <i data-lucide="layers"></i> Desktop &middot; Mobile &middot; Smart TV
+                </span>
+                <span id="heroCrossSyncStatusBadge" class="hero-sync-status-pill">
+                  <span class="hero-sync-dot"></span>
+                  <span id="heroCrossSyncStatusText">Tự động bật &middot; Mobile + TV</span>
+                </span>
+              </div>
+              <p class="hero-sync-desc">Lưu, sửa hoặc kéo thả Hero Desktop sẽ tự động đẩy tức thì sang Mobile 3D Showcase &amp; Hero Smart TV.</p>
+            </div>
+          </div>
+
+          <div class="hero-sync-controls">
+            <div class="autoslide-switch-pill hero-sync-toggle-pill" title="Bật sẵn để mỗi lần lưu Hero Desktop tự động đồng bộ sang Mobile 3D Showcase và Smart TV">
+              <label class="toggle-switch">
+                <input type="checkbox" id="heroAutoSyncAllToggle" checked onchange="if(window.DesktopHeroAdmin)DesktopHeroAdmin.handleAutoSyncToggle(this.checked)">
+                <span class="toggle-slider"></span>
+              </label>
+              <label for="heroAutoSyncAllToggle" style="cursor:pointer;">Tự động đồng bộ sang Mobile &amp; Smart TV</label>
+            </div>
+
+            <button type="button" class="btn-top-action btn-top-sync-emerald" id="btnSyncHeroMobileTv" onclick="if(window.DesktopHeroAdmin){DesktopHeroAdmin.syncAllPlatformsNow();}else if(window.AdminNotice){AdminNotice.toast('Đang tải công cụ, vui lòng thử lại sau 1 giây!','info');}" title="Đẩy ngay danh sách Hero Desktop hiện tại sang Mobile 3D Showcase &amp; Smart TV">
+              <i data-lucide="refresh-cw"></i> Đồng Bộ Sang Mobile &amp; TV
             </button>
           </div>
         </div>
@@ -164,6 +408,10 @@
             <div style="display: flex; align-items: center; gap: 9px; flex-wrap: wrap;">
               <span class="banners-section-badge cyan"><i data-lucide="smartphone"></i> MOBILE EXCLUSIVE</span>
               <h2 class="banners-section-title">Showcase Phim 3D Coverflow Mobile (Trang Chủ)</h2>
+              <span id="mobileSyncStatusPill" class="mobile-sync-indicator" style="display: none;">
+                <i data-lucide="check-circle-2"></i>
+                <span id="mobileSyncStatusText">Đã đồng bộ từ Hero Desktop</span>
+              </span>
             </div>
             <p class="banners-section-desc">Cấu hình danh sách phim hiển thị ở khối 3D trên giao diện điện thoại (nằm trên mục Phim Mới Đề Cử). Kéo thả hoặc bấm nút mũi tên để đổi thứ tự.</p>
           </div>
@@ -764,8 +1012,12 @@
   </div>
 </div>
 
+<!-- Dedicated Banners & Hero Sync Scripts (Cache-Busted) -->
+<script src="/js/admin/desktop-hero-admin.js?v=20261216sync1" defer></script>
+<script src="/js/admin/mobile-3d-showcase-admin.js?v=20261216sync1" defer></script>
+
 <!-- Partials & Scripts -->
 <%- include('partials/drawer') %>
 <%- include('partials/cmd_palette') %>
 <%- include('partials/lock_modal') %>
-<%- include('partials/scripts') %>
+<%- include('partials/scripts', { activePage: 'banners_custom_scripts' }) %>

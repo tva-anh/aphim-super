@@ -2995,31 +2995,20 @@ router.get('/movies/by-status', requireAdmin, async (req, res) => {
 router.get('/trends', requireAdmin, (req, res) => {
     try {
         const items = trendsControl.getStoredTrends();
-        return res.json({ success: true, items });
+        const tvTop10Meta = typeof trendsControl.getSyncedTop10ForTvMeta === 'function'
+            ? trendsControl.getSyncedTop10ForTvMeta()
+            : null;
+        return res.json({ success: true, items, tvTop10Meta });
     } catch (e) {
         return res.status(500).json({ success: false, message: e.message });
     }
 });
 
-// ── POST /api/admin/trends — Lưu và đồng bộ danh sách Google Trends 24h ─────────────
-router.post('/trends', requireAdmin, async (req, res) => {
+function invalidateWebAndTvTrendsCaches({ top10Count = 0, label = '', actor = 'Admin' } = {}) {
     try {
-        const { items } = req.body;
-        if (!Array.isArray(items)) {
-            return res.status(400).json({ success: false, message: 'Dữ liệu items phải là danh sách mảng' });
-        }
-        const saveRes = trendsControl.saveStoredTrends(items);
-        if (!saveRes.success) {
-            return res.status(500).json(saveRes);
-        }
-
-        // Trả JSON ngay sau khi lưu trends, làm mới trending 24h bất đồng bộ ở nền (không chặn nút Lưu 2–8s!)
         const movieRoutes = require('./movie.routes');
         if (typeof movieRoutes.invalidateTrendingCache === 'function') {
             movieRoutes.invalidateTrendingCache();
-        }
-        if (typeof global.invalidateCommunityHubCache === 'function') {
-            global.invalidateCommunityHubCache();
         }
         if (typeof movieRoutes.refreshTrending24hInBackground === 'function') {
             setImmediate(() => {
@@ -3027,15 +3016,169 @@ router.post('/trends', requireAdmin, async (req, res) => {
                     .catch(err => console.warn('Refresh trending error:', err.message));
             });
         }
+    } catch (e) {
+        console.warn('[Admin Trends Sync] movieRoutes refresh warning:', e.message);
+    }
+
+    if (typeof global.invalidateCommunityHubCache === 'function') {
+        global.invalidateCommunityHubCache();
+    }
+    if (typeof global.invalidateHomepageCache === 'function') {
+        global.invalidateHomepageCache();
+    }
+    if (typeof global.invalidateTvCatalogCaches === 'function') {
+        global.invalidateTvCatalogCaches();
+    }
+
+    let deliveredTvCount = 0;
+    try {
+        if (tvFleet && typeof tvFleet.broadcastCatalogUpdated === 'function') {
+            const tvRes = tvFleet.broadcastCatalogUpdated({
+                scope: 'top10',
+                count: Number(top10Count) || 0,
+                label: label || `Đồng bộ Top 10 APhim (${Number(top10Count) || 0} phim) → Smart TV`,
+                actor
+            });
+            deliveredTvCount = Number(tvRes?.deliveredTvCount) || 0;
+        } else if (tvFleet && typeof tvFleet.publishCatalogCacheInvalidation === 'function') {
+            tvFleet.publishCatalogCacheInvalidation({ scope: 'top10' });
+        }
+    } catch (tvErr) {
+        console.warn('[Admin Trends Sync] broadcastCatalogUpdated warning:', tvErr.message);
+    }
+
+    return { deliveredTvCount };
+}
+
+// ── POST /api/admin/trends — Lưu và đồng bộ tức thì Google Trends + Top 10 APhim → Web, Mobile & Smart TV ──
+router.post('/trends', requireAdmin, async (req, res) => {
+    try {
+        const { items } = req.body || {};
+        if (!Array.isArray(items)) {
+            return res.status(400).json({ success: false, message: 'Dữ liệu items phải là danh sách mảng' });
+        }
+        const saveRes = trendsControl.saveStoredTrends(items, { skipAsyncDbSync: true });
+        if (!saveRes.success) {
+            return res.status(500).json(saveRes);
+        }
+
+        const actor = String(req.admin?.profile?.name || req.admin?.email || 'Admin').trim();
+
+        // Await đồng bộ xong MongoDB SiteSetting (google_trends_24h + tv_top10_aphim) TRƯỚC khi phát Redis Pub/Sub cho VPS #2!
+        let top10SyncRes = {
+            items: [],
+            count: 0,
+            syncedAt: new Date().toISOString()
+        };
+        if (typeof trendsControl.syncTop10ToTvDatabase === 'function') {
+            top10SyncRes = await trendsControl.syncTop10ToTvDatabase(saveRes.items);
+        }
+
+        const top10Count = Number(top10SyncRes?.count) || 0;
+        const syncedAt = top10SyncRes?.syncedAt || new Date().toISOString();
+        const { deliveredTvCount } = invalidateWebAndTvTrendsCaches({
+            top10Count,
+            label: `Đồng bộ Top 10 APhim (${top10Count} phim) → Smart TV`,
+            actor
+        });
+
+        logAuditNonBlocking(AdminLog, {
+            admin_id: req.admin?.id,
+            admin_name: actor,
+            action: 'update_google_trends',
+            target_type: 'trends',
+            after: {
+                savedCount: saveRes.count,
+                top10Count,
+                deliveredTvCount,
+                syncedAt
+            },
+            ip: req.ip
+        });
+
+        const tvTop10Meta = typeof trendsControl.getSyncedTop10ForTvMeta === 'function'
+            ? trendsControl.getSyncedTop10ForTvMeta()
+            : null;
 
         return res.json({
             success: true,
-            message: `Đã lưu thành công ${saveRes.count} từ khóa Google Trends và đang đồng bộ ngầm ra trang chủ!`,
+            message: `Đã lưu ${saveRes.count} từ khóa Google Trends & đồng bộ Top 10 APhim (${top10Count} phim) lên Web, Mobile và Smart TV!`,
             items: saveRes.items,
+            top10Count,
+            tvSynced: true,
+            deliveredTvCount,
+            syncedAt,
+            tvTop10Meta,
             refreshing_in_background: true
         });
     } catch (e) {
         return res.status(500).json({ success: false, message: e.message });
+    }
+});
+
+// ── POST /api/admin/trends/sync-tv — Đồng bộ 1 chạm Top 10 APhim lên Smart TV (2-VPS MongoDB + Redis Pub/Sub) ──
+router.post('/trends/sync-tv', requireAdmin, async (req, res) => {
+    try {
+        const body = req.body && typeof req.body === 'object' ? req.body : {};
+        let sourceItems = null;
+
+        if (Array.isArray(body.items) && body.items.length > 0) {
+            const saveRes = trendsControl.saveStoredTrends(body.items, { skipAsyncDbSync: true });
+            if (!saveRes.success) {
+                return res.status(500).json(saveRes);
+            }
+            sourceItems = saveRes.items;
+        } else {
+            sourceItems = trendsControl.getStoredTrends();
+        }
+
+        const actor = String(req.admin?.profile?.name || req.admin?.email || 'Admin').trim();
+
+        // Await ghi bản chụp Top 10 APhim lên MongoDB SiteSetting TRƯỚC khi phát Redis Pub/Sub
+        const top10SyncRes = typeof trendsControl.syncTop10ToTvDatabase === 'function'
+            ? await trendsControl.syncTop10ToTvDatabase(sourceItems)
+            : { items: [], count: 0, syncedAt: new Date().toISOString() };
+
+        const top10Count = Number(top10SyncRes?.count) || 0;
+        const syncedAt = top10SyncRes?.syncedAt || new Date().toISOString();
+        const top10Items = Array.isArray(top10SyncRes?.items) ? top10SyncRes.items : [];
+
+        const { deliveredTvCount } = invalidateWebAndTvTrendsCaches({
+            top10Count,
+            label: `Đồng bộ Top 10 APhim (${top10Count} phim) → Smart TV`,
+            actor
+        });
+
+        logAuditNonBlocking(AdminLog, {
+            admin_id: req.admin?.id,
+            admin_name: actor,
+            action: 'sync_trends_top10_tv',
+            target_type: 'trends',
+            after: {
+                top10Count,
+                deliveredTvCount,
+                syncedAt,
+                topSlugs: top10Items.map(it => it.slug)
+            },
+            ip: req.ip
+        });
+
+        const tvTop10Meta = typeof trendsControl.getSyncedTop10ForTvMeta === 'function'
+            ? trendsControl.getSyncedTop10ForTvMeta()
+            : null;
+
+        return res.json({
+            success: true,
+            top10Count,
+            deliveredTvCount,
+            syncedAt,
+            items: top10Items,
+            tvTop10Meta,
+            message: `Đã đồng bộ Top 10 APhim (${top10Count} phim) lên Web, Mobile & Smart TV!`
+        });
+    } catch (e) {
+        console.error('[Admin Trends Sync-TV Error]', e);
+        return res.status(500).json({ success: false, message: e.message || 'Lỗi đồng bộ Top 10 lên Smart TV.' });
     }
 });
 

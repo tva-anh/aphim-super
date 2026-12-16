@@ -36,10 +36,11 @@ let currentServerIndex = 0; // Track the current server index for failover
 let requestedVariant = null; // SEO variant: 'thuyet-minh', 'long-tieng', 'vietsub', 'song-ngu'
 let _isInitializingPlayer = false; // Guard: chỉ cho phép 1 lần initializePlayer chạy cùng lúc
 
-// ── Trạng thái ý định người dùng (dùng lại sau khi gộp nguồn phụ 1.2s) ──
+// ── Trạng thái ý định người dùng (dùng lại sau khi gộp nguồn phụ) ──
 let requestedServerParam = null;   // ?server=X trên URL (null nếu không có)
 let _userPickedServer = false;     // người dùng TỰ bấm đổi máy chủ ⇒ không được tự ý nhảy luồng
 let _playbackStarted = false;      // đã thực sự nạp player (phát hoặc auto-resume) hay mới chỉ là placeholder
+const _aphimConvertV9RequiredHosts = new Set(); // Ghi nhớ host cần /convertv9/ (tối đa 50 host) để không lặp 404 mỗi segment
 
 // Host-aware thumb helper (#55) & Watch bilingual/player helpers
 function _aphimWatchRawOrigin(rawUrl) {
@@ -395,6 +396,16 @@ function epNumber(value) {
 function findEpisodeInServer(server, epSlugOrName) {
     const list = (server && Array.isArray(server.server_data)) ? server.server_data.filter(Boolean) : [];
     if (!epSlugOrName || list.length === 0) return null;
+
+    if (typeof epSlugOrName === 'object') {
+        const bySlug = (typeof epSlugOrName.slug === 'string' && epSlugOrName.slug)
+            ? findEpisodeInServer(server, epSlugOrName.slug)
+            : null;
+        if (bySlug) return bySlug;
+        return (typeof epSlugOrName.name === 'string' && epSlugOrName.name)
+            ? findEpisodeInServer(server, epSlugOrName.name)
+            : null;
+    }
 
     const key = cleanEpKey(epSlugOrName);
     // Chỉ dùng quy tắc "so sánh số" khi key chỉ gồm số (vd "1", "tập1") —
@@ -832,14 +843,14 @@ async function loadMovieAndPlay(slug, episodeSlug) {
         if (window._apInitComment) window._apInitComment();
         ophimOk = true;
 
-        // ⚡ Nguồn phụ: Nếu có chủ đích xem Song Ngữ -> nạp ngay lập tức (0ms delay), nếu không chờ 1.2s
+        // ⚡ Nguồn phụ: Nếu có chủ đích xem Song Ngữ -> nạp ngay lập tức (0ms delay), nếu không chờ 150ms để backup sẵn sàng sớm
         const isSongNguIntent1 = requestedVariant === 'song-ngu' || window.__SSR_IS_BILINGUAL__ === true || _hasBilingualCatalogSlug(slug) || (function() {
             try {
                 const pref = readServerPreference(slug);
                 return pref && (pref.type === 'song-ngu' || (pref.name && pref.name.toLowerCase().includes('song ngữ')));
             } catch(e) { return false; }
         })();
-        const secDelay1 = isSongNguIntent1 ? 0 : 1200;
+        const secDelay1 = isSongNguIntent1 ? 0 : 150;
         setTimeout(() => {
             fetchAndMergeSecondaryServers(slug, false, episodeSlug).catch(err => console.warn('Background secondary fetch:', err));
         }, secDelay1);
@@ -927,7 +938,7 @@ async function loadMovieAndPlay(slug, episodeSlug) {
     }
 
     // ⚡ Tối ưu luồng: Nếu nguồn chính (OPhim) đã OK, không await nguồn phụ làm chậm player!
-    // Chạy ngầm fetchAndMergeSecondaryServers: Nếu là Song Ngữ gọi ngay 0ms, phim thường chờ 1.2s
+    // Chạy ngầm fetchAndMergeSecondaryServers: Nếu là Song Ngữ gọi ngay 0ms, phim thường chờ 150ms để backup sẵn sàng sớm
     if (ophimOk) {
         const isSongNguIntent2 = requestedVariant === 'song-ngu' || window.__SSR_IS_BILINGUAL__ === true || _hasBilingualCatalogSlug(slug) || (function() {
             try {
@@ -935,7 +946,7 @@ async function loadMovieAndPlay(slug, episodeSlug) {
                 return pref && (pref.type === 'song-ngu' || (pref.name && pref.name.toLowerCase().includes('song ngữ')));
             } catch(e) { return false; }
         })();
-        const secDelay2 = isSongNguIntent2 ? 0 : 1200;
+        const secDelay2 = isSongNguIntent2 ? 0 : 150;
         setTimeout(() => {
             fetchAndMergeSecondaryServers(slug, false, episodeSlug).catch(err => console.warn('Background secondary fetch error:', err));
         }, secDelay2);
@@ -1235,21 +1246,19 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
 
             // ── (1)+(2) Xếp hạng lại server NÊN PHÁT sau khi đã có đủ nguồn ──
             let wantedIndex;
-            if (_userPickedServer && prevServerObj) {
-                // Người dùng ĐÃ tự bấm đổi máy chủ trong 1.2s đầu → giữ đúng server đó, chỉ sửa index bị lệch
-                const keepIdx = currentMovie.episodes.indexOf(prevServerObj);
-                wantedIndex = keepIdx !== -1
-                    ? keepIdx
-                    : resolveServerIndex(currentMovie.episodes, requestedServerParam, requestedVariant, currentMovie, epKey);
+            const prevStillInListIdx = prevServerObj ? currentMovie.episodes.indexOf(prevServerObj) : -1;
+            const variantIntent = Boolean(requestedVariant && requestedVariant !== 'vietsub');
+            if (_userPickedServer && prevStillInListIdx !== -1) {
+                // Người dùng ĐÃ tự bấm đổi máy chủ → giữ đúng server đó, chỉ sửa index bị lệch sau unshift
+                wantedIndex = prevStillInListIdx;
+            } else if (_playbackStarted && prevStillInListIdx !== -1 && prevQuality > 1 && !variantIntent) {
+                // Đang phát ổn định trên máy chủ hợp lệ (từ ?server=X, localStorage hoặc mặc định) → giữ đúng server đang phát
+                wantedIndex = prevStillInListIdx;
             } else {
-                // 🌟 Chưa chỉ định gì (hoặc mới vào phim):
-                // Nếu URL yêu cầu song-ngu, ưu tiên phát máy chủ Song Ngữ!
+                // 🌟 Chưa phát (hoặc nguồn cũ lỗi / URL yêu cầu biến thể đặc biệt như song-ngu):
                 const songNguIdx = currentMovie.episodes.findIndex(s => getServerTypeTag(s, currentMovie) === 'song-ngu');
-                const firstVietsubIdx = currentMovie.episodes.findIndex(s => getServerTypeTag(s, currentMovie) === 'vietsub' && serverLinkQuality(s) >= 2);
                 if (songNguIdx !== -1 && requestedVariant === 'song-ngu') {
                     wantedIndex = songNguIdx;
-                } else if (firstVietsubIdx !== -1 && (!requestedVariant || requestedVariant === 'vietsub')) {
-                    wantedIndex = firstVietsubIdx;
                 } else {
                     wantedIndex = resolveServerIndex(currentMovie.episodes, requestedServerParam, requestedVariant, currentMovie, epKey);
                 }
@@ -1263,16 +1272,15 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
             const wantedStreamUrl = _normalizeWatchStreamUrl(wantedEpisode?.link_m3u8 || wantedEpisode?.link_embed);
             const isIdenticalStreamUrl = Boolean(prevStreamUrl && wantedStreamUrl && prevStreamUrl === wantedStreamUrl);
 
-            const variantIntent = Boolean(requestedVariant && requestedVariant !== 'vietsub');
             const intentNotServed = variantIntent && !_userPickedServer && wantedServer !== prevServerObj && !isIdenticalStreamUrl;
             const streamChanged = Boolean(wantedEpisode) && !isIdenticalStreamUrl && (wantedServer !== prevServerObj || wantedEpisode !== prevEpisode);
-            // Khi người dùng chưa bấm chọn server (! _userPickedServer), nếu luồng phát thực sự khác mới rebind (tránh fetch m3u8 2 lần cùng 1 URL)
+            // Khi người dùng chưa bấm chọn server (!_userPickedServer), nếu luồng phát thực sự khác mới rebind (tránh fetch m3u8 2 lần cùng 1 URL)
             const mustRebind = streamChanged && (!_playbackStarted || prevQuality <= 1 || intentNotServed);
 
             let nextIndex = wantedIndex;
-            if (!mustRebind && prevServerObj && _userPickedServer) {
-                const keepIdx = currentMovie.episodes.indexOf(prevServerObj);
-                if (keepIdx !== -1) nextIndex = keepIdx;
+            if (!mustRebind && !isIdenticalStreamUrl && prevStillInListIdx !== -1) {
+                // Không rebind luồng → GIỮ NGUYÊN index thật của máy chủ đang phát (tránh ghi đè lệch UI & lệch failover)
+                nextIndex = prevStillInListIdx;
             }
             if (nextIndex < 0 || nextIndex >= currentMovie.episodes.length) nextIndex = 0;
 
@@ -2487,7 +2495,19 @@ function renderPlayerPlaceholder(episode) {
             
             <!-- Central Play Button (Dead Centered - Absolute Horizontal & Vertical Center) -->
             <div class="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
-                <div id="play-btn" class="w-[55px] h-[55px] sm:w-[80px] sm:h-[80px] pointer-events-auto transition-transform duration-500 transform group-hover/overlay:scale-110 filter drop-shadow-[0_10px_35px_rgba(252,211,77,0.35)]" style="cursor: pointer;"></div>
+                <div id="play-btn" class="relative flex items-center justify-center w-[55px] h-[55px] sm:w-[80px] sm:h-[80px] pointer-events-auto transition-transform duration-500 transform group-hover/overlay:scale-110 filter drop-shadow-[0_10px_35px_rgba(252,211,77,0.35)]" style="cursor: pointer;" role="button" aria-label="Phát phim">
+                    <svg class="aphim-play-fallback absolute inset-0 w-full h-full" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <defs>
+                            <linearGradient id="aphimPlayGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#fde68a"/>
+                                <stop offset="50%" stop-color="#f59e0b"/>
+                                <stop offset="100%" stop-color="#d97706"/>
+                            </linearGradient>
+                        </defs>
+                        <circle cx="40" cy="40" r="36" fill="rgba(10,12,20,0.68)" stroke="url(#aphimPlayGrad)" stroke-width="3"/>
+                        <polygon points="33,24 59,40 33,56" fill="url(#aphimPlayGrad)"/>
+                    </svg>
+                </div>
             </div>
             
             <!-- ═══ 3D CINEMATIC PREMIUM META BLOCK (JS version) ═══ -->
@@ -2581,20 +2601,37 @@ function renderPlayerPlaceholder(episode) {
         </div>
     `;
 
-    // 🎬 Step 4 — Initialize Lottie Animation (Load from /icons/play.json)
-    if (typeof lottie !== 'undefined') {
-        const anim = lottie.loadAnimation({
-            container: document.getElementById('play-btn'),
-            renderer: 'svg',
-            loop: false,
-            autoplay: false,
-            path: '/icons/play.json'
-        });
+    // 🎬 Step 4 — Initialize Lottie Animation (Load from /icons/play.json, giữ sẵn SVG Play dự phòng nếu Lottie chậm/chặn/async)
+    const mountPlayBtnLottie = () => {
+        if (typeof lottie === 'undefined') return false;
+        const playBtnEl = document.getElementById('play-btn');
+        if (!playBtnEl || playBtnEl.dataset.lottieMounted === '1') return true;
+        playBtnEl.dataset.lottieMounted = '1';
+        try {
+            const anim = lottie.loadAnimation({
+                container: playBtnEl,
+                renderer: 'svg',
+                loop: false,
+                autoplay: false,
+                path: '/icons/play.json'
+            });
+            anim.addEventListener('DOMLoaded', () => {
+                const fallbackSvg = playBtnEl.querySelector('.aphim-play-fallback');
+                if (fallbackSvg) fallbackSvg.remove();
+            });
 
-        const placeholder = document.getElementById('playerPlaceholder');
-        if (placeholder) {
-            placeholder.addEventListener('mouseenter', () => anim.play());
-            placeholder.addEventListener('mouseleave', () => anim.stop());
+            const placeholder = document.getElementById('playerPlaceholder');
+            if (placeholder) {
+                placeholder.addEventListener('mouseenter', () => anim.play());
+                placeholder.addEventListener('mouseleave', () => anim.stop());
+            }
+        } catch (e) {}
+        return true;
+    };
+    if (!mountPlayBtnLottie()) {
+        const lottieScript = document.querySelector('script[src*="lottie"]');
+        if (lottieScript) {
+            lottieScript.addEventListener('load', () => { mountPlayBtnLottie(); }, { once: true });
         }
     }
 
@@ -2608,6 +2645,11 @@ function renderPlayerPlaceholder(episode) {
                 bg.style.backgroundImage = `url('${bgUrl}')`;
             });
         }
+    }
+
+    // Chỉ preload metadata TVC khi placeholder đang chờ người dùng bấm phát (không preload khi auto-resume)
+    if (typeof initTvcPreload === 'function') {
+        initTvcPreload();
     }
 }
 
@@ -2671,10 +2713,28 @@ const TVC_VIDEO_URL = 'https://pub-8f3b918d77aa4174a8b7af09fda29a8a.r2.dev/tvc/t
 const TVC_TARGET_URL = 'https://bit.ly/SC88phim105a';
 let _tvcPreloadedVideo = null;
 window._isTvcActive = false;
+window._aphimTvcCountdownInterval = null;
+window._aphimCleanupTvc = null;
 
-// ⚡ Background pre-buffer TVC video metadata on page load without choking network bandwidth
+// ⚡ Background pre-buffer TVC video metadata ONLY when TVC will actually be shown (tránh ERR_ABORTED thừa khi auto-resume)
 function initTvcPreload() {
     try {
+        if (_playbackStarted) return;
+        let movieForCheck = currentMovie || window.initialMovie || null;
+        if (!movieForCheck) {
+            const urlParams = new URLSearchParams(window.location.search);
+            let slugFromUrl = urlParams.get('slug');
+            if (!slugFromUrl) {
+                const parts = (window.location.pathname || '').split('/').filter(Boolean);
+                if (parts.length >= 2 && (parts[0].toLowerCase() === 'xem-phim' || parts[0].toLowerCase() === 'watch')) {
+                    slugFromUrl = parts[1];
+                }
+            }
+            if (slugFromUrl) movieForCheck = { slug: slugFromUrl };
+        }
+        if (shouldAutoResumePlayback(movieForCheck, currentEpisode)) {
+            return;
+        }
         if (!_tvcPreloadedVideo) {
             _tvcPreloadedVideo = document.createElement('video');
             _tvcPreloadedVideo.src = TVC_VIDEO_URL;
@@ -2684,12 +2744,6 @@ function initTvcPreload() {
             _tvcPreloadedVideo.style.display = 'none';
         }
     } catch (e) {}
-}
-
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initTvcPreload, { once: true, passive: true });
-} else {
-    initTvcPreload();
 }
 
 function playTvcPreroll(onFinished) {
@@ -2892,17 +2946,17 @@ function playTvcPreroll(onFinished) {
     let countdownInterval = null;
     let finished = false;
 
-    function cleanupAndFinish() {
-        if (finished) return;
+    function abortTvcOverlayOnly() {
         finished = true;
         window._isTvcActive = false;
-        if (currentMovie && currentMovie.slug) {
-            try {
-                sessionStorage.setItem("aphim_tvc_seen_" + currentMovie.slug, Date.now().toString());
-                sessionStorage.setItem("aphim_active_playing_" + currentMovie.slug, "true");
-            } catch (e) {}
+        if (countdownInterval) {
+            clearInterval(countdownInterval);
+            countdownInterval = null;
         }
-        if (countdownInterval) clearInterval(countdownInterval);
+        if (window._aphimTvcCountdownInterval) {
+            clearInterval(window._aphimTvcCountdownInterval);
+            window._aphimTvcCountdownInterval = null;
+        }
         try {
             if (videoEl) {
                 videoEl.pause();
@@ -2913,6 +2967,44 @@ function playTvcPreroll(onFinished) {
         _tvcPreloadedVideo = null;
         if (overlay && overlay.parentElement) {
             overlay.remove();
+        }
+        if (window._aphimCleanupTvc === abortTvcOverlayOnly) {
+            window._aphimCleanupTvc = null;
+        }
+    }
+    window._aphimCleanupTvc = abortTvcOverlayOnly;
+
+    function cleanupAndFinish() {
+        if (finished) return;
+        finished = true;
+        window._isTvcActive = false;
+        if (currentMovie && currentMovie.slug) {
+            try {
+                sessionStorage.setItem("aphim_tvc_seen_" + currentMovie.slug, Date.now().toString());
+                sessionStorage.setItem("aphim_active_playing_" + currentMovie.slug, "true");
+            } catch (e) {}
+        }
+        if (countdownInterval) {
+            clearInterval(countdownInterval);
+            countdownInterval = null;
+        }
+        if (window._aphimTvcCountdownInterval) {
+            clearInterval(window._aphimTvcCountdownInterval);
+            window._aphimTvcCountdownInterval = null;
+        }
+        try {
+            if (videoEl) {
+                videoEl.pause();
+                videoEl.removeAttribute('src');
+                videoEl.load();
+            }
+        } catch (e) {}
+        _tvcPreloadedVideo = null;
+        if (overlay && overlay.parentElement) {
+            overlay.remove();
+        }
+        if (window._aphimCleanupTvc === abortTvcOverlayOnly) {
+            window._aphimCleanupTvc = null;
         }
 
         // ⚡ INSTANT UNMUTE & 0MS SEAMLESS TRANSITION TO MAIN MOVIE STREAM
@@ -2987,12 +3079,18 @@ function playTvcPreroll(onFinished) {
         });
     }
 
+    if (window._aphimTvcCountdownInterval) {
+        clearInterval(window._aphimTvcCountdownInterval);
+        window._aphimTvcCountdownInterval = null;
+    }
     countdownInterval = setInterval(() => {
         countdown--;
         if (countdown > 0) {
             if (skipText) skipText.innerHTML = `Có thể bỏ qua sau <strong style="display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: rgba(245, 158, 11, 0.25); border: 1px solid #f59e0b; color: #fbbf24; font-weight: 800; font-size: 12.5px; margin: 0 3px;">${countdown}</strong>s`;
         } else {
             clearInterval(countdownInterval);
+            countdownInterval = null;
+            window._aphimTvcCountdownInterval = null;
             if (skipBtn) {
                 skipBtn.style.cursor = 'pointer';
                 skipBtn.style.background = 'rgba(0, 0, 0, 0.28)';
@@ -3041,6 +3139,7 @@ function playTvcPreroll(onFinished) {
             }
         }
     }, 580); // ⚡ Đếm ngược 5s trôi nhanh trong 2.9s giúp user bỏ qua quảng cáo siêu tốc mà đối tác vẫn thấy đủ 5s
+    window._aphimTvcCountdownInterval = countdownInterval;
 
     videoEl.addEventListener('ended', cleanupAndFinish);
     videoEl.addEventListener('error', (err) => {
@@ -3259,6 +3358,9 @@ window.changeServer = function (index) {
     if (window._failedServersForEpisode) {
         window._failedServersForEpisode.clear();
     }
+    if (window._failedSongNguUrls) {
+        window._failedSongNguUrls.clear();
+    }
 
     // Lưu máy chủ người dùng chọn (cả type, name và index) vào localStorage để khi tải lại không bị nhảy
     try {
@@ -3267,19 +3369,9 @@ window.changeServer = function (index) {
         }
     } catch (e) { }
 
-    // Tìm tập tương ứng bên server mới nếu có (dựa theo tên tập)
-    const newServerData = currentMovie.episodes[currentServerIndex].server_data;
-    if (currentEpisode) {
-        const matchingEp = newServerData.find(ep => ep.name === currentEpisode.name);
-        if (matchingEp) {
-            currentEpisode = matchingEp;
-        } else {
-            // Nếu không có tập cùng tên, lấy tập đầu tiên
-            currentEpisode = newServerData[0];
-        }
-    } else {
-        currentEpisode = newServerData[0];
-    }
+    // Tìm tập tương ứng bên server mới bằng pickEpisodeForServer (tránh lệch "15" vs "Tập 15" nhảy về Tập 1)
+    const nextSrv = currentMovie.episodes[currentServerIndex];
+    currentEpisode = pickEpisodeForServer(nextSrv, currentEpisode) || (nextSrv.server_data && nextSrv.server_data[0]) || currentEpisode;
 
     // Cập nhật URL chuẩn SEO với biến thể ngôn ngữ
     updateWatchUrlState(currentMovie, currentEpisode, currentServerIndex);
@@ -7844,7 +7936,7 @@ function initializePlayer(episode) {
         let nativeVideoUrl = videoUrl;
         if (videoUrl.includes('/api/proxy/m3u8')) {
             if (!videoUrl.includes('native=1')) nativeVideoUrl = `${videoUrl}&native=1`;
-        } else if (/^https?:\/\//i.test(videoUrl) && (videoUrl.includes('kvp726.com') || videoUrl.includes('kkphim'))) {
+        } else if (/^https?:\/\//i.test(videoUrl) && (/kvp\d+\.(com|net|xyz|vip|cc)/i.test(videoUrl) || videoUrl.includes('kkphim'))) {
             nativeVideoUrl = `/api/proxy/m3u8?url=${encodeURIComponent(videoUrl)}&native=1`;
         }
         player.src = nativeVideoUrl;
@@ -7899,7 +7991,27 @@ function initializePlayer(episode) {
         // 1. Khôi phục phân đoạn gốc từ convertv9/*.ts -> *.ts (loại bỏ lệch PTS 1.40s & +67ms AAC padding gây rè/khựng tiếng)
         // 2. Cắt bỏ hoàn toàn quảng cáo chèn ngang (/v9/<hash>/segment_*.ts, /adjump/...) & thẻ #EXT-X-DISCONTINUITY dư thừa
         // 3. Bóc tách mặt nạ PNG 188-byte cho phân đoạn MPEG-TS
-        window._aphimConvertV9Fallbacks = window._aphimConvertV9Fallbacks || new Set();
+        if (window._aphimConvertV9Fallbacks && typeof window._aphimConvertV9Fallbacks.clear === 'function') {
+            window._aphimConvertV9Fallbacks.clear();
+        } else {
+            window._aphimConvertV9Fallbacks = new Set();
+        }
+        const getAphimSegmentHost = (rawUrl) => {
+            if (!rawUrl || typeof rawUrl !== 'string') return '';
+            try {
+                return new URL(rawUrl, window.location.origin).host.toLowerCase();
+            } catch (e) {
+                return '';
+            }
+        };
+        const rememberConvertV9Host = (host) => {
+            if (!host || _aphimConvertV9RequiredHosts.has(host)) return;
+            if (_aphimConvertV9RequiredHosts.size >= 50) {
+                const oldest = _aphimConvertV9RequiredHosts.values().next().value;
+                if (oldest !== undefined) _aphimConvertV9RequiredHosts.delete(oldest);
+            }
+            _aphimConvertV9RequiredHosts.add(host);
+        };
         function sanitizeAphimHlsPlaylist(m3u8Text) {
             if (typeof m3u8Text !== 'string' || !m3u8Text.includes('#EXTINF:')) return m3u8Text;
             if (!m3u8Text.includes('DISCONTINUITY') && !m3u8Text.includes('convertv') && !m3u8Text.includes('/v9/') && !m3u8Text.includes('adjump')) {
@@ -8001,9 +8113,9 @@ function initializePlayer(episode) {
             load(context, config, callbacks) {
                 const origSuccess = callbacks.onSuccess;
                 const origError = callbacks.onError;
-                const selfLoader = this;
+                const runSuperLoad = (ctx, cfg, cbs) => super.load(ctx, cfg, cbs);
 
-                callbacks.onSuccess = function(response, stats, context, networkDetails) {
+                const unwrapResponse = (response) => {
                     if (response && typeof response.data === 'string' && response.data.includes('#EXTINF:')) {
                         response.data = sanitizeAphimHlsPlaylist(response.data);
                     } else if (response && response.data instanceof ArrayBuffer) {
@@ -8013,31 +8125,58 @@ function initializePlayer(episode) {
                             response.data = response.data.slice(188);
                         }
                     }
+                };
+
+                // Nếu host này đã biết bắt buộc dùng /convertv9/ -> rewrite sẵn trước khi gửi request để không lặp lỗi 404 ở mọi segment
+                if (context && context.url && !context._aphimConvertV9Retried && !context.url.includes('/convertv9/') && window._aphimConvertV9Fallbacks && window._aphimConvertV9Fallbacks.size > 0) {
+                    const preHost = getAphimSegmentHost(context.url);
+                    if (preHost && _aphimConvertV9RequiredHosts.has(preHost)) {
+                        const urlNoQuery = context.url.split('?')[0];
+                        const fileName = urlNoQuery.substring(urlNoQuery.lastIndexOf('/') + 1);
+                        if (window._aphimConvertV9Fallbacks.has(fileName)) {
+                            context._aphimConvertV9Retried = true;
+                            context.url = context.url.replace(/\/([^\/]+\.ts)(\?.*)?$/i, '/convertv9/$1$2');
+                        }
+                    }
+                }
+
+                callbacks.onSuccess = function(response, stats, ctx, networkDetails) {
+                    unwrapResponse(response);
                     if (typeof origSuccess === 'function') {
-                        origSuccess(response, stats, context, networkDetails);
+                        origSuccess(response, stats, ctx, networkDetails);
                     }
                 };
 
-                // Fallback an toàn: nếu một CDN hiếm nào đó xóa file gốc ngoài thư mục convertv9/, tự động thử lại convertv9/<file>
-                callbacks.onError = function(error, context, networkDetails, stats) {
-                    if (context && context.url && !context._aphimConvertV9Retried && window._aphimConvertV9Fallbacks && window._aphimConvertV9Fallbacks.size > 0) {
-                        const urlNoQuery = context.url.split('?')[0];
+                // Fallback an toàn: nếu một CDN xóa file gốc ngoài thư mục convertv9/, tự động thử lại convertv9/<file> và ghi nhớ host
+                callbacks.onError = function(error, ctx, networkDetails, stats) {
+                    if (ctx && ctx.url && !ctx._aphimConvertV9Retried && window._aphimConvertV9Fallbacks && window._aphimConvertV9Fallbacks.size > 0) {
+                        const urlNoQuery = ctx.url.split('?')[0];
                         const fileName = urlNoQuery.substring(urlNoQuery.lastIndexOf('/') + 1);
-                        if (window._aphimConvertV9Fallbacks.has(fileName) && !context.url.includes('/convertv9/')) {
-                            context._aphimConvertV9Retried = true;
-                            context.url = context.url.replace(/\/([^\/]+\.ts)(\?.*)?$/i, '/convertv9/$1$2');
-                            callbacks.onSuccess = origSuccess;
+                        if (window._aphimConvertV9Fallbacks.has(fileName) && !ctx.url.includes('/convertv9/')) {
+                            const errHost = getAphimSegmentHost(ctx.url);
+                            if (error && error.code === 404) {
+                                rememberConvertV9Host(errHost);
+                            }
+                            ctx._aphimConvertV9Retried = true;
+                            ctx.url = ctx.url.replace(/\/([^\/]+\.ts)(\?.*)?$/i, '/convertv9/$1$2');
+                            callbacks.onSuccess = function(response, retryStats, retryCtx, retryNet) {
+                                rememberConvertV9Host(errHost);
+                                unwrapResponse(response);
+                                if (typeof origSuccess === 'function') {
+                                    origSuccess(response, retryStats, retryCtx, retryNet);
+                                }
+                            };
                             callbacks.onError = origError;
-                            selfLoader.load(context, config, callbacks);
+                            runSuperLoad(ctx, config, callbacks);
                             return;
                         }
                     }
                     if (typeof origError === 'function') {
-                        origError(error, context, networkDetails, stats);
+                        origError(error, ctx, networkDetails, stats);
                     }
                 };
 
-                super.load(context, config, callbacks);
+                runSuperLoad(context, config, callbacks);
             }
         }
 
@@ -8046,13 +8185,11 @@ function initializePlayer(episode) {
             enableWorker: true,
             lowLatencyMode: false,
             loader: AphimFragLoader,
-            pLoader: AphimFragLoader,
-            fLoader: AphimFragLoader,
             // ⚡ BỘ ĐỆM THÍCH ỨNG SIÊU MƯỢT (Chống khựng khi mạng lag / 4G yếu)
             backBufferLength: isMobileDevice ? 20 : 60, // Mobile: 20s RAM, tua lùi mượt không tràn bộ nhớ
-            maxBufferLength: isMobileDevice ? 8 : 35, // ⚡ Mobile: Chỉ cần 8s (1-2 phân đoạn) để phát tức thì trong 300ms
-            maxMaxBufferLength: isMobileDevice ? 16 : 70,
-            maxBufferSize: isMobileDevice ? 15 * 1000 * 1000 : 60 * 1000 * 1000,
+            maxBufferLength: isMobileDevice ? 14 : 35, // ⚡ Mobile: 14s giúp 1080p mượt hơn trên 4G chập chờn
+            maxMaxBufferLength: isMobileDevice ? 28 : 70,
+            maxBufferSize: isMobileDevice ? 25 * 1000 * 1000 : 60 * 1000 * 1000,
             maxBufferHole: 0.5, // Tự động nhảy qua các lỗ hổng buffer nhỏ (0.5s) thay vì treo video
             highBufferWatchdogPeriod: 1.5,
             nudgeOffset: 0.1, // Nudge 0.1s tự động nếu bị kẹt audio/video stall
@@ -8060,15 +8197,55 @@ function initializePlayer(episode) {
             maxFragLookUpTolerance: 0.25,
             startFragPrefetch: true, // ⚡ Tự động tải trước phân đoạn tiếp theo ngay khi phân đoạn trước đang phát (0ms gap)
             progressive: false, // ⚡ Tắt progressive demuxing để bảo đảm gói tin trọn vẹn trước khi demux (chống fragParsingError)
-            // ⚡ Cơ chế thử lại thông minh khi mạng chập chờn / lag
-            fragLoadingTimeOut: 15000,
-            fragLoadingMaxRetry: 6,
-            fragLoadingRetryDelay: 300,
-            fragLoadingMaxRetryTimeout: 25000,
-            levelLoadingTimeOut: 10000,
-            levelLoadingMaxRetry: 4,
-            manifestLoadingTimeOut: 10000,
-            manifestLoadingMaxRetry: 4,
+            // ⚡ Chuẩn Hls.js 1.5 Load Policies — failover nhanh khi CDN reset TCP/treo, chịu lỗi mềm cho phân đoạn
+            manifestLoadPolicy: {
+                default: {
+                    maxTimeToFirstByteMs: 6000,
+                    maxLoadTimeMs: 7000,
+                    timeoutRetry: {
+                        maxNumRetry: 1,
+                        retryDelayMs: 300,
+                        maxRetryDelayMs: 800
+                    },
+                    errorRetry: {
+                        maxNumRetry: 1,
+                        retryDelayMs: 400,
+                        maxRetryDelayMs: 1200
+                    }
+                }
+            },
+            playlistLoadPolicy: {
+                default: {
+                    maxTimeToFirstByteMs: 7000,
+                    maxLoadTimeMs: 9000,
+                    timeoutRetry: {
+                        maxNumRetry: 1,
+                        retryDelayMs: 400,
+                        maxRetryDelayMs: 1000
+                    },
+                    errorRetry: {
+                        maxNumRetry: 2,
+                        retryDelayMs: 500,
+                        maxRetryDelayMs: 1500
+                    }
+                }
+            },
+            fragLoadPolicy: {
+                default: {
+                    maxTimeToFirstByteMs: 8000,
+                    maxLoadTimeMs: 12000,
+                    timeoutRetry: {
+                        maxNumRetry: 2,
+                        retryDelayMs: 400,
+                        maxRetryDelayMs: 1500
+                    },
+                    errorRetry: {
+                        maxNumRetry: 3,
+                        retryDelayMs: 400,
+                        maxRetryDelayMs: 2000
+                    }
+                }
+            },
             // ⚡ ABR (Adaptive Bitrate) thông minh ưu tiên phát siêu tốc và mượt mà tuyệt đối
             startLevel: -1, // Luôn để Auto thích ứng mạng
             abrEwmaDefaultEstimate: isMobileDevice ? 800000 : 1500000, // ⚡ Mobile: 800 Kbps nạp phân đoạn đầu siêu tốc
@@ -8266,15 +8443,35 @@ function initializePlayer(episode) {
             }
         });
 
-        // 🛡️ 4. XỬ LÝ LỖI & TỰ ĐỘNG PHỤC HỒI PHÂN ĐOẠN (FRAG LOAD / PARSE ERROR)
+        // 🛡️ 4. XỬ LÝ LỖI & TỰ ĐỘNG PHỤC HỒI PHÂN ĐOẠN (FRAG LOAD / PARSE ERROR + NETWORK ANTI-HANG)
         let mediaRecoveryCount = 0;
         let lastRecoveryTime = 0;
+        let networkRecoveryCount = 0;
+        let lastNetworkRecoveryTime = 0;
+        let hlsFailoverTriggered = false;
+
+        const destroyHlsAndFailover = () => {
+            if (hlsFailoverTriggered) return;
+            hlsFailoverTriggered = true;
+            if (window.hlsInstance && window.hlsInstance !== hls) {
+                try { hls.destroy(); } catch (e) {}
+                return;
+            }
+            _isInitializingPlayer = false;
+            window._activeHlsStreamUrl = null;
+            window.hls = null;
+            window.hlsInstance = null;
+            try { hls.destroy(); } catch (e) {}
+            handleStreamError();
+        };
 
         hls.on(Hls.Events.FRAG_PARSED, () => {
             mediaRecoveryCount = 0;
+            networkRecoveryCount = 0;
         });
         hls.on(Hls.Events.LEVEL_SWITCHED, () => {
             mediaRecoveryCount = 0;
+            networkRecoveryCount = 0;
         });
 
         hls.on(Hls.Events.ERROR, (event, data) => {
@@ -8294,17 +8491,59 @@ function initializePlayer(episode) {
                 }
 
                 switch (data.type) {
-                    case Hls.ErrorTypes.NETWORK_ERROR:
-                        console.log('🔄 Trying to recover network error...');
-                        if (hls.currentLevel !== -1) {
-                            hls.currentLevel = -1; // Thả về Auto để hạ bitrate mượt mà
+                    case Hls.ErrorTypes.NETWORK_ERROR: {
+                        const errDetails = data.details;
+                        const isManifestFatal =
+                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.MANIFEST_LOAD_ERROR) ||
+                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT) ||
+                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.MANIFEST_PARSING_ERROR) ||
+                            errDetails === 'manifestLoadError' ||
+                            errDetails === 'manifestLoadTimeOut' ||
+                            errDetails === 'manifestParsingError';
+
+                        if (isManifestFatal) {
+                            console.warn(`❌ [HLS] Fatal manifest error (${errDetails}) -> Hủy HLS sạch & chuyển nguồn ngay`);
+                            destroyHlsAndFailover();
+                            break;
                         }
-                        try { hls.startLoad(); } catch (e) {}
-                        if (data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR || data.details === Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT) {
-                            hls.destroy();
-                            handleStreamError();
+
+                        const now = Date.now();
+                        if (now - lastNetworkRecoveryTime > 15000) {
+                            networkRecoveryCount = 0;
+                        }
+                        lastNetworkRecoveryTime = now;
+                        networkRecoveryCount++;
+
+                        const isLevelFragKeyErr =
+                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.LEVEL_LOAD_ERROR) ||
+                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.LEVEL_LOAD_TIMEOUT) ||
+                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_LOAD_ERROR) ||
+                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_LOAD_TIMEOUT) ||
+                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.KEY_LOAD_ERROR) ||
+                            errDetails === 'levelLoadError' ||
+                            errDetails === 'levelLoadTimeOut' ||
+                            errDetails === 'fragLoadError' ||
+                            errDetails === 'fragLoadTimeOut' ||
+                            errDetails === 'keyLoadError';
+
+                        if (isLevelFragKeyErr && networkRecoveryCount <= 2) {
+                            console.warn(`🔄 [HLS Recovery] NETWORK_ERROR attempt #${networkRecoveryCount}/2 (${errDetails})...`);
+                            if (hls.currentLevel !== -1) {
+                                hls.currentLevel = -1; // Thả về Auto để hạ bitrate mượt mà
+                            }
+                            try { hls.startLoad(); } catch (e) {}
+                        } else if (!isLevelFragKeyErr && networkRecoveryCount <= 2) {
+                            console.warn(`🔄 [HLS Recovery] NETWORK_ERROR (other: ${errDetails}) attempt #${networkRecoveryCount}/2...`);
+                            if (hls.currentLevel !== -1) {
+                                hls.currentLevel = -1;
+                            }
+                            try { hls.startLoad(); } catch (e) {}
+                        } else {
+                            console.error(`❌ [HLS] NETWORK_ERROR (${errDetails}) thất bại lần #${networkRecoveryCount} -> Hủy HLS sạch & chuyển nguồn dự phòng`);
+                            destroyHlsAndFailover();
                         }
                         break;
+                    }
                     case Hls.ErrorTypes.MEDIA_ERROR: {
                         const now = Date.now();
                         // 🛡️ Cửa sổ hồi phục 15s (tránh reset liên tục mỗi 4s dẫn đến vòng lặp vô hạn 8 lần)
@@ -8325,8 +8564,7 @@ function initializePlayer(episode) {
                                 hls.recoverMediaError();
                             } else {
                                 console.warn('⚠️ [HLS] Phân đoạn bị lỗi không thể giải mã -> Tự động chuyển máy chủ dự phòng mượt mà');
-                                hls.destroy();
-                                handleStreamError();
+                                destroyHlsAndFailover();
                             }
                             break;
                         }
@@ -8344,21 +8582,16 @@ function initializePlayer(episode) {
                                 player.currentTime += 0.8;
                                 hls.recoverMediaError();
                             } else {
-                                hls.destroy();
-                                handleStreamError();
+                                destroyHlsAndFailover();
                             }
                         } else {
                             console.error('❌ [HLS] MEDIA_ERROR không thể phục hồi sau nhiều lần thử -> Chuyển máy chủ dự phòng');
-                            hls.destroy();
-                            handleStreamError();
+                            destroyHlsAndFailover();
                         }
                         break;
                     }
                     default:
-                        _isInitializingPlayer = false;
-                        window._activeHlsStreamUrl = null;
-                        hls.destroy();
-                        handleStreamError();
+                        destroyHlsAndFailover();
                         break;
                 }
             } else if (
@@ -8387,7 +8620,7 @@ function initializePlayer(episode) {
         let nativeVideoUrl = videoUrl;
         if (videoUrl.includes('/api/proxy/m3u8')) {
             if (!videoUrl.includes('native=1')) nativeVideoUrl = `${videoUrl}&native=1`;
-        } else if (/^https?:\/\//i.test(videoUrl) && (videoUrl.includes('kvp726.com') || videoUrl.includes('kkphim'))) {
+        } else if (/^https?:\/\//i.test(videoUrl) && (/kvp\d+\.(com|net|xyz|vip|cc)/i.test(videoUrl) || videoUrl.includes('kkphim'))) {
             nativeVideoUrl = `/api/proxy/m3u8?url=${encodeURIComponent(videoUrl)}&native=1`;
         }
         player.src = nativeVideoUrl;
@@ -8869,6 +9102,23 @@ function initializePlayer(episode) {
 }
 
 // Server error handler
+function isUsableEmbedLink(link) {
+    if (!link || typeof link !== 'string') return false;
+    const trimmed = link.trim();
+    if (!/^https?:\/\//i.test(trimmed)) return false;
+    if (trimmed.toLowerCase().includes('opstream')) return false;
+    if (typeof isBlockedEmbedLink === 'function' && isBlockedEmbedLink(trimmed)) return false;
+    return true;
+}
+
+function isUsableHlsLink(link) {
+    if (!link || typeof link !== 'string') return false;
+    const trimmed = link.trim();
+    if (!trimmed) return false;
+    if (trimmed.includes('chophim') || trimmed.includes('stringdeptrai') || trimmed.includes('/api/playback/manifest')) return false;
+    return true;
+}
+
 function handleStreamError() {
     if (!currentMovie || !currentMovie.episodes || currentMovie.episodes.length === 0) {
         showError('Không thể phát video từ máy chủ này. Vui lòng thử lại sau.');
@@ -8879,17 +9129,26 @@ function handleStreamError() {
     const isSn = typeof isCurrentServerSongNgu === 'function' ? isCurrentServerSongNgu() : false;
     if (isSn && currentEpisode) {
         console.warn('🛡️ [Song Ngữ Self-Healing] Đang tự động tìm nguồn video thay thế để bảo vệ phụ đề Song Ngữ...');
-        // 1. Thử lấy link m3u8 từ các máy chủ Vietsub khác còn sống
+        window._failedSongNguUrls = window._failedSongNguUrls || new Set();
+        const curSnNorm = _normalizeWatchStreamUrl(currentEpisode.link_m3u8);
+        if (curSnNorm) window._failedSongNguUrls.add(curSnNorm);
+
+        // 1. Thử lấy link m3u8 từ các máy chủ Vietsub/dự phòng khác còn sống
         for (let sIdx = 0; sIdx < currentMovie.episodes.length; sIdx++) {
             if (sIdx === currentServerIndex) continue;
             const altServer = currentMovie.episodes[sIdx];
             if (!altServer || !Array.isArray(altServer.server_data)) continue;
-            const altEp = findMatchingEpisode(altServer, currentEpisode);
-            if (altEp && altEp.link_m3u8 && altEp.link_m3u8 !== currentEpisode.link_m3u8) {
+            const altEp = findEpisodeInServer(altServer, currentEpisode);
+            const altM3u8 = altEp && isUsableHlsLink(altEp.link_m3u8) ? altEp.link_m3u8.trim() : '';
+            const altNorm = _normalizeWatchStreamUrl(altM3u8);
+            if (altM3u8 && altNorm && !window._failedSongNguUrls.has(altNorm) && altNorm !== curSnNorm) {
+                window._failedSongNguUrls.add(altNorm);
                 console.log(`🛡️ [Song Ngữ Self-Healing] ✅ Đã ghép thành công luồng video mượt mà từ ${altServer.server_name || 'Vietsub'} vào Song Ngữ!`);
-                currentEpisode.link_m3u8 = altEp.link_m3u8;
+                currentEpisode.link_m3u8 = altM3u8;
+                _isInitializingPlayer = false;
                 if (window.art && typeof window.art.switchUrl === 'function') {
                     window.art.switchUrl(currentEpisode.link_m3u8).catch(() => {
+                        _isInitializingPlayer = false;
                         initializePlayer(currentEpisode);
                     });
                     return;
@@ -8900,8 +9159,8 @@ function handleStreamError() {
             }
         }
 
-        // 2. Nếu mọi luồng m3u8 đều chết, chuyển ngay sang link_embed (Iframe SofaFlix / Vip)
-        if (currentEpisode.link_embed && currentEpisode.link_embed.startsWith('http') && !currentEpisode.link_embed.includes('opstream')) {
+        // 2. Nếu mọi luồng m3u8 đều chết, chuyển sang link_embed hợp lệ (loại trừ opstream & blocked embed)
+        if (isUsableEmbedLink(currentEpisode.link_embed)) {
             console.log('🛡️ [Song Ngữ Self-Healing] 🔄 Chuyển mượt sang Iframe Embed dự phòng:', currentEpisode.link_embed);
             loadIframeFallback(currentEpisode.link_embed);
             return;
@@ -8913,126 +9172,146 @@ function handleStreamError() {
     window._failedServersForEpisode.add(currentServerIndex);
 
     const totalServers = currentMovie.episodes.length;
+    const currentEpKey = (currentEpisode && (currentEpisode.slug || currentEpisode.name)) || null;
+    const failedStreamUrl = _normalizeWatchStreamUrl(currentEpisode && currentEpisode.link_m3u8);
 
-    // Kiểm tra nếu tất cả máy chủ đều đã thử và thất bại -> Dừng ngay, không quay vòng lặp vô tận
-    if (window._failedServersForEpisode.size >= totalServers) {
-        // 🌟 BẢO HIỂM: Nếu tập có link_embed dự phòng, tự động chuyển sang Iframe thay vì báo lỗi bảo trì
-        if (currentEpisode && currentEpisode.link_embed && currentEpisode.link_embed.startsWith('http')) {
-            console.log('🔄 All m3u8 failed. Falling back to episode link_embed:', currentEpisode.link_embed);
-            loadIframeFallback(currentEpisode.link_embed);
-            return;
-        }
-        console.error('❌ Toàn bộ máy chủ đều không phát được (Dead servers):', Array.from(window._failedServersForEpisode));
-        showError('Tất cả máy chủ đều đang bảo trì hoặc gặp sự cố đường truyền. Vui lòng bấm Báo Lỗi để Admin xử lý ngay nhé!');
-        return;
-    }
+    // 1. Ưu tiên tìm máy chủ HLS (link_m3u8) sống khác chưa lỗi TRƯỚC khi hạ về link_embed của server đang chết
+    let nextHlsDistinct = null;
+    let nextHlsAny = null;
+    let nextEmbedBackup = null;
 
-    // Tìm máy chủ tiếp theo CHƯA từng bị lỗi (tránh nhảy vào server chết đã biết)
-    let nextServerIndex = -1;
     for (let i = 1; i < totalServers; i++) {
         const candidate = (currentServerIndex + i) % totalServers;
-        if (!window._failedServersForEpisode.has(candidate)) {
-            nextServerIndex = candidate;
-            break;
+        if (window._failedServersForEpisode.has(candidate)) continue;
+        const candServer = currentMovie.episodes[candidate];
+        if (!candServer || !Array.isArray(candServer.server_data) || candServer.server_data.length === 0) continue;
+
+        const candEp = pickEpisodeForServer(candServer, currentEpisode, currentEpKey);
+        if (!candEp) continue;
+
+        if (isUsableHlsLink(candEp.link_m3u8)) {
+            const candNorm = _normalizeWatchStreamUrl(candEp.link_m3u8);
+            if (!nextHlsDistinct && candNorm && candNorm !== failedStreamUrl) {
+                nextHlsDistinct = { index: candidate, server: candServer, episode: candEp };
+            }
+            if (!nextHlsAny) {
+                nextHlsAny = { index: candidate, server: candServer, episode: candEp };
+            }
+        } else if (!nextEmbedBackup && isUsableEmbedLink(candEp.link_embed)) {
+            nextEmbedBackup = { index: candidate, server: candServer, episode: candEp };
         }
     }
 
-    if (nextServerIndex === -1) {
-        showError('Tất cả máy chủ đều đang bảo trì hoặc gặp sự cố đường truyền. Vui lòng bấm Báo Lỗi để Admin xử lý ngay nhé!');
-        return;
-    }
+    const chosenHls = nextHlsDistinct || nextHlsAny;
+    const isMobileViewport = window.innerWidth <= 768;
 
-    // Trên mobile: Nếu có iframe (trừ opstream) thì dùng tạm để tránh kẹt, nếu không thì NHẢY SANG MÁY CHỦ KẾ TIẾP (VSMOV)
-    if (window.innerWidth <= 768) {
-        console.warn('⚠️ Stream error detected on Mobile.');
+    // 1A. Còn máy chủ HLS sống khác -> Chuyển thẳng sang HLS dự phòng (cả Mobile & PC)
+    if (chosenHls) {
+        const nextServerIndex = chosenHls.index;
+        const nextServer = chosenHls.server;
+        const matchingEpisode = chosenHls.episode;
 
-        // 1. Fallback sang iframe CỦA NGUỒN HIỆN TẠI nếu có (không phải opstream)
-        if (currentEpisode && currentEpisode.link_embed && !currentEpisode.link_embed.includes('opstream')) {
-            console.log('🔄 Mobile native player failed. Falling back to current iframe:', currentEpisode.link_embed);
-            loadIframeFallback(currentEpisode.link_embed);
-            return;
-        }
-
-        // 2. Chuyển sang MÁY CHỦ TIẾP THEO (Tự động nhảy nguồn trên Mobile luôn)
         currentServerIndex = nextServerIndex;
         window.currentServerIndex = nextServerIndex;
         window.requestedServerIndex = nextServerIndex;
-        const nextServer = currentMovie.episodes[nextServerIndex];
-        console.warn(`🔄 Mobile switching to backup server: ${nextServer.server_name}`);
+        console.warn(`🔄 ${isMobileViewport ? 'Mobile' : 'PC'} switching to live backup HLS server: ${nextServer.server_name}`);
 
         // 🛡️ CHỐNG DEAD SERVER LOOP: Ghi đè ngay máy chủ sống mới vào localStorage
         if (currentMovie && currentMovie.slug) {
             saveServerPreference(currentMovie.slug, nextServerIndex, nextServer);
         }
 
-        const matchingEpisode = nextServer.server_data.find(ep => ep.name === currentEpisode.name) || nextServer.server_data[0];
-        if (matchingEpisode) {
-            currentEpisode = matchingEpisode;
-            // 🛡️ DÙNG replaceState: Không làm ô nhiễm lịch sử nút Back của trình duyệt
-            updateWatchUrlState(currentMovie, currentEpisode, currentServerIndex, true);
-            renderEpisodeList(currentMovie.episodes);
+        currentEpisode = matchingEpisode;
+        // 🛡️ DÙNG replaceState: Không làm ô nhiễm lịch sử nút Back của trình duyệt
+        updateWatchUrlState(currentMovie, currentEpisode, currentServerIndex, true);
+        renderServerList(currentMovie.episodes);
+        renderEpisodeList(currentMovie.episodes);
+        showSeekOverlay(`Đang chuyển: ${nextServer.server_name}...`, true);
 
-            // Nếu nguồn mới (VSMOV) có iframe, NÊN ưu tiên dùng iframe trên Mobile để tránh lỗi "Require User Gesture" khi auto-play
-            if (currentEpisode.link_embed && !currentEpisode.link_embed.includes('opstream')) {
-                console.log('🔄 Mobile loading backup iframe:', currentEpisode.link_embed);
-                loadIframeFallback(currentEpisode.link_embed);
-            } else {
-                // Nếu phải dùng HLS, load nhưng không auto-play (để người dùng bấm)
-                showSeekOverlay(`Chuyển sang: ${nextServer.server_name}... Vui lòng bấm Phát!`, true);
-                setTimeout(() => {
-                    initializePlayer(currentEpisode);
-                    // Force pause to wait for user gesture
-                    if (player) {
-                        player.pause();
-                        // Show play button overlay
-                        const mobCtrl = document.getElementById('mob-player-ctrl');
-                        if (mobCtrl) mobCtrl.style.display = 'flex';
-                    }
-                }, 500);
-            }
-            return;
-        }
-
-        showError('Không thể phát video từ máy chủ này. Vui lòng chọn máy chủ khác.');
+        setTimeout(() => {
+            _isInitializingPlayer = false;
+            initializePlayer(currentEpisode);
+        }, 250);
         return;
     }
 
-    // Trên PC: Ưu tiên iframe hiện tại (nếu có, loại trừ opstream)
-    if (currentEpisode && currentEpisode.link_embed && !currentEpisode.link_embed.includes('opstream')) {
-        console.log('🔄 PC native player failed. Falling back to iframe embed:', currentEpisode.link_embed);
+    // 1B. Không còn máy chủ HLS nào -> Ưu tiên server dự phòng khác có link_embed hợp lệ (NguonC / VSMov...)
+    if (nextEmbedBackup) {
+        const nextServerIndex = nextEmbedBackup.index;
+        const nextServer = nextEmbedBackup.server;
+        const matchingEpisode = nextEmbedBackup.episode;
+
+        currentServerIndex = nextServerIndex;
+        window.currentServerIndex = nextServerIndex;
+        window.requestedServerIndex = nextServerIndex;
+        if (currentMovie && currentMovie.slug) {
+            saveServerPreference(currentMovie.slug, nextServerIndex, nextServer);
+        }
+
+        currentEpisode = matchingEpisode;
+        updateWatchUrlState(currentMovie, currentEpisode, currentServerIndex, true);
+        renderServerList(currentMovie.episodes);
+        renderEpisodeList(currentMovie.episodes);
+        console.log(`🔄 No backup HLS left -> switching to backup server embed (${nextServer.server_name}):`, currentEpisode.link_embed);
         loadIframeFallback(currentEpisode.link_embed);
         return;
     }
 
-    // Trên PC: Tự động nhảy sang máy chủ tiếp theo
-    currentServerIndex = nextServerIndex;
-    window.currentServerIndex = nextServerIndex;
-    window.requestedServerIndex = nextServerIndex;
-    const nextServer = currentMovie.episodes[nextServerIndex];
-    console.warn(`🔄 Stream error detected. Switching to backup server: ${nextServer.server_name}`);
-
-    // 🛡️ CHỐNG DEAD SERVER LOOP: Ghi đè ngay máy chủ sống mới vào localStorage
-    if (currentMovie && currentMovie.slug) {
-        saveServerPreference(currentMovie.slug, nextServerIndex, nextServer);
+    // 2. Chỉ khi KHÔNG còn server HLS / dự phòng nào khác -> mới hạ về link_embed hợp lệ của server hiện tại
+    if (currentEpisode && isUsableEmbedLink(currentEpisode.link_embed)) {
+        console.log('🔄 No alternative HLS server left -> Falling back to current episode link_embed:', currentEpisode.link_embed);
+        loadIframeFallback(currentEpisode.link_embed);
+        return;
     }
 
-    const matchingEpisode = nextServer.server_data.find(ep => ep.name === currentEpisode.name) || nextServer.server_data[0];
-    if (matchingEpisode) {
-        currentEpisode = matchingEpisode;
-        // 🛡️ DÙNG replaceState: Không làm ô nhiễm lịch sử nút Back của trình duyệt
-        updateWatchUrlState(currentMovie, currentEpisode, currentServerIndex, true);
-        renderEpisodeList(currentMovie.episodes);
-        showSeekOverlay(`Đang chuyển: ${nextServer.server_name}...`, true);
-        setTimeout(() => {
-            initializePlayer(currentEpisode);
-        }, 1200);
-    } else {
-        showError('Không tìm thấy tập phim trên server dự phòng.');
+    // 3. Phương án bảo hiểm cuối cùng: tìm bất kỳ link_embed hợp lệ nào từ các server khác của phim
+    for (let i = 0; i < totalServers; i++) {
+        const srv = currentMovie.episodes[i];
+        const fallbackEp = pickEpisodeForServer(srv, currentEpisode, currentEpKey);
+        if (fallbackEp && isUsableEmbedLink(fallbackEp.link_embed)) {
+            console.log(`🔄 All HLS servers failed -> Final fallback embed from ${srv.server_name}:`, fallbackEp.link_embed);
+            loadIframeFallback(fallbackEp.link_embed);
+            return;
+        }
     }
+
+    console.error('❌ Toàn bộ máy chủ đều không phát được (Dead servers):', Array.from(window._failedServersForEpisode));
+    showError('Tất cả máy chủ đều đang bảo trì hoặc gặp sự cố đường truyền. Vui lòng bấm Báo Lỗi để Admin xử lý ngay nhé!');
 }
 
-// Hàm hỗ trợ load iframe nhanh chóng
+// Hàm hỗ trợ load iframe nhanh chóng (dọn sạch HLS & TVC overlay/timer trước khi thay DOM)
 function loadIframeFallback(embedUrl) {
+    // 1. Dọn sạch TVC overlay & countdown timer nếu TVC đang chạy
+    if (typeof window._aphimCleanupTvc === 'function') {
+        try { window._aphimCleanupTvc(); } catch (e) {}
+    }
+    if (window._aphimTvcCountdownInterval) {
+        clearInterval(window._aphimTvcCountdownInterval);
+        window._aphimTvcCountdownInterval = null;
+    }
+    if (window._isTvcActive) {
+        window._isTvcActive = false;
+    }
+    const leftoverTvc = document.getElementById('aphimTvcOverlay');
+    if (leftoverTvc) {
+        try { leftoverTvc.remove(); } catch (e) {}
+    }
+
+    // 2. Hủy sạch HLS / ArtPlayer đang sống & reset guard dedup
+    window._activeHlsStreamUrl = null;
+    if (window.hlsInstance) {
+        try { window.hlsInstance.destroy(); } catch (e) {}
+        window.hlsInstance = null;
+    }
+    if (window.hls) {
+        try { window.hls.destroy(); } catch (e) {}
+        window.hls = null;
+    }
+    if (window.artInstance) {
+        try { window.artInstance.destroy(true); } catch (e) {}
+        window.artInstance = null;
+    }
+
     const playerContainer = document.querySelector('.aspect-video') || document.getElementById('player-container');
     if (playerContainer) {
         playerContainer.innerHTML = `
@@ -9830,6 +10109,12 @@ window.changeEpisode = function (episodeSlug) {
     if (window._failedServersForEpisode) {
         window._failedServersForEpisode.clear();
     }
+    if (window._failedSongNguUrls) {
+        window._failedSongNguUrls.clear();
+    }
+    if (window._aphimConvertV9Fallbacks && typeof window._aphimConvertV9Fallbacks.clear === 'function') {
+        window._aphimConvertV9Fallbacks.clear();
+    }
 
     // 2. Update URL query parameter cleanly without page reload
     updateWatchUrlState(currentMovie, currentEpisode, currentServerIndex);
@@ -10368,21 +10653,15 @@ if (typeof document !== 'undefined') {
 }
 
 // ============================================================================
-// NÚT PING HTTP / SONG NGỨ TRÊN MOBILE (Danh sách tập)
+// NÚT PING HTTP / SONG NGỮ TRÊN MOBILE (Danh sách tập)
 // - Nếu máy chủ hiện tại là Song Ngữ: hiển thị icon + chữ "Song Ngữ" (màu vàng)
 // - Nếu không: hiển thị "Ping HTTP" (màu trắng)
 // - Khi ấn vào: nếu là song ngữ → mở menu chọn phụ đề; nếu không → mở modal Ping HTTP
 // ============================================================================
-// NÃšT PING HTTP / SONG NGá»¨ TRÃŠN MOBILE (Danh sÃ¡ch táº­p)
-// - Náº¿u mÃ¡y chá»§ hiá»‡n táº¡i lÃ  Song Ngá»¯: hiá»ƒn thá»‹ icon + chá»¯ "Song Ngá»¯" (mÃ u vÃ ng)
-// - Náº¿u khÃ´ng: hiá»ƒn thá»‹ "Ping HTTP" (mÃ u tráº¯ng)
-// - Khi áº¥n vÃ o: náº¿u lÃ  song ngá»¯ â†’ hiá»ƒn thá»‹ "Äang táº£i..." â†’ táº£i phá»¥ Ä‘á» â†’ má»Ÿ khung phá»¥ Ä‘á» dÆ°á»›i nÃºt
-//               náº¿u khÃ´ng â†’ má»Ÿ modal Ping HTTP
-// ============================================================================
 
 let subtitlePanelOpen = false;
 let subtitleLoading = false;
-let selectedSubtitleLang = localStorage.getItem('aphim_selected_subtitle_lang') || 'Tiáº¿ng Viá»‡t';
+let selectedSubtitleLang = localStorage.getItem('aphim_selected_subtitle_lang') || 'Tiếng Việt';
 
 function isCurrentServerSongNgu() {
     if (requestedVariant === 'song-ngu') return true;
@@ -10469,11 +10748,11 @@ function setBtnLoading(btn, loading) {
     subtitleLoading = loading;
     const text = document.getElementById('pingOrSongNguText');
     if (loading) {
-        if (text) text.textContent = 'Äang táº£i...';
+        if (text) text.textContent = 'Đang tải...';
         btn.style.opacity = '0.85';
         btn.style.pointerEvents = 'none';
     } else {
-        if (text) text.textContent = 'Song Ngá»¯';
+        if (text) text.textContent = 'Song Ngữ';
         btn.style.opacity = '1';
         btn.style.pointerEvents = 'auto';
     }
@@ -10860,25 +11139,25 @@ function openSubtitlePanel(btn) {
     const subtitleIsOn = localStorage.getItem('aphim_subtitle_on') !== 'false';
     panel.innerHTML = '<div class="bg-[#161822] border border-white/15 rounded-2xl p-3 shadow-2xl transform scale-95 transition-transform duration-200" onclick="event.stopPropagation()">' +
         '<div class="flex items-center justify-between border-b border-white/10 pb-2 mb-3">' +
-        '<div class="flex items-center gap-1.5 text-[#fcd576] font-bold text-sm"><span class="material-icons-round text-lg text-[#f59e0b]">closed_caption</span><span>Phá»¥ Ä‘á»</span></div>' +
-        '<button type="button" onclick="closeSubtitlePanel()" class="text-gray-400 hover:text-white p-1 transition-colors rounded-lg hover:bg-white/10 flex items-center justify-center" aria-label="ÄÃ³ng"><span class="material-icons-round text-lg">close</span></button>' +
+        '<div class="flex items-center gap-1.5 text-[#fcd576] font-bold text-sm"><span class="material-icons-round text-lg text-[#f59e0b]">closed_caption</span><span>Phụ đề</span></div>' +
+        '<button type="button" onclick="closeSubtitlePanel()" class="text-gray-400 hover:text-white p-1 transition-colors rounded-lg hover:bg-white/10 flex items-center justify-center" aria-label="Đóng"><span class="material-icons-round text-lg">close</span></button>' +
         '</div>' +
         '<div class="space-y-2 mb-3">' +
-        '<div class="text-xs text-gray-500 uppercase tracking-wider font-bold mb-1">Tráº¡ng thÃ¡i</div>' +
+        '<div class="text-xs text-gray-500 uppercase tracking-wider font-bold mb-1">Trạng thái</div>' +
         '<div class="grid grid-cols-3 gap-1">' +
-        '<button type="button" onclick="setSubtitleToggle(\'off\', this)" id="subToggleOff" class="subtitle-toggle-opt bg-[#1e2230] border border-white/15 rounded-lg px-2 py-1.5 text-center text-xs font-medium transition-all cursor-pointer ' + (subtitleIsOn === false ? 'border-[#fcd576] bg-[#fcd576]/10 text-[#fcd576]' : 'text-gray-400') + '">Báº­t</button>' +
-        '<button type="button" onclick="setSubtitleToggle(\'songngu\', this)" id="subToggleSongNgu" class="subtitle-toggle-opt bg-[#1e2230] border border-white/15 rounded-lg px-2 py-1.5 text-center text-xs font-medium transition-all cursor-pointer ' + (subtitleIsOn === 'songngu' ? 'border-[#fcd576] bg-[#fcd576]/10 text-[#fcd576]' : 'text-gray-400') + '">Song ngá»¯</button>' +
-        '<button type="button" onclick="setSubtitleToggle(\'off\', this)" id="subToggleOffAlt" class="subtitle-toggle-opt bg-[#1e2230] border border-white/15 rounded-lg px-2 py-1.5 text-center text-xs font-medium transition-all cursor-pointer ' + (subtitleIsOn === false ? 'border-[#fcd576] bg-[#fcd576]/10 text-[#fcd576]' : 'text-gray-400') + '">Táº¯t</button>' +
+        '<button type="button" onclick="setSubtitleToggle(\'off\', this)" id="subToggleOff" class="subtitle-toggle-opt bg-[#1e2230] border border-white/15 rounded-lg px-2 py-1.5 text-center text-xs font-medium transition-all cursor-pointer ' + (subtitleIsOn === false ? 'border-[#fcd576] bg-[#fcd576]/10 text-[#fcd576]' : 'text-gray-400') + '">Bật</button>' +
+        '<button type="button" onclick="setSubtitleToggle(\'songngu\', this)" id="subToggleSongNgu" class="subtitle-toggle-opt bg-[#1e2230] border border-white/15 rounded-lg px-2 py-1.5 text-center text-xs font-medium transition-all cursor-pointer ' + (subtitleIsOn === 'songngu' ? 'border-[#fcd576] bg-[#fcd576]/10 text-[#fcd576]' : 'text-gray-400') + '">Song ngữ</button>' +
+        '<button type="button" onclick="setSubtitleToggle(\'off\', this)" id="subToggleOffAlt" class="subtitle-toggle-opt bg-[#1e2230] border border-white/15 rounded-lg px-2 py-1.5 text-center text-xs font-medium transition-all cursor-pointer ' + (subtitleIsOn === false ? 'border-[#fcd576] bg-[#fcd576]/10 text-[#fcd576]' : 'text-gray-400') + '">Tắt</button>' +
         '</div>' +
         '</div>' +
-        '<div class="text-xs text-gray-500 uppercase tracking-wider font-bold mb-1">NgÃ´n ngá»¯</div>' +
+        '<div class="text-xs text-gray-500 uppercase tracking-wider font-bold mb-1">Ngôn ngữ</div>' +
         '<div class="space-y-1 mb-3">' +
-        '<button type="button" onclick="selectSubtitleLang(\'Tiáº¿ng Viá»‡t\', this)" class="subtitle-lang-opt w-full bg-[#1e2230] border border-white/15 rounded-xl px-3 py-2 text-left flex items-center justify-between outline-none focus:border-[#fcd576] transition-all cursor-pointer text-sm ' + (selectedSubtitleLang === 'Tiáº¿ng Viá»‡t' ? 'border-[#fcd576] bg-[#fcd576]/10' : '') + '"><span class="text-white font-semibold">Tiáº¿ng Viá»‡t</span>' + (selectedSubtitleLang === 'Tiáº¿ng Viá»‡t' ? '<span class="text-[#fcd576] font-bold">âœ“</span>' : '<span class="text-gray-500">Phá»¥ Ä‘á» chÃ­nh</span>') + '</button>' +
-        '<button type="button" onclick="selectSubtitleLang(\'Tiáº¿ng Anh\', this)" class="subtitle-lang-opt w-full bg-[#1e2230] border border-white/15 rounded-xl px-3 py-2 text-left flex items-center justify-between outline-none focus:border-[#fcd576] transition-all cursor-pointer text-sm ' + (selectedSubtitleLang === 'Tiáº¿ng Anh' ? 'border-[#fcd576] bg-[#fcd576]/10' : '') + '"><span class="text-white font-semibold">Tiáº¿ng Anh</span>' + (selectedSubtitleLang === 'Tiáº¿ng Anh' ? '<span class="text-[#fcd576] font-bold">âœ“</span>' : '<span class="text-gray-500">Phá»¥ Ä‘á» tiáº¿ng Anh</span>') + '</button>' +
-        '<button type="button" onclick="selectSubtitleLang(\'Tiáº¿ng Indonesia\', this)" class="subtitle-lang-opt w-full bg-[#1e2230] border border-white/15 rounded-xl px-3 py-2 text-left flex items-center justify-between outline-none focus:border-[#fcd576] transition-all cursor-pointer text-sm ' + (selectedSubtitleLang === 'Tiáº¿ng Indonesia' ? 'border-[#fcd576] bg-[#fcd576]/10' : '') + '"><span class="text-white font-semibold">Tiáº¿ng Indonesia</span>' + (selectedSubtitleLang === 'Tiáº¿ng Indonesia' ? '<span class="text-[#fcd576] font-bold">âœ“</span>' : '<span class="text-gray-500">Phá»¥ Ä‘á» Indonesia</span>') + '</button>' +
+        '<button type="button" onclick="selectSubtitleLang(\'Tiếng Việt\', this)" class="subtitle-lang-opt w-full bg-[#1e2230] border border-white/15 rounded-xl px-3 py-2 text-left flex items-center justify-between outline-none focus:border-[#fcd576] transition-all cursor-pointer text-sm ' + (selectedSubtitleLang === 'Tiếng Việt' ? 'border-[#fcd576] bg-[#fcd576]/10' : '') + '"><span class="text-white font-semibold">Tiếng Việt</span>' + (selectedSubtitleLang === 'Tiếng Việt' ? '<span class="text-[#fcd576] font-bold">✓</span>' : '<span class="text-gray-500">Phụ đề chính</span>') + '</button>' +
+        '<button type="button" onclick="selectSubtitleLang(\'Tiếng Anh\', this)" class="subtitle-lang-opt w-full bg-[#1e2230] border border-white/15 rounded-xl px-3 py-2 text-left flex items-center justify-between outline-none focus:border-[#fcd576] transition-all cursor-pointer text-sm ' + (selectedSubtitleLang === 'Tiếng Anh' ? 'border-[#fcd576] bg-[#fcd576]/10' : '') + '"><span class="text-white font-semibold">Tiếng Anh</span>' + (selectedSubtitleLang === 'Tiếng Anh' ? '<span class="text-[#fcd576] font-bold">✓</span>' : '<span class="text-gray-500">Phụ đề tiếng Anh</span>') + '</button>' +
+        '<button type="button" onclick="selectSubtitleLang(\'Tiếng Indonesia\', this)" class="subtitle-lang-opt w-full bg-[#1e2230] border border-white/15 rounded-xl px-3 py-2 text-left flex items-center justify-between outline-none focus:border-[#fcd576] transition-all cursor-pointer text-sm ' + (selectedSubtitleLang === 'Tiếng Indonesia' ? 'border-[#fcd576] bg-[#fcd576]/10' : '') + '"><span class="text-white font-semibold">Tiếng Indonesia</span>' + (selectedSubtitleLang === 'Tiếng Indonesia' ? '<span class="text-[#fcd576] font-bold">✓</span>' : '<span class="text-gray-500">Phụ đề Indonesia</span>') + '</button>' +
         '</div>' +
         '<div class="pt-2 border-t border-white/10">' +
-        '<button type="button" onclick="closeSubtitlePanel()" class="w-full bg-[#fbbf24] hover:bg-[#f59e0b] text-[#18181b] text-center py-2.5 rounded-lg font-bold transition-all shadow-[0_0_12px_rgba(251,191,36,0.4)]">ÄÃ³ng báº£ng phá»¥ Ä‘á»</button>' +
+        '<button type="button" onclick="closeSubtitlePanel()" class="w-full bg-[#fbbf24] hover:bg-[#f59e0b] text-[#18181b] text-center py-2.5 rounded-lg font-bold transition-all shadow-[0_0_12px_rgba(251,191,36,0.4)]">Đóng bảng phụ đề</button>' +
         '</div>' +
         '</div>';
     document.body.appendChild(panel);
@@ -10921,7 +11200,7 @@ window.setSubtitleToggle = function (mode, btnEl) {
         });
     }
     applySubtitleToVideo(mode, selectedSubtitleLang);
-    showSubtitleToast(mode === 'off' ? 'Táº¯t phá»¥ Ä‘á»' : 'Báº­t phá»¥ Ä‘á» ' + selectedSubtitleLang);
+    showSubtitleToast(mode === 'off' ? 'Tắt phụ đề' : 'Bật phụ đề ' + selectedSubtitleLang);
 };
 
 window.selectSubtitleLang = function (lang, btnEl) {
@@ -10935,11 +11214,11 @@ window.selectSubtitleLang = function (lang, btnEl) {
     if (btnEl) {
         btnEl.classList.add('border-[#fcd576]', 'bg-[#fcd576]/10');
         const check = btnEl.querySelector('span:last-child');
-        if (check) { check.classList.remove('text-gray-500'); check.classList.add('text-[#fcd576]', 'font-bold'); check.textContent = 'âœ“'; }
+        if (check) { check.classList.remove('text-gray-500'); check.classList.add('text-[#fcd576]', 'font-bold'); check.textContent = '✓'; }
     }
     const mode = localStorage.getItem('aphim_subtitle_on') || 'songngu';
     applySubtitleToVideo(mode, lang);
-    showSubtitleToast('ÄÃ£ chá»n phá»¥ Ä‘á»: ' + lang);
+    showSubtitleToast('Đã chọn phụ đề: ' + lang);
     closeSubtitlePanel();
 };
 
@@ -10953,9 +11232,9 @@ function applySubtitleToVideo(mode, lang) {
     if (vEl.textTracks) {
         Array.from(vEl.textTracks).forEach(t => {
             const name = String(t.label || t.language || '').toLowerCase();
-            if (lang.startsWith('Tiáº¿ng Viá»‡t') && (name.includes('vi') || name.includes('viet'))) { t.mode = 'showing'; }
-            else if (lang.startsWith('Tiáº¿ng Anh') && (name.includes('en') || name.includes('anh'))) { t.mode = 'showing'; }
-            else if (lang.startsWith('Tiáº¿ng Indonesia') && (name.includes('id') || name.includes('indonesia'))) { t.mode = 'showing'; }
+            if (lang.startsWith('Tiếng Việt') && (name.includes('vi') || name.includes('viet'))) { t.mode = 'showing'; }
+            else if (lang.startsWith('Tiếng Anh') && (name.includes('en') || name.includes('anh'))) { t.mode = 'showing'; }
+            else if (lang.startsWith('Tiếng Indonesia') && (name.includes('id') || name.includes('indonesia'))) { t.mode = 'showing'; }
             else { t.mode = 'disabled'; }
         });
     }

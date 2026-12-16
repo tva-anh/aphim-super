@@ -118,8 +118,11 @@
         }
         /* Mobile: Ẩn trên các trang thông tin phim (/phim/), xem phim (/xem-phim/), tài khoản (/profile) */
         body.page-phim-detail .aphim-catfish-wrapper,
+        body.page-watch .aphim-catfish-wrapper,
         body.is-watch-page .aphim-catfish-wrapper,
         body.page-profile .aphim-catfish-wrapper,
+        body:has(#watch-main-grid) .aphim-catfish-wrapper,
+        body:has(.watch-main-container) .aphim-catfish-wrapper,
         body:has(#watchLayout) .aphim-catfish-wrapper,
         body:has(.watch-container) .aphim-catfish-wrapper,
         body:has(.profile-layout) .aphim-catfish-wrapper {
@@ -219,6 +222,8 @@
                 path.startsWith('/xem-phim') ||
                 path.startsWith('/profile') ||
                 path.startsWith('/tai-khoan') ||
+                (document.body && document.body.classList.contains('page-watch')) ||
+                document.getElementById('watch-main-grid') ||
                 document.querySelector('.profile-layout') ||
                 document.getElementById('profileSidebar')) {
                 catEl.style.setProperty('display', 'none', 'important');

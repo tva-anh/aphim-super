@@ -50,12 +50,12 @@ async function fetchSupabaseAuthUser(userId) {
     }
 }
 
-async function mirrorUserMetadataCloud(userId, patchFn) {
+async function mirrorUserMetadataCloud(userId, patchFn, prefetchedUser = null) {
     const cleanId = String(userId || '').trim();
     if (!cleanId || typeof patchFn !== 'function') return false;
     return withUserMetaLock(cleanId, async () => {
         try {
-            const sbUser = await fetchSupabaseAuthUser(cleanId);
+            const sbUser = prefetchedUser || await fetchSupabaseAuthUser(cleanId);
             if (!sbUser) return false;
             const currentMeta = (sbUser.user_metadata && typeof sbUser.user_metadata === 'object' && !Array.isArray(sbUser.user_metadata))
                 ? { ...sbUser.user_metadata }
@@ -168,7 +168,17 @@ function lookupRamMovieQuick(slug, docHistory = []) {
         }
     } catch (_) {}
 
-    if (Array.isArray(global.seoCatalogMovies)) {
+    if (global.seoCatalogMap instanceof Map) {
+        const seoItem = global.seoCatalogMap.get(clean);
+        if (seoItem) {
+            return {
+                name: String(seoItem.name || '').trim(),
+                thumb_url: String(seoItem.thumb_url || seoItem.poster_url || '').trim(),
+                poster_url: String(seoItem.poster_url || seoItem.thumb_url || '').trim(),
+                year: seoItem.year || ''
+            };
+        }
+    } else if (Array.isArray(global.seoCatalogMovies)) {
         const seoItem = global.seoCatalogMovies.find(m => m && String(m.slug || '').toLowerCase() === clean);
         if (seoItem) {
             return {
@@ -322,7 +332,7 @@ router.post('/update', requireAuth, async (req, res) => {
 
             const nextHistory = [webHistoryEntry, ...filteredHistory].slice(0, MAX_CLOUD_HISTORY);
             meta.watchHistory = nextHistory;
-            meta.watch_history = nextHistory;
+            delete meta.watch_history;
 
             const existingProgress = (meta.watchProgress && typeof meta.watchProgress === 'object' && !Array.isArray(meta.watchProgress))
                 ? { ...meta.watchProgress }
@@ -351,7 +361,7 @@ router.post('/update', requireAuth, async (req, res) => {
 
             const nextProgress = pruneWatchProgressMap(existingProgress, MAX_CLOUD_PROGRESS_KEYS);
             meta.watchProgress = nextProgress;
-            meta.watch_progress = nextProgress;
+            delete meta.watch_progress;
             return meta;
         }).catch(() => {});
 
@@ -403,14 +413,17 @@ router.delete('/:slug', requireAuth, async (req, res) => {
                         h => String(h?.slug || '').trim().toLowerCase() !== targetSlug
                     );
                     meta.watchHistory = filtered;
-                    meta.watch_history = filtered;
+                    delete meta.watch_history;
 
-                    if (meta.watchProgress && typeof meta.watchProgress === 'object' && !Array.isArray(meta.watchProgress)) {
-                        meta.watchProgress = removeSlugFromWatchProgress(meta.watchProgress, targetSlug);
+                    const baseProgress = (meta.watchProgress && typeof meta.watchProgress === 'object' && !Array.isArray(meta.watchProgress))
+                        ? meta.watchProgress
+                        : ((meta.watch_progress && typeof meta.watch_progress === 'object' && !Array.isArray(meta.watch_progress))
+                            ? meta.watch_progress
+                            : null);
+                    if (baseProgress) {
+                        meta.watchProgress = removeSlugFromWatchProgress(baseProgress, targetSlug);
                     }
-                    if (meta.watch_progress && typeof meta.watch_progress === 'object' && !Array.isArray(meta.watch_progress)) {
-                        meta.watch_progress = removeSlugFromWatchProgress(meta.watch_progress, targetSlug);
-                    }
+                    delete meta.watch_progress;
                     return meta;
                 })
             );
@@ -432,9 +445,9 @@ router.delete('/', requireAuth, async (req, res) => {
         await settleNonBlocking(
             mirrorUserMetadataCloud(userId, (meta) => {
                 meta.watchHistory = [];
-                meta.watch_history = [];
+                delete meta.watch_history;
                 meta.watchProgress = {};
-                meta.watch_progress = {};
+                delete meta.watch_progress;
                 return meta;
             })
         );
@@ -501,7 +514,7 @@ router.post('/favorites/toggle', requireAuth, async (req, res) => {
                     meta.favorites = filtered;
                 }
                 return meta;
-            })
+            }, sbUser)
         );
 
         const mergedSlugs = Array.from(new Set([

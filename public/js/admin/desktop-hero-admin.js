@@ -13,6 +13,8 @@
     let heroSlides = [];
     let interestsCards = [];
     let isSavingHero = false;
+    let isSyncingAll = false;
+    let lastCrossSyncMeta = null;
     let searchDebounceTimer = null;
     let interestSearchDebounce = null;
     let cachedTrendingList = [];
@@ -248,6 +250,7 @@
             if (interestsCards && interestsCards.length) this.renderInterestsList();
 
             this.bindEvents();
+            this.handleAutoSyncToggle(this.isAutoSyncEnabled(), true);
             await this.loadData();
 
             // Preload trending movies in background idle time
@@ -356,10 +359,118 @@
             } catch (e) {}
         },
 
+        autoSyncAllEnabled: true,
+
         autoSlideState: {
             enabled: true,
             interval: 6,
             pauseOnHover: true
+        },
+
+        isAutoSyncEnabled() {
+            const toggleEl = document.getElementById('heroAutoSyncAllToggle');
+            if (toggleEl) {
+                this.autoSyncAllEnabled = !!toggleEl.checked;
+            }
+            return this.autoSyncAllEnabled !== false;
+        },
+
+        getSaveHeroButtonHtml() {
+            return this.isAutoSyncEnabled()
+                ? '<i data-lucide="save"></i> Lưu &amp; Đồng Bộ Mobile + TV'
+                : '<i data-lucide="save"></i> Lưu Hero Desktop';
+        },
+
+        formatSyncTime(isoStr) {
+            try {
+                const dt = isoStr ? new Date(isoStr) : new Date();
+                if (!isNaN(dt.getTime())) {
+                    return dt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                }
+            } catch (_) {}
+            return '';
+        },
+
+        handleAutoSyncToggle(checked, silent = false) {
+            this.autoSyncAllEnabled = !!checked;
+            const toggleEl = document.getElementById('heroAutoSyncAllToggle');
+            if (toggleEl && toggleEl.checked !== this.autoSyncAllEnabled) {
+                toggleEl.checked = this.autoSyncAllEnabled;
+            }
+
+            const card = document.getElementById('heroCrossSyncCard');
+            if (card) {
+                card.classList.toggle('is-sync-off', !this.autoSyncAllEnabled);
+            }
+
+            const saveBtn = document.getElementById('btnSaveDesktopHero');
+            if (saveBtn && !isSavingHero) {
+                saveBtn.innerHTML = this.getSaveHeroButtonHtml();
+                renderIcons(saveBtn);
+            }
+
+            this.updateSyncStatusUI(silent ? lastCrossSyncMeta : null);
+
+            if (!silent) {
+                if (this.autoSyncAllEnabled) {
+                    AdminNotice.toast('Đã bật tự động đồng bộ Hero Desktop sang Mobile & Smart TV khi lưu.', 'info');
+                } else {
+                    AdminNotice.toast('Đã tắt tự động đồng bộ. Bạn vẫn có thể bấm nút "Đồng Bộ Sang Mobile & TV" bất kỳ lúc nào.', 'info');
+                }
+            }
+        },
+
+        updateSyncStatusUI(meta = null) {
+            const badge = document.getElementById('heroCrossSyncStatusBadge');
+            const textEl = document.getElementById('heroCrossSyncStatusText');
+            const card = document.getElementById('heroCrossSyncCard');
+            const syncEnabled = this.isAutoSyncEnabled();
+
+            if (card) {
+                card.classList.toggle('is-sync-off', !syncEnabled && !(meta && (meta.mobileSynced || meta.tvSynced)));
+            }
+            if (!badge || !textEl) return;
+
+            badge.classList.remove('is-off', 'is-desktop-only');
+
+            if (meta) {
+                const timeStr = this.formatSyncTime(meta.syncedAt);
+                const timeSuffix = timeStr ? ` · ${timeStr}` : '';
+                if (meta.mobileSynced && meta.tvSynced) {
+                    textEl.textContent = `Đã đồng bộ · Mobile (${meta.mobileCount}) + TV (${meta.tvCount})${timeSuffix}`;
+                } else if (meta.mobileSynced) {
+                    textEl.textContent = `Đã đồng bộ · Mobile (${meta.mobileCount})${timeSuffix}`;
+                } else if (meta.tvSynced) {
+                    textEl.textContent = `Đã đồng bộ · Smart TV (${meta.tvCount})${timeSuffix}`;
+                } else {
+                    badge.classList.add('is-desktop-only');
+                    textEl.textContent = `Chỉ lưu Desktop (${meta.desktopCount} phim)${timeSuffix}`;
+                }
+                return;
+            }
+
+            const count = Array.isArray(heroSlides) ? heroSlides.length : 0;
+            if (syncEnabled) {
+                textEl.textContent = count > 0
+                    ? `Tự động bật · ${count} phim → Mobile + TV`
+                    : 'Tự động bật · Mobile + TV';
+            } else {
+                badge.classList.add('is-off');
+                textEl.textContent = 'Đang tắt đồng bộ tự động';
+            }
+        },
+
+        refreshMobileShowcaseAfterSync(mobileItems, syncedAt) {
+            try {
+                if (!window.MobileShowcaseAdmin) return;
+                if (Array.isArray(mobileItems) && typeof window.MobileShowcaseAdmin.applySyncedItems === 'function') {
+                    window.MobileShowcaseAdmin.applySyncedItems(mobileItems, { syncedAt, fromDesktopHero: true });
+                } else if (typeof window.MobileShowcaseAdmin.loadData === 'function') {
+                    window.MobileShowcaseAdmin.loadData(true);
+                }
+            } catch (e) {
+                console.warn('Lỗi cập nhật Mobile 3D Showcase sau đồng bộ:', e);
+            }
         },
 
         async loadData() {
@@ -373,6 +484,7 @@
                 if (heroRes && heroRes.success && Array.isArray(heroRes.data)) {
                     heroSlides = heroRes.data;
                     this.renderHeroList();
+                    this.updateSyncStatusUI(lastCrossSyncMeta);
                 }
                 if (intRes && intRes.success && Array.isArray(intRes.data)) {
                     interestsCards = intRes.data;
@@ -1553,43 +1665,109 @@
             this.renderHeroList(true);
 
             const ok = await this.saveHeroConfig(false);
-            if (ok) {
+            if (ok && !this.isAutoSyncEnabled()) {
                 AdminNotice.toast(`🎉 Đã lưu phim "${name}" vào Hero Desktop!`, 'success');
             }
         },
 
-        async saveHeroConfig(isSilent = false) {
-            if (isSavingHero) {
+        async saveHeroConfig(isSilent = false, options = {}) {
+            if (isSavingHero || isSyncingAll) {
                 pendingHeroSave = true;
                 return false;
             }
             const btn = document.getElementById('btnSaveDesktopHero');
+            const syncBtn = document.getElementById('btnSyncHeroMobileTv');
             const token = getAdminToken();
+            const syncEnabled = typeof options.forceSync === 'boolean'
+                ? options.forceSync
+                : this.isAutoSyncEnabled();
 
             try {
                 isSavingHero = true;
                 if (btn && !isSilent) {
                     btn.disabled = true;
-                    btn.innerHTML = '<i data-lucide="loader-2" class="animate-spin"></i> Đang lưu...';
+                    btn.innerHTML = syncEnabled
+                        ? '<i data-lucide="loader-2" class="hero-sync-spin"></i> Đang lưu &amp; đồng bộ...'
+                        : '<i data-lucide="loader-2" class="hero-sync-spin"></i> Đang lưu...';
                     renderIcons(btn);
                 }
+                if (syncBtn && !isSilent) {
+                    syncBtn.disabled = true;
+                }
+
+                const headers = { 'Content-Type': 'application/json' };
+                if (token) headers['Authorization'] = `Bearer ${token}`;
 
                 const res = await fetch('/api/settings/desktop-hero-showcase', {
                     method: 'PUT',
                     credentials: 'same-origin',
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({ items: heroSlides })
+                    headers,
+                    body: JSON.stringify({
+                        items: heroSlides,
+                        syncMobile: syncEnabled,
+                        syncTv: syncEnabled
+                    })
                 });
 
                 const data = await res.json();
                 if (data.success) {
+                    const desktopCount = Number.isFinite(Number(data.desktopCount)) ? Number(data.desktopCount) : heroSlides.length;
+                    const mobileSynced = !!data.mobileSynced;
+                    const tvSynced = !!data.tvSynced;
+                    const mobileCount = Number.isFinite(Number(data.mobileCount))
+                        ? Number(data.mobileCount)
+                        : (Array.isArray(data.mobileItems) ? data.mobileItems.length : (mobileSynced ? desktopCount : 0));
+                    const tvCount = Number.isFinite(Number(data.tvCount))
+                        ? Number(data.tvCount)
+                        : (tvSynced ? desktopCount : 0);
+                    const syncedAt = data.syncedAt || new Date().toISOString();
+
+                    lastCrossSyncMeta = {
+                        desktopCount,
+                        mobileSynced,
+                        mobileCount,
+                        tvSynced,
+                        tvCount,
+                        deliveredTvCount: Number(data.deliveredTvCount) || 0,
+                        syncedAt
+                    };
+                    this.updateSyncStatusUI(lastCrossSyncMeta);
+
+                    if (mobileSynced) {
+                        this.refreshMobileShowcaseAfterSync(data.mobileItems, syncedAt);
+                    }
+
                     if (!isSilent) {
-                        AdminNotice.toast('🎉 Đã lưu cấu hình Hero Showcase Desktop thành công! Trang chủ đã được cập nhật.', 'success');
+                        if (mobileSynced && tvSynced) {
+                            AdminNotice.toast(
+                                `Đã lưu Hero Desktop (${desktopCount} phim) & đồng bộ tức thì sang Mobile (${mobileCount} phim) + Smart TV (${tvCount} phim)!`,
+                                'success'
+                            );
+                        } else if (mobileSynced) {
+                            AdminNotice.toast(
+                                `Đã lưu Hero Desktop (${desktopCount} phim) & đồng bộ sang Mobile (${mobileCount} phim)!`,
+                                'success'
+                            );
+                        } else if (tvSynced) {
+                            AdminNotice.toast(
+                                `Đã lưu Hero Desktop (${desktopCount} phim) & đồng bộ sang Smart TV (${tvCount} phim)!`,
+                                'success'
+                            );
+                        } else {
+                            AdminNotice.toast(
+                                data.message || `Đã lưu cấu hình Hero Showcase Desktop (${desktopCount} phim) thành công!`,
+                                'success'
+                            );
+                        }
                     } else {
-                        AdminNotice.toast('Đã lưu thay đổi vào hệ thống', 'success');
+                        if (mobileSynced && tvSynced) {
+                            AdminNotice.toast(
+                                `Đã lưu & đồng bộ (${desktopCount} phim) sang Mobile (${mobileCount}) + Smart TV (${tvCount})`,
+                                'success'
+                            );
+                        } else {
+                            AdminNotice.toast('Đã lưu thay đổi vào hệ thống', 'success');
+                        }
                     }
                     return true;
                 } else {
@@ -1603,8 +1781,108 @@
                 isSavingHero = false;
                 if (btn) {
                     btn.disabled = false;
-                    btn.innerHTML = '<i data-lucide="save"></i> Lưu Cấu Hình Hero Desktop';
+                    btn.innerHTML = this.getSaveHeroButtonHtml();
                     renderIcons(btn);
+                }
+                if (syncBtn && !isSyncingAll) {
+                    syncBtn.disabled = false;
+                }
+                if (pendingHeroSave) {
+                    pendingHeroSave = false;
+                    setTimeout(() => this.saveHeroConfig(true), 50);
+                }
+            }
+        },
+
+        async syncAllPlatformsNow() {
+            if (isSyncingAll || isSavingHero) {
+                AdminNotice.toast('Hệ thống đang xử lý lưu/đồng bộ, vui lòng đợi giây lát...', 'info');
+                return false;
+            }
+
+            const syncBtn = document.getElementById('btnSyncHeroMobileTv');
+            const saveBtn = document.getElementById('btnSaveDesktopHero');
+            const token = getAdminToken();
+
+            try {
+                isSyncingAll = true;
+                if (syncBtn) {
+                    syncBtn.disabled = true;
+                    syncBtn.innerHTML = '<i data-lucide="loader-2" class="hero-sync-spin"></i> Đang đồng bộ Mobile + TV...';
+                    renderIcons(syncBtn);
+                }
+                if (saveBtn) {
+                    saveBtn.disabled = true;
+                }
+
+                const headers = { 'Content-Type': 'application/json' };
+                if (token) headers['Authorization'] = `Bearer ${token}`;
+
+                const payload = {
+                    syncMobile: true,
+                    syncTv: true
+                };
+                if (Array.isArray(heroSlides) && heroSlides.length > 0) {
+                    payload.items = heroSlides;
+                }
+
+                const res = await fetch('/api/settings/desktop-hero-showcase/sync-all', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers,
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await res.json();
+                if (data.success) {
+                    if (Array.isArray(data.data) && data.data.length > 0) {
+                        heroSlides = data.data;
+                        this.renderHeroList();
+                    }
+
+                    const desktopCount = Number.isFinite(Number(data.desktopCount)) ? Number(data.desktopCount) : heroSlides.length;
+                    const mobileCount = Number.isFinite(Number(data.mobileCount))
+                        ? Number(data.mobileCount)
+                        : (Array.isArray(data.mobileItems) ? data.mobileItems.length : desktopCount);
+                    const tvCount = Number.isFinite(Number(data.tvCount)) ? Number(data.tvCount) : desktopCount;
+                    const syncedAt = data.syncedAt || new Date().toISOString();
+
+                    lastCrossSyncMeta = {
+                        desktopCount,
+                        mobileSynced: data.mobileSynced !== false,
+                        mobileCount,
+                        tvSynced: data.tvSynced !== false,
+                        tvCount,
+                        deliveredTvCount: Number(data.deliveredTvCount) || 0,
+                        syncedAt
+                    };
+                    this.updateSyncStatusUI(lastCrossSyncMeta);
+
+                    if (data.mobileSynced !== false) {
+                        this.refreshMobileShowcaseAfterSync(data.mobileItems, syncedAt);
+                    }
+
+                    AdminNotice.toast(
+                        `Đã lưu Hero Desktop (${desktopCount} phim) & đồng bộ tức thì sang Mobile (${mobileCount} phim) + Smart TV (${tvCount} phim)!`,
+                        'success'
+                    );
+                    return true;
+                } else {
+                    AdminNotice.toast('❌ Lỗi đồng bộ: ' + (data.message || 'Thao tác thất bại'), 'error');
+                    return false;
+                }
+            } catch (err) {
+                AdminNotice.toast('❌ Lỗi kết nối đồng bộ: ' + err.message, 'error');
+                return false;
+            } finally {
+                isSyncingAll = false;
+                if (syncBtn) {
+                    syncBtn.disabled = false;
+                    syncBtn.innerHTML = '<i data-lucide="refresh-cw"></i> Đồng Bộ Sang Mobile &amp; TV';
+                    renderIcons(syncBtn);
+                }
+                if (saveBtn && !isSavingHero) {
+                    saveBtn.disabled = false;
                 }
                 if (pendingHeroSave) {
                     pendingHeroSave = false;

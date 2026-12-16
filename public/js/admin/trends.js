@@ -14,6 +14,14 @@
   let isDirty = false;
   let dragSourceIndex = null;
   let isBulkProcessing = false;
+  let isSyncingTv = false;
+  let tvJustSyncedTimer = null;
+  let tvSyncState = {
+    top10Count: 0,
+    syncedAt: null,
+    deliveredTvCount: 0,
+    hasServerMeta: false
+  };
   const rowMatchMap = new Map();
   const movieCache = new Map();
   const movieInflight = new Map();
@@ -35,6 +43,103 @@
     return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   }
 
+  function formatSyncTime(isoOrDate) {
+    if (!isoOrDate) return formatTimeNow();
+    try {
+      const d = isoOrDate instanceof Date ? isoOrDate : new Date(isoOrDate);
+      if (Number.isNaN(d.getTime())) return formatTimeNow();
+      const pad = (n) => String(n).padStart(2, '0');
+      const now = new Date();
+      const timeStr = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+      if (sameDay) return timeStr;
+      return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${timeStr}`;
+    } catch (_) {
+      return formatTimeNow();
+    }
+  }
+
+  function computeLocalTop10Count(items = currentItems) {
+    if (!Array.isArray(items) || !items.length) return 0;
+    const seen = new Set();
+    let validRows = 0;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it) continue;
+      if ((it.query || it.title || it.movie_slug || '').trim()) validRows++;
+      const resolved = rowMatchMap.get(i);
+      const slug = String(it.movie_slug || resolved?.slug || '').trim().toLowerCase();
+      if (slug && !seen.has(slug)) {
+        seen.add(slug);
+        if (seen.size >= 10) return 10;
+      }
+    }
+    return seen.size > 0 ? seen.size : Math.min(10, validRows);
+  }
+
+  function updateTvSyncUi({ state = 'synced', count, syncedAt, deliveredTvCount, justSynced = false } = {}) {
+    if (typeof count === 'number' && !Number.isNaN(count)) {
+      tvSyncState.top10Count = Math.max(0, Math.min(10, count));
+    }
+    if (syncedAt) {
+      tvSyncState.syncedAt = syncedAt;
+    }
+    if (typeof deliveredTvCount === 'number' && !Number.isNaN(deliveredTvCount)) {
+      tvSyncState.deliveredTvCount = Math.max(0, deliveredTvCount);
+    }
+
+    const bar = document.getElementById('trendsTvSyncBar');
+    const pill = document.getElementById('trendsTvSyncPill');
+    const label = document.getElementById('trendsTvSyncLabel');
+    const meta = document.getElementById('trendsTvSyncMeta');
+
+    if (pill) {
+      pill.classList.toggle('is-pending', state === 'pending');
+      pill.classList.toggle('is-syncing', state === 'syncing');
+    }
+
+    const effectiveCount = typeof count === 'number'
+      ? Math.max(0, Math.min(10, count))
+      : (state === 'pending'
+        ? computeLocalTop10Count(currentItems)
+        : (tvSyncState.hasServerMeta ? tvSyncState.top10Count : computeLocalTop10Count(currentItems)));
+
+    if (state === 'syncing') {
+      if (label) label.textContent = 'Đang đồng bộ TV...';
+      if (meta) meta.textContent = 'Đang đẩy bản chụp Top 10 APhim lên MongoDB & gửi tín hiệu cập nhật tức thì sang Smart TV...';
+      return;
+    }
+
+    if (state === 'pending') {
+      if (label) label.textContent = `Chờ lưu · ${effectiveCount} phim`;
+      if (meta) meta.textContent = `Có thay đổi chưa lưu — bấm "Lưu & Đồng Bộ" hoặc "Đồng Bộ Top 10 Lên Smart TV" để TV cập nhật ngay.`;
+      return;
+    }
+
+    if (state === 'loading') {
+      if (label) label.textContent = 'Đang tải...';
+      if (meta) meta.textContent = 'Đang kiểm tra trạng thái đồng bộ Top 10 APhim sang Smart TV...';
+      return;
+    }
+
+    const timeStr = formatSyncTime(tvSyncState.syncedAt);
+    if (label) label.textContent = `Đã đồng bộ · ${effectiveCount} phim`;
+    if (meta) {
+      const tvLiveNote = tvSyncState.deliveredTvCount > 0
+        ? ` · ${tvSyncState.deliveredTvCount} Smart TV đã nhận tín hiệu realtime`
+        : ' · Tự động cập nhật ngay khi Lưu / Sắp xếp / Nhập nhanh';
+      meta.textContent = `Đã đồng bộ Top 10 APhim (${effectiveCount} phim) sang Smart TV lúc ${timeStr}${tvLiveNote}.`;
+    }
+
+    if (justSynced && bar) {
+      bar.classList.add('is-just-synced');
+      clearTimeout(tvJustSyncedTimer);
+      tvJustSyncedTimer = setTimeout(() => {
+        bar.classList.remove('is-just-synced');
+      }, 1500);
+    }
+  }
+
   function setDirtyState(dirty, reasonText) {
     isDirty = !!dirty;
     const pill = document.getElementById('trendsSyncPill');
@@ -44,11 +149,21 @@
     const msg = document.getElementById('trendsUnsavedMsg');
 
     if (pill) pill.classList.toggle('is-dirty', isDirty);
-    if (label) label.textContent = isDirty ? 'Chưa đồng bộ Slider' : 'Đã đồng bộ Slider';
+    if (label) label.textContent = isDirty ? 'Chưa đồng bộ Web & TV' : 'Đã đồng bộ Web & TV';
     if (saveBtn) saveBtn.classList.toggle('is-dirty', isDirty);
     if (bar) bar.classList.toggle('is-visible', isDirty);
     if (msg && reasonText) msg.textContent = reasonText;
-    else if (msg && isDirty) msg.textContent = 'Có thay đổi chưa đồng bộ ra trang chủ';
+    else if (msg && isDirty) msg.textContent = 'Có thay đổi chưa đồng bộ lên Web, Mobile & Smart TV';
+
+    if (!isSyncingTv) {
+      if (isDirty) {
+        updateTvSyncUi({ state: 'pending' });
+      } else if (tvSyncState.hasServerMeta || currentItems.length > 0) {
+        updateTvSyncUi({ state: 'synced' });
+      } else {
+        updateTvSyncUi({ state: 'loading' });
+      }
+    }
   }
 
   function updateBulkLineCounter() {
@@ -756,7 +871,7 @@
 
     showToast(`✅ Đã gán phim "${movie.name}" thành công! Đang đồng bộ...`, 'success');
     await saveAll(true);
-    showToast(`🔥 Đã lưu và đồng bộ "${movie.name}" sang slider trang chủ!`, 'success');
+    showToast(`🔥 Đã lưu và đồng bộ "${movie.name}" lên Web, Mobile & Smart TV!`, 'success');
   }
 
   async function removeAssignedMovie() {
@@ -831,9 +946,20 @@
       if (data && data.success && Array.isArray(data.items)) {
         currentItems = data.items;
         lastSavedSnapshot = cloneItems(currentItems);
+        const tvMeta = data.tvTop10Meta || null;
+        const top10Count = (tvMeta && typeof tvMeta.top10Count === 'number')
+          ? tvMeta.top10Count
+          : computeLocalTop10Count(currentItems);
+        tvSyncState = {
+          top10Count,
+          syncedAt: tvMeta?.syncedAt || null,
+          deliveredTvCount: 0,
+          hasServerMeta: Boolean(tvMeta && typeof tvMeta.top10Count === 'number')
+        };
         setDirtyState(false);
+        updateTvSyncUi({ state: 'synced', count: top10Count, syncedAt: tvSyncState.syncedAt });
         const timeEl = document.getElementById('kpiLastSyncTime');
-        if (timeEl) timeEl.textContent = `Đồng bộ lúc ${formatTimeNow()} · 24 phim`;
+        if (timeEl) timeEl.textContent = `Đồng bộ lúc ${formatSyncTime(tvSyncState.syncedAt)} · Top 10 TV (${top10Count})`;
         await renderTable();
         updateKpis();
         syncTextareaFromCurrentItems();
@@ -1053,11 +1179,11 @@
 
   function pinActivePreviewToTop() {
     if (activePreviewIndex <= 0 || activePreviewIndex >= currentItems.length) {
-      showToast('Phim này đang ở vị trí #1 đầu slider!', 'info');
+      showToast('Phim này đang ở vị trí #1 đầu Top 10 & Slider!', 'info');
       return;
     }
     reorderItem(activePreviewIndex, 0);
-    showToast('Đã đưa lên vị trí #1 — bấm Lưu để đồng bộ trang chủ.', 'success');
+    showToast('Đã đưa lên vị trí #1 Top 10 — bấm Lưu để đồng bộ Web & Smart TV.', 'success');
   }
 
   function assignActivePreviewRow() {
@@ -1148,7 +1274,7 @@
               <span class="trends-drag-handle" data-no-preview="1" title="Kéo thả đổi vị trí">
                 <i data-lucide="grip-vertical"></i>
               </span>
-              <span class="trends-rank-badge ${rankClass}">#${idx + 1}</span>
+              <span class="trends-rank-badge ${rankClass}" ${idx < 10 ? `title="Top #${idx + 1} APhim — tự động đồng bộ sang Smart TV"` : ''}>#${idx + 1}</span>
               <div class="trends-reorder-arrows" data-no-preview="1">
                 <button type="button" class="trends-arrow-btn" ${idx === 0 ? 'disabled' : ''} onclick="event.stopPropagation(); window.TrendsAdmin.moveRow(${idx}, -1)" title="Đẩy lên">
                   <i data-lucide="chevron-up"></i>
@@ -1314,6 +1440,10 @@
       if (segMatched) segMatched.textContent = '0';
       if (segUnmatched) segUnmatched.textContent = '0';
     }
+
+    if (!isSyncingTv && (isDirty || !tvSyncState.hasServerMeta)) {
+      updateTvSyncUi({ state: isDirty ? 'pending' : 'synced' });
+    }
   }
 
   function syncTextareaFromCurrentItems() {
@@ -1470,7 +1600,7 @@
     renderTable();
     updateKpis();
     syncTextareaFromCurrentItems();
-    showToast('Đã xóa 1 từ khóa và tự động đồng bộ ra trang chủ!', 'info');
+    showToast('Đã xóa 1 từ khóa và tự động đồng bộ Web, Mobile & Smart TV!', 'info');
     await saveAll(true);
   }
 
@@ -1679,13 +1809,14 @@
       updateBulkLineCounter();
 
       if (btn) {
-        btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Đang lưu & đồng bộ ra trang chủ...';
+        btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Đang lưu & đồng bộ Web + Smart TV...';
         renderIcons(btn);
       }
 
-      await saveAll(true);
+      const saveData = await saveAll(true);
+      const syncedTop10 = Number(saveData?.top10Count ?? tvSyncState.top10Count) || Math.min(10, cleanList.length);
 
-      let toastMsg = `🔥 Đã lọc & đồng bộ ${cleanList.length} phim chuẩn ra trang chủ`;
+      let toastMsg = `🔥 Đã lọc & đồng bộ ${cleanList.length} phim chuẩn (Top 10: ${syncedTop10} phim) lên Web, Mobile & Smart TV`;
       if (removedJunk.length > 0 || removedDuplicates.length > 0) {
         toastMsg += ` · Loại ${removedJunk.length} từ chung · Bỏ ${removedDuplicates.length} trùng`;
       }
@@ -1825,12 +1956,12 @@
   let isSavingInProgress = false;
 
   async function saveAll(silent = false) {
-    if (isSavingInProgress) return;
+    if (isSavingInProgress) return null;
     const btn = document.getElementById('btnSaveTopTrends');
     const validItems = currentItems.filter(it => (it.query || it.title || it.movie_slug || '').trim().length > 0);
     if (!validItems.length) {
       if (!silent) showToast('Danh sách từ khóa không được để trống!', 'warning');
-      return;
+      return null;
     }
 
     isSavingInProgress = true;
@@ -1840,6 +1971,7 @@
       btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i> Đang đồng bộ...';
       renderIcons(btn);
     }
+    updateTvSyncUi({ state: 'syncing' });
 
     try {
       const res = await fetch('/api/admin/trends', {
@@ -1849,26 +1981,125 @@
         body: JSON.stringify({ items: validItems })
       });
       const data = await res.json();
-      if (data && data.success) {
-        if (!silent) {
-          showToast(data.message || 'Đã lưu và đồng bộ Google Trends ra trang chủ thành công!', 'success');
-        }
+      if (res.ok && data && data.success) {
         currentItems = data.items || validItems;
         lastSavedSnapshot = cloneItems(currentItems);
+        const top10Count = Number(
+          data.top10Count ?? data.tvTop10Meta?.top10Count ?? computeLocalTop10Count(currentItems)
+        ) || 0;
+        const syncedAt = data.syncedAt || data.tvTop10Meta?.syncedAt || new Date().toISOString();
+        const deliveredTvCount = Number(data.deliveredTvCount) || 0;
+        tvSyncState = {
+          top10Count,
+          syncedAt,
+          deliveredTvCount,
+          hasServerMeta: true
+        };
         setDirtyState(false);
+        updateTvSyncUi({
+          state: 'synced',
+          count: top10Count,
+          syncedAt,
+          deliveredTvCount,
+          justSynced: true
+        });
+        if (!silent) {
+          showToast(
+            data.message || `Đã lưu và đồng bộ Top 10 APhim (${top10Count} phim) lên Web, Mobile & Smart TV!`,
+            'success'
+          );
+        }
         const timeEl = document.getElementById('kpiLastSyncTime');
-        if (timeEl) timeEl.textContent = `Đồng bộ lúc ${formatTimeNow()} · 24 phim`;
+        if (timeEl) timeEl.textContent = `Đồng bộ lúc ${formatSyncTime(syncedAt)} · Top 10 TV (${top10Count})`;
         await renderTable();
         updateKpis();
         syncTextareaFromCurrentItems();
+        return data;
       } else {
+        updateTvSyncUi({ state: isDirty ? 'pending' : 'synced' });
         showToast(data?.message || 'Lỗi khi lưu Google Trends (Mã ' + res.status + ')', 'error');
+        return null;
       }
     } catch (e) {
+      updateTvSyncUi({ state: isDirty ? 'pending' : 'synced' });
       showToast('Lỗi kết nối máy chủ: ' + e.message, 'error');
+      return null;
     } finally {
       isSavingInProgress = false;
       if (btn && !silent) {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+        renderIcons(btn);
+      }
+    }
+  }
+
+  async function syncTop10ToTv() {
+    if (isSyncingTv || isSavingInProgress) return null;
+    const btn = document.getElementById('btnSyncTrendsTv');
+    const validItems = currentItems.filter(it => (it.query || it.title || it.movie_slug || '').trim().length > 0);
+    const shouldSendDraft = isDirty && validItems.length > 0;
+
+    isSyncingTv = true;
+    const originalHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<i data-lucide="loader-2" class="spin"></i><span>Đang đồng bộ Smart TV...</span>';
+      renderIcons(btn);
+    }
+    updateTvSyncUi({ state: 'syncing' });
+
+    try {
+      const payload = shouldSendDraft ? { items: validItems } : {};
+      const res = await fetch('/api/admin/trends/sync-tv', {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'same-origin',
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (res.ok && data && data.success) {
+        const top10Count = Number(
+          data.top10Count ?? data.tvTop10Meta?.top10Count ?? computeLocalTop10Count(currentItems)
+        ) || 0;
+        const syncedAt = data.syncedAt || data.tvTop10Meta?.syncedAt || new Date().toISOString();
+        const deliveredTvCount = Number(data.deliveredTvCount) || 0;
+        tvSyncState = {
+          top10Count,
+          syncedAt,
+          deliveredTvCount,
+          hasServerMeta: true
+        };
+        if (shouldSendDraft) {
+          lastSavedSnapshot = cloneItems(currentItems);
+          setDirtyState(false);
+        }
+        updateTvSyncUi({
+          state: 'synced',
+          count: top10Count,
+          syncedAt,
+          deliveredTvCount,
+          justSynced: true
+        });
+        const timeEl = document.getElementById('kpiLastSyncTime');
+        if (timeEl) timeEl.textContent = `Đồng bộ lúc ${formatSyncTime(syncedAt)} · Top 10 TV (${top10Count})`;
+        showToast(
+          `Đã đồng bộ Top 10 APhim (${top10Count} phim) lên Web, Mobile & Smart TV!`,
+          'success'
+        );
+        return data;
+      } else {
+        updateTvSyncUi({ state: isDirty ? 'pending' : 'synced' });
+        showToast(data?.message || 'Lỗi khi đồng bộ Top 10 lên Smart TV (Mã ' + res.status + ')', 'error');
+        return null;
+      }
+    } catch (e) {
+      updateTvSyncUi({ state: isDirty ? 'pending' : 'synced' });
+      showToast('Lỗi kết nối máy chủ khi đồng bộ Smart TV: ' + e.message, 'error');
+      return null;
+    } finally {
+      isSyncingTv = false;
+      if (btn) {
         btn.disabled = false;
         btn.innerHTML = originalHtml;
         renderIcons(btn);
@@ -1882,11 +2113,15 @@
     // Events are bound per element (idempotent via _bound flags) so PJAX-swapped DOM is re-bound.
     bindTextareaEvents();
     bindModalEvents();
+    const tvBar = document.getElementById('trendsTvSyncBar');
+    if (tvBar) renderIcons(tvBar);
     if (tbody.dataset.trendsInit === '1') return loadPromise || Promise.resolve();
     // New container (direct load or PJAX entry): reset page state, then load exactly once.
     activePreviewIndex = 0;
     tableFilter = 'all';
     tableSearchQuery = '';
+    isSyncingTv = false;
+    tvSyncState = { top10Count: 0, syncedAt: null, deliveredTvCount: 0, hasServerMeta: false };
     setDirtyState(false);
     rowMatchMap.clear();
     modalState.isOpen = false;
@@ -1923,7 +2158,8 @@
     filterModalResults,
     selectMovieForTrend,
     removeAssignedMovie,
-    saveAll
+    saveAll,
+    syncTop10ToTv
   });
   window.AdminTrends = window.TrendsAdmin;
 

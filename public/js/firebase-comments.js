@@ -2678,7 +2678,7 @@
 
                 <!-- Attached GIF Live Preview Card -->
                 <div class="ap-attached-gif-wrap" id="ap-gif-preview-${pid}" style="display: none;">
-                    <img id="ap-gif-preview-img-${pid}" src="" style="width: 100%; max-height: 150px; display: block; object-fit: cover; border-radius: 10px;" alt="GIF đã chọn">
+                    <img id="ap-gif-preview-img-${pid}" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width: 100%; max-height: 150px; display: block; object-fit: cover; border-radius: 10px;" alt="GIF đã chọn">
                     <button type="button" class="ap-gif-remove-btn" onclick="window.removeAttachedGif('${pid}', event)" title="Gỡ GIF">✕</button>
                 </div>
 
@@ -3502,7 +3502,7 @@
         if (ta) {
             delete ta.dataset.attachedGif;
         }
-        if (previewImg) previewImg.src = '';
+        if (previewImg) previewImg.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
         if (preview) preview.style.display = 'none';
 
         if (ta && sb) {
@@ -3764,7 +3764,7 @@
                 const preview = document.getElementById(`ap-gif-preview-${pid}`);
                 const previewImg = document.getElementById(`ap-gif-preview-img-${pid}`);
                 if (preview) preview.style.display = 'none';
-                if (previewImg) previewImg.src = '';
+                if (previewImg) previewImg.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
                 
                 const countEl = document.getElementById(`ap-count-${pid}`);
                 if (countEl) {

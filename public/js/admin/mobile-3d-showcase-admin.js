@@ -185,12 +185,12 @@
             }
         },
 
-        async loadData() {
+        async loadData(force = false) {
             const container = document.getElementById('mobileShowcaseList');
             if (!container) return;
 
-            // Render existing cached items immediately (once) if already in memory
-            if (showcaseItems && showcaseItems.length > 0) {
+            // Render existing cached items immediately (once) if already in memory and not forcing fresh fetch
+            if (!force && showcaseItems && showcaseItems.length > 0) {
                 this.renderList();
             }
 
@@ -199,7 +199,7 @@
                 const data = await res.json();
                 if (data.success && Array.isArray(data.data)) {
                     showcaseItems = data.data;
-                    this.renderList(); // skipped automatically when payload identical to cached render
+                    this.renderList(!!force); // skipped automatically when payload identical unless force=true
                 } else if (!showcaseItems.length) {
                     container.innerHTML = '<div style="color:#ef4444;text-align:center;padding:20px;">Không thể tải dữ liệu 3D Showcase</div>';
                 }
@@ -209,6 +209,43 @@
                     container.innerHTML = '<div style="color:#ef4444;text-align:center;padding:20px;">Lỗi kết nối máy chủ</div>';
                 }
             }
+        },
+
+        reloadFromServer() {
+            return this.loadData(true);
+        },
+
+        applySyncedItems(items, meta = {}) {
+            if (!Array.isArray(items)) {
+                return this.loadData(true);
+            }
+            showcaseItems = items.slice();
+            this.renderList(true);
+
+            const container = document.getElementById('mobileShowcaseList');
+            if (container) {
+                container.classList.remove('is-just-synced');
+                void container.offsetWidth;
+                container.classList.add('is-just-synced');
+                setTimeout(() => container.classList.remove('is-just-synced'), 1250);
+            }
+
+            const pill = document.getElementById('mobileSyncStatusPill');
+            const pillText = document.getElementById('mobileSyncStatusText');
+            if (pill && pillText) {
+                let timeStr = '';
+                try {
+                    const dt = meta && meta.syncedAt ? new Date(meta.syncedAt) : new Date();
+                    if (!isNaN(dt.getTime())) {
+                        timeStr = dt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    }
+                } catch (_) {}
+                pillText.textContent = `Đã đồng bộ từ Hero Desktop (${showcaseItems.length} phim)${timeStr ? ' · ' + timeStr : ''}`;
+                pill.style.display = 'inline-flex';
+                renderIcons(pill);
+            }
+
+            return showcaseItems.length;
         },
 
         renderList(force = false) {

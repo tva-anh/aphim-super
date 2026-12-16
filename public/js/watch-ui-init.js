@@ -18,9 +18,9 @@
                             navigator.clipboard.writeText(url).then(() => {
                                 if (window.GamificationCore) {
                                     window.GamificationCore.progressDailyMission('share', 1);
-                                    window.GamificationCore.showGamificationToast('??  sao chép lin k?t phim vo b? nh? t?m! (+Nhi?m v? Ngy)', 'reward');
+                                    window.GamificationCore.showGamificationToast('🔗 Đã sao chép liên kết phim vào bộ nhớ tạm! (+Nhiệm vụ Ngày)', 'reward');
                                 } else if (typeof showToast === 'function') {
-                                    showToast(' sao chép lin k?t phim!', 'success');
+                                    showToast('Đã sao chép liên kết phim!', 'success');
                                 }
                             }).catch(() => fallbackShare(url));
                         } else {
@@ -32,11 +32,11 @@
                         if (navigator.clipboard && navigator.clipboard.writeText) {
                             navigator.clipboard.writeText(url).then(() => {
                                 if (typeof showCustomAlert === 'function') {
-                                    showCustomAlert('??  sao chép lin k?t phim vo b? nh? t?m!', 'success');
+                                    showCustomAlert('🔗 Đã sao chép liên kết phim vào bộ nhớ tạm!', 'success');
                                 } else if (typeof showToast === 'function') {
-                                    showToast('??  sao chép lin k?t phim!', 'success');
+                                    showToast('🔗 Đã sao chép liên kết phim!', 'success');
                                 } else {
-                                    alert('??  sao chép lin k?t phim!');
+                                    alert('🔗 Đã sao chép liên kết phim!');
                                 }
                             }).catch(() => {
                                 prompt('Sao chép liên kết phim để chia sẻ:', url);
