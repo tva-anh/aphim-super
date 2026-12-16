@@ -6,7 +6,7 @@
 const { mongoose } = require('../lib/mongodb');
 
 const SiteSettingSchema = new mongoose.Schema({
-    key: { type: String, required: true, unique: true, index: true },
+    key: { type: String, required: true, unique: true },
     value: { type: mongoose.Schema.Types.Mixed, default: null }
 }, {
     timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }

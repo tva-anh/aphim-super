@@ -8,8 +8,7 @@ const TvDeviceSessionSchema = new mongoose.Schema({
     session_id: {
         type: String,
         required: true,
-        unique: true,
-        index: true
+        unique: true
     },
     user_id: {
         type: String,

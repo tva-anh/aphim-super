@@ -2,10 +2,12 @@
 <html class="dark" lang="vi">
 <head>
 <%- include('partials/head') %>
-<link rel="preconnect" href="https://phim.nguonc.com" crossorigin>
+<% if (typeof primaryStreamOrigin !== 'undefined' && primaryStreamOrigin) { %>
+<link rel="preconnect" href="<%= primaryStreamOrigin %>" crossorigin>
+<% } %>
+<link rel="preconnect" href="https://p25.streamvsmov.com" crossorigin>
+<link rel="preconnect" href="https://vicdn.cc" crossorigin>
 <link rel="preconnect" href="https://phimapi.com" crossorigin>
-<link rel="preconnect" href="https://vip.opstream16.com" crossorigin>
-<link rel="dns-prefetch" href="https://s1.phim128.tv">
 <link rel="stylesheet" href="/css/watch-page.css?v=20261211cinema2" />
 <link rel="stylesheet" href="/css/watch-inline-extracted.css?v=20261212seo" />
 </head>
@@ -876,6 +878,7 @@ const ssrWatchInCatalog = typeof bilingualSlugs !== 'undefined' && bilingualSlug
 );
 %>
 window.__SSR_IS_BILINGUAL__ = <%- JSON.stringify(Boolean((typeof activeVariant !== 'undefined' && activeVariant === 'song-ngu') || ssrWatchHasBilServer || ssrWatchInCatalog || isBilingualWatchMovie)) %>;
+window.__SSR_MERGED_COMPLETE__ = <%= Boolean(typeof ssrMergedComplete !== 'undefined' && ssrMergedComplete) %>;
 // ⚡ Kết nối sớm (Preconnect) ngay lập tức tới đúng Domain chứa luồng video của phim này
 (function preconnectMovieOrigins() {
 try {
@@ -914,14 +917,14 @@ không bị 13 script phụ ở footer (user-ui, gamification, telegram, catfish
 <script src="/js/hls.min.js?v=1.5.20" defer></script>
 <script src="/js/api.js?v=108" defer></script>
 <script src="/js/user.js?v=101" defer></script>
-<script src="/js/watch.js?v=20261216perf1" defer></script>
+<script src="/js/watch.js?v=20261217perf5" defer></script>
 <%- include('partials/footer') %>
 <script src="/js/rating.js?v=100" defer></script>
 <script src="/js/tmdb-api.js?v=20261205" defer></script>
 <script src="/js/playlist-service.js?v=215" defer></script>
 <script src="/js/playlist-modal.js?v=215" defer></script>
 <script src="/js/watch-ui-init.js?v=20261216perf1" defer></script>
-<script src="/js/watch-server-ping.js?v=20261216perf2" defer></script>
+<script src="/js/watch-server-ping.js?v=20261217perf3" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js" async></script>
 <script>
 (function () {

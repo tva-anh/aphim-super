@@ -5,7 +5,7 @@
 const { mongoose } = require('../lib/mongodb');
 
 const MovieOverrideSchema = new mongoose.Schema({
-    slug:          { type: String, required: true, unique: true, index: true },
+    slug:          { type: String, required: true, unique: true },
     is_hidden:     { type: Boolean, default: false, index: true },
     hide_reason:   { type: String, default: '' },
     hidden_by:     { type: String, default: '' },   // admin user_id

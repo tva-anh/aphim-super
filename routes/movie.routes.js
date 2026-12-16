@@ -215,7 +215,7 @@ router.post('/hide', requireAdmin, async (req, res) => {
         await MovieOverride.findOneAndUpdate(
             { slug },
             { slug, is_hidden: true, hide_reason: reason, hidden_by: req.admin.id, hidden_at: new Date() },
-            { upsert: true, new: true }
+            { upsert: true, returnDocument: 'after' }
         );
         invalidateHiddenListCache();
         if (typeof global.invalidateSsrListingCache === 'function') global.invalidateSsrListingCache();

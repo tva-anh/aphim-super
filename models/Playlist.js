@@ -12,7 +12,7 @@ const PlaylistItemSchema = new mongoose.Schema({
 }, { _id: false });
 
 const PlaylistSchema = new mongoose.Schema({
-    user_id:    { type: String, required: true, unique: true, index: true },
+    user_id:    { type: String, required: true, unique: true },
     playlists:  { type: [PlaylistItemSchema], default: [] },
     updated_at: { type: Date, default: Date.now }
 }, {

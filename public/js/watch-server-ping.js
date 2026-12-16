@@ -11,20 +11,69 @@
     let isPinging = false;
     let currentTriggerEl = null;
 
+    // Helper: Chuẩn hóa số tập để khớp chính xác giữa các nhà cung cấp ("Tập 01" vs "1" vs "tap-1")
+    function extractEpNum(val) {
+        if (!val) return null;
+        const m = String(val).match(/(\d+)/);
+        return m ? parseInt(m[1], 10) : null;
+    }
+
+    function deriveVsmovM3u8ForPing(embedUrl) {
+        if (!embedUrl || typeof embedUrl !== 'string') return '';
+        const m = embedUrl.trim().match(/^https?:\/\/(v\d+\.streamvsmov\.com)\/video\/([a-zA-Z0-9_-]+)/i);
+        return m ? `https://${m[1]}/stream/${m[2]}/master.m3u8` : '';
+    }
+
     // Helper: Lấy link m3u8 để đo ping của 1 máy chủ
     function getServerTestUrl(server, targetEpName) {
         if (!server || !server.server_data || !server.server_data.length) return '';
         const list = server.server_data;
-        // Ưu tiên tập đang xem hiện tại
+        let ep = null;
+        // Ưu tiên tập đang xem hiện tại (khớp chuỗi hoặc khớp số tập)
         if (targetEpName) {
-            const ep = list.find(e => e.name === targetEpName || e.slug === targetEpName);
-            if (ep && ep.link_m3u8) return ep.link_m3u8;
+            const targetNum = extractEpNum(targetEpName);
+            ep = list.find(e => e && (e.name === targetEpName || e.slug === targetEpName))
+                || (targetNum !== null ? list.find(e => e && (extractEpNum(e.slug) === targetNum || extractEpNum(e.name) === targetNum)) : null);
         }
-        // Fallback tập đầu tiên
-        return list[0]?.link_m3u8 || list[0]?.link_embed || '';
+        if (!ep) ep = list[0];
+        if (!ep) return '';
+        if (ep.link_m3u8 && typeof ep.link_m3u8 === 'string' && ep.link_m3u8.trim()) {
+            return ep.link_m3u8.trim();
+        }
+        const vsmovM3u8 = deriveVsmovM3u8ForPing(ep.link_embed);
+        if (vsmovM3u8) return vsmovM3u8;
+        return (ep.link_embed || '').trim();
     }
 
-    // Helper: Đo độ trễ HTTP đến URL (Qua backend proxy để tránh trình duyệt báo đỏ lỗi CORS từ CDN bên ngoài)
+    // Kiểm tra CDN hỗ trợ CORS trực tiếp từ trình duyệt (đo đúng độ trễ thật từ máy người dùng, tránh VPS bị KKPhim chặn 503)
+    function canDirectCorsPing(url) {
+        if (!url || typeof url !== 'string') return false;
+        if (url.startsWith('/api/stream/')) return true;
+        try {
+            const parsed = new URL(url, window.location.origin);
+            if (parsed.origin === window.location.origin && parsed.pathname.startsWith('/api/stream/')) return true;
+            const host = parsed.hostname.toLowerCase();
+            if (host.endsWith('.r2.dev') || host === 'r2.dev') return true;
+            if ((host === 'streamvsmov.com' || host.endsWith('.streamvsmov.com')) && parsed.pathname.includes('/stream/')) {
+                return window.location.protocol === 'https:';
+            }
+            if (host === 'vicdn.cc' || host.endsWith('.vicdn.cc') || host.endsWith('vicdn-cc.pages.dev')) return true;
+            if (/(?:^|\.)kkphimplayer\d*\./i.test(host) || /(?:^|\.)kkphim/i.test(host) || /(?:^|\.)kvp\d+\./i.test(host)) return true;
+        } catch (_) {}
+        return false;
+    }
+
+    function isKkphimOrKvpUrl(url) {
+        if (!url || typeof url !== 'string') return false;
+        try {
+            const host = new URL(url, window.location.origin).hostname.toLowerCase();
+            return /(?:^|\.)kkphimplayer\d*\./i.test(host) || /(?:^|\.)kkphim/i.test(host) || /(?:^|\.)kvp\d+\./i.test(host);
+        } catch (_) {
+            return /kkphim|kvp\d+\./i.test(url);
+        }
+    }
+
+    // Helper: Đo độ trễ HTTP đến URL (Đo trực tiếp với CDN CORS-open / KKPhim; qua backend proxy với embed/host khác để tránh báo đỏ CORS)
     async function measureHttpPing(url) {
         if (!url) return { ok: false, ping: -1, status: 'error', text: 'Không khả dụng' };
 
@@ -36,24 +85,63 @@
 
         let pingResult = null;
 
-        try {
+        if (canDirectCorsPing(url)) {
+            const t0 = performance.now();
             const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 3500);
-            const proxyRes = await fetch(`/api/movies/ping-server?url=${encodeURIComponent(url)}`, {
-                cache: 'no-store',
-                signal: controller.signal
-            });
-            clearTimeout(timeoutId);
-            const json = await proxyRes.json();
-            if (json && json.success && (json.ok || (json.latency > 0 && json.status !== 404 && json.status !== 502 && json.status !== 503))) {
-                pingResult = formatPingData(json.latency || 120, true);
-            } else if (json && json.latency && json.latency > 0) {
-                pingResult = formatPingData(json.latency, true);
-            } else {
-                pingResult = { ok: false, ping: -1, status: 'error', text: 'Chậm/Lỗi' };
+            const timeoutId = setTimeout(() => controller.abort(), 3200);
+            try {
+                let res = await fetch(url, {
+                    method: 'HEAD',
+                    mode: 'cors',
+                    cache: 'no-store',
+                    signal: controller.signal
+                });
+                if (res.status === 405 || res.status === 501) {
+                    res = await fetch(url, {
+                        method: 'GET',
+                        mode: 'cors',
+                        cache: 'no-store',
+                        signal: controller.signal
+                    });
+                    // Không cần đọc toàn bộ body — hủy stream sớm để tiết kiệm băng thông
+                    try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel(); } catch (_) {}
+                }
+                clearTimeout(timeoutId);
+                const elapsed = Math.max(1, Math.round(performance.now() - t0));
+                if (res.ok || (res.status >= 200 && res.status < 400)) {
+                    pingResult = formatPingData(elapsed, true);
+                } else {
+                    pingResult = { ok: false, ping: -1, status: 'error', text: `Lỗi ${res.status}` };
+                }
+            } catch (err) {
+                clearTimeout(timeoutId);
+                if (isKkphimOrKvpUrl(url)) {
+                    // Không fallback sang VPS proxy vì VPS bị KKPhim/KVP chặn 503
+                    pingResult = { ok: false, ping: -1, status: 'error', text: 'Chậm/Lỗi' };
+                }
             }
-        } catch (err) {
-            pingResult = { ok: false, ping: -1, status: 'error', text: 'Mất kết nối' };
+        }
+
+        if (!pingResult) {
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 3200);
+                const proxyRes = await fetch(`/api/movies/ping-server?url=${encodeURIComponent(url)}`, {
+                    cache: 'no-store',
+                    signal: controller.signal
+                });
+                clearTimeout(timeoutId);
+                const json = await proxyRes.json();
+                if (json && json.success && (json.ok || (json.latency > 0 && json.status !== 404 && json.status !== 502 && json.status !== 503))) {
+                    pingResult = formatPingData(json.latency || 120, true);
+                } else if (json && json.latency && json.latency > 0 && json.status !== 404 && json.status !== 502 && json.status !== 503) {
+                    pingResult = formatPingData(json.latency, true);
+                } else {
+                    pingResult = { ok: false, ping: -1, status: 'error', text: 'Chậm/Lỗi' };
+                }
+            } catch (err) {
+                pingResult = { ok: false, ping: -1, status: 'error', text: 'Mất kết nối' };
+            }
         }
 
         pingCache.set(url, { time: Date.now(), data: pingResult });
@@ -374,6 +462,12 @@
             const totalEps = server.server_data ? server.server_data.length : 0;
             const epText = totalEps === 1 ? '1 tập' : `${totalEps} tập`;
             const isActive = index === activeServerIdx;
+            const speedTier = (typeof window.getServerSpeedTier === 'function')
+                ? window.getServerSpeedTier(server, currentEpName)
+                : 99;
+            const fastPill = speedTier <= 1
+                ? `<span style="display:inline-flex;align-items:center;padding:1px 5px;border-radius:9999px;background:rgba(16,185,129,0.20);border:1px solid rgba(52,211,153,0.42);color:#6ee7b7 !important;-webkit-text-fill-color:#6ee7b7 !important;font-size:9.5px;font-weight:800;letter-spacing:0.2px;flex-shrink:0;">${speedTier === 0 ? 'VIP' : 'FAST'}</span>`
+                : '';
 
             // Đọc kết quả ping từ cache nếu đã đo
             const testUrl = getServerTestUrl(server, currentEpName);
@@ -401,6 +495,7 @@
                         <div class="min-w-0 text-left">
                             <div class="font-bold flex items-center gap-1.5 truncate leading-tight">
                                 <span class="server-title-text" style="color: ${isActive ? '#fcd576' : '#ffffff'} !important; -webkit-text-fill-color: ${isActive ? '#fcd576' : '#ffffff'} !important; font-size: 13px; font-weight: ${isActive ? '800' : '600'}; text-shadow: 0 1px 3px rgba(0,0,0,0.5);">${title}</span>
+                                ${fastPill}
                                 ${isActive ? '<span style="color: #fcd576 !important; -webkit-text-fill-color: #fcd576 !important; font-size: 11.5px; font-weight: 900; margin-left: 2px; text-shadow: 0 1px 3px rgba(0,0,0,0.5);">✓</span>' : ''}
                             </div>
                             <div class="server-subtext flex items-center gap-1.5 mt-0.5" style="font-size: 11px; color: #cbd5e1 !important; -webkit-text-fill-color: #cbd5e1 !important; text-shadow: 0 1px 2px rgba(0,0,0,0.4);">
@@ -568,6 +663,15 @@
             if (modal && modal.style.display !== 'none') {
                 window.closeServerPingModal();
             }
+        }
+    });
+
+    // Đồng bộ badge khi watch.js gộp thêm server nền
+    window.addEventListener('aphim:serversUpdated', () => {
+        updateServerCountBadge();
+        const modal = document.getElementById('serverPingModal');
+        if (modal && modal.style.display === 'block') {
+            renderServerPingList();
         }
     });
 

@@ -9,6 +9,7 @@ const { supabaseAdmin } = require('../lib/supabase');
 const AdminLog = require('../models/AdminLog');
 const SiteSetting = require('../models/SiteSetting');
 const tvFleet = require('../lib/tvFleet.service');
+const upstreamBreaker = require('../lib/upstreamBreaker');
 const { uploadAdminInterestImage } = require('../lib/adminMediaStorage');
 
 // ── In-Memory SWR Cache cho các settings & backdrops endpoints (0ms RAM + single-flight + bounded) ──
@@ -119,8 +120,8 @@ async function fetchPublicSettingsData() {
             allowComments:   settings.allow_comments   !== false && settings.allow_comments !== 'false'
         },
         content: {
-            apiBase:            settings.api_primary   || 'https://ophim1.com/v1/api',
-            apiSecondary:       settings.api_secondary || 'https://phim.nguonc.com/api',
+            apiBase:            settings.api_primary   || 'https://phimapi.com/v1/api',
+            apiSecondary:       settings.api_secondary || 'https://phimapi.com',
             enablePhimX:        settings.enable_phim_x === true
         }
     };
@@ -138,8 +139,8 @@ router.get('/public', async (req, res) => {
                 allowComments: true
             },
             content: {
-                apiBase: 'https://ophim1.com/v1/api',
-                apiSecondary: 'https://phim.nguonc.com/api',
+                apiBase: 'https://phimapi.com/v1/api',
+                apiSecondary: 'https://phimapi.com',
                 enablePhimX: false
             }
         };
@@ -1287,7 +1288,28 @@ router.get('/movie-backdrops', async (req, res) => {
                     (movieRoutes && typeof movieRoutes.fetchPhimApiCached === 'function')
                         ? movieRoutes.fetchPhimApiCached(`/phim/${encodeURIComponent(slug)}`)
                         : fetchJsonWithTimeout(`https://phimapi.com/phim/${encodeURIComponent(slug)}`, 3500),
-                    fetchJsonWithTimeout(`https://ophim1.com/phim/${encodeURIComponent(slug)}`, 3500),
+                    upstreamBreaker.isOpen('ophim')
+                        ? Promise.resolve(null)
+                        : (async () => {
+                            const controller = new AbortController();
+                            const timer = setTimeout(() => controller.abort(), 3500);
+                            try {
+                                const res = await fetch(`https://ophim1.com/phim/${encodeURIComponent(slug)}`, { signal: controller.signal });
+                                if (!res.ok) {
+                                    if (upstreamBreaker.shouldTripStatus(res.status)) {
+                                        upstreamBreaker.trip('ophim', `HTTP ${res.status}`);
+                                    }
+                                    return null;
+                                }
+                                upstreamBreaker.recordSuccess('ophim');
+                                return await res.json();
+                            } catch (err) {
+                                upstreamBreaker.trip('ophim', err?.name || err?.message || 'network_error');
+                                return null;
+                            } finally {
+                                clearTimeout(timer);
+                            }
+                        })(),
                     (movieRoutes && typeof movieRoutes.fetchFromMoMoCinema === 'function')
                         ? movieRoutes.fetchFromMoMoCinema()
                         : Promise.resolve(null)

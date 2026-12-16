@@ -457,7 +457,7 @@ router.post('/register', registerLimiter, async (req, res) => {
             mongoDoc = await Gamification.findOneAndUpdate(
                 { user_id: data.user.id },
                 { $set: { gender, name_icon: nameIcon, updated_at: new Date() } },
-                { upsert: true, new: true, setDefaultsOnInsert: true }
+                { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
             ).lean();
         } catch (gerr) {
             console.warn('[Auth] Register MongoDB profile mirror warn:', gerr.message);
@@ -1204,7 +1204,7 @@ const handleUpdateProfile = async (req, res) => {
                 const mongoRes = await Gamification.findOneAndUpdate(
                     { user_id: userId },
                     { $set: mongoPatch, $inc: { profile_version: 1 } },
-                    { upsert: true, new: true, setDefaultsOnInsert: true }
+                    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
                 ).lean();
                 if (mongoRes) {
                     savedMongoDoc = mongoRes;

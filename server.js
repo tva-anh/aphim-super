@@ -49,6 +49,8 @@ const {
     validateSafeUpstreamUrl,
     originIpShieldMiddleware
 } = require('./lib/securityShield');
+const upstreamBreaker = require('./lib/upstreamBreaker');
+const streamRanker = require('./lib/streamRanker');
 
 // ==========================================
 // 🩺 EVENT-LOOP & MEMORY HEALTH MONITOR (P1-5)
@@ -146,25 +148,36 @@ function boundedMapTouch(map, key) {
     return val;
 }
 
-// ⚡ Circuit Breaker 5 phút cho ophim1.com (tránh lặp request vô ích khi nguồn trả 404 / "website has been stopped")
-const OPHIM_CIRCUIT_COOLDOWN_MS = 5 * 60 * 1000;
-let _ophimCircuitOpenUntil = 0;
+// ⚡ Shared Circuit Breakers cho upstream chết/chặn IP VPS (ophim 30m, nguonc 30m, tophim 15m)
+const OPHIM_CIRCUIT_COOLDOWN_MS = 30 * 60 * 1000;
+const NGUONC_CIRCUIT_COOLDOWN_MS = 30 * 60 * 1000;
 
 function isOphimCircuitOpen() {
-    return Date.now() < _ophimCircuitOpenUntil;
+    return upstreamBreaker.isOpen('ophim');
 }
 
 function tripOphimCircuit(reason = '') {
-    const now = Date.now();
-    const wasOpen = now < _ophimCircuitOpenUntil;
-    _ophimCircuitOpenUntil = now + OPHIM_CIRCUIT_COOLDOWN_MS;
-    if (!wasOpen) {
-        console.warn(`[CircuitBreaker] ophim1.com tạm ngắt 5 phút (${reason || '404/stopped'})`);
-    }
+    upstreamBreaker.trip('ophim', reason || '404/stopped', OPHIM_CIRCUIT_COOLDOWN_MS);
+}
+
+function isNguoncCircuitOpen() {
+    return upstreamBreaker.isOpen('nguonc');
+}
+
+function tripNguoncCircuit(reason = '') {
+    upstreamBreaker.trip('nguonc', reason || '403/timeout', NGUONC_CIRCUIT_COOLDOWN_MS);
+}
+
+function isTophimCircuitOpen() {
+    return upstreamBreaker.isOpen('tophim');
+}
+
+function tripTophimCircuit(reason = '') {
+    upstreamBreaker.trip('tophim', reason || '403/timeout');
 }
 
 function isOphimDeadResponse(status, data) {
-    if (status === 404 || status === 410 || status === 451 || status >= 500) return true;
+    if (upstreamBreaker.shouldTripStatus(status) || status === 451) return true;
     if (typeof data === 'string') {
         const lower = data.toLowerCase();
         if (lower.includes('website has been stopped') || lower.includes('404 not found') || lower.includes('<html')) {
@@ -172,6 +185,33 @@ function isOphimDeadResponse(status, data) {
         }
     }
     return false;
+}
+
+function isNguoncBlockedResponse(status, data) {
+    const s = Number(status) || 0;
+    if (s === 403 || s === 410 || s === 451 || s >= 500) return true;
+    if (typeof data === 'string') {
+        const lower = data.toLowerCase();
+        if (lower.includes('<html') || lower.includes('just a moment') || lower.includes('cloudflare') || lower.includes('access denied')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function isTransientNetworkError(err) {
+    if (!err) return false;
+    const code = String(err.code || '').toUpperCase();
+    const msg = String(err.message || '').toLowerCase();
+    return (
+        code === 'ECONNABORTED' ||
+        code === 'ETIMEDOUT' ||
+        code === 'ENOTFOUND' ||
+        code === 'ECONNREFUSED' ||
+        code === 'ECONNRESET' ||
+        msg.includes('timeout') ||
+        msg.includes('socket hang up')
+    );
 }
 const { Server } = require('socket.io');
 const server = http.createServer({ maxHeaderSize: 65536 }, app);
@@ -2623,10 +2663,503 @@ app.get('/api/actor-avatar', async (req, res) => {
 // ==========================================
 const vsmovCache = new Map();
 const _vsmovInflight = new Map();
+const _vsmovFastInflight = new Map();
 const MAX_VSMOV_CACHE = 800;
 const nguoncCache = new Map();
 const MAX_NGUONC_CACHE = 800;
+const sofaflixFastCache = new Map();
+const _sofaflixFastInflight = new Map();
+const MAX_SOFAFLIX_FAST_CACHE = 800;
 const customStreams = require('./lib/customStreams');
+
+function normalizeEpMatchKey(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (!s) return '';
+    if (s === 'full' || s === 'tap-full' || s === 'tập full' || s === 'bản full') return 'full';
+    const stripped = s.replace(/^(?:tập|tap|ep|episode)[\s\-_:]*/i, '').trim();
+    if (/^\d+$/.test(stripped)) return String(parseInt(stripped, 10));
+    return stripped || s;
+}
+
+function findMatchingEpisode(serverData, cleanEp) {
+    if (!Array.isArray(serverData) || serverData.length === 0) return null;
+    if (!cleanEp) return serverData[0];
+    const targetKey = normalizeEpMatchKey(cleanEp);
+    if (!targetKey) return serverData[0];
+    const hit = serverData.find(ep => {
+        if (!ep) return false;
+        const slugKey = normalizeEpMatchKey(ep.slug);
+        const nameKey = normalizeEpMatchKey(ep.name);
+        return slugKey === targetKey || nameKey === targetKey;
+    });
+    return hit || null;
+}
+
+function serverHasRequestedEpisode(server, cleanEp) {
+    if (!server || !Array.isArray(server.server_data) || server.server_data.length === 0) return false;
+    if (!cleanEp) return true;
+    return Boolean(findMatchingEpisode(server.server_data, cleanEp));
+}
+
+function normalizeExternalServersResult(raw) {
+    if (!raw) return [];
+    let list = [];
+    if (Array.isArray(raw)) {
+        list = raw;
+    } else if (Array.isArray(raw.episodes)) {
+        list = raw.episodes;
+    } else if (Array.isArray(raw.servers)) {
+        list = raw.servers;
+    } else if (Array.isArray(raw.server_data)) {
+        list = [raw];
+    }
+    return list.filter(s => s && Array.isArray(s.server_data) && s.server_data.length > 0);
+}
+
+function unwrapProxyTargetUrl(rawUrl) {
+    const s = String(rawUrl || '').trim();
+    if (!s) return '';
+    if (s.includes('/api/proxy/') && s.includes('url=')) {
+        try {
+            const qIdx = s.indexOf('?');
+            if (qIdx !== -1) {
+                const target = new URLSearchParams(s.slice(qIdx + 1)).get('url');
+                if (target) return target.trim();
+            }
+        } catch (_) {}
+    }
+    return s;
+}
+
+function detectServerLangTag(server) {
+    const raw = `${server?.server_name || ''} ${server?.original_server_name || ''}`.toLowerCase();
+    if (raw.includes('song ngữ') || raw.includes('song ngu') || raw.includes('bilingual')) return 'song-ngu';
+    if (raw.includes('thuyết minh') || raw.includes('thuyet minh') || raw.includes('vicdn-female') || raw.includes('vicdn-male') || /\btm\b/.test(raw)) return 'thuyet-minh';
+    if (raw.includes('lồng tiếng') || raw.includes('long tieng') || /\blt\b/.test(raw)) return 'long-tieng';
+    return 'vietsub';
+}
+
+function getLangDisplayLabel(langTag) {
+    if (langTag === 'song-ngu') return 'Song Ngữ';
+    if (langTag === 'thuyet-minh') return 'Thuyết Minh';
+    if (langTag === 'long-tieng') return 'Lồng Tiếng';
+    return 'Vietsub';
+}
+
+const CATALOG_SEASON_SUFFIX_RE = /^(?:phan|season|ss|tap|part|mua)(?:-\d+|\d+)$/i;
+
+function lookupLocalNameHints(cleanSlug) {
+    const targetSlug = String(cleanSlug || '').trim().toLowerCase();
+    let name = '';
+    let originName = '';
+    let matchedSlug = '';
+    try {
+        if (typeof movieMetadataCache !== 'undefined') {
+            const mHit = movieMetadataCache.get(targetSlug);
+            if (mHit && mHit.data) {
+                if (mHit.data.name) name = String(mHit.data.name).trim();
+                if (mHit.data.origin_name) originName = String(mHit.data.origin_name).trim();
+                matchedSlug = targetSlug;
+            }
+        }
+    } catch (_) {}
+    try {
+        if (!name && typeof seoCatalogMap !== 'undefined') {
+            const cHit = seoCatalogMap.get(targetSlug);
+            if (cHit && cHit.name) {
+                name = String(cHit.name).trim();
+                matchedSlug = String(cHit.slug || targetSlug).trim().toLowerCase();
+            }
+            if (!originName && cHit && cHit.origin_name) originName = String(cHit.origin_name).trim();
+        }
+    } catch (_) {}
+    // Guarded hyphen-boundary prefix/suffix fallback (e.g. 'toi-ac-ngo-ngan' -> 'toi-ac-ngo-ngan-toi-pham-iq-thap')
+    // Guarded to >= 8 chars and >= 3 tokens so short slugs (e.g. 'me-min') never false-match unrelated titles
+    try {
+        if (!name && targetSlug.length >= 8 && typeof seoCatalogList !== 'undefined' && Array.isArray(seoCatalogList)) {
+            const tokens = targetSlug.split('-').filter(Boolean);
+            if (tokens.length >= 3) {
+                const hasSeasonTag = /(?:^|-)(?:phan|season|ss|mua)-?\d+(?:$|-)/i.test(targetSlug);
+                let bestMatch = null;
+                let bestScore = 0;
+                for (let i = 0; i < seoCatalogList.length; i++) {
+                    const item = seoCatalogList[i];
+                    if (!item || !item.slug) continue;
+                    const mSlug = String(item.slug).trim().toLowerCase();
+                    if (!mSlug || mSlug === targetSlug) continue;
+                    let score = 0;
+                    if (mSlug.startsWith(`${targetSlug}-`)) {
+                        const rest = mSlug.slice(targetSlug.length + 1);
+                        if (hasSeasonTag || !CATALOG_SEASON_SUFFIX_RE.test(rest)) {
+                            score = 95 - Math.min(20, Math.floor(rest.length / 4));
+                        }
+                    } else if (mSlug.endsWith(`-${targetSlug}`)) {
+                        const lead = mSlug.slice(0, mSlug.length - targetSlug.length - 1);
+                        if (lead.length >= 3) {
+                            score = 88 - Math.min(20, Math.floor(lead.length / 4));
+                        }
+                    }
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestMatch = item;
+                    }
+                }
+                if (bestMatch) {
+                    if (bestMatch.name) name = String(bestMatch.name).trim();
+                    if (bestMatch.origin_name) originName = String(bestMatch.origin_name).trim();
+                    matchedSlug = String(bestMatch.slug).trim().toLowerCase();
+                }
+            }
+        }
+    } catch (_) {}
+    return { name, originName, matchedSlug };
+}
+
+function mergeDeduplicateAndRankServers(serverLists, { isSingle = false, preserveCustom = false } = {}) {
+    const rawServers = [];
+    for (const grp of (Array.isArray(serverLists) ? serverLists : [])) {
+        for (const srv of normalizeExternalServersResult(grp)) {
+            rawServers.push(srv);
+        }
+    }
+    if (rawServers.length === 0) return [];
+
+    // Enrich VSMov embeds -> direct native link_m3u8 while preserving link_embed
+    const enriched = streamRanker.enrichVsmovEpisodes(rawServers);
+
+    const byKey = new Map();
+    const order = [];
+
+    for (const srv of enriched) {
+        const cleanedData = (srv.server_data || [])
+            .filter(ep => ep && (ep.link_m3u8 || ep.link_embed))
+            .map(ep => ({
+                name: ep.name || 'Tập 1',
+                slug: ep.slug || 'tap-1',
+                link_m3u8: String(ep.link_m3u8 || '').trim(),
+                link_embed: String(ep.link_embed || '').trim(),
+                subtitles: Array.isArray(ep.subtitles) ? ep.subtitles : []
+            }));
+        if (cleanedData.length === 0) continue;
+        if (isSingle && cleanedData.length > 1 && srv._allowMismatch !== true && !srv._isPrimary) {
+            continue;
+        }
+
+        const sample = cleanedData[0];
+        const primaryUrl = unwrapProxyTargetUrl(sample.link_m3u8 || sample.link_embed || '').toLowerCase();
+        const langTag = detectServerLangTag(srv);
+        const dedupKey = `${langTag}|${primaryUrl}`;
+
+        const rawCombinedName = `${srv.server_name || ''} ${srv.original_server_name || ''}`.toLowerCase();
+        const hasLangKeyword = /vietsub|song ngữ|song ngu|bilingual|thuyết minh|thuyet minh|lồng tiếng|long tieng/.test(rawCombinedName);
+        const preferredOrigName = (srv.server_name && /vietsub|song ngữ|song ngu|thuyết minh|thuyet minh|lồng tiếng|long tieng/i.test(srv.server_name))
+            ? String(srv.server_name).trim()
+            : (hasLangKeyword ? String(srv.original_server_name || srv.server_name).trim() : getLangDisplayLabel(langTag));
+
+        const candidate = {
+            ...srv,
+            original_server_name: preferredOrigName,
+            server_data: cleanedData
+        };
+
+        if (!byKey.has(dedupKey)) {
+            byKey.set(dedupKey, candidate);
+            order.push(dedupKey);
+        } else {
+            const existing = byKey.get(dedupKey);
+            const existSubCount = (existing.server_data[0]?.subtitles || []).length;
+            const candSubCount = (candidate.server_data[0]?.subtitles || []).length;
+            const existTier = streamRanker.getServerSpeedTier(existing);
+            const candTier = streamRanker.getServerSpeedTier(candidate);
+
+            const preferCandidate =
+                candidate.server_data.length > existing.server_data.length ||
+                (candidate.server_data.length === existing.server_data.length && candTier < existTier) ||
+                (candidate.server_data.length === existing.server_data.length && candTier === existTier && candSubCount > existSubCount);
+
+            if (preferCandidate) {
+                // Preserve any subtitles from existing onto candidate if candidate lacks them
+                if (existSubCount > 0 && candSubCount === 0) {
+                    candidate.server_data = candidate.server_data.map((ep, idx) => {
+                        const oldEp = existing.server_data[idx];
+                        return (oldEp && Array.isArray(oldEp.subtitles) && oldEp.subtitles.length > 0 && (!ep.subtitles || ep.subtitles.length === 0))
+                            ? { ...ep, subtitles: oldEp.subtitles }
+                            : ep;
+                    });
+                }
+                byKey.set(dedupKey, candidate);
+            } else if (candSubCount > 0 && existSubCount === 0) {
+                existing.server_data = existing.server_data.map((ep, idx) => {
+                    const newEp = candidate.server_data[idx];
+                    return (newEp && Array.isArray(newEp.subtitles) && newEp.subtitles.length > 0 && (!ep.subtitles || ep.subtitles.length === 0))
+                        ? { ...ep, subtitles: newEp.subtitles }
+                        : ep;
+                });
+            }
+        }
+    }
+
+    const deduped = order.map(k => byKey.get(k)).filter(Boolean);
+    const sorted = preserveCustom
+        ? deduped
+        : streamRanker.sortServersBySpeed(deduped);
+
+    // Format clear, transparent labels (never bury VSMov/ViCDN as "Nguồn 3")
+    const baseLabels = sorted.map((srv) => {
+        const sampleEp = srv.server_data.find(e => e && (e.link_m3u8 || e.link_embed)) || srv.server_data[0];
+        const sampleUrl = String(sampleEp?.link_m3u8 || sampleEp?.link_embed || '');
+        const fam = streamRanker.getStreamCdnFamily(sampleUrl);
+        const tier = streamRanker.getServerSpeedTier(srv);
+        const langTag = detectServerLangTag(srv);
+        const langLabel = getLangDisplayLabel(langTag);
+
+        if (srv._isCustom || tier === 0 || fam === 'r2') {
+            return { langLabel, cdnTag: 'VIP Fast', preserveRaw: Boolean(srv._isCustom && srv.server_name && !/^nguồn\s*\d+$/i.test(srv.server_name)) };
+        }
+        if (fam === 'vsmov' || srv._provider === 'vsmov') {
+            return { langLabel, cdnTag: 'VSMov', preserveRaw: false };
+        }
+        if (fam === 'vicdn' || srv._provider === 'vicdn') {
+            return { langLabel, cdnTag: 'ViCDN', preserveRaw: false };
+        }
+        if (fam === 'kkphim' || srv._provider === 'phimapi') {
+            return { langLabel, cdnTag: 'KKPhim', preserveRaw: false };
+        }
+        if (fam === 'oncdn') {
+            return { langLabel, cdnTag: 'OnCDN', preserveRaw: false };
+        }
+        if (srv._provider === 'nguonc' || /streamc\.xyz/i.test(sampleUrl)) {
+            return { langLabel, cdnTag: 'NguonC', preserveRaw: false };
+        }
+        return { langLabel, cdnTag: '', preserveRaw: false };
+    });
+
+    const groupTotals = new Map();
+    for (const info of baseLabels) {
+        const key = `${info.langLabel}|${info.cdnTag}`;
+        groupTotals.set(key, (groupTotals.get(key) || 0) + 1);
+    }
+    const groupSeen = new Map();
+
+    return sorted.map((srv, idx) => {
+        const info = baseLabels[idx];
+        const key = `${info.langLabel}|${info.cdnTag}`;
+        const count = (groupSeen.get(key) || 0) + 1;
+        groupSeen.set(key, count);
+        const total = groupTotals.get(key) || 1;
+
+        let displayName;
+        if (info.preserveRaw) {
+            displayName = String(srv.server_name).trim();
+        } else if (info.cdnTag) {
+            displayName = total > 1
+                ? `${info.langLabel} #${count} (${info.cdnTag})`
+                : `${info.langLabel} (${info.cdnTag})`;
+        } else {
+            displayName = total > 1 ? `${info.langLabel} #${count}` : info.langLabel;
+        }
+
+        const out = {
+            server_name: displayName,
+            original_server_name: srv.original_server_name || displayName,
+            server_data: srv.server_data
+        };
+        return out;
+    });
+}
+
+async function fetchVsmovWithAltSlugs(primarySlug, { name = '', originName = '', existingSlugs = [], timeoutMs = 1500, onBackgroundReady = null } = {}) {
+    const clean = String(primarySlug || '').trim().toLowerCase();
+    if (!clean) return null;
+
+    const altSlugs = streamRanker.buildAltSlugs({ slug: clean, name, originName, existingSlugs });
+    const candidates = [clean, ...altSlugs].filter(Boolean).slice(0, 4);
+    const cacheKey = 'fast_' + clean;
+    const cached = vsmovCache.get(cacheKey);
+    if (cached && (Date.now() - cached.timestamp < 15 * 60 * 1000)) {
+        const hasHit = Boolean(cached.data && Array.isArray(cached.data.episodes) && cached.data.episodes.length > 0);
+        // Nếu cache miss trước đó chưa có altSlugs mà lần này có altSlugs mới -> không dùng negative cache cũ
+        if (hasHit || altSlugs.length === 0 || cached.hadAltSlugs) {
+            boundedMapTouch(vsmovCache, cacheKey);
+            return cached.data;
+        }
+    }
+
+    const inflightKey = `${clean}|${candidates.join(',')}`;
+    let inflight = _vsmovFastInflight.get(inflightKey);
+    if (!inflight) {
+        inflight = (async () => {
+            const probeOne = async (candSlug) => {
+                const response = await axios.get(`https://vsmov.com/api/phim/${encodeURIComponent(candSlug)}`, {
+                    timeout: Math.max(2500, timeoutMs),
+                    httpAgent: cdnHttpAgent,
+                    httpsAgent: cdnHttpsAgent,
+                    validateStatus: () => true,
+                    headers: {
+                        'Accept': 'application/json',
+                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+                    }
+                });
+                if (response.status < 200 || response.status >= 300 || !response.data || response.data.status === false) {
+                    throw new Error(`VSMov HTTP ${response.status}`);
+                }
+                const rawEps = normalizeExternalServersResult(response.data.episodes);
+                if (rawEps.length === 0) throw new Error('VSMov empty episodes');
+                const enrichedEps = streamRanker.enrichVsmovEpisodes(rawEps).map(srv => ({
+                    ...srv,
+                    original_server_name: String(srv.original_server_name || srv.server_name || 'Vietsub').replace(/\s*#\d+/g, '').trim(),
+                    _provider: 'vsmov'
+                }));
+                return {
+                    status: true,
+                    matchedSlug: candSlug,
+                    source: `https://vsmov.com/api/phim/${encodeURIComponent(candSlug)}`,
+                    movie: response.data.movie || null,
+                    episodes: enrichedEps
+                };
+            };
+
+            try {
+                const winner = await Promise.any(candidates.map(probeOne));
+                boundedMapSet(vsmovCache, cacheKey, { data: winner, timestamp: Date.now(), hadAltSlugs: altSlugs.length > 0 }, MAX_VSMOV_CACHE);
+                return winner;
+            } catch (_) {
+                // Negative cache ngắn 2 phút
+                boundedMapSet(vsmovCache, cacheKey, { data: null, timestamp: Date.now() - (13 * 60 * 1000), hadAltSlugs: altSlugs.length > 0 }, MAX_VSMOV_CACHE);
+                return null;
+            }
+        })().finally(() => {
+            if (_vsmovFastInflight.get(inflightKey) === inflight) {
+                _vsmovFastInflight.delete(inflightKey);
+            }
+        });
+        _vsmovFastInflight.set(inflightKey, inflight);
+    }
+
+    if (timeoutMs > 0) {
+        const TIMED_OUT = Symbol('vsmov_timeout');
+        const raced = await Promise.race([
+            inflight,
+            new Promise((resolve) => {
+                const t = setTimeout(() => resolve(TIMED_OUT), timeoutMs);
+                if (typeof t.unref === 'function') t.unref();
+            })
+        ]);
+        if (raced === TIMED_OUT) {
+            if (typeof onBackgroundReady === 'function') {
+                inflight.then(hit => {
+                    if (hit && Array.isArray(hit.episodes) && hit.episodes.length > 0) {
+                        try { onBackgroundReady(hit); } catch (_) {}
+                    }
+                }).catch(() => {});
+            }
+            return null;
+        }
+        return raced;
+    }
+    return inflight;
+}
+
+async function fetchSofaflixFastServersCached(primarySlug, movieName = '', originName = '', timeoutMs = 1500, { onBackgroundReady = null } = {}) {
+    const clean = String(primarySlug || '').trim().toLowerCase();
+    if (!clean) return [];
+
+    let bilingualService;
+    try {
+        bilingualService = require('./lib/bilingual.service');
+    } catch (_) {
+        return [];
+    }
+    if (!bilingualService || typeof bilingualService.fetchSofaflixFastServers !== 'function') {
+        return [];
+    }
+
+    const hasNameHint = Boolean(movieName || originName);
+    const cached = sofaflixFastCache.get(clean);
+    if (cached && (Date.now() - cached.timestamp < 15 * 60 * 1000)) {
+        const hasHit = Array.isArray(cached.servers) && cached.servers.length > 0;
+        if (hasHit || !hasNameHint || cached.hadNameHint) {
+            boundedMapTouch(sofaflixFastCache, clean);
+            return cached.servers || [];
+        }
+    }
+
+    const inflightKey = `${clean}|${movieName ? '1' : '0'}`;
+    let inflight = _sofaflixFastInflight.get(inflightKey);
+    if (!inflight) {
+        inflight = (async () => {
+            try {
+                const raw = await bilingualService.fetchSofaflixFastServers(clean, movieName, originName);
+                const list = streamRanker.enrichVsmovEpisodes(normalizeExternalServersResult(raw));
+                const ttlOffset = list.length > 0 ? 0 : (12 * 60 * 1000); // hit 15p, miss 3p
+                boundedMapSet(sofaflixFastCache, clean, { servers: list, timestamp: Date.now() - ttlOffset, hadNameHint: hasNameHint }, MAX_SOFAFLIX_FAST_CACHE);
+                return list;
+            } catch (_) {
+                boundedMapSet(sofaflixFastCache, clean, { servers: [], timestamp: Date.now() - (12 * 60 * 1000), hadNameHint: hasNameHint }, MAX_SOFAFLIX_FAST_CACHE);
+                return [];
+            }
+        })().finally(() => {
+            if (_sofaflixFastInflight.get(inflightKey) === inflight) {
+                _sofaflixFastInflight.delete(inflightKey);
+            }
+        });
+        _sofaflixFastInflight.set(inflightKey, inflight);
+    }
+
+    if (timeoutMs > 0) {
+        const TIMED_OUT = Symbol('sofaflix_timeout');
+        const raced = await Promise.race([
+            inflight,
+            new Promise((resolve) => {
+                const t = setTimeout(() => resolve(TIMED_OUT), timeoutMs);
+                if (typeof t.unref === 'function') t.unref();
+            })
+        ]);
+        if (raced === TIMED_OUT) {
+            if (typeof onBackgroundReady === 'function') {
+                inflight.then(servers => {
+                    if (Array.isArray(servers) && servers.length > 0) {
+                        try { onBackgroundReady(servers); } catch (_) {}
+                    }
+                }).catch(() => {});
+            }
+            return [];
+        }
+        return Array.isArray(raced) ? raced : [];
+    }
+    const res = await inflight;
+    return Array.isArray(res) ? res : [];
+}
+
+async function fetchNguoncMovieSafe(cleanSlug, timeoutMs = 2000, reasonPrefix = 'nguonc') {
+    if (!cleanSlug || isNguoncCircuitOpen()) return null;
+    try {
+        const response = await axios.get(`https://phim.nguonc.com/api/film/${encodeURIComponent(cleanSlug)}`, {
+            timeout: timeoutMs,
+            httpAgent: cdnHttpAgent,
+            httpsAgent: cdnHttpsAgent,
+            validateStatus: () => true,
+            headers: {
+                'Accept': 'application/json',
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+            }
+        });
+        if (isNguoncBlockedResponse(response.status, response.data)) {
+            tripNguoncCircuit(`${reasonPrefix}:${response.status}`);
+            return null;
+        }
+        if (response.status >= 200 && response.status < 300 && response.data && typeof response.data === 'object') {
+            upstreamBreaker.recordSuccess('nguonc');
+            return response.data;
+        }
+        return null;
+    } catch (err) {
+        if (isTransientNetworkError(err) || isNguoncBlockedResponse(err?.response?.status, err?.response?.data)) {
+            tripNguoncCircuit(`${reasonPrefix}:${err?.code || err?.response?.status || 'err'}`);
+        }
+        return null;
+    }
+}
 
 global.clearMovieCache = (slug) => {
     if (!slug) return;
@@ -2636,7 +3169,9 @@ global.clearMovieCache = (slug) => {
     if (typeof mergedCache !== 'undefined') mergedCache.delete(clean);
     vsmovCache.delete(clean);
     vsmovCache.delete('direct_' + clean);
+    vsmovCache.delete('fast_' + clean);
     nguoncCache.delete(clean);
+    sofaflixFastCache.delete(clean);
     try { global.invalidateTvCatalogCaches?.(clean); } catch (_) {}
     try { global.invalidateStreamHiddenCache?.(); } catch (_) {}
 };
@@ -2663,15 +3198,32 @@ app.get('/api/vsmov/:slug', async (req, res) => {
     let inflight = _vsmovInflight.get(clean);
     if (!inflight) {
         inflight = (async () => {
-            // Đã loại bỏ chophim.lat (chết DNS), bỏ qua ophim1.com khi circuit breaker mở, và chạy race song song
-            const mirrors = [
-                {
-                    name: 'nguonc',
-                    url: `https://phim.nguonc.com/api/film/${encodeURIComponent(clean)}`,
-                    parse: d => {
-                        if (!d || !d.movie || !d.movie.episodes) return null;
+            const localHints = lookupLocalNameHints(clean);
+            let nameHint = String(req.query.name || localHints.name || '').trim();
+            let originHint = String(req.query.origin_name || localHints.originName || '').trim();
+            const hintSlugs = (localHints.matchedSlug && localHints.matchedSlug !== clean) ? [localHints.matchedSlug] : [];
+            const sofaSlug = (localHints.matchedSlug && localHints.matchedSlug !== clean) ? localHints.matchedSlug : clean;
+
+            const collectedServers = [];
+            let foundMovie = null;
+            let primarySource = '';
+
+            // 1. Chạy song song VSMov (với buildAltSlugs + prefix catalog slug), SofaFlix fast servers, và NguonC/OPhim (chỉ khi circuit đóng!)
+            const tasks = [
+                fetchVsmovWithAltSlugs(clean, { name: nameHint, originName: originHint, existingSlugs: hintSlugs, timeoutMs: 2200 })
+                    .then(r => ({ kind: 'vsmov', data: r })),
+                fetchSofaflixFastServersCached(sofaSlug, nameHint, originHint, 2200)
+                    .then(servers => ({ kind: 'sofaflix', data: servers }))
+            ];
+
+            if (!isNguoncCircuitOpen()) {
+                tasks.push(
+                    fetchNguoncMovieSafe(clean, 2200, 'vsmov-api').then(d => {
+                        if (!d || !d.movie || !Array.isArray(d.movie.episodes) || d.movie.episodes.length === 0) return { kind: 'nguonc', data: null };
                         const mappedEps = d.movie.episodes.map(s => ({
                             server_name: s.server_name || 'Vietsub',
+                            original_server_name: s.server_name || 'Vietsub',
+                            _provider: 'nguonc',
                             server_data: (s.items || []).map(it => ({
                                 name: it.name && !it.name.toLowerCase().includes('tập') ? `Tập ${it.name}` : (it.name || 'Tập 1'),
                                 slug: it.slug || `tap-${it.name}`,
@@ -2680,71 +3232,128 @@ app.get('/api/vsmov/:slug', async (req, res) => {
                             }))
                         }));
                         return {
-                            episodes: mappedEps,
-                            movie: {
-                                name: d.movie.name,
-                                origin_name: d.movie.original_name,
-                                thumb_url: d.movie.thumb_url,
-                                poster_url: d.movie.poster_url,
-                                content: d.movie.description,
-                                quality: d.movie.quality,
-                                lang: d.movie.language,
-                                year: d.movie.created ? new Date(d.movie.created).getFullYear() : ''
+                            kind: 'nguonc',
+                            data: {
+                                source: `https://phim.nguonc.com/api/film/${encodeURIComponent(clean)}`,
+                                episodes: mappedEps,
+                                movie: {
+                                    name: d.movie.name,
+                                    origin_name: d.movie.original_name,
+                                    thumb_url: d.movie.thumb_url,
+                                    poster_url: d.movie.poster_url,
+                                    content: d.movie.description,
+                                    quality: d.movie.quality,
+                                    lang: d.movie.language,
+                                    year: d.movie.created ? new Date(d.movie.created).getFullYear() : ''
+                                }
                             }
                         };
-                    }
-                },
-                {
-                    name: 'vsmov',
-                    url: `https://vsmov.com/api/phim/${encodeURIComponent(clean)}`,
-                    parse: d => ({ episodes: d?.episodes, movie: d?.movie })
-                }
-            ];
+                    })
+                );
+            }
 
             if (!isOphimCircuitOpen()) {
-                mirrors.push({
-                    name: 'ophim',
-                    url: `https://ophim1.com/phim/${encodeURIComponent(clean)}`,
-                    isOphim: true,
-                    parse: d => ({ episodes: d?.episodes, movie: d?.movie })
-                });
+                tasks.push((async () => {
+                    try {
+                        const response = await axios.get(`https://ophim1.com/phim/${encodeURIComponent(clean)}`, {
+                            timeout: 2200,
+                            httpAgent: cdnHttpAgent,
+                            httpsAgent: cdnHttpsAgent,
+                            validateStatus: () => true,
+                            headers: {
+                                'Accept': 'application/json',
+                                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+                            }
+                        });
+                        if (isOphimDeadResponse(response.status, response.data)) {
+                            tripOphimCircuit(`vsmov:${response.status}`);
+                            return { kind: 'ophim', data: null };
+                        }
+                        if (response.status >= 200 && response.status < 300 && Array.isArray(response.data?.episodes) && response.data.episodes.length > 0) {
+                            upstreamBreaker.recordSuccess('ophim');
+                            return {
+                                kind: 'ophim',
+                                data: {
+                                    source: `https://ophim1.com/phim/${encodeURIComponent(clean)}`,
+                                    episodes: response.data.episodes,
+                                    movie: response.data.movie || null
+                                }
+                            };
+                        }
+                    } catch (err) {
+                        if (isTransientNetworkError(err) || isOphimDeadResponse(err?.response?.status, err?.response?.data)) {
+                            tripOphimCircuit(`vsmov:${err?.code || err?.response?.status || 'err'}`);
+                        }
+                    }
+                    return { kind: 'ophim', data: null };
+                })());
             }
 
-            try {
-                const winner = await Promise.any(mirrors.map(async ({ url, parse, isOphim }) => {
-                    const response = await axios.get(url, {
-                        timeout: 2500,
-                        httpAgent: cdnHttpAgent,
-                        httpsAgent: cdnHttpsAgent,
-                        validateStatus: () => true,
-                        headers: {
-                            'Accept': 'application/json',
-                            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-                        }
-                    });
-                    if (isOphim && isOphimDeadResponse(response.status, response.data)) {
-                        tripOphimCircuit(`vsmov:${response.status}`);
-                        throw new Error('OPhim dead');
-                    }
-                    if (response.status < 200 || response.status >= 300) {
-                        throw new Error(`HTTP ${response.status}`);
-                    }
-                    const parsed = parse(response.data);
-                    const episodes = parsed?.episodes;
-                    if (episodes && Array.isArray(episodes) && episodes.length > 0) {
-                        return { status: true, source: url, episodes, movie: parsed?.movie || null };
-                    }
-                    throw new Error('Empty episodes');
-                }));
+            const settled = await Promise.allSettled(tasks);
+            let gotVsmov = false;
+            for (const st of settled) {
+                if (st.status !== 'fulfilled' || !st.value || !st.value.data) continue;
+                const { kind, data } = st.value;
+                if (kind === 'vsmov' && Array.isArray(data.episodes) && data.episodes.length > 0) {
+                    gotVsmov = true;
+                    collectedServers.push(data.episodes);
+                    if (!foundMovie && data.movie) foundMovie = data.movie;
+                    if (!primarySource) primarySource = data.source || `https://vsmov.com/api/phim/${encodeURIComponent(clean)}`;
+                } else if (kind === 'sofaflix' && Array.isArray(data) && data.length > 0) {
+                    collectedServers.push(data);
+                    if (!primarySource) primarySource = 'sofaflix';
+                } else if ((kind === 'nguonc' || kind === 'ophim') && Array.isArray(data.episodes) && data.episodes.length > 0) {
+                    collectedServers.push(data.episodes);
+                    if (!foundMovie && data.movie) foundMovie = data.movie;
+                    if (!primarySource) primarySource = data.source || kind;
+                }
+            }
 
+            // 2. Nếu chưa có tên phim cục bộ và VSMov miss slug gốc -> tra nhanh PhimAPI để lấy tên Việt rồi mở khóa alt-slug VSMov + SofaFlix (vd: tantara -> tantara-cham-ma-manh-liet)
+            if (!gotVsmov && !nameHint) {
+                try {
+                    const pRes = await axios.get(`https://phimapi.com/phim/${encodeURIComponent(clean)}`, {
+                        timeout: 1500,
+                        httpAgent: cdnHttpAgent,
+                        httpsAgent: cdnHttpsAgent
+                    });
+                    const pm = pRes.data?.movie;
+                    if (pm && (pm.name || pm.origin_name)) {
+                        nameHint = String(pm.name || '').trim();
+                        originHint = String(pm.origin_name || '').trim();
+                        const [vsAlt, sfAlt] = await Promise.allSettled([
+                            fetchVsmovWithAltSlugs(clean, { name: nameHint, originName: originHint, timeoutMs: 1800 }),
+                            fetchSofaflixFastServersCached(clean, nameHint, originHint, 1800)
+                        ]);
+                        if (vsAlt.status === 'fulfilled' && vsAlt.value && Array.isArray(vsAlt.value.episodes) && vsAlt.value.episodes.length > 0) {
+                            collectedServers.push(vsAlt.value.episodes);
+                            if (!foundMovie && vsAlt.value.movie) foundMovie = vsAlt.value.movie;
+                            primarySource = vsAlt.value.source || primarySource;
+                        }
+                        if (sfAlt.status === 'fulfilled' && Array.isArray(sfAlt.value) && sfAlt.value.length > 0) {
+                            collectedServers.push(sfAlt.value);
+                            if (!primarySource) primarySource = 'sofaflix';
+                        }
+                    }
+                } catch (_) {}
+            }
+
+            const rankedEpisodes = mergeDeduplicateAndRankServers(collectedServers);
+            if (rankedEpisodes.length > 0) {
+                const winner = {
+                    status: true,
+                    source: primarySource || 'vsmov',
+                    episodes: rankedEpisodes,
+                    movie: foundMovie || null
+                };
                 boundedMapSet(vsmovCache, clean, { data: winner, timestamp: Date.now() }, MAX_VSMOV_CACHE);
                 return winner;
-            } catch (_) {
-                const notFoundResult = { status: false, episodes: [], message: 'Không tìm thấy nguồn phim phụ' };
-                // Cache kết quả rỗng ngắn 2 phút thay vì 15 phút để sớm tự hồi phục
-                boundedMapSet(vsmovCache, clean, { data: notFoundResult, timestamp: Date.now() - (13 * 60 * 1000) }, MAX_VSMOV_CACHE);
-                return notFoundResult;
             }
+
+            const notFoundResult = { status: false, episodes: [], message: 'Không tìm thấy nguồn phim phụ' };
+            // Cache kết quả rỗng ngắn 2 phút thay vì 15 phút để sớm tự hồi phục
+            boundedMapSet(vsmovCache, clean, { data: notFoundResult, timestamp: Date.now() - (13 * 60 * 1000) }, MAX_VSMOV_CACHE);
+            return notFoundResult;
         })().finally(() => {
             if (_vsmovInflight.get(clean) === inflight) {
                 _vsmovInflight.delete(clean);
@@ -2766,41 +3375,42 @@ app.get('/api/vsmov-episodes/:slug', async (req, res) => {
         return res.json(cached.data);
     }
     try {
-        const response = await axios.get(`https://vsmov.com/api/phim/${encodeURIComponent(slug)}`, {
-            timeout: 2500,
-            httpAgent: cdnHttpAgent,
-            httpsAgent: cdnHttpsAgent,
-            headers: { 'User-Agent': 'Mozilla/5.0' }
-        });
-        const vData = response.data;
-        boundedMapSet(vsmovCache, cacheKey, { data: vData, timestamp: Date.now() }, MAX_VSMOV_CACHE);
-        res.json(vData);
+        const localHints = lookupLocalNameHints(slug);
+        const nameHint = String(req.query.name || localHints.name || '').trim();
+        const originHint = String(req.query.origin_name || localHints.originName || '').trim();
+        const hintSlugs = (localHints.matchedSlug && localHints.matchedSlug !== slug) ? [localHints.matchedSlug] : [];
+        const hit = await fetchVsmovWithAltSlugs(slug, { name: nameHint, originName: originHint, existingSlugs: hintSlugs, timeoutMs: 2500 });
+        if (hit && Array.isArray(hit.episodes) && hit.episodes.length > 0) {
+            const ranked = mergeDeduplicateAndRankServers([hit.episodes]);
+            const vData = { status: true, movie: hit.movie || null, episodes: ranked };
+            boundedMapSet(vsmovCache, cacheKey, { data: vData, timestamp: Date.now() }, MAX_VSMOV_CACHE);
+            return res.json(vData);
+        }
+        boundedMapSet(vsmovCache, cacheKey, { data: { status: false, episodes: [] }, timestamp: Date.now() - (28 * 60 * 1000) }, MAX_VSMOV_CACHE);
+        return res.json({ status: false, episodes: [] });
     } catch (err) {
         boundedMapSet(vsmovCache, cacheKey, { data: { status: false, episodes: [] }, timestamp: Date.now() - (28 * 60 * 1000) }, MAX_VSMOV_CACHE);
-        res.json({ status: false, episodes: [] });
+        return res.json({ status: false, episodes: [] });
     }
 });
 
 app.get('/api/nguonc-episodes/:slug', async (req, res) => {
     const slug = String(req.params.slug || '').toLowerCase().trim();
+    if (isNguoncCircuitOpen()) {
+        return res.json({ status: 'error', movie: { episodes: [] }, circuit_open: true });
+    }
     const cached = nguoncCache.get(slug);
     if (cached && Date.now() - cached.timestamp < 30 * 60 * 1000) {
         boundedMapTouch(nguoncCache, slug);
         return res.json(cached.data);
     }
-    try {
-        const response = await axios.get(`https://phim.nguonc.com/api/film/${encodeURIComponent(slug)}`, {
-            timeout: 2500,
-            httpAgent: cdnHttpAgent,
-            httpsAgent: cdnHttpsAgent,
-            headers: { 'User-Agent': 'Mozilla/5.0' }
-        });
-        boundedMapSet(nguoncCache, slug, { data: response.data, timestamp: Date.now() }, MAX_NGUONC_CACHE);
-        res.json(response.data);
-    } catch (err) {
-        boundedMapSet(nguoncCache, slug, { data: { status: 'error', movie: { episodes: [] } }, timestamp: Date.now() - (28 * 60 * 1000) }, MAX_NGUONC_CACHE);
-        res.json({ status: 'error', movie: { episodes: [] } });
+    const data = await fetchNguoncMovieSafe(slug, 2500, 'nguonc-episodes');
+    if (data) {
+        boundedMapSet(nguoncCache, slug, { data, timestamp: Date.now() }, MAX_NGUONC_CACHE);
+        return res.json(data);
     }
+    boundedMapSet(nguoncCache, slug, { data: { status: 'error', movie: { episodes: [] } }, timestamp: Date.now() - (28 * 60 * 1000) }, MAX_NGUONC_CACHE);
+    return res.json({ status: 'error', movie: { episodes: [] } });
 });
 
 // ==========================================
@@ -2824,15 +3434,45 @@ async function getAdultMoviePool(forceRefresh = false) {
             'Accept': 'application/json'
         };
 
-        // 1. Kiểm tra số trang thực tế của các nguồn
+        // 1. Kiểm tra số trang thực tế của các nguồn (bỏ qua ngay phim.nguonc.com nếu circuit mở!)
+        const nguoncProbePromise = isNguoncCircuitOpen()
+            ? Promise.resolve(null)
+            : axios.get('https://phim.nguonc.com/api/films/the-loai/phim-18?page=1', {
+                timeout: 5000,
+                httpAgent: cdnHttpAgent,
+                httpsAgent: cdnHttpsAgent,
+                validateStatus: () => true,
+                headers: httpHeaders
+            }).then(resp => {
+                if (isNguoncBlockedResponse(resp.status, resp.data)) {
+                    tripNguoncCircuit(`adult-pool:${resp.status}`);
+                    return null;
+                }
+                if (resp.status >= 200 && resp.status < 300 && resp.data && typeof resp.data === 'object') {
+                    upstreamBreaker.recordSuccess('nguonc');
+                    return resp;
+                }
+                return null;
+            }).catch(err => {
+                if (isTransientNetworkError(err) || isNguoncBlockedResponse(err?.response?.status, err?.response?.data)) {
+                    tripNguoncCircuit(`adult-pool:${err?.code || err?.response?.status || 'err'}`);
+                }
+                return null;
+            });
+
         const [rNguonc, rPhimapi] = await Promise.allSettled([
-            axios.get('https://phim.nguonc.com/api/films/the-loai/phim-18?page=1', { timeout: 8000, headers: httpHeaders }),
-            axios.get('https://phimapi.com/v1/api/the-loai/phim-18?page=1', { timeout: 8000, headers: httpHeaders })
+            nguoncProbePromise,
+            axios.get('https://phimapi.com/v1/api/the-loai/phim-18?page=1', {
+                timeout: 8000,
+                httpAgent: cdnHttpAgent,
+                httpsAgent: cdnHttpsAgent,
+                headers: httpHeaders
+            })
         ]);
 
-        let totalNguoncPages = 61;
-        if (rNguonc.status === 'fulfilled' && rNguonc.value.data?.paginate?.total_page) {
-            totalNguoncPages = Math.min(100, parseInt(rNguonc.value.data.paginate.total_page, 10));
+        let totalNguoncPages = 0;
+        if (rNguonc.status === 'fulfilled' && rNguonc.value && rNguonc.value.data?.paginate?.total_page) {
+            totalNguoncPages = Math.min(100, parseInt(rNguonc.value.data.paginate.total_page, 10) || 0);
         }
 
         let totalPhimapiPages = 4;
@@ -2848,15 +3488,35 @@ async function getAdultMoviePool(forceRefresh = false) {
             urls.push('https://phimapi.com/v1/api/the-loai/phim-18?page=' + p);
         }
 
-        // 2. Tải theo từng lô nhỏ (chunks) để tránh nghẽn mạng
+        // 2. Tải theo từng lô nhỏ (chunks) để tránh nghẽn mạng (tự bỏ qua nguonc nếu circuit vừa mở)
         const chunkSize = 15;
         const results = [];
         for (let i = 0; i < urls.length; i += chunkSize) {
             const chunk = urls.slice(i, i + chunkSize);
-            const chunkPromises = chunk.map(url => 
-                axios.get(url, { timeout: 8000, headers: httpHeaders })
-                    .catch(err => ({ error: true, msg: err.message }))
-            );
+            const chunkPromises = chunk.map(url => {
+                const isNguoncUrl = url.includes('nguonc.com');
+                if (isNguoncUrl && isNguoncCircuitOpen()) {
+                    return Promise.resolve({ error: true, skipped: true });
+                }
+                return axios.get(url, {
+                    timeout: 8000,
+                    httpAgent: cdnHttpAgent,
+                    httpsAgent: cdnHttpsAgent,
+                    validateStatus: isNguoncUrl ? (() => true) : undefined,
+                    headers: httpHeaders
+                }).then(resp => {
+                    if (isNguoncUrl && isNguoncBlockedResponse(resp.status, resp.data)) {
+                        tripNguoncCircuit(`adult-pool-chunk:${resp.status}`);
+                        return { error: true, msg: `HTTP ${resp.status}` };
+                    }
+                    return resp;
+                }).catch(err => {
+                    if (isNguoncUrl && (isTransientNetworkError(err) || isNguoncBlockedResponse(err?.response?.status, err?.response?.data))) {
+                        tripNguoncCircuit(`adult-pool-chunk:${err?.code || err?.response?.status || 'err'}`);
+                    }
+                    return { error: true, msg: err.message };
+                });
+            });
             const chunkRes = await Promise.all(chunkPromises);
             results.push(...chunkRes);
         }
@@ -3094,6 +3754,11 @@ function sendProxyUpstreamError(res, message, { json = false } = {}) {
     return res.status(503).type('text/plain; charset=utf-8').send(message);
 }
 
+const VICDN_MEDIA_HOST_RE = /vicdn\.cc|-vicdn-cc\.pages\.dev/i;
+const DIRECT_CORS_OPEN_CDN_RE = /vicdn\.cc|-vicdn-cc\.pages\.dev|streamvsmov\.com|\.r2\.dev(?:[/?#]|$)|kvp\d+\.|kkphim/i;
+const ANTI_LEECH_CDN_RE = /oncdn\.vip|tophim\.vip/i;
+const APPLE_SAFE_DIRECT_CDN_RE = /\.r2\.dev(?:[/?#]|$)|kvp\d+\.|kkphim/i;
+
 const m3u8InFlight = new Map();
 const m3u8UpstreamRawCache = new Map();
 const MAX_M3U8_UPSTREAM_RAW_ITEMS = 400;
@@ -3116,7 +3781,13 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
     const isAppleNative = req.query.native === '1' ||
         /iPhone|iPad|iPod/i.test(ua) ||
         (/Macintosh/i.test(ua) && /Safari/i.test(ua) && !/Chrome|Chromium|Edg/i.test(ua));
-    const baseCacheKey = isAppleNative ? `${targetUrl}|apple` : targetUrl;
+    const reqOriginHeader = String(req.headers.origin || '').trim().toLowerCase();
+    const isNonHttpsOrigin = Boolean(reqOriginHeader && !reqOriginHeader.startsWith('https://'));
+    const forceProxyVsmov = req.query.force_proxy === '1' || isNonHttpsOrigin;
+    const m3u8CacheControl = (isNonHttpsOrigin && req.query.force_proxy !== '1')
+        ? 'private, max-age=60'
+        : 'public, max-age=120, s-maxage=600, stale-while-revalidate=1800';
+    const baseCacheKey = `${targetUrl}${isAppleNative ? '|apple' : ''}${forceProxyVsmov ? '|fpvsmov' : ''}`;
     const cacheKey = `${apiOrigin}|${baseCacheKey}`;
     const now = Date.now();
 
@@ -3127,7 +3798,7 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Headers', '*');
         res.vary('Origin');
-        res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=600, stale-while-revalidate=1800');
+        res.setHeader('Cache-Control', m3u8CacheControl);
         res.setHeader('X-Proxy-Cache', 'HIT');
         return res.send(cachedM3u8.content);
     }
@@ -3136,8 +3807,8 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
         let inflightPromise = m3u8InFlight.get(cacheKey);
         if (!inflightPromise) {
             inflightPromise = (async () => {
-                const isAntiLeech = targetUrl.includes('oncdn.vip') || targetUrl.includes('tophim.vip');
-                const isVicdn = targetUrl.includes('vicdn.cc');
+                const isAntiLeech = ANTI_LEECH_CDN_RE.test(targetUrl);
+                const isVicdn = VICDN_MEDIA_HOST_RE.test(targetUrl);
                 const isVsmov = targetUrl.includes('streamvsmov.com') || targetUrl.includes('vsmov.com');
 
                 let m3u8Content = '';
@@ -3311,7 +3982,7 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
                             });
                         }
 
-                        // 🛡️ Bọc 100% mọi URI trong các thẻ EXT-X-MEDIA (AUDIO), EXT-X-KEY, EXT-X-MAP
+                        // 🛡️ Bọc mọi URI trong các thẻ EXT-X-MEDIA (AUDIO), EXT-X-KEY, EXT-X-MAP
                         if (trimmed.startsWith('#')) {
                             const isMapTag = trimmed.startsWith('#EXT-X-MAP');
                             if (trimmed.includes('URI="')) {
@@ -3319,20 +3990,31 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
                                     let absUri;
                                     try { absUri = new URL(uri, base).href; } catch (e) { absUri = uri; }
                                     const isPlaylist = absUri.includes('.m3u8') || absUri.includes('format=m3u8') || absUri.includes('media=');
-                                    // 🛡️ Với #EXT-X-MAP (fMP4 init segment của vicdn.cc ngụy trang đuôi .png + image/png):
-                                    // LUÔN bọc qua /api/proxy/media/init.mp4 để trả về Content-Type: video/mp4 chuẩn cho iPhone/Safari & mọi trình phát
+                                    const isAntiLeechUri = ANTI_LEECH_CDN_RE.test(absUri);
+                                    const isVicdnUri = VICDN_MEDIA_HOST_RE.test(absUri);
+                                    const isVsmovUri = /streamvsmov\.com|vsmov\.com/i.test(absUri);
+                                    const isDirectCorsOpenUri = !isAntiLeechUri && DIRECT_CORS_OPEN_CDN_RE.test(absUri) && !(forceProxyVsmov && isVsmovUri);
+
+                                    // ⚡ Non-Apple clients (Desktop/Android/TV hls.js): giữ DIRECT cho #EXT-X-MAP & media URI từ CDN mở CORS (0 VPS egress!)
+                                    if (!isPlaylist && !isAppleNative && isDirectCorsOpenUri) {
+                                        return `URI="${absUri}"`;
+                                    }
+                                    // 🛡️ Apple native Safari/iOS (hoặc Anti-Leech oncdn/tophim): bọc #EXT-X-MAP qua /api/proxy/media/init.mp4 để chuẩn Content-Type: video/mp4
                                     if (isMapTag && !isPlaylist) {
                                         trustHostOnce(absUri);
                                         const sigParam = `&sig=${signProxyUrl(absUri)}`;
                                         return `URI="${apiOrigin}/api/proxy/media/init.mp4?url=${encodeURIComponent(absUri)}${sigParam}"`;
                                     }
-                                    if (!isPlaylist && ((absUri.includes('vicdn.cc') && !isAppleNative) || /kvp\d+\./i.test(absUri) || absUri.includes('kkphim'))) {
+                                    // Apple native vẫn tải thẳng các nguồn sạch không ngụy trang image/png (kvp*, kkphim, .r2.dev)
+                                    if (!isPlaylist && !isAntiLeechUri && APPLE_SAFE_DIRECT_CDN_RE.test(absUri)) {
                                         return `URI="${absUri}"`;
                                     }
                                     trustHostOnce(absUri);
                                     const sigParam = `&sig=${signProxyUrl(absUri)}`;
-                                    const endpoint = isPlaylist ? '/api/proxy/m3u8' : (absUri.includes('vicdn.cc') ? '/api/proxy/media/seg.m4s' : '/api/proxy/media');
-                                    return `URI="${apiOrigin}${endpoint}?url=${encodeURIComponent(absUri)}${sigParam}"`;
+                                    const endpoint = isPlaylist ? '/api/proxy/m3u8' : (isVicdnUri ? '/api/proxy/media/seg.m4s' : '/api/proxy/media');
+                                    const nativeSuffix = (isPlaylist && isAppleNative) ? '&native=1' : '';
+                                    const forceProxySuffix = (isPlaylist && forceProxyVsmov) ? '&force_proxy=1' : '';
+                                    return `URI="${apiOrigin}${endpoint}?url=${encodeURIComponent(absUri)}${nativeSuffix}${forceProxySuffix}${sigParam}"`;
                                 });
                             }
                             rewritten.push(line);
@@ -3344,16 +4026,27 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
                         try { absUrl = new URL(trimmed, base).href; } catch (e) { absUrl = trimmed; }
 
                         const isPlaylist = absUrl.includes('.m3u8') || absUrl.includes('format=m3u8') || absUrl.includes('media=');
-                        // ⚡ Desktop & Android (hls.js): tải trực tiếp từ CDN vicdn.cc, kvp*.com, kkphim (không tốn HMAC/trust trên hàng trăm segment trực tiếp!)
-                        if (!isPlaylist && ((absUrl.includes('vicdn.cc') && !isAppleNative) || /kvp\d+\./i.test(absUrl) || absUrl.includes('kkphim'))) {
+                        const isAntiLeechSeg = ANTI_LEECH_CDN_RE.test(absUrl);
+                        const isVicdnSeg = VICDN_MEDIA_HOST_RE.test(absUrl);
+                        const isVsmovSeg = /streamvsmov\.com|vsmov\.com/i.test(absUrl);
+                        const isDirectCorsOpenSeg = !isAntiLeechSeg && DIRECT_CORS_OPEN_CDN_RE.test(absUrl) && !(forceProxyVsmov && isVsmovSeg);
+
+                        // ⚡ Non-Apple clients (Desktop/Android/TV hls.js): tải phân đoạn trực tiếp từ CF Edge / R2 / VSMov (trên HTTPS) / ViCDN / KKPhim (0 VPS egress!)
+                        if (!isPlaylist && !isAppleNative && isDirectCorsOpenSeg) {
+                            rewritten.push(absUrl);
+                            continue;
+                        }
+                        // Apple native vẫn tải thẳng các nguồn sạch không ngụy trang image/png (kvp*, kkphim, .r2.dev)
+                        if (!isPlaylist && isAppleNative && !isAntiLeechSeg && APPLE_SAFE_DIRECT_CDN_RE.test(absUrl)) {
                             rewritten.push(absUrl);
                             continue;
                         }
                         trustHostOnce(absUrl);
                         const sigParam = `&sig=${signProxyUrl(absUrl)}`;
-                        const endpoint = isPlaylist ? '/api/proxy/m3u8' : (absUrl.includes('vicdn.cc') ? '/api/proxy/media/seg.m4s' : '/api/proxy/media');
+                        const endpoint = isPlaylist ? '/api/proxy/m3u8' : (isVicdnSeg ? '/api/proxy/media/seg.m4s' : '/api/proxy/media');
                         const nativeSuffix = (isPlaylist && isAppleNative) ? '&native=1' : '';
-                        rewritten.push(`${apiOrigin}${endpoint}?url=${encodeURIComponent(absUrl)}${nativeSuffix}${sigParam}`);
+                        const forceProxySuffix = (isPlaylist && forceProxyVsmov) ? '&force_proxy=1' : '';
+                        rewritten.push(`${apiOrigin}${endpoint}?url=${encodeURIComponent(absUrl)}${nativeSuffix}${forceProxySuffix}${sigParam}`);
                     }
                     m3u8Content = rewritten.join('\n');
                 }
@@ -3380,7 +4073,7 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Headers', '*');
         res.vary('Origin');
-        res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=600, stale-while-revalidate=1800');
+        res.setHeader('Cache-Control', m3u8CacheControl);
         res.setHeader('X-Proxy-Cache', 'MISS');
         return res.send(finalContent);
     } catch (err) {
@@ -3413,8 +4106,8 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
     }
     const targetUrl = urlCheck.url;
     try {
-        const isAntiLeech = targetUrl.includes('oncdn.vip') || targetUrl.includes('tophim.vip');
-        const isVicdn = targetUrl.includes('vicdn.cc');
+        const isAntiLeech = ANTI_LEECH_CDN_RE.test(targetUrl);
+        const isVicdn = VICDN_MEDIA_HOST_RE.test(targetUrl);
         const isVsmov = targetUrl.includes('streamvsmov.com') || targetUrl.includes('vsmov.com');
         const headers = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
@@ -3446,24 +4139,64 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
             validateStatus: status => status >= 200 && status < 400
         });
 
+        const MEDIA_STREAM_IDLE_TIMEOUT_MS = 30000;
         let activeUnmasker = null;
+        let idleTimer = null;
+        let streamCleanedUp = false;
+
+        const clearIdleTimer = () => {
+            if (idleTimer) {
+                clearTimeout(idleTimer);
+                idleTimer = null;
+            }
+        };
+
+        const destroyUpstreamPipe = () => {
+            clearIdleTimer();
+            if (streamCleanedUp) return;
+            streamCleanedUp = true;
+            if (activeUnmasker && typeof activeUnmasker.destroy === 'function') {
+                try { activeUnmasker.destroy(); } catch (_) {}
+            }
+            if (upstream.data && typeof upstream.data.destroy === 'function') {
+                try { upstream.data.destroy(); } catch (_) {}
+            }
+        };
+
+        const resetIdleTimer = () => {
+            clearIdleTimer();
+            idleTimer = setTimeout(() => {
+                logger.warn(`[Proxy Media] Idle timeout (${MEDIA_STREAM_IDLE_TIMEOUT_MS}ms), aborting pipe: ${targetUrl.slice(0, 120)}`);
+                destroyUpstreamPipe();
+                if (!res.headersSent) {
+                    try { sendProxyUpstreamError(res, 'Upstream media stream idle timeout'); } catch (_) {}
+                } else if (!res.writableEnded) {
+                    try { res.end(); } catch (_) {}
+                }
+            }, MEDIA_STREAM_IDLE_TIMEOUT_MS);
+            if (typeof idleTimer.unref === 'function') idleTimer.unref();
+        };
+
+        resetIdleTimer();
+        res.on('finish', clearIdleTimer);
         res.on('close', () => {
+            clearIdleTimer();
             if (!res.writableEnded) {
-                if (activeUnmasker && typeof activeUnmasker.destroy === 'function') {
-                    try { activeUnmasker.destroy(); } catch (_) {}
-                }
-                if (upstream.data && typeof upstream.data.destroy === 'function') {
-                    try { upstream.data.destroy(); } catch (_) {}
-                }
+                destroyUpstreamPipe();
             }
         });
-        upstream.data.on('error', () => {
-            if (!res.headersSent) {
-                try { sendProxyUpstreamError(res, 'Upstream media stream error'); } catch (_) {}
-            } else if (!res.writableEnded) {
-                try { res.end(); } catch (_) {}
-            }
-        });
+        if (upstream.data && typeof upstream.data.on === 'function') {
+            upstream.data.on('end', clearIdleTimer);
+            upstream.data.on('close', clearIdleTimer);
+            upstream.data.on('error', () => {
+                destroyUpstreamPipe();
+                if (!res.headersSent) {
+                    try { sendProxyUpstreamError(res, 'Upstream media stream error'); } catch (_) {}
+                } else if (!res.writableEnded) {
+                    try { res.end(); } catch (_) {}
+                }
+            });
+        }
 
         res.status(upstream.status);
         res.removeHeader('Access-Control-Allow-Credentials');
@@ -3486,15 +4219,30 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
             if (!upstream.headers['cache-control']) {
                 res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800, immutable');
             }
-            return upstream.data.pipe(res);
+            upstream.data.pipe(res);
+            upstream.data.on('data', resetIdleTimer);
+            return;
         }
 
-        // 🛡️ BỘ LỌC GIẢI MÃ MẶT NẠ 188-BYTE PNG CHO VIDEO TS & TỰ ĐỘNG NHẬN DIỆN FMP4 (OnCDN, ViCDN Anti-Leech)
-        // - OnCDN chèn 188 byte PNG header vào đầu file .ts -> bóc 188 bytes rác, trả về video/mp2t.
-        // - ViCDN ngụy trang phân đoạn fMP4 (ftyp / styp / moof / sidx / mdat / emsg / free / prft / moov) dưới đuôi .png / .jpg và Content-Type: image/png | image/jpeg -> trả về chuẩn video/mp4!
+        // 🛡️ BỘ LỌC GIẢI MÃ MẶT NẠ PNG CHO VIDEO TS (188B OnCDN + 637B VSMov) & TỰ ĐỘNG NHẬN DIỆN FMP4 (ViCDN)
         let headerBuf = Buffer.alloc(0);
         let inspected = false;
         const FMP4_BOX_TYPES = new Set(['ftyp', 'styp', 'moof', 'sidx', 'mdat', 'emsg', 'free', 'prft', 'moov']);
+
+        const findPngTsOffset = (buf) => {
+            if (!buf || buf.length < 189) return -1;
+            if (buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4E || buf[3] !== 0x47) return -1;
+            if (buf[188] === 0x47 && (buf.length < 377 || buf[376] === 0x47)) {
+                return 188;
+            }
+            const maxScan = Math.min(4096, buf.length - 377);
+            for (let i = 4; i <= maxScan; i++) {
+                if (buf[i] === 0x47 && buf[i + 188] === 0x47 && buf[i + 376] === 0x47) {
+                    return i;
+                }
+            }
+            return -1;
+        };
 
         const applyMediaHeaders = (isMasked, buf) => {
             const boxType = (buf && buf.length >= 8) ? buf.subarray(4, 8).toString('ascii') : '';
@@ -3514,20 +4262,35 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
 
         const tsUnmasker = new Transform({
             transform(chunk, encoding, callback) {
+                resetIdleTimer();
                 if (!inspected) {
                     headerBuf = Buffer.concat([headerBuf, chunk]);
-                    if (headerBuf.length < 189) {
+                    if (headerBuf.length < 8) {
+                        return callback();
+                    }
+                    const isPngMagic = headerBuf[0] === 0x89 && headerBuf[1] === 0x50 && headerBuf[2] === 0x4E && headerBuf[3] === 0x47;
+                    if (!isPngMagic) {
+                        inspected = true;
+                        applyMediaHeaders(false, headerBuf);
+                        this.push(headerBuf);
+                        headerBuf = null;
+                        return callback();
+                    }
+                    const tsOffset = findPngTsOffset(headerBuf);
+                    if (tsOffset > 0) {
+                        inspected = true;
+                        const cleanSlice = headerBuf.subarray(tsOffset);
+                        applyMediaHeaders(true, cleanSlice);
+                        this.push(cleanSlice);
+                        headerBuf = null;
+                        return callback();
+                    }
+                    if (headerBuf.length < 4480) {
                         return callback();
                     }
                     inspected = true;
-                    // PNG magic bytes: 0x89, 0x50, 0x4E, 0x47 và byte thứ 188 là 0x47 (MPEG-TS Sync Byte)
-                    if (headerBuf[0] === 0x89 && headerBuf[1] === 0x50 && headerBuf[2] === 0x4E && headerBuf[3] === 0x47 && headerBuf[188] === 0x47) {
-                        applyMediaHeaders(true, headerBuf);
-                        this.push(headerBuf.subarray(188));
-                    } else {
-                        applyMediaHeaders(false, headerBuf);
-                        this.push(headerBuf);
-                    }
+                    applyMediaHeaders(false, headerBuf);
+                    this.push(headerBuf);
                     headerBuf = null;
                     return callback();
                 }
@@ -3537,8 +4300,15 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
             flush(callback) {
                 if (!inspected && headerBuf && headerBuf.length > 0) {
                     inspected = true;
-                    applyMediaHeaders(false, headerBuf);
-                    this.push(headerBuf);
+                    const tsOffset = findPngTsOffset(headerBuf);
+                    if (tsOffset > 0) {
+                        const cleanSlice = headerBuf.subarray(tsOffset);
+                        applyMediaHeaders(true, cleanSlice);
+                        this.push(cleanSlice);
+                    } else {
+                        applyMediaHeaders(false, headerBuf);
+                        this.push(headerBuf);
+                    }
                     headerBuf = null;
                 }
                 callback();
@@ -3546,6 +4316,7 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
         });
         activeUnmasker = tsUnmasker;
         tsUnmasker.on('error', () => {
+            destroyUpstreamPipe();
             if (!res.headersSent) {
                 try { sendProxyUpstreamError(res, 'Error proxying media chunk'); } catch (_) {}
             } else if (!res.writableEnded) {
@@ -3554,6 +4325,7 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
         });
 
         upstream.data.pipe(tsUnmasker).pipe(res);
+        upstream.data.on('data', resetIdleTimer);
     } catch (err) {
         console.error('[Proxy Media Error]:', err.message);
         return sendProxyUpstreamError(res, 'Error proxying media chunk');
@@ -3641,8 +4413,8 @@ app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
         }
     }
 
-    const isAntiLeech = targetUrl.includes('oncdn.vip') || targetUrl.includes('tophim.vip');
-    const isSofaflix = targetUrl.includes('onflixcdn.com') || targetUrl.includes('edgecontent.site');
+    const isAntiLeech = ANTI_LEECH_CDN_RE.test(targetUrl);
+    const isSofaflix = targetUrl.includes('sofaflix.beauty') || targetUrl.includes('sofaflix.cam') || targetUrl.includes('onflixcdn.com') || targetUrl.includes('edgecontent.site');
 
     const reqHeaders = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
@@ -3652,8 +4424,8 @@ app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
         reqHeaders['Referer'] = 'https://tophim.vip/';
         reqHeaders['Origin'] = 'https://tophim.vip';
     } else if (isSofaflix) {
-        reqHeaders['Referer'] = 'https://sofaflix.cam/';
-        reqHeaders['Origin'] = 'https://sofaflix.cam';
+        reqHeaders['Referer'] = 'https://sofaflix.beauty/';
+        reqHeaders['Origin'] = 'https://sofaflix.beauty';
     } else if (isChophim) {
         reqHeaders['Referer'] = 'https://chophim.cc/';
         reqHeaders['Origin'] = 'https://chophim.cc';
@@ -4323,43 +5095,54 @@ app.get('/api/movie-merged/:slug', async (req, res) => {
         let inflight = _mergedInflight.get(querySlug);
         if (!inflight) {
             inflight = (async () => {
-                // Fetch tất cả các nguồn sống cùng lúc với HTTP Keep-Alive (không gọi ophim1.com đã chết)
-                const [phimApiRes, nguonCRes, vsmovRes] = await Promise.allSettled([
+                const localHints = lookupLocalNameHints(querySlug);
+                const extraSlugs = [];
+                if (cleanSlug !== querySlug) extraSlugs.push(cleanSlug);
+                if (localHints.matchedSlug && localHints.matchedSlug !== querySlug && !extraSlugs.includes(localHints.matchedSlug)) {
+                    extraSlugs.push(localHints.matchedSlug);
+                }
+
+                // Wave 1: Chạy song song PhimAPI + NguonC (skip 0ms nếu circuit mở!) + VSMov (với local hints & prefix catalog slug nếu có)
+                const [phimApiRes, nguonCDataRes, vsmovWave1Res] = await Promise.allSettled([
                     axios.get(`https://phimapi.com/phim/${encodeURIComponent(querySlug)}`, {
                         timeout: 2500,
                         httpAgent: cdnHttpAgent,
                         httpsAgent: cdnHttpsAgent
                     }),
-                    axios.get(`https://phim.nguonc.com/api/film/${encodeURIComponent(querySlug)}`, {
-                        timeout: 2500,
-                        httpAgent: cdnHttpAgent,
-                        httpsAgent: cdnHttpsAgent
-                    }),
-                    axios.get(`https://vsmov.com/api/phim/${encodeURIComponent(querySlug)}`, {
-                        timeout: 2500,
-                        httpAgent: cdnHttpAgent,
-                        httpsAgent: cdnHttpsAgent
+                    isNguoncCircuitOpen()
+                        ? Promise.resolve(null)
+                        : fetchNguoncMovieSafe(querySlug, 2200, 'movie-merged'),
+                    fetchVsmovWithAltSlugs(querySlug, {
+                        name: localHints.name,
+                        originName: localHints.originName,
+                        existingSlugs: extraSlugs,
+                        timeoutMs: 2200
                     })
                 ]);
 
                 let finalData = { status: false, message: 'Không tìm thấy phim ở mọi nguồn' };
                 let baseItem = null;
-                let mergedEpisodes = [];
+                const serverCollections = [];
 
-                // 1. Lấy Base Data từ PhimAPI (Ưu tiên 1)
+                // 1. Lấy Base Data từ PhimAPI (Ưu tiên metadata chính)
                 if (phimApiRes.status === 'fulfilled' && phimApiRes.value.data && phimApiRes.value.data.status) {
-                    finalData = phimApiRes.value.data;
+                    finalData = { ...phimApiRes.value.data };
                     if (finalData.movie) {
                         baseItem = finalData.movie;
-                        if (!finalData.episodes) finalData.episodes = [];
-                        mergedEpisodes = [...finalData.episodes];
+                        const pEps = Array.isArray(finalData.episodes) ? finalData.episodes.map(s => ({
+                            ...s,
+                            _isPrimary: true,
+                            _provider: 'phimapi'
+                        })) : [];
+                        if (pEps.length > 0) serverCollections.push(pEps);
                         finalData.source = 'phimapi';
                     }
                 }
 
                 // 2. Fallback Base Data từ NguonC (Nếu PhimAPI lỗi/không có)
-                if (!baseItem && nguonCRes.status === 'fulfilled' && nguonCRes.value.data && nguonCRes.value.data.status === 'success' && nguonCRes.value.data.movie) {
-                    const m = nguonCRes.value.data.movie;
+                const nguonCData = nguonCDataRes.status === 'fulfilled' ? nguonCDataRes.value : null;
+                if (!baseItem && nguonCData && nguonCData.status === 'success' && nguonCData.movie) {
+                    const m = nguonCData.movie;
                     baseItem = {
                         name: m.name,
                         origin_name: m.original_name,
@@ -4375,9 +5158,11 @@ app.get('/api/movie-merged/:slug', async (req, res) => {
                 }
 
                 // 3. Xử lý Episodes từ NguonC
-                if (nguonCRes.status === 'fulfilled' && nguonCRes.value.data && nguonCRes.value.data.status === 'success' && nguonCRes.value.data.movie && nguonCRes.value.data.movie.episodes) {
-                    const mappedEps = nguonCRes.value.data.movie.episodes.map(s => ({
+                if (nguonCData && nguonCData.status === 'success' && nguonCData.movie && Array.isArray(nguonCData.movie.episodes)) {
+                    const mappedEps = nguonCData.movie.episodes.map(s => ({
                         server_name: s.server_name || 'Vietsub',
+                        original_server_name: s.server_name || 'Vietsub',
+                        _provider: 'nguonc',
                         server_data: (s.items || []).map(it => ({
                             name: it.name && !it.name.toLowerCase().includes('tập') ? `Tập ${it.name}` : (it.name || 'Tập 1'),
                             slug: it.slug || `tap-${it.name}`,
@@ -4385,56 +5170,108 @@ app.get('/api/movie-merged/:slug', async (req, res) => {
                             link_m3u8: it.m3u8 || ''
                         }))
                     }));
-
-                    // Đổi tên server tránh trùng lặp
-                    mappedEps.forEach((epGroup, i) => {
-                        epGroup.original_server_name = epGroup.server_name;
-                        epGroup.server_name = `NguonC ${i + 1}`;
-                        mergedEpisodes.push(epGroup);
-                    });
+                    if (mappedEps.length > 0) serverCollections.push(mappedEps);
                 }
 
-                // 4. Xử lý Episodes từ VSMov
-                if (vsmovRes.status === 'fulfilled' && vsmovRes.value.data && vsmovRes.value.data.status !== false && vsmovRes.value.data.episodes) {
-                    let vsEps = vsmovRes.value.data.episodes;
-                    if (Array.isArray(vsEps)) {
-                        vsEps.forEach((epGroup, i) => {
-                            if (epGroup.server_name) {
-                                epGroup.original_server_name = epGroup.server_name.replace(/ #\d+/g, '').trim();
-                            }
-                            epGroup.server_name = `VSMov ${i + 1}`;
-                            mergedEpisodes.push(epGroup);
-                        });
+                // 4. Xử lý Episodes từ VSMov (Wave 1)
+                let vsmovHit = (vsmovWave1Res.status === 'fulfilled' && vsmovWave1Res.value && Array.isArray(vsmovWave1Res.value.episodes) && vsmovWave1Res.value.episodes.length > 0)
+                    ? vsmovWave1Res.value
+                    : null;
 
-                        // Nếu chưa có thông tin phim, lấy từ VSMov
-                        if (!baseItem && vsmovRes.value.data.movie) {
-                            baseItem = vsmovRes.value.data.movie;
-                            finalData = { status: true, movie: baseItem, episodes: [], source: 'vsmov' };
+                // 5. Wave 2: Mở khóa alt-slug PhimAPI / VSMov (vd: tantara -> tantara-cham-ma-manh-liet, toi-ac-ngo-ngan -> toi-ac-ngo-ngan-toi-pham-iq-thap) + SofaFlix Fast Servers (ViCDN / VSMov) song song!
+                const resolvedName = String(baseItem?.name || localHints.name || '').trim();
+                const resolvedOrigin = String(baseItem?.origin_name || localHints.originName || '').trim();
+                const sofaQuerySlug = (localHints.matchedSlug && localHints.matchedSlug !== querySlug) ? localHints.matchedSlug : querySlug;
+                const wave2Tasks = [];
+
+                if (!baseItem && localHints.matchedSlug && localHints.matchedSlug !== querySlug) {
+                    wave2Tasks.push(
+                        axios.get(`https://phimapi.com/phim/${encodeURIComponent(localHints.matchedSlug)}`, {
+                            timeout: 2200,
+                            httpAgent: cdnHttpAgent,
+                            httpsAgent: cdnHttpsAgent
+                        }).then(res => ({ kind: 'phimapi_alt', data: res.data })).catch(() => ({ kind: 'phimapi_alt', data: null }))
+                    );
+                }
+
+                if (!vsmovHit && (resolvedName || resolvedOrigin || extraSlugs.length > 0)) {
+                    const altSlugs = streamRanker.buildAltSlugs({
+                        slug: querySlug,
+                        name: resolvedName,
+                        originName: resolvedOrigin,
+                        existingSlugs: extraSlugs
+                    });
+                    if (altSlugs.length > 0) {
+                        wave2Tasks.push(
+                            fetchVsmovWithAltSlugs(querySlug, {
+                                name: resolvedName,
+                                originName: resolvedOrigin,
+                                existingSlugs: altSlugs,
+                                timeoutMs: 2200
+                            }).then(hit => ({ kind: 'vsmov', hit }))
+                        );
+                    }
+                }
+
+                wave2Tasks.push(
+                    fetchSofaflixFastServersCached(sofaQuerySlug, resolvedName, resolvedOrigin, 2200)
+                        .then(servers => ({ kind: 'sofaflix', servers }))
+                );
+
+                if (wave2Tasks.length > 0) {
+                    const wave2Results = await Promise.allSettled(wave2Tasks);
+                    for (const wr of wave2Results) {
+                        if (wr.status !== 'fulfilled' || !wr.value) continue;
+                        if (wr.value.kind === 'phimapi_alt' && wr.value.data && wr.value.data.status && wr.value.data.movie) {
+                            if (!baseItem) {
+                                finalData = { ...wr.value.data, source: 'phimapi' };
+                                baseItem = finalData.movie;
+                            }
+                            const altPEps = Array.isArray(wr.value.data.episodes) ? wr.value.data.episodes.map(s => ({
+                                ...s,
+                                _isPrimary: true,
+                                _provider: 'phimapi'
+                            })) : [];
+                            if (altPEps.length > 0) serverCollections.push(altPEps);
+                        } else if (wr.value.kind === 'vsmov' && wr.value.hit && Array.isArray(wr.value.hit.episodes) && wr.value.hit.episodes.length > 0) {
+                            vsmovHit = wr.value.hit;
+                        } else if (wr.value.kind === 'sofaflix' && Array.isArray(wr.value.servers) && wr.value.servers.length > 0) {
+                            serverCollections.push(wr.value.servers);
                         }
                     }
                 }
 
-                // Cập nhật lại episodes & cắt bỏ trường filename thừa (~150-250KB rác ở các bộ dài tập như Conan)
+                if (vsmovHit && Array.isArray(vsmovHit.episodes) && vsmovHit.episodes.length > 0) {
+                    serverCollections.push(vsmovHit.episodes);
+                    if (!baseItem && vsmovHit.movie) {
+                        baseItem = vsmovHit.movie;
+                        finalData = { status: true, movie: baseItem, episodes: [], source: 'vsmov' };
+                    }
+                }
+
+                // Nếu vẫn chưa có baseItem nhưng có fast servers + catalog match cục bộ -> dựng baseItem từ seoCatalogMap
+                if (!baseItem && serverCollections.length > 0 && localHints.matchedSlug && typeof seoCatalogMap !== 'undefined') {
+                    const catFallback = seoCatalogMap.get(localHints.matchedSlug);
+                    if (catFallback) {
+                        baseItem = {
+                            slug: localHints.matchedSlug,
+                            name: catFallback.name || localHints.name || querySlug,
+                            origin_name: catFallback.origin_name || localHints.originName || '',
+                            thumb_url: catFallback.thumb_url || catFallback.poster_url || '',
+                            poster_url: catFallback.poster_url || catFallback.thumb_url || '',
+                            type: catFallback.isSingle ? 'single' : 'series'
+                        };
+                        finalData = { status: true, movie: baseItem, episodes: [], source: 'sofaflix' };
+                    }
+                }
+
+                // 6. Hợp nhất, khử trùng lặp, gắn link_m3u8 trực tiếp cho VSMov, giữ nhãn rõ ràng & xếp hạng theo tốc độ CDN (Tier 0 R2 > Tier 1 VSMov/ViCDN > Tier 3 KKPhim)
                 if (baseItem) {
-                    let srcCount = 0;
-                    mergedEpisodes.forEach((s) => {
-                        if (!s.original_server_name) s.original_server_name = s.server_name;
-                        const isSn = (s.original_server_name || '').toLowerCase().includes('song ngữ');
-                        if (!isSn) {
-                            s.server_name = 'Nguồn ' + (++srcCount);
-                        }
-                        if (Array.isArray(s.server_data)) {
-                            s.server_data = s.server_data.map(ep => ({
-                                name: ep.name,
-                                slug: ep.slug,
-                                link_m3u8: ep.link_m3u8 || '',
-                                link_embed: ep.link_embed || '',
-                                subtitles: ep.subtitles || []
-                            }));
-                        }
-                    });
+                    const rawType = String(baseItem.type || '').trim().toLowerCase();
+                    const isSingleBase = (rawType === 'single' || rawType === 'movie' || baseItem.chieu_rap === true) && rawType !== 'series';
+                    const rankedEpisodes = mergeDeduplicateAndRankServers(serverCollections, { isSingle: isSingleBase });
                     delete baseItem.episodes;
-                    finalData.episodes = mergedEpisodes;
+                    finalData.episodes = rankedEpisodes;
                     finalData.status = true;
                 }
 
@@ -5439,7 +6276,8 @@ async function fetchMovieMetadataLive(cleanSlug) {
             type: custom.type || 'single',
             trailer_url: custom.trailer_url || '',
             tmdb: custom.tmdb || null,
-            episodes: custom.episodes
+            episodes: custom.episodes,
+            _ssrMergedComplete: true
         };
         setMovieMetadataCache(cleanSlug, { data: customResult, ts: Date.now() });
 
@@ -5495,6 +6333,8 @@ async function fetchMovieMetadataLive(cleanSlug) {
 
             // Chỉ trả về nếu có tập phim thật (placeholder mô tả vẫn chấp nhận nếu episodes đầy đủ)
             if (bilingualMovie && bilingualMovie.name && bilingualMovie.episodes && bilingualMovie.episodes.length > 0) {
+                bilingualMovie.episodes = streamRanker.sortServersBySpeed(streamRanker.enrichVsmovEpisodes(bilingualMovie.episodes));
+                bilingualMovie._ssrMergedComplete = bilingualMovie.episodes.some(s => streamRanker.getServerSpeedTier(s) <= 1);
                 setMovieMetadataCache(cleanSlug, { data: bilingualMovie, ts: Date.now() });
                 enrichMovieBackdrop(bilingualMovie).catch(() => {});
                 return bilingualMovie;
@@ -5570,6 +6410,7 @@ async function fetchMovieMetadataLive(cleanSlug) {
             }
             const oItem = ophimRes.data?.movie || ophimRes.data?.data?.item;
             if (ophimRes.data?.status && oItem) {
+                upstreamBreaker.recordSuccess('ophim');
                 const actors = Array.isArray(oItem.actor) ? oItem.actor.filter(Boolean) : (oItem.actor ? [oItem.actor] : []);
                 const directors = Array.isArray(oItem.director) ? oItem.director.filter(Boolean) : (oItem.director ? [oItem.director] : []);
                 const categories = Array.isArray(oItem.category) ? oItem.category.map(c => c.name || c) : [];
@@ -5609,7 +6450,7 @@ async function fetchMovieMetadataLive(cleanSlug) {
             }
             throw new Error('OPhim invalid payload');
         } catch (err) {
-            if (err && (err.code === 'ENOTFOUND' || isOphimDeadResponse(err.response?.status, err.response?.data))) {
+            if (err && (isTransientNetworkError(err) || isOphimDeadResponse(err.response?.status, err.response?.data))) {
                 tripOphimCircuit(`metadata:${err.code || err.response?.status || 'err'}`);
             }
             throw err;
@@ -5623,53 +6464,128 @@ async function fetchMovieMetadataLive(cleanSlug) {
         }
         const primaryResult = await Promise.any(primaryAttempts);
         if (primaryResult) {
-            // ⚡ Tích hợp nguồn Song Ngữ KHÔNG BLOCKING: timeout 600ms
-            // Nếu cache có sẵn → tức thì (0ms). Nếu cold → trả trang ngay, background warm cache
-            try {
-                const { isBilingualCandidate, getBilingualServer, attachWorkingStreamsToBilingual, getBilingualCached } = require('./lib/bilingual.service');
-                if (isBilingualCandidate(cleanSlug, primaryResult)) {
-                    const isSingle = primaryResult.type === 'single' || primaryResult.chieu_rap === true || (primaryResult.episodes?.[0]?.server_data?.length === 1);
-                    const epCount = primaryResult.episodes?.[0]?.server_data?.length || 0;
+            const rawPrimaryType = String(primaryResult.type || '').trim().toLowerCase();
+            const isSinglePrimary = (rawPrimaryType === 'single' || rawPrimaryType === 'movie' || primaryResult.chieu_rap === true) && rawPrimaryType !== 'series';
+            const isSingleForBilingual = isSinglePrimary || (primaryResult.episodes?.[0]?.server_data?.length === 1 && rawPrimaryType !== 'series');
+            const epCount = primaryResult.episodes?.[0]?.server_data?.length || 0;
+            const altSlugs = streamRanker.buildAltSlugs({
+                slug: cleanSlug,
+                name: primaryResult.name || '',
+                originName: primaryResult.origin_name || ''
+            });
 
-                    // Thử lấy cache ngay lập tức (0ms) trước
+            // Helper nền: khi VSMov/SofaFlix lạnh chậm quá 1500ms, hoàn tất ở nền rồi tự trộn vào movieMetadataCache cho lần tải kế tiếp!
+            const mergeFastServersIntoCacheBg = (extraServers) => {
+                try {
+                    const list = normalizeExternalServersResult(extraServers);
+                    if (list.length === 0) return;
+                    const entry = movieMetadataCache.get(cleanSlug);
+                    if (!entry || !entry.data) return;
+                    const mergedEps = mergeDeduplicateAndRankServers(
+                        [entry.data.episodes || [], list],
+                        { isSingle: isSinglePrimary }
+                    );
+                    if (mergedEps.length > 0) {
+                        const updated = {
+                            ...entry.data,
+                            episodes: mergedEps,
+                            _ssrMergedComplete: mergedEps.some(s => streamRanker.getServerSpeedTier(s) <= 1)
+                        };
+                        setMovieMetadataCache(cleanSlug, { data: updated, ts: Date.now() });
+                        if (typeof mergedCache !== 'undefined') mergedCache.delete(cleanSlug);
+                    }
+                } catch (_) {}
+            };
+
+            // ⚡ Chạy song song (ngân sách SSR tối đa 1500ms):
+            // (1) VSMov (slug + altSlugs -> link_m3u8 16.4 MB/s), (2) SofaFlix fast servers (ViCDN / VSMov), (3) Bilingual Song Ngữ (600ms)
+            const vsmovSsrPromise = fetchVsmovWithAltSlugs(cleanSlug, {
+                name: primaryResult.name || '',
+                originName: primaryResult.origin_name || '',
+                existingSlugs: altSlugs,
+                timeoutMs: 1500,
+                onBackgroundReady: (hit) => mergeFastServersIntoCacheBg(hit?.episodes)
+            }).catch(() => null);
+
+            const sofaflixSsrPromise = fetchSofaflixFastServersCached(
+                cleanSlug,
+                primaryResult.name || '',
+                primaryResult.origin_name || '',
+                1500,
+                { onBackgroundReady: (servers) => mergeFastServersIntoCacheBg(servers) }
+            ).catch(() => []);
+
+            const bilingualSsrPromise = (async () => {
+                try {
+                    const { isBilingualCandidate, getBilingualServer, attachWorkingStreamsToBilingual, getBilingualCached } = require('./lib/bilingual.service');
+                    if (!isBilingualCandidate(cleanSlug, primaryResult)) return null;
+
                     let songNguServer = getBilingualCached(cleanSlug);
-
                     if (!songNguServer) {
-                        // Chạy song song với timeout 600ms để tránh block render
-                        const bilingualRacePromise = getBilingualServer(cleanSlug, primaryResult.name, primaryResult.origin_name, primaryResult.year || null, primaryResult.type || (isSingle ? 'single' : 'series'), epCount);
+                        const bilingualRacePromise = getBilingualServer(
+                            cleanSlug,
+                            primaryResult.name,
+                            primaryResult.origin_name,
+                            primaryResult.year || null,
+                            primaryResult.type || (isSingleForBilingual ? 'single' : 'series'),
+                            epCount
+                        );
                         const bilingualTimeoutPromise = new Promise((resolve) => {
                             const t = setTimeout(() => resolve(null), 600);
                             if (typeof t.unref === 'function') t.unref();
                         });
                         songNguServer = await Promise.race([bilingualRacePromise, bilingualTimeoutPromise]);
 
-                        // Nếu timeout → kick-off background warm để request tiếp theo sẽ nhanh
                         if (!songNguServer) {
                             bilingualRacePromise.then(srv => {
-                                if (srv) console.log(`[Bilingual Warm] ✅ Background warmed cache: ${cleanSlug}`);
+                                if (srv) {
+                                    console.log(`[Bilingual Warm] ✅ Background warmed cache: ${cleanSlug}`);
+                                    mergeFastServersIntoCacheBg([srv]);
+                                }
                             }).catch(() => {});
                         }
                     }
 
-                    if (songNguServer && songNguServer.server_data && songNguServer.server_data.length > 0) {
-                        const isMismatched = isSingle && songNguServer.server_data.length > 1;
+                    if (songNguServer && Array.isArray(songNguServer.server_data) && songNguServer.server_data.length > 0) {
+                        const isMismatched = isSingleForBilingual && songNguServer.server_data.length > 1;
                         if (!isMismatched) {
-                            // Chỉ fallback stream Vietsub khi server Song Ngữ hoàn toàn thiếu link phát hoặc bị lỗi (ChoPhim 404)
                             const needsStream = songNguServer.server_data.some(ep => !ep.link_m3u8 || ep.link_m3u8.includes('chophim') || ep.link_m3u8.includes('stringdeptrai') || ep.link_m3u8.includes('/api/playback/manifest'));
                             if (needsStream) {
                                 attachWorkingStreamsToBilingual(songNguServer, primaryResult.episodes, false);
                             }
-                            const vietsubAndOtherServers = (primaryResult.episodes || []).filter(s => !(s.server_name || '').toLowerCase().includes('song ngữ'));
-                            primaryResult.episodes = [
-                                songNguServer,
-                                ...vietsubAndOtherServers
-                            ];
+                            return songNguServer;
                         }
                     }
+                } catch (bErr) {
+                    console.warn('[Bilingual Service Error]:', bErr.message);
                 }
-            } catch (bErr) {
-                console.warn('[Bilingual Service Error]:', bErr.message);
+                return null;
+            })();
+
+            const [vsmovRes, sofaflixServers, songNguServer] = await Promise.all([
+                vsmovSsrPromise,
+                sofaflixSsrPromise,
+                bilingualSsrPromise
+            ]);
+
+            const primaryTagged = (primaryResult.episodes || []).map(s => ({
+                ...s,
+                _isPrimary: true,
+                _provider: 'phimapi'
+            }));
+            const allServerLists = [primaryTagged];
+            if (vsmovRes && Array.isArray(vsmovRes.episodes) && vsmovRes.episodes.length > 0) {
+                allServerLists.push(vsmovRes.episodes);
             }
+            if (Array.isArray(sofaflixServers) && sofaflixServers.length > 0) {
+                allServerLists.push(sofaflixServers);
+            }
+            if (songNguServer) {
+                allServerLists.push([songNguServer]);
+            }
+
+            primaryResult.episodes = mergeDeduplicateAndRankServers(allServerLists, { isSingle: isSinglePrimary });
+            primaryResult._ssrMergedComplete = primaryResult.episodes.some(s => streamRanker.getServerSpeedTier(s) <= 1);
 
             setMovieMetadataCache(cleanSlug, { data: primaryResult, ts: Date.now() });
             enrichMovieBackdrop(primaryResult).catch(() => {});
@@ -5685,102 +6601,142 @@ async function fetchMovieMetadataLive(cleanSlug) {
         if (cinemaHit) {
             setMovieMetadataCache(cleanSlug, { data: cinemaHit, ts: Date.now() - (MOVIE_CACHE_TTL - 15 * 60 * 1000) });
             enrichMovieBackdrop(cinemaHit).catch(() => {});
-            axios.get(`https://phim.nguonc.com/api/film/${encodeURIComponent(cleanSlug)}`, {
-                timeout: 1200,
-                httpAgent: cdnHttpAgent,
-                httpsAgent: cdnHttpsAgent,
-                headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
-            }).then(nRes => {
-                if (nRes.data?.status === 'success' && nRes.data?.movie && Array.isArray(nRes.data.movie.episodes) && nRes.data.movie.episodes.length > 0) {
-                    const m = nRes.data.movie;
-                    const mappedEps = (m.episodes || []).map(s => ({
-                        server_name: s.server_name || 'Vietsub #1',
-                        original_server_name: s.server_name || 'Vietsub #1',
-                        server_data: (s.items || []).map(it => ({
-                            name: it.name && !it.name.toLowerCase().includes('tập') ? `Tập ${it.name}` : (it.name || 'Tập 1'),
-                            slug: it.slug || `tap-${it.name}`,
-                            link_embed: it.embed || '',
-                            link_m3u8: it.m3u8 || ''
-                        }))
-                    }));
-                    if (mappedEps.some(s => s.server_data.length > 0)) {
-                        const upgraded = {
-                            ...cinemaHit,
-                            quality: m.quality || 'HD',
-                            lang: m.language || 'Vietsub',
-                            episode_current: m.current_episode || 'FULL',
-                            status: 'completed',
-                            episodes: mappedEps
-                        };
-                        setMovieMetadataCache(cleanSlug, { data: upgraded, ts: Date.now() });
+            if (!isNguoncCircuitOpen()) {
+                fetchNguoncMovieSafe(cleanSlug, 1200, 'cinema-hot').then(nData => {
+                    if (nData?.status === 'success' && nData?.movie && Array.isArray(nData.movie.episodes) && nData.movie.episodes.length > 0) {
+                        const m = nData.movie;
+                        const mappedEps = (m.episodes || []).map(s => ({
+                            server_name: s.server_name || 'Vietsub #1',
+                            original_server_name: s.server_name || 'Vietsub #1',
+                            _provider: 'nguonc',
+                            server_data: (s.items || []).map(it => ({
+                                name: it.name && !it.name.toLowerCase().includes('tập') ? `Tập ${it.name}` : (it.name || 'Tập 1'),
+                                slug: it.slug || `tap-${it.name}`,
+                                link_embed: it.embed || '',
+                                link_m3u8: it.m3u8 || ''
+                            }))
+                        }));
+                        if (mappedEps.some(s => s.server_data.length > 0)) {
+                            const upgraded = {
+                                ...cinemaHit,
+                                quality: m.quality || 'HD',
+                                lang: m.language || 'Vietsub',
+                                episode_current: m.current_episode || 'FULL',
+                                status: 'completed',
+                                episodes: mergeDeduplicateAndRankServers([mappedEps])
+                            };
+                            setMovieMetadataCache(cleanSlug, { data: upgraded, ts: Date.now() });
+                        }
                     }
-                }
-            }).catch(() => {});
+                }).catch(() => {});
+            }
             return cinemaHit;
         }
     }
 
-    // 2. Fallback to NguonC (phim.nguonc.com) với timeout 900ms (Fast-Fail)
+    // 2. Fallback to NguonC (phim.nguonc.com) với timeout 900ms (skip 0ms nếu circuit mở!)
+    if (!isNguoncCircuitOpen()) {
+        try {
+            const nData = await fetchNguoncMovieSafe(cleanSlug, 900, 'metadata-fallback');
+
+            if (nData?.status === 'success' && nData?.movie) {
+                const m = nData.movie;
+                const actors = m.casts ? m.casts.split(',').map(s => s.trim()).filter(Boolean) : [];
+                const directors = m.director ? m.director.split(',').map(s => s.trim()).filter(Boolean) : [];
+                const categories = m.category ? (Array.isArray(m.category) ? m.category.map(c => c.name || c) : [m.category]) : ['Phim 18+'];
+                const countries = m.country ? (Array.isArray(m.country) ? m.country.map(c => c.name || c) : [m.country]) : ['Quốc tế'];
+                const cleanContent = (m.description || '')
+                    .replace(/<[^>]*>/g, ' ')
+                    .replace(/&nbsp;/g, ' ')
+                    .replace(/\s+/g, ' ')
+                    .trim();
+
+                const mappedEps = (m.episodes || []).map(s => ({
+                    server_name: s.server_name || 'Vietsub #1',
+                    original_server_name: s.server_name || 'Vietsub #1',
+                    _provider: 'nguonc',
+                    server_data: (s.items || []).map(it => ({
+                        name: it.name && !it.name.toLowerCase().includes('tập') ? `Tập ${it.name}` : (it.name || 'Tập 1'),
+                        slug: it.slug || `tap-${it.name}`,
+                        link_embed: it.embed || '',
+                        link_m3u8: it.m3u8 || ''
+                    }))
+                }));
+
+                const rankedNguoncEps = mergeDeduplicateAndRankServers([mappedEps]);
+                const result = {
+                    slug: cleanSlug,
+                    name: m.name || cleanSlug,
+                    origin_name: m.original_name || '',
+                    year: m.year || (m.created ? new Date(m.created).getFullYear() : new Date().getFullYear()),
+                    quality: m.quality || 'HD',
+                    lang: m.language || 'Vietsub',
+                    episode_current: m.current_episode || 'FULL',
+                    episode_total: String(m.total_episodes || '1'),
+                    status: 'completed',
+                    time: m.time || '',
+                    content: cleanContent,
+                    thumb_url: m.thumb_url || m.thumb_url_webp || '',
+                    poster_url: m.poster_url || m.poster_url_webp || '',
+                    actor: actors,
+                    director: directors,
+                    category: categories,
+                    country: countries,
+                    type: (m.total_episodes && m.total_episodes > 1) ? 'series' : 'single',
+                    trailer_url: '',
+                    tmdb: null,
+                    episodes: rankedNguoncEps,
+                    _ssrMergedComplete: rankedNguoncEps.some(s => streamRanker.getServerSpeedTier(s) <= 1)
+                };
+
+                setMovieMetadataCache(cleanSlug, { data: result, ts: Date.now() });
+                enrichMovieBackdrop(result).catch(() => {});
+                return result;
+            }
+        } catch (err2) {}
+    }
+
+    // 2.2 ⚡ Fallback to VSMov trực tiếp (với alt slugs từ seoCatalogMap nếu có)
     try {
-        const nRes = await axios.get(`https://phim.nguonc.com/api/film/${encodeURIComponent(cleanSlug)}`, {
-            timeout: 900,
-            httpAgent: cdnHttpAgent,
-            httpsAgent: cdnHttpsAgent,
-            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
+        const localHints = lookupLocalNameHints(cleanSlug);
+        const vsHit = await fetchVsmovWithAltSlugs(cleanSlug, {
+            name: localHints.name,
+            originName: localHints.originName,
+            existingSlugs: localHints.matchedSlug ? [localHints.matchedSlug] : [],
+            timeoutMs: 1500
         });
-
-        if (nRes.data?.status === 'success' && nRes.data?.movie) {
-            const m = nRes.data.movie;
-            const actors = m.casts ? m.casts.split(',').map(s => s.trim()).filter(Boolean) : [];
-            const directors = m.director ? m.director.split(',').map(s => s.trim()).filter(Boolean) : [];
-            const categories = m.category ? (Array.isArray(m.category) ? m.category.map(c => c.name || c) : [m.category]) : ['Phim 18+'];
-            const countries = m.country ? (Array.isArray(m.country) ? m.country.map(c => c.name || c) : [m.country]) : ['Quốc tế'];
-            const cleanContent = (m.description || '')
-                .replace(/<[^>]*>/g, ' ')
-                .replace(/&nbsp;/g, ' ')
-                .replace(/\s+/g, ' ')
-                .trim();
-
-            const mappedEps = (m.episodes || []).map(s => ({
-                server_name: s.server_name || 'Vietsub #1',
-                original_server_name: s.server_name || 'Vietsub #1',
-                server_data: (s.items || []).map(it => ({
-                    name: it.name && !it.name.toLowerCase().includes('tập') ? `Tập ${it.name}` : (it.name || 'Tập 1'),
-                    slug: it.slug || `tap-${it.name}`,
-                    link_embed: it.embed || '',
-                    link_m3u8: it.m3u8 || ''
-                }))
-            }));
-
+        if (vsHit && Array.isArray(vsHit.episodes) && vsHit.episodes.length > 0 && vsHit.movie) {
+            const vm = vsHit.movie;
+            const rankedVsEps = mergeDeduplicateAndRankServers([vsHit.episodes]);
             const result = {
                 slug: cleanSlug,
-                name: m.name || cleanSlug,
-                origin_name: m.original_name || '',
-                year: m.year || (m.created ? new Date(m.created).getFullYear() : new Date().getFullYear()),
-                quality: m.quality || 'HD',
-                lang: m.language || 'Vietsub',
-                episode_current: m.current_episode || 'FULL',
-                episode_total: String(m.total_episodes || '1'),
-                status: 'completed',
-                time: m.time || '',
-                content: cleanContent,
-                thumb_url: m.thumb_url || m.thumb_url_webp || '',
-                poster_url: m.poster_url || m.poster_url_webp || '',
-                actor: actors,
-                director: directors,
-                category: categories,
-                country: countries,
-                type: (m.total_episodes && m.total_episodes > 1) ? 'series' : 'single',
-                trailer_url: '',
-                tmdb: null,
-                episodes: mappedEps
+                name: vm.name || localHints.name || cleanSlug,
+                origin_name: vm.origin_name || '',
+                year: vm.year || new Date().getFullYear(),
+                quality: vm.quality || 'HD',
+                lang: vm.lang || 'Vietsub',
+                episode_current: vm.episode_current || 'FULL',
+                episode_total: String(vm.episode_total || rankedVsEps[0]?.server_data?.length || '1'),
+                status: vm.status || 'completed',
+                time: vm.time || '',
+                content: (vm.content || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim(),
+                thumb_url: vm.thumb_url || '',
+                poster_url: vm.poster_url || vm.thumb_url || '',
+                actor: Array.isArray(vm.actor) ? vm.actor.filter(Boolean) : [],
+                director: Array.isArray(vm.director) ? vm.director.filter(Boolean) : [],
+                category: Array.isArray(vm.category) ? vm.category.map(c => c.name || c) : [],
+                country: Array.isArray(vm.country) ? vm.country.map(c => c.name || c) : [],
+                type: vm.type || ((rankedVsEps[0]?.server_data?.length || 1) > 1 ? 'series' : 'single'),
+                trailer_url: vm.trailer_url || '',
+                tmdb: vm.tmdb || null,
+                episodes: rankedVsEps,
+                _ssrMergedComplete: rankedVsEps.some(s => streamRanker.getServerSpeedTier(s) <= 1)
             };
-
             setMovieMetadataCache(cleanSlug, { data: result, ts: Date.now() });
             enrichMovieBackdrop(result).catch(() => {});
             return result;
         }
-    } catch (err2) {}
+    } catch (_) {}
 
     // 2.5 🌟 Fallback to ChoPhim / Bilingual Service (chỉ gọi khi slug thuộc ứng viên Song Ngữ)
     try {
@@ -6642,42 +7598,39 @@ function parseWatchParams(rawEp = '', rawVariant = '', queryServer = '', queryVe
 
     // 4. Nếu chưa có biến thể rõ ràng nhưng có query server=X, kiểm tra tên máy chủ tương ứng trong mảng episodes
     if (!variant && serverIndex !== null && Array.isArray(movieEpisodes) && movieEpisodes[serverIndex]) {
-        const sName = (movieEpisodes[serverIndex].original_server_name || movieEpisodes[serverIndex].server_name || '').toLowerCase();
-        if (sName.includes('song ngữ') || sName.includes('bilingual')) variant = 'song-ngu';
+        const sName = `${movieEpisodes[serverIndex].server_name || ''} ${movieEpisodes[serverIndex].original_server_name || ''}`.toLowerCase();
+        if (sName.includes('song ngữ') || sName.includes('song ngu') || sName.includes('bilingual')) variant = 'song-ngu';
         else if (sName.includes('thuyết minh') || sName.includes('thuyet minh')) variant = 'thuyet-minh';
         else if (sName.includes('lồng tiếng') || sName.includes('long tieng')) variant = 'long-tieng';
         else if (sName.includes('vietsub')) variant = 'vietsub';
     }
 
-    // 5. 🛡️ Nếu có biến thể rõ ràng (thuyết minh, lồng tiếng), đảm bảo serverIndex trỏ đúng server của biến thể đó
-    // ĐẶC BIỆT: Đối với Song Ngữ, khi vào phim LUÔN LUÔN ưu tiên phát máy chủ Vietsub đầu tiên (API) để lên hình tức thì,
-    // NHƯNG vẫn giữ nguyên SEO variant='song-ngu' cho canonical/title/meta khi URL có đuôi -song-ngu!
-    if (variant && variant !== 'vietsub' && variant !== 'song-ngu' && Array.isArray(movieEpisodes) && movieEpisodes.length > 0) {
-        const matchingIdx = movieEpisodes.findIndex(s => {
-            const sName = (s.original_server_name || s.server_name || '').toLowerCase();
+    // 5. 🛡️ Nếu có biến thể rõ ràng từ URL (thuyết minh, lồng tiếng, song ngữ), chọn máy chủ nhanh nhất khớp biến thể đó
+    if (variant && variant !== 'vietsub' && Array.isArray(movieEpisodes) && movieEpisodes.length > 0 && serverIndex === null) {
+        const matchesVariant = (s) => {
+            const sName = `${s.server_name || ''} ${s.original_server_name || ''}`.toLowerCase();
             if (variant === 'thuyet-minh') return sName.includes('thuyết minh') || sName.includes('thuyet minh');
             if (variant === 'long-tieng') return sName.includes('lồng tiếng') || sName.includes('long tieng');
+            if (variant === 'song-ngu') return sName.includes('song ngữ') || sName.includes('song ngu') || sName.includes('bilingual');
             return false;
-        });
+        };
+        const epMatchingIdx = cleanEp
+            ? movieEpisodes.findIndex(s => matchesVariant(s) && serverHasRequestedEpisode(s, cleanEp))
+            : -1;
+        const anyMatchingIdx = movieEpisodes.findIndex(matchesVariant);
+        const matchingIdx = epMatchingIdx !== -1 ? epMatchingIdx : anyMatchingIdx;
         if (matchingIdx !== -1) {
-            if (serverIndex === null || !movieEpisodes[serverIndex] || !(movieEpisodes[serverIndex].original_server_name || movieEpisodes[serverIndex].server_name || '').toLowerCase().includes(variant.replace('-', ' '))) {
-                serverIndex = matchingIdx;
-            }
+            serverIndex = matchingIdx;
         }
     }
 
-    // 6. 🌟 MẶC ĐỊNH KHI VÀO PHIM: Cho dù là phim có Song Ngữ hay URL chứa -song-ngu, ưu tiên phát máy chủ Vietsub đầu tiên (API) để nạp tức thì
+    // 6. 🚀 MẶC ĐỊNH KHI VÀO PHIM: Chọn index 0 (máy chủ tốc độ cao nhất đã xếp hạng Tier 0 R2 > Tier 1 VSMov/ViCDN > Tier 3 KKPhim)
+    // KHÔNG BAO GIỜ nhảy qua Tier 1 (VSMov / ViCDN / Song Ngữ) để ép sang KKPhim chậm!
     if (serverIndex === null && Array.isArray(movieEpisodes) && movieEpisodes.length > 0) {
-        if (!variant || variant === 'vietsub' || variant === 'song-ngu') {
-            const firstVietsubIdx = movieEpisodes.findIndex(s => {
-                const sName = (s.original_server_name || s.server_name || '').toLowerCase();
-                const isSongNgu = sName.includes('song ngữ') || sName.includes('song ngu') || sName.includes('bilingual');
-                const isThuyetMinh = sName.includes('thuyết minh') || sName.includes('thuyet minh');
-                const isLongTieng = sName.includes('lồng tiếng') || sName.includes('long tieng');
-                return !isSongNgu && !isThuyetMinh && !isLongTieng;
-            });
-            serverIndex = (firstVietsubIdx !== -1) ? firstVietsubIdx : 0;
-        }
+        const epMatchFastIdx = cleanEp
+            ? movieEpisodes.findIndex(s => serverHasRequestedEpisode(s, cleanEp))
+            : -1;
+        serverIndex = epMatchFastIdx !== -1 ? epMatchFastIdx : 0;
     }
 
     const isExplicitVariant = Boolean(variant && knownVariants.includes(variant));
@@ -6833,7 +7786,10 @@ app.get([
             episodes: []
         };
     }
-    const movieEpisodes = meta?.episodes || [];
+    const rawMovieEpisodes = meta?.episodes || [];
+    const movieEpisodes = meta?.is_custom
+        ? streamRanker.enrichVsmovEpisodes(rawMovieEpisodes)
+        : streamRanker.sortServersBySpeed(streamRanker.enrichVsmovEpisodes(rawMovieEpisodes));
 
     const rawType = String(meta?.type || '').trim().toLowerCase();
     const epTotal = String(meta?.episode_total || '').trim().toLowerCase();
@@ -7127,6 +8083,34 @@ app.get([
             }))
         }));
 
+        // ⚡ Tính toán primaryStreamOrigin (cho <link rel="preconnect">) và ssrMergedComplete (báo client đã có Tier 0/1 chưa)
+        let primaryStreamOrigin = '';
+        try {
+            const activeSrvIdx = (typeof serverIndex === 'number' && serverIndex >= 0 && serverIndex < sanitizedEpisodes.length) ? serverIndex : 0;
+            const activeSrv = sanitizedEpisodes[activeSrvIdx] || sanitizedEpisodes[0] || null;
+            const activeEp = findMatchingEpisode(activeSrv?.server_data, cleanEp) || activeSrv?.server_data?.[0] || null;
+            const rawM3u8 = unwrapProxyTargetUrl(activeEp?.link_m3u8 || '');
+            const rawEmbed = unwrapProxyTargetUrl(activeEp?.link_embed || '');
+            if (/^https:\/\//i.test(rawM3u8)) {
+                const parsedM3u8 = new URL(rawM3u8);
+                if (!/aphim\.(?:store|io\.vn)$/i.test(parsedM3u8.hostname)) {
+                    primaryStreamOrigin = parsedM3u8.origin;
+                }
+            } else if (/streamvsmov\.com|vsmov\.com/i.test(rawEmbed)) {
+                primaryStreamOrigin = 'https://p25.streamvsmov.com';
+            } else if (/^https:\/\//i.test(rawEmbed)) {
+                const parsedEmbed = new URL(rawEmbed);
+                if (!/aphim\.(?:store|io\.vn)$/i.test(parsedEmbed.hostname)) {
+                    primaryStreamOrigin = parsedEmbed.origin;
+                }
+            }
+        } catch (_) {}
+
+        const ssrMergedComplete = Boolean(
+            meta.is_custom ||
+            sanitizedEpisodes.some(s => streamRanker.getServerSpeedTier(s) <= 1)
+        );
+
         // ⚡ IndexNow: Đưa vào hàng đợi micro-batch không chặn request
         queueUrlsForIndexNow([canonicalUrl]);
         const watchUpdatedIso = new Date(Date.now() + 7 * 3600 * 1000).toISOString().replace(/\.\d{3}Z$/, '+07:00');
@@ -7141,6 +8125,8 @@ app.get([
             requestedServerIndex: serverIndex,
             movie: movieWithoutEpisodes,
             episodes: sanitizedEpisodes,
+            primaryStreamOrigin: primaryStreamOrigin,
+            ssrMergedComplete: ssrMergedComplete,
             isSingleMovie: isSingleMovie,
             title: title,
             metaDescription: metaDescription,
@@ -7166,6 +8152,8 @@ app.get([
         requestedServerIndex: serverIndex,
         movie: null,
         episodes: [],
+        primaryStreamOrigin: '',
+        ssrMergedComplete: false,
         noindex: true,
         robotsMeta: 'noindex, follow',
         relatedMovies: getRelatedSeoMovies(slug, 12),
@@ -8747,6 +9735,7 @@ app.use('/admin', (req, res) => {
 app.post('/api/admin/cache/clear', requireAdmin, (req, res) => {
     vsmovCache.clear();
     nguoncCache.clear();
+    sofaflixFastCache.clear();
     mergedCache.clear();
     tmdbCache.clear();
     movieMetadataCache.clear();

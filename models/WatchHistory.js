@@ -38,7 +38,7 @@ const ShortDramaPlaylistSchema = new mongoose.Schema({
 }, { _id: false });
 
 const WatchHistorySchema = new mongoose.Schema({
-    user_id:  { type: String, required: true, unique: true, index: true },
+    user_id:  { type: String, required: true, unique: true },
     history:  { type: [HistoryItemSchema], default: [] },  // max 200 items (phim thường)
     favorites:{ type: [String], default: [] },             // array of slugs (phim thường)
     short_drama_history:   { type: [ShortDramaItemSchema], default: [] },     // max 200 phim ngắn đã xem

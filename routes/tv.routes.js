@@ -29,6 +29,8 @@ const trendsControl = require('../lib/trendsControl');
 const communityHub = require('../lib/communityHub.service');
 const tvFleet = require('../lib/tvFleet.service');
 const { trustUpstreamHost, signProxyUrl } = require('../lib/securityShield');
+const upstreamBreaker = require('../lib/upstreamBreaker');
+const streamRanker = require('../lib/streamRanker');
 const movieRoutes = require('./movie.routes');
 
 let moviesControl = null;
@@ -156,6 +158,32 @@ async function withTvOutboundLimit(fn) {
     } finally {
         _tvOutboundActive = Math.max(0, _tvOutboundActive - 1);
         const next = _tvOutboundWaiters.shift();
+        if (next) next();
+    }
+}
+
+// Dedicated lightweight outbound lane for /api/tv/search so search never stalls behind movie-detail fanout
+const MAX_TV_SEARCH_OUTBOUND = 6;
+const MAX_TV_SEARCH_OUTBOUND_QUEUE = 24;
+let _tvSearchOutboundActive = 0;
+const _tvSearchOutboundWaiters = [];
+
+async function withTvSearchOutboundLimit(fn) {
+    if (_tvSearchOutboundActive >= MAX_TV_SEARCH_OUTBOUND) {
+        if (_tvSearchOutboundWaiters.length >= MAX_TV_SEARCH_OUTBOUND_QUEUE) {
+            const err = new Error('TV search outbound concurrency queue overloaded');
+            err.code = 'TV_SEARCH_OUTBOUND_OVERLOADED';
+            err.statusCode = 503;
+            throw err;
+        }
+        await new Promise((resolve) => _tvSearchOutboundWaiters.push(resolve));
+    }
+    _tvSearchOutboundActive++;
+    try {
+        return await fn();
+    } finally {
+        _tvSearchOutboundActive = Math.max(0, _tvSearchOutboundActive - 1);
+        const next = _tvSearchOutboundWaiters.shift();
         if (next) next();
     }
 }
@@ -1162,31 +1190,42 @@ function unionControlBlockedIntoSet(baseSet) {
 
 // Hidden slugs cache (5 min TTL for Mongo MovieOverride, ALWAYS unioned with 0ms RAM moviesControl DMCA + hidden)
 let _hiddenSlugCache = { set: new Set(), ts: 0 };
+let _hiddenSlugInFlight = null;
 async function getHiddenSlugSet() {
     const now = Date.now();
     if (_hiddenSlugCache.ts && (now - _hiddenSlugCache.ts < 5 * 60 * 1000)) {
         return unionControlBlockedIntoSet(_hiddenSlugCache.set);
     }
-    try {
-        // Avoid Mongoose 10s bufferTimeoutMS stall when MongoDB is not connected
-        if (!MovieOverride?.db || MovieOverride.db.readyState !== 1) {
-            _hiddenSlugCache = { set: _hiddenSlugCache.set, ts: now - 4 * 60 * 1000 };
-            return unionControlBlockedIntoSet(_hiddenSlugCache.set);
-        }
-        const docs = await Promise.race([
-            MovieOverride.find({ is_hidden: true }).select('slug -_id').maxTimeMS(3000).lean(),
-            new Promise((resolve) => {
-                const t = setTimeout(() => resolve(null), 1300);
-                if (typeof t.unref === 'function') t.unref();
-            })
-        ]);
-        if (!Array.isArray(docs)) return unionControlBlockedIntoSet(_hiddenSlugCache.set);
-        const set = new Set(docs.map(d => String(d.slug || '').toLowerCase().trim()).filter(Boolean));
-        _hiddenSlugCache = { set, ts: now };
-        return unionControlBlockedIntoSet(set);
-    } catch (_) {
-        return unionControlBlockedIntoSet(_hiddenSlugCache.set);
+    if (_hiddenSlugInFlight) {
+        const baseSet = await _hiddenSlugInFlight;
+        return unionControlBlockedIntoSet(baseSet);
     }
+    _hiddenSlugInFlight = (async () => {
+        try {
+            // Avoid Mongoose 10s bufferTimeoutMS stall when MongoDB is not connected
+            if (!MovieOverride?.db || MovieOverride.db.readyState !== 1) {
+                _hiddenSlugCache = { set: _hiddenSlugCache.set, ts: now - 4 * 60 * 1000 };
+                return _hiddenSlugCache.set;
+            }
+            const docs = await Promise.race([
+                MovieOverride.find({ is_hidden: true }).select('slug -_id').maxTimeMS(3000).lean(),
+                new Promise((resolve) => {
+                    const t = setTimeout(() => resolve(null), 1300);
+                    if (typeof t.unref === 'function') t.unref();
+                })
+            ]);
+            if (!Array.isArray(docs)) return _hiddenSlugCache.set;
+            const set = new Set(docs.map(d => String(d.slug || '').toLowerCase().trim()).filter(Boolean));
+            _hiddenSlugCache = { set, ts: Date.now() };
+            return set;
+        } catch (_) {
+            return _hiddenSlugCache.set;
+        } finally {
+            _hiddenSlugInFlight = null;
+        }
+    })();
+    const baseSet = await _hiddenSlugInFlight;
+    return unionControlBlockedIntoSet(baseSet);
 }
 
 function extractTmdbRating(raw) {
@@ -1672,8 +1711,13 @@ router.use(async (req, res, next) => {
             return next();
         }
 
+        const needsHiddenPrewarm = normPath.startsWith('/movie/') || normPath === '/search';
+        const hiddenPrewarmPromise = needsHiddenPrewarm
+            ? getHiddenSlugSet().catch(() => unionControlBlockedIntoSet())
+            : null;
         const remote = await tvFleet.getTvRemoteConfig();
         req.tvRemoteConfig = remote;
+        if (hiddenPrewarmPromise) req._hiddenSlugPromise = hiddenPrewarmPromise;
 
         // 1. Global kill-switch / maintenance mode (0 DB / upstream queries!)
         if (process.env.TV_DISABLED === '1' || remote?.maintenanceMode === true) {
@@ -2649,7 +2693,7 @@ router.post('/pair/reject', checkTvIpBlocked, pairLimiter, async (req, res) => {
         const updated = await TvPairSession.findOneAndUpdate(
             { code_hash: codeHash, status: { $in: ['pending', 'scanned'] } },
             { $set: { status: 'rejected', tv_token: '', scanned_ip: scannedIp } },
-            { new: true }
+            { returnDocument: 'after' }
         ).maxTimeMS(3000);
 
         if (!updated) {
@@ -2779,7 +2823,7 @@ router.get('/pair/poll/:code', checkTvIpBlocked, pairPollLimiter, pairPollPerTvL
             const consumedDoc = await TvPairSession.findOneAndUpdate(
                 { code_hash: codeHash, tv_id: rawTvId, status: 'confirmed', tv_token: { $ne: '' } },
                 { $set: { status: 'consumed', tv_token: '' } },
-                { new: false }
+                { returnDocument: 'before' }
             ).maxTimeMS(3000);
 
             if (!consumedDoc || !consumedDoc.tv_token) {
@@ -2852,7 +2896,7 @@ router.post('/pair/confirm', checkTvIpBlocked, pairLimiter, checkCookieCsrfOrigi
             {
                 $set: { user_id: claimOwner }
             },
-            { new: true }
+            { returnDocument: 'after' }
         ).maxTimeMS(3000);
 
         if (!session) {
@@ -3024,7 +3068,7 @@ router.post('/pair/confirm', checkTvIpBlocked, pairLimiter, checkCookieCsrfOrigi
                 user_id: claimOwner
             },
             { $set: $finalizeSet },
-            { new: true }
+            { returnDocument: 'after' }
         ).maxTimeMS(3000);
 
         if (!finalizedDoc) {
@@ -3691,20 +3735,96 @@ function extractAltSlugFromImageUrl(rawUrl) {
     return slug;
 }
 
+const TV_CATALOG_SEASON_SUFFIX_RE = /^(?:phan|mua|season|part|ss|tap)-\d+/i;
+
+function findCatalogFallbackMatch(pool, targetSlugs) {
+    if (!Array.isArray(pool) || pool.length === 0 || !targetSlugs || targetSlugs.length === 0) return null;
+    const targets = targetSlugs
+        .map((s) => {
+            const slug = String(s || '').toLowerCase().trim();
+            const norm = normalizeSearchText(slug.replace(/-/g, ' '));
+            const tokens = slug.split('-').filter(Boolean);
+            const hasSeasonTag = /(?:-(?:phan|mua|season|part|ss))-\d+$/i.test(slug);
+            return { slug, norm, tokens, hasSeasonTag };
+        })
+        .filter((t) => t.slug.length >= 4 && t.norm.length >= 4);
+    if (targets.length === 0) return null;
+
+    let bestMatch = null;
+    let bestScore = 0;
+
+    for (let i = 0; i < pool.length; i++) {
+        const m = pool[i];
+        if (!m || !m.slug) continue;
+        const mSlug = String(m.slug).toLowerCase().trim();
+        if (!mSlug) continue;
+
+        const mNormName = m.normName || normalizeSearchText(m.name || '');
+        const mNormOrigin = m.normOrigin || normalizeSearchText(m.origin_name || m.original_name || '');
+
+        for (let j = 0; j < targets.length; j++) {
+            const t = targets[j];
+            let score = 0;
+
+            // 1. Exact normalized title or origin_name match
+            if ((mNormName && mNormName === t.norm) || (mNormOrigin && mNormOrigin === t.norm)) {
+                score = 120;
+            } else if (m.name && (m.name.includes(':') || m.name.includes('('))) {
+                const parts = String(m.name)
+                    .split(/[:()[\]\-–—]+/)
+                    .map((p) => normalizeSearchText(p))
+                    .filter((p) => p.length >= 4);
+                if (parts.includes(t.norm)) {
+                    score = 110;
+                }
+            }
+
+            // 2. Hyphen-boundary prefix/suffix slug fallback (e.g. 'toi-ac-ngo-ngan' -> 'toi-ac-ngo-ngan-toi-pham-iq-thap')
+            // Guarded to >= 8 chars and >= 3 tokens so short slugs (e.g. 'me-min') never false-match unrelated titles
+            if (score === 0 && t.slug.length >= 8 && t.tokens.length >= 3) {
+                if (mSlug.startsWith(`${t.slug}-`)) {
+                    const rest = mSlug.slice(t.slug.length + 1);
+                    if (t.hasSeasonTag || !TV_CATALOG_SEASON_SUFFIX_RE.test(rest)) {
+                        score = 95 - Math.min(20, Math.floor(rest.length / 4));
+                    }
+                } else if (mSlug.endsWith(`-${t.slug}`)) {
+                    const lead = mSlug.slice(0, mSlug.length - t.slug.length - 1);
+                    if (lead.length >= 3) {
+                        score = 88 - Math.min(20, Math.floor(lead.length / 4));
+                    }
+                }
+            }
+
+            if (score > bestScore) {
+                bestScore = score;
+                bestMatch = m;
+                if (bestScore >= 120) return bestMatch;
+            }
+        }
+    }
+
+    return bestMatch;
+}
+
 function lookupLocalCatalogRecords(rawSlug, querySlug) {
-    const targets = new Set([rawSlug, querySlug].filter(Boolean));
+    const targetList = Array.from(new Set([rawSlug, querySlug].filter(Boolean)));
+    const targets = new Set(targetList);
     const records = [];
 
-    // 1. Custom R2 / VIP streams
+    // 1. Custom R2 / VIP streams (exact / alias lookup)
     const custom = customStreams.getBySlug(rawSlug, true) || (querySlug !== rawSlug ? customStreams.getBySlug(querySlug, true) : null);
     if (custom) records.push({ source: 'custom', data: custom });
 
-    // 2. 4K catalog
-    const fourK = (load4kCatalog().items || []).find(m => m && m.slug && targets.has(String(m.slug).toLowerCase().trim()));
+    // 2. 4K catalog (exact first, then prefix/normalized-title fallback)
+    const fourKItems = load4kCatalog().items || [];
+    const fourK = fourKItems.find(m => m && m.slug && targets.has(String(m.slug).toLowerCase().trim()))
+        || findCatalogFallbackMatch(fourKItems, targetList);
     if (fourK) records.push({ source: '4k', data: fourK });
 
-    // 3. Bilingual catalog
-    const bi = loadBilingualCatalogLocal().find(m => m && m.slug && targets.has(String(m.slug).toLowerCase().trim()));
+    // 3. Bilingual catalog (exact first, then prefix/normalized-title fallback -> catches 'toi-ac-ngo-ngan' -> 'toi-ac-ngo-ngan-toi-pham-iq-thap')
+    const biItems = loadBilingualCatalogLocal();
+    const bi = biItems.find(m => m && m.slug && targets.has(String(m.slug).toLowerCase().trim()))
+        || findCatalogFallbackMatch(biItems, targetList);
     if (bi) records.push({ source: 'bilingual', data: bi });
 
     // 4. Home cache (if warm)
@@ -3722,14 +3842,17 @@ function lookupLocalCatalogRecords(rawSlug, querySlug) {
         }
     }
 
-    // 5. Global SEO / Sitemap catalog
-    const seoHit = getLocalSeoCatalog().find(m => m && m.slug && targets.has(String(m.slug).toLowerCase().trim()));
+    // 5. Global SEO / Sitemap catalog (exact first, then prefix/normalized-title fallback)
+    const seoItems = getLocalSeoCatalog();
+    const seoHit = seoItems.find(m => m && m.slug && targets.has(String(m.slug).toLowerCase().trim()))
+        || findCatalogFallbackMatch(seoItems, targetList);
     if (seoHit) records.push({ source: 'seo', data: seoHit });
 
     return records;
 }
 
 function extractCandidateSlugs(rawSlug, querySlug, metaItems = []) {
+    const catalogAltSlugs = [];
     const imgAltSlugs = [];
     const nameAltSlugs = [];
     const seen = new Set();
@@ -3748,6 +3871,10 @@ function extractCandidateSlugs(rawSlug, querySlug, metaItems = []) {
 
     for (const m of metaItems || []) {
         if (!m || typeof m !== 'object') continue;
+        // Matched local catalog canonical slug (e.g. prefix match 'toi-ac-ngo-ngan-toi-pham-iq-thap')
+        if (m.slug) {
+            addUnique(catalogAltSlugs, m.slug);
+        }
         // Image-embedded slug (highest precision: phimimg.com/uploads/movies/.../<altSlug>-(thumb|poster).webp)
         for (const u of [m.thumb_url, m.poster_url, m.backdrop_url, m.poster, m.fallback_poster]) {
             const alt = extractAltSlugFromImageUrl(u);
@@ -3774,6 +3901,7 @@ function extractCandidateSlugs(rawSlug, querySlug, metaItems = []) {
 
     return {
         primarySlugs,
+        catalogAltSlugs,
         imgAltSlugs,
         nameAltSlugs
     };
@@ -3937,38 +4065,89 @@ async function fetchKkPhimDetail(slug, timeoutMs = 3400) {
     }
 }
 
+function isHtmlDeadOrChallengePayload(data) {
+    if (typeof data !== 'string') return false;
+    const lower = data.toLowerCase();
+    return (
+        lower.includes('website has been stopped') ||
+        lower.includes('404 not found') ||
+        lower.includes('just a moment') ||
+        lower.includes('cloudflare') ||
+        lower.includes('<html') ||
+        lower.includes('<!doctype html')
+    );
+}
+
+function shouldTripUpstreamError(err) {
+    const status = err?.response?.status;
+    if (status === 403 || status === 404 || upstreamBreaker.shouldTripStatus(status)) {
+        return true;
+    }
+    if (isHtmlDeadOrChallengePayload(err?.response?.data)) {
+        return true;
+    }
+    const code = err?.code;
+    return (
+        !status ||
+        code === 'ECONNABORTED' ||
+        code === 'ETIMEDOUT' ||
+        code === 'ENOTFOUND' ||
+        code === 'ECONNREFUSED' ||
+        code === 'ECONNRESET'
+    );
+}
+
 async function fetchOphimDetail(slug, timeoutMs = 2800) {
-    if (!slug) return null;
+    if (!slug || upstreamBreaker.isOpen('ophim')) return null;
     try {
         const res = await withTvOutboundLimit(() => tvAxios.get(`https://ophim1.com/v1/api/phim/${encodeURIComponent(slug)}`, {
             timeout: timeoutMs,
             headers: TV_HTTP_HEADERS
         }));
+        if (isHtmlDeadOrChallengePayload(res.data)) {
+            upstreamBreaker.trip('ophim', 'HTML dead/stopped payload');
+            return null;
+        }
         if (!res.data || typeof res.data !== 'object') return null;
-        return parseOphimPayload(res.data, slug);
+        const parsed = parseOphimPayload(res.data, slug);
+        if (parsed) upstreamBreaker.recordSuccess('ophim');
+        return parsed;
     } catch (err) {
         if (err && err.code === 'TV_OUTBOUND_OVERLOADED') throw err;
+        if (shouldTripUpstreamError(err)) {
+            const status = err?.response?.status;
+            upstreamBreaker.trip('ophim', status ? `HTTP ${status}` : (err?.code || err?.message || 'timeout'));
+        }
         return null;
     }
 }
 
 async function fetchNguonCDetail(slug, timeoutMs = 3000) {
-    if (!slug) return null;
+    if (!slug || upstreamBreaker.isOpen('nguonc')) return null;
     try {
         const res = await withTvOutboundLimit(() => tvAxios.get(`https://phim.nguonc.com/api/film/${encodeURIComponent(slug)}`, {
             timeout: timeoutMs,
             headers: TV_HTTP_HEADERS
         }));
+        if (isHtmlDeadOrChallengePayload(res.data)) {
+            upstreamBreaker.trip('nguonc', 'CF challenge HTML');
+            return null;
+        }
         if (res.data?.status !== 'success' || !res.data.movie) return null;
+        upstreamBreaker.recordSuccess('nguonc');
         return parseNguonCMovie(res.data.movie, slug);
     } catch (err) {
         if (err && err.code === 'TV_OUTBOUND_OVERLOADED') throw err;
+        if (shouldTripUpstreamError(err)) {
+            const status = err?.response?.status;
+            upstreamBreaker.trip('nguonc', status ? `HTTP ${status}` : (err?.code || err?.message || 'timeout'));
+        }
         return null;
     }
 }
 
 async function fetchVsmovDetail(slug, timeoutMs = 2500) {
-    if (!slug) return null;
+    if (!slug || upstreamBreaker.isOpen('vsmov')) return null;
     try {
         const res = await withTvOutboundLimit(() => tvAxios.get(`https://vsmov.com/api/phim/${encodeURIComponent(slug)}`, {
             timeout: timeoutMs,
@@ -3976,6 +4155,7 @@ async function fetchVsmovDetail(slug, timeoutMs = 2500) {
         }));
         const payload = res.data;
         if (!payload || typeof payload !== 'object' || payload.status === false) return null;
+        upstreamBreaker.recordSuccess('vsmov');
         const rawEps = Array.isArray(payload.episodes)
             ? payload.episodes
             : (Array.isArray(payload.movie?.episodes) ? payload.movie.episodes : []);
@@ -3987,22 +4167,47 @@ async function fetchVsmovDetail(slug, timeoutMs = 2500) {
             const label = rawName
                 ? (/vsmov/i.test(rawName) ? rawName : `${rawName} (VSMov)`)
                 : `VSMov #${idx + 1}`;
+            const mappedData = list
+                .map((ep, eIdx) => {
+                    if (!ep || typeof ep !== 'object') return null;
+                    const linkEmbed = String(ep.link_embed || ep.embed || '').trim();
+                    let linkM3u8 = String(ep.link_m3u8 || ep.m3u8 || '').trim();
+                    if (!linkM3u8 && linkEmbed) {
+                        linkM3u8 = streamRanker.deriveVsmovMasterM3u8(linkEmbed) || '';
+                    }
+                    if (!linkM3u8 && !linkEmbed) return null;
+                    return {
+                        ...ep,
+                        name: String(ep.name || `Tập ${eIdx + 1}`).trim(),
+                        slug: String(ep.slug || `tap-${eIdx + 1}`).toLowerCase().trim(),
+                        link_m3u8: linkM3u8,
+                        link_embed: linkEmbed
+                    };
+                })
+                .filter(Boolean);
+            if (mappedData.length === 0) return;
             servers.push({
                 server_name: label,
                 is_custom: false,
                 is_bilingual: /song\s*ng[uữ]/i.test(rawName),
-                server_data: list
+                server_data: mappedData
             });
         });
-        if (!payload.movie && servers.length === 0) return null;
+        const enrichedServers = streamRanker.enrichVsmovEpisodes(servers);
+        if (!payload.movie && enrichedServers.length === 0) return null;
         return {
             source: 'vsmov',
             slug: String(payload.movie?.slug || slug).toLowerCase().trim(),
             movie: payload.movie || null,
-            servers
+            servers: enrichedServers
         };
     } catch (err) {
         if (err && err.code === 'TV_OUTBOUND_OVERLOADED') throw err;
+        const status = err?.response?.status;
+        // NEVER trip vsmov on HTTP 404 (single-slug miss like 'tantara' while alt-slug 'tantara-cham-ma-manh-liet' is 200)
+        if (status === 403 || (typeof status === 'number' && status >= 500) || err?.code === 'ENOTFOUND' || err?.code === 'ECONNREFUSED') {
+            upstreamBreaker.trip('vsmov', status ? `HTTP ${status}` : (err?.code || 'network error'), 2 * 60 * 1000);
+        }
         return null;
     }
 }
@@ -4108,9 +4313,9 @@ async function fetchPrimaryMergedMovieFallback(slug, timeoutMs = 3200, opts = {}
 async function fetchSlugAcrossCdns(slug, timeouts = {}) {
     const [kk, op, nc, vs] = await Promise.allSettled([
         fetchKkPhimDetail(slug, timeouts.kk || 3400),
-        fetchOphimDetail(slug, timeouts.op || 2400),
-        fetchNguonCDetail(slug, timeouts.nc || 3000),
-        fetchVsmovDetail(slug, timeouts.vs || 2500)
+        upstreamBreaker.isOpen('ophim') ? Promise.resolve(null) : fetchOphimDetail(slug, timeouts.op || 2400),
+        upstreamBreaker.isOpen('nguonc') ? Promise.resolve(null) : fetchNguonCDetail(slug, timeouts.nc || 3000),
+        upstreamBreaker.isOpen('vsmov') ? Promise.resolve(null) : fetchVsmovDetail(slug, timeouts.vs || 2500)
     ]);
     const overloaded = [kk, op, nc, vs].some(r => r.status === 'rejected' && r.reason?.code === 'TV_OUTBOUND_OVERLOADED');
     return {
@@ -4237,16 +4442,46 @@ async function searchUpstreamBestMatches(metaList, triedSlugsSet, timeoutMs = 26
                 .then(r => ({ cdn: 'kkphim', items: r.data?.data?.items || r.data?.items || [] }))
                 .catch(() => ({ cdn: 'kkphim', items: [] }))
         );
-        tasks.push(
-            withTvOutboundLimit(() => tvAxios.get(`https://ophim1.com/v1/api/tim-kiem?keyword=${enc}`, { timeout: Math.min(2200, timeoutMs), headers: TV_HTTP_HEADERS }))
-                .then(r => ({ cdn: 'ophim', items: r.data?.data?.items || r.data?.items || [] }))
-                .catch(() => ({ cdn: 'ophim', items: [] }))
-        );
-        tasks.push(
-            withTvOutboundLimit(() => tvAxios.get(`https://phim.nguonc.com/api/films/search?keyword=${enc}`, { timeout: timeoutMs, headers: TV_HTTP_HEADERS }))
-                .then(r => ({ cdn: 'nguonc', items: r.data?.items || r.data?.data?.items || [] }))
-                .catch(() => ({ cdn: 'nguonc', items: [] }))
-        );
+        if (!upstreamBreaker.isOpen('ophim')) {
+            tasks.push(
+                withTvOutboundLimit(() => tvAxios.get(`https://ophim1.com/v1/api/tim-kiem?keyword=${enc}`, { timeout: Math.min(2200, timeoutMs), headers: TV_HTTP_HEADERS }))
+                    .then(r => {
+                        if (isHtmlDeadOrChallengePayload(r.data)) {
+                            upstreamBreaker.trip('ophim', 'search HTML dead payload');
+                            return { cdn: 'ophim', items: [] };
+                        }
+                        if (r.data && typeof r.data === 'object') upstreamBreaker.recordSuccess('ophim');
+                        return { cdn: 'ophim', items: r.data?.data?.items || r.data?.items || [] };
+                    })
+                    .catch((err) => {
+                        if (shouldTripUpstreamError(err)) {
+                            const status = err?.response?.status;
+                            upstreamBreaker.trip('ophim', status ? `search HTTP ${status}` : (err?.code || 'search timeout'));
+                        }
+                        return { cdn: 'ophim', items: [] };
+                    })
+            );
+        }
+        if (!upstreamBreaker.isOpen('nguonc')) {
+            tasks.push(
+                withTvOutboundLimit(() => tvAxios.get(`https://phim.nguonc.com/api/films/search?keyword=${enc}`, { timeout: timeoutMs, headers: TV_HTTP_HEADERS }))
+                    .then(r => {
+                        if (isHtmlDeadOrChallengePayload(r.data)) {
+                            upstreamBreaker.trip('nguonc', 'search CF challenge HTML');
+                            return { cdn: 'nguonc', items: [] };
+                        }
+                        if (r.data && typeof r.data === 'object') upstreamBreaker.recordSuccess('nguonc');
+                        return { cdn: 'nguonc', items: r.data?.items || r.data?.data?.items || [] };
+                    })
+                    .catch((err) => {
+                        if (shouldTripUpstreamError(err)) {
+                            const status = err?.response?.status;
+                            upstreamBreaker.trip('nguonc', status ? `search HTTP ${status}` : (err?.code || 'search timeout'));
+                        }
+                        return { cdn: 'nguonc', items: [] };
+                    })
+            );
+        }
     }
 
     const results = await Promise.all(tasks);
@@ -4272,13 +4507,28 @@ async function searchUpstreamBestMatches(metaList, triedSlugsSet, timeoutMs = 26
 
 function dedupeUpstreamServers(servers) {
     const out = [];
-    const seen = new Set();
+    const seenByUrl = new Map();
     for (const sv of servers || []) {
         if (!sv || !Array.isArray(sv.server_data) || sv.server_data.length === 0) continue;
         const firstEp = sv.server_data[0] || {};
-        const sig = `${String(sv.server_name || '').toLowerCase()}|${sv.server_data.length}|${firstEp.link_m3u8 || firstEp.link_embed || ''}`;
-        if (seen.has(sig)) continue;
-        seen.add(sig);
+        const primaryRaw = String(firstEp.link_m3u8 || firstEp.link_embed || '').trim();
+        if (!primaryRaw) continue;
+        const primaryUrl = unwrapProxyTargetUrl(primaryRaw).toLowerCase();
+        const isBiFlag = Boolean(sv.is_bilingual) ? '1' : '0';
+        const urlSig = `${isBiFlag}|${sv.server_data.length}|${primaryUrl}`;
+        const hasSubs = sv.server_data.some(ep => Array.isArray(ep?.subtitles) && ep.subtitles.length > 0);
+        if (seenByUrl.has(urlSig)) {
+            const prevIdx = seenByUrl.get(urlSig);
+            const prev = out[prevIdx];
+            const prevHasSubs = prev.server_data.some(ep => Array.isArray(ep?.subtitles) && ep.subtitles.length > 0);
+            const prevHasM3u8 = Boolean(prev.server_data[0]?.link_m3u8);
+            const currHasM3u8 = Boolean(firstEp.link_m3u8);
+            if ((!prevHasSubs && hasSubs) || (!prevHasM3u8 && currHasM3u8)) {
+                out[prevIdx] = sv;
+            }
+            continue;
+        }
+        seenByUrl.set(urlSig, out.length);
         out.push(sv);
     }
     return out;
@@ -6235,111 +6485,184 @@ function classifyTvServerStreamTier(sv) {
     if (sv.is_custom) return 0;
     const firstWithM3u8 = sv.server_data.find(ep => ep && String(ep.link_m3u8 || '').trim());
     if (!firstWithM3u8) {
-        return isBlockedEmbedOnlyServer(sv) ? 6 : 5; // 5 = clean embed-only (VSMov/PlayEmbed), 6 = blocked embed-only (streamc.xyz)
+        return isBlockedEmbedOnlyServer(sv) ? 6 : 5; // 5 = clean embed-only, 6 = blocked embed-only (streamc.xyz)
     }
     const rawM3u8 = String(firstWithM3u8.link_m3u8 || '').trim();
-    const realUrl = unwrapProxyTargetUrl(rawM3u8).toLowerCase();
-    const svName = String(sv.server_name || '');
-
-    // Tier 0: Custom R2 / VIP streams (fastest origin, 4-8 MB/s)
+    const realUrl = unwrapProxyTargetUrl(rawM3u8);
+    const realLower = realUrl.toLowerCase();
     if (
         rawM3u8.includes('/api/stream/') ||
-        realUrl.includes('.r2.dev') ||
-        realUrl.includes('cloudflarestorage.com') ||
-        realUrl.includes('cdn.aphim.')
+        realLower.includes('cdn.aphim.') ||
+        realLower.includes('cloudflarestorage.com')
     ) {
         return 0;
     }
+    const probeServer = realUrl !== rawM3u8
+        ? { ...sv, server_data: [{ ...firstWithM3u8, link_m3u8: realUrl }] }
+        : sv;
 
-    // Tier 4: Slow VPS-proxied oncdn.vip / tophim.vip (~17 KB/s segments) -> demote below direct KKPhim/KVP
-    if (isSlowVpsProxiedCdnUrl(realUrl)) {
-        return 4;
-    }
+    // Unified CDN speed tiers via streamRanker:
+    // 0: Custom R2/VIP
+    // 1: VSMov HLS (16.4 MB/s) & ViCDN CF Edge (2.1-7.6 MB/s)
+    // 2: Other non-KKPhim direct HLS
+    // 3: Direct KKPhim / KVP
+    // 4: Slow VPS-proxied oncdn.vip / tophim.vip
+    // 5: Embed-only / empty
+    const tier = streamRanker.getServerSpeedTier(probeServer);
+    return Number.isFinite(tier) ? tier : 5;
+}
 
-    // Tier 1: Fast Cloudflare h3 / non-KKPhim direct HLS (vicdn.cc 1,339 KB/s at prime time, VSMov, other direct non-85.149.232.x CDNs)
-    if (
-        realUrl.includes('vicdn.cc') ||
-        realUrl.includes('vsmov.com') ||
-        realUrl.includes('streamvsmov.com') ||
-        !isKkPhimOrKvpUrl(realUrl)
-    ) {
-        return 1;
-    }
-
-    // Tier 2 / 3: Direct KKPhim / KVP / phim1280.tv HLS (Vietsub ahead of Thuyết Minh / Lồng Tiếng)
-    if (isDubbedOrVoiceoverServer(svName)) {
-        return 3;
-    }
-    return 2;
+function getTvServerSubOrder(sv) {
+    const svName = String(sv?.server_name || '');
+    const isDub = isDubbedOrVoiceoverServer(svName) ? 1 : 0;
+    const firstWithM3u8 = sv?.server_data?.find(ep => ep && String(ep.link_m3u8 || '').trim());
+    const realUrl = firstWithM3u8 ? unwrapProxyTargetUrl(firstWithM3u8.link_m3u8) : '';
+    const family = realUrl ? streamRanker.getStreamCdnFamily(realUrl) : 'other';
+    // Within Tier 1: VSMov HLS (16.4 MB/s) ahead of / alongside ViCDN CF Edge (2.1-7.6 MB/s), non-dubbed ahead of dubbed
+    const familyRank = family === 'r2' ? 0 : (family === 'vsmov' ? 1 : (family === 'vicdn' ? 2 : 3));
+    return isDub * 10 + familyRank;
 }
 
 function sortTvServersByStreamHealth(servers) {
     if (!Array.isArray(servers) || servers.length <= 1) return servers || [];
     return servers
-        .map((sv, idx) => ({ sv, idx, tier: classifyTvServerStreamTier(sv) }))
-        .sort((a, b) => (a.tier - b.tier) || (a.idx - b.idx))
+        .map((sv, idx) => ({
+            sv,
+            idx,
+            tier: classifyTvServerStreamTier(sv),
+            sub: getTvServerSubOrder(sv)
+        }))
+        .sort((a, b) => (a.tier - b.tier) || (a.sub - b.sub) || (a.idx - b.idx))
         .map((entry) => entry.sv);
+}
+
+function getPrimaryServerUnwrappedUrl(sv) {
+    if (!sv || !Array.isArray(sv.server_data) || sv.server_data.length === 0) return '';
+    const first = sv.server_data[0] || {};
+    const raw = String(first.link_m3u8 || first.link_embed || '').trim();
+    return raw ? unwrapProxyTargetUrl(raw).toLowerCase() : '';
+}
+
+function serverHasSubtitles(sv) {
+    return Boolean(sv && Array.isArray(sv.server_data) && sv.server_data.some(ep => Array.isArray(ep?.subtitles) && ep.subtitles.length > 0));
 }
 
 function assembleOrderedTvServers(customServers, upstreamServers, bilingualEntry) {
     const allCustom = Array.isArray(customServers) ? customServers : [];
     const sortedUpstreams = sortTvServersByStreamHealth(upstreamServers || []);
 
+    let activeBilingual = bilingualEntry || null;
+    const biUrl = activeBilingual ? getPrimaryServerUnwrappedUrl(activeBilingual) : '';
+    const biLen = activeBilingual?.server_data?.length || 0;
+    const biHasSubs = serverHasSubtitles(activeBilingual);
+
     const tier0Upstreams = [];
-    const fastNonKkHls = [];
-    const kkVietsubHls = [];
-    const kkDubbedHls = [];
-    const slowOnCdnHls = [];
-    const cleanEmbeds = [];
-    const blockedEmbeds = [];
+    const tier1FastHls = [];
+    const tier2OtherHls = [];
+    const tier3KkVietsub = [];
+    const tier3KkDubbed = [];
+    const tier4SlowOnCdn = [];
+    const tier5CleanEmbeds = [];
+    const tier6BlockedEmbeds = [];
 
     for (const sv of sortedUpstreams) {
+        if (activeBilingual && sv.is_bilingual && biUrl && sv.server_data?.length === biLen && getPrimaryServerUnwrappedUrl(sv) === biUrl) {
+            if (serverHasSubtitles(sv) && !biHasSubs) {
+                activeBilingual = null;
+            } else {
+                continue;
+            }
+        }
         const tier = classifyTvServerStreamTier(sv);
         if (tier === 0) tier0Upstreams.push(sv);
-        else if (tier === 1) fastNonKkHls.push(sv);
-        else if (tier === 2) kkVietsubHls.push(sv);
-        else if (tier === 3) kkDubbedHls.push(sv);
-        else if (tier === 4) slowOnCdnHls.push(sv);
-        else if (tier === 5) cleanEmbeds.push(sv);
-        else if (tier === 6) blockedEmbeds.push(sv);
+        else if (tier === 1) tier1FastHls.push(sv);
+        else if (tier === 2) tier2OtherHls.push(sv);
+        else if (tier === 3) {
+            if (isDubbedOrVoiceoverServer(sv.server_name)) tier3KkDubbed.push(sv);
+            else tier3KkVietsub.push(sv);
+        } else if (tier === 4) tier4SlowOnCdn.push(sv);
+        else if (tier === 5) tier5CleanEmbeds.push(sv);
+        else if (tier === 6) tier6BlockedEmbeds.push(sv);
     }
 
-    const biTier = bilingualEntry ? classifyTvServerStreamTier(bilingualEntry) : 99;
+    const biTier = activeBilingual ? classifyTvServerStreamTier(activeBilingual) : 99;
     const assembled = [];
 
     // Tier 0: Custom R2 VIP
     for (const sv of allCustom) assembled.push(sv);
     for (const sv of tier0Upstreams) assembled.push(sv);
 
-    // Tier 1: Fast Cloudflare h3 / non-KKPhim HLS (vicdn.cc Song Ngữ + VSMov / non-KKPhim upstreams)
-    if (bilingualEntry && biTier <= 1) assembled.push(bilingualEntry);
-    for (const sv of fastNonKkHls) assembled.push(sv);
+    // Tier 1: Fast VSMov HLS (16.4 MB/s) & ViCDN CF Edge (2.1-7.6 MB/s)
+    const tier1Combined = [...tier1FastHls];
+    if (activeBilingual && biTier <= 1) tier1Combined.push(activeBilingual);
+    for (const sv of sortTvServersByStreamHealth(tier1Combined)) assembled.push(sv);
 
-    // Tier 2: Direct KKPhim / KVP Vietsub HLS (if Song Ngữ was KKPhim-patched, place right after Vietsub)
-    for (const sv of kkVietsubHls) assembled.push(sv);
-    if (bilingualEntry && biTier === 2) assembled.push(bilingualEntry);
+    // Tier 2: Other non-KKPhim direct HLS
+    const tier2Combined = [...tier2OtherHls];
+    if (activeBilingual && biTier === 2) tier2Combined.push(activeBilingual);
+    for (const sv of sortTvServersByStreamHealth(tier2Combined)) assembled.push(sv);
 
-    // Tier 3: Direct KKPhim / KVP Thuyết Minh / Lồng Tiếng HLS
-    for (const sv of kkDubbedHls) assembled.push(sv);
-    if (bilingualEntry && biTier === 3) assembled.push(bilingualEntry);
+    // Tier 3: Direct KKPhim / KVP HLS (Vietsub -> KKPhim-patched Song Ngữ -> Thuyết Minh / Lồng Tiếng)
+    for (const sv of tier3KkVietsub) assembled.push(sv);
+    if (activeBilingual && biTier === 3) assembled.push(activeBilingual);
+    for (const sv of tier3KkDubbed) assembled.push(sv);
 
     // Tier 4: Slow VPS-proxied oncdn.vip / tophim.vip (demoted below direct KKPhim/KVP!)
-    if (bilingualEntry && biTier === 4) assembled.push(bilingualEntry);
-    for (const sv of slowOnCdnHls) assembled.push(sv);
+    if (activeBilingual && biTier === 4) assembled.push(activeBilingual);
+    for (const sv of tier4SlowOnCdn) assembled.push(sv);
 
     // Tier 5: Clean Embeds (VSMov / PlayEmbed)
-    for (const sv of cleanEmbeds) assembled.push(sv);
-    if (bilingualEntry && biTier >= 5) assembled.push(bilingualEntry);
+    for (const sv of tier5CleanEmbeds) assembled.push(sv);
+    if (activeBilingual && biTier >= 5) assembled.push(activeBilingual);
 
     // Tier 6: Drop blocked streamc.xyz embeds whenever any working server exists
     if (assembled.length === 0) {
-        for (const sv of blockedEmbeds) assembled.push(sv);
+        for (const sv of tier6BlockedEmbeds) assembled.push(sv);
     }
 
     return assembled;
 }
 
-async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg, opts = {}) {
+function raceWithTimeout(promise, ms, onLateResolve) {
+    let timer = null;
+    let timedOut = false;
+    const safePromise = Promise.resolve(promise).catch(() => null);
+    const timeoutPromise = new Promise((resolve) => {
+        timer = setTimeout(() => {
+            timedOut = true;
+            resolve(null);
+        }, ms);
+        if (typeof timer.unref === 'function') timer.unref();
+    });
+    return Promise.race([safePromise, timeoutPromise]).then((value) => {
+        if (timer) clearTimeout(timer);
+        if (timedOut && typeof onLateResolve === 'function') {
+            safePromise.then(onLateResolve).catch(() => {});
+        }
+        return { value, timedOut };
+    });
+}
+
+function normalizeSofaflixFastResult(raw) {
+    if (!raw) return [];
+    const list = Array.isArray(raw)
+        ? raw
+        : (Array.isArray(raw.servers) ? raw.servers : (Array.isArray(raw.episodes) ? raw.episodes : []));
+    const out = [];
+    for (const sv of list) {
+        if (!sv || !Array.isArray(sv.server_data) || sv.server_data.length === 0) continue;
+        const name = String(sv.server_name || 'VIP Fast').replace(/\s+/g, ' ').trim();
+        out.push({
+            server_name: name,
+            is_custom: Boolean(sv.is_custom),
+            is_bilingual: Boolean(sv.is_bilingual) || /song\s*ng[uữ]/i.test(name),
+            server_data: sv.server_data
+        });
+    }
+    return streamRanker.enrichVsmovEpisodes(out);
+}
+
+async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSetOrPromise, remoteCfgOrPromise, opts = {}) {
     // Step a: Inspect local RAM catalogs (customStreams, phim4k_catalog, bilingual_catalog, homeCache, seoCatalog)
     const localRecords = lookupLocalCatalogRecords(rawSlug, querySlug);
     let customItem = localRecords.find(r => r.source === 'custom')?.data || null;
@@ -6361,8 +6684,8 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg, o
         }
     }
 
-    // Step b: Extract image-embedded alt slugs (phimimg.com/uploads/movies/.../<altSlug>-(thumb|poster).webp) + title slug variants
-    const { primarySlugs, imgAltSlugs, nameAltSlugs } = extractCandidateSlugs(rawSlug, querySlug, localMetaList);
+    // Step b: Extract matched catalog slug, image-embedded alt slugs & title slug variants
+    const { primarySlugs, catalogAltSlugs, imgAltSlugs, nameAltSlugs } = extractCandidateSlugs(rawSlug, querySlug, localMetaList);
 
     const kkHits = [];
     const opHits = [];
@@ -6370,10 +6693,12 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg, o
     const extraHits = [];
     const triedCdnSlugs = new Set();
     const triedDirectSlugs = new Set();
+    const triedVsmovSlugs = new Set();
     let hadOutboundOverload = false;
 
     const recordCdnBatch = (slug, batch) => {
         triedDirectSlugs.add(slug);
+        triedVsmovSlugs.add(slug);
         triedCdnSlugs.add(`kkphim:${slug}`);
         triedCdnSlugs.add(`ophim:${slug}`);
         triedCdnSlugs.add(`nguonc:${slug}`);
@@ -6403,27 +6728,44 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg, o
         return false;
     };
 
-    // Step c (Wave 1): Parallel fetch KKPhim + OPhim + NguonC for querySlug AND top image-embedded altSlug!
+    const hasFastTier0Or1Server = () => {
+        if (customItem && Array.isArray(customItem.episodes) && customItem.episodes.some(sv => Array.isArray(sv?.server_data) && sv.server_data.length > 0)) {
+            return true;
+        }
+        for (const h of [...kkHits, ...opHits, ...ncHits, ...extraHits]) {
+            if (h?.isCustomSource && Array.isArray(h.servers) && h.servers.length > 0) return true;
+            for (const sv of (h?.servers || [])) {
+                if (classifyTvServerStreamTier(sv) <= 1) return true;
+            }
+        }
+        return false;
+    };
+
+    // Step c (Wave 1): Parallel fetch across active CDNs (ophim/nguonc skipped in 0ms when circuit open)
+    // Includes primarySlug + matched catalog/image altSlug (e.g. 'toi-ac-ngo-ngan' -> 'toi-ac-ngo-ngan-toi-pham-iq-thap')
     const wave1Slugs = [];
-    for (const s of [...primarySlugs.slice(0, 1), ...imgAltSlugs.slice(0, 1)]) {
-        if (s && !wave1Slugs.includes(s)) wave1Slugs.push(s);
+    for (const s of [...primarySlugs.slice(0, 1), ...catalogAltSlugs.slice(0, 1), ...imgAltSlugs.slice(0, 1)]) {
+        if (s && !wave1Slugs.includes(s)) {
+            wave1Slugs.push(s);
+            if (wave1Slugs.length >= 2) break;
+        }
     }
     if (wave1Slugs.length === 0) wave1Slugs.push(querySlug);
 
     const wave1Batches = await Promise.all(
-        wave1Slugs.map(sl => fetchSlugAcrossCdns(sl, { kk: 3500, op: 2500, nc: 3000 }))
+        wave1Slugs.map(sl => fetchSlugAcrossCdns(sl, { kk: 3200, op: 2200, nc: 2400, vs: 2000 }))
     );
     wave1Slugs.forEach((sl, idx) => recordCdnBatch(sl, wave1Batches[idx]));
 
-    // Step c2 (Wave 2): If still missing episodes OR rich content, probe remaining image/title slug candidates
+    // Step c2 (Wave 2 - Metadata/Episode Fallback): If still missing episodes OR rich content, probe remaining image/catalog/title slug candidates
     if (countUpstreamEpisodes() === 0 || !hasGoodContent()) {
-        const wave2Slugs = [...imgAltSlugs.slice(1), ...primarySlugs.slice(1), ...nameAltSlugs]
+        const wave2Slugs = [...catalogAltSlugs, ...imgAltSlugs, ...primarySlugs.slice(1), ...nameAltSlugs]
             .filter(s => s && !triedDirectSlugs.has(s))
             .slice(0, 2);
 
         if (wave2Slugs.length > 0) {
             const wave2Batches = await Promise.all(
-                wave2Slugs.map(sl => fetchSlugAcrossCdns(sl, { kk: 2800, op: 2200, nc: 2600 }))
+                wave2Slugs.map(sl => fetchSlugAcrossCdns(sl, { kk: 2600, op: 2000, nc: 2200, vs: 1800 }))
             );
             wave2Slugs.forEach((sl, idx) => recordCdnBatch(sl, wave2Batches[idx]));
         }
@@ -6443,13 +6785,13 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg, o
             searchClues.push({ name: rawSlug.replace(/[-_]+/g, ' ') });
         }
 
-        const bestMatches = await searchUpstreamBestMatches(searchClues, triedCdnSlugs, 2600);
+        const bestMatches = await searchUpstreamBestMatches(searchClues, triedCdnSlugs, 2400);
         if (bestMatches.length > 0) {
             const detailTasks = bestMatches.map(async (m) => {
                 triedCdnSlugs.add(`${m.cdn}:${m.slug}`);
-                if (m.cdn === 'kkphim') return { cdn: 'kkphim', hit: await fetchKkPhimDetail(m.slug, 2800).catch(() => null) };
-                if (m.cdn === 'ophim') return { cdn: 'ophim', hit: await fetchOphimDetail(m.slug, 2400).catch(() => null) };
-                if (m.cdn === 'nguonc') return { cdn: 'nguonc', hit: await fetchNguonCDetail(m.slug, 2800).catch(() => null) };
+                if (m.cdn === 'kkphim') return { cdn: 'kkphim', hit: await fetchKkPhimDetail(m.slug, 2600).catch(() => null) };
+                if (m.cdn === 'ophim') return { cdn: 'ophim', hit: await fetchOphimDetail(m.slug, 2200).catch(() => null) };
+                if (m.cdn === 'nguonc') return { cdn: 'nguonc', hit: await fetchNguonCDetail(m.slug, 2400).catch(() => null) };
                 return { cdn: m.cdn, hit: null };
             });
 
@@ -6462,10 +6804,10 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg, o
                 else if (cdn === 'nguonc') ncHits.push(hit);
             }
 
-            // If one CDN found a strong matched slug, also grab backup servers from KKPhim/NguonC on that matched slug if still sparse
+            // If one CDN found a strong matched slug, also grab backup servers on that matched slug if still sparse
             const topMatchedSlug = bestMatches[0]?.slug;
             if (topMatchedSlug && countUpstreamEpisodes() === 0 && !triedDirectSlugs.has(topMatchedSlug)) {
-                const extraBatch = await fetchSlugAcrossCdns(topMatchedSlug, { kk: 2600, op: 2000, nc: 2400 });
+                const extraBatch = await fetchSlugAcrossCdns(topMatchedSlug, { kk: 2400, op: 1800, nc: 2200, vs: 1800 });
                 recordCdnBatch(topMatchedSlug, extraBatch);
             }
         }
@@ -6493,15 +6835,6 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg, o
         }
     }
 
-    // Collect all upstream servers ordered by Main Web stream priority and deduplicate
-    const rawUpstreamServers = [];
-    for (const h of [...kkHits, ...opHits, ...ncHits, ...extraHits]) {
-        if (Array.isArray(h?.servers)) {
-            for (const sv of h.servers) rawUpstreamServers.push(sv);
-        }
-    }
-    const upstreamServers = sortTvServersByStreamHealth(dedupeUpstreamServers(rawUpstreamServers));
-
     const allMetaSources = [
         customItem,
         ...extraHits.filter(h => h.isCustomSource).map(h => h.movie),
@@ -6519,86 +6852,218 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg, o
         return { status: 'not_found' };
     }
 
-    const mergedMeta = mergeRichMovieSources(allMetaSources);
-    const resolvedUpstreamSlug = kkHits[0]?.slug || opHits[0]?.slug || ncHits[0]?.slug || extraHits[0]?.slug || querySlug;
+    let mergedMeta = mergeRichMovieSources(allMetaSources);
+    const matchedCatalogSlug = localRecords.find(r => r.source === 'bilingual')?.data?.slug
+        || localRecords.find(r => r.data?.slug)?.data?.slug
+        || '';
+    const resolvedUpstreamSlug = kkHits[0]?.slug || opHits[0]?.slug || ncHits[0]?.slug || extraHits[0]?.slug || matchedCatalogSlug || querySlug;
+
+    // Resolve concurrent hiddenSet + remoteCfg promises before post-resolve gates and enrichment
+    const [resolvedHiddenSet, resolvedRemoteCfg] = await Promise.all([
+        Promise.resolve(hiddenSetOrPromise).catch(() => unionControlBlockedIntoSet()),
+        Promise.resolve(remoteCfgOrPromise).catch(() => null)
+    ]);
+    const hiddenSet = resolvedHiddenSet || unionControlBlockedIntoSet();
+    const remoteCfg = resolvedRemoteCfg || null;
 
     // Post-resolve DMCA & hidden guard in case alias resolved to a blocked canonical/upstream slug
     if (isSlugBlockedDmca(resolvedUpstreamSlug)) {
         return { status: 'dmca' };
     }
-    if (isSlugHiddenControl(resolvedUpstreamSlug) || (hiddenSet && hiddenSet.has(resolvedUpstreamSlug))) {
+    if (
+        isSlugHiddenControl(resolvedUpstreamSlug) ||
+        hiddenSet.has(rawSlug) ||
+        hiddenSet.has(querySlug) ||
+        hiddenSet.has(resolvedUpstreamSlug)
+    ) {
         return { status: 'hidden' };
     }
 
-    // Step e1: Bilingual Subtitles lookup (check querySlug & resolvedUpstreamSlug)
-    let bilingualServer = null;
-    try {
-        const biSet = getBilingualSlugSet();
-        const isBi = biSet.has(rawSlug) ||
-            biSet.has(querySlug) ||
-            biSet.has(resolvedUpstreamSlug) ||
-            bilingualService.isBilingualCandidate(querySlug, mergedMeta) ||
-            Boolean(bilingualService.getBilingualCached(querySlug)) ||
-            Boolean(resolvedUpstreamSlug !== querySlug && bilingualService.getBilingualCached(resolvedUpstreamSlug));
+    // Step e (Parallel Enrichment Wave — strict 1500ms budget + background cache warm on timeout):
+    // Runs concurrently:
+    //  1) Alt-slug VSMov probe (when no Tier 0/1 server yet — fixes 'tantara' -> 'tantara-cham-ma-manh-liet' even when KKPhim returned episodes!)
+    //  2) SofaFlix fast Tier-1 servers probe (ViCDN / VSMov, when no Tier 0/1 server yet)
+    //  3) Bilingual dual-subtitle lookup (strict 1500ms cap + background cache warm)
+    //  4) TMDB native w1280 HD backdrop (0ms if cached, strict 1500ms cap + background cache warm)
+    const ENRICH_BUDGET_MS = 1500;
+    const invalidateDetailCacheOnLateWarm = () => {
+        tvMovieDetailCache.delete(rawSlug);
+        if (querySlug !== rawSlug) tvMovieDetailCache.delete(querySlug);
+    };
 
-        if (isBi) {
-            const epCount = upstreamServers[0]?.server_data?.length || 0;
-            const biLookupSlug = (biSet.has(resolvedUpstreamSlug) && !biSet.has(querySlug))
-                ? resolvedUpstreamSlug
-                : querySlug;
-            let biTimedOut = false;
-            let biTimer = null;
-            const biLookupPromise = Promise.resolve(
+    const needFastDiscovery = !hasFastTier0Or1Server();
+    let vsmovAltTargets = [];
+    if (needFastDiscovery && !upstreamBreaker.isOpen('vsmov')) {
+        const existingAltPool = [
+            rawSlug,
+            querySlug,
+            resolvedUpstreamSlug,
+            ...catalogAltSlugs,
+            ...imgAltSlugs,
+            ...nameAltSlugs,
+            ...primarySlugs
+        ].filter(Boolean);
+        const derivedAltSlugs = streamRanker.buildAltSlugs({
+            slug: querySlug || rawSlug,
+            name: mergedMeta.name || '',
+            originName: mergedMeta.origin_name || '',
+            existingSlugs: existingAltPool
+        });
+        const seenAlt = new Set();
+        for (const cand of [...derivedAltSlugs, resolvedUpstreamSlug, ...catalogAltSlugs, ...imgAltSlugs, ...nameAltSlugs]) {
+            const clean = String(cand || '').toLowerCase().trim();
+            if (!clean || clean.length < 2 || seenAlt.has(clean) || triedVsmovSlugs.has(clean)) continue;
+            seenAlt.add(clean);
+            vsmovAltTargets.push(clean);
+            if (vsmovAltTargets.length >= 3) break;
+        }
+    }
+
+    const biSet = getBilingualSlugSet();
+    const matchedBiCatalogSlug = localRecords.find(r => r.source === 'bilingual')?.data?.slug || '';
+    const isBi = biSet.has(rawSlug) ||
+        biSet.has(querySlug) ||
+        biSet.has(resolvedUpstreamSlug) ||
+        Boolean(matchedBiCatalogSlug) ||
+        bilingualService.isBilingualCandidate(querySlug, mergedMeta) ||
+        Boolean(bilingualService.getBilingualCached(querySlug)) ||
+        Boolean(resolvedUpstreamSlug !== querySlug && bilingualService.getBilingualCached(resolvedUpstreamSlug));
+
+    const prelimEpCount = [...kkHits, ...opHits, ...ncHits, ...extraHits].reduce((max, h) => {
+        for (const sv of (h?.servers || [])) {
+            if (sv?.server_data?.length > max) max = sv.server_data.length;
+        }
+        return max;
+    }, 0);
+
+    const biLookupSlug = matchedBiCatalogSlug
+        || ((biSet.has(resolvedUpstreamSlug) && !biSet.has(querySlug)) ? resolvedUpstreamSlug : querySlug);
+
+    const tmdbProbeMovie = {
+        slug: querySlug,
+        resolved_slug: resolvedUpstreamSlug,
+        name: mergedMeta.name || querySlug,
+        origin_name: mergedMeta.origin_name || '',
+        year: mergedMeta.year,
+        type: mergedMeta.type || '',
+        country: mergedMeta.country,
+        backdrop_url: mergedMeta.backdropUrl
+    };
+    const cachedHdBackdrop = !remoteCfg?.pauseTvEnrichment ? getCachedTmdbBackdrop(tmdbProbeMovie) : null;
+
+    const vsmovAltTask = (needFastDiscovery && vsmovAltTargets.length > 0)
+        ? (() => {
+            vsmovAltTargets.forEach((sl) => triedVsmovSlugs.add(sl));
+            const p = Promise.allSettled(
+                vsmovAltTargets.map((sl) => fetchVsmovDetail(sl, ENRICH_BUDGET_MS))
+            ).then((settled) =>
+                settled
+                    .filter((r) => r.status === 'fulfilled' && r.value && Array.isArray(r.value.servers) && r.value.servers.length > 0)
+                    .map((r) => r.value)
+            );
+            return raceWithTimeout(p, ENRICH_BUDGET_MS, (lateHits) => {
+                if (Array.isArray(lateHits) && lateHits.length > 0) {
+                    invalidateDetailCacheOnLateWarm();
+                }
+            });
+        })()
+        : Promise.resolve({ value: [], timedOut: false });
+
+    const sofaFastTask = (needFastDiscovery && typeof bilingualService.fetchSofaflixFastServers === 'function')
+        ? (() => {
+            const sofaSlug = matchedBiCatalogSlug || resolvedUpstreamSlug || querySlug || rawSlug;
+            const p = Promise.resolve(
+                bilingualService.fetchSofaflixFastServers(
+                    sofaSlug,
+                    mergedMeta.name || '',
+                    mergedMeta.origin_name || ''
+                )
+            ).then((raw) => normalizeSofaflixFastResult(raw)).catch(() => []);
+            return raceWithTimeout(p, ENRICH_BUDGET_MS, (lateServers) => {
+                if (Array.isArray(lateServers) && lateServers.length > 0) {
+                    invalidateDetailCacheOnLateWarm();
+                }
+            });
+        })()
+        : Promise.resolve({ value: [], timedOut: false });
+
+    const bilingualTask = isBi
+        ? (() => {
+            const p = Promise.resolve(
                 bilingualService.getBilingualServer(
                     biLookupSlug,
                     mergedMeta.name || '',
                     mergedMeta.origin_name || '',
                     mergedMeta.year,
                     mergedMeta.type || '',
-                    epCount
+                    prelimEpCount
                 )
             ).catch(() => null);
-
-            bilingualServer = await Promise.race([
-                biLookupPromise,
-                new Promise(resolve => {
-                    biTimer = setTimeout(() => {
-                        biTimedOut = true;
-                        resolve(null);
-                    }, 4500);
-                    if (typeof biTimer.unref === 'function') biTimer.unref();
-                })
-            ]);
-            if (biTimer) clearTimeout(biTimer);
-
-            if (biTimedOut) {
-                // Nếu lookup Song Ngữ hoàn tất nền sau 4.5s, xóa cache detail cũ để lần tải tiếp theo nhận ngay luồng Song Ngữ sạch
-                biLookupPromise.then((lateBi) => {
-                    if (lateBi && Array.isArray(lateBi.server_data) && lateBi.server_data.length > 0) {
-                        tvMovieDetailCache.delete(rawSlug);
-                        if (querySlug !== rawSlug) tvMovieDetailCache.delete(querySlug);
-                    }
-                }).catch(() => {});
-            }
-
-            if (bilingualServer && Array.isArray(bilingualServer.server_data) && bilingualServer.server_data.length > 0) {
-                const needsStreamPatch = bilingualServer.server_data.some(ep =>
-                    !ep.link_m3u8 ||
-                    ep.link_m3u8.includes('chophim') ||
-                    ep.link_m3u8.includes('stringdeptrai') ||
-                    ep.link_m3u8.includes('/api/playback/manifest')
-                );
-                if (needsStreamPatch && upstreamServers.length > 0) {
-                    bilingualService.attachWorkingStreamsToBilingual(bilingualServer, upstreamServers, true);
+            return raceWithTimeout(p, ENRICH_BUDGET_MS, (lateBi) => {
+                if (lateBi && Array.isArray(lateBi.server_data) && lateBi.server_data.length > 0) {
+                    invalidateDetailCacheOnLateWarm();
                 }
+            });
+        })()
+        : Promise.resolve({ value: null, timedOut: false });
+
+    const tmdbBackdropTask = (!remoteCfg?.pauseTvEnrichment && cachedHdBackdrop === undefined)
+        ? raceWithTimeout(
+            Promise.resolve(resolveTmdbHdBackdrop(tmdbProbeMovie, { timeoutMs: 2400 })).catch(() => null),
+            ENRICH_BUDGET_MS
+        )
+        : Promise.resolve({ value: cachedHdBackdrop || null, timedOut: false });
+
+    const [vsmovAltRes, sofaFastRes, bilingualRes, tmdbBackdropRes] = await Promise.all([
+        vsmovAltTask,
+        sofaFastTask,
+        bilingualTask,
+        tmdbBackdropTask
+    ]);
+
+    const vsmovAltHits = Array.isArray(vsmovAltRes?.value) ? vsmovAltRes.value : [];
+    for (const vh of vsmovAltHits) {
+        extraHits.push(vh);
+        if (vh?.movie) allMetaSources.push(vh.movie);
+    }
+    if (vsmovAltHits.length > 0 && (!isMeaningfulText(mergedMeta.content, 30) || !mergedMeta.backdropUrl)) {
+        mergedMeta = mergeRichMovieSources(allMetaSources);
+    }
+
+    const sofaFastServers = Array.isArray(sofaFastRes?.value) ? sofaFastRes.value : [];
+
+    // Collect all upstream servers, enrich VSMov link_embed -> native master.m3u8, deduplicate & sort by speed tier
+    const rawUpstreamServers = [];
+    for (const h of [...kkHits, ...opHits, ...ncHits, ...extraHits]) {
+        if (Array.isArray(h?.servers)) {
+            for (const sv of h.servers) rawUpstreamServers.push(sv);
+        }
+    }
+    for (const sv of sofaFastServers) {
+        rawUpstreamServers.push(sv);
+    }
+    const enrichedUpstreamServers = streamRanker.enrichVsmovEpisodes(rawUpstreamServers);
+    const upstreamServers = sortTvServersByStreamHealth(dedupeUpstreamServers(enrichedUpstreamServers));
+
+    let bilingualServer = bilingualRes?.value || null;
+    try {
+        if (bilingualServer && Array.isArray(bilingualServer.server_data) && bilingualServer.server_data.length > 0) {
+            const needsStreamPatch = bilingualServer.server_data.some(ep =>
+                !ep.link_m3u8 ||
+                ep.link_m3u8.includes('chophim') ||
+                ep.link_m3u8.includes('stringdeptrai') ||
+                ep.link_m3u8.includes('/api/playback/manifest')
+            );
+            if (needsStreamPatch && upstreamServers.length > 0) {
+                bilingualService.attachWorkingStreamsToBilingual(bilingualServer, upstreamServers, true);
             }
         }
     } catch (biErr) {
-        console.warn('[TV Detail] Bilingual lookup warn:', biErr.message);
+        console.warn('[TV Detail] Bilingual stream patch warn:', biErr.message);
     }
 
-    // Step e2: Assemble ordered servers matching prime-time CDN health:
-    // [Tier 0: Custom R2/VIP] -> [Tier 1: Fast Cloudflare h3 vicdn.cc & VSMov/non-KKPhim HLS] -> [Tier 2: Direct KKPhim/KVP Vietsub HLS] -> [Tier 3: Direct KKPhim/KVP Dubbed HLS] -> [Tier 4: Slow VPS-proxied oncdn.vip] -> [Tier 5: Clean Embeds]
+    // Step e2: Assemble ordered servers matching unified CDN speed tiers:
+    // [Tier 0: Custom R2/VIP] -> [Tier 1: VSMov HLS (16.4 MB/s) & ViCDN CF Edge (2.1-7.6 MB/s)] -> [Tier 2: Other non-KKPhim HLS] -> [Tier 3: Direct KKPhim/KVP] -> [Tier 4: Slow oncdn.vip] -> [Tier 5: Clean Embeds]
     // Filters blocked streamc.xyz embeds when working servers exist.
     const customServers = [];
     if (customItem && Array.isArray(customItem.episodes) && customItem.episodes.length > 0) {
@@ -6625,7 +7090,6 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg, o
     const isCustomMerged = Boolean(customItem) || extraHits.some(h => h.isCustomSource);
 
     const fourKSet = load4kCatalog().slugSet;
-    const biSet = getBilingualSlugSet();
     const is4k = Boolean(
         fourKSet.has(rawSlug) ||
         fourKSet.has(querySlug) ||
@@ -6637,6 +7101,7 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg, o
         biSet.has(rawSlug) ||
         biSet.has(querySlug) ||
         biSet.has(resolvedUpstreamSlug) ||
+        Boolean(matchedBiCatalogSlug) ||
         /song\s*ng[uữ]/i.test(String(mergedMeta.lang || ''))
     );
 
@@ -6670,25 +7135,10 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, remoteCfg, o
         is_custom: isCustomMerged
     };
 
-    // Step e3: TMDB Native w1280 HD Backdrop (0ms if cached in tvBackdropCache, skipped if pauseTvEnrichment)
-    if (!remoteCfg?.pauseTvEnrichment) {
-        try {
-            const cachedHdBackdrop = getCachedTmdbBackdrop(normalizedMovie);
-            let hdBackdropUrl = cachedHdBackdrop !== undefined ? cachedHdBackdrop : null;
-            if (cachedHdBackdrop === undefined) {
-                hdBackdropUrl = await Promise.race([
-                    resolveTmdbHdBackdrop(normalizedMovie, { timeoutMs: 2400 }),
-                    new Promise((resolve) => {
-                        const t = setTimeout(() => resolve(null), 1400);
-                        if (typeof t.unref === 'function') t.unref();
-                    })
-                ]);
-            }
-            if (hdBackdropUrl) {
-                normalizedMovie.hero_backdrop_url = hdBackdropUrl;
-                normalizedMovie.backdrop_url = hdBackdropUrl;
-            }
-        } catch (_) {}
+    const hdBackdropUrl = tmdbBackdropRes?.value || null;
+    if (hdBackdropUrl) {
+        normalizedMovie.hero_backdrop_url = hdBackdropUrl;
+        normalizedMovie.backdrop_url = hdBackdropUrl;
     }
 
     const related = pickRelatedMovies(querySlug, normalizedMovie.category, 12, [rawSlug, resolvedUpstreamSlug], hiddenSet);
@@ -6717,7 +7167,7 @@ router.get('/movie/:slug', tvCatalogLimiter, async (req, res) => {
             if (cSlug) querySlug = cSlug;
         } catch (_) {}
 
-        // P0-4 DMCA & Hidden-Movie Gate BEFORE reading tvMovieDetailCache or tvMovieMissCache
+        // P0-4 Synchronous 0ms DMCA & RAM Hidden-Movie Gate BEFORE reading cache or hitting upstreams
         if (isSlugBlockedDmca(rawSlug) || (querySlug !== rawSlug && isSlugBlockedDmca(querySlug))) {
             res.setHeader('Cache-Control', 'no-store');
             return res.status(451).json({
@@ -6726,14 +7176,7 @@ router.get('/movie/:slug', tvCatalogLimiter, async (req, res) => {
                 message: 'Nội dung không khả dụng do yêu cầu bản quyền.'
             });
         }
-
-        const hiddenSet = await getHiddenSlugSet();
-        if (
-            isSlugHiddenControl(rawSlug) ||
-            (querySlug !== rawSlug && isSlugHiddenControl(querySlug)) ||
-            hiddenSet.has(rawSlug) ||
-            hiddenSet.has(querySlug)
-        ) {
+        if (isSlugHiddenControl(rawSlug) || (querySlug !== rawSlug && isSlugHiddenControl(querySlug))) {
             res.setHeader('Cache-Control', 'no-store');
             return res.status(404).json({
                 success: false,
@@ -6742,13 +7185,27 @@ router.get('/movie/:slug', tvCatalogLimiter, async (req, res) => {
             });
         }
 
-        const detailCacheHeader = req.tvRemoteConfig?.disableGuestTv
-            ? 'private, no-store'
-            : 'public, max-age=120, s-maxage=300, stale-while-revalidate=600';
+        // Start getHiddenSlugSet() + getTvRemoteConfig() concurrently with metadata resolution
+        const hiddenSetPromise = req._hiddenSlugPromise || getHiddenSlugSet();
+        const remoteCfgPromise = req.tvRemoteConfig
+            ? Promise.resolve(req.tvRemoteConfig)
+            : tvFleet.getTvRemoteConfig().catch(() => null);
 
-        // Fast path 1: 5-min RAM cache hit (<2ms)
+        // Fast path 1: 5-min RAM cache hit (<2ms when hiddenSet is warm)
         const cached = tvMovieDetailCache.get(rawSlug) || tvMovieDetailCache.get(querySlug);
         if (cached && (Date.now() - cached.ts < (cached.ttlMs || TV_MOVIE_CACHE_TTL_MS))) {
+            const [hiddenSet, remoteCfg] = await Promise.all([hiddenSetPromise, remoteCfgPromise]);
+            if (hiddenSet && (hiddenSet.has(rawSlug) || hiddenSet.has(querySlug))) {
+                res.setHeader('Cache-Control', 'no-store');
+                return res.status(404).json({
+                    success: false,
+                    code: 'MOVIE_HIDDEN',
+                    message: 'Phim không tồn tại.'
+                });
+            }
+            const detailCacheHeader = remoteCfg?.disableGuestTv
+                ? 'private, no-store'
+                : 'public, max-age=120, s-maxage=300, stale-while-revalidate=600';
             let cachedMovie = cached.data.movie;
             if (cachedMovie && !isTmdbHdBackdropUrl(cachedMovie.hero_backdrop_url)) {
                 const cachedHd = getCachedTmdbBackdrop(cachedMovie);
@@ -6773,20 +7230,29 @@ router.get('/movie/:slug', tvCatalogLimiter, async (req, res) => {
         // Fast path 2: 10-min 404 negative-miss LRU cache (blocks repeated upstream storms on invalid slugs)
         const negHit = getLruEntry(tvMovieMissCache, rawSlug) || getLruEntry(tvMovieMissCache, querySlug);
         if (negHit) {
+            const [hiddenSet, remoteCfg] = await Promise.all([hiddenSetPromise, remoteCfgPromise]);
+            if (hiddenSet && (hiddenSet.has(rawSlug) || hiddenSet.has(querySlug))) {
+                res.setHeader('Cache-Control', 'no-store');
+                return res.status(404).json({
+                    success: false,
+                    code: 'MOVIE_HIDDEN',
+                    message: 'Phim không tồn tại.'
+                });
+            }
             res.setHeader('X-TV-Cache', 'NEG-HIT');
-            res.setHeader('Cache-Control', req.tvRemoteConfig?.disableGuestTv ? 'private, no-store' : 'public, max-age=60');
+            res.setHeader('Cache-Control', remoteCfg?.disableGuestTv ? 'private, no-store' : 'public, max-age=60');
             return res.status(404).json({
                 success: false,
                 message: 'Không tìm thấy thông tin phim.'
             });
         }
 
-        // Single-flight deduplication per canonical slug (prevents thundering herd across upstream CDNs)
+        // Single-flight deduplication per canonical slug (runs CONCURRENTLY with hiddenSet + remoteCfg!)
         const isFallbackHop = Boolean(req.headers['x-tv-fallback-hop']);
         const flightKey = querySlug || rawSlug;
         let inflight = tvMovieInFlight.get(flightKey);
         if (!inflight) {
-            inflight = resolveTvMoviePayload(rawSlug, querySlug, hiddenSet, req.tvRemoteConfig, { isFallbackHop })
+            inflight = resolveTvMoviePayload(rawSlug, querySlug, hiddenSetPromise, remoteCfgPromise, { isFallbackHop })
                 .finally(() => {
                     if (tvMovieInFlight.get(flightKey) === inflight) {
                         tvMovieInFlight.delete(flightKey);
@@ -6795,7 +7261,19 @@ router.get('/movie/:slug', tvCatalogLimiter, async (req, res) => {
             tvMovieInFlight.set(flightKey, inflight);
         }
 
-        const result = await inflight;
+        const [hiddenSet, remoteCfg, result] = await Promise.all([hiddenSetPromise, remoteCfgPromise, inflight]);
+        const detailCacheHeader = remoteCfg?.disableGuestTv
+            ? 'private, no-store'
+            : 'public, max-age=120, s-maxage=300, stale-while-revalidate=600';
+
+        if (hiddenSet && (hiddenSet.has(rawSlug) || hiddenSet.has(querySlug))) {
+            res.setHeader('Cache-Control', 'no-store');
+            return res.status(404).json({
+                success: false,
+                code: 'MOVIE_HIDDEN',
+                message: 'Phim không tồn tại.'
+            });
+        }
 
         if (!result || result.status === 'overloaded') {
             res.setHeader('Cache-Control', 'no-store');
@@ -6831,7 +7309,7 @@ router.get('/movie/:slug', tvCatalogLimiter, async (req, res) => {
                 setLruEntry(tvMovieMissCache, querySlug, true, TV_MOVIE_MISS_CACHE_MAX, TV_MOVIE_MISS_TTL_MS);
             }
             res.setHeader('X-TV-Cache', 'MISS-404');
-            res.setHeader('Cache-Control', req.tvRemoteConfig?.disableGuestTv ? 'private, no-store' : 'public, max-age=60');
+            res.setHeader('Cache-Control', remoteCfg?.disableGuestTv ? 'private, no-store' : 'public, max-age=60');
             return res.status(404).json({
                 success: false,
                 message: 'Không tìm thấy thông tin phim.'
@@ -7257,7 +7735,7 @@ router.get('/search', tvSearchLimiter, async (req, res) => {
             return res.json(cached.data);
         }
 
-        const hiddenSet = await getHiddenSlugSet();
+        const hiddenSetPromise = req._hiddenSlugPromise || getHiddenSlugSet();
         const tokens = normQ.split(' ').filter(Boolean);
         const scoredCandidates = [];
 
@@ -7289,14 +7767,15 @@ router.get('/search', tvSearchLimiter, async (req, res) => {
             if (normItem) combined.push(normItem);
         }
 
+        const hiddenSet = (await hiddenSetPromise) || unionControlBlockedIntoSet();
         let dedupedLocal = dedupeAndFilterItems(combined, hiddenSet, limit);
         const topScore = scoredCandidates.length > 0 ? scoredCandidates[0].score : 0;
 
-        // 5. Upstream PhimAPI search ONLY when NOT overloaded AND RAM has < 8 hits (or low relevance) AND query >= 3 chars
+        // 5. Upstream PhimAPI search via dedicated lightweight search outbound lane (decoupled from MAX_TV_OUTBOUND movie detail fanout)
         const shouldQueryUpstream = !req.tvServerOverloaded && normQ.length >= 3 && (dedupedLocal.length < 8 || topScore < 72);
         if (shouldQueryUpstream) {
             try {
-                const apiRes = await withTvOutboundLimit(() => tvAxios.get(
+                const apiRes = await withTvSearchOutboundLimit(() => tvAxios.get(
                     `https://phimapi.com/v1/api/tim-kiem?keyword=${encodeURIComponent(q)}&limit=${limit}&page=1`,
                     {
                         timeout: 1200,

@@ -185,7 +185,7 @@ router.post('/claim-streak', requireAuth, async (req, res) => {
                     xu_lifetime: reward.xu
                 }
             },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!updatedGamif) {
@@ -328,7 +328,7 @@ router.post('/redeem-vip', requireAuth, async (req, res) => {
         const updatedGamif = await Gamification.findOneAndUpdate(
             { user_id: userId, xu: { $gte: pack.xuCost } },
             { $inc: { xu: -pack.xuCost }, $set: { updated_at: new Date() } },
-            { new: true }
+            { returnDocument: 'after' }
         );
 
         if (!updatedGamif) {

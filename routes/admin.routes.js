@@ -1815,7 +1815,7 @@ router.post('/users/:id/adjust-xu', requireAdmin, async (req, res) => {
             Gamification.findOneAndUpdate(
                 { user_id: id },
                 { $set: { xu: newXu, updated_at: new Date() } },
-                { upsert: true, new: true }
+                { upsert: true, returnDocument: 'after' }
             ).lean(),
             supabaseAdmin.from('transactions').insert({
                 user_id: id, type: 'admin_adjust',
@@ -2073,7 +2073,7 @@ router.put('/users/:id/full-profile', requireAdmin, async (req, res) => {
             Gamification.findOneAndUpdate(
                 { user_id: id },
                 { $set: gamifUpdate },
-                { upsert: true, new: true }
+                { upsert: true, returnDocument: 'after' }
             ).lean()
         ];
         if (Object.keys(updateData).length > 0) {
@@ -2185,7 +2185,7 @@ router.put('/users/:id/gamification', requireAdmin, async (req, res) => {
             Gamification.findOneAndUpdate(
                 { user_id: id },
                 { $set: gamifUpdate },
-                { upsert: true, new: true }
+                { upsert: true, returnDocument: 'after' }
             ).lean()
         ];
         if (Object.keys(updateData).length > 0) {
@@ -2515,7 +2515,7 @@ router.put('/comments/:id/status', requireAdmin, async (req, res) => {
             return res.status(400).json({ success: false, message: 'Trạng thái không hợp lệ.' });
         }
 
-        const updated = await Comment.findByIdAndUpdate(id, { status }, { new: true }).lean();
+        const updated = await Comment.findByIdAndUpdate(id, { status }, { returnDocument: 'after' }).lean();
         if (!updated) {
             return res.status(404).json({ success: false, message: 'Không tìm thấy bình luận.' });
         }

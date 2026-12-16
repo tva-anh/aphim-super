@@ -14,8 +14,7 @@ const TvPairAuditLogSchema = new mongoose.Schema({
     pair_id: {
         type: String,
         required: true,
-        unique: true,
-        index: true
+        unique: true
     },
     code_hint: {
         type: String,

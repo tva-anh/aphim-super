@@ -40,7 +40,10 @@ let _isInitializingPlayer = false; // Guard: chỉ cho phép 1 lần initializeP
 let requestedServerParam = null;   // ?server=X trên URL (null nếu không có)
 let _userPickedServer = false;     // người dùng TỰ bấm đổi máy chủ ⇒ không được tự ý nhảy luồng
 let _playbackStarted = false;      // đã thực sự nạp player (phát hoặc auto-resume) hay mới chỉ là placeholder
-const _aphimConvertV9RequiredHosts = new Set(); // Ghi nhớ host cần /convertv9/ (tối đa 50 host) để không lặp 404 mỗi segment
+const _aphimConvertV9RequiredHosts = new Set(); // Ghi nhớ host cần /convertv*/ (tối đa 50 host) để không lặp 404 mỗi segment
+window._aphimFirstFrameRendered = false;
+window._aphimSeamlessResumeSec = 0;
+window._aphimCleanupHlsMonitors = null;
 
 // Host-aware thumb helper (#55) & Watch bilingual/player helpers
 function _aphimWatchRawOrigin(rawUrl) {
@@ -95,6 +98,80 @@ function _aphimWatchThumbUrl(rawUrl, width = 360, quality = 82) {
 function _normalizeWatchStreamUrl(u) {
     if (!u || typeof u !== 'string') return '';
     return u.trim().replace(/^http:\/\//i, 'https://');
+}
+
+// 🛡️ Safe UserService wrappers (bootWatchPage chạy ngay khi defer readyState === 'interactive', TRƯỚC khi footer auth.js định nghĩa STORAGE_KEYS)
+function safeGetWatchProgress(slug, episodeSlug) {
+    if (!slug) return { currentTime: 0, duration: 0, percentage: 0 };
+    if (typeof STORAGE_KEYS !== 'undefined' && typeof userService !== 'undefined' && typeof userService.getWatchProgress === 'function') {
+        try {
+            return userService.getWatchProgress(slug, episodeSlug);
+        } catch (_) {}
+    }
+    // Fallback đọc trực tiếp localStorage (cùng key 'cinestream_watch_progress' của auth.js) -> 0ms instant resume trước cả khi auth.js nạp!
+    try {
+        const raw = localStorage.getItem('cinestream_watch_progress');
+        const allProgress = raw ? JSON.parse(raw) : {};
+        let prog = null;
+        if (episodeSlug) {
+            const key = `${slug}_${episodeSlug}`;
+            if (allProgress[key]) {
+                prog = allProgress[key];
+            } else {
+                const cleanEp = String(episodeSlug).replace(/^tap-/, '').replace(/^0+/, '');
+                for (const k in allProgress) {
+                    if (k.startsWith(`${slug}_`)) {
+                        const savedEp = k.slice(slug.length + 1);
+                        const cleanSaved = String(savedEp).replace(/^tap-/, '').replace(/^0+/, '');
+                        if (cleanSaved === cleanEp) {
+                            prog = allProgress[k];
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!prog) return { currentTime: 0, duration: 0, percentage: 0 };
+        } else {
+            prog = allProgress[slug];
+        }
+        if (!prog) return { currentTime: 0, duration: 0, percentage: 0 };
+        const isNearEnd = prog.duration > 0 && ((prog.duration - prog.currentTime <= 15) || (prog.currentTime / prog.duration >= 0.95));
+        if (isNearEnd || prog.completed) {
+            return Object.assign({}, prog, { currentTime: 0, percentage: 100, completed: true });
+        }
+        return prog;
+    } catch (_) {
+        return { currentTime: 0, duration: 0, percentage: 0 };
+    }
+}
+
+function safeAddToHistory(movie, episodeName, extra) {
+    if (!movie || !movie.slug) return;
+    const invoke = () => {
+        if (typeof STORAGE_KEYS !== 'undefined' && typeof userService !== 'undefined' && typeof userService.addToHistory === 'function') {
+            try {
+                userService.addToHistory(movie, episodeName, extra);
+            } catch (_) {}
+            return true;
+        }
+        return false;
+    };
+    if (!invoke()) {
+        if (document.readyState === 'complete') {
+            setTimeout(invoke, 300);
+        } else {
+            document.addEventListener('DOMContentLoaded', () => { invoke(); }, { once: true });
+        }
+    }
+}
+
+function safeSaveWatchProgress(slug, currentTime, duration, episodeSlug, movie) {
+    if (!slug) return;
+    if (typeof STORAGE_KEYS !== 'undefined' && typeof userService !== 'undefined' && typeof userService.saveWatchProgress === 'function') {
+        try {
+            userService.saveWatchProgress(slug, currentTime, duration, episodeSlug, movie);
+        } catch (_) {}
+    }
 }
 
 function _hasBilingualCatalogSlug(slug) {
@@ -166,7 +243,9 @@ function notifyWatchPlayerReady() {
     } catch (_) {}
 }
 
-document.addEventListener('DOMContentLoaded', async function () {
+async function bootWatchPage() {
+    if (window._aphimWatchBooted) return;
+    window._aphimWatchBooted = true;
     const urlParams = new URLSearchParams(window.location.search);
     let slug = urlParams.get('slug');
     let episodeSlug = urlParams.get('episode');
@@ -246,7 +325,8 @@ document.addEventListener('DOMContentLoaded', async function () {
             setTimeout(() => loadRecommendations(), 2000);
         }
     }
-});
+}
+// Note: bootWatchPage() is invoked at the bottom of watch.js after all top-level const/let declarations are initialized.
 
 // ─── SEO MULTI-VARIANT HELPERS (Vietsub, Thuyết Minh, Lồng Tiếng, Song Ngữ) ───
 function getServerTypeTag(serverOrName, movie) {
@@ -334,9 +414,617 @@ function isBlockedEmbedLink(link) {
     return BLOCKED_EMBED_HOSTS.some(b => host === b || host.endsWith('.' + b));
 }
 
-// 🌟 Phương án A: VSMov phát trực tiếp qua Iframe nhúng sạch từ CDN của họ (0% gánh nặng băng thông VPS)
+// 🌟 VSMov Direct Native HLS Derivation + CDN Family / Speed Tier Engine
+function deriveVsmovMasterM3u8(embedUrl) {
+    if (!embedUrl || typeof embedUrl !== 'string') return '';
+    const m = embedUrl.trim().match(/^https?:\/\/(v\d+\.streamvsmov\.com)\/video\/([a-zA-Z0-9_-]+)/i);
+    if (!m) return '';
+    return `https://${m[1]}/stream/${m[2]}/master.m3u8`;
+}
+
 function enrichEpisodeLinks(ep) {
+    if (!ep || typeof ep !== 'object') return ep;
+    const m3u8 = typeof ep.link_m3u8 === 'string' ? ep.link_m3u8.trim() : '';
+    const embed = typeof ep.link_embed === 'string' ? ep.link_embed.trim() : '';
+    if (!m3u8 && embed) {
+        const derived = deriveVsmovMasterM3u8(embed);
+        if (derived) {
+            ep.link_m3u8 = derived;
+        }
+    }
     return ep;
+}
+
+// Nhận diện họ CDN của luồng phát: 'r2' | 'vsmov' | 'vicdn' | 'oncdn' | 'kkphim' | 'other'
+function getStreamCdnFamily(rawUrl) {
+    const s = String(rawUrl || '').trim();
+    if (!s) return '';
+    let target = s;
+    try {
+        const parsed = new URL(s, window.location.origin);
+        if (/\/api\/stream\//i.test(parsed.pathname)) return 'r2';
+        if (/\/api\/proxy\/(?:m3u8|media)\b|\/api\/bilingual\/(?:stream|media)\b/i.test(parsed.pathname)) {
+            const inner = parsed.searchParams.get('url');
+            if (inner) target = inner;
+        }
+        const host = new URL(target, window.location.origin).hostname.toLowerCase();
+        if (!host) return 'other';
+        if (host.endsWith('.r2.dev') || host === 'r2.dev') return 'r2';
+        if (host === 'streamvsmov.com' || host.endsWith('.streamvsmov.com')) return 'vsmov';
+        if (host === 'vicdn.cc' || host.endsWith('.vicdn.cc') || host.endsWith('vicdn-cc.pages.dev')) return 'vicdn';
+        if (host === 'oncdn.vip' || host.endsWith('.oncdn.vip') || host === 'tophim.vip' || host.endsWith('.tophim.vip')) return 'oncdn';
+        if (/(?:^|\.)kkphimplayer\d*\./i.test(host) || /(?:^|\.)kkphim/i.test(host) || /(?:^|\.)kvp\d+\./i.test(host) || /(?:^|\.)phim1280\./i.test(host)) {
+            return 'kkphim';
+        }
+        return 'other';
+    } catch (_) {
+        const lower = s.toLowerCase();
+        if (lower.includes('/api/stream/') || lower.includes('.r2.dev')) return 'r2';
+        if (lower.includes('streamvsmov.com')) return 'vsmov';
+        if (lower.includes('vicdn.cc') || lower.includes('vicdn-cc.pages.dev')) return 'vicdn';
+        if (lower.includes('oncdn.vip') || lower.includes('tophim.vip')) return 'oncdn';
+        if (lower.includes('kkphim') || /kvp\d+\./i.test(lower)) return 'kkphim';
+        return 'other';
+    }
+}
+window.getStreamCdnFamily = getStreamCdnFamily;
+
+// Xếp hạng tốc độ máy chủ (0 = nhanh nhất -> 7 = rỗng/chết):
+//   0: R2 / Custom VIP (/api/stream/, .r2.dev)
+//   1: VSMov HLS (streamvsmov.com/stream/, 16.4 MB/s CF HIT) & ViCDN CF Edge (vicdn.cc)
+//   2: Direct HLS khác (không phải KKPhim/OnCDN)
+//   3: Direct KKPhim / KVP (kkphimplayer*, kvp*)
+//   4: Slow OnCDN (oncdn.vip)
+//   5: Embed sạch (không bị chặn)
+//   6: Embed bị chặn (streamc.xyz)
+//   7: Không có link khả dụng
+function getServerSpeedTier(server, requestedEpSlug) {
+    if (!server || !Array.isArray(server.server_data) || server.server_data.length === 0) return 7;
+    let sampleEp = null;
+    if (requestedEpSlug && typeof findEpisodeInServer === 'function') {
+        sampleEp = findEpisodeInServer(server, requestedEpSlug);
+    }
+    if (!sampleEp) {
+        sampleEp = server.server_data.find(e => e && (e.link_m3u8 || e.link_embed)) || server.server_data[0];
+    }
+    if (!sampleEp) return 7;
+    enrichEpisodeLinks(sampleEp);
+    const m3u8 = typeof sampleEp.link_m3u8 === 'string' ? sampleEp.link_m3u8.trim() : '';
+    const embed = typeof sampleEp.link_embed === 'string' ? sampleEp.link_embed.trim() : '';
+    const hasUsableHls = Boolean(
+        m3u8 &&
+        !m3u8.includes('chophim') &&
+        !m3u8.includes('stringdeptrai') &&
+        !m3u8.includes('/api/playback/manifest')
+    );
+    if (hasUsableHls) {
+        const fam = getStreamCdnFamily(m3u8);
+        if (fam === 'r2') return 0;
+        if (fam === 'vsmov' || fam === 'vicdn') return 1;
+        if (fam === 'other') return 2;
+        if (fam === 'kkphim') return 3;
+        if (fam === 'oncdn') return 4;
+        return 2;
+    }
+    if (embed) {
+        if (isBlockedEmbedLink(embed) || embed.toLowerCase().includes('opstream')) return 6;
+        return 5;
+    }
+    return 7;
+}
+window.getServerSpeedTier = getServerSpeedTier;
+
+function showSubtleSwitchToast(message) {
+    if (!message || typeof document === 'undefined') return;
+    try {
+        const host = document.getElementById('aphim-player-wrapper') || document.body;
+        const old = document.getElementById('aphim-subtle-cdn-toast');
+        if (old) old.remove();
+        const el = document.createElement('div');
+        el.id = 'aphim-subtle-cdn-toast';
+        const isInWrapper = host && host.id === 'aphim-player-wrapper';
+        el.style.cssText = isInWrapper
+            ? 'position:absolute;top:14px;left:50%;transform:translateX(-50%) translateY(-4px);z-index:35;pointer-events:none;background:rgba(12,16,26,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(252,213,118,0.32);color:#f8fafc;font-size:12px;font-weight:600;padding:6px 14px;border-radius:9999px;box-shadow:0 6px 20px rgba(0,0,0,0.42);opacity:0;transition:opacity 0.22s ease,transform 0.22s ease;white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis;'
+            : 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:100000;pointer-events:none;background:rgba(12,16,26,0.88);border:1px solid rgba(252,213,118,0.35);color:#f8fafc;font-size:12.5px;font-weight:600;padding:8px 16px;border-radius:9999px;box-shadow:0 6px 20px rgba(0,0,0,0.5);opacity:0;transition:opacity 0.22s ease;';
+        el.textContent = message;
+        host.appendChild(el);
+        requestAnimationFrame(() => {
+            el.style.opacity = '1';
+            if (isInWrapper) el.style.transform = 'translateX(-50%) translateY(0)';
+        });
+        clearTimeout(window._aphimSubtleToastTimer);
+        window._aphimSubtleToastTimer = setTimeout(() => {
+            el.style.opacity = '0';
+            setTimeout(() => { try { el.remove(); } catch (_) {} }, 240);
+        }, 2400);
+    } catch (_) {}
+}
+
+// ── 🛡️ APHIM FRAG LOADER HELPERS (PNG-TS 188B + 637B VSMov Unmasking + convertv10+ Map + Clean Retry) ──
+const APHIM_AD_SEGMENT_RE = /(\/v\d+\/[a-f0-9]{16,}\/segment_\d+\.ts|\/adjump\/|\/ad_segment\/|\/ads\/segment_)/i;
+const APHIM_CONVERT_V_RE = /(^|\/)(convertv\d+)\/([^\/?#]+\.ts(?:\?[^#]*)?)$/i;
+const APHIM_MAX_CONVERT_FALLBACKS = 2000;
+
+function getAphimSegmentHost(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    try {
+        return new URL(rawUrl, window.location.origin).host.toLowerCase();
+    } catch (_) {
+        return '';
+    }
+}
+
+function rememberConvertVHost(host) {
+    if (!host || _aphimConvertV9RequiredHosts.has(host)) return;
+    if (_aphimConvertV9RequiredHosts.size >= 50) {
+        const oldest = _aphimConvertV9RequiredHosts.values().next().value;
+        if (oldest !== undefined) _aphimConvertV9RequiredHosts.delete(oldest);
+    }
+    _aphimConvertV9RequiredHosts.add(host);
+}
+
+// Quét bóc mặt nạ PNG (0x89 0x50 0x4E 0x47) cho cả 188B oncdn.vip lẫn 637B p25.streamvsmov.com (ArrayBuffer + ArrayBuffer.isView)
+function unmaskPngDisguisedTs(data) {
+    if (!data) return data;
+    let u8 = null;
+    let isView = false;
+    if (data instanceof ArrayBuffer) {
+        u8 = new Uint8Array(data);
+    } else if (ArrayBuffer.isView(data)) {
+        isView = true;
+        u8 = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    } else {
+        return data;
+    }
+    const len = u8.byteLength;
+    if (len < 189) return data;
+    if (u8[0] !== 0x89 || u8[1] !== 0x50 || u8[2] !== 0x4E || u8[3] !== 0x47) {
+        return data;
+    }
+    // Quét bytes 0..4096 tìm 3 sync byte MPEG-TS liên tiếp 0x47 tại (i, i+188, i+376)
+    const maxScan = Math.min(4096, len - 377);
+    let syncOffset = -1;
+    for (let i = 0; i <= maxScan; i++) {
+        if (u8[i] === 0x47 && u8[i + 188] === 0x47 && u8[i + 376] === 0x47) {
+            syncOffset = i;
+            break;
+        }
+    }
+    // Fallback cho phân đoạn cuối rất ngắn (< 3 gói TS) có header 188B chuẩn
+    if (syncOffset === -1 && len >= 189 && u8[188] === 0x47 && (len < 377 || u8[376] === 0x47)) {
+        syncOffset = 188;
+    }
+    if (syncOffset > 0) {
+        if (isView) {
+            return data.buffer.slice(data.byteOffset + syncOffset, data.byteOffset + len);
+        }
+        return data.slice(syncOffset);
+    }
+    return data;
+}
+
+function sanitizeAphimHlsPlaylist(m3u8Text, convertFallbackMap) {
+    if (typeof m3u8Text !== 'string' || !m3u8Text.includes('#EXTINF:')) return m3u8Text;
+    if (
+        !m3u8Text.includes('DISCONTINUITY') &&
+        !m3u8Text.includes('convertv') &&
+        !m3u8Text.includes('/v9/') &&
+        !m3u8Text.includes('adjump') &&
+        !m3u8Text.includes('/ad_segment/') &&
+        !m3u8Text.includes('/ads/segment_')
+    ) {
+        return m3u8Text;
+    }
+    const rawLines = m3u8Text.split(/\r?\n/);
+    const out = [];
+    let pendingDiscontinuity = false;
+    let suppressNextDiscontinuity = false;
+    let hasEmittedMediaSegment = false;
+
+    for (let i = 0; i < rawLines.length; i++) {
+        const line = rawLines[i].trim();
+        if (!line) continue;
+
+        if (line === '#EXT-X-DISCONTINUITY') {
+            if (!suppressNextDiscontinuity && hasEmittedMediaSegment) {
+                pendingDiscontinuity = true;
+            }
+            continue;
+        }
+
+        if (line.startsWith('#EXTINF:')) {
+            const metaLines = [line];
+            let j = i + 1;
+            while (j < rawLines.length) {
+                const nextTrimmed = rawLines[j].trim();
+                if (!nextTrimmed) { j++; continue; }
+                if (nextTrimmed.startsWith('#') && !nextTrimmed.startsWith('#EXTINF:') && nextTrimmed !== '#EXT-X-DISCONTINUITY' && !nextTrimmed.startsWith('#EXT-X-ENDLIST')) {
+                    metaLines.push(nextTrimmed);
+                    j++;
+                    continue;
+                }
+                break;
+            }
+
+            if (j < rawLines.length && !rawLines[j].trim().startsWith('#')) {
+                let segUri = rawLines[j].trim();
+                i = j;
+
+                if (APHIM_AD_SEGMENT_RE.test(segUri)) {
+                    pendingDiscontinuity = false;
+                    suppressNextDiscontinuity = true;
+                    if (out.length > 0 && out[out.length - 1] === '#EXT-X-KEY:METHOD=NONE') {
+                        out.pop();
+                    }
+                    continue;
+                }
+
+                const cvMatch = segUri.match(APHIM_CONVERT_V_RE);
+                if (cvMatch) {
+                    const matchedFolder = cvMatch[2];
+                    const cleanFileName = cvMatch[3].split('?')[0];
+                    if (convertFallbackMap && cleanFileName) {
+                        if (convertFallbackMap.size >= APHIM_MAX_CONVERT_FALLBACKS) {
+                            const oldestKey = convertFallbackMap.keys().next().value;
+                            if (oldestKey !== undefined) convertFallbackMap.delete(oldestKey);
+                        }
+                        convertFallbackMap.set(cleanFileName, matchedFolder);
+                    }
+                    segUri = segUri.replace(APHIM_CONVERT_V_RE, '$1$3');
+                    pendingDiscontinuity = false;
+                    suppressNextDiscontinuity = true;
+                } else {
+                    if (pendingDiscontinuity && !suppressNextDiscontinuity && hasEmittedMediaSegment) {
+                        out.push('#EXT-X-DISCONTINUITY');
+                    }
+                    pendingDiscontinuity = false;
+                    suppressNextDiscontinuity = false;
+                }
+
+                for (const mLine of metaLines) out.push(mLine);
+                out.push(segUri);
+                hasEmittedMediaSegment = true;
+                continue;
+            }
+        }
+
+        if (line === '#EXT-X-KEY:METHOD=NONE') {
+            let lookahead = i + 1;
+            let nextUri = '';
+            while (lookahead < rawLines.length && lookahead <= i + 5) {
+                const l = rawLines[lookahead].trim();
+                if (l && !l.startsWith('#')) { nextUri = l; break; }
+                lookahead++;
+            }
+            if (nextUri && APHIM_AD_SEGMENT_RE.test(nextUri)) {
+                continue;
+            }
+        }
+
+        out.push(line);
+    }
+    return out.join('\n') + '\n';
+}
+
+function createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook) {
+    const DefaultBaseLoader = HlsCtor && HlsCtor.DefaultConfig && HlsCtor.DefaultConfig.loader;
+    if (typeof DefaultBaseLoader !== 'function') return {};
+
+    function mergeU8Chunks(chunks, totalLen) {
+        if (chunks.length === 1) return chunks[0];
+        const out = new Uint8Array(totalLen);
+        let offset = 0;
+        for (let i = 0; i < chunks.length; i++) {
+            out.set(chunks[i], offset);
+            offset += chunks[i].byteLength;
+        }
+        return out;
+    }
+
+    function createProgressiveUnmasker() {
+        let resolved = false;
+        let chunks = [];
+        let totalLen = 0;
+        return {
+            push(data) {
+                if (!data) return null;
+                const u8 = data instanceof Uint8Array
+                    ? data
+                    : (data instanceof ArrayBuffer
+                        ? new Uint8Array(data)
+                        : (ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : null));
+                if (!u8 || u8.byteLength === 0) return null;
+                if (resolved) return u8;
+                if (totalLen === 0 && u8.byteLength >= 4) {
+                    const isPng = u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4E && u8[3] === 0x47;
+                    if (!isPng) {
+                        resolved = true;
+                        return u8;
+                    }
+                    if (u8.byteLength >= 4096) {
+                        const off = findPngDisguisedTsOffset(u8);
+                        resolved = true;
+                        return off > 0 ? u8.subarray(off) : u8;
+                    }
+                }
+                chunks.push(u8);
+                totalLen += u8.byteLength;
+                if (totalLen >= 4) {
+                    const head = mergeU8Chunks(chunks, totalLen);
+                    const isPng = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4E && head[3] === 0x47;
+                    if (!isPng) {
+                        resolved = true;
+                        chunks = [];
+                        totalLen = 0;
+                        return head;
+                    }
+                    if (totalLen >= 4096) {
+                        const off = findPngDisguisedTsOffset(head);
+                        resolved = true;
+                        chunks = [];
+                        totalLen = 0;
+                        return off > 0 ? head.subarray(off) : head;
+                    }
+                }
+                return null;
+            },
+            flush() {
+                if (resolved || totalLen === 0) return null;
+                const merged = mergeU8Chunks(chunks, totalLen);
+                resolved = true;
+                chunks = [];
+                totalLen = 0;
+                const off = findPngDisguisedTsOffset(merged);
+                return off > 0 ? merged.subarray(off) : merged;
+            }
+        };
+    }
+
+    class AphimPlaylistLoader {
+        constructor(config) {
+            const InnerCtor = (config && typeof config.loader === 'function') ? config.loader : DefaultBaseLoader;
+            this._inner = new InnerCtor(config);
+        }
+        get stats() { return this._inner ? this._inner.stats : null; }
+        get context() { return this._inner ? this._inner.context : null; }
+        getCacheAge() { return this._inner && typeof this._inner.getCacheAge === 'function' ? this._inner.getCacheAge() : null; }
+        getResponseHeader(name) { return this._inner && typeof this._inner.getResponseHeader === 'function' ? this._inner.getResponseHeader(name) : null; }
+        abort() { if (this._inner && typeof this._inner.abort === 'function') this._inner.abort(); }
+        destroy() { if (this._inner && typeof this._inner.destroy === 'function') this._inner.destroy(); this._inner = null; }
+        load(context, loadConfig, callbacks) {
+            const origSuccess = callbacks && callbacks.onSuccess;
+            const wrapped = Object.assign({}, callbacks, {
+                onSuccess: (response, stats, ctx, networkDetails) => {
+                    if (response && typeof response.data === 'string' && response.data.includes('#EXTINF:')) {
+                        response.data = sanitizeAphimHlsPlaylist(response.data, convertFallbackMap);
+                    }
+                    if (typeof origSuccess === 'function') origSuccess(response, stats, ctx, networkDetails);
+                }
+            });
+            this._inner.load(context, loadConfig, wrapped);
+        }
+    }
+
+    class AphimFragLoader {
+        constructor(config) {
+            this._aphimConfig = config;
+            const InnerCtor = (config && typeof config.loader === 'function') ? config.loader : DefaultBaseLoader;
+            this._InnerCtor = InnerCtor;
+            this._inner = new InnerCtor(config);
+            this._aphimRetryLoader = null;
+        }
+        get stats() { return this._aphimRetryLoader ? this._aphimRetryLoader.stats : (this._inner ? this._inner.stats : null); }
+        get context() { return this._aphimRetryLoader ? this._aphimRetryLoader.context : (this._inner ? this._inner.context : null); }
+        getCacheAge() {
+            const active = this._aphimRetryLoader || this._inner;
+            return active && typeof active.getCacheAge === 'function' ? active.getCacheAge() : null;
+        }
+        getResponseHeader(name) {
+            const active = this._aphimRetryLoader || this._inner;
+            return active && typeof active.getResponseHeader === 'function' ? active.getResponseHeader(name) : null;
+        }
+        abort() {
+            if (this._aphimRetryLoader) {
+                try { this._aphimRetryLoader.abort(); } catch (_) {}
+            }
+            if (this._inner && typeof this._inner.abort === 'function') this._inner.abort();
+        }
+        destroy() {
+            if (this._aphimRetryLoader) {
+                try { this._aphimRetryLoader.destroy(); } catch (_) {}
+                this._aphimRetryLoader = null;
+            }
+            if (this._inner && typeof this._inner.destroy === 'function') this._inner.destroy();
+            this._inner = null;
+        }
+        load(context, loadConfig, callbacks) {
+            const origSuccess = callbacks && callbacks.onSuccess;
+            const origError = callbacks && callbacks.onError;
+            const origProgress = callbacks && callbacks.onProgress;
+            const isProgressive = Boolean(loadConfig && Number.isFinite(loadConfig.highWaterMark) && loadConfig.highWaterMark > 0);
+            const streamUnmasker = isProgressive ? createProgressiveUnmasker() : null;
+
+            // Pre-rewrite khi host này đã biết bắt buộc dùng đúng thư mục /convertvX/ đã khớp
+            if (context && context.url && !context._aphimConvertRetried && convertFallbackMap && convertFallbackMap.size > 0) {
+                const preHost = getAphimSegmentHost(context.url);
+                if (preHost && _aphimConvertV9RequiredHosts.has(preHost)) {
+                    const urlNoQuery = context.url.split('?')[0];
+                    const fileName = urlNoQuery.substring(urlNoQuery.lastIndexOf('/') + 1);
+                    const matchedFolder = convertFallbackMap.get(fileName);
+                    if (matchedFolder && !context.url.includes(`/${matchedFolder}/`)) {
+                        context._aphimConvertRetried = true;
+                        context.url = context.url.replace(/\/([^\/?#]+\.ts)(\?.*)?$/i, `/${matchedFolder}/$1$2`);
+                    }
+                }
+            }
+
+            const wrappedCallbacks = Object.assign({}, callbacks, {
+                onProgress: (stats, ctx, data, networkDetails) => {
+                    if (typeof onFragProgressHook === 'function') {
+                        try { onFragProgressHook(stats, ctx); } catch (_) {}
+                    }
+                    if (typeof origProgress === 'function') {
+                        if (isProgressive && streamUnmasker && data) {
+                            const cleanChunk = streamUnmasker.push(data);
+                            if (cleanChunk && cleanChunk.byteLength > 0) {
+                                origProgress(stats, ctx, cleanChunk, networkDetails);
+                            }
+                        } else {
+                            origProgress(stats, ctx, data, networkDetails);
+                        }
+                    }
+                },
+                onSuccess: (response, stats, ctx, networkDetails) => {
+                    if (isProgressive && streamUnmasker) {
+                        const tail = streamUnmasker.flush();
+                        if (tail && tail.byteLength > 0 && typeof origProgress === 'function') {
+                            origProgress(stats, ctx, tail, networkDetails);
+                        }
+                    } else if (response && response.data) {
+                        response.data = unmaskPngDisguisedTs(response.data);
+                    }
+                    if (typeof origSuccess === 'function') {
+                        origSuccess(response, stats, ctx, networkDetails);
+                    }
+                },
+                onError: (error, ctx, networkDetails, stats) => {
+                    if (ctx && ctx.url && !ctx._aphimConvertRetried && convertFallbackMap && convertFallbackMap.size > 0) {
+                        const urlNoQuery = ctx.url.split('?')[0];
+                        const fileName = urlNoQuery.substring(urlNoQuery.lastIndexOf('/') + 1);
+                        const fallbackFolder = convertFallbackMap.get(fileName);
+                        if (fallbackFolder && !ctx.url.includes(`/${fallbackFolder}/`)) {
+                            const errHost = getAphimSegmentHost(ctx.url);
+                            if (error && error.code === 404) {
+                                rememberConvertVHost(errHost);
+                            }
+                            ctx._aphimConvertRetried = true;
+                            ctx.url = ctx.url.replace(/\/([^\/?#]+\.ts)(\?.*)?$/i, `/${fallbackFolder}/$1$2`);
+                            const retryLoader = new this._InnerCtor(this._aphimConfig);
+                            this._aphimRetryLoader = retryLoader;
+                            const retryUnmasker = isProgressive ? createProgressiveUnmasker() : null;
+                            const retryCallbacks = Object.assign({}, callbacks, {
+                                onProgress: (rStats, rCtx, rData, rNet) => {
+                                    if (typeof onFragProgressHook === 'function') {
+                                        try { onFragProgressHook(rStats, rCtx); } catch (_) {}
+                                    }
+                                    if (typeof origProgress === 'function') {
+                                        if (isProgressive && retryUnmasker && rData) {
+                                            const cleanChunk = retryUnmasker.push(rData);
+                                            if (cleanChunk && cleanChunk.byteLength > 0) {
+                                                origProgress(rStats, rCtx, cleanChunk, rNet);
+                                            }
+                                        } else {
+                                            origProgress(rStats, rCtx, rData, rNet);
+                                        }
+                                    }
+                                },
+                                onSuccess: (response, retryStats, retryCtx, retryNet) => {
+                                    rememberConvertVHost(errHost);
+                                    if (isProgressive && retryUnmasker) {
+                                        const tail = retryUnmasker.flush();
+                                        if (tail && tail.byteLength > 0 && typeof origProgress === 'function') {
+                                            origProgress(retryStats, retryCtx, tail, retryNet);
+                                        }
+                                    } else if (response && response.data) {
+                                        response.data = unmaskPngDisguisedTs(response.data);
+                                    }
+                                    if (typeof origSuccess === 'function') {
+                                        origSuccess(response, retryStats, retryCtx, retryNet);
+                                    }
+                                },
+                                onError: origError
+                            });
+                            retryLoader.load(ctx, loadConfig, retryCallbacks);
+                            return;
+                        }
+                    }
+                    if (typeof origError === 'function') {
+                        origError(error, ctx, networkDetails, stats);
+                    }
+                }
+            });
+
+            this._inner.load(context, loadConfig, wrappedCallbacks);
+        }
+    }
+
+    return { pLoader: AphimPlaylistLoader, fLoader: AphimFragLoader };
+}
+
+function createAphimFragLoader(HlsCtor, convertFallbackMap, onFragProgressHook) {
+    return createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook).fLoader;
+}
+
+// Tìm máy chủ dự phòng tốt nhất (ưu tiên khác họ CDN -> HLS trước Embed -> tốc độ Tier 0..5)
+function findNextAltCdnCandidate(preferDifferentFamily = true, requireDifferentFamily = false) {
+    if (!currentMovie || !Array.isArray(currentMovie.episodes) || currentMovie.episodes.length <= 1) return null;
+    const failedServers = window._failedServersForEpisode || new Set();
+    const failedUrls = window._failedStreamUrlsForEpisode || new Set();
+    const curEpKey = (currentEpisode && (currentEpisode.slug || currentEpisode.name)) || null;
+    const curUrl = _normalizeWatchStreamUrl(
+        window._activeHlsStreamUrl ||
+        (currentEpisode && (currentEpisode.link_m3u8 || currentEpisode.link_embed)) ||
+        ''
+    );
+    const curFamily = getStreamCdnFamily(curUrl);
+    const curHost = getAphimSegmentHost(curUrl);
+    const canUseHlsJs = (typeof Hls !== 'undefined' && typeof Hls.isSupported === 'function' && Hls.isSupported());
+
+    const candidates = [];
+    for (let i = 0; i < currentMovie.episodes.length; i++) {
+        if (i === currentServerIndex || failedServers.has(i)) continue;
+        const srv = currentMovie.episodes[i];
+        if (!srv || !Array.isArray(srv.server_data) || srv.server_data.length === 0) continue;
+        const ep = pickEpisodeForServer(srv, currentEpisode, curEpKey);
+        if (!ep) continue;
+        enrichEpisodeLinks(ep);
+
+        let m3u8 = (typeof isUsableHlsLink === 'function' ? isUsableHlsLink(ep.link_m3u8) : Boolean(ep.link_m3u8))
+            ? _normalizeWatchStreamUrl(ep.link_m3u8)
+            : '';
+        const embed = (typeof isUsableEmbedLink === 'function' ? isUsableEmbedLink(ep.link_embed) : Boolean(ep.link_embed && !isBlockedEmbedLink(ep.link_embed)))
+            ? ep.link_embed.trim()
+            : '';
+        // Trên Safari không MSE, bỏ qua VSMov PNG-TS m3u8 (dùng link_embed thay thế)
+        if (!canUseHlsJs && /streamvsmov\.com\/stream\//i.test(m3u8)) {
+            m3u8 = '';
+        }
+        const playable = m3u8 || embed;
+        if (!playable) continue;
+        if (m3u8 && (m3u8 === curUrl || failedUrls.has(m3u8))) continue;
+        if (!m3u8 && (embed === curUrl || failedUrls.has(embed))) continue;
+
+        const fam = getStreamCdnFamily(playable);
+        const host = getAphimSegmentHost(playable);
+        const tier = getServerSpeedTier(srv, curEpKey);
+        const isDiffFamily = Boolean(
+            (curFamily && fam && fam !== curFamily) ||
+            (fam === 'other' && curFamily === 'other' && curHost && host && host !== curHost)
+        );
+        candidates.push({
+            index: i,
+            server: srv,
+            episode: ep,
+            url: playable,
+            isHls: Boolean(m3u8),
+            family: fam,
+            tier,
+            isDiffFamily
+        });
+    }
+
+    if (candidates.length === 0) return null;
+
+    candidates.sort((a, b) => {
+        if (preferDifferentFamily && a.isDiffFamily !== b.isDiffFamily) return a.isDiffFamily ? -1 : 1;
+        if (a.isHls !== b.isHls) return a.isHls ? -1 : 1;
+        return a.tier - b.tier;
+    });
+
+    if (requireDifferentFamily) {
+        return candidates.find(c => c.isDiffFamily) || null;
+    }
+    return candidates[0];
 }
 
 // Chấm điểm chất lượng từng tập phim: 3 = M3U8, 2 = Embed sạch, 1 = Embed bị chặn (streamc.xyz), 0 = Không có link
@@ -560,12 +1248,10 @@ function normalizeServerNames(episodes) {
     });
 }
 
-// Server tốt nhất theo thứ tự ưu tiên đã duyệt:
-//   1) Khớp chủ đích (Song Ngữ / Thuyết Minh / Lồng Tiếng) → +100
-//   2) Có link_m3u8 (4/3) > 3) embed không bị chặn (2) > 4) embed streamc.xyz (1)
-//   * Khi người dùng KHÔNG có chủ đích Song Ngữ, nguồn Song Ngữ bị trừ 2.5 điểm để
-//     không tự ý đổi ngôn ngữ nếu vẫn còn nguồn khác chạy được; nhưng vẫn luôn thắng
-//     nhóm embed bị chặn (1) — đúng ca "khung xám" của Sếp Chính Là Thần Tượng.
+// Server tốt nhất theo thứ tự ưu tiên CDN-Tier (r2 > vsmov/vicdn > other > kkphim > oncdn > embed):
+//   1) Khớp biến thể ngôn ngữ yêu cầu (Thuyết Minh / Lồng Tiếng / Vietsub)
+//   2) Trong cùng nhóm ngôn ngữ: xếp theo CDN Speed Tier (Tier 0 R2 > Tier 1 VSMov/ViCDN > Tier 2 Other HLS > Tier 3 KKPhim > Tier 4 OnCDN > Tier 5 Embed sạch)
+//   3) Nguồn hỏng / bị chặn (streamc.xyz, quality <= 1) luôn bị loại xuống cuối
 function pickBestServerIndex(episodes, reqVariant, movie, requestedEpSlug) {
     if (!Array.isArray(episodes) || episodes.length === 0) return 0;
 
@@ -573,33 +1259,37 @@ function pickBestServerIndex(episodes, reqVariant, movie, requestedEpSlug) {
     const pool = requestedEpSlug ? all.filter(x => serverHasEpisode(x.s, requestedEpSlug)) : all;
     const candidates = pool.length ? pool : all;
 
-    // 🌟 MẶC ĐỊNH KHI VÀO TRANG: Luôn luôn tìm máy chủ Vietsub (API) chất lượng tốt đầu tiên để phát ngay tức thì
-    if (!reqVariant || reqVariant === 'vietsub' || reqVariant === 'song-ngu') {
-        const vietsubCandidate = candidates.find(({ s }) => {
-            const type = getServerTypeTag(s, movie);
-            return type === 'vietsub' && serverLinkQuality(s) >= 2;
-        }) || candidates.find(({ s }) => {
-            const type = getServerTypeTag(s, movie);
-            return type === 'vietsub';
-        });
-        if (vietsubCandidate) {
-            return vietsubCandidate.i;
-        }
-    }
-
     let bestIndex = candidates[0].i;
     let bestScore = -Infinity;
 
     candidates.forEach(({ s, i }) => {
-        let score = serverLinkQuality(s);
+        const linkQ = serverLinkQuality(s);
         const type = getServerTypeTag(s, movie);
-        if (reqVariant && reqVariant !== 'vietsub' && type === reqVariant) {
-            score += 100;
-        } else if (type === 'vietsub') {
-            score += 50;
-        } else if (type === 'song-ngu') {
-            score += 5;
+        const tier = getServerSpeedTier(s, requestedEpSlug); // 0 (r2) .. 7 (empty)
+
+        // Nguồn rỗng hoặc chỉ có embed bị chặn (streamc.xyz) -> luôn thua bất kỳ nguồn chạy được nào
+        if (linkQ <= 1 || tier >= 6) {
+            const deadScore = linkQ;
+            if (deadScore > bestScore) {
+                bestScore = deadScore;
+                bestIndex = i;
+            }
+            return;
         }
+
+        // Điểm tốc độ CDN: r2=+84, vsmov/vicdn=+72, other=+60, kkphim=+48, oncdn=+36, clean embed=+24
+        let score = (7 - tier) * 12 + linkQ;
+
+        if (reqVariant && reqVariant !== 'vietsub' && reqVariant !== 'song-ngu') {
+            if (type === reqVariant) score += 300;
+            else if (type === 'vietsub') score += 40;
+        } else {
+            // Mặc định vào trang: ưu tiên nhóm Vietsub tốc độ cao nhất, vẫn giữ Song Ngữ > TM/LT nếu Vietsub không có
+            if (type === 'vietsub') score += 120;
+            else if (type === 'song-ngu') score += 25;
+            else score += 10;
+        }
+
         if (score > bestScore) {
             bestScore = score;
             bestIndex = i;
@@ -658,18 +1348,23 @@ function resolveServerIndex(episodes, requestedServer, reqVariant, movie, reques
                 if (byName !== -1) targetIndex = byName;
             }
 
-            // Khớp 2: Khớp theo loại máy chủ (chỉ khôi phục Thuyết minh / Lồng tiếng)
+            // Khớp 2: Khớp theo loại máy chủ (chọn CDN nhanh nhất trong nhóm ngôn ngữ đó)
             if (targetIndex === -1 && pref.type && pref.type !== 'song-ngu') {
-                const byType = episodes.findIndex(s => getServerTypeTag(s, movie) === pref.type);
-                if (byType !== -1) targetIndex = byType;
+                const hasType = episodes.some(s => getServerTypeTag(s, movie) === pref.type);
+                if (hasType) {
+                    targetIndex = pickBestServerIndex(episodes, pref.type, movie, requestedEpSlug);
+                }
             }
 
-            // Khớp 3: Fallback theo index (chỉ khi index đó KHÔNG PHẢI là Song Ngữ)
+            // Khớp 3: Fallback theo index (chỉ khi index đó KHÔNG PHẢI là Song Ngữ và không hạ cấp từ Tier 0/1 xuống KKPhim)
             if (targetIndex === -1 && typeof pref.index === 'number' && pref.index >= 0 && pref.index < episodes.length) {
                 const sCandidate = episodes[pref.index];
                 const sType = getServerTypeTag(sCandidate, movie);
                 if (sType !== 'song-ngu') {
-                    targetIndex = pref.index;
+                    const bestByTier = pickBestServerIndex(episodes, sType, movie, requestedEpSlug);
+                    const candTier = getServerSpeedTier(sCandidate, requestedEpSlug);
+                    const bestTier = getServerSpeedTier(episodes[bestByTier], requestedEpSlug);
+                    targetIndex = (candTier >= 3 && bestTier <= 1) ? bestByTier : pref.index;
                 }
             }
         }
@@ -839,7 +1534,7 @@ async function loadMovieAndPlay(slug, episodeSlug) {
         setupActionButtons();
         injectVideoSchema(currentMovie, currentEpisode);
 
-        userService.addToHistory(currentMovie, currentEpisode?.name);
+        safeAddToHistory(currentMovie, currentEpisode?.name);
         if (window._apInitComment) window._apInitComment();
         ophimOk = true;
 
@@ -885,7 +1580,7 @@ async function loadMovieAndPlay(slug, episodeSlug) {
             handleInitialPlayerMount(currentEpisode);
             setupActionButtons();
             injectVideoSchema(currentMovie, currentEpisode);
-            userService.addToHistory(currentMovie, currentEpisode?.name);
+            safeAddToHistory(currentMovie, currentEpisode?.name);
             ophimOk = true;
         } else {
             console.warn('⚠️ [Watch] SSR thiếu stream links, chuyển sang nạp API trực tiếp...');
@@ -926,7 +1621,7 @@ async function loadMovieAndPlay(slug, episodeSlug) {
                 setupActionButtons();
                 injectVideoSchema(currentMovie, currentEpisode);
 
-                userService.addToHistory(currentMovie, currentEpisode?.name);
+                safeAddToHistory(currentMovie, currentEpisode?.name);
                 if (window._apInitComment) window._apInitComment();
                 ophimOk = true;
             } else {
@@ -1089,9 +1784,28 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
 
         // Only call /api/movies/bilingual/:slug when the movie is actually known to have Song Ngữ
         const shouldFetchBilingual = await isKnownBilingualMovie(slug, currentMovie || window.initialMovie);
+        const alreadyHasWorkingBilingual = Boolean(
+            currentMovie &&
+            Array.isArray(currentMovie.episodes) &&
+            currentMovie.episodes.some(s => isBilingualServer(s) && serverLinkQuality(s) >= 3)
+        );
+
+        // ⚡ Gate duplicate /api/movie-merged/:slug when SSR already merged Tier 0/1 fast servers for this slug
+        const isSsrSameSlug = Boolean(window.initialMovie && window.initialMovie.slug === slug);
+        const ssrMergedComplete = !isPrimary && window.__SSR_MERGED_COMPLETE__ === true && isSsrSameSlug &&
+            Boolean(currentMovie && Array.isArray(currentMovie.episodes) && currentMovie.episodes.length > 0);
+        const needSecondaryMerged = !ssrMergedComplete;
+        const needBilingualFetch = shouldFetchBilingual && (!ssrMergedComplete || !alreadyHasWorkingBilingual);
+
+        if (!needSecondaryMerged && !needBilingualFetch) {
+            return;
+        }
+
         const [data, bilingualData] = await Promise.all([
-            getSecondaryEpisodes(slug).catch(function() { return null; }),
-            shouldFetchBilingual
+            needSecondaryMerged
+                ? getSecondaryEpisodes(slug).catch(function() { return null; })
+                : Promise.resolve(null),
+            needBilingualFetch
                 ? fetch(`/api/movies/bilingual/${encodeURIComponent(slug)}${qStr}`)
                     .then(function(r) { return r.ok ? r.json() : null; })
                     .catch(function() { return null; })
@@ -1161,7 +1875,7 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
             renderPlayerPlaceholder(currentEpisode);
             setupActionButtons();
             injectVideoSchema(currentMovie, currentEpisode);
-            userService.addToHistory(currentMovie, currentEpisode?.name);
+            safeAddToHistory(currentMovie, currentEpisode?.name);
             return;
         }
 
@@ -1248,9 +1962,32 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
             let wantedIndex;
             const prevStillInListIdx = prevServerObj ? currentMovie.episodes.indexOf(prevServerObj) : -1;
             const variantIntent = Boolean(requestedVariant && requestedVariant !== 'vietsub');
+            const prevActiveUrl = _normalizeWatchStreamUrl(
+                window._activeHlsStreamUrl || prevEpisode?.link_m3u8 || prevEpisode?.link_embed
+            );
+            const prevCdnFamily = getStreamCdnFamily(prevActiveUrl);
+            const isPlayerCurrentlyBuffering = Boolean(
+                player && typeof player.readyState === 'number' && !player.paused && player.readyState < 3
+            );
+
+            // 🚀 Silent Hot-Upgrade: nếu đang chạy trên KKPhim chậm mà nguồn phụ vừa mang về Tier 0/1 (R2/VSMov/ViCDN)
+            // và khung hình đầu tiên chưa lên HOẶC player đang buffering -> nâng cấp âm thầm ngay!
+            let hotUpgradeIdx = -1;
+            if (!_userPickedServer && !variantIntent && prevCdnFamily === 'kkphim' && (!window._aphimFirstFrameRendered || isPlayerCurrentlyBuffering || !_playbackStarted)) {
+                const rankedIdx = pickBestServerIndex(currentMovie.episodes, requestedVariant, currentMovie, epKey);
+                if (rankedIdx >= 0 && rankedIdx < currentMovie.episodes.length && rankedIdx !== prevStillInListIdx) {
+                    const rankedTier = getServerSpeedTier(currentMovie.episodes[rankedIdx], epKey);
+                    if (rankedTier <= 1) {
+                        hotUpgradeIdx = rankedIdx;
+                    }
+                }
+            }
+
             if (_userPickedServer && prevStillInListIdx !== -1) {
                 // Người dùng ĐÃ tự bấm đổi máy chủ → giữ đúng server đó, chỉ sửa index bị lệch sau unshift
                 wantedIndex = prevStillInListIdx;
+            } else if (hotUpgradeIdx !== -1) {
+                wantedIndex = hotUpgradeIdx;
             } else if (_playbackStarted && prevStillInListIdx !== -1 && prevQuality > 1 && !variantIntent) {
                 // Đang phát ổn định trên máy chủ hợp lệ (từ ?server=X, localStorage hoặc mặc định) → giữ đúng server đang phát
                 wantedIndex = prevStillInListIdx;
@@ -1274,8 +2011,9 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
 
             const intentNotServed = variantIntent && !_userPickedServer && wantedServer !== prevServerObj && !isIdenticalStreamUrl;
             const streamChanged = Boolean(wantedEpisode) && !isIdenticalStreamUrl && (wantedServer !== prevServerObj || wantedEpisode !== prevEpisode);
+            const isHotUpgradeSwitch = hotUpgradeIdx !== -1 && streamChanged;
             // Khi người dùng chưa bấm chọn server (!_userPickedServer), nếu luồng phát thực sự khác mới rebind (tránh fetch m3u8 2 lần cùng 1 URL)
-            const mustRebind = streamChanged && (!_playbackStarted || prevQuality <= 1 || intentNotServed);
+            const mustRebind = streamChanged && (!_playbackStarted || prevQuality <= 1 || intentNotServed || isHotUpgradeSwitch);
 
             let nextIndex = wantedIndex;
             if (!mustRebind && !isIdenticalStreamUrl && prevStillInListIdx !== -1) {
@@ -1292,10 +2030,16 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
 
             if (mustRebind && wantedEpisode) {
                 currentEpisode = wantedEpisode;
-                console.log(`🔄 [Watch] Merge xong → nạp lại player sang "${nextServer.server_name}" (chất lượng nguồn cũ ${prevQuality}/4, chủ đích: ${requestedVariant || 'không'})`);
+                console.log(`🔄 [Watch] Merge xong → nạp lại player sang "${nextServer.server_name}" (chất lượng nguồn cũ ${prevQuality}/4, hotUpgrade=${isHotUpgradeSwitch}, chủ đích: ${requestedVariant || 'không'})`);
                 if (_playbackStarted) {
+                    if (isHotUpgradeSwitch && player && typeof player.currentTime === 'number' && player.currentTime > 1) {
+                        window._aphimSeamlessResumeSec = player.currentTime;
+                    }
                     _isInitializingPlayer = false;
                     initializePlayer(currentEpisode);
+                    if (isHotUpgradeSwitch) {
+                        showSubtleSwitchToast('Đã chuyển sang máy chủ tốc độ cao');
+                    }
                 } else {
                     renderPlayerPlaceholder(currentEpisode);
                 }
@@ -1313,6 +2057,7 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
             if (typeof window._aphimUpdateAudioMenu === 'function') {
                 window._aphimUpdateAudioMenu();
             }
+            try { window.dispatchEvent(new Event('aphim:serversUpdated')); } catch (_) {}
         }
     } catch (err) {
         console.warn('⚠️ Nguồn phụ thất bại:', err.message);
@@ -1573,8 +2318,15 @@ function renderMovieInfo(movie, episode) {
 
     const metaRatingVal = document.getElementById('meta-rating-val');
     if (metaRatingVal) {
-        const avgRating = ratingService.getAverageRating(movie.slug);
-        metaRatingVal.textContent = avgRating;
+        if (typeof ratingService !== 'undefined' && typeof ratingService.getAverageRating === 'function') {
+            metaRatingVal.textContent = ratingService.getAverageRating(movie.slug);
+        } else {
+            document.addEventListener('DOMContentLoaded', () => {
+                if (typeof ratingService !== 'undefined' && typeof ratingService.getAverageRating === 'function') {
+                    metaRatingVal.textContent = ratingService.getAverageRating(movie.slug);
+                }
+            }, { once: true });
+        }
     }
 
     const metaGenre = document.getElementById('meta-genre');
@@ -2118,10 +2870,10 @@ function renderMovieInfo(movie, episode) {
         }).join('');
 
         // Defer TMDB/avatar cast lookups until player settles AND cast section is near viewport or idle
-        if (typeof loadActorImagesFromTMDB === 'function') {
+        {
             let castTriggered = false;
             const runCastLookup = () => {
-                if (castTriggered) return;
+                if (castTriggered || typeof loadActorImagesFromTMDB !== 'function') return;
                 castTriggered = true;
                 const actorElements = document.querySelectorAll('[data-actor-name]');
                 if (actorElements.length > 0) {
@@ -2160,8 +2912,25 @@ function renderMovieInfo(movie, episode) {
     // Tích hợp Các bản chiếu (Đã tắt theo yêu cầu để tối ưu tốc độ trang)
     // renderVersions(movie);
 
-    // Load movie gallery
-    loadMovieGallery(movie);
+    // Defer movie gallery fetch until aphim:playerReady so TMDB images never compete with HLS startup
+    {
+        let galleryScheduled = false;
+        const scheduleGallery = () => {
+            if (galleryScheduled) return;
+            galleryScheduled = true;
+            if ('requestIdleCallback' in window) {
+                requestIdleCallback(() => loadMovieGallery(movie), { timeout: 2500 });
+            } else {
+                setTimeout(() => loadMovieGallery(movie), 600);
+            }
+        };
+        if (window._aphimPlayerReadyDispatched) {
+            scheduleGallery();
+        } else {
+            window.addEventListener('aphim:playerReady', scheduleGallery, { once: true });
+            setTimeout(scheduleGallery, 3500);
+        }
+    }
 
     // Sync card height with left player box
     if (typeof window.syncSidebarCardHeight === 'function') {
@@ -2664,9 +3433,7 @@ function shouldAutoResumePlayback(movie, episode) {
     // 2. Người dùng có tiến độ xem phim đã lưu (> 5s và chưa hết phim)
     let hasProgress = false;
     try {
-        const progress = (typeof userService !== 'undefined' && userService.getWatchProgress)
-            ? userService.getWatchProgress(movie.slug, epSlug)
-            : null;
+        const progress = safeGetWatchProgress(movie.slug, epSlug);
         hasProgress = Boolean(progress && progress.currentTime > 5 && !progress.completed &&
             (!progress.duration || (progress.duration - progress.currentTime > 15 && (progress.currentTime / progress.duration) < 0.95)));
     } catch (e) {}
@@ -3015,15 +3782,13 @@ function playTvcPreroll(onFinished) {
 
             // Kiểm tra tiến độ xem trước đó
             try {
-                const progress = (typeof userService !== 'undefined' && userService.getWatchProgress)
-                    ? userService.getWatchProgress(currentMovie?.slug, currentEpisode?.slug)
-                    : null;
+                const progress = safeGetWatchProgress(currentMovie?.slug, currentEpisode?.slug);
                 const shouldResume = progress && progress.currentTime > 5 && !progress.completed &&
                                      (!progress.duration || (progress.duration - progress.currentTime > 15 && (progress.currentTime / progress.duration) < 0.95));
 
-                if (shouldResume) {
+                if (shouldResume && Math.abs((mainVideo.currentTime || 0) - progress.currentTime) > 3) {
                     mainVideo.currentTime = progress.currentTime;
-                } else if (mainVideo.currentTime > 1.2) {
+                } else if (!shouldResume && mainVideo.currentTime > 1.2) {
                     // Chỉ tua về 0 nếu video đã trôi qua > 1.2s; tránh ép gán currentTime = 0 khi đang ở 0s làm flush MSE buffer & abort segment
                     mainVideo.currentTime = 0;
                 }
@@ -3038,6 +3803,10 @@ function playTvcPreroll(onFinished) {
                     mainVideo.muted = true;
                     mainVideo.play().catch(() => {});
                 });
+            }
+
+            if (typeof window._aphimSetBufferingSpinner === 'function') {
+                window._aphimSetBufferingSpinner(mainVideo.readyState < 3);
             }
 
             // Cập nhật UI âm lượng và icon
@@ -3358,8 +4127,20 @@ window.changeServer = function (index) {
     if (window._failedServersForEpisode) {
         window._failedServersForEpisode.clear();
     }
+    if (window._failedStreamUrlsForEpisode) {
+        window._failedStreamUrlsForEpisode.clear();
+    }
+    if (window._proxyTriedUrlsForEpisode) {
+        window._proxyTriedUrlsForEpisode.clear();
+    }
+    if (window._directTriedUrlsForEpisode) {
+        window._directTriedUrlsForEpisode.clear();
+    }
     if (window._failedSongNguUrls) {
         window._failedSongNguUrls.clear();
+    }
+    if (player && typeof player.currentTime === 'number' && player.currentTime > 1) {
+        window._aphimSeamlessResumeSec = player.currentTime;
     }
 
     // Lưu máy chủ người dùng chọn (cả type, name và index) vào localStorage để khi tải lại không bị nhảy
@@ -3731,7 +4512,31 @@ function initializePlayer(episode) {
         return;
     }
 
-    const isEmbed = !episode.link_m3u8 && episode.link_embed;
+    const canUseHlsJs = (typeof Hls !== 'undefined' && typeof Hls.isSupported === 'function' && Hls.isSupported());
+    const isVsmovPngHls = /streamvsmov\.com\/stream\//i.test(videoUrl);
+    // 🍎 Safari / iOS Native HLS Guard: VSMov PNG-TS không thể bóc mặt nạ trên native <video> -> dùng iframe nhúng sạch!
+    let safariVsmovEmbedFallback = false;
+    if (!canUseHlsJs && isVsmovPngHls) {
+        if (isUsableEmbedLink(episode.link_embed)) {
+            console.log('🍎 [Safari/iOS Guard] VSMov PNG-TS không tương thích native HLS -> dùng link_embed:', episode.link_embed);
+            videoUrl = episode.link_embed.trim();
+            safariVsmovEmbedFallback = true;
+        } else {
+            console.warn('🍎 [Safari/iOS Guard] VSMov PNG-TS không có link_embed dự phòng -> chuyển máy chủ khác');
+            _isInitializingPlayer = false;
+            handleStreamError({ reason: 'safari-vsmov-no-embed' });
+            return;
+        }
+    }
+
+    const isEmbed = (!episode.link_m3u8 && episode.link_embed) || safariVsmovEmbedFallback;
+
+    // 🛡️ VSMov CORS Guard: p25.streamvsmov.com/*.png chỉ trả ACAO cho https:// origins.
+    // Giữ 100% DIRECT (0 proxy) trên https:// (aphim.store), và tự động dùng force_proxy=1 trên non-https:// (http://127.0.0.1 / local dev).
+    if (!isEmbed && canUseHlsJs && isVsmovPngHls && window.location.protocol !== 'https:' && !videoUrl.includes('/api/proxy/m3u8')) {
+        console.log('🔄 [VSMov non-HTTPS CORS Guard] Dùng proxy force_proxy=1 cho origin không phải https://');
+        videoUrl = `/api/proxy/m3u8?url=${encodeURIComponent(videoUrl)}&force_proxy=1`;
+    }
 
     // 🛡️ Deduplicate HLS init: if active HLS player is already bound to the exact same stream URL, never call hls.loadSource twice
     const normalizedStreamCheck = _normalizeWatchStreamUrl(videoUrl);
@@ -3750,6 +4555,17 @@ function initializePlayer(episode) {
         return;
     }
 
+    // Dọn sạch timer / monitor của phiên phát trước đó trước khi khởi tạo phiên mới
+    if (typeof window._aphimCleanupHlsMonitors === 'function') {
+        try { window._aphimCleanupHlsMonitors(); } catch (_) {}
+        window._aphimCleanupHlsMonitors = null;
+    }
+    if (window._aphimDualSubDeferTimer) {
+        clearTimeout(window._aphimDualSubDeferTimer);
+        window._aphimDualSubDeferTimer = null;
+    }
+    window._aphimFirstFrameRendered = false;
+
     // ⚡ Xóa sạch placeholder ngay lập tức để không bao giờ bị hiện nút Play tròn màu vàng
     const placeholder = document.getElementById('playerPlaceholder');
     if (placeholder) {
@@ -3758,12 +4574,23 @@ function initializePlayer(episode) {
     }
 
     // Từ thời điểm này là ĐÃ nạp player thật (không còn placeholder) → merge sau 1.2s không được cắt luồng
-    // trừ khi luồng đang phát là nguồn bị chặn.
+    // trừ khi luồng đang phát là nguồn bị chặn hoặc đang hot-upgrade từ KKPhim chậm lên Tier 0/1.
     _playbackStarted = true;
     notifyWatchPlayerReady();
 
-    // Load watch progress
-    const progress = userService.getWatchProgress(currentMovie.slug, episode.slug);
+    // Load watch progress & seamless resume timestamp (khi failover hoặc đổi server giữa chừng)
+    const progress = safeGetWatchProgress(currentMovie.slug, episode.slug);
+    const seamlessResumeSec = Number(window._aphimSeamlessResumeSec || 0);
+    window._aphimSeamlessResumeSec = 0;
+    const shouldResumeFromProgress = Boolean(
+        progress &&
+        progress.currentTime > 5 &&
+        !progress.completed &&
+        (!progress.duration || (progress.duration - progress.currentTime > 15 && (progress.currentTime / progress.duration) < 0.95))
+    );
+    const resumeStartPosition = seamlessResumeSec > 1
+        ? seamlessResumeSec
+        : (shouldResumeFromProgress ? progress.currentTime : -1);
 
     // ── CASE 1: Nguồn phát Iframe (Embed) ──────────────────────────────────
     if (isEmbed) {
@@ -3782,6 +4609,7 @@ function initializePlayer(episode) {
             <iframe id="videoIframe" 
                 src="${videoUrl}" 
                 class="w-full h-full bg-black border-0" 
+                allowfullscreen
                 allow="autoplay; fullscreen; picture-in-picture; encrypted-media">
             </iframe>
         `;
@@ -3808,10 +4636,163 @@ function initializePlayer(episode) {
         return;
     }
 
-    // ── CASE 2: Nguồn phát Video HLS m3u8 (Hybrid Native Core + High-End Custom Controls) ───────
+    // ── CASE 2: Nguồn phát Video HLS m3u8 / Direct MP4 (Hybrid Native Core + High-End Custom Controls) ───────
     if (window.artInstance) {
         try { window.artInstance.destroy(true); } catch (e) { }
         window.artInstance = null;
+    }
+
+    // Đảm bảo keyframe cho buffering spinner nhẹ tồn tại 1 lần trong <head>
+    if (typeof document !== 'undefined' && !document.getElementById('aphim-spinner-keyframes')) {
+        const st = document.createElement('style');
+        st.id = 'aphim-spinner-keyframes';
+        st.textContent = '@keyframes aphimSpin{to{transform:rotate(360deg)}}';
+        document.head.appendChild(st);
+    }
+
+    const isM3u8Stream = /\.m3u8(\?|#|$)/i.test(videoUrl) || videoUrl.includes('/api/proxy/m3u8') || videoUrl.includes('/api/bilingual/stream');
+    const isDirectMp4 = !isM3u8Stream && (videoUrl.endsWith('.mp4') || videoUrl.includes('.mp4?') || videoUrl.includes('.webm') || videoUrl.includes('/api/stream/'));
+    const isMobileViewportForHls = ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 850);
+
+    // ⚡ INSTANT STARTUP: Khởi tạo HLS + gọi hls.loadSource(videoUrl) NGAY ĐẦU initializePlayer() TRƯỚC KHI dựng HTML controls / phụ đề!
+    let earlyHls = null;
+    const earlyHlsProgressState = { loadedBytes: 0, lastProgressAt: 0 };
+    if (!isDirectMp4 && canUseHlsJs) {
+        console.log('✅ [Hybrid Native Core] Khởi tạo sớm HLS (startPosition=' + (resumeStartPosition > 1 ? Math.round(resumeStartPosition) + 's' : 'auto') + ')');
+        window._activeHlsStreamUrl = null;
+        if (window.hlsInstance) {
+            try { window.hlsInstance.destroy(); } catch (e) {}
+            window.hlsInstance = null;
+            window.hls = null;
+        }
+        if (window._aphimConvertV9Fallbacks instanceof Map) {
+            window._aphimConvertV9Fallbacks.clear();
+        } else {
+            window._aphimConvertV9Fallbacks = new Map();
+        }
+
+        const isProxyStreamUrl = videoUrl.includes('/api/proxy/m3u8') || videoUrl.includes('/api/bilingual/stream');
+        const skipDeterministicErrors = (_retryConfig, _retryCount, _isTimeout, loaderResponse, defaultRetry) => {
+            const code = Number(loaderResponse && loaderResponse.code ? loaderResponse.code : 0);
+            if (code === 403 || code === 404 || code === 410) return false;
+            if (isProxyStreamUrl && (code === 502 || code === 503)) return false;
+            return defaultRetry;
+        };
+
+        const hasAltCdnAtInit = Boolean(findNextAltCdnCandidate(true, true));
+        const aphimLoaders = createAphimLoaders(Hls, window._aphimConvertV9Fallbacks, (stats) => {
+            if (stats && typeof stats.loaded === 'number' && stats.loaded > earlyHlsProgressState.loadedBytes) {
+                earlyHlsProgressState.loadedBytes = stats.loaded;
+                earlyHlsProgressState.lastProgressAt = performance.now();
+            }
+        });
+
+        // Giữ maxTimeToFirstByteMs chặt (6s) để bắt CDN treo sớm, nhưng cho maxLoadTimeMs 24s
+        // để phân đoạn 4K/VSMov 15-18MB đang tải nhanh không bao giờ bị cắt ngang ở 93%!
+        const fragLoadPolicy = hasAltCdnAtInit
+            ? {
+                default: {
+                    maxTimeToFirstByteMs: 6000,
+                    maxLoadTimeMs: 24000,
+                    timeoutRetry: {
+                        maxNumRetry: 1,
+                        retryDelayMs: 300,
+                        maxRetryDelayMs: 800
+                    },
+                    errorRetry: {
+                        maxNumRetry: 2,
+                        retryDelayMs: 350,
+                        maxRetryDelayMs: 1200,
+                        shouldRetry: skipDeterministicErrors
+                    }
+                }
+            }
+            : {
+                default: {
+                    maxTimeToFirstByteMs: 8000,
+                    maxLoadTimeMs: 28000,
+                    timeoutRetry: {
+                        maxNumRetry: 2,
+                        retryDelayMs: 400,
+                        maxRetryDelayMs: 1500
+                    },
+                    errorRetry: {
+                        maxNumRetry: 3,
+                        retryDelayMs: 400,
+                        maxRetryDelayMs: 2000,
+                        shouldRetry: skipDeterministicErrors
+                    }
+                }
+            };
+
+        const earlyHlsCfg = {
+            debug: false,
+            enableWorker: true,
+            lowLatencyMode: false,
+            startPosition: resumeStartPosition > 1 ? resumeStartPosition : -1,
+            backBufferLength: isMobileViewportForHls ? 20 : 60,
+            maxBufferLength: isMobileViewportForHls ? 14 : 35,
+            maxMaxBufferLength: isMobileViewportForHls ? 28 : 70,
+            maxBufferSize: isMobileViewportForHls ? 45 * 1000 * 1000 : 120 * 1000 * 1000,
+            maxBufferHole: 0.5,
+            highBufferWatchdogPeriod: 1.5,
+            nudgeOffset: 0.1,
+            nudgeMaxRetry: 6,
+            maxFragLookUpTolerance: 0.25,
+            startFragPrefetch: true,
+            // ⚡ Tắt progressive streaming (chuẩn VSMov origin.js): phân đoạn 15-17MB không bị hls.js backtrack vòng lặp 300->299->298 khi tua!
+            progressive: false,
+            manifestLoadPolicy: {
+                default: {
+                    maxTimeToFirstByteMs: 6000,
+                    maxLoadTimeMs: 8000,
+                    timeoutRetry: {
+                        maxNumRetry: 1,
+                        retryDelayMs: 300,
+                        maxRetryDelayMs: 800
+                    },
+                    errorRetry: {
+                        maxNumRetry: 1,
+                        retryDelayMs: 400,
+                        maxRetryDelayMs: 1200,
+                        shouldRetry: skipDeterministicErrors
+                    }
+                }
+            },
+            playlistLoadPolicy: {
+                default: {
+                    maxTimeToFirstByteMs: 7000,
+                    maxLoadTimeMs: 10000,
+                    timeoutRetry: {
+                        maxNumRetry: 1,
+                        retryDelayMs: 400,
+                        maxRetryDelayMs: 1000
+                    },
+                    errorRetry: {
+                        maxNumRetry: 2,
+                        retryDelayMs: 500,
+                        maxRetryDelayMs: 1500,
+                        shouldRetry: skipDeterministicErrors
+                    }
+                }
+            },
+            fragLoadPolicy,
+            startLevel: -1,
+            abrEwmaDefaultEstimate: isMobileViewportForHls ? 800000 : 2500000,
+            abrEwmaFastVoD: 2.0,
+            abrEwmaSlowVoD: 6.0,
+            abrBandWidthFactor: 0.85,
+            abrBandWidthUpFactor: 0.75,
+            testBandwidth: false,
+            initialLiveManifestSize: 1
+        };
+        if (aphimLoaders.pLoader) earlyHlsCfg.pLoader = aphimLoaders.pLoader;
+        if (aphimLoaders.fLoader) earlyHlsCfg.fLoader = aphimLoaders.fLoader;
+        earlyHls = new Hls(earlyHlsCfg);
+        window.hls = earlyHls;
+        window.hlsInstance = earlyHls;
+        window._activeHlsStreamUrl = normalizedStreamCheck;
+        earlyHls.loadSource(videoUrl);
     }
 
     const bgUrl = (typeof movieAPI !== 'undefined' && movieAPI.getImageURL)
@@ -3842,7 +4823,12 @@ function initializePlayer(episode) {
                 preload="auto"
                 poster="${bgUrl}">
                 Trình duyệt của bạn không hỗ trợ video.
-            </video><!-- Dual Subtitles Overlay (Vietnamese Top White + Korean Bottom Yellow) -->
+            </video>
+            <!-- Minimal Frameless Buffering Arc (ZERO dark circle backdrop — sleek Netflix/Apple TV+ style) -->
+            <div id="aphim-buffering-spinner" class="pointer-events-none absolute inset-0 flex items-center justify-center" style="z-index: 15; opacity: 0; display: none; transition: opacity 180ms ease;">
+                <div style="width: 38px; height: 38px; border-radius: 9999px; border: 3px solid rgba(255, 255, 255, 0.16); border-top-color: #fcd576; border-right-color: rgba(252, 213, 118, 0.55); filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.65)); animation: aphimSpin 0.72s linear infinite;"></div>
+            </div>
+            <!-- Dual Subtitles Overlay (Vietnamese Top White + Korean Bottom Yellow) -->
             <div id="aphim-dual-subtitles-overlay" class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col justify-end items-center px-4 ">
                 <div id="aphim-sub-top" class="text-center font-bold mb-1 leading-snug tracking-wide" style="display: none; color: #ffffff; font-size: clamp(17px, 2.3vw, 26px); -webkit-text-stroke: 2.2px #000000; paint-order: stroke fill; text-shadow: 0 0 2px #000000, 0 2px 4px rgba(0,0,0,0.95); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 90%; letter-spacing: 0.2px;"></div>
                 <div id="aphim-sub-bottom" class="text-center font-bold leading-snug tracking-wide" style="display: none; color: #ffd215; font-size: clamp(16px, 2.1vw, 24px); -webkit-text-stroke: 2px #000000; paint-order: stroke fill; text-shadow: 0 0 2px #000000, 0 2px 4px rgba(0,0,0,0.95); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 90%; letter-spacing: 0.2px;"></div>
@@ -4407,6 +5393,50 @@ function initializePlayer(episode) {
         player.muted = true;
         player.volume = 0;
     }
+    try { if (player) player.disableRemotePlayback = true; } catch (e) {}
+    if (earlyHls && player) {
+        earlyHls.attachMedia(player);
+    }
+
+    const bufferingSpinner = document.getElementById('aphim-buffering-spinner');
+    let bufferingShowTimer = null;
+    let bufferingHideTimer = null;
+    const setBufferingSpinner = (visible, immediate = false) => {
+        if (!bufferingSpinner) return;
+        if (visible) {
+            if (bufferingHideTimer) { clearTimeout(bufferingHideTimer); bufferingHideTimer = null; }
+            if (bufferingSpinner.style.display === 'flex' && bufferingSpinner.style.opacity === '1') return;
+            const revealNow = () => {
+                bufferingShowTimer = null;
+                if (!bufferingSpinner) return;
+                bufferingSpinner.style.display = 'flex';
+                requestAnimationFrame(() => {
+                    if (bufferingSpinner) bufferingSpinner.style.opacity = '1';
+                });
+            };
+            if (immediate) {
+                if (bufferingShowTimer) { clearTimeout(bufferingShowTimer); bufferingShowTimer = null; }
+                revealNow();
+            } else if (!bufferingShowTimer) {
+                // Trễ thông minh 450ms: tua nhanh <0.45s KHÔNG nháy vòng quay, tải lâu hơn mới hiện mượt
+                bufferingShowTimer = setTimeout(revealNow, 450);
+            }
+        } else {
+            if (bufferingShowTimer) { clearTimeout(bufferingShowTimer); bufferingShowTimer = null; }
+            if (bufferingSpinner.style.display === 'none') return;
+            bufferingSpinner.style.opacity = '0';
+            if (bufferingHideTimer) clearTimeout(bufferingHideTimer);
+            bufferingHideTimer = setTimeout(() => {
+                bufferingHideTimer = null;
+                if (bufferingSpinner && bufferingSpinner.style.opacity === '0') {
+                    bufferingSpinner.style.display = 'none';
+                }
+            }, 180);
+        }
+    };
+    window._aphimSetBufferingSpinner = setBufferingSpinner;
+    // Khởi động trễ 450ms cho lần nạp đầu (nếu lên hình dưới 0.45s thì không hiện luôn)
+    if (!window._isTvcActive) setBufferingSpinner(true);
 
     const wrapper = document.getElementById('aphim-player-wrapper');
     const controls = document.getElementById('aphim-controls');
@@ -4620,9 +5650,6 @@ function initializePlayer(episode) {
             
             const newTime = Math.max(0, (player.currentTime || 0) - 10);
             player.currentTime = newTime;
-            if (window.hlsInstance && typeof window.hlsInstance.startLoad === 'function') {
-                try { window.hlsInstance.startLoad(newTime); } catch(e) {}
-            }
             if (player._dualSubHandler) player._dualSubHandler();
             showSeekOverlay('-10s', false);
             if (player.paused) {
@@ -4645,9 +5672,6 @@ function initializePlayer(episode) {
 
             const newTime = Math.min(player.duration || 0, (player.currentTime || 0) + 10);
             player.currentTime = newTime;
-            if (window.hlsInstance && typeof window.hlsInstance.startLoad === 'function') {
-                try { window.hlsInstance.startLoad(newTime); } catch(e) {}
-            }
             if (player._dualSubHandler) player._dualSubHandler();
             showSeekOverlay('+10s', true);
             if (player.paused) {
@@ -4856,9 +5880,12 @@ function initializePlayer(episode) {
         showControls();
     }
 
+    let lastScrubEndAt = 0;
+
     function handleScrubEnd(e) {
         if (!isDraggingTimeline) return;
         isDraggingTimeline = false;
+        lastScrubEndAt = Date.now();
         if (timelineContainer) timelineContainer.classList.remove('is-scrubbing');
         if (rafScrubId) cancelAnimationFrame(rafScrubId);
         if (throttledSeekTimer) {
@@ -4871,12 +5898,8 @@ function initializePlayer(episode) {
 
         if (player && player.duration) {
             const targetTime = pct * player.duration;
+            // hls.js tự lắng nghe sự kiện seeking native — KHÔNG gọi hls.startLoad() thừa gây hủy gói đang tải!
             player.currentTime = targetTime;
-
-            // 🚀 Bắt buộc HLS nạp ngay lập tức phân đoạn tại vị trí tua mới
-            if (window.hlsInstance && typeof window.hlsInstance.startLoad === 'function') {
-                try { window.hlsInstance.startLoad(targetTime); } catch(e) {}
-            }
         }
         if (hoverTime) {
             hoverTime.style.opacity = '0';
@@ -4893,14 +5916,13 @@ function initializePlayer(episode) {
         timelineContainer.addEventListener('touchstart', handleScrubStart, { passive: false });
 
         timelineContainer.addEventListener('click', (e) => {
+            // Chặn double-seek: mousedown -> mouseup (handleScrubEnd) đã seek xong ngay trước click 1ms!
+            if (Date.now() - lastScrubEndAt < 300) return;
             if (!player || !player.duration) return;
             const pct = getTimelinePercentage(e);
             renderScrubUI(pct);
             const targetTime = pct * player.duration;
             player.currentTime = targetTime;
-            if (window.hlsInstance && typeof window.hlsInstance.startLoad === 'function') {
-                try { window.hlsInstance.startLoad(targetTime); } catch(e) {}
-            }
             if (player.paused) {
                 player.play().catch(() => {});
             }
@@ -7203,8 +8225,18 @@ function initializePlayer(episode) {
 
 
     setupAudioSourceMenu();
-    setupDualSubtitles(episode, player);
     setupSubtitleCustomizer(episode, player);
+    // ⚡ Defer dual-subtitle VTT fetch by 250ms so HLS manifest + Segment 0 get 100% initial bandwidth & main-thread priority
+    {
+        const _subVideoRef = player;
+        const _subEpRef = episode;
+        window._aphimDualSubDeferTimer = setTimeout(() => {
+            window._aphimDualSubDeferTimer = null;
+            if (document.getElementById('videoPlayer') === _subVideoRef) {
+                try { setupDualSubtitles(_subEpRef, _subVideoRef); } catch (_) {}
+            }
+        }, 250);
+    }
     window._aphimRefreshSubtitles = (ep) => {
         const liveVideo = document.getElementById('videoPlayer');
         if (!liveVideo || !ep) return;
@@ -7898,7 +8930,7 @@ function initializePlayer(episode) {
     // Helper lưu tiến độ xem (Gắn chặt theo episode hiện tại, chống ghi đè nhầm tập khác)
     function doSaveProgress() {
         if (player && player.currentTime > 5 && player.duration > 0 && currentMovie && activeEpSlug) {
-            userService.saveWatchProgress(
+            safeSaveWatchProgress(
                 currentMovie.slug,
                 player.currentTime,
                 player.duration,
@@ -7911,20 +8943,21 @@ function initializePlayer(episode) {
                 sessionStorage.setItem('aphim_tvc_seen_' + currentMovie.slug, Date.now().toString());
             } catch (e) {}
 
-            if (typeof userService.addToHistory === 'function') {
-                userService.addToHistory(currentMovie, activeEpSlug, {
-                    currentTime: player.currentTime,
-                    duration: player.duration,
-                    episode: activeEpName,
-                    episodeSlug: activeEpSlug
-                });
-            }
+            safeAddToHistory(currentMovie, activeEpSlug, {
+                currentTime: player.currentTime,
+                duration: player.duration,
+                episode: activeEpName,
+                episodeSlug: activeEpSlug
+            });
         }
     }
 
-    // Direct MP4 or HLS connection (Lưu ý: /api/stream/.../*.m3u8 phải đi qua HLS core, KHÔNG đẩy vào Direct MP4!)
-    const isM3u8Stream = /\.m3u8(\?|#|$)/i.test(videoUrl) || videoUrl.includes('/api/proxy/m3u8');
-    const isDirectMp4 = !isM3u8Stream && (videoUrl.endsWith('.mp4') || videoUrl.includes('.mp4?') || videoUrl.includes('.webm') || videoUrl.includes('/api/stream/'));
+    // Direct MP4 or HLS connection (earlyHls đã gọi hls.loadSource() & hls.attachMedia() ngay đầu initializePlayer!)
+    let waitingStallTimer = null;
+    let startupWatchdogTimer = null;
+    let frag0ProgressTimer = null;
+    let hlsTelemetryHooks = null;
+
     if (isDirectMp4) {
         console.log('✅ [Direct MP4 Core] Khởi tạo phát MP4 tốc độ cao (Cloudflare Edge + iOS Native Ready)');
         window._activeHlsStreamUrl = null;
@@ -7936,8 +8969,6 @@ function initializePlayer(episode) {
         let nativeVideoUrl = videoUrl;
         if (videoUrl.includes('/api/proxy/m3u8')) {
             if (!videoUrl.includes('native=1')) nativeVideoUrl = `${videoUrl}&native=1`;
-        } else if (/^https?:\/\//i.test(videoUrl) && (/kvp\d+\.(com|net|xyz|vip|cc)/i.test(videoUrl) || videoUrl.includes('kkphim'))) {
-            nativeVideoUrl = `/api/proxy/m3u8?url=${encodeURIComponent(videoUrl)}&native=1`;
         }
         player.src = nativeVideoUrl;
         _isInitializingPlayer = false;
@@ -7966,298 +8997,87 @@ function initializePlayer(episode) {
         }
 
         player.addEventListener('loadedmetadata', () => {
-            const shouldResume = !isTimeRestored &&
-                                 progress &&
-                                 progress.currentTime > 5 &&
-                                 !progress.completed &&
-                                 (!progress.duration || (progress.duration - progress.currentTime > 15 && (progress.currentTime / progress.duration) < 0.95));
-            if (shouldResume) {
+            if (!isTimeRestored && resumeStartPosition > 1) {
                 isTimeRestored = true;
-                try { player.currentTime = progress.currentTime; } catch (e) {}
+                try { player.currentTime = resumeStartPosition; } catch (e) {}
             }
             if (!window._isTvcActive && player.paused) {
                 attemptMp4Playback();
             }
         }, { once: true });
-    } else if (typeof Hls !== 'undefined' && Hls.isSupported()) {
-        console.log('✅ [Hybrid Native Core] Khởi tạo HLS với 100% chất lượng GPU DirectComposition');
-        window._activeHlsStreamUrl = null;
-        if (window.hlsInstance) {
-            try { window.hlsInstance.destroy(); } catch (e) { }
+    } else if (earlyHls) {
+        const hls = earlyHls;
+        if (resumeStartPosition > 1) {
+            isTimeRestored = true;
         }
-        const isMobileDevice = ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 850);
 
-        // 🛡️ BỘ LỌC M3U8 & TẢI PHÂN ĐOẠN THÔNG MINH:
-        // 1. Khôi phục phân đoạn gốc từ convertv9/*.ts -> *.ts (loại bỏ lệch PTS 1.40s & +67ms AAC padding gây rè/khựng tiếng)
-        // 2. Cắt bỏ hoàn toàn quảng cáo chèn ngang (/v9/<hash>/segment_*.ts, /adjump/...) & thẻ #EXT-X-DISCONTINUITY dư thừa
-        // 3. Bóc tách mặt nạ PNG 188-byte cho phân đoạn MPEG-TS
-        if (window._aphimConvertV9Fallbacks && typeof window._aphimConvertV9Fallbacks.clear === 'function') {
-            window._aphimConvertV9Fallbacks.clear();
-        } else {
-            window._aphimConvertV9Fallbacks = new Set();
-        }
-        const getAphimSegmentHost = (rawUrl) => {
-            if (!rawUrl || typeof rawUrl !== 'string') return '';
-            try {
-                return new URL(rawUrl, window.location.origin).host.toLowerCase();
-            } catch (e) {
-                return '';
-            }
+        // ── 📊 LIVE TELEMETRY + FAST STARTUP WATCHDOG + REBUFFER-RATIO AUTO-FAILOVER ──
+        let hasRenderedFirstFrame = false;
+        let hasBufferedInitialMedia = false;
+        let fragInFlightStartedAt = 0;
+        let fragInFlightSn = null;
+        let consecutiveSlowFrags = 0;
+        let stallWindowTimestamps = [];
+        let healthyPlaybackStartAt = 0;
+        let lastProgressVideoTime = -1;
+        let mediaRecoveryCount = 0;
+        let lastRecoveryTime = 0;
+        let networkRecoveryCount = 0;
+        let hlsFailoverTriggered = false;
+
+        const hasAltCdnBackup = () => Boolean(findNextAltCdnCandidate(true, true));
+
+        const clearAllHlsTimers = () => {
+            if (startupWatchdogTimer) { clearTimeout(startupWatchdogTimer); startupWatchdogTimer = null; }
+            if (frag0ProgressTimer) { clearTimeout(frag0ProgressTimer); frag0ProgressTimer = null; }
+            if (waitingStallTimer) { clearTimeout(waitingStallTimer); waitingStallTimer = null; }
         };
-        const rememberConvertV9Host = (host) => {
-            if (!host || _aphimConvertV9RequiredHosts.has(host)) return;
-            if (_aphimConvertV9RequiredHosts.size >= 50) {
-                const oldest = _aphimConvertV9RequiredHosts.values().next().value;
-                if (oldest !== undefined) _aphimConvertV9RequiredHosts.delete(oldest);
+        window._aphimCleanupHlsMonitors = clearAllHlsTimers;
+
+        const destroyHlsAndFailover = (errMeta = {}) => {
+            if (hlsFailoverTriggered) return;
+            hlsFailoverTriggered = true;
+            clearAllHlsTimers();
+            if (window.hlsInstance && window.hlsInstance !== hls) {
+                try { hls.destroy(); } catch (e) {}
+                return;
             }
-            _aphimConvertV9RequiredHosts.add(host);
+            // Giữ lại vị trí đang xem để tiếp tục mượt mà trên CDN mới
+            if (player && typeof player.currentTime === 'number' && player.currentTime > 1) {
+                window._aphimSeamlessResumeSec = player.currentTime;
+                doSaveProgress();
+            }
+            _isInitializingPlayer = false;
+            window._activeHlsStreamUrl = null;
+            window.hls = null;
+            window.hlsInstance = null;
+            try { hls.destroy(); } catch (e) {}
+            handleStreamError(errMeta);
         };
-        function sanitizeAphimHlsPlaylist(m3u8Text) {
-            if (typeof m3u8Text !== 'string' || !m3u8Text.includes('#EXTINF:')) return m3u8Text;
-            if (!m3u8Text.includes('DISCONTINUITY') && !m3u8Text.includes('convertv') && !m3u8Text.includes('/v9/') && !m3u8Text.includes('adjump')) {
-                return m3u8Text;
+
+        const failoverToAlternateCdn = (toastMsg, reason) => {
+            if (hlsFailoverTriggered) return;
+            if (window.hlsInstance !== hls) return;
+            const altCand = findNextAltCdnCandidate(true, true);
+            if (!altCand) return;
+            destroyHlsAndFailover({
+                reason: reason || 'throttled-cdn',
+                toastMessage: toastMsg || 'Đường truyền chậm, tự động chuyển máy chủ mượt hơn...',
+                preferDistinctCdn: true,
+                skipProxyFallback: true
+            });
+        };
+
+        // ⏱️ 6s Fast-Fail Startup Watchdog: nếu có CDN dự phòng khác họ mà 6s chưa lên hình -> chuyển ngay!
+        startupWatchdogTimer = setTimeout(() => {
+            startupWatchdogTimer = null;
+            if (hlsFailoverTriggered || window.hlsInstance !== hls) return;
+            if (hasRenderedFirstFrame || (window._isTvcActive && hasBufferedInitialMedia)) return;
+            if (hasAltCdnBackup()) {
+                console.warn('⏱️ [Startup Watchdog] Quá 6s chưa lên khung hình đầu tiên -> Chuyển ngay sang CDN dự phòng khác!');
+                failoverToAlternateCdn('Máy chủ phản hồi chậm, đang chuyển nguồn nhanh hơn...', 'startup-6s-timeout');
             }
-            const rawLines = m3u8Text.split(/\r?\n/);
-            const out = [];
-            let pendingDiscontinuity = false;
-            let suppressNextDiscontinuity = false;
-            let hasEmittedMediaSegment = false;
-
-            const isAdSegmentUri = (uri) => /(\/v\d+\/[a-f0-9]{16,}\/segment_\d+\.ts|\/adjump\/|\/ad_segment\/|\/ads\/segment_)/i.test(uri);
-            const convertV9Regex = /(^|\/)(convertv\d+)\/([^\/]+\.ts(?:\?.*)?)$/i;
-
-            for (let i = 0; i < rawLines.length; i++) {
-                const line = rawLines[i].trim();
-                if (!line) continue;
-
-                if (line === '#EXT-X-DISCONTINUITY') {
-                    if (!suppressNextDiscontinuity && hasEmittedMediaSegment) {
-                        pendingDiscontinuity = true;
-                    }
-                    continue;
-                }
-
-                if (line.startsWith('#EXTINF:')) {
-                    // Tìm dòng URI phân đoạn tiếp theo (bỏ qua các thẻ phụ giữa #EXTINF và URI nếu có)
-                    const metaLines = [line];
-                    let j = i + 1;
-                    while (j < rawLines.length) {
-                        const nextTrimmed = rawLines[j].trim();
-                        if (!nextTrimmed) { j++; continue; }
-                        if (nextTrimmed.startsWith('#') && !nextTrimmed.startsWith('#EXTINF:') && nextTrimmed !== '#EXT-X-DISCONTINUITY' && !nextTrimmed.startsWith('#EXT-X-ENDLIST')) {
-                            metaLines.push(nextTrimmed);
-                            j++;
-                            continue;
-                        }
-                        break;
-                    }
-
-                    if (j < rawLines.length && !rawLines[j].trim().startsWith('#')) {
-                        let segUri = rawLines[j].trim();
-                        i = j;
-
-                        // 1. Cắt bỏ hoàn toàn phân đoạn quảng cáo chèn ngang (/v9/<hash>/segment_*.ts)
-                        if (isAdSegmentUri(segUri)) {
-                            pendingDiscontinuity = false;
-                            suppressNextDiscontinuity = true;
-                            // Nếu ngay trước đó vừa đẩy #EXT-X-KEY:METHOD=NONE của cụm quảng cáo thì gỡ bỏ
-                            if (out.length > 0 && out[out.length - 1] === '#EXT-X-KEY:METHOD=NONE') {
-                                out.pop();
-                            }
-                            continue;
-                        }
-
-                        // 2. Khôi phục phân đoạn gốc từ convertv9/XYZ.ts -> XYZ.ts (PTS liên tục 100%, không cần DISCONTINUITY)
-                        const cvMatch = segUri.match(convertV9Regex);
-                        if (cvMatch) {
-                            const cleanFileName = cvMatch[3];
-                            window._aphimConvertV9Fallbacks.add(cleanFileName.split('?')[0]);
-                            segUri = segUri.replace(convertV9Regex, '$1$3');
-                            pendingDiscontinuity = false;
-                            suppressNextDiscontinuity = true;
-                        } else {
-                            if (pendingDiscontinuity && !suppressNextDiscontinuity && hasEmittedMediaSegment) {
-                                out.push('#EXT-X-DISCONTINUITY');
-                            }
-                            pendingDiscontinuity = false;
-                            suppressNextDiscontinuity = false;
-                        }
-
-                        for (const mLine of metaLines) out.push(mLine);
-                        out.push(segUri);
-                        hasEmittedMediaSegment = true;
-                        continue;
-                    }
-                }
-
-                // Bỏ qua #EXT-X-KEY:METHOD=NONE nếu nó nằm ngay sau DISCONTINUITY chuẩn bị vào cụm quảng cáo /v9/
-                if (line === '#EXT-X-KEY:METHOD=NONE') {
-                    let lookahead = i + 1;
-                    let nextUri = '';
-                    while (lookahead < rawLines.length && lookahead <= i + 5) {
-                        const l = rawLines[lookahead].trim();
-                        if (l && !l.startsWith('#')) { nextUri = l; break; }
-                        lookahead++;
-                    }
-                    if (nextUri && isAdSegmentUri(nextUri)) {
-                        continue;
-                    }
-                }
-
-                out.push(line);
-            }
-            return out.join('\n') + '\n';
-        }
-
-        class AphimFragLoader extends (Hls.DefaultConfig.loader || class {}) {
-            load(context, config, callbacks) {
-                const origSuccess = callbacks.onSuccess;
-                const origError = callbacks.onError;
-                const runSuperLoad = (ctx, cfg, cbs) => super.load(ctx, cfg, cbs);
-
-                const unwrapResponse = (response) => {
-                    if (response && typeof response.data === 'string' && response.data.includes('#EXTINF:')) {
-                        response.data = sanitizeAphimHlsPlaylist(response.data);
-                    } else if (response && response.data instanceof ArrayBuffer) {
-                        const u8 = new Uint8Array(response.data);
-                        // Kiểm tra PNG magic bytes: 0x89, 0x50, 0x4e, 0x47 và sync byte 0x47 tại offset 188
-                        if (u8.length >= 189 && u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47 && u8[188] === 0x47) {
-                            response.data = response.data.slice(188);
-                        }
-                    }
-                };
-
-                // Nếu host này đã biết bắt buộc dùng /convertv9/ -> rewrite sẵn trước khi gửi request để không lặp lỗi 404 ở mọi segment
-                if (context && context.url && !context._aphimConvertV9Retried && !context.url.includes('/convertv9/') && window._aphimConvertV9Fallbacks && window._aphimConvertV9Fallbacks.size > 0) {
-                    const preHost = getAphimSegmentHost(context.url);
-                    if (preHost && _aphimConvertV9RequiredHosts.has(preHost)) {
-                        const urlNoQuery = context.url.split('?')[0];
-                        const fileName = urlNoQuery.substring(urlNoQuery.lastIndexOf('/') + 1);
-                        if (window._aphimConvertV9Fallbacks.has(fileName)) {
-                            context._aphimConvertV9Retried = true;
-                            context.url = context.url.replace(/\/([^\/]+\.ts)(\?.*)?$/i, '/convertv9/$1$2');
-                        }
-                    }
-                }
-
-                callbacks.onSuccess = function(response, stats, ctx, networkDetails) {
-                    unwrapResponse(response);
-                    if (typeof origSuccess === 'function') {
-                        origSuccess(response, stats, ctx, networkDetails);
-                    }
-                };
-
-                // Fallback an toàn: nếu một CDN xóa file gốc ngoài thư mục convertv9/, tự động thử lại convertv9/<file> và ghi nhớ host
-                callbacks.onError = function(error, ctx, networkDetails, stats) {
-                    if (ctx && ctx.url && !ctx._aphimConvertV9Retried && window._aphimConvertV9Fallbacks && window._aphimConvertV9Fallbacks.size > 0) {
-                        const urlNoQuery = ctx.url.split('?')[0];
-                        const fileName = urlNoQuery.substring(urlNoQuery.lastIndexOf('/') + 1);
-                        if (window._aphimConvertV9Fallbacks.has(fileName) && !ctx.url.includes('/convertv9/')) {
-                            const errHost = getAphimSegmentHost(ctx.url);
-                            if (error && error.code === 404) {
-                                rememberConvertV9Host(errHost);
-                            }
-                            ctx._aphimConvertV9Retried = true;
-                            ctx.url = ctx.url.replace(/\/([^\/]+\.ts)(\?.*)?$/i, '/convertv9/$1$2');
-                            callbacks.onSuccess = function(response, retryStats, retryCtx, retryNet) {
-                                rememberConvertV9Host(errHost);
-                                unwrapResponse(response);
-                                if (typeof origSuccess === 'function') {
-                                    origSuccess(response, retryStats, retryCtx, retryNet);
-                                }
-                            };
-                            callbacks.onError = origError;
-                            runSuperLoad(ctx, config, callbacks);
-                            return;
-                        }
-                    }
-                    if (typeof origError === 'function') {
-                        origError(error, ctx, networkDetails, stats);
-                    }
-                };
-
-                runSuperLoad(context, config, callbacks);
-            }
-        }
-
-        const hls = new Hls({
-            debug: false,
-            enableWorker: true,
-            lowLatencyMode: false,
-            loader: AphimFragLoader,
-            // ⚡ BỘ ĐỆM THÍCH ỨNG SIÊU MƯỢT (Chống khựng khi mạng lag / 4G yếu)
-            backBufferLength: isMobileDevice ? 20 : 60, // Mobile: 20s RAM, tua lùi mượt không tràn bộ nhớ
-            maxBufferLength: isMobileDevice ? 14 : 35, // ⚡ Mobile: 14s giúp 1080p mượt hơn trên 4G chập chờn
-            maxMaxBufferLength: isMobileDevice ? 28 : 70,
-            maxBufferSize: isMobileDevice ? 25 * 1000 * 1000 : 60 * 1000 * 1000,
-            maxBufferHole: 0.5, // Tự động nhảy qua các lỗ hổng buffer nhỏ (0.5s) thay vì treo video
-            highBufferWatchdogPeriod: 1.5,
-            nudgeOffset: 0.1, // Nudge 0.1s tự động nếu bị kẹt audio/video stall
-            nudgeMaxRetry: 6,
-            maxFragLookUpTolerance: 0.25,
-            startFragPrefetch: true, // ⚡ Tự động tải trước phân đoạn tiếp theo ngay khi phân đoạn trước đang phát (0ms gap)
-            progressive: false, // ⚡ Tắt progressive demuxing để bảo đảm gói tin trọn vẹn trước khi demux (chống fragParsingError)
-            // ⚡ Chuẩn Hls.js 1.5 Load Policies — failover nhanh khi CDN reset TCP/treo, chịu lỗi mềm cho phân đoạn
-            manifestLoadPolicy: {
-                default: {
-                    maxTimeToFirstByteMs: 6000,
-                    maxLoadTimeMs: 7000,
-                    timeoutRetry: {
-                        maxNumRetry: 1,
-                        retryDelayMs: 300,
-                        maxRetryDelayMs: 800
-                    },
-                    errorRetry: {
-                        maxNumRetry: 1,
-                        retryDelayMs: 400,
-                        maxRetryDelayMs: 1200
-                    }
-                }
-            },
-            playlistLoadPolicy: {
-                default: {
-                    maxTimeToFirstByteMs: 7000,
-                    maxLoadTimeMs: 9000,
-                    timeoutRetry: {
-                        maxNumRetry: 1,
-                        retryDelayMs: 400,
-                        maxRetryDelayMs: 1000
-                    },
-                    errorRetry: {
-                        maxNumRetry: 2,
-                        retryDelayMs: 500,
-                        maxRetryDelayMs: 1500
-                    }
-                }
-            },
-            fragLoadPolicy: {
-                default: {
-                    maxTimeToFirstByteMs: 8000,
-                    maxLoadTimeMs: 12000,
-                    timeoutRetry: {
-                        maxNumRetry: 2,
-                        retryDelayMs: 400,
-                        maxRetryDelayMs: 1500
-                    },
-                    errorRetry: {
-                        maxNumRetry: 3,
-                        retryDelayMs: 400,
-                        maxRetryDelayMs: 2000
-                    }
-                }
-            },
-            // ⚡ ABR (Adaptive Bitrate) thông minh ưu tiên phát siêu tốc và mượt mà tuyệt đối
-            startLevel: -1, // Luôn để Auto thích ứng mạng
-            abrEwmaDefaultEstimate: isMobileDevice ? 800000 : 1500000, // ⚡ Mobile: 800 Kbps nạp phân đoạn đầu siêu tốc
-            abrEwmaFastVoD: 2.0, // ⚡ Nhanh chóng nhận diện đường truyền để nâng lên Full HD tức thì
-            abrEwmaSlowVoD: 6.0,
-            abrBandWidthFactor: 0.85, // Biên an toàn 85% băng thông
-            abrBandWidthUpFactor: 0.75, // Tăng chất lượng có kiểm soát
-            testBandwidth: false, // ⚡ Bỏ qua bước kiểm tra băng thông giả lập để bắt đầu phát tức thì
-            initialLiveManifestSize: 1
-        });
-        window.hls = hls;
-        window.hlsInstance = hls;
+        }, 6000);
 
         // ⚡ [Fast-Start Mobile]: Ngay khi phân đoạn đầu tiên tải xong, ép gọi play() tức thì để tránh chờ đợi (CHỈ khi không đang chiếu TVC)
         hls.once(Hls.Events.FRAG_LOADED, () => {
@@ -8266,32 +9086,140 @@ function initializePlayer(episode) {
             }
         });
 
-        // 🛡️ Chống ĐỨNG HÌNH trên mạng chậm: KHÔNG abort phân đoạn đang tải dở.
-        // Nguồn Song Ngữ OnCDN chỉ 1 mức chất lượng (không có ABR để hạ xuống). Gọi startLoad() liên tục
-        // mỗi khi stalled/waiting sẽ hủy phân đoạn đang tải → tải lại từ đầu → lặp vô hạn → đứng hình vĩnh viễn.
-        // Chỉ hồi phục khi KHÔNG có phân đoạn nào đang tải và đã qua cooldown 4s.
+        // 🛡️ Chống ĐỨNG HÌNH trên mạng chậm: KHÔNG abort phân đoạn đang tải dở khi không có CDN thay thế.
         hls._aphimFragInFlight = false;
-        hls.on(Hls.Events.FRAG_LOADING, () => { hls._aphimFragInFlight = true; });
-        hls.on(Hls.Events.FRAG_LOADED, () => { hls._aphimFragInFlight = false; });
         let _lastStallRecover = 0;
         player._aphimRecoverStalledLoad = () => {
-            if (hls._aphimFragInFlight) return; // đang tải phân đoạn → cứ để nó hoàn tất, không abort
+            if (hls._aphimFragInFlight) return;
             const now = Date.now();
-            if (now - _lastStallRecover < 4000) return; // cooldown tránh spam startLoad
+            if (now - _lastStallRecover < 4000) return;
             _lastStallRecover = now;
             try { hls.startLoad(); } catch (e) {}
         };
 
-        try { player.disableRemotePlayback = true; } catch (e) {}
-        window._activeHlsStreamUrl = normalizedStreamCheck;
-        hls.loadSource(videoUrl);
-        hls.attachMedia(player);
+        hls.on(Hls.Events.FRAG_LOADING, (_ev, data) => {
+            hls._aphimFragInFlight = true;
+            fragInFlightStartedAt = performance.now();
+            fragInFlightSn = (data && data.frag) ? data.frag.sn : null;
+            earlyHlsProgressState.loadedBytes = 0;
+            earlyHlsProgressState.lastProgressAt = fragInFlightStartedAt;
+
+            // ⚡ Segment 0 Fast-Fail: sau 3.5s tải mà tốc độ < 80 KB/s và có CDN khác họ -> abort & chuyển ngay!
+            if (frag0ProgressTimer) { clearTimeout(frag0ProgressTimer); frag0ProgressTimer = null; }
+            if (!hasRenderedFirstFrame && !hasBufferedInitialMedia) {
+                const watchedSn = fragInFlightSn;
+                frag0ProgressTimer = setTimeout(() => {
+                    frag0ProgressTimer = null;
+                    if (hlsFailoverTriggered || window.hlsInstance !== hls) return;
+                    if (hasRenderedFirstFrame || hasBufferedInitialMedia) return;
+                    if (!hls._aphimFragInFlight || fragInFlightSn !== watchedSn) return;
+                    const elapsedSec = Math.max(0.1, (performance.now() - fragInFlightStartedAt) / 1000);
+                    const kbPerSec = (earlyHlsProgressState.loadedBytes / 1024) / elapsedSec;
+                    if (kbPerSec < 80 && hasAltCdnBackup()) {
+                        console.warn(`🐢 [Segment 0 Fast-Fail] Đã 3.5s nhưng tốc độ chỉ ${Math.round(kbPerSec)} KB/s (< 80 KB/s) -> Chuyển CDN dự phòng ngay!`);
+                        failoverToAlternateCdn('Máy chủ đang chậm, chuyển sang nguồn tốc độ cao...', 'seg0-slow-80kbps');
+                    }
+                }, 3500);
+            }
+        });
+
+        // Forward-compatible FRAG_LOAD_PROGRESS hook (hls.js >= 1.6+, song song với AphimFragLoader.onProgress)
+        if (Hls.Events.FRAG_LOAD_PROGRESS) {
+            hls.on(Hls.Events.FRAG_LOAD_PROGRESS, (_ev, data) => {
+                const loaded = (data && data.stats && data.stats.loaded) || 0;
+                if (loaded > earlyHlsProgressState.loadedBytes) {
+                    earlyHlsProgressState.loadedBytes = loaded;
+                    earlyHlsProgressState.lastProgressAt = performance.now();
+                }
+            });
+        }
+
+        hls.on(Hls.Events.FRAG_LOADED, (_ev, data) => {
+            hls._aphimFragInFlight = false;
+            if (frag0ProgressTimer) { clearTimeout(frag0ProgressTimer); frag0ProgressTimer = null; }
+
+            const stats = data && data.stats;
+            const loadedBytes = (stats && (stats.loaded || stats.total)) || earlyHlsProgressState.loadedBytes || 0;
+            const loading = stats && stats.loading;
+            const elapsedMs = (loading && loading.end > loading.start)
+                ? (loading.end - loading.start)
+                : (fragInFlightStartedAt ? Math.max(1, performance.now() - fragInFlightStartedAt) : 0);
+
+            if (loadedBytes > 8192 && elapsedMs > 50) {
+                const kbPerSec = (loadedBytes / 1024) / (elapsedMs / 1000);
+                window._aphimLastThroughputKBps = Math.round(kbPerSec);
+                if (kbPerSec < 120) {
+                    consecutiveSlowFrags++;
+                } else {
+                    consecutiveSlowFrags = 0;
+                }
+                // 🐢 Throttled-CDN mid-playback detector: 2 phân đoạn liên tiếp < 120 KB/s -> chuyển sang CDN khác họ!
+                if (consecutiveSlowFrags >= 2 && hasAltCdnBackup()) {
+                    console.warn(`🐢 [CDN Throughput] 2 phân đoạn liên tiếp < 120 KB/s (${Math.round(kbPerSec)} KB/s) -> Tự động đổi CDN mượt hơn!`);
+                    failoverToAlternateCdn('Đường truyền chậm, tự động chuyển máy chủ mượt hơn...', 'throughput-slow-120kbps');
+                    return;
+                }
+            }
+        });
+
+        hls.on(Hls.Events.FRAG_BUFFERED, () => {
+            if (!hasBufferedInitialMedia && player && player.buffered && player.buffered.length > 0) {
+                try {
+                    const bufStart = player.buffered.start(0);
+                    const bufEnd = player.buffered.end(player.buffered.length - 1);
+                    if (bufEnd - bufStart >= 1.5) {
+                        hasBufferedInitialMedia = true;
+                        if (window._isTvcActive && startupWatchdogTimer) {
+                            clearTimeout(startupWatchdogTimer);
+                            startupWatchdogTimer = null;
+                        }
+                    }
+                } catch (_) {}
+            }
+            // Chỉ reset networkRecoveryCount sau >= 15s phát khỏe mạnh liên tục (KHÔNG reset theo khoảng cách giữa các timeout!)
+            if (healthyPlaybackStartAt > 0 && (Date.now() - healthyPlaybackStartAt >= 15000)) {
+                networkRecoveryCount = 0;
+                mediaRecoveryCount = 0;
+            }
+        });
+
+        hlsTelemetryHooks = {
+            onFirstFrame: () => {
+                hasRenderedFirstFrame = true;
+                window._aphimFirstFrameRendered = true;
+                if (startupWatchdogTimer) { clearTimeout(startupWatchdogTimer); startupWatchdogTimer = null; }
+                if (frag0ProgressTimer) { clearTimeout(frag0ProgressTimer); frag0ProgressTimer = null; }
+                if (!healthyPlaybackStartAt) healthyPlaybackStartAt = Date.now();
+            },
+            onHealthyTimeProgress: (curTime) => {
+                if (lastProgressVideoTime >= 0 && curTime > lastProgressVideoTime + 0.1) {
+                    if (!healthyPlaybackStartAt) healthyPlaybackStartAt = Date.now();
+                    if (networkRecoveryCount > 0 && (Date.now() - healthyPlaybackStartAt >= 15000)) {
+                        networkRecoveryCount = 0;
+                    }
+                }
+                lastProgressVideoTime = curTime;
+            },
+            onRebufferStallOver2_2s: () => {
+                healthyPlaybackStartAt = 0;
+                const now = Date.now();
+                stallWindowTimestamps = stallWindowTimestamps.filter(ts => now - ts <= 30000);
+                stallWindowTimestamps.push(now);
+                if (stallWindowTimestamps.length >= 2 && hasAltCdnBackup()) {
+                    console.warn(`🔄 [Rebuffer Monitor] ${stallWindowTimestamps.length} lần đứng hình (>2.2s) trong 30s -> Chuyển sang CDN dự phòng khác họ!`);
+                    failoverToAlternateCdn('Đang tối ưu đường truyền, chuyển máy chủ mượt hơn...', 'rebuffer-ratio-2-stalls');
+                    return true;
+                }
+                return false;
+            }
+        };
+
         _isInitializingPlayer = false;
 
         hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
             console.log('🚀 [HLS] Manifest parsed, sẵn sàng phát');
 
-            // 🎯 1. ABR TỰ ĐỘNG THÍCH ỨNG BĂNG THÔNG MẠNG (ĐẢM BẢO KHÔNG KHỰNG / ĐỨNG HÌNH)
+            // 🎯 1. ABR TỰ ĐỘNG THÍCH ỨNG BĂNG THÔNG MẠNG
             const allLevels = (data && data.levels && data.levels.length > 0) ? data.levels : (hls.levels || []);
             if (allLevels && allLevels.length > 0) {
                 let savedQualityIdx = -1;
@@ -8305,7 +9233,6 @@ function initializePlayer(episode) {
                     if (savedH > 0) savedQualityHeight = savedH;
                 } catch(e) {}
 
-                // Ưu tiên khớp theo độ phân giải thật vì index level mỗi phim khác nhau
                 if (savedQualityHeight > 0) {
                     const byHeight = allLevels.findIndex(lvl => (lvl.height || 0) === savedQualityHeight);
                     if (byHeight !== -1) savedQualityIdx = byHeight;
@@ -8313,16 +9240,10 @@ function initializePlayer(episode) {
 
                 if (savedQualityIdx >= 0 && savedQualityIdx < allLevels.length) {
                     hls.currentLevel = savedQualityIdx;
-                    console.log(`🎯 [HLS] Nạp chất lượng đã lưu: Level ${savedQualityIdx} (${allLevels[savedQualityIdx]?.height}p)`);
                 } else {
-                    // Mặc định Auto thích ứng (ABR): currentLevel / nextLevel = -1
-                    // ABR sẽ tự động hạ độ phân giải khi mạng lag hoặc giật để video chạy mượt 100% không dừng hình
                     hls.currentLevel = -1;
                     hls.nextLevel = -1;
 
-                    // 🚀 THỦ THUẬT FAST INITIAL PLAYBACK (Cả Desktop & Mobile):
-                    // Bắt đầu phân đoạn đầu tiên bằng level vừa phải (~720p hoặc 480p) để video phát ngay trong 0.3s - 0.5s,
-                    // hoàn toàn xóa bỏ hiện tượng đứng hình xoay tròn do cố tải phân đoạn 1080p nặng khi CDN bị nghẽn.
                     let fastStartIdx = -1;
                     for (let i = 0; i < allLevels.length; i++) {
                         const h = allLevels[i].height || 0;
@@ -8332,13 +9253,11 @@ function initializePlayer(episode) {
                         }
                     }
                     if (fastStartIdx === -1 && allLevels.length > 0) {
-                        fastStartIdx = 0; // Fallback level nhẹ nhất
+                        fastStartIdx = 0;
                     }
                     hls.startLevel = fastStartIdx;
 
-                    // Ngay khi phân đoạn đầu tiên được nạp vào buffer thành công, mở khóa ABR để tự động nâng lên 1080p Full HD nét nhất
                     hls.once(Hls.Events.FRAG_BUFFERED, () => {
-                        console.log('⚡ [HLS Fast-Start] Phân đoạn đầu tiên đã nạp xong, kích hoạt ABR nâng lên độ nét cao nhất');
                         if (savedQualityIdx === -1) {
                             hls.nextLevel = -1;
                         }
@@ -8353,12 +9272,12 @@ function initializePlayer(episode) {
             setTimeout(() => {
                 try {
                     const overlayEl = document.getElementById('aphim-dual-subtitles-overlay');
-                    if (overlayEl && overlayEl.style.display !== 'none') {
+                    if (overlayEl && overlayEl.style.display !== 'none' && player && player.textTracks) {
                         for (let i = 0; i < player.textTracks.length; i++) player.textTracks[i].mode = 'hidden';
                     }
                 } catch(e) {}
             }, 300);
-            if (!player._trackAddedListener) {
+            if (player && player.textTracks && !player._trackAddedListener) {
                 player._trackAddedListener = () => {
                     const overlayEl = document.getElementById('aphim-dual-subtitles-overlay');
                     if (overlayEl && overlayEl.style.display !== 'none') {
@@ -8368,46 +9287,22 @@ function initializePlayer(episode) {
                 player.textTracks.addEventListener('addtrack', player._trackAddedListener);
             }
 
-            const shouldResume = !isTimeRestored && 
-                                 progress && 
-                                 progress.currentTime > 5 && 
-                                 !progress.completed &&
-                                 (!progress.duration || (progress.duration - progress.currentTime > 15 && (progress.currentTime / progress.duration) < 0.95));
-
             if (window._isTvcActive) {
-                // Khi TVC đang phát: giữ video chính ở trạng thái PAUSED tại mốc 0s (hoặc mốc resume) để HLS.js nạp sẵn 15-35s vào SourceBuffer.
-                // Không gọi player.play() chạy ngầm từ 0..5s để tránh phải tua ngược currentTime = 0 khi hết TVC gây abort phân đoạn & rè tiếng đầu phim.
                 player.muted = true;
                 player.volume = 0;
-                if (shouldResume) {
-                    isTimeRestored = true;
-                    try { player.currentTime = progress.currentTime; } catch (e) {}
-                }
                 return;
             }
 
-            const attemptAutoPlayback = () => {
-                const playPromise = player.play();
-                if (playPromise && playPromise.catch) {
-                    playPromise.catch(err => {
-                        console.warn('⚠️ [Autoplay] Mobile unmuted blocked -> Chuyển tức thì sang Muted Autoplay để video chạy liền không khựng:', err);
-                        player.muted = true;
-                        if (typeof updateVolumeIcon === 'function') updateVolumeIcon(0, true);
-                        if (typeof updateUnmuteBanner === 'function') updateUnmuteBanner();
-                        player.play().catch(e => console.warn('Muted autoplay error:', e));
-                    });
-                }
-            };
-
-            if (shouldResume) {
-                isTimeRestored = true;
-                setTimeout(() => {
-                    try { player.currentTime = progress.currentTime; } catch(e) {}
-                    attemptAutoPlayback();
-                }, 100);
-            } else {
-                // Không gán player.currentTime = 0 để tránh kích hoạt HLS seek flush gây khựng hình
-                attemptAutoPlayback();
+            // ⚡ startPosition đã truyền native vào new Hls({ startPosition }) -> phát thẳng ngay lập tức, KHÔNG cần setTimeout seek 100ms!
+            const playPromise = player.play();
+            if (playPromise && playPromise.catch) {
+                playPromise.catch(err => {
+                    console.warn('⚠️ [Autoplay] Mobile unmuted blocked -> Chuyển tức thì sang Muted Autoplay:', err);
+                    player.muted = true;
+                    if (typeof updateVolumeIcon === 'function') updateVolumeIcon(0, true);
+                    if (typeof updateUnmuteBanner === 'function') updateUnmuteBanner();
+                    player.play().catch(e => console.warn('Muted autoplay error:', e));
+                });
             }
         });
 
@@ -8416,17 +9311,15 @@ function initializePlayer(episode) {
             const tracks = data.subtitleTracks || hls.subtitleTracks || [];
             if (tracks && tracks.length > 0) {
                 const vietIdx = tracks.findIndex(t => (
-                    t.lang === 'vi' || 
-                    t.lang === 'vie' || 
+                    t.lang === 'vi' ||
+                    t.lang === 'vie' ||
                     (t.name && t.name.toLowerCase().includes('viet'))
                 ));
                 if (vietIdx !== -1) {
-                    // Chỉ kích hoạt HLS subtitle nếu không có custom dual subtitles overlay R2
                     const hasCustomCues = (typeof topCues !== 'undefined' && topCues.length > 0) || (typeof bottomCues !== 'undefined' && bottomCues.length > 0);
                     if (!hasCustomCues) {
                         hls.subtitleTrack = vietIdx;
                         hls.subtitleDisplay = true;
-                        console.log(`💬 [HLS] Tự động kích hoạt Phụ đề Tiếng Việt: Track ${vietIdx} (${tracks[vietIdx].name || 'Vietnamese'})`);
                     } else {
                         hls.subtitleTrack = -1;
                         hls.subtitleDisplay = false;
@@ -8436,58 +9329,30 @@ function initializePlayer(episode) {
         });
 
         // 🔊 3. NHẬN VÀ CẬP NHẬT CÁC LUỒNG ÂM THANH
-        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (event, data) => {
-            console.log('🔊 [HLS] Nhận danh sách audio tracks');
+        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
             if (typeof refreshSettingsAudio === 'function') {
                 refreshSettingsAudio();
             }
         });
 
-        // 🛡️ 4. XỬ LÝ LỖI & TỰ ĐỘNG PHỤC HỒI PHÂN ĐOẠN (FRAG LOAD / PARSE ERROR + NETWORK ANTI-HANG)
-        let mediaRecoveryCount = 0;
-        let lastRecoveryTime = 0;
-        let networkRecoveryCount = 0;
-        let lastNetworkRecoveryTime = 0;
-        let hlsFailoverTriggered = false;
-
-        const destroyHlsAndFailover = () => {
-            if (hlsFailoverTriggered) return;
-            hlsFailoverTriggered = true;
-            if (window.hlsInstance && window.hlsInstance !== hls) {
-                try { hls.destroy(); } catch (e) {}
-                return;
-            }
-            _isInitializingPlayer = false;
-            window._activeHlsStreamUrl = null;
-            window.hls = null;
-            window.hlsInstance = null;
-            try { hls.destroy(); } catch (e) {}
-            handleStreamError();
-        };
-
+        // 🛡️ 4. XỬ LÝ LỖI & PHỤC HỒI (FIX TRIỆT ĐỂ P0 INFINITE TIMEOUT LOOP)
         hls.on(Hls.Events.FRAG_PARSED, () => {
             mediaRecoveryCount = 0;
-            networkRecoveryCount = 0;
-        });
-        hls.on(Hls.Events.LEVEL_SWITCHED, () => {
-            mediaRecoveryCount = 0;
-            networkRecoveryCount = 0;
         });
 
         hls.on(Hls.Events.ERROR, (event, data) => {
-            // Phân đoạn chết/tải lỗi thật sự → xóa cờ đang tải để cho phép hồi phục (không clears khi bufferStalledError vì phân đoạn vẫn đang tải hợp lệ)
             if (data.fatal || data.details === 'fragLoadError' || data.details === 'fragLoadTimeOut' ||
                 data.details === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_LOAD_ERROR) ||
                 data.details === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_LOAD_TIMEOUT)) {
                 hls._aphimFragInFlight = false;
+                if (frag0ProgressTimer) { clearTimeout(frag0ProgressTimer); frag0ProgressTimer = null; }
             }
             if (data.fatal) {
-                // 🛡️ Kiểm soát lỗi phân đoạn: Không spam console liên tục
+                healthyPlaybackStartAt = 0;
+                const httpCode = Number(data && data.response && data.response.code ? data.response.code : 0);
                 const isFragParseErr = (data.details === 'fragParsingError' || data.details === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_PARSING_ERROR));
                 if (!isFragParseErr) {
-                    console.error('❌ HLS Fatal Error:', data.type, data.details);
-                } else {
-                    console.warn('⚠️ [HLS Auto-Heal] Gặp phân đoạn mã hóa bất thường, tự động sửa luồng...');
+                    console.error('❌ HLS Fatal Error:', data.type, data.details, httpCode ? `(HTTP ${httpCode})` : '');
                 }
 
                 switch (data.type) {
@@ -8501,61 +9366,38 @@ function initializePlayer(episode) {
                             errDetails === 'manifestLoadTimeOut' ||
                             errDetails === 'manifestParsingError';
 
-                        if (isManifestFatal) {
-                            console.warn(`❌ [HLS] Fatal manifest error (${errDetails}) -> Hủy HLS sạch & chuyển nguồn ngay`);
-                            destroyHlsAndFailover();
+                        const isDeterministicHttp = (httpCode === 403 || httpCode === 404 || httpCode === 410);
+                        if (isManifestFatal || isDeterministicHttp) {
+                            console.warn(`❌ [HLS] Fatal network error (${errDetails}, HTTP ${httpCode || 0}) -> Hủy HLS & failover ngay`);
+                            destroyHlsAndFailover({ httpCode, reason: errDetails });
                             break;
                         }
 
-                        const now = Date.now();
-                        if (now - lastNetworkRecoveryTime > 15000) {
-                            networkRecoveryCount = 0;
-                        }
-                        lastNetworkRecoveryTime = now;
+                        // 🛡️ FIX P0: TUYỆT ĐỐI KHÔNG reset networkRecoveryCount bằng (now - lastNetworkRecoveryTime > 15000)!
+                        // Chỉ reset sau 15s phát khỏe mạnh liên tục. Cap tối đa 1 lần (0 lần nếu có CDN dự phòng khác họ & chưa lên hình)!
+                        const maxNetworkRecovery = (hasAltCdnBackup() && !hasRenderedFirstFrame) ? 0 : 1;
                         networkRecoveryCount++;
 
-                        const isLevelFragKeyErr =
-                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.LEVEL_LOAD_ERROR) ||
-                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.LEVEL_LOAD_TIMEOUT) ||
-                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_LOAD_ERROR) ||
-                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_LOAD_TIMEOUT) ||
-                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.KEY_LOAD_ERROR) ||
-                            errDetails === 'levelLoadError' ||
-                            errDetails === 'levelLoadTimeOut' ||
-                            errDetails === 'fragLoadError' ||
-                            errDetails === 'fragLoadTimeOut' ||
-                            errDetails === 'keyLoadError';
-
-                        if (isLevelFragKeyErr && networkRecoveryCount <= 2) {
-                            console.warn(`🔄 [HLS Recovery] NETWORK_ERROR attempt #${networkRecoveryCount}/2 (${errDetails})...`);
-                            if (hls.currentLevel !== -1) {
-                                hls.currentLevel = -1; // Thả về Auto để hạ bitrate mượt mà
-                            }
-                            try { hls.startLoad(); } catch (e) {}
-                        } else if (!isLevelFragKeyErr && networkRecoveryCount <= 2) {
-                            console.warn(`🔄 [HLS Recovery] NETWORK_ERROR (other: ${errDetails}) attempt #${networkRecoveryCount}/2...`);
+                        if (networkRecoveryCount <= maxNetworkRecovery) {
+                            console.warn(`🔄 [HLS Recovery] NETWORK_ERROR attempt #${networkRecoveryCount}/${maxNetworkRecovery} (${errDetails})...`);
                             if (hls.currentLevel !== -1) {
                                 hls.currentLevel = -1;
                             }
                             try { hls.startLoad(); } catch (e) {}
                         } else {
-                            console.error(`❌ [HLS] NETWORK_ERROR (${errDetails}) thất bại lần #${networkRecoveryCount} -> Hủy HLS sạch & chuyển nguồn dự phòng`);
-                            destroyHlsAndFailover();
+                            console.error(`❌ [HLS] NETWORK_ERROR (${errDetails}) vượt giới hạn #${networkRecoveryCount}/${maxNetworkRecovery} -> Chuyển CDN dự phòng ngay`);
+                            destroyHlsAndFailover({ httpCode, reason: errDetails });
                         }
                         break;
                     }
                     case Hls.ErrorTypes.MEDIA_ERROR: {
                         const now = Date.now();
-                        // 🛡️ Cửa sổ hồi phục 15s (tránh reset liên tục mỗi 4s dẫn đến vòng lặp vô hạn 8 lần)
                         if (now - lastRecoveryTime > 15000) {
                             mediaRecoveryCount = 0;
                         }
                         lastRecoveryTime = now;
                         mediaRecoveryCount++;
 
-                        console.warn(`🔄 [HLS Recovery] MEDIA_ERROR attempt #${mediaRecoveryCount}: ${data.details}`);
-
-                        // ⚡ Xử lý chuyên sâu cho lỗi parse phân đoạn: Nudge thời gian tức thì để vượt qua
                         if (isFragParseErr) {
                             if (player && typeof player.currentTime === 'number') {
                                 player.currentTime += 0.8;
@@ -8563,8 +9405,7 @@ function initializePlayer(episode) {
                             if (mediaRecoveryCount <= 2) {
                                 hls.recoverMediaError();
                             } else {
-                                console.warn('⚠️ [HLS] Phân đoạn bị lỗi không thể giải mã -> Tự động chuyển máy chủ dự phòng mượt mà');
-                                destroyHlsAndFailover();
+                                destroyHlsAndFailover({ reason: 'fragParsingError' });
                             }
                             break;
                         }
@@ -8582,20 +9423,19 @@ function initializePlayer(episode) {
                                 player.currentTime += 0.8;
                                 hls.recoverMediaError();
                             } else {
-                                destroyHlsAndFailover();
+                                destroyHlsAndFailover({ reason: data.details });
                             }
                         } else {
-                            console.error('❌ [HLS] MEDIA_ERROR không thể phục hồi sau nhiều lần thử -> Chuyển máy chủ dự phòng');
-                            destroyHlsAndFailover();
+                            destroyHlsAndFailover({ reason: data.details });
                         }
                         break;
                     }
                     default:
-                        destroyHlsAndFailover();
+                        destroyHlsAndFailover({ httpCode, reason: data.details });
                         break;
                 }
             } else if (
-                data.details === 'fragLoadError' || 
+                data.details === 'fragLoadError' ||
                 data.details === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_LOAD_ERROR) ||
                 data.details === 'bufferStalledError' ||
                 data.details === (Hls.ErrorDetails && Hls.ErrorDetails.BUFFER_STALLED_ERROR) ||
@@ -8604,7 +9444,6 @@ function initializePlayer(episode) {
                 data.details === 'bufferNudgeOnStall' ||
                 data.details === (Hls.ErrorDetails && Hls.ErrorDetails.BUFFER_NUDGE_ON_STALL)
             ) {
-                console.warn(`⚠️ [HLS Auto-Recover]: phục hồi có bảo vệ cho ${data.details}`);
                 if (typeof player._aphimRecoverStalledLoad === 'function') player._aphimRecoverStalledLoad();
             }
         });
@@ -8617,11 +9456,10 @@ function initializePlayer(episode) {
             window.hls = null;
         }
 
+        // 🛡️ NEVER proxy kvp*/kkphimplayer* through /api/proxy/m3u8 (VPS bị chặn 503!)
         let nativeVideoUrl = videoUrl;
         if (videoUrl.includes('/api/proxy/m3u8')) {
             if (!videoUrl.includes('native=1')) nativeVideoUrl = `${videoUrl}&native=1`;
-        } else if (/^https?:\/\//i.test(videoUrl) && (/kvp\d+\.(com|net|xyz|vip|cc)/i.test(videoUrl) || videoUrl.includes('kkphim'))) {
-            nativeVideoUrl = `/api/proxy/m3u8?url=${encodeURIComponent(videoUrl)}&native=1`;
         }
         player.src = nativeVideoUrl;
         _isInitializingPlayer = false;
@@ -8640,14 +9478,7 @@ function initializePlayer(episode) {
         }
         disableSafariNativeTracks();
 
-        // ⚡ Bắt buộc gọi player.load() để Safari iOS khởi động pipeline giải mã stream mới ngay
         try { player.load(); } catch(e) {}
-
-        const shouldResume = !isTimeRestored && 
-                             progress && 
-                             progress.currentTime > 5 && 
-                             !progress.completed &&
-                             (!progress.duration || (progress.duration - progress.currentTime > 15 && (progress.currentTime / progress.duration) < 0.95));
 
         const attemptSafariPlayback = () => {
             const playPromise = player.play();
@@ -8666,14 +9497,13 @@ function initializePlayer(episode) {
             player.muted = true;
             player.volume = 0;
         } else {
-            // Kích hoạt phát tức thì trong cùng user-gesture context (chống đen màn hình)
             attemptSafariPlayback();
         }
 
         player.addEventListener('loadedmetadata', () => {
-            if (shouldResume && !isTimeRestored) {
+            if (!isTimeRestored && resumeStartPosition > 1) {
                 isTimeRestored = true;
-                try { player.currentTime = progress.currentTime; } catch(e) {}
+                try { player.currentTime = resumeStartPosition; } catch(e) {}
             }
         }, { once: true });
     }
@@ -8683,6 +9513,9 @@ function initializePlayer(episode) {
         setPlayIconState(true);
         pulseCenterIndicator(true);
         showControls();
+        if (player.readyState < 3 && !window._isTvcActive) {
+            setBufferingSpinner(true);
+        }
         try {
             if (currentMovie && currentMovie.slug) {
                 sessionStorage.setItem('aphim_active_playing_' + currentMovie.slug, 'true');
@@ -8694,6 +9527,7 @@ function initializePlayer(episode) {
     player.addEventListener('pause', () => {
         setPlayIconState(false);
         pulseCenterIndicator(false);
+        setBufferingSpinner(false);
         showControls();
         doSaveProgress();
     });
@@ -8713,9 +9547,24 @@ function initializePlayer(episode) {
         }
     });
 
+    player.addEventListener('canplay', () => {
+        setBufferingSpinner(false);
+    });
+
     player.addEventListener('timeupdate', () => {
+        const cur = player.currentTime || 0;
+        if (!player.paused && !window._isTvcActive && cur > 0) {
+            setBufferingSpinner(false);
+            if (!window._aphimFirstFrameRendered) {
+                window._aphimFirstFrameRendered = true;
+                if (hlsTelemetryHooks) hlsTelemetryHooks.onFirstFrame();
+            }
+            if (hlsTelemetryHooks) {
+                hlsTelemetryHooks.onHealthyTimeProgress(cur);
+            }
+        }
+
         if (!player.duration || isDraggingTimeline) return;
-        const cur = player.currentTime;
         const dur = player.duration;
         const pct = (cur / dur) * 100;
         const hasHours = (dur >= 3600);
@@ -8741,40 +9590,70 @@ function initializePlayer(episode) {
         }
     });
 
-    player.addEventListener('seeked', () => {
-        doSaveProgress();
-    });
+    let lastUserSeekAt = 0;
 
-    // 🚀 Bắt buộc HLS nạp phân đoạn ngay lập tức khi tua hoặc khi bộ đệm bị khựng
     player.addEventListener('seeking', () => {
-        if (window.hlsInstance && typeof window.hlsInstance.startLoad === 'function') {
-            try { window.hlsInstance.startLoad(player.currentTime); } catch (e) { }
+        lastUserSeekAt = Date.now();
+        if (!window._isTvcActive && player.readyState < 3) {
+            setBufferingSpinner(true);
         }
     });
 
-    let waitingStallTimer = null;
+    player.addEventListener('seeked', () => {
+        if (player.readyState >= 3) setBufferingSpinner(false);
+        doSaveProgress();
+    });
+
+    player.addEventListener('canplay', () => {
+        if (!window._isTvcActive && player.readyState >= 3) {
+            setBufferingSpinner(false);
+        }
+    });
+
     player.addEventListener('waiting', () => {
+        if (!window._isTvcActive && !player.paused) {
+            setBufferingSpinner(true);
+        }
         if (waitingStallTimer) clearTimeout(waitingStallTimer);
-        // Chỉ nạp lại nếu đợi quá 2.5s mà chưa có dữ liệu. Recovery có bảo vệ: không abort phân đoạn đang tải dở
-        // (nguồn Song Ngữ OnCDN 1 mức 1080p không ABR mà bị hủy-tải-lại liên tục sẽ ĐỨNG HÌNH vĩnh viễn trên mạng chậm).
+        // Theo dõi rebuffer stall > 2.2s (KHÔNG tính nhầm lúc người dùng vừa chủ động tua & phân đoạn đang tải khỏe!)
         waitingStallTimer = setTimeout(() => {
-            if (player.paused) return;
+            waitingStallTimer = null;
+            if (!player || player.paused || window._isTvcActive) return;
+            const recentlySeeked = player.seeking || (Date.now() - lastUserSeekAt < 12000);
+            const fragDownloadingNow = Boolean(window.hlsInstance && window.hlsInstance._aphimFragInFlight);
+            if (recentlySeeked && fragDownloadingNow) {
+                return;
+            }
+            if (hlsTelemetryHooks && hlsTelemetryHooks.onRebufferStallOver2_2s()) {
+                return;
+            }
             if (typeof player._aphimRecoverStalledLoad === 'function') player._aphimRecoverStalledLoad();
-        }, 2500);
+        }, 2200);
     });
 
     player.addEventListener('playing', () => {
+        lastUserSeekAt = 0;
+        setBufferingSpinner(false);
         if (waitingStallTimer) {
             clearTimeout(waitingStallTimer);
             waitingStallTimer = null;
         }
+        if (hlsTelemetryHooks) {
+            hlsTelemetryHooks.onFirstFrame();
+        } else {
+            window._aphimFirstFrameRendered = true;
+        }
     });
 
     player.addEventListener('stalled', () => {
+        if (!window._isTvcActive && !player.paused && player.readyState < 3) {
+            setBufferingSpinner(true);
+        }
         if (typeof player._aphimRecoverStalledLoad === 'function') player._aphimRecoverStalledLoad();
     });
 
     player.addEventListener('ended', () => {
+        setBufferingSpinner(false);
         doSaveProgress();
         if (typeof autoPlayNext === 'function') autoPlayNext();
     });
@@ -8925,12 +9804,6 @@ function initializePlayer(episode) {
                         ? Math.min(player.duration || 0, player.currentTime + targetDelta)
                         : Math.max(0, player.currentTime + targetDelta);
                     player.currentTime = newTime;
-                    if (window._hlsTapSeekTimer) clearTimeout(window._hlsTapSeekTimer);
-                    window._hlsTapSeekTimer = setTimeout(() => {
-                        if (window.hlsInstance && typeof window.hlsInstance.startLoad === 'function') {
-                            try { window.hlsInstance.startLoad(newTime); } catch(e) {}
-                        }
-                    }, 220);
                     if (player.paused) {
                         player.play().catch(() => {});
                     }
@@ -9119,47 +9992,120 @@ function isUsableHlsLink(link) {
     return true;
 }
 
-function handleStreamError() {
+function handleStreamError(errorMeta = {}) {
+    if (typeof window._aphimCleanupHlsMonitors === 'function') {
+        try { window._aphimCleanupHlsMonitors(); } catch (_) {}
+        window._aphimCleanupHlsMonitors = null;
+    }
     if (!currentMovie || !currentMovie.episodes || currentMovie.episodes.length === 0) {
         showError('Không thể phát video từ máy chủ này. Vui lòng thử lại sau.');
         return;
     }
 
-    // 🌟 ĐẶC QUYỀN BẢO VỆ SONG NGỮ: Tự động chữa lành không để mất trải nghiệm Song Ngữ
+    const httpCode = Number(errorMeta && errorMeta.httpCode ? errorMeta.httpCode : 0);
+    const failedStreamUrl = _normalizeWatchStreamUrl(currentEpisode && currentEpisode.link_m3u8);
+    window._failedStreamUrlsForEpisode = window._failedStreamUrlsForEpisode || new Set();
+    window._proxyTriedUrlsForEpisode = window._proxyTriedUrlsForEpisode || new Set();
+    window._directTriedUrlsForEpisode = window._directTriedUrlsForEpisode || new Set();
+
+    // Lưu mốc thời gian đang xem để tiếp tục liền mạch sau khi chuyển nguồn
+    if (player && typeof player.currentTime === 'number' && player.currentTime > 1 && !(window._aphimSeamlessResumeSec > 1)) {
+        window._aphimSeamlessResumeSec = player.currentTime;
+    }
+
+    // ── Direct <-> Proxy Fallback an toàn (CHỈ khi không phải lỗi 404/410, TUYỆT ĐỐI KHÔNG proxy kvp*/kkphimplayer*!) ──
+    if (!errorMeta.skipProxyFallback && currentEpisode && failedStreamUrl) {
+        const isDeterministicDead = (httpCode === 404 || httpCode === 410);
+        const curFamily = getStreamCdnFamily(failedStreamUrl);
+        const isCurrentlyProxied = failedStreamUrl.includes('/api/proxy/m3u8');
+
+        // A. Proxy -> Direct fallback khi proxy trả 502/503 và nguồn gốc hỗ trợ direct CORS
+        if (isCurrentlyProxied && (httpCode === 502 || httpCode === 503 || httpCode === 0)) {
+            try {
+                const parsedProxy = new URL(failedStreamUrl, window.location.origin);
+                const rawInner = _normalizeWatchStreamUrl(parsedProxy.searchParams.get('url') || '');
+                const innerFam = getStreamCdnFamily(rawInner);
+                const vsmovNeedsHttps = (innerFam === 'vsmov' && window.location.protocol !== 'https:');
+                if (rawInner && /^https:\/\//i.test(rawInner) && innerFam !== 'oncdn' && !vsmovNeedsHttps && !window._directTriedUrlsForEpisode.has(rawInner)) {
+                    window._directTriedUrlsForEpisode.add(rawInner);
+                    console.warn('🔄 [Proxy->Direct Fallback] Proxy lỗi', httpCode, '-> thử phát trực tiếp:', rawInner);
+                    currentEpisode.link_m3u8 = rawInner;
+                    _isInitializingPlayer = false;
+                    initializePlayer(currentEpisode);
+                    return;
+                }
+            } catch (_) {}
+        }
+
+        // B. Direct -> Proxy fallback: KHÔNG proxy kkphim/kvp*, KHÔNG proxy r2, KHÔNG proxy 404/410.
+        // Đặc biệt trên non-https:// origin (http://127.0.0.1), VSMov fallback qua force_proxy=1 trước khi hạ về KKPhim!
+        const isNonHttpsVsmovCorsFallback = (curFamily === 'vsmov' && window.location.protocol !== 'https:');
+        const hasFasterAltCdn = Boolean(findNextAltCdnCandidate(true, true));
+        if (
+            !isCurrentlyProxied &&
+            !isDeterministicDead &&
+            (isNonHttpsVsmovCorsFallback || !hasFasterAltCdn) &&
+            /^https:\/\//i.test(failedStreamUrl) &&
+            curFamily !== 'kkphim' &&
+            curFamily !== 'r2' &&
+            !window._proxyTriedUrlsForEpisode.has(failedStreamUrl)
+        ) {
+            window._proxyTriedUrlsForEpisode.add(failedStreamUrl);
+            const proxiedUrl = isNonHttpsVsmovCorsFallback
+                ? `/api/proxy/m3u8?url=${encodeURIComponent(failedStreamUrl)}&force_proxy=1`
+                : `/api/proxy/m3u8?url=${encodeURIComponent(failedStreamUrl)}`;
+            console.warn('🔄 [Direct->Proxy Fallback] Thử qua proxy cho CDN không phải KKPhim:', curFamily, isNonHttpsVsmovCorsFallback ? '(force_proxy=1)' : '');
+            currentEpisode.link_m3u8 = proxiedUrl;
+            _isInitializingPlayer = false;
+            initializePlayer(currentEpisode);
+            return;
+        }
+    }
+
+    if (failedStreamUrl) {
+        window._failedStreamUrlsForEpisode.add(failedStreamUrl);
+    }
+
+    // 🌟 ĐẶC QUYỀN BẢO VỆ SONG NGỮ: Tự động chữa lành không để mất trải nghiệm Song Ngữ (ưu tiên CDN nhanh nhất khác họ)
     const isSn = typeof isCurrentServerSongNgu === 'function' ? isCurrentServerSongNgu() : false;
     if (isSn && currentEpisode) {
-        console.warn('🛡️ [Song Ngữ Self-Healing] Đang tự động tìm nguồn video thay thế để bảo vệ phụ đề Song Ngữ...');
+        console.warn('🛡️ [Song Ngữ Self-Healing] Đang tìm nguồn video tốc độ cao thay thế để bảo vệ phụ đề Song Ngữ...');
         window._failedSongNguUrls = window._failedSongNguUrls || new Set();
-        const curSnNorm = _normalizeWatchStreamUrl(currentEpisode.link_m3u8);
-        if (curSnNorm) window._failedSongNguUrls.add(curSnNorm);
+        if (failedStreamUrl) window._failedSongNguUrls.add(failedStreamUrl);
 
-        // 1. Thử lấy link m3u8 từ các máy chủ Vietsub/dự phòng khác còn sống
+        const curFam = getStreamCdnFamily(failedStreamUrl);
+        const snCandidates = [];
         for (let sIdx = 0; sIdx < currentMovie.episodes.length; sIdx++) {
             if (sIdx === currentServerIndex) continue;
             const altServer = currentMovie.episodes[sIdx];
             if (!altServer || !Array.isArray(altServer.server_data)) continue;
             const altEp = findEpisodeInServer(altServer, currentEpisode);
-            const altM3u8 = altEp && isUsableHlsLink(altEp.link_m3u8) ? altEp.link_m3u8.trim() : '';
+            if (!altEp) continue;
+            enrichEpisodeLinks(altEp);
+            const altM3u8 = isUsableHlsLink(altEp.link_m3u8) ? altEp.link_m3u8.trim() : '';
             const altNorm = _normalizeWatchStreamUrl(altM3u8);
-            if (altM3u8 && altNorm && !window._failedSongNguUrls.has(altNorm) && altNorm !== curSnNorm) {
-                window._failedSongNguUrls.add(altNorm);
-                console.log(`🛡️ [Song Ngữ Self-Healing] ✅ Đã ghép thành công luồng video mượt mà từ ${altServer.server_name || 'Vietsub'} vào Song Ngữ!`);
-                currentEpisode.link_m3u8 = altM3u8;
-                _isInitializingPlayer = false;
-                if (window.art && typeof window.art.switchUrl === 'function') {
-                    window.art.switchUrl(currentEpisode.link_m3u8).catch(() => {
-                        _isInitializingPlayer = false;
-                        initializePlayer(currentEpisode);
-                    });
-                    return;
-                } else {
-                    initializePlayer(currentEpisode);
-                    return;
-                }
+            if (altM3u8 && altNorm && !window._failedSongNguUrls.has(altNorm) && !window._failedStreamUrlsForEpisode.has(altNorm) && altNorm !== failedStreamUrl) {
+                const fam = getStreamCdnFamily(altNorm);
+                const tier = getServerSpeedTier(altServer, currentEpisode.slug || currentEpisode.name);
+                snCandidates.push({ sIdx, altServer, altM3u8, altNorm, isDiffFam: Boolean(curFam && fam && fam !== curFam), tier });
             }
         }
+        snCandidates.sort((a, b) => {
+            if (a.isDiffFam !== b.isDiffFam) return a.isDiffFam ? -1 : 1;
+            return a.tier - b.tier;
+        });
 
-        // 2. Nếu mọi luồng m3u8 đều chết, chuyển sang link_embed hợp lệ (loại trừ opstream & blocked embed)
+        if (snCandidates.length > 0) {
+            const bestSn = snCandidates[0];
+            window._failedSongNguUrls.add(bestSn.altNorm);
+            console.log(`🛡️ [Song Ngữ Self-Healing] ✅ Đã ghép luồng tốc độ cao từ ${bestSn.altServer.server_name || 'Vietsub'} vào Song Ngữ!`);
+            currentEpisode.link_m3u8 = bestSn.altM3u8;
+            _isInitializingPlayer = false;
+            showSubtleSwitchToast(errorMeta.toastMessage || 'Đã chuyển luồng mượt hơn cho bản Song Ngữ');
+            initializePlayer(currentEpisode);
+            return;
+        }
+
         if (isUsableEmbedLink(currentEpisode.link_embed)) {
             console.log('🛡️ [Song Ngữ Self-Healing] 🔄 Chuyển mượt sang Iframe Embed dự phòng:', currentEpisode.link_embed);
             loadIframeFallback(currentEpisode.link_embed);
@@ -9173,73 +10119,42 @@ function handleStreamError() {
 
     const totalServers = currentMovie.episodes.length;
     const currentEpKey = (currentEpisode && (currentEpisode.slug || currentEpisode.name)) || null;
-    const failedStreamUrl = _normalizeWatchStreamUrl(currentEpisode && currentEpisode.link_m3u8);
 
-    // 1. Ưu tiên tìm máy chủ HLS (link_m3u8) sống khác chưa lỗi TRƯỚC khi hạ về link_embed của server đang chết
-    let nextHlsDistinct = null;
-    let nextHlsAny = null;
-    let nextEmbedBackup = null;
+    // 1. Chọn ứng viên tốt nhất theo thứ tự: Khác họ CDN -> HLS trước Embed -> Tốc độ Tier (R2 > VSMov/ViCDN > Other > KKPhim > Embed)
+    const bestCand = findNextAltCdnCandidate(true, false);
 
-    for (let i = 1; i < totalServers; i++) {
-        const candidate = (currentServerIndex + i) % totalServers;
-        if (window._failedServersForEpisode.has(candidate)) continue;
-        const candServer = currentMovie.episodes[candidate];
-        if (!candServer || !Array.isArray(candServer.server_data) || candServer.server_data.length === 0) continue;
-
-        const candEp = pickEpisodeForServer(candServer, currentEpisode, currentEpKey);
-        if (!candEp) continue;
-
-        if (isUsableHlsLink(candEp.link_m3u8)) {
-            const candNorm = _normalizeWatchStreamUrl(candEp.link_m3u8);
-            if (!nextHlsDistinct && candNorm && candNorm !== failedStreamUrl) {
-                nextHlsDistinct = { index: candidate, server: candServer, episode: candEp };
-            }
-            if (!nextHlsAny) {
-                nextHlsAny = { index: candidate, server: candServer, episode: candEp };
-            }
-        } else if (!nextEmbedBackup && isUsableEmbedLink(candEp.link_embed)) {
-            nextEmbedBackup = { index: candidate, server: candServer, episode: candEp };
-        }
-    }
-
-    const chosenHls = nextHlsDistinct || nextHlsAny;
-    const isMobileViewport = window.innerWidth <= 768;
-
-    // 1A. Còn máy chủ HLS sống khác -> Chuyển thẳng sang HLS dự phòng (cả Mobile & PC)
-    if (chosenHls) {
-        const nextServerIndex = chosenHls.index;
-        const nextServer = chosenHls.server;
-        const matchingEpisode = chosenHls.episode;
+    if (bestCand && bestCand.isHls) {
+        const nextServerIndex = bestCand.index;
+        const nextServer = bestCand.server;
+        const matchingEpisode = bestCand.episode;
 
         currentServerIndex = nextServerIndex;
         window.currentServerIndex = nextServerIndex;
         window.requestedServerIndex = nextServerIndex;
-        console.warn(`🔄 ${isMobileViewport ? 'Mobile' : 'PC'} switching to live backup HLS server: ${nextServer.server_name}`);
+        console.warn(`🔄 [Auto-Failover] Chuyển sang máy chủ HLS dự phòng (${bestCand.family}, tier ${bestCand.tier}): ${nextServer.server_name}`);
 
-        // 🛡️ CHỐNG DEAD SERVER LOOP: Ghi đè ngay máy chủ sống mới vào localStorage
         if (currentMovie && currentMovie.slug) {
             saveServerPreference(currentMovie.slug, nextServerIndex, nextServer);
         }
 
         currentEpisode = matchingEpisode;
-        // 🛡️ DÙNG replaceState: Không làm ô nhiễm lịch sử nút Back của trình duyệt
         updateWatchUrlState(currentMovie, currentEpisode, currentServerIndex, true);
         renderServerList(currentMovie.episodes);
         renderEpisodeList(currentMovie.episodes);
-        showSeekOverlay(`Đang chuyển: ${nextServer.server_name}...`, true);
+        showSubtleSwitchToast(errorMeta.toastMessage || `Đã tự động chuyển sang ${nextServer.server_name}`);
 
         setTimeout(() => {
             _isInitializingPlayer = false;
             initializePlayer(currentEpisode);
-        }, 250);
+        }, 50);
         return;
     }
 
-    // 1B. Không còn máy chủ HLS nào -> Ưu tiên server dự phòng khác có link_embed hợp lệ (NguonC / VSMov...)
-    if (nextEmbedBackup) {
-        const nextServerIndex = nextEmbedBackup.index;
-        const nextServer = nextEmbedBackup.server;
-        const matchingEpisode = nextEmbedBackup.episode;
+    // 1B. Không còn máy chủ HLS nào -> Chuyển sang server dự phòng có link_embed hợp lệ
+    if (bestCand && !bestCand.isHls && isUsableEmbedLink(bestCand.episode.link_embed)) {
+        const nextServerIndex = bestCand.index;
+        const nextServer = bestCand.server;
+        const matchingEpisode = bestCand.episode;
 
         currentServerIndex = nextServerIndex;
         window.currentServerIndex = nextServerIndex;
@@ -9252,7 +10167,7 @@ function handleStreamError() {
         updateWatchUrlState(currentMovie, currentEpisode, currentServerIndex, true);
         renderServerList(currentMovie.episodes);
         renderEpisodeList(currentMovie.episodes);
-        console.log(`🔄 No backup HLS left -> switching to backup server embed (${nextServer.server_name}):`, currentEpisode.link_embed);
+        showSubtleSwitchToast(errorMeta.toastMessage || `Chuyển sang trình phát dự phòng (${nextServer.server_name})`);
         loadIframeFallback(currentEpisode.link_embed);
         return;
     }
@@ -9279,8 +10194,12 @@ function handleStreamError() {
     showError('Tất cả máy chủ đều đang bảo trì hoặc gặp sự cố đường truyền. Vui lòng bấm Báo Lỗi để Admin xử lý ngay nhé!');
 }
 
-// Hàm hỗ trợ load iframe nhanh chóng (dọn sạch HLS & TVC overlay/timer trước khi thay DOM)
+// Hàm hỗ trợ load iframe nhanh chóng (dọn sạch HLS, monitors & TVC overlay/timer trước khi thay DOM)
 function loadIframeFallback(embedUrl) {
+    if (typeof window._aphimCleanupHlsMonitors === 'function') {
+        try { window._aphimCleanupHlsMonitors(); } catch (_) {}
+        window._aphimCleanupHlsMonitors = null;
+    }
     // 1. Dọn sạch TVC overlay & countdown timer nếu TVC đang chạy
     if (typeof window._aphimCleanupTvc === 'function') {
         try { window._aphimCleanupTvc(); } catch (e) {}
@@ -9710,6 +10629,13 @@ function setupActionButtons() {
             };
         }
     });
+    // Nếu auth.js ở footer chưa kịp nạp lúc bootWatchPage chạy sớm -> đồng bộ lại nút yêu thích khi DOMContentLoaded
+    if (typeof authService === 'undefined' && favBtns.length > 0 && !window._aphimFavButtonsDeferredSync) {
+        window._aphimFavButtonsDeferredSync = true;
+        document.addEventListener('DOMContentLoaded', () => {
+            favBtns.forEach(btn => { try { updateFavoriteButton(btn); } catch (_) {} });
+        }, { once: true });
+    }
 
     // Programmatically bind click and touch handlers for Safari/iOS compatibility
     const prevBtn = document.getElementById('btn-prev-episode');
@@ -9864,7 +10790,7 @@ function toggleSaveMovie(button) {
     if (!currentMovie) return;
 
     // Check if user is logged in
-    if (!authService.isLoggedIn()) {
+    if (typeof authService === 'undefined' || !authService || typeof authService.isLoggedIn !== 'function' || !authService.isLoggedIn()) {
         if (typeof window.showAuthModal === 'function') {
             window.showAuthModal('login');
         }
@@ -10109,12 +11035,22 @@ window.changeEpisode = function (episodeSlug) {
     if (window._failedServersForEpisode) {
         window._failedServersForEpisode.clear();
     }
+    if (window._failedStreamUrlsForEpisode) {
+        window._failedStreamUrlsForEpisode.clear();
+    }
+    if (window._proxyTriedUrlsForEpisode) {
+        window._proxyTriedUrlsForEpisode.clear();
+    }
+    if (window._directTriedUrlsForEpisode) {
+        window._directTriedUrlsForEpisode.clear();
+    }
     if (window._failedSongNguUrls) {
         window._failedSongNguUrls.clear();
     }
     if (window._aphimConvertV9Fallbacks && typeof window._aphimConvertV9Fallbacks.clear === 'function') {
         window._aphimConvertV9Fallbacks.clear();
     }
+    window._aphimSeamlessResumeSec = 0;
 
     // 2. Update URL query parameter cleanly without page reload
     updateWatchUrlState(currentMovie, currentEpisode, currentServerIndex);
@@ -10130,9 +11066,7 @@ window.changeEpisode = function (episodeSlug) {
     initializePlayer(currentEpisode);
 
     // 5. Update Watch History
-    if (typeof userService !== 'undefined' && typeof userService.addToHistory === 'function') {
-        userService.addToHistory(currentMovie, currentEpisode.name);
-    }
+    safeAddToHistory(currentMovie, currentEpisode.name);
 
     // 6. Rerender Episode List to update highlights
     renderServerList(currentMovie.episodes);
@@ -11277,8 +12211,13 @@ if (typeof document !== 'undefined') {
         }, 4000);
     };
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initPingOrSongNguBtn);
+        document.addEventListener('DOMContentLoaded', () => {
+            bootWatchPage();
+            initPingOrSongNguBtn();
+        }, { once: true });
     } else {
+        // ⚡ Chạy tức thì khi DOM đã parse xong (defer scripts có readyState === 'interactive'), sau khi mọi top-level const/let đã khởi tạo, không chờ 19 footer scripts!
+        bootWatchPage();
         initPingOrSongNguBtn();
     }
 }

@@ -284,7 +284,7 @@ router.put('/:id/confirm', requireAdmin, async (req, res) => {
                     const updatedGamif = await Gamification.findOneAndUpdate(
                         { user_id: tx.user_id },
                         { $inc: { xu: tx.xu_amount, xu_lifetime: tx.xu_amount }, $set: { updated_at: new Date(nowIso) } },
-                        { upsert: true, new: true, setDefaultsOnInsert: true }
+                        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
                     ).lean();
                     if (updatedGamif && updatedGamif.xu !== undefined) {
                         updatedXuValue = updatedGamif.xu;

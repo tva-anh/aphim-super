@@ -18,7 +18,7 @@ const AchievementSchema = new mongoose.Schema({
 }, { _id: false });
 
 const GamificationSchema = new mongoose.Schema({
-    user_id: { type: String, required: true, unique: true, index: true },
+    user_id: { type: String, required: true, unique: true },
 
     // Xu & XP
     xu:               { type: Number, default: 20, min: 0 },

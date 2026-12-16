@@ -13,8 +13,7 @@ const TvPairSessionSchema = new mongoose.Schema({
     code_hash: {
         type: String,
         required: true,
-        unique: true,
-        index: true
+        unique: true
     },
     code_hint: {
         type: String,

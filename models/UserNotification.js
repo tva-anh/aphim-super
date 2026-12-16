@@ -19,7 +19,7 @@ const NotificationItemSchema = new mongoose.Schema({
 }, { _id: false });
 
 const UserNotificationSchema = new mongoose.Schema({
-    user_id:       { type: String, required: true, unique: true, index: true },
+    user_id:       { type: String, required: true, unique: true },
     notifications: { type: [NotificationItemSchema], default: [] },
     deleted_ids:   { type: [String], default: [] },
     updated_at:    { type: Date, default: Date.now }
