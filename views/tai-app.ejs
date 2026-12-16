@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <%
+      const _taTitle = (typeof title !== 'undefined' && title) ? title : 'Tải Ứng Dụng APhim Smart TV & Điện Thoại (4K 2026)';
+      const _taDesc = (typeof metaDescription !== 'undefined' && metaDescription) ? metaDescription : 'Tải ứng dụng APhim cho Android TV, TV Box, Samsung Tizen, LG webOS, iPhone và Android. Xem phim 4K sắc nét, điều khiển Remote mượt mà, đồng bộ qua mã QR.';
+      const _taCanonical = (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/tai-app';
+      const _remote = (typeof tvRemote !== 'undefined' && tvRemote) ? tvRemote : {};
+      const _policy = (typeof tvPolicy !== 'undefined' && tvPolicy) ? tvPolicy : {};
+      const _appVersion = String(_remote.latestAppVersion || (typeof tvPreviewStats !== 'undefined' && tvPreviewStats?.appVersion) || '1.1.0').trim();
+      const _totalMovies = String((typeof tvPreviewStats !== 'undefined' && tvPreviewStats?.totalMoviesLabel) || '27.000+');
+      const _apkUrl = String(_remote.apkDownloadUrl || '').trim();
+      const _hasApkRaw = /^https?:\/\//i.test(_apkUrl);
+      const _pauseTaiAppDownload = (typeof pauseTaiAppDownload !== 'undefined') ? Boolean(pauseTaiAppDownload) : Boolean(_remote.pauseTaiAppDownload);
+      const _apkDownloadActive = _hasApkRaw && !_pauseTaiAppDownload;
+      const _downloaderCode = String((typeof downloaderCode !== 'undefined' ? downloaderCode : (_remote.downloaderCode || '')) || '').trim();
+      const _apkSha256 = String((typeof apkSha256 !== 'undefined' ? apkSha256 : (_remote.apkSha256 || '')) || '').trim();
+      const _apkSizeRaw = String((typeof apkSizeMb !== 'undefined' ? apkSizeMb : (_remote.apkSizeMb || '')) || '').trim();
+      const _apkSizeLabel = _apkSizeRaw ? (/[a-zA-Z]/.test(_apkSizeRaw) ? _apkSizeRaw : (_apkSizeRaw + ' MB')) : '';
+      const _apkShaShort = _apkSha256.length > 16 ? (_apkSha256.slice(0, 8) + '…' + _apkSha256.slice(-6)) : _apkSha256;
+      const _taiAppBanner = String((typeof taiAppBanner !== 'undefined' ? taiAppBanner : (_remote.taiAppBanner || '')) || '').trim();
+
+      const _releaseNotes = String(_remote.releaseNotes || '').trim() || 'Tối ưu tốc độ mở phim 4K sắc nét, điều khiển mượt bằng Remote TV, đồng bộ tủ phim và lịch sử xem tức thì qua mã QR.';
+      const _tvWebUrl = String((typeof tvWebUrl !== 'undefined' && tvWebUrl) ? tvWebUrl : ((typeof tvWebOrigin !== 'undefined' && tvWebOrigin) ? tvWebOrigin : 'https://tv.aphim.store')).trim().replace(/\/+$/, '');
+      const _tvWebHost = _tvWebUrl.replace(/^https?:\/\//i, '');
+      const _siteUrl = String((typeof siteUrl !== 'undefined' && siteUrl) ? siteUrl : 'https://aphim.store').trim().replace(/\/+$/, '');
+      const _siteHost = _siteUrl.replace(/^https?:\/\//i, '');
+
+      const _assets = (typeof taiAppAssets !== 'undefined' && taiAppAssets) ? taiAppAssets : {};
+      const _heroTv = String(_assets.heroTv || '/images/tai-app/cutout-hero-tv.webp');
+      const _heroDevices = String(_assets.heroDevices || '/images/tai-app/cutout-hero-devices.webp');
+      const _mobileTrio = String(_assets.mobileTrio || '/images/tai-app/cutout-mobile-trio.webp');
+      const _tvSolo = String(_assets.tvSolo || '/images/tai-app/cutout-tv-solo.webp');
+      const _laptopPhone = String(_assets.laptopPhone || '/images/tai-app/cutout-laptop-phone.webp');
+      const _cinemaWall = String(_assets.cinemaWall || '/images/tai-app/cutout-cinema-wall.webp');
+
+      const _qrTvSvg = (typeof qrTvSvg !== 'undefined' && qrTvSvg) ? qrTvSvg : ((typeof tvWebQrSvg !== 'undefined' && tvWebQrSvg) ? tvWebQrSvg : '');
+      const _qrApkSvg = (_apkDownloadActive && typeof qrApkSvg !== 'undefined' && qrApkSvg) ? qrApkSvg : '';
+      const _qrActivateSvg = (typeof qrActivateSvg !== 'undefined' && qrActivateSvg) ? qrActivateSvg : ((typeof tvActivateQrSvg !== 'undefined' && tvActivateQrSvg) ? tvActivateQrSvg : '');
+      const _qrSiteSvg = (typeof qrSiteSvg !== 'undefined' && qrSiteSvg) ? qrSiteSvg : '';
+
+      const _rawEnabledTabs = (typeof taiAppEnabledTabs !== 'undefined' && taiAppEnabledTabs && typeof taiAppEnabledTabs === 'object')
+        ? taiAppEnabledTabs
+        : ((_remote && typeof _remote.taiAppEnabledTabs === 'object' && _remote.taiAppEnabledTabs) ? _remote.taiAppEnabledTabs : {});
+      const _tabEnabled = {
+        'android-tv': _rawEnabledTabs.androidTv !== false,
+        'ios': _rawEnabledTabs.ios !== false,
+        'samsung-lg': _rawEnabledTabs.smartTv !== false,
+        'android-phone': _rawEnabledTabs.androidPhone !== false
+      };
+      let _enabledTabList = ['android-tv', 'ios', 'samsung-lg', 'android-phone'].filter((k) => _tabEnabled[k]);
+      if (!_enabledTabList.length) {
+        _enabledTabList = ['android-tv'];
+        _tabEnabled['android-tv'] = true;
+      }
+      const _defaultTab = _enabledTabList[0];
+
+      const _androidTvUsesApkQr = Boolean(_apkDownloadActive && _qrApkSvg);
+      const _mobileQrId = _qrSiteSvg ? 'taQrSite' : (_qrActivateSvg ? 'taQrActivate' : 'taQrTv');
+      const _mobileQrUrl = _qrSiteSvg ? _siteUrl : (_qrActivateSvg ? (_siteUrl + '/tv-activate') : _tvWebUrl);
+      const _mobileQrLabel = _qrSiteSvg
+        ? ('QUÉT MỞ ' + _siteHost.toUpperCase())
+        : (_qrActivateSvg ? 'QUÉT KÍCH HOẠT SMART TV' : ('QUÉT MỞ ' + _tvWebHost.toUpperCase()));
+
+      const _stageCopyMap = {
+        'android-tv': {
+          mode: 'tv',
+          pill: 'ANDROID TV & TV BOX',
+          qrId: _androidTvUsesApkQr ? 'taQrApk' : 'taQrTv',
+          dockLabel: _androidTvUsesApkQr ? 'QUÉT TẢI APK TRỰC TIẾP' : ('QUÉT MỞ ' + _tvWebHost.toUpperCase()),
+          url: _androidTvUsesApkQr ? _apkUrl : _tvWebUrl,
+          hint: _androidTvUsesApkQr
+            ? (_downloaderCode
+                ? ('Quét mã QR hoặc nhập mã Downloader ' + _downloaderCode + ' trên Android TV')
+                : 'Quét mã QR hoặc dán liên kết APK vào Downloader trên Android TV')
+            : 'Quét mã QR hoặc mở trực tiếp địa chỉ này trên Downloader / trình duyệt Smart TV'
+        },
+        'samsung-lg': {
+          mode: 'tv',
+          pill: 'SAMSUNG TIZEN & LG WEBOS',
+          qrId: 'taQrTv',
+          dockLabel: 'QUÉT MỞ ' + _tvWebHost.toUpperCase(),
+          url: _tvWebUrl,
+          hint: 'Mở trực tiếp trên Internet (Samsung) hoặc Web Browser (LG)'
+        },
+        'ios': {
+          mode: 'mobile',
+          pill: 'IPHONE · IPAD · MACBOOK',
+          qrId: _mobileQrId,
+          dockLabel: _mobileQrLabel,
+          url: _mobileQrUrl,
+          hint: _qrSiteSvg
+            ? ('Mở ' + _siteHost + ' trên Safari để thêm ra màn hình chính iPhone / iPad')
+            : 'Quét mã QR để kích hoạt Smart TV nhanh trên iPhone / iPad'
+        },
+        'android-phone': {
+          mode: 'mobile',
+          pill: 'ANDROID MOBILE & CHROME',
+          qrId: _mobileQrId,
+          dockLabel: _mobileQrLabel,
+          url: _mobileQrUrl,
+          hint: _qrSiteSvg
+            ? ('Mở ' + _siteHost + ' trên Chrome để thêm app toàn màn hình & ghép nối Smart TV')
+            : 'Quét mã QR để kích hoạt Smart TV nhanh trên điện thoại Android'
+        }
+      };
+      const _initStage = _stageCopyMap[_defaultTab] || _stageCopyMap['android-tv'];
+      const _hasAnyQr = Boolean(_qrApkSvg || _qrTvSvg || _qrSiteSvg || _qrActivateSvg);
+      const _safeJson = (v) => JSON.stringify(v)
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
+
+      const _maxFree = Number(_policy?.maxRegisteredDevices?.free ?? _policy?.maxRegisteredTvs?.free ?? 1);
+      const _maxVip = Number(_policy?.maxRegisteredDevices?.vip ?? _policy?.maxRegisteredTvs?.vip ?? 3);
+      const _maxVipYear = Number(_policy?.maxRegisteredDevices?.vip_year ?? _policy?.maxRegisteredTvs?.vip_year ?? 5);
+    %>
+    <%- include('partials/head', {
+      title: _taTitle,
+      metaDescription: _taDesc,
+      metaKeywords: 'tải app aphim, aphim smart tv apk, cài aphim lên tivi, aphim android tv, xem phim 4k trên tivi, tv aphim store',
+      canonicalUrl: _taCanonical,
+      schemaData: (typeof schemaData !== 'undefined' && schemaData) ? schemaData : null
+    }) %>
+    <link rel="preload" as="image" href="<%= _heroTv %>" media="(min-width: 768px)" fetchpriority="high">
+    <link rel="preload" as="image" href="<%= _heroDevices %>" media="(min-width: 768px)" fetchpriority="high">
+    <link rel="preload" as="image" href="<%= _mobileTrio %>" media="(max-width: 767px)" fetchpriority="high">
+    <link rel="stylesheet" href="/css/tai-app.css?v=20261216t">
+</head>
+<body class="ta-body font-sans">
+    <%- include('partials/header', { activePage: 'tai-app' }) %>
+
+    <main class="ta-page">
+
+        <% if (_taiAppBanner) { %>
+        <div class="ta-announce-wrap" role="status" aria-live="polite">
+            <div class="ta-announce-banner">
+                <span class="ta-announce-dot" aria-hidden="true"></span>
+                <p class="ta-announce-text"><%= _taiAppBanner %></p>
+            </div>
+        </div>
+        <% } %>
+
+        <!-- 1. ADAPTIVE FLOATING TRANSPARENT HARDWARE HERO -->
+        <section class="ta-hero" id="taHeroStage">
+            <div class="ta-hero-wall" aria-hidden="true">
+                <img
+                    src="<%= _cinemaWall %>"
+                    alt=""
+                    width="1920"
+                    height="720"
+                    decoding="async"
+                    onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/images/tai-app/cutout-cinema-wall.webp';}"
+                />
+            </div>
+
+            <div class="ta-hero-inner">
+                <div class="ta-hero-copy">
+                    <span class="ta-eyebrow">
+                        <span class="ta-eyebrow-dot" aria-hidden="true"></span>
+                        <span>APHIM ĐA NỀN TẢNG &middot; v<%= _appVersion %></span>
+                    </span>
+
+                    <h1 class="ta-title">
+                        Xem APhim <span class="ta-title-gold">4K</span><br>trên mọi màn hình
+                    </h1>
+
+                    <p class="ta-lead">
+                        Smart TV &middot; Máy tính &middot; Điện thoại — Điều khiển mượt bằng Remote TV, đồng bộ tủ phim, quyền lợi VIP và lịch sử xem tức thì chỉ với một chạm quét mã QR.
+                    </p>
+
+                    <% if (_pauseTaiAppDownload) { %>
+                    <div class="ta-hero-pause-notice" role="status" aria-live="polite">
+                        <span class="ta-hero-pause-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                        </span>
+                        <p class="ta-hero-pause-text">
+                            <strong>Tạm dừng tải ứng dụng &amp; gói cài đặt APK</strong> — Quản trị viên đang bảo trì bản cài đặt. Bạn vẫn có thể mở nhanh bản Web TV tại <code class="ta-hero-pause-host"><%= _tvWebHost %></code>.
+                        </p>
+                    </div>
+                    <% } %>
+
+                    <div class="ta-cta-bar">
+                        <% if (_apkDownloadActive) { %>
+                        <a href="<%= _apkUrl %>" class="ta-btn ta-btn-gold" download rel="noopener noreferrer">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            <span class="ta-lbl-desk">Tải Android TV APK (v<%= _appVersion %>)</span>
+                            <span class="ta-lbl-mob">Tải APK TV</span>
+                        </a>
+                        <% } else { %>
+                        <a href="<%= _tvWebUrl %>" target="_blank" rel="noopener noreferrer" class="ta-btn ta-btn-gold">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2.5"/><path d="M8 21h8M12 18v3"/></svg>
+                            <span class="ta-lbl-desk">Mở APhim trên Smart TV</span>
+                            <span class="ta-lbl-mob">Mở APhim TV</span>
+                        </a>
+                        <% } %>
+
+                        <a href="/tv-activate" class="ta-btn ta-btn-secondary">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2"/></svg>
+                            <span class="ta-lbl-desk">Kích hoạt TV bằng mã QR</span>
+                            <span class="ta-lbl-mob">Kích hoạt QR</span>
+                        </a>
+                    </div>
+
+                    <div class="ta-specs" aria-label="Điểm nổi bật">
+                        <span><i class="ta-spec-dot" aria-hidden="true"></i><em class="ta-lbl-desk"><%= _totalMovies %> Phim 4K</em><em class="ta-lbl-mob"><%= _totalMovies %> 4K</em></span>
+                        <span><i class="ta-spec-dot" aria-hidden="true"></i><em class="ta-lbl-desk">Remote TV mượt</em><em class="ta-lbl-mob">Remote mượt</em></span>
+                        <span><i class="ta-spec-dot" aria-hidden="true"></i><em class="ta-lbl-desk">Đồng bộ QR 3 giây</em><em class="ta-lbl-mob">QR 3 giây</em></span>
+                    </div>
+                </div>
+
+                <div class="ta-hero-visual">
+                    <div class="ta-stage-aura" aria-hidden="true"></div>
+
+                    <div class="ta-stage-desktop" id="taParallaxStage">
+                        <div class="ta-stage-floor-shadow" aria-hidden="true"></div>
+                        <img
+                            class="ta-cutout-layer ta-layer-tv"
+                            src="<%= _heroTv %>"
+                            alt="APhim Smart TV 4K OLED"
+                            width="1600"
+                            height="1007"
+                            fetchpriority="high"
+                            decoding="sync"
+                            onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/images/tai-app/cutout-hero-tv.webp';}"
+                        />
+                        <img
+                            class="ta-cutout-layer ta-layer-devices"
+                            src="<%= _heroDevices %>"
+                            alt="APhim trên MacBook Pro và iPhone"
+                            width="1600"
+                            height="1007"
+                            fetchpriority="high"
+                            decoding="sync"
+                            onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/images/tai-app/cutout-hero-devices.webp';}"
+                        />
+                    </div>
+
+                    <div class="ta-stage-mobile">
+                        <div class="ta-stage-floor-shadow ta-stage-floor-mobile" aria-hidden="true"></div>
+                        <img
+                            class="ta-mobile-cutout-img"
+                            src="<%= _mobileTrio %>"
+                            alt="APhim 4K trên Smart TV, MacBook và iPhone"
+                            width="960"
+                            height="1113"
+                            fetchpriority="high"
+                            decoding="async"
+                            onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/images/tai-app/cutout-mobile-trio.webp';}"
+                        />
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. UNIFIED ARCHITECTURAL 2-COLUMN STUDIO SHOWCASE & INSTALL HUB -->
+        <section class="ta-hub-wrap" id="chon-thiet-bi" aria-label="Hướng dẫn tải và cài đặt APhim theo thiết bị">
+            <div class="ta-hub">
+
+                <!-- Clean Segmented Header Bar -->
+                <div class="ta-hub-bar">
+                    <div class="ta-tabs" data-tab-count="<%= _enabledTabList.length %>" role="tablist" aria-label="Chọn nền tảng thiết bị">
+                        <% if (_tabEnabled['android-tv']) { %>
+                        <button type="button" class="ta-tab<%= _defaultTab === 'android-tv' ? ' active' : '' %>" role="tab" aria-selected="<%= _defaultTab === 'android-tv' ? 'true' : 'false' %>" data-ta-tab="android-tv" onclick="taSwitchPlatform('android-tv', this)">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="2" y="4" width="20" height="14" rx="2.5"/><path d="M8 21h8M12 18v3"/></svg>
+                            <span>Android TV &amp; Box</span>
+                        </button>
+                        <% } %>
+                        <% if (_tabEnabled['ios']) { %>
+                        <button type="button" class="ta-tab<%= _defaultTab === 'ios' ? ' active' : '' %>" role="tab" aria-selected="<%= _defaultTab === 'ios' ? 'true' : 'false' %>" data-ta-tab="ios" onclick="taSwitchPlatform('ios', this)">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                            <span>iPhone &amp; iPad</span>
+                        </button>
+                        <% } %>
+                        <% if (_tabEnabled['samsung-lg']) { %>
+                        <button type="button" class="ta-tab<%= _defaultTab === 'samsung-lg' ? ' active' : '' %>" role="tab" aria-selected="<%= _defaultTab === 'samsung-lg' ? 'true' : 'false' %>" data-ta-tab="samsung-lg" onclick="taSwitchPlatform('samsung-lg', this)">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M7 20h10"/><circle cx="12" cy="10.5" r="2"/></svg>
+                            <span>Samsung &amp; LG</span>
+                        </button>
+                        <% } %>
+                        <% if (_tabEnabled['android-phone']) { %>
+                        <button type="button" class="ta-tab<%= _defaultTab === 'android-phone' ? ' active' : '' %>" role="tab" aria-selected="<%= _defaultTab === 'android-phone' ? 'true' : 'false' %>" data-ta-tab="android-phone" onclick="taSwitchPlatform('android-phone', this)">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M10 18h4"/></svg>
+                            <span>Android</span>
+                        </button>
+                        <% } %>
+                    </div>
+
+                    <a href="/tv-activate" class="ta-qr-shortcut">
+                        <span>Đã mở trên TV? Nhập mã kích hoạt &rarr;</span>
+                    </a>
+                </div>
+
+                <!-- Main Balanced 2-Column Workspace (Left Cinema Cutout Stage 40% | Right Content & 3 Step Cards 60%) -->
+                <div class="ta-hub-workspace">
+
+                    <!-- LEFT COLUMN: Full-Height Sculpted Cinema Visual Stage + Live QR Dock -->
+                    <div class="ta-visual-card" id="taVisualCard" data-mode="<%= _initStage.mode %>">
+                        <img
+                            class="ta-visual-wall"
+                            src="<%= _cinemaWall %>"
+                            alt=""
+                            width="1920"
+                            height="720"
+                            loading="lazy"
+                            decoding="async"
+                            aria-hidden="true"
+                            onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/images/tai-app/cutout-cinema-wall.webp';}"
+                        />
+                        <div class="ta-visual-vignette" aria-hidden="true"></div>
+
+                        <div class="ta-visual-top">
+                            <span class="ta-visual-pill" id="taStagePill">
+                                <i class="ta-visual-pill-dot" aria-hidden="true"></i>
+                                <span id="taStagePillText"><%= _initStage.pill %></span>
+                            </span>
+                            <span class="ta-visual-ver">v<%= _appVersion %></span>
+                        </div>
+
+                        <div class="ta-visual-center">
+                            <img
+                                class="ta-stage-cutout ta-stage-cutout-tv<%= _initStage.mode === 'tv' ? ' active' : '' %>"
+                                id="taCutoutTv"
+                                src="<%= _tvSolo %>"
+                                alt="Giao diện APhim 4K trên Smart TV OLED"
+                                width="1200"
+                                height="819"
+                                loading="lazy"
+                                decoding="async"
+                                onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/images/tai-app/cutout-tv-solo.webp';}"
+                            />
+                            <img
+                                class="ta-stage-cutout ta-stage-cutout-mobile<%= _initStage.mode === 'mobile' ? ' active' : '' %>"
+                                id="taCutoutMobile"
+                                src="<%= _laptopPhone %>"
+                                alt="Giao diện APhim trên MacBook Pro và iPhone"
+                                width="1200"
+                                height="377"
+                                loading="lazy"
+                                decoding="async"
+                                onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/images/tai-app/cutout-laptop-phone.webp';}"
+                            />
+                        </div>
+
+                        <!-- Bottom Frosted Dock: Real Scannable QR (Exact 1:1 URL Match) + Copyable Link -->
+                        <div class="ta-visual-dock">
+                            <% if (_hasAnyQr) { %>
+                            <div class="ta-dock-qr" aria-label="Mã QR truy cập nhanh">
+                                <% if (_qrApkSvg) { %>
+                                <div class="ta-dock-qr-box<%= _initStage.qrId === 'taQrApk' ? ' active' : '' %>" id="taQrApk"><%- _qrApkSvg %></div>
+                                <% } %>
+                                <% if (_qrTvSvg) { %>
+                                <div class="ta-dock-qr-box<%= _initStage.qrId === 'taQrTv' ? ' active' : '' %>" id="taQrTv"><%- _qrTvSvg %></div>
+                                <% } %>
+                                <% if (_qrSiteSvg) { %>
+                                <div class="ta-dock-qr-box<%= _initStage.qrId === 'taQrSite' ? ' active' : '' %>" id="taQrSite"><%- _qrSiteSvg %></div>
+                                <% } %>
+                                <% if (_qrActivateSvg && !_qrSiteSvg) { %>
+                                <div class="ta-dock-qr-box<%= _initStage.qrId === 'taQrActivate' ? ' active' : '' %>" id="taQrActivate"><%- _qrActivateSvg %></div>
+                                <% } %>
+                            </div>
+                            <% } %>
+
+                            <div class="ta-dock-info">
+                                <span class="ta-dock-label" id="taDockLabel"><%= _initStage.dockLabel %></span>
+                                <div class="ta-dock-copy">
+                                    <span class="ta-dock-url" id="taDockUrl"><%= _initStage.url %></span>
+                                    <button type="button" class="ta-dock-copy-btn" onclick="taCopyLink('taDockUrl', this)">Sao chép</button>
+                                </div>
+                                <span class="ta-dock-hint" id="taDockHint"><%= _initStage.hint %></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- RIGHT COLUMN: Platform Details + Action Pills + 3-Card Horizontal Guide -->
+                    <div class="ta-panels-col">
+
+                        <!-- PANEL 1: ANDROID TV & TV BOX -->
+                        <% if (_tabEnabled['android-tv']) { %>
+                        <div class="ta-panel<%= _defaultTab === 'android-tv' ? ' active' : '' %>" id="taPanel-android-tv" role="tabpanel">
+                            <div class="ta-panel-head">
+                                <div class="ta-panel-meta">
+                                    <span class="ta-panel-meta-dot" aria-hidden="true"></span>
+                                    <span>Phiên bản v<%= _appVersion %> &middot; <%= _apkDownloadActive ? 'Tệp cài đặt APK chính thức' : (_pauseTaiAppDownload ? 'Tạm bảo trì link tải APK' : 'Tối ưu 10-foot cho Remote TV') %></span>
+                                </div>
+                                <h2 class="ta-panel-title">Cài APhim trên Android TV &amp; TV Box</h2>
+                                <p class="ta-panel-desc">
+                                    Tương thích mượt mà với Sony, TCL, Xiaomi, Casper, Coocaa, Hisense, Mi Box, FPT Play Box và Nvidia Shield.
+                                </p>
+                                <p class="ta-release-note"><%= _releaseNotes %></p>
+
+                                <% if (_pauseTaiAppDownload) { %>
+                                <div class="ta-apk-pause-note" role="status">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                                    <span>Tạm bảo trì link tải APK — Bạn có thể mở ngay bản <b>Web TV 4K (<%= _tvWebHost %>)</b> hoàn toàn mượt mà bằng Remote.</span>
+                                </div>
+                                <% } %>
+
+                                <% if (_downloaderCode || _apkSizeLabel || _apkSha256) { %>
+                                <div class="ta-apk-meta-bar" aria-label="Thông tin cài đặt và xác thực APK">
+                                    <% if (_downloaderCode) { %>
+                                    <span class="ta-meta-chip ta-meta-chip-gold">
+                                        <span class="ta-meta-k">Mã Downloader:</span>
+                                        <code id="taDownloaderCode" class="ta-meta-v"><%= _downloaderCode %></code>
+                                        <button type="button" class="ta-meta-copy-btn" onclick="taCopyLink('taDownloaderCode', this)">Chép</button>
+                                    </span>
+                                    <% } %>
+                                    <% if (_apkSizeLabel) { %>
+                                    <span class="ta-meta-chip">
+                                        <span class="ta-meta-k">Dung lượng:</span>
+                                        <span class="ta-meta-v"><%= _apkSizeLabel %></span>
+                                    </span>
+                                    <% } %>
+                                    <% if (_apkSha256) { %>
+                                    <span class="ta-meta-chip">
+                                        <span class="ta-meta-k">SHA-256:</span>
+                                        <code id="taApkSha256" class="ta-meta-v" data-copy-value="<%= _apkSha256 %>" title="<%= _apkSha256 %>"><%= _apkShaShort %></code>
+                                        <button type="button" class="ta-meta-copy-btn" onclick="taCopyLink('taApkSha256', this)">Chép</button>
+                                    </span>
+                                    <% } %>
+                                </div>
+                                <% } %>
+
+                                <div class="ta-panel-actions">
+                                    <% if (_apkDownloadActive) { %>
+                                    <a href="<%= _apkUrl %>" class="ta-btn ta-btn-gold" download rel="noopener noreferrer"><span class="ta-lbl-desk">Tải tệp APhim-TV.apk</span><span class="ta-lbl-mob">Tải APK TV</span></a>
+                                    <a href="<%= _tvWebUrl %>" target="_blank" rel="noopener noreferrer" class="ta-btn ta-btn-subtle"><span class="ta-lbl-desk">Mở bản Web TV</span><span class="ta-lbl-mob">Mở Web TV</span></a>
+                                    <% } else { %>
+                                    <a href="<%= _tvWebUrl %>" target="_blank" rel="noopener noreferrer" class="ta-btn ta-btn-gold"><span class="ta-lbl-desk">Mở APhim TV (<%= _tvWebHost %>)</span><span class="ta-lbl-mob">Mở APhim TV</span></a>
+                                    <a href="/tv-activate" class="ta-btn ta-btn-subtle"><span class="ta-lbl-desk">Kích hoạt bằng mã QR</span><span class="ta-lbl-mob">Kích hoạt QR</span></a>
+                                    <% } %>
+                                </div>
+                            </div>
+
+                            <div class="ta-steps-grid">
+                                <article class="ta-step-card">
+                                    <span class="ta-step-badge">01</span>
+                                    <strong>Cài Downloader trên CH Play</strong>
+                                    <p>Mở Google Play trên tivi, tìm và tải miễn phí ứng dụng <b>Downloader by AFTVnews</b>.</p>
+                                </article>
+                                <article class="ta-step-card">
+                                    <span class="ta-step-badge">02</span>
+                                    <strong><%= _downloaderCode ? 'Nhập mã Downloader & bấm Go' : 'Nhập địa chỉ & bấm Go' %></strong>
+                                    <p>Mở Downloader, nhập <% if (_downloaderCode) { %>mã <b><%= _downloaderCode %></b><% if (_apkDownloadActive) { %> (hoặc link APK)<% } %><% } else if (_apkDownloadActive) { %>liên kết APK ở khung truy cập nhanh<% } else { %><b><%= _tvWebHost %></b><% } %> rồi bấm <b>Go</b> bằng Remote.</p>
+                                </article>
+                                <article class="ta-step-card">
+                                    <span class="ta-step-badge">03</span>
+                                    <strong>Cài đặt &amp; quét QR 3 giây</strong>
+                                    <p>Bật quyền cài cho <b>Downloader</b> &rsaquo; chọn <b>Cài đặt</b> &rsaquo; quét QR đồng bộ tủ phim và VIP.</p>
+                                </article>
+                            </div>
+                        </div>
+                        <% } %>
+
+                        <!-- PANEL 2: SAMSUNG TIZEN & LG WEBOS -->
+                        <% if (_tabEnabled['samsung-lg']) { %>
+                        <div class="ta-panel<%= _defaultTab === 'samsung-lg' ? ' active' : '' %>" id="taPanel-samsung-lg" role="tabpanel">
+                            <div class="ta-panel-head">
+                                <div class="ta-panel-meta">
+                                    <span class="ta-panel-meta-dot" aria-hidden="true"></span>
+                                    <span>Samsung Tizen OS &amp; LG webOS &middot; Không cần cài tệp</span>
+                                </div>
+                                <h2 class="ta-panel-title">Xem APhim trên Samsung &amp; LG Smart TV</h2>
+                                <p class="ta-panel-desc">
+                                    Mở trực tiếp địa chỉ chuyên dụng dành riêng cho màn hình lớn ngay trên trình duyệt có sẵn — hỗ trợ đầy đủ Remote và Magic Remote.
+                                </p>
+
+                                <div class="ta-panel-actions">
+                                    <a href="<%= _tvWebUrl %>" target="_blank" rel="noopener noreferrer" class="ta-btn ta-btn-gold"><span class="ta-lbl-desk">Mở <%= _tvWebHost %> ngay</span><span class="ta-lbl-mob">Mở Web TV 4K</span></a>
+                                    <a href="/tv-activate" class="ta-btn ta-btn-subtle"><span class="ta-lbl-desk">Nhập mã 6 ký tự trên điện thoại</span><span class="ta-lbl-mob">Nhập mã 6 số</span></a>
+                                </div>
+                            </div>
+
+                            <div class="ta-steps-grid">
+                                <article class="ta-step-card">
+                                    <span class="ta-step-badge">01</span>
+                                    <strong>Mở trình duyệt có sẵn</strong>
+                                    <p>Chọn ứng dụng <b>Internet</b> (Samsung) hoặc <b>Web Browser</b> (LG) ngay trên màn hình chính TV.</p>
+                                </article>
+                                <article class="ta-step-card">
+                                    <span class="ta-step-badge">02</span>
+                                    <strong>Truy cập <%= _tvWebHost %></strong>
+                                    <p>Giao diện Smart TV 4K tự căn chuẩn khung 16:9 và tự kích hoạt điều hướng bằng phím mũi tên Remote.</p>
+                                </article>
+                                <article class="ta-step-card">
+                                    <span class="ta-step-badge">03</span>
+                                    <strong>Ghim ra màn hình chính</strong>
+                                    <p>Chọn dấu trang (Bookmark) hoặc <b>Thêm vào MH chính</b> để mở 1 chạm như ứng dụng gốc.</p>
+                                </article>
+                            </div>
+                        </div>
+                        <% } %>
+
+                        <!-- PANEL 3: IPHONE / IPAD -->
+                        <% if (_tabEnabled['ios']) { %>
+                        <div class="ta-panel<%= _defaultTab === 'ios' ? ' active' : '' %>" id="taPanel-ios" role="tabpanel">
+                            <div class="ta-panel-head">
+                                <div class="ta-panel-meta">
+                                    <span class="ta-panel-meta-dot" aria-hidden="true"></span>
+                                    <span>iOS &amp; iPadOS &middot; Toàn màn hình mượt mà</span>
+                                </div>
+                                <h2 class="ta-panel-title">Thêm APhim ra màn hình chính iPhone &amp; iPad</h2>
+                                <p class="ta-panel-desc">
+                                    Mở nhanh như ứng dụng gốc, không tốn dung lượng bộ nhớ, xem mượt 4K và quét mã QR kích hoạt Smart TV chỉ trong 3 giây.
+                                </p>
+
+                                <div class="ta-panel-actions">
+                                    <button type="button" onclick="if(typeof aphimOpenGuide==='function') aphimOpenGuide();" class="ta-btn ta-btn-gold"><span class="ta-lbl-desk">Xem ảnh hướng dẫn chi tiết</span><span class="ta-lbl-mob">Xem hướng dẫn</span></button>
+                                    <a href="/tv-activate" class="ta-btn ta-btn-subtle"><span class="ta-lbl-desk">Quét QR kết nối TV</span><span class="ta-lbl-mob">Quét QR TV</span></a>
+                                </div>
+                            </div>
+
+                            <div class="ta-steps-grid">
+                                <article class="ta-step-card">
+                                    <span class="ta-step-badge">01</span>
+                                    <strong>Mở <%= _siteHost %> trên Safari</strong>
+                                    <p>Truy cập trang chủ APhim trực tiếp bằng trình duyệt Safari mặc định trên iPhone hoặc iPad.</p>
+                                </article>
+                                <article class="ta-step-card">
+                                    <span class="ta-step-badge">02</span>
+                                    <strong>Chạm biểu tượng Chia sẻ</strong>
+                                    <p>Nhấn nút ô vuông có mũi tên hướng lên nằm ở thanh công cụ dưới cùng (góc trên phải trên iPad).</p>
+                                </article>
+                                <article class="ta-step-card">
+                                    <span class="ta-step-badge">03</span>
+                                    <strong>Thêm vào màn hình chính</strong>
+                                    <p>Chọn <b>Thêm vào MH chính</b> &rsaquo; bấm <b>Thêm</b> để mở xem toàn màn hình gọn gàng.</p>
+                                </article>
+                            </div>
+                        </div>
+                        <% } %>
+
+                        <!-- PANEL 4: ĐIỆN THOẠI ANDROID -->
+                        <% if (_tabEnabled['android-phone']) { %>
+                        <div class="ta-panel<%= _defaultTab === 'android-phone' ? ' active' : '' %>" id="taPanel-android-phone" role="tabpanel">
+                            <div class="ta-panel-head">
+                                <div class="ta-panel-meta">
+                                    <span class="ta-panel-meta-dot" aria-hidden="true"></span>
+                                    <span>Android Mobile &middot; Cài trong 3 giây qua Chrome</span>
+                                </div>
+                                <h2 class="ta-panel-title">Cài ứng dụng APhim trên điện thoại Android</h2>
+                                <p class="ta-panel-desc">
+                                    Hoạt động mượt trên Samsung, Xiaomi, OPPO, Vivo, Realme — chạy toàn màn hình không thanh địa chỉ và đồng bộ tức thì với Smart TV.
+                                </p>
+
+                                <div class="ta-panel-actions">
+                                    <button type="button" onclick="if(typeof aphimOpenGuide==='function') aphimOpenGuide();" class="ta-btn ta-btn-gold"><span class="ta-lbl-desk">Xem ảnh hướng dẫn chi tiết</span><span class="ta-lbl-mob">Xem hướng dẫn</span></button>
+                                    <a href="/tv-activate" class="ta-btn ta-btn-subtle"><span class="ta-lbl-desk">Kích hoạt Smart TV</span><span class="ta-lbl-mob">Kích hoạt TV</span></a>
+                                </div>
+                            </div>
+
+                            <div class="ta-steps-grid">
+                                <article class="ta-step-card">
+                                    <span class="ta-step-badge">01</span>
+                                    <strong>Mở <%= _siteHost %> trên Chrome</strong>
+                                    <p>Đăng nhập tài khoản APhim để đồng bộ tủ phim yêu thích, lịch sử xem và quyền lợi VIP.</p>
+                                </article>
+                                <article class="ta-step-card">
+                                    <span class="ta-step-badge">02</span>
+                                    <strong>Chọn menu 3 chấm (&vellip;)</strong>
+                                    <p>Chạm biểu tượng 3 chấm góc trên phải trình duyệt &rsaquo; chọn <b>Cài đặt ứng dụng</b>.</p>
+                                </article>
+                                <article class="ta-step-card">
+                                    <span class="ta-step-badge">03</span>
+                                    <strong>Xác nhận &amp; mở một chạm</strong>
+                                    <p>Biểu tượng APhim xuất hiện trong ngăn ứng dụng, chạy toàn màn hình mượt như app gốc.</p>
+                                </article>
+                            </div>
+                        </div>
+                        <% } %>
+
+                    </div>
+                </div>
+
+                <!-- COMPACT INLINE FAQ STRIP (Inside the exact same Hub) -->
+                <div class="ta-faq-strip">
+                    <div class="ta-faq-label">Giải đáp nhanh</div>
+                    <div class="ta-faq-grid">
+                        <details class="ta-faq-item">
+                            <summary>
+                                <span>Một tài khoản đăng nhập được bao nhiêu Smart TV?</span>
+                                <span class="ta-faq-plus" aria-hidden="true">+</span>
+                            </summary>
+                            <div class="ta-faq-body">
+                                Tài khoản Thành viên Miễn phí kết nối tối đa <b><%= _maxFree %> Smart TV</b>, VIP Tháng tối đa <b><%= _maxVip %> Smart TV</b> và VIP Năm lên tới <b><%= _maxVipYear %> Smart TV</b>.
+                            </div>
+                        </details>
+
+                        <details class="ta-faq-item">
+                            <summary>
+                                <span>TV Samsung / LG không dùng tệp Android thì xem sao?</span>
+                                <span class="ta-faq-plus" aria-hidden="true">+</span>
+                            </summary>
+                            <div class="ta-faq-body">
+                                Chỉ cần mở trình duyệt web có sẵn trên TV, vào <b><%= _tvWebHost %></b> và ghim ra màn hình chính để xem 4K mượt bằng Remote.
+                            </div>
+                        </details>
+
+                        <details class="ta-faq-item">
+                            <summary>
+                                <span>Phim xem dở trên điện thoại có tự phát tiếp trên TV?</span>
+                                <span class="ta-faq-plus" aria-hidden="true">+</span>
+                            </summary>
+                            <div class="ta-faq-body">
+                                Có. Chỉ cần quét mã QR đăng nhập cùng tài khoản APhim, lịch sử xem, tủ phim yêu thích và quyền lợi VIP tự đồng bộ chính xác từng giây.
+                            </div>
+                        </details>
+
+                        <details class="ta-faq-item">
+                            <summary>
+                                <span>Android TV hỏi quyền &ldquo;Nguồn không xác định&rdquo; xử lý sao?</span>
+                                <span class="ta-faq-plus" aria-hidden="true">+</span>
+                            </summary>
+                            <div class="ta-faq-body">
+                                Vào <b>Cài đặt &rsaquo; Ứng dụng &rsaquo; Quyền truy cập đặc biệt &rsaquo; Cài đặt ứng dụng không xác định</b> rồi bật cho phép <b>Downloader</b>.
+                            </div>
+                        </details>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <%- include('partials/footer', { activePage: 'tai-app' }) %>
+
+    <script>
+        var TA_DEFAULT_TAB = <%- _safeJson(_defaultTab) %>;
+        var TA_STAGE_COPY = <%- _safeJson(_stageCopyMap) %>;
+
+        function taSwitchPlatform(tabKey, btnEl) {
+            document.querySelectorAll('.ta-tab').forEach(function (b) {
+                var active = btnEl ? b === btnEl : b.getAttribute('data-ta-tab') === tabKey;
+                b.classList.toggle('active', active);
+                b.setAttribute('aria-selected', String(active));
+            });
+            document.querySelectorAll('.ta-panel').forEach(function (p) {
+                p.classList.toggle('active', p.id === 'taPanel-' + tabKey);
+            });
+
+            var meta = TA_STAGE_COPY[tabKey] || TA_STAGE_COPY[TA_DEFAULT_TAB] || TA_STAGE_COPY['android-tv'];
+            if (!meta) return;
+            var card = document.getElementById('taVisualCard');
+            var pillText = document.getElementById('taStagePillText');
+            var dockLabel = document.getElementById('taDockLabel');
+            var dockUrl = document.getElementById('taDockUrl');
+            var dockHint = document.getElementById('taDockHint');
+            var tvImg = document.getElementById('taCutoutTv');
+            var mobImg = document.getElementById('taCutoutMobile');
+
+            if (card) card.setAttribute('data-mode', meta.mode);
+            if (pillText) pillText.textContent = meta.pill;
+            if (dockLabel) dockLabel.textContent = meta.dockLabel;
+            if (dockUrl) dockUrl.textContent = meta.url;
+            if (dockHint) dockHint.textContent = meta.hint;
+            if (tvImg) tvImg.classList.toggle('active', meta.mode === 'tv');
+            if (mobImg) mobImg.classList.toggle('active', meta.mode === 'mobile');
+
+            document.querySelectorAll('.ta-dock-qr-box').forEach(function (box) {
+                box.classList.toggle('active', box.id === meta.qrId);
+            });
+        }
+
+        function taCopyLink(elId, btnEl) {
+            var el = document.getElementById(elId);
+            var text = el ? ((el.getAttribute('data-copy-value') || el.textContent) || '').trim() : '';
+            if (!text) return;
+            var done = function () {
+                if (!btnEl) return;
+                var orig = btnEl.dataset.origLabel || btnEl.textContent;
+                btnEl.dataset.origLabel = orig;
+                btnEl.textContent = 'Đã chép ✓';
+                setTimeout(function () { btnEl.textContent = orig; }, 1800);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(done).catch(done);
+            } else {
+                var inp = document.createElement('input');
+                inp.value = text;
+                document.body.appendChild(inp);
+                inp.select();
+                try { document.execCommand('copy'); } catch (_) {}
+                inp.remove();
+                done();
+            }
+        }
+
+        (function () {
+            var hero = document.getElementById('taHeroStage');
+            var stage = document.getElementById('taParallaxStage');
+            if (!hero || !stage) return;
+            if (window.matchMedia && (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !window.matchMedia('(pointer: fine)').matches)) return;
+
+            var raf = 0;
+            var tx = 0, ty = 0;
+            function apply() {
+                raf = 0;
+                stage.style.setProperty('--ta-px', tx.toFixed(3));
+                stage.style.setProperty('--ta-py', ty.toFixed(3));
+            }
+            hero.addEventListener('pointermove', function (e) {
+                var r = hero.getBoundingClientRect();
+                if (!r.width || !r.height) return;
+                tx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+                ty = ((e.clientY - r.top) / r.height - 0.5) * 2;
+                if (!raf) raf = requestAnimationFrame(apply);
+            });
+            hero.addEventListener('pointerleave', function () {
+                tx = 0; ty = 0;
+                if (!raf) raf = requestAnimationFrame(apply);
+            });
+        })();
+    </script>
+</body>
+</html>

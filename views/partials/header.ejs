@@ -1,6 +1,58 @@
 <%- include('splash-screen') %>
 <link rel="stylesheet" href="/css/noel-theme.css?v=20261201a" />
 <link rel="stylesheet" href="/css/header-shell.css?v=20261205e" />
+<style>
+    #sofa-header .sofa-nav-item.tai-app-nav-link {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+        white-space: nowrap !important;
+        transition: color 0.16s ease !important;
+    }
+    #sofa-header .sofa-nav-item.tai-app-nav-link .tai-app-nav-icon {
+        flex-shrink: 0;
+        color: currentColor;
+        opacity: 0.92;
+        transition: color 0.16s ease, opacity 0.16s ease, transform 0.16s ease;
+    }
+    #sofa-header .sofa-nav-item.tai-app-nav-link:hover,
+    #sofa-header .sofa-nav-item.tai-app-nav-link.active {
+        color: #fcd576 !important;
+    }
+    #sofa-header .sofa-nav-item.tai-app-nav-link.active {
+        font-weight: 700 !important;
+    }
+    #sofa-header .sofa-nav-item.tai-app-nav-link:hover .tai-app-nav-icon,
+    #sofa-header .sofa-nav-item.tai-app-nav-link.active .tai-app-nav-icon {
+        color: currentColor;
+        opacity: 1;
+        transform: translateY(-0.5px);
+    }
+    html.light-mode #sofa-header .sofa-nav-item.tai-app-nav-link:hover,
+    html.light-mode #sofa-header .sofa-nav-item.tai-app-nav-link.active {
+        color: #d97706 !important;
+    }
+    @media (min-width: 1024px) {
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item.tai-app-nav-link .tai-app-nav-icon,
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-nav-item.tai-app-nav-link .tai-app-nav-icon,
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-nav-item.tai-app-nav-link .tai-app-nav-icon {
+            filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55));
+        }
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item.tai-app-nav-link:hover,
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-nav-item.tai-app-nav-link:hover,
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-nav-item.tai-app-nav-link:hover,
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item.tai-app-nav-link.active,
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-nav-item.tai-app-nav-link.active,
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-nav-item.tai-app-nav-link.active {
+            color: #fcd576 !important;
+        }
+    }
+</style>
+
+<%
+    const _hideTaiApp = (typeof tvPauseTaiAppDownload !== 'undefined' && tvPauseTaiAppDownload);
+    const _hideTvActivate = (typeof tvPausePairing !== 'undefined' && tvPausePairing) || (typeof tvMaintenanceMode !== 'undefined' && tvMaintenanceMode);
+%>
 
 <span id="site-header-scroll-marker" class="site-header-scroll-marker" aria-hidden="true"></span>
 
@@ -63,6 +115,21 @@
                                     <div class="sofa-logo-dd-desc">Tập ngắn, dọc, kịch tính</div>
                                 </div>
                             </a>
+
+                            <% if (!_hideTaiApp) { %>
+                            <a href="/tai-app" class="sofa-logo-dd-item" title="Tải ứng dụng APhim cho Smart TV & Điện thoại">
+                                <div class="sofa-logo-dd-icon-wrap sofa-dd-gold" style="display:flex;align-items:center;justify-content:center;color:#fcd576;">
+                                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2.5"/><path d="M8 21h8M12 18v3"/></svg>
+                                </div>
+                                <div class="sofa-logo-dd-info">
+                                    <div class="sofa-logo-dd-name">
+                                        <span>APhim Smart TV</span>
+                                        <span class="sofa-dd-active-chip" style="background:rgba(252,213,118,0.18);color:#fcd576;">APK / TV</span>
+                                    </div>
+                                    <div class="sofa-logo-dd-desc">Cài Android TV, Samsung, LG &amp; QR</div>
+                                </div>
+                            </a>
+                            <% } %>
                         </div>
                     </div>
                 </div>
@@ -253,9 +320,14 @@
 
                 <a href="/lien-he" class="sofa-nav-item" title="Cộng đồng & Hỗ trợ APhim">Cộng đồng</a>
 
-                <a href="/phim-bo" class="sofa-nav-item" title="Lịch chiếu phim bộ đang phát sóng">Lịch chiếu</a>
-
                 <a href="/phim-song-ngu" class="sofa-nav-item <%= (typeof activePage !== 'undefined' && activePage === 'phim-song-ngu') ? 'active' : '' %>" style="color: #f59e0b; font-weight: 700;" title="Xem phim Song Ngữ Anh - Việt Full HD">Song Ngữ</a>
+
+                <% if (!_hideTaiApp) { %>
+                <a href="/tai-app" class="sofa-nav-item tai-app-nav-link <%= (typeof activePage !== 'undefined' && activePage === 'tai-app') ? 'active' : '' %>" title="Tải ứng dụng APhim cho Smart TV, Android TV APK & Điện thoại">
+                    <svg class="tai-app-nav-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2.5"/><path d="M8 21h8M12 18v3"/></svg>
+                    <span>Tải App</span>
+                </a>
+                <% } %>
             <% } %>
             </nav>
         </div>
@@ -535,6 +607,18 @@
             </a>
             <a href="/lien-he" class="drawer-pill-btn" title="Cộng đồng & Hỗ trợ APhim">Cộng Đồng</a>
             <a href="/phim-song-ngu" class="drawer-pill-btn <%= (typeof activePage !== 'undefined' && activePage === 'phim-song-ngu') ? 'active' : '' %>" style="color: #f59e0b; font-weight: 700;" title="Phim Song Ngữ Anh Việt">Song Ngữ</a>
+            <% if (!_hideTaiApp) { %>
+            <a href="/tai-app" class="drawer-pill-btn <%= (typeof activePage !== 'undefined' && activePage === 'tai-app') ? 'active' : '' %>" title="Tải ứng dụng APhim cho Smart TV & Điện thoại" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;color:#d97706;font-weight:700;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2.5"/><path d="M8 21h8M12 18v3"/></svg>
+                <span>Tải App &amp; TV</span>
+            </a>
+            <% } %>
+            <% if (!_hideTvActivate) { %>
+            <a href="/tv-activate" rel="nofollow" class="drawer-pill-btn" title="Quét QR hoặc nhập mã 6 ký tự kích hoạt Smart TV" style="display:inline-flex;align-items:center;justify-content:center;gap:6px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg>
+                <span>Kích Hoạt TV</span>
+            </a>
+            <% } %>
         </div>
     </div>
 </div>
@@ -544,7 +628,7 @@
 
 <script src="/js/header-shell.js?v=20261212tg1" defer></script>
 
-<% if (typeof activePage === 'undefined' || activePage !== 'phim-ngan') { %>
+<% if (typeof activePage === 'undefined' || (activePage !== 'phim-ngan' && activePage !== 'tai-app')) { %>
 <%- include('ads-cat') %>
 <%- include('ads-top') %>
 <% } %>

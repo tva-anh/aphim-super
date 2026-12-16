@@ -5,7 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#07080C">
+    <%
+      const _defaultTvAuthWallUrl = 'https://pub-8f3b918d77aa4174a8b7af09fda29a8a.r2.dev/brand/tai-app/aphim-ecosystem-16x9-v1.webp';
+      const _rawTvAuthWallUrl = (typeof tvAuthWallUrl === 'string' && tvAuthWallUrl.trim())
+        ? tvAuthWallUrl.trim()
+        : '';
+      const _tvAuthWallUrl = (_rawTvAuthWallUrl && !_rawTvAuthWallUrl.includes('streaming-4k-wall-16x9-v1'))
+        ? _rawTvAuthWallUrl
+        : _defaultTvAuthWallUrl;
+    %>
     <title>Kết Nối Smart TV — APhim</title>
+    <link rel="preload" as="image" href="<%= _tvAuthWallUrl %>" fetchpriority="high">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -61,15 +71,28 @@
             pointer-events: none;
         }
 
+        .poster-wall-img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center center;
+            display: block;
+            filter: brightness(1.06) saturate(1.1);
+            transform: scale(1.02);
+            user-select: none;
+        }
+
         .poster-wall {
             position: absolute;
-            top: -18%;
-            left: -18%;
-            width: 136%;
-            height: 136%;
+            top: -16%;
+            left: -16%;
+            width: 132%;
+            height: 132%;
             display: grid;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
-            gap: 8px;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 10px;
             transform: rotate(-11deg) scale(1.06);
             transform-origin: center center;
             will-change: transform;
@@ -79,15 +102,14 @@
             min-width: 0;
             display: flex;
             flex-direction: column;
-            gap: 8px;
+            gap: 10px;
         }
 
-        /* Mobile 5-column vertical stagger */
+        /* Mobile (<= 640px): 4 staggered columns (16 lightweight tiles) */
         .poster-col:nth-child(1) { transform: translateY(0px); }
-        .poster-col:nth-child(2) { transform: translateY(-36px); }
-        .poster-col:nth-child(3) { transform: translateY(-14px); }
-        .poster-col:nth-child(4) { transform: translateY(-48px); }
-        .poster-col:nth-child(5) { transform: translateY(-22px); }
+        .poster-col:nth-child(2) { transform: translateY(-42px); }
+        .poster-col:nth-child(3) { transform: translateY(-16px); }
+        .poster-col:nth-child(4) { transform: translateY(-54px); }
 
         .poster-tile {
             width: 100%;
@@ -117,61 +139,55 @@
             pointer-events: none;
             background: radial-gradient(
                 ellipse 68% 62% at 50% 50%,
-                rgba(7, 8, 12, 0.34) 0%,
-                rgba(7, 8, 12, 0.16) 64%,
-                rgba(7, 8, 12, 0.42) 100%
+                rgba(7, 8, 12, 0.38) 0%,
+                rgba(7, 8, 12, 0.20) 64%,
+                rgba(7, 8, 12, 0.46) 100%
             );
         }
 
-        /* Tablet (768px - 1199px): 7 dense staggered columns (42 posters) */
-        @media (min-width: 768px) {
+        /* Tablet (641px - 1199px): 5 staggered columns (20 lightweight tiles) */
+        @media (min-width: 641px) {
             .poster-wall {
-                top: -21%;
-                left: -14%;
-                width: 128%;
-                height: 142%;
-                grid-template-columns: repeat(7, minmax(0, 1fr));
-                gap: 10px;
+                top: -19%;
+                left: -13%;
+                width: 126%;
+                height: 138%;
+                grid-template-columns: repeat(5, minmax(0, 1fr));
+                gap: 11px;
             }
 
             .poster-col {
-                gap: 10px;
+                gap: 11px;
             }
 
             .poster-col:nth-child(1) { transform: translateY(0px); }
-            .poster-col:nth-child(2) { transform: translateY(-58px); }
+            .poster-col:nth-child(2) { transform: translateY(-56px); }
             .poster-col:nth-child(3) { transform: translateY(-18px); }
-            .poster-col:nth-child(4) { transform: translateY(-76px); }
-            .poster-col:nth-child(5) { transform: translateY(-30px); }
-            .poster-col:nth-child(6) { transform: translateY(-68px); }
-            .poster-col:nth-child(7) { transform: translateY(-14px); }
+            .poster-col:nth-child(4) { transform: translateY(-72px); }
+            .poster-col:nth-child(5) { transform: translateY(-28px); }
         }
 
-        /* Desktop (>= 1200px): 10 dense staggered columns (70 vivid posters) */
+        /* Desktop (>= 1200px): 6 staggered columns (24 lightweight tiles) */
         @media (min-width: 1200px) {
             .poster-wall {
-                top: -24%;
-                left: -11%;
-                width: 122%;
-                height: 148%;
-                grid-template-columns: repeat(10, minmax(0, 1fr));
-                gap: 11px;
+                top: -22%;
+                left: -10%;
+                width: 120%;
+                height: 144%;
+                grid-template-columns: repeat(6, minmax(0, 1fr));
+                gap: 12px;
             }
 
             .poster-col {
-                gap: 11px;
+                gap: 12px;
             }
 
             .poster-col:nth-child(1) { transform: translateY(0px); }
-            .poster-col:nth-child(2) { transform: translateY(-72px); }
-            .poster-col:nth-child(3) { transform: translateY(-20px); }
-            .poster-col:nth-child(4) { transform: translateY(-96px); }
-            .poster-col:nth-child(5) { transform: translateY(-38px); }
-            .poster-col:nth-child(6) { transform: translateY(-84px); }
-            .poster-col:nth-child(7) { transform: translateY(-16px); }
-            .poster-col:nth-child(8) { transform: translateY(-68px); }
-            .poster-col:nth-child(9) { transform: translateY(-28px); }
-            .poster-col:nth-child(10) { transform: translateY(-88px); }
+            .poster-col:nth-child(2) { transform: translateY(-68px); }
+            .poster-col:nth-child(3) { transform: translateY(-22px); }
+            .poster-col:nth-child(4) { transform: translateY(-86px); }
+            .poster-col:nth-child(5) { transform: translateY(-34px); }
+            .poster-col:nth-child(6) { transform: translateY(-76px); }
         }
 
         /* ==========================================
@@ -200,9 +216,9 @@
             overflow: hidden;
             background: linear-gradient(
                 158deg,
-                rgba(255, 255, 255, 0.15) 0%,
-                rgba(22, 26, 38, 0.42) 48%,
-                rgba(11, 14, 22, 0.54) 100%
+                rgba(15, 18, 28, 0.72) 0%,
+                rgba(17, 21, 33, 0.68) 48%,
+                rgba(11, 14, 22, 0.78) 100%
             );
             backdrop-filter: blur(26px) saturate(165%);
             -webkit-backdrop-filter: blur(26px) saturate(165%);
@@ -210,9 +226,9 @@
             border-radius: 24px;
             padding: 24px 18px 22px;
             box-shadow:
-                inset 0 1px 1px rgba(255, 255, 255, 0.36),
+                inset 0 1px 1px rgba(255, 255, 255, 0.34),
                 inset 0 -1px 0 rgba(255, 255, 255, 0.08),
-                0 28px 72px rgba(0, 0, 0, 0.56);
+                0 28px 72px rgba(0, 0, 0, 0.62);
         }
 
         .card::before {
@@ -1273,19 +1289,612 @@
                 max-width: 432px;
             }
         }
+
+        /* ==========================================
+           GÓI 1-3 ENHANCEMENTS: NAVIGATION, COUNTDOWN,
+           RISK WARNINGS, MAINTENANCE, DEVICE LIMIT & FORGOT
+           ========================================== */
+        .brand-link {
+            display: inline-flex;
+            align-items: center;
+            text-decoration: none;
+            border-radius: 10px;
+            transition: opacity 0.16s ease, transform 0.16s ease;
+        }
+
+        .brand-link:hover {
+            opacity: 0.92;
+            transform: translateY(-1px);
+        }
+
+        .code-box:disabled {
+            opacity: 0.42;
+            cursor: not-allowed;
+        }
+
+        .tv-maint-banner {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            padding: 14px 14px 13px;
+            border-radius: 15px;
+            background: linear-gradient(155deg, rgba(245, 158, 11, 0.22) 0%, rgba(180, 83, 9, 0.14) 100%);
+            border: 1px solid rgba(251, 191, 36, 0.48);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20);
+            margin-bottom: 14px;
+            text-align: left;
+        }
+
+        .tv-maint-head {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            color: #FEF3C7;
+            font-size: 13.5px;
+            font-weight: 700;
+        }
+
+        .tv-maint-head svg {
+            width: 18px;
+            height: 18px;
+            color: #FCD34D;
+            flex-shrink: 0;
+        }
+
+        .tv-maint-msg {
+            font-size: 12.6px;
+            line-height: 1.5;
+            color: #FDE68A;
+        }
+
+        .tv-maint-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 2px;
+        }
+
+        .tv-maint-actions .btn-primary,
+        .tv-maint-actions .btn-secondary {
+            height: 39px;
+            font-size: 13px;
+        }
+
+        .tv-countdown {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            margin-top: 5px;
+            padding: 2.5px 8px;
+            border-radius: 999px;
+            background: rgba(52, 211, 153, 0.14);
+            border: 1px solid rgba(52, 211, 153, 0.36);
+            color: #A7F3D0;
+            font-size: 11px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .tv-countdown.is-warning {
+            background: rgba(245, 196, 81, 0.18);
+            border-color: rgba(245, 196, 81, 0.48);
+            color: #FDE68A;
+        }
+
+        .tv-countdown.is-expired {
+            background: rgba(244, 63, 94, 0.20);
+            border-color: rgba(244, 63, 94, 0.50);
+            color: #FECDD3;
+        }
+
+        .tv-device-banner.is-expired {
+            border-color: rgba(244, 63, 94, 0.46);
+            background: rgba(244, 63, 94, 0.10);
+        }
+
+        .tv-device-banner.is-expired .live-dot {
+            background: #FB7185;
+            box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.28);
+        }
+
+        .tv-risk-banner {
+            display: none;
+            flex-direction: column;
+            gap: 9px;
+            padding: 12px 13px;
+            border-radius: 13px;
+            margin-bottom: 13px;
+            font-size: 12.4px;
+            line-height: 1.48;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+        }
+
+        .tv-risk-banner.show {
+            display: flex;
+        }
+
+        .tv-risk-banner.is-amber {
+            background: rgba(245, 158, 11, 0.17);
+            border: 1px solid rgba(251, 191, 36, 0.48);
+            color: #FEF3C7;
+        }
+
+        .tv-risk-banner.is-danger {
+            background: rgba(225, 29, 72, 0.24);
+            border: 1px solid rgba(251, 113, 133, 0.62);
+            color: #FFE4E6;
+        }
+
+        .tv-risk-head {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+        }
+
+        .tv-risk-head svg {
+            width: 17px;
+            height: 17px;
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
+
+        .tv-risk-banner.is-amber .tv-risk-head svg {
+            color: #FCD34D;
+        }
+
+        .tv-risk-banner.is-danger .tv-risk-head svg {
+            color: #FDA4AF;
+        }
+
+        .risk-ack-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 10px;
+            border-radius: 10px;
+            background: rgba(0, 0, 0, 0.26);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            color: #FFFFFF;
+            font-size: 12.3px;
+            font-weight: 600;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .risk-ack-label input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            accent-color: #F43F5E;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .alert-body {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .alert-retry-btn {
+            align-self: flex-start;
+            padding: 5px 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.30);
+            background: rgba(255, 255, 255, 0.14);
+            color: #FFFFFF;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .alert-retry-btn:hover {
+            background: rgba(255, 255, 255, 0.22);
+            border-color: rgba(252, 224, 129, 0.56);
+        }
+
+        /* 409 TV_DEVICE_LIMIT_REACHED Inline Revoke Panel */
+        .device-limit-panel {
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            padding: 13px;
+            border-radius: 15px;
+            background: rgba(15, 20, 32, 0.62);
+            border: 1px solid rgba(245, 196, 81, 0.44);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+            margin-bottom: 13px;
+        }
+
+        .device-limit-panel.show {
+            display: flex;
+        }
+
+        .device-limit-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--gold-ink);
+        }
+
+        .device-limit-sub {
+            font-size: 11.8px;
+            line-height: 1.45;
+            color: var(--text-secondary);
+        }
+
+        .device-limit-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .device-limit-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 9px 10px;
+            border-radius: 11px;
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+
+        .device-limit-meta {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .device-limit-name {
+            font-size: 12.6px;
+            font-weight: 600;
+            color: #FFFFFF;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .device-limit-detail {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .device-revoke-btn {
+            padding: 6px 10px;
+            border-radius: 8px;
+            border: 1px solid rgba(244, 63, 94, 0.46);
+            background: rgba(244, 63, 94, 0.16);
+            color: #FFE4E6;
+            font-family: inherit;
+            font-size: 11.5px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .device-revoke-btn:hover:not(:disabled) {
+            background: rgba(244, 63, 94, 0.28);
+            border-color: rgba(251, 113, 133, 0.68);
+        }
+
+        .device-revoke-btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+        .device-freed-bar {
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+            padding: 10px 11px;
+            border-radius: 11px;
+            background: rgba(52, 211, 153, 0.14);
+            border: 1px solid rgba(52, 211, 153, 0.42);
+            color: #D1FAE5;
+            font-size: 12.2px;
+        }
+
+        .device-freed-bar.show {
+            display: flex;
+        }
+
+        /* Inline Forgot Password */
+        .forgot-row {
+            display: flex;
+            justify-content: flex-end;
+            margin: -4px 0 10px;
+        }
+
+        .forgot-link {
+            background: transparent;
+            border: none;
+            padding: 2px 0;
+            color: var(--gold-ink);
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+            opacity: 0.9;
+            transition: opacity 0.15s ease;
+        }
+
+        .forgot-link:hover {
+            opacity: 1;
+        }
+
+        .forgot-inline-box {
+            display: none;
+            margin-top: 12px;
+            padding: 12px;
+            border-radius: 13px;
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+
+        .forgot-inline-box.show {
+            display: block;
+        }
+
+        .forgot-inline-title {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #FFFFFF;
+            margin-bottom: 4px;
+        }
+
+        .forgot-inline-desc {
+            font-size: 11.6px;
+            color: var(--text-secondary);
+            line-height: 1.45;
+            margin-bottom: 9px;
+        }
+
+        .forgot-inline-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .forgot-inline-actions .btn-primary,
+        .forgot-inline-actions .btn-secondary {
+            height: 38px;
+            font-size: 12.8px;
+        }
+
+        .back-home-wrap {
+            display: flex;
+            justify-content: center;
+            margin-top: 14px;
+            padding-top: 12px;
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+        }
+
+        .back-home-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--text-secondary);
+            font-size: 12.5px;
+            font-weight: 500;
+            text-decoration: none;
+            padding: 4px 10px;
+            border-radius: 999px;
+            transition: color 0.15s ease, background 0.15s ease;
+        }
+
+        .back-home-link:hover {
+            color: var(--gold-bright);
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        /* ==========================================
+           FIFO AUTO-LOGOUT AMBER CINEMA GLASS NOTICE
+           ========================================== */
+        .fifo-notice-card {
+            position: relative;
+            margin-top: 12px;
+            padding: 13px 14px 13px 16px;
+            border-radius: 15px;
+            background:
+                radial-gradient(240px 120px at 0% 0%, rgba(245, 196, 81, 0.22) 0%, transparent 72%),
+                linear-gradient(155deg, rgba(44, 32, 13, 0.88) 0%, rgba(20, 17, 14, 0.92) 100%);
+            border: 1px solid rgba(251, 191, 36, 0.40);
+            box-shadow:
+                inset 0 1px 0 rgba(255, 243, 199, 0.22),
+                0 12px 26px -10px rgba(0, 0, 0, 0.56);
+            text-align: left;
+            overflow: hidden;
+        }
+
+        .fifo-notice-card::before {
+            content: '';
+            position: absolute;
+            top: 10px;
+            bottom: 10px;
+            left: 0;
+            width: 3px;
+            border-radius: 0 3px 3px 0;
+            background: linear-gradient(180deg, #FDE68A 0%, #D97706 100%);
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.72);
+        }
+
+        .fifo-notice-head {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            margin-bottom: 8px;
+        }
+
+        .fifo-notice-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 9px;
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(155deg, rgba(245, 158, 11, 0.28) 0%, rgba(217, 119, 6, 0.12) 100%);
+            border: 1px solid rgba(252, 211, 77, 0.46);
+            color: #FCD34D;
+        }
+
+        .fifo-notice-icon svg {
+            width: 15px;
+            height: 15px;
+            display: block;
+        }
+
+        .fifo-notice-title-wrap {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex: 1;
+            min-width: 0;
+            flex-wrap: wrap;
+        }
+
+        .fifo-notice-title {
+            font-size: 12.6px;
+            font-weight: 700;
+            color: #FEF3C7;
+            letter-spacing: -0.005em;
+            line-height: 1.3;
+        }
+
+        .fifo-limit-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: rgba(245, 196, 81, 0.16);
+            border: 1px solid rgba(251, 191, 36, 0.42);
+            color: #FDE68A;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+
+        .fifo-notice-body {
+            font-size: 12.2px;
+            line-height: 1.56;
+            color: rgba(254, 243, 199, 0.88);
+        }
+
+        .fifo-device-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 1px 7px;
+            margin: 1px 2px;
+            border-radius: 7px;
+            background: rgba(255, 255, 255, 0.11);
+            border: 1px solid rgba(252, 211, 77, 0.36);
+            color: #FFFFFF;
+            font-size: 11.6px;
+            font-weight: 600;
+            vertical-align: baseline;
+        }
+
+        .fifo-vip-upsell {
+            margin-top: 10px;
+            padding-top: 9px;
+            border-top: 1px dashed rgba(251, 191, 36, 0.28);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .fifo-vip-copy {
+            display: flex;
+            align-items: flex-start;
+            gap: 7px;
+            font-size: 11.6px;
+            line-height: 1.45;
+            color: #FDE68A;
+            min-width: 0;
+        }
+
+        .fifo-vip-copy svg {
+            width: 14px;
+            height: 14px;
+            color: #F5C451;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+
+        .fifo-vip-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            flex-shrink: 0;
+            background: linear-gradient(180deg, rgba(245, 196, 81, 0.26) 0%, rgba(217, 119, 6, 0.20) 100%);
+            border: 1px solid rgba(252, 211, 77, 0.56);
+            color: #FEF3C7;
+            font-size: 11px;
+            font-weight: 700;
+            text-decoration: none;
+            white-space: nowrap;
+            transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+        }
+
+        .fifo-vip-link:hover {
+            background: rgba(245, 196, 81, 0.36);
+            border-color: #FDE68A;
+            color: #FFFFFF;
+            transform: translateY(-1px);
+        }
     </style>
 </head>
 <body>
-    <!-- Live Dense Tilted Cinema Poster Wall Backdrop -->
+    <%
+      const _initCode = typeof initialCode === 'string' ? initialCode : '';
+      const _tvMaint = (typeof tvMaintenanceMode !== 'undefined') ? Boolean(tvMaintenanceMode) : false;
+      const _tvMaintMsg = (typeof tvMaintenanceMessage === 'string') ? tvMaintenanceMessage.trim() : '';
+      const _tvPaused = (typeof tvPausePairing !== 'undefined') ? Boolean(tvPausePairing) : false;
+      const _tvOrigin = (typeof tvWebOrigin === 'string' && tvWebOrigin.trim()) ? tvWebOrigin.trim() : 'https://tv.aphim.store';
+      const _pairingBlocked = _tvMaint || _tvPaused;
+      const _safeJson = (v) => JSON.stringify(v)
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
+    %>
+    <!-- Lightweight Single Cloudflare R2 16:9 Cinema Wall Backdrop -->
     <div class="poster-backdrop" id="posterBackdrop" aria-hidden="true">
-        <div class="poster-wall" id="posterWall"></div>
+        <img
+            class="poster-wall-img"
+            src="<%= _tvAuthWallUrl %>"
+            alt=""
+            width="1920"
+            height="1080"
+            fetchpriority="high"
+            decoding="async"
+            onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/images/tai-app/aphim-ecosystem-16x9.webp';}"
+        />
         <div class="poster-scrim"></div>
     </div>
 
     <main class="page">
         <section class="card" aria-labelledby="tvActivateHeading">
             <div class="brand">
-                <img src="/logo-aphim1.webp" alt="APhim Cinema" class="brand-logo" />
+                <a href="/" class="brand-link" title="Về trang chủ APhim">
+                    <img src="/logo-aphim1.webp" alt="APhim Cinema" class="brand-logo" />
+                </a>
                 <span class="brand-tv-pill">TV</span>
             </div>
 
@@ -1293,15 +1902,36 @@
                 <h1 class="heading" id="tvActivateHeading">Kết Nối Smart TV</h1>
                 <p class="subtitle">Nhập mã 6 ký tự trên màn hình TV để đồng bộ tài khoản, gói VIP và lịch sử xem.</p>
 
+                <% if (_pairingBlocked) { %>
+                <div id="tvMaintBanner" class="tv-maint-banner" role="status" aria-live="polite">
+                    <div class="tv-maint-head">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                            <line x1="12" y1="9" x2="12" y2="13"></line>
+                            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                        </svg>
+                        <span><%= _tvMaint ? 'Hệ thống Smart TV đang tạm bảo trì' : 'Tạm dừng ghép nối Smart TV mới' %></span>
+                    </div>
+                    <div class="tv-maint-msg">
+                        <%= _tvMaintMsg || (_tvMaint
+                            ? 'Tính năng kích hoạt Smart TV đang được bảo trì và nâng cấp. Vui lòng quay lại sau ít phút.'
+                            : 'Quản trị viên hiện đang tạm dừng kích hoạt Smart TV mới để bảo vệ hệ thống. Vui lòng thử lại sau.') %>
+                    </div>
+                    <div class="tv-maint-actions">
+                        <a href="/" class="btn-primary">Về Trang Chủ APhim</a>
+                    </div>
+                </div>
+                <% } %>
+
                 <label class="code-section-label" for="codeBox0">Mã ghép nối TV (6 ký tự)</label>
                 <div class="code-grid" id="codeGrid" role="group" aria-label="Nhập 6 ký tự mã kích hoạt TV">
-                    <input id="codeBox0" class="code-box" type="text" size="1" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 1">
-                    <input id="codeBox1" class="code-box" type="text" size="1" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 2">
-                    <input id="codeBox2" class="code-box" type="text" size="1" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 3">
+                    <input id="codeBox0" class="code-box" type="text" size="1" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 1"<%= _pairingBlocked ? ' disabled' : '' %>>
+                    <input id="codeBox1" class="code-box" type="text" size="1" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 2"<%= _pairingBlocked ? ' disabled' : '' %>>
+                    <input id="codeBox2" class="code-box" type="text" size="1" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 3"<%= _pairingBlocked ? ' disabled' : '' %>>
                     <span class="code-dash" aria-hidden="true"></span>
-                    <input id="codeBox3" class="code-box" type="text" size="1" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 4">
-                    <input id="codeBox4" class="code-box" type="text" size="1" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 5">
-                    <input id="codeBox5" class="code-box" type="text" size="1" maxlength="1" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 6">
+                    <input id="codeBox3" class="code-box" type="text" size="1" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 4"<%= _pairingBlocked ? ' disabled' : '' %>>
+                    <input id="codeBox4" class="code-box" type="text" size="1" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 5"<%= _pairingBlocked ? ' disabled' : '' %>>
+                    <input id="codeBox5" class="code-box" type="text" size="1" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Ký tự 6"<%= _pairingBlocked ? ' disabled' : '' %>>
                 </div>
 
                 <!-- TV Device Preview Banner (populated via POST /api/tv/pair/scanned) -->
@@ -1316,10 +1946,27 @@
                     <div class="tv-banner-body">
                         <div class="tv-banner-kicker">
                             <span class="live-dot" aria-hidden="true"></span>
-                            <span>Đã nhận diện thiết bị TV</span>
+                            <span id="tvBannerKickerText">Đã nhận diện thiết bị TV</span>
                         </div>
                         <div class="tv-banner-text" id="tvBannerText">Đang yêu cầu kết nối: Smart TV</div>
+                        <div class="tv-countdown" id="tvCountdown" style="display:none;"></div>
                     </div>
+                </div>
+
+                <!-- Cross-IP / Cross-Country Security Warning Banner -->
+                <div id="tvRiskBanner" class="tv-risk-banner" role="alert">
+                    <div class="tv-risk-head">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                            <line x1="12" y1="8" x2="12" y2="12"></line>
+                            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                        </svg>
+                        <span id="tvRiskText"></span>
+                    </div>
+                    <label id="riskAckWrap" class="risk-ack-label" style="display:none;">
+                        <input type="checkbox" id="riskAckCheckbox">
+                        <span>Tôi xác nhận đây là Tivi của tôi</span>
+                    </label>
                 </div>
 
                 <div id="alertBox" class="alert" role="alert">
@@ -1328,7 +1975,10 @@
                         <line x1="12" y1="8" x2="12" y2="12"></line>
                         <line x1="12" y1="16" x2="12.01" y2="16"></line>
                     </svg>
-                    <span id="alertText"></span>
+                    <div class="alert-body">
+                        <span id="alertText"></span>
+                        <button type="button" id="alertRetryBtn" class="alert-retry-btn" style="display:none;">Thử lại</button>
+                    </div>
                 </div>
 
                 <div class="divider"></div>
@@ -1366,10 +2016,23 @@
                                     </button>
                                 </div>
                             </div>
-                            <button type="submit" id="loginSubmitBtn" class="btn-primary" style="margin-top:6px;">
+                            <div class="forgot-row">
+                                <button type="button" id="forgotToggleBtn" class="forgot-link">Quên mật khẩu?</button>
+                            </div>
+                            <button type="submit" id="loginSubmitBtn" class="btn-primary" style="margin-top:4px;"<%= _pairingBlocked ? ' disabled' : '' %>>
                                 Đăng Nhập Để Kết Nối TV
                             </button>
                         </form>
+
+                        <div id="forgotInlineBox" class="forgot-inline-box" aria-live="polite">
+                            <div class="forgot-inline-title">Khôi phục mật khẩu APhim</div>
+                            <div class="forgot-inline-desc">Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu qua hộp thư.</div>
+                            <input id="forgotEmailInput" class="text-input" type="email" autocomplete="email" placeholder="nhapemail@example.com" style="height:41px;font-size:13.8px;">
+                            <div class="forgot-inline-actions">
+                                <button type="button" id="forgotSendBtn" class="btn-primary">Gửi liên kết</button>
+                                <button type="button" id="forgotCancelBtn" class="btn-secondary">Đóng</button>
+                            </div>
+                        </div>
                     </div>
 
                     <div id="subRegister" class="sub-panel" role="tabpanel" aria-labelledby="tabRegister">
@@ -1395,7 +2058,7 @@
                                 </div>
                                 <div class="field-hint">Tối thiểu 8 ký tự, gồm ít nhất 1 chữ cái và 1 chữ số.</div>
                             </div>
-                            <button type="submit" id="regSubmitBtn" class="btn-primary" style="margin-top:6px;">
+                            <button type="submit" id="regSubmitBtn" class="btn-primary" style="margin-top:6px;"<%= _pairingBlocked ? ' disabled' : '' %>>
                                 Tạo Tài Khoản &amp; Kết Nối TV
                             </button>
                         </form>
@@ -1416,20 +2079,35 @@
                         <button type="button" id="switchAccountBtn" class="switch-btn">Đổi tài khoản</button>
                     </div>
 
-                    <button type="button" id="confirmPairBtn" class="btn-primary">
+                    <!-- Inline Device Limit Revoke Panel (409 TV_DEVICE_LIMIT_REACHED) -->
+                    <div id="deviceLimitPanel" class="device-limit-panel" aria-live="polite">
+                        <div class="device-limit-title" id="deviceLimitTitle">Đã đạt giới hạn thiết bị Smart TV</div>
+                        <div class="device-limit-sub" id="deviceLimitSub">Gỡ bớt một thiết bị cũ bên dưới để kết nối Smart TV mới này.</div>
+                        <div id="deviceLimitList" class="device-limit-list"></div>
+                        <div id="deviceFreedBar" class="device-freed-bar">
+                            <span id="deviceFreedText">Đã giải phóng vị trí Smart TV. Bạn có thể kết nối ngay!</span>
+                            <button type="button" id="retryConfirmAfterRevokeBtn" class="btn-primary" style="height:40px;font-size:13.5px;">Xác nhận lại ngay</button>
+                        </div>
+                    </div>
+
+                    <button type="button" id="confirmPairBtn" class="btn-primary"<%= _pairingBlocked ? ' disabled' : '' %>>
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                             <polyline points="20 6 9 17 4 12"></polyline>
                         </svg>
                         <span>Xác Nhận Kết Nối TV</span>
                     </button>
 
-                    <button type="button" id="rejectPairBtn" class="btn-reject">
+                    <button type="button" id="rejectPairBtn" class="btn-reject"<%= _pairingBlocked ? ' disabled' : '' %>>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                             <line x1="18" y1="6" x2="6" y2="18"></line>
                             <line x1="6" y1="6" x2="18" y2="18"></line>
                         </svg>
                         <span>Từ chối yêu cầu</span>
                     </button>
+                </div>
+
+                <div class="back-home-wrap">
+                    <a href="/" class="back-home-link">&larr; Quay lại APhim</a>
                 </div>
             </div>
 
@@ -1470,6 +2148,8 @@
                             </div>
                             <span id="successUserRole" class="role-pill is-member">Thành viên</span>
                         </div>
+
+                        <div id="successFifoNote" class="fifo-notice-card" style="display:none;" role="status" aria-live="polite"></div>
 
                         <div class="sync-benefits">
                             <span class="benefit-chip">
@@ -1549,7 +2229,13 @@
 
     <script>
         (function () {
-            var SERVER_INITIAL_CODE = <%- JSON.stringify(typeof initialCode === 'string' ? initialCode : '').replace(/</g, '\\u003c') %>;
+            var SERVER_INITIAL_CODE = <%- _safeJson(_initCode) %>;
+            var SERVER_TV_MAINTENANCE = <%- _safeJson(_tvMaint) %>;
+            var SERVER_TV_MAINTENANCE_MSG = <%- _safeJson(_tvMaintMsg) %>;
+            var SERVER_TV_PAUSE_PAIRING = <%- _safeJson(_tvPaused) %>;
+            var SERVER_TV_WEB_ORIGIN = <%- _safeJson(_tvOrigin) %>;
+            var PAIRING_BLOCKED = Boolean(SERVER_TV_MAINTENANCE || SERVER_TV_PAUSE_PAIRING);
+
             var SAFE_CHAR_RE = /[^A-HJ-NP-Z2-9]/g;
             var PASS_RE = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&]{8,}$/;
             var boxes = [0, 1, 2, 3, 4, 5].map(function (i) { return document.getElementById('codeBox' + i); });
@@ -1563,9 +2249,17 @@
             var panelRejected = document.getElementById('panelRejected');
 
             var tvDeviceBanner = document.getElementById('tvDeviceBanner');
+            var tvBannerKickerText = document.getElementById('tvBannerKickerText');
             var tvBannerText = document.getElementById('tvBannerText');
+            var tvCountdownEl = document.getElementById('tvCountdown');
+            var tvRiskBanner = document.getElementById('tvRiskBanner');
+            var tvRiskText = document.getElementById('tvRiskText');
+            var riskAckWrap = document.getElementById('riskAckWrap');
+            var riskAckCheckbox = document.getElementById('riskAckCheckbox');
+
             var alertBox = document.getElementById('alertBox');
             var alertText = document.getElementById('alertText');
+            var alertRetryBtn = document.getElementById('alertRetryBtn');
 
             var tabLogin = document.getElementById('tabLogin');
             var tabRegister = document.getElementById('tabRegister');
@@ -1577,6 +2271,12 @@
             var loginEmail = document.getElementById('loginEmail');
             var loginPassword = document.getElementById('loginPassword');
             var toggleLoginPassBtn = document.getElementById('toggleLoginPassBtn');
+
+            var forgotToggleBtn = document.getElementById('forgotToggleBtn');
+            var forgotInlineBox = document.getElementById('forgotInlineBox');
+            var forgotEmailInput = document.getElementById('forgotEmailInput');
+            var forgotSendBtn = document.getElementById('forgotSendBtn');
+            var forgotCancelBtn = document.getElementById('forgotCancelBtn');
 
             var inlineRegisterForm = document.getElementById('inlineRegisterForm');
             var regSubmitBtn = document.getElementById('regSubmitBtn');
@@ -1590,6 +2290,14 @@
             var switchAccountBtn = document.getElementById('switchAccountBtn');
             var retryAnotherCodeBtn = document.getElementById('retryAnotherCodeBtn');
             var btnPairAnother = document.getElementById('btnPairAnother');
+
+            var deviceLimitPanel = document.getElementById('deviceLimitPanel');
+            var deviceLimitTitle = document.getElementById('deviceLimitTitle');
+            var deviceLimitSub = document.getElementById('deviceLimitSub');
+            var deviceLimitList = document.getElementById('deviceLimitList');
+            var deviceFreedBar = document.getElementById('deviceFreedBar');
+            var deviceFreedText = document.getElementById('deviceFreedText');
+            var retryConfirmAfterRevokeBtn = document.getElementById('retryConfirmAfterRevokeBtn');
 
             var userAvatar = document.getElementById('userAvatar');
             var userName = document.getElementById('userName');
@@ -1605,13 +2313,22 @@
 
             var authToken = '';
             var currentUser = null;
+            var pendingAccountSwitch = false;
+            var refreshInFlight = null;
+
             var lastScannedCode = '';
             var lastScannedDeviceName = '';
             var lastScannedMaskedIp = '';
             var scanRequestId = 0;
+            var countdownTimer = null;
+            var countdownDeadlineMs = 0;
+            var isCodeExpired = false;
+            var requiresRiskAck = false;
+            var activeAlertRetryHandler = null;
+            var deviceLimitState = { limit: 0, remaining: 0 };
 
             /* ==========================================
-               LIVE DENSE CINEMA POSTER WALL LOADER
+               LIGHTWEIGHT CINEMA POSTER WALL LOADER
                ========================================== */
             var cachedPosterPool = [];
             var cachedSparePool = [];
@@ -1620,60 +2337,43 @@
 
             function getWallLayoutTier() {
                 var w = window.innerWidth || 390;
-                if (w >= 1200) return { key: 'desktop', cols: 10, rows: 7 };
-                if (w >= 768) return { key: 'tablet', cols: 7, rows: 6 };
-                return { key: 'mobile', cols: 5, rows: 7 };
+                if (w >= 1200) return { key: 'desktop', cols: 6, rows: 4 };
+                if (w >= 641) return { key: 'tablet', cols: 5, rows: 4 };
+                return { key: 'mobile', cols: 4, rows: 4 };
             }
 
             function collectPosterPool(data) {
                 if (!data || typeof data !== 'object') return { primary: [], spare: [] };
-                var movies = [];
-                if (Array.isArray(data.hero)) movies = movies.concat(data.hero);
-                if (Array.isArray(data.rows)) {
-                    for (var r = 0; r < data.rows.length; r++) {
-                        if (data.rows[r] && Array.isArray(data.rows[r].items)) {
-                            movies = movies.concat(data.rows[r].items);
-                        }
-                    }
-                }
-                if (Array.isArray(data.spotlights)) {
-                    for (var s = 0; s < data.spotlights.length; s++) {
-                        var sp = data.spotlights[s];
-                        if (sp && sp.movie && typeof sp.movie === 'object') movies.push(sp.movie);
-                        else if (sp && typeof sp === 'object') movies.push(sp);
-                    }
-                }
-                if (Array.isArray(data.items)) movies = movies.concat(data.items);
-                if (Array.isArray(data.movies)) movies = movies.concat(data.movies);
-
                 var seen = Object.create(null);
-                var vertical = [];
-                var fallback = [];
+                var urls = [];
 
-                function pushUrl(target, raw) {
+                function pushUrl(raw) {
                     if (!raw || typeof raw !== 'string') return;
                     var u = raw.trim();
                     if (!u || /^data:image\/svg/i.test(u)) return;
                     if (seen[u]) return;
                     seen[u] = true;
-                    target.push(u);
+                    urls.push(u);
                 }
 
-                for (var i = 0; i < movies.length; i++) {
-                    var m = movies[i];
-                    if (m && m.poster_url) pushUrl(vertical, m.poster_url);
+                if (Array.isArray(data.posters)) {
+                    for (var p = 0; p < data.posters.length; p++) {
+                        pushUrl(data.posters[p]);
+                    }
                 }
-                if (vertical.length < 70) {
-                    for (var j = 0; j < movies.length; j++) {
-                        var mf = movies[j];
-                        if (mf && mf.thumb_url) pushUrl(fallback, mf.thumb_url);
+                if (Array.isArray(data.items)) {
+                    for (var i = 0; i < data.items.length; i++) {
+                        var item = data.items[i];
+                        if (typeof item === 'string') pushUrl(item);
+                        else if (item && typeof item === 'object') {
+                            pushUrl(item.poster_url || item.thumb_url || '');
+                        }
                     }
                 }
 
-                var combined = vertical.concat(fallback);
                 return {
-                    primary: combined.slice(0, 70),
-                    spare: combined.slice(70, 120)
+                    primary: urls.slice(0, 24),
+                    spare: urls.slice(24, 36)
                 };
             }
 
@@ -1752,8 +2452,8 @@
 
                         var img = document.createElement('img');
                         img.alt = '';
+                        img.loading = 'lazy';
                         img.decoding = 'async';
-                        img.loading = 'eager';
                         img.referrerPolicy = 'no-referrer';
                         img.src = colUrls[r];
                         img.onerror = (function (tileEl, imgEl) {
@@ -1779,18 +2479,8 @@
             }
 
             function loadCinemaPosterWall() {
-                if (!posterWallEl || typeof fetch !== 'function') return;
-                fetch('/api/tv/home', { method: 'GET' })
-                    .then(function (res) { return res.ok ? res.json() : null; })
-                    .then(function (data) {
-                        if (!data) return;
-                        var extracted = collectPosterPool(data);
-                        if (!extracted.primary.length) return;
-                        cachedPosterPool = extracted.primary;
-                        cachedSparePool = extracted.spare;
-                        renderPosterWall(true);
-                    })
-                    .catch(function () {});
+                // Single lightweight 16:9 WebP backdrop is preloaded directly from Cloudflare R2 in HTML
+                return;
             }
 
             window.addEventListener('resize', function () {
@@ -1800,6 +2490,266 @@
                     renderPosterWall(false);
                 }, 140);
             });
+
+            /* ==========================================
+               STORAGE ISOLATION, COOKIES & REFRESH RECOVERY
+               ========================================== */
+            var USER_LOCAL_STORAGE_KEYS = [
+                'cinestream_user',
+                'cinestream_token',
+                'cinestream_refresh_token',
+                'cinestream_token_expiry',
+                'cinestream_remember_me',
+                'cinestream_subscription',
+                'cinestream_favorites',
+                'cinestream_watch_history',
+                'cinestream_watch_progress',
+                'cinestream_playlists',
+                'cinestream_payment_history',
+                'cinestream_notifications',
+                'cinestream_xu',
+                'cinestream_xp',
+                'cinestream_level',
+                'token',
+                'aphim_token',
+                'currentUser',
+                'A Phim_user',
+                'user',
+                'aphim_user_cache',
+                'user_bio',
+                'user_avatar',
+                'ap_last_user_sync',
+                'ap_last_profile_save_ts',
+                'ap_pending_profile_write_ts',
+                'ap_pending_profile_payload',
+                'ap_token_refreshed_at',
+                'aphim_token_refresh_lock_ts',
+                'ap_chosen_avatar',
+                'ap_frame_id',
+                'ap_frame_url',
+                'ap_frame_class',
+                'ap_profile_cover',
+                'ap_user_items',
+                'ap_owned_frames',
+                'ap_owned_banners',
+                'ap_equipped_frame',
+                'ap_equipped_frame_url',
+                'ap_equipped_banner',
+                'ap_equipped_color',
+                'ap_equipped_badge',
+                'ap_equipped_title',
+                'ap_user_gender',
+                'ap_user_name_icon',
+                'ap_name_icon_pending',
+                'ap_name_color',
+                'ap_daily_streak',
+                'ap_daily_streak_v2',
+                'ap_daily_missions',
+                'ap_daily_missions_v2'
+            ];
+
+            function clearAllUserLocalStorage() {
+                for (var i = 0; i < USER_LOCAL_STORAGE_KEYS.length; i++) {
+                    try { localStorage.removeItem(USER_LOCAL_STORAGE_KEYS[i]); } catch (_) {}
+                }
+                try {
+                    var allKeys = Object.keys(localStorage);
+                    for (var k = 0; k < allKeys.length; k++) {
+                        var key = allKeys[k];
+                        if (
+                            key.indexOf('ap_notifs_') === 0 ||
+                            key.indexOf('avatar_') === 0 ||
+                            key.indexOf('ap_avatar_') === 0 ||
+                            key.indexOf('ep_') === 0 ||
+                            key.indexOf('cinestream_last_tab_') === 0 ||
+                            key.indexOf('ap_equipped_') === 0 ||
+                            key.indexOf('ap_daily_streak') === 0 ||
+                            key.indexOf('ap_daily_missions') === 0 ||
+                            key.indexOf('ap_frame_') === 0 ||
+                            key.indexOf('ap_pending_profile_') === 0
+                        ) {
+                            localStorage.removeItem(key);
+                        }
+                    }
+                } catch (_) {}
+                try { sessionStorage.removeItem('ap_explicit_logout'); } catch (_) {}
+                try { sessionStorage.removeItem('ap_last_profile_sync_ts'); } catch (_) {}
+            }
+
+            function eraseCookie(name) {
+                var secureFlag = (window.location && window.location.protocol === 'https:') ? '; Secure' : '';
+                try {
+                    document.cookie = name + '=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax' + secureFlag;
+                    document.cookie = name + '=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+                } catch (_) {}
+            }
+
+            function clearAuthCookies() {
+                eraseCookie('cinestream_token');
+                eraseCookie('cinestream_user');
+                eraseCookie('token');
+                eraseCookie('user');
+            }
+
+            function readStoredUser() {
+                try {
+                    var raw = localStorage.getItem('cinestream_user');
+                    if (raw) return JSON.parse(raw);
+                } catch (_) {}
+                return null;
+            }
+
+            function decodeJwtExpMs(token) {
+                try {
+                    if (!token || typeof token !== 'string') return 0;
+                    var parts = token.split('.');
+                    if (parts.length < 2) return 0;
+                    var b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+                    while (b64.length % 4) b64 += '=';
+                    var payload = JSON.parse(atob(b64));
+                    if (payload && typeof payload.exp === 'number' && payload.exp > 0) {
+                        return payload.exp * 1000;
+                    }
+                } catch (_) {}
+                return 0;
+            }
+
+            function readCookieToken() {
+                try {
+                    var m = document.cookie.match(/(?:^|;\s*)cinestream_token=([^;]+)/);
+                    if (m && m[1]) return decodeURIComponent(m[1].trim());
+                } catch (_) {}
+                return '';
+            }
+
+            function getStoredToken() {
+                try {
+                    var t = localStorage.getItem('cinestream_token') || readCookieToken() || '';
+                    if (t && t !== 'null' && t !== 'undefined') return t;
+                } catch (_) {}
+                return readCookieToken() || '';
+            }
+
+            function persistSession(token, user, refreshToken, expiresAt) {
+                var prevUser = readStoredUser();
+                var prevId = prevUser && (prevUser.id || prevUser._id || '') ? String(prevUser.id || prevUser._id) : '';
+                var newId = user && (user.id || user._id || '') ? String(user.id || user._id) : '';
+
+                if (pendingAccountSwitch || (prevId && newId && prevId !== newId)) {
+                    clearAllUserLocalStorage();
+                    clearAuthCookies();
+                    pendingAccountSwitch = false;
+                }
+
+                authToken = token || '';
+                try { sessionStorage.removeItem('ap_explicit_logout'); } catch (_) {}
+
+                var secureAttr = (window.location && window.location.protocol === 'https:') ? '; Secure' : '';
+                try {
+                    if (token) {
+                        localStorage.setItem('cinestream_token', token);
+                        document.cookie = 'cinestream_token=' + encodeURIComponent(token) + '; path=/; max-age=604800; SameSite=Lax' + secureAttr;
+                        var parsedExp = Number(expiresAt) || decodeJwtExpMs(token) || (Date.now() + 3600 * 1000);
+                        localStorage.setItem('cinestream_token_expiry', String(parsedExp));
+                        localStorage.setItem('ap_token_refreshed_at', String(Date.now()));
+                    }
+                    if (refreshToken) {
+                        localStorage.setItem('cinestream_refresh_token', refreshToken);
+                    }
+                    if (user) {
+                        localStorage.setItem('cinestream_user', JSON.stringify(user));
+                    }
+                } catch (_) {}
+            }
+
+            async function tryRefreshSession() {
+                if (refreshInFlight) return refreshInFlight;
+                refreshInFlight = (async function () {
+                    var rt = '';
+                    try { rt = localStorage.getItem('cinestream_refresh_token') || ''; } catch (_) {}
+                    if (!rt || rt === 'null' || rt === 'undefined') return null;
+
+                    try {
+                        var res = await fetch('/api/auth/refresh', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ refreshToken: rt, refresh_token: rt })
+                        });
+                        var json = await res.json().catch(function () { return null; });
+                        if (!res.ok || !json || !json.success || !json.token) {
+                            return null;
+                        }
+                        var knownUser = currentUser || readStoredUser();
+                        persistSession(json.token, knownUser, json.refresh_token || rt, json.expiresAt);
+                        return json.token;
+                    } catch (_) {
+                        return null;
+                    }
+                })();
+                try {
+                    return await refreshInFlight;
+                } finally {
+                    refreshInFlight = null;
+                }
+            }
+
+            function getClientDeviceSignals() {
+                var DEVICE_ID_KEY = 'ap_device_id';
+                var deviceId = '';
+                try { deviceId = localStorage.getItem(DEVICE_ID_KEY) || ''; } catch (_) {}
+
+                if (!deviceId) {
+                    try {
+                        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+                            deviceId = crypto.randomUUID();
+                        } else if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+                            var bytes = new Uint8Array(16);
+                            crypto.getRandomValues(bytes);
+                            bytes[6] = (bytes[6] & 0x0f) | 0x40;
+                            bytes[8] = (bytes[8] & 0x3f) | 0x80;
+                            var hex = Array.from(bytes, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+                            deviceId = hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
+                        }
+                    } catch (_) {}
+                    if (!deviceId) {
+                        deviceId = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12);
+                    }
+                    try { localStorage.setItem(DEVICE_ID_KEY, deviceId); } catch (_) {}
+                }
+
+                var tz = '';
+                try {
+                    tz = (typeof Intl !== 'undefined' && Intl.DateTimeFormat)
+                        ? (Intl.DateTimeFormat().resolvedOptions().timeZone || '')
+                        : '';
+                } catch (_) {}
+                if (!tz) {
+                    try { tz = 'off_' + new Date().getTimezoneOffset(); } catch (_) {}
+                }
+
+                var scr = (typeof screen !== 'undefined' && screen) ? screen : {};
+                var nav = (typeof navigator !== 'undefined' && navigator) ? navigator : {};
+                var platform = (nav.userAgentData && nav.userAgentData.platform) || nav.platform || '';
+                var rawTraits = [
+                    (scr.width || 0) + 'x' + (scr.height || 0) + 'x' + (scr.colorDepth || 0),
+                    tz,
+                    nav.language || '',
+                    platform,
+                    nav.hardwareConcurrency || '',
+                    nav.maxTouchPoints || 0
+                ].join('|');
+
+                var h1 = 0x811c9dc5;
+                var h2 = 5381;
+                for (var i = 0; i < rawTraits.length; i++) {
+                    var ch = rawTraits.charCodeAt(i);
+                    h1 ^= ch;
+                    h1 = Math.imul(h1, 0x01000193);
+                    h2 = ((h2 << 5) + h2) ^ ch;
+                }
+                var deviceFp = 'fp_' + (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+                return { device_id: deviceId, device_fp: deviceFp };
+            }
 
             /* ==========================================
                PAIRING & AUTH HELPERS
@@ -1817,19 +2767,19 @@
             }
 
             function getUserRoleInfo(user) {
-                var isAdmin = Boolean(
-                    user && (
-                        String(user.role || '').toLowerCase() === 'admin' ||
-                        String(user.email || '').toLowerCase() === 'admin@aphim.io.vn'
-                    )
-                );
+                var role = String((user && user.role) || '').trim().toLowerCase();
+                var email = String((user && user.email) || '').trim().toLowerCase();
+                var isAdminRole = role === 'admin' || role === 'superadmin' || role === 'moderator' || email === 'admin@aphim.io.vn';
                 var isVip = Boolean(
                     user && (
                         user.isVip ||
                         (user.subscription && user.subscription.status === 'active' && String(user.subscription.plan || '').toUpperCase() !== 'FREE')
                     )
                 );
-                if (isAdmin) return { label: 'ADMIN', cls: 'is-admin', highlight: true };
+                if (isAdminRole) {
+                    var lbl = role === 'superadmin' ? 'SUPER ADMIN' : (role === 'moderator' ? 'MOD' : 'ADMIN');
+                    return { label: lbl, cls: 'is-admin', highlight: true };
+                }
                 if (isVip) return { label: 'VIP', cls: 'is-vip', highlight: true };
                 return { label: 'Thành viên', cls: 'is-member', highlight: false };
             }
@@ -1878,7 +2828,7 @@
                 }
             }
 
-            function populateSuccessSummary(deviceName, maskedIp) {
+            function populateSuccessSummary(deviceName, maskedIp, extra) {
                 var cleanDevice = deviceName || lastScannedDeviceName || 'Smart TV';
                 var cleanIp = maskedIp || lastScannedMaskedIp || '';
                 if (connectedDeviceName) connectedDeviceName.textContent = cleanDevice;
@@ -1898,29 +2848,374 @@
                     successUserRole.className = 'role-pill ' + roleInfo.cls;
                 }
                 renderAvatarInto(successUserAvatar, u, displayName, roleInfo);
+
+                var fifoNoteEl = document.getElementById('successFifoNote');
+                if (fifoNoteEl) {
+                    var kicked = (extra && Array.isArray(extra.kickedSessions)) ? extra.kickedSessions : [];
+                    while (fifoNoteEl.firstChild) fifoNoteEl.removeChild(fifoNoteEl.firstChild);
+                    if (kicked.length > 0) {
+                        var lim = Number(extra && extra.limit) || 1;
+                        var isFreeTier = !extra || !extra.tier || extra.tier === 'free';
+                        var svgNs = 'http://www.w3.org/2000/svg';
+
+                        var headEl = document.createElement('div');
+                        headEl.className = 'fifo-notice-head';
+
+                        var iconWrap = document.createElement('span');
+                        iconWrap.className = 'fifo-notice-icon';
+                        iconWrap.setAttribute('aria-hidden', 'true');
+                        iconWrap.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>';
+
+                        var titleWrap = document.createElement('div');
+                        titleWrap.className = 'fifo-notice-title-wrap';
+
+                        var titleEl = document.createElement('span');
+                        titleEl.className = 'fifo-notice-title';
+                        titleEl.textContent = 'Đã tự động đăng xuất TV cũ nhất';
+
+                        var pillEl = document.createElement('span');
+                        pillEl.className = 'fifo-limit-pill';
+                        pillEl.textContent = (isFreeTier ? 'Gói Free · ' : 'Giới hạn · ') + lim + ' TV';
+
+                        titleWrap.appendChild(titleEl);
+                        titleWrap.appendChild(pillEl);
+                        headEl.appendChild(iconWrap);
+                        headEl.appendChild(titleWrap);
+                        fifoNoteEl.appendChild(headEl);
+
+                        var bodyEl = document.createElement('div');
+                        bodyEl.className = 'fifo-notice-body';
+                        bodyEl.appendChild(document.createTextNode('Thiết bị '));
+                        kicked.forEach(function (s, idx) {
+                            if (idx > 0) bodyEl.appendChild(document.createTextNode(', '));
+                            var devChip = document.createElement('span');
+                            devChip.className = 'fifo-device-pill';
+                            devChip.textContent = (s && s.device_name) ? String(s.device_name) : 'Smart TV cũ';
+                            bodyEl.appendChild(devChip);
+                        });
+                        bodyEl.appendChild(document.createTextNode(' đã được đăng xuất tự động để nhường chỗ cho Smart TV mới.'));
+                        fifoNoteEl.appendChild(bodyEl);
+
+                        if (isFreeTier) {
+                            var upsellEl = document.createElement('div');
+                            upsellEl.className = 'fifo-vip-upsell';
+
+                            var copyEl = document.createElement('div');
+                            copyEl.className = 'fifo-vip-copy';
+                            var crownSpan = document.createElement('span');
+                            crownSpan.setAttribute('aria-hidden', 'true');
+                            crownSpan.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>';
+                            var copyText = document.createElement('span');
+                            copyText.textContent = 'Nâng cấp VIP để gắn 3–5 Smart TV & xem cùng lúc nhiều màn hình.';
+                            copyEl.appendChild(crownSpan);
+                            copyEl.appendChild(copyText);
+
+                            var linkEl = document.createElement('a');
+                            linkEl.className = 'fifo-vip-link';
+                            linkEl.href = '/profile?tab=shop';
+                            linkEl.textContent = 'Gói VIP →';
+
+                            upsellEl.appendChild(copyEl);
+                            upsellEl.appendChild(linkEl);
+                            fifoNoteEl.appendChild(upsellEl);
+                        }
+
+                        fifoNoteEl.style.display = 'block';
+                    } else {
+                        fifoNoteEl.style.display = 'none';
+                    }
+                }
             }
 
-            function showAlert(msg, type) {
+            function showAlert(msg, type, retryFn) {
                 alertBox.className = 'alert show ' + (type === 'info' ? 'alert-info' : 'alert-error');
                 alertText.textContent = msg;
+                activeAlertRetryHandler = typeof retryFn === 'function' ? retryFn : null;
+                if (alertRetryBtn) {
+                    alertRetryBtn.style.display = activeAlertRetryHandler ? 'inline-flex' : 'none';
+                }
             }
 
             function clearAlert() {
                 alertBox.className = 'alert';
                 alertText.textContent = '';
+                activeAlertRetryHandler = null;
+                if (alertRetryBtn) {
+                    alertRetryBtn.style.display = 'none';
+                }
+            }
+
+            if (alertRetryBtn) {
+                alertRetryBtn.addEventListener('click', function () {
+                    var fn = activeAlertRetryHandler;
+                    clearAlert();
+                    if (typeof fn === 'function') fn();
+                });
+            }
+
+            function stopCountdown() {
+                if (countdownTimer) {
+                    clearInterval(countdownTimer);
+                    countdownTimer = null;
+                }
+                countdownDeadlineMs = 0;
+                isCodeExpired = false;
+                if (tvCountdownEl) {
+                    tvCountdownEl.style.display = 'none';
+                    tvCountdownEl.className = 'tv-countdown';
+                    tvCountdownEl.textContent = '';
+                }
+                if (tvDeviceBanner) tvDeviceBanner.classList.remove('is-expired');
+                if (tvBannerKickerText) tvBannerKickerText.textContent = 'Đã nhận diện thiết bị TV';
+                if (!PAIRING_BLOCKED && confirmPairBtn) {
+                    confirmPairBtn.disabled = false;
+                }
+            }
+
+            function formatMmSs(totalSec) {
+                var s = Math.max(0, Math.floor(totalSec));
+                var mm = String(Math.floor(s / 60)).padStart(2, '0');
+                var ss = String(s % 60).padStart(2, '0');
+                return mm + ':' + ss;
+            }
+
+            function startCountdown(seconds) {
+                stopCountdown();
+                var sec = Number(seconds);
+                if (!Number.isFinite(sec) || sec < 0) return;
+                countdownDeadlineMs = Date.now() + sec * 1000;
+
+                function tick() {
+                    var remSec = Math.ceil((countdownDeadlineMs - Date.now()) / 1000);
+                    if (remSec <= 0) {
+                        if (countdownTimer) {
+                            clearInterval(countdownTimer);
+                            countdownTimer = null;
+                        }
+                        isCodeExpired = true;
+                        if (tvCountdownEl) {
+                            tvCountdownEl.style.display = 'inline-flex';
+                            tvCountdownEl.className = 'tv-countdown is-expired';
+                            tvCountdownEl.textContent = 'Mã đã hết hạn — hãy tạo mã mới trên TV';
+                        }
+                        if (tvDeviceBanner) tvDeviceBanner.classList.add('is-expired');
+                        if (tvBannerKickerText) tvBannerKickerText.textContent = 'Mã ghép nối đã hết hạn';
+                        if (confirmPairBtn) confirmPairBtn.disabled = true;
+                        return;
+                    }
+                    isCodeExpired = false;
+                    if (tvCountdownEl) {
+                        tvCountdownEl.style.display = 'inline-flex';
+                        tvCountdownEl.className = 'tv-countdown' + (remSec <= 60 ? ' is-warning' : '');
+                        tvCountdownEl.textContent = 'Mã còn hiệu lực ' + formatMmSs(remSec);
+                    }
+                }
+
+                tick();
+                countdownTimer = setInterval(tick, 1000);
+            }
+
+            function hideRiskBanner() {
+                requiresRiskAck = false;
+                if (riskAckCheckbox) riskAckCheckbox.checked = false;
+                if (riskAckWrap) riskAckWrap.style.display = 'none';
+                if (tvRiskBanner) {
+                    tvRiskBanner.className = 'tv-risk-banner';
+                }
+                if (tvRiskText) tvRiskText.textContent = '';
+            }
+
+            function showRiskBanner(opts) {
+                var isHigh = Boolean(opts && (opts.countryMismatch || opts.riskLevel === 'high'));
+                var isIpDiff = Boolean(opts && (opts.ipMismatch || opts.subnetMismatch));
+
+                if (!isHigh && !isIpDiff) {
+                    hideRiskBanner();
+                    return;
+                }
+
+                if (isHigh) {
+                    requiresRiskAck = true;
+                    if (tvRiskBanner) tvRiskBanner.className = 'tv-risk-banner show is-danger';
+                    if (tvRiskText) {
+                        tvRiskText.textContent = 'Cảnh báo: Tivi và điện thoại đang ở khác quốc gia — chỉ xác nhận nếu đây chắc chắn là Tivi của bạn!';
+                    }
+                    if (riskAckWrap) riskAckWrap.style.display = 'flex';
+                    if (riskAckCheckbox) riskAckCheckbox.checked = false;
+                } else {
+                    requiresRiskAck = false;
+                    if (tvRiskBanner) tvRiskBanner.className = 'tv-risk-banner show is-amber';
+                    if (tvRiskText) {
+                        tvRiskText.textContent = 'Lưu ý bảo mật: Tivi và điện thoại đang dùng khác mạng Wi-Fi / IP. Hãy kiểm tra đúng tên thiết bị trước khi xác nhận.';
+                    }
+                    if (riskAckWrap) riskAckWrap.style.display = 'none';
+                    if (riskAckCheckbox) riskAckCheckbox.checked = false;
+                }
+            }
+
+            function hideDeviceLimitPanel() {
+                deviceLimitState = { limit: 0, remaining: 0 };
+                if (deviceLimitPanel) deviceLimitPanel.classList.remove('show');
+                if (deviceLimitList) deviceLimitList.innerHTML = '';
+                if (deviceFreedBar) deviceFreedBar.classList.remove('show');
+            }
+
+            function formatRelativeTime(isoOrDate) {
+                if (!isoOrDate) return '';
+                var ts = new Date(isoOrDate).getTime();
+                if (!Number.isFinite(ts) || ts <= 0) return '';
+                var diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+                if (diffMin < 2) return 'vừa hoạt động';
+                if (diffMin < 60) return diffMin + ' phút trước';
+                var diffHr = Math.floor(diffMin / 60);
+                if (diffHr < 24) return diffHr + ' giờ trước';
+                var diffDay = Math.floor(diffHr / 24);
+                return diffDay + ' ngày trước';
+            }
+
+            async function revokeTvSessionRequest(sessionId, tokenToUse) {
+                return fetch('/api/tv/sessions/' + encodeURIComponent(sessionId), {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': 'Bearer ' + tokenToUse
+                    }
+                });
+            }
+
+            function renderDeviceLimitPanel(payload) {
+                if (!deviceLimitPanel || !deviceLimitList) return;
+                var sessions = Array.isArray(payload && payload.activeSessions) ? payload.activeSessions : [];
+                var limit = Number(payload && payload.limit) || sessions.length || 1;
+                var activeCount = Number(payload && payload.activeCount) || sessions.length;
+                deviceLimitState = { limit: limit, remaining: activeCount };
+
+                if (deviceLimitTitle) {
+                    deviceLimitTitle.textContent = 'Đã đạt giới hạn Smart TV (' + activeCount + '/' + limit + ' thiết bị)';
+                }
+                if (deviceLimitSub) {
+                    deviceLimitSub.textContent = sessions.length
+                        ? 'Nhấn "Gỡ TV này" ở một thiết bị cũ bên dưới để giải phóng vị trí ngay tại đây.'
+                        : ((payload && payload.message) || 'Vui lòng đăng xuất bớt Smart TV cũ trước khi tiếp tục.');
+                }
+                if (deviceFreedBar) deviceFreedBar.classList.remove('show');
+
+                deviceLimitList.innerHTML = '';
+                sessions.forEach(function (sess) {
+                    var sid = String(sess.session_id || sess.sessionId || '').trim();
+                    var row = document.createElement('div');
+                    row.className = 'device-limit-item';
+
+                    var meta = document.createElement('div');
+                    meta.className = 'device-limit-meta';
+
+                    var nameEl = document.createElement('div');
+                    nameEl.className = 'device-limit-name';
+                    nameEl.textContent = sess.device_name || sess.deviceName || 'Smart TV';
+
+                    var parts = [];
+                    if (sess.brand && String(sess.brand).toLowerCase() !== 'unknown') parts.push(sess.brand);
+                    if (sess.platform) parts.push(sess.platform);
+                    var rel = formatRelativeTime(sess.last_active_at || sess.lastActiveAt);
+                    if (rel) parts.push(rel);
+                    else if (sess.masked_ip) parts.push('IP ' + sess.masked_ip);
+
+                    var detailEl = document.createElement('div');
+                    detailEl.className = 'device-limit-detail';
+                    detailEl.textContent = parts.length ? parts.join(' · ') : 'Đang hoạt động';
+
+                    meta.appendChild(nameEl);
+                    meta.appendChild(detailEl);
+                    row.appendChild(meta);
+
+                    if (sid) {
+                        var btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'device-revoke-btn';
+                        btn.textContent = 'Gỡ TV này';
+                        btn.addEventListener('click', async function () {
+                            clearAlert();
+                            btn.disabled = true;
+                            btn.textContent = 'Đang gỡ...';
+                            try {
+                                var res = await revokeTvSessionRequest(sid, authToken);
+                                if (res.status === 401) {
+                                    var refreshed = await tryRefreshSession();
+                                    if (refreshed) {
+                                        res = await revokeTvSessionRequest(sid, refreshed);
+                                    }
+                                }
+                                var rJson = await res.json().catch(function () { return null; });
+                                if (res.status === 401) {
+                                    authToken = '';
+                                    hideDeviceLimitPanel();
+                                    showPanel('auth');
+                                    showAlert('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+                                    return;
+                                }
+                                if (!res.ok || !rJson || !rJson.success) {
+                                    showAlert((rJson && rJson.message) || 'Không thể gỡ thiết bị này. Vui lòng thử lại.');
+                                    btn.disabled = false;
+                                    btn.textContent = 'Gỡ TV này';
+                                    return;
+                                }
+                                row.remove();
+                                deviceLimitState.remaining = Math.max(0, deviceLimitState.remaining - 1);
+                                if (deviceLimitTitle) {
+                                    deviceLimitTitle.textContent = 'Thiết bị Smart TV (' + deviceLimitState.remaining + '/' + deviceLimitState.limit + ')';
+                                }
+                                if (deviceLimitState.remaining < deviceLimitState.limit && deviceFreedBar) {
+                                    if (deviceFreedText) {
+                                        deviceFreedText.textContent = 'Đã gỡ "' + (sess.device_name || 'Smart TV') + '" thành công! Nhấn nút bên dưới để xác nhận ngay.';
+                                    }
+                                    deviceFreedBar.classList.add('show');
+                                }
+                            } catch (_) {
+                                showAlert('Lỗi kết nối mạng khi gỡ thiết bị. Vui lòng thử lại.');
+                                btn.disabled = false;
+                                btn.textContent = 'Gỡ TV này';
+                            }
+                        });
+                        row.appendChild(btn);
+                    }
+
+                    deviceLimitList.appendChild(row);
+                });
+
+                deviceLimitPanel.classList.add('show');
+            }
+
+            if (retryConfirmAfterRevokeBtn) {
+                retryConfirmAfterRevokeBtn.addEventListener('click', function () {
+                    hideDeviceLimitPanel();
+                    if (!confirmPairBtn.disabled) confirmPairBtn.click();
+                });
             }
 
             function hideTvBanner() {
+                stopCountdown();
+                hideRiskBanner();
                 tvDeviceBanner.classList.remove('show');
             }
 
-            function showTvBanner(deviceName, maskedIp) {
-                var cleanName = deviceName || 'Smart TV';
+            function showTvBanner(data) {
+                var cleanName = (data && data.deviceName) ? data.deviceName : 'Smart TV';
+                var maskedIp = (data && data.maskedIp) ? data.maskedIp : '';
+                var brand = (data && data.brand && String(data.brand).toLowerCase() !== 'unknown') ? data.brand : '';
                 lastScannedDeviceName = cleanName;
-                lastScannedMaskedIp = maskedIp || '';
-                var ipPart = maskedIp ? (' · IP ' + maskedIp) : '';
-                tvBannerText.textContent = 'Đang yêu cầu kết nối: ' + cleanName + ipPart;
+                lastScannedMaskedIp = maskedIp;
+
+                var metaParts = [cleanName];
+                if (brand && cleanName.toLowerCase().indexOf(brand.toLowerCase()) === -1) {
+                    metaParts.push(brand);
+                }
+                if (maskedIp) metaParts.push('IP ' + maskedIp);
+                tvBannerText.textContent = 'Đang yêu cầu kết nối: ' + metaParts.join(' · ');
                 tvDeviceBanner.classList.add('show');
+
+                if (data && typeof data.expiresInRemaining === 'number') {
+                    startCountdown(data.expiresInRemaining);
+                }
+                showRiskBanner(data);
             }
 
             function showPanel(name) {
@@ -1944,6 +3239,12 @@
                 lastScannedDeviceName = '';
                 lastScannedMaskedIp = '';
                 hideTvBanner();
+                hideDeviceLimitPanel();
+                try {
+                    if (window.history && typeof window.history.replaceState === 'function') {
+                        window.history.replaceState(null, '', '/tv-activate');
+                    }
+                } catch (_) {}
                 showPanel(authToken ? 'confirm' : 'auth');
                 fillCode('', true);
             }
@@ -1957,10 +3258,69 @@
                 tabRegister.setAttribute('aria-selected', String(isReg));
                 subLogin.classList.toggle('active', !isReg);
                 subRegister.classList.toggle('active', isReg);
+                if (isReg && forgotInlineBox) forgotInlineBox.classList.remove('show');
             }
 
             tabLogin.addEventListener('click', function () { switchAuthTab('login'); });
             tabRegister.addEventListener('click', function () { switchAuthTab('register'); });
+
+            /* Inline Forgot Password */
+            if (forgotToggleBtn && forgotInlineBox) {
+                forgotToggleBtn.addEventListener('click', function () {
+                    clearAlert();
+                    var opening = !forgotInlineBox.classList.contains('show');
+                    forgotInlineBox.classList.toggle('show', opening);
+                    if (opening && forgotEmailInput) {
+                        if (!forgotEmailInput.value && loginEmail && loginEmail.value) {
+                            forgotEmailInput.value = loginEmail.value.trim();
+                        }
+                        forgotEmailInput.focus();
+                    }
+                });
+            }
+            if (forgotCancelBtn && forgotInlineBox) {
+                forgotCancelBtn.addEventListener('click', function () {
+                    forgotInlineBox.classList.remove('show');
+                });
+            }
+            if (forgotSendBtn && forgotEmailInput) {
+                forgotEmailInput.addEventListener('keydown', function (e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        forgotSendBtn.click();
+                    }
+                });
+                forgotSendBtn.addEventListener('click', async function () {
+                    clearAlert();
+                    var emailVal = String(forgotEmailInput.value || '').trim();
+                    if (!emailVal || emailVal.indexOf('@') === -1) {
+                        showAlert('Vui lòng nhập địa chỉ email hợp lệ để nhận liên kết đặt lại mật khẩu.');
+                        forgotEmailInput.focus();
+                        return;
+                    }
+                    forgotSendBtn.disabled = true;
+                    forgotSendBtn.textContent = 'Đang gửi...';
+                    try {
+                        var res = await fetch('/api/auth/forgot-password', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ email: emailVal.toLowerCase() })
+                        });
+                        var json = await res.json().catch(function () { return null; });
+                        if (!res.ok || !json || !json.success) {
+                            showAlert((json && json.message) || 'Không thể gửi yêu cầu khôi phục lúc này.');
+                            return;
+                        }
+                        forgotInlineBox.classList.remove('show');
+                        showAlert(json.message || 'Nếu email tồn tại, liên kết đặt lại mật khẩu đã được gửi vào hộp thư của bạn.', 'info');
+                    } catch (_) {
+                        showAlert('Không thể kết nối máy chủ APhim. Vui lòng thử lại.');
+                    } finally {
+                        forgotSendBtn.disabled = false;
+                        forgotSendBtn.textContent = 'Gửi liên kết';
+                    }
+                });
+            }
 
             function getCodeValue() {
                 return boxes.map(function (b) { return (b.value || '').toUpperCase(); }).join('').replace(SAFE_CHAR_RE, '');
@@ -1973,6 +3333,7 @@
             }
 
             async function notifyCodeScanned(code) {
+                if (PAIRING_BLOCKED) return;
                 if (!code || code.length !== 6) {
                     lastScannedCode = '';
                     hideTvBanner();
@@ -1995,18 +3356,25 @@
                     var json = await res.json().catch(function () { return null; });
                     if (res.ok && json && json.success) {
                         clearAlert();
-                        showTvBanner(json.deviceName, json.maskedIp);
+                        showTvBanner(json);
                     } else {
+                        lastScannedCode = '';
                         hideTvBanner();
                         showAlert((json && json.message) || 'Mã ghép nối không tồn tại hoặc đã hết hạn.');
                     }
                 } catch (_) {
                     if (reqId !== scanRequestId) return;
+                    lastScannedCode = '';
                     hideTvBanner();
+                    showAlert('Không thể kiểm tra mã TV do lỗi mạng. Vui lòng thử lại.', 'error', function () {
+                        var current = getCodeValue();
+                        if (current.length === 6) notifyCodeScanned(current);
+                    });
                 }
             }
 
             function handleCodeChanged() {
+                hideDeviceLimitPanel();
                 var code = getCodeValue();
                 if (code.length === 6) {
                     notifyCodeScanned(code);
@@ -2022,18 +3390,33 @@
                     boxes[i].value = clean[i] || '';
                 }
                 syncBoxStyles();
-                if (shouldFocus !== false && clean.length < 6) {
+                if (shouldFocus !== false && !PAIRING_BLOCKED && clean.length < 6) {
                     boxes[clean.length].focus();
                 }
                 handleCodeChanged();
             }
 
             boxes.forEach(function (box, idx) {
+                box.addEventListener('focus', function () {
+                    try { box.select(); } catch (_) {}
+                });
+
                 box.addEventListener('input', function () {
+                    if (PAIRING_BLOCKED) return;
                     clearAlert();
                     var cleaned = String(box.value || '').toUpperCase().replace(SAFE_CHAR_RE, '');
                     if (cleaned.length > 1) {
-                        fillCode(cleaned);
+                        if (cleaned.length >= 6 || idx === 0) {
+                            fillCode(cleaned);
+                        } else {
+                            for (var offset = 0; offset < cleaned.length && (idx + offset) < 6; offset++) {
+                                boxes[idx + offset].value = cleaned[offset];
+                            }
+                            syncBoxStyles();
+                            var nextIdx = Math.min(5, idx + cleaned.length);
+                            boxes[nextIdx].focus();
+                            handleCodeChanged();
+                        }
                         return;
                     }
                     box.value = cleaned;
@@ -2045,6 +3428,31 @@
                 });
 
                 box.addEventListener('keydown', function (e) {
+                    if (PAIRING_BLOCKED) return;
+                    if (e.key === 'Enter') {
+                        var curCode = getCodeValue();
+                        if (curCode.length === 6) {
+                            e.preventDefault();
+                            if (panelConfirm.classList.contains('active') && !confirmPairBtn.disabled) {
+                                confirmPairBtn.click();
+                            } else if (panelAuth.classList.contains('active')) {
+                                if (subRegister.classList.contains('active')) {
+                                    if (regName.value && regEmail.value && regPassword.value) {
+                                        inlineRegisterForm.requestSubmit ? inlineRegisterForm.requestSubmit() : regSubmitBtn.click();
+                                    } else {
+                                        regName.focus();
+                                    }
+                                } else {
+                                    if (loginEmail.value && loginPassword.value) {
+                                        inlineLoginForm.requestSubmit ? inlineLoginForm.requestSubmit() : loginSubmitBtn.click();
+                                    } else {
+                                        loginEmail.focus();
+                                    }
+                                }
+                            }
+                        }
+                        return;
+                    }
                     if (e.key === 'Backspace' && !box.value && idx > 0) {
                         boxes[idx - 1].value = '';
                         syncBoxStyles();
@@ -2059,43 +3467,12 @@
                 });
 
                 box.addEventListener('paste', function (e) {
+                    if (PAIRING_BLOCKED) return;
                     e.preventDefault();
                     var pasted = (e.clipboardData || window.clipboardData).getData('text') || '';
                     fillCode(pasted);
                 });
             });
-
-            function readCookieToken() {
-                try {
-                    var m = document.cookie.match(/(?:^|;\s*)cinestream_token=([^;]+)/);
-                    if (m && m[1]) return decodeURIComponent(m[1].trim());
-                } catch (_) {}
-                return '';
-            }
-
-            function getStoredToken() {
-                try {
-                    var t = localStorage.getItem('cinestream_token') || readCookieToken() || '';
-                    if (t && t !== 'null' && t !== 'undefined') return t;
-                } catch (_) {}
-                return readCookieToken() || '';
-            }
-
-            function persistSession(token, refreshToken, user) {
-                authToken = token || '';
-                try {
-                    if (token) {
-                        localStorage.setItem('cinestream_token', token);
-                        document.cookie = 'cinestream_token=' + encodeURIComponent(token) + '; path=/; max-age=604800; SameSite=Lax';
-                    }
-                    if (refreshToken) {
-                        localStorage.setItem('cinestream_refresh_token', refreshToken);
-                    }
-                    if (user) {
-                        localStorage.setItem('cinestream_user', JSON.stringify(user));
-                    }
-                } catch (_) {}
-            }
 
             function renderUserBadge(user) {
                 currentUser = user;
@@ -2115,26 +3492,78 @@
                 renderAvatarInto(userAvatar, user, displayName, roleInfo);
             }
 
+            async function fetchMe(token) {
+                return fetch('/api/auth/me', {
+                    method: 'GET',
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+            }
+
             async function verifyExistingSession() {
+                clearAlert();
                 var token = getStoredToken();
                 if (!token) {
-                    showPanel('auth');
-                    return;
+                    var silentToken = await tryRefreshSession();
+                    if (!silentToken) {
+                        showPanel('auth');
+                        return;
+                    }
+                    token = silentToken;
                 }
+
                 showPanel('loading');
                 try {
-                    var res = await fetch('/api/auth/me', {
-                        method: 'GET',
-                        headers: { 'Authorization': 'Bearer ' + token }
-                    });
+                    var res = await fetchMe(token);
+                    if (res.status === 401) {
+                        var refreshed = await tryRefreshSession();
+                        if (refreshed) {
+                            token = refreshed;
+                            res = await fetchMe(token);
+                        }
+                    }
+
                     var json = await res.json().catch(function () { return null; });
+
                     if (res.ok && json && json.success && json.data) {
-                        authToken = token;
+                        var storedU = readStoredUser();
+                        var existingRt = '';
+                        try { existingRt = localStorage.getItem('cinestream_refresh_token') || ''; } catch (_) {}
+                        var sameUser = Boolean(storedU && (storedU.id || storedU._id) && (json.data.id || json.data._id) && String(storedU.id || storedU._id) === String(json.data.id || json.data._id));
+                        persistSession(token, json.data, sameUser ? existingRt : '', null);
                         renderUserBadge(json.data);
                         showPanel('confirm');
                         return;
                     }
-                } catch (_) {}
+
+                    if (res.status === 403) {
+                        clearAllUserLocalStorage();
+                        clearAuthCookies();
+                        authToken = '';
+                        currentUser = null;
+                        showPanel('auth');
+                        showAlert((json && json.message) || 'Tài khoản của bạn đã bị khóa hoặc tạm ngưng truy cập.');
+                        return;
+                    }
+
+                    if (res.status >= 500) {
+                        panelLoading.classList.remove('active');
+                        showAlert(
+                            (json && json.message) || 'Máy chủ APhim đang tạm thời quá tải. Vui lòng thử lại sau giây lát.',
+                            'error',
+                            verifyExistingSession
+                        );
+                        return;
+                    }
+                } catch (_) {
+                    panelLoading.classList.remove('active');
+                    showAlert(
+                        'Không thể kết nối máy chủ APhim để xác thực phiên đăng nhập. Vui lòng kiểm tra mạng và thử lại.',
+                        'error',
+                        verifyExistingSession
+                    );
+                    return;
+                }
+
                 authToken = '';
                 showPanel('auth');
             }
@@ -2156,6 +3585,10 @@
 
             switchAccountBtn.addEventListener('click', function () {
                 clearAlert();
+                hideDeviceLimitPanel();
+                pendingAccountSwitch = true;
+                clearAllUserLocalStorage();
+                clearAuthCookies();
                 authToken = '';
                 currentUser = null;
                 switchAuthTab('login');
@@ -2170,6 +3603,7 @@
 
             inlineLoginForm.addEventListener('submit', async function (e) {
                 e.preventDefault();
+                if (PAIRING_BLOCKED) return;
                 clearAlert();
                 var emailVal = String(loginEmail.value || '').trim();
                 var passVal = String(loginPassword.value || '');
@@ -2191,19 +3625,20 @@
                         showAlert((json && json.message) || 'Email hoặc mật khẩu không đúng.');
                         return;
                     }
-                    persistSession(json.token, json.refresh_token, json.user);
+                    persistSession(json.token, json.user, json.refresh_token, json.expiresAt);
                     renderUserBadge(json.user);
                     showPanel('confirm');
                 } catch (_) {
                     showAlert('Không thể kết nối máy chủ APhim. Vui lòng thử lại.');
                 } finally {
-                    loginSubmitBtn.disabled = false;
+                    loginSubmitBtn.disabled = PAIRING_BLOCKED;
                     loginSubmitBtn.textContent = 'Đăng Nhập Để Kết Nối TV';
                 }
             });
 
             inlineRegisterForm.addEventListener('submit', async function (e) {
                 e.preventDefault();
+                if (PAIRING_BLOCKED) return;
                 clearAlert();
                 var nameVal = String(regName.value || '').trim();
                 var emailVal = String(regEmail.value || '').trim();
@@ -2218,6 +3653,8 @@
                     return;
                 }
 
+                var devSignals = getClientDeviceSignals();
+
                 regSubmitBtn.disabled = true;
                 regSubmitBtn.textContent = 'Đang tạo tài khoản...';
                 try {
@@ -2227,7 +3664,9 @@
                         body: JSON.stringify({
                             name: nameVal,
                             email: emailVal,
-                            password: passVal
+                            password: passVal,
+                            device_id: devSignals.device_id,
+                            device_fp: devSignals.device_fp
                         })
                     });
                     var json = await res.json().catch(function () { return null; });
@@ -2236,7 +3675,7 @@
                         return;
                     }
                     if (json.token) {
-                        persistSession(json.token, json.refresh_token, json.user);
+                        persistSession(json.token, json.user, json.refresh_token, json.expiresAt);
                         renderUserBadge(json.user);
                         showPanel('confirm');
                     } else {
@@ -2247,61 +3686,127 @@
                 } catch (_) {
                     showAlert('Không thể kết nối máy chủ APhim. Vui lòng thử lại.');
                 } finally {
-                    regSubmitBtn.disabled = false;
+                    regSubmitBtn.disabled = PAIRING_BLOCKED;
                     regSubmitBtn.textContent = 'Tạo Tài Khoản & Kết Nối TV';
                 }
             });
 
+            async function sendPairConfirm(tokenToUse, code, confirmRiskAck) {
+                var bodyPayload = { code: code };
+                if (confirmRiskAck) bodyPayload.confirmRiskAck = true;
+                return fetch('/api/tv/pair/confirm', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + tokenToUse
+                    },
+                    body: JSON.stringify(bodyPayload)
+                });
+            }
+
             confirmPairBtn.addEventListener('click', async function () {
+                if (PAIRING_BLOCKED) return;
                 clearAlert();
+                hideDeviceLimitPanel();
+
                 var code = getCodeValue();
                 if (code.length !== 6) {
                     showAlert('Vui lòng nhập đủ 6 ký tự mã hiển thị trên màn hình Smart TV.');
                     boxes[Math.min(code.length, 5)].focus();
                     return;
                 }
-                if (!authToken) {
-                    showPanel('auth');
-                    showAlert('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+                if (isCodeExpired) {
+                    showAlert('Mã ghép nối đã hết hạn (quá 5 phút). Vui lòng tạo mã mới trên Smart TV.');
                     return;
                 }
+                if (requiresRiskAck && (!riskAckCheckbox || !riskAckCheckbox.checked)) {
+                    showAlert('Vui lòng tích chọn "Tôi xác nhận đây là Tivi của tôi" để tiếp tục kết nối.');
+                    if (riskAckCheckbox) riskAckCheckbox.focus();
+                    return;
+                }
+                if (!authToken) {
+                    var silentRecovery = await tryRefreshSession();
+                    if (!silentRecovery) {
+                        showPanel('auth');
+                        showAlert('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+                        return;
+                    }
+                    authToken = silentRecovery;
+                }
 
+                var confirmAck = Boolean(requiresRiskAck && riskAckCheckbox && riskAckCheckbox.checked);
                 confirmPairBtn.disabled = true;
                 rejectPairBtn.disabled = true;
                 var origHtml = confirmPairBtn.innerHTML;
                 confirmPairBtn.textContent = 'Đang xác nhận...';
                 try {
-                    var res = await fetch('/api/tv/pair/confirm', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': 'Bearer ' + authToken
-                        },
-                        body: JSON.stringify({ code: code })
-                    });
+                    var res = await sendPairConfirm(authToken, code, confirmAck);
+                    if (res.status === 401) {
+                        var refreshed = await tryRefreshSession();
+                        if (refreshed) {
+                            authToken = refreshed;
+                            res = await sendPairConfirm(authToken, code, confirmAck);
+                        }
+                    }
+
                     var json = await res.json().catch(function () { return null; });
+
                     if (res.status === 401) {
                         authToken = '';
                         showPanel('auth');
                         showAlert('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để xác nhận.');
                         return;
                     }
+
+                    if (res.status === 409 && json && json.code === 'TV_DEVICE_LIMIT_REACHED') {
+                        renderDeviceLimitPanel(json);
+                        return;
+                    }
+
+                    if (res.status === 409 && json && json.code === 'RISK_CONFIRMATION_REQUIRED') {
+                        showRiskBanner({
+                            countryMismatch: true,
+                            ipMismatch: Boolean(json.ipMismatch),
+                            riskLevel: 'high'
+                        });
+                        showAlert((json && json.message) || 'Tivi và điện thoại ở khác quốc gia. Vui lòng tích xác nhận bên trên rồi thử lại.');
+                        if (riskAckCheckbox) riskAckCheckbox.focus();
+                        return;
+                    }
+
+                    if (res.status === 403 && json && json.code === 'COUNTRY_MISMATCH_BLOCKED') {
+                        showRiskBanner({ countryMismatch: true, riskLevel: 'high' });
+                        if (riskAckWrap) riskAckWrap.style.display = 'none';
+                        showAlert(json.message || 'Kết nối Smart TV khác quốc gia hiện đang bị chặn theo chính sách bảo mật.');
+                        return;
+                    }
+
                     if (!res.ok || !json || !json.success) {
                         showAlert((json && json.message) || 'Mã ghép nối không hợp lệ hoặc đã hết hạn.');
                         return;
                     }
-                    populateSuccessSummary(json.deviceName, json.maskedIp);
+
+                    stopCountdown();
+                    hideRiskBanner();
+                    hideDeviceLimitPanel();
+                    populateSuccessSummary(json.deviceName, json.maskedIp, {
+                        kickedSessions: json.kickedSessions,
+                        limit: json.limit,
+                        tier: json.tier,
+                        limitMode: json.limitMode
+                    });
                     showPanel('success');
                 } catch (_) {
                     showAlert('Lỗi kết nối mạng. Vui lòng kiểm tra Wi-Fi và thử lại.');
                 } finally {
-                    confirmPairBtn.disabled = false;
-                    rejectPairBtn.disabled = false;
+                    confirmPairBtn.disabled = PAIRING_BLOCKED || isCodeExpired;
+                    rejectPairBtn.disabled = PAIRING_BLOCKED;
                     confirmPairBtn.innerHTML = origHtml;
                 }
             });
 
             rejectPairBtn.addEventListener('click', async function () {
+                if (PAIRING_BLOCKED) return;
                 clearAlert();
                 var code = getCodeValue();
                 if (code.length !== 6) {
@@ -2324,17 +3829,20 @@
                         showAlert((json && json.message) || 'Không thể từ chối mã ghép nối này.');
                         return;
                     }
+                    stopCountdown();
+                    hideRiskBanner();
+                    hideDeviceLimitPanel();
                     showPanel('rejected');
                 } catch (_) {
                     showAlert('Lỗi kết nối mạng. Vui lòng thử lại.');
                 } finally {
-                    confirmPairBtn.disabled = false;
-                    rejectPairBtn.disabled = false;
+                    confirmPairBtn.disabled = PAIRING_BLOCKED || isCodeExpired;
+                    rejectPairBtn.disabled = PAIRING_BLOCKED;
                     rejectPairBtn.innerHTML = origHtml;
                 }
             });
 
-            // Start non-blocking Cinema Poster Wall immediately
+            // Start lightweight non-blocking Cinema Poster Wall
             loadCinemaPosterWall();
 
             // Initialize code from query param or server render
@@ -2344,7 +3852,7 @@
                 urlCode = params.get('code') || '';
             } catch (_) {}
             var initCode = urlCode || SERVER_INITIAL_CODE || '';
-            if (initCode) {
+            if (initCode && !PAIRING_BLOCKED) {
                 fillCode(initCode, false);
             }
 

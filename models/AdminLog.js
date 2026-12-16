@@ -19,8 +19,10 @@ const AdminLogSchema = new mongoose.Schema({
     timestamps: { createdAt: 'created_at', updatedAt: false }
 });
 
-// Index để query nhanh theo admin hoặc theo thời gian
+// Index để query nhanh theo admin, đối tượng, hành động hoặc theo thời gian
 AdminLogSchema.index({ admin_id: 1, created_at: -1 });
 AdminLogSchema.index({ created_at: -1 });
+AdminLogSchema.index({ target_type: 1, created_at: -1 });
+AdminLogSchema.index({ action: 1, created_at: -1 });
 
 module.exports = mongoose.model('AdminLog', AdminLogSchema);

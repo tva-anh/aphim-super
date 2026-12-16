@@ -1,0 +1,1996 @@
+/* ============================================================================
+   APHIM STORE — TRANG TẢI ỨNG DỤNG & SMART TV (/tai-app)
+   Adaptive Floating Transparent Cutout Hardware Showcase (Light & Dark Native)
+   + Architectural 2-Column Studio Showcase, QR Dock & 3-Card Guide Hub
+   ============================================================================ */
+
+body.ta-body {
+    background: #07090f !important;
+    color: #e2e8f0;
+    min-height: 100vh;
+    margin: 0;
+    padding-top: 64px !important;
+    display: flex;
+    flex-direction: column;
+    overflow-x: clip;
+}
+
+html.light-mode body.ta-body {
+    background: #f7f3eb !important;
+    color: #1c1917;
+}
+
+.ta-page {
+    position: relative;
+    flex: 1 0 auto;
+    width: 100%;
+    overflow-x: clip;
+    padding: 0 0 76px;
+}
+
+/* ── 1. FLOATING TRANSPARENT HARDWARE HERO ── */
+.ta-hero {
+    position: relative;
+    width: 100%;
+    padding: 56px 0 52px;
+    background:
+        radial-gradient(760px 440px at 72% 46%, rgba(252, 213, 118, 0.14), transparent 66%),
+        radial-gradient(620px 380px at 18% 24%, rgba(99, 102, 241, 0.13), transparent 68%),
+        linear-gradient(180deg, #07090f 0%, #0a0e18 68%, #07090f 100%);
+    overflow: hidden;
+    isolation: isolate;
+}
+
+html.light-mode body.ta-body .ta-hero {
+    background:
+        radial-gradient(760px 460px at 74% 48%, rgba(245, 158, 11, 0.14), transparent 66%),
+        radial-gradient(620px 380px at 14% 20%, rgba(254, 215, 170, 0.28), transparent 68%),
+        linear-gradient(180deg, #faf7f0 0%, #f5efe4 76%, #f7f3eb 100%);
+}
+
+.ta-hero-wall {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.46;
+    -webkit-mask-image:
+        linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.96) 28%, rgba(0, 0, 0, 0.88) 76%, transparent 100%),
+        radial-gradient(ellipse 92% 84% at 64% 46%, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.52) 56%, transparent 92%);
+    -webkit-mask-composite: source-in;
+    mask-image:
+        linear-gradient(180deg, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.96) 28%, rgba(0, 0, 0, 0.88) 76%, transparent 100%),
+        radial-gradient(ellipse 92% 84% at 64% 46%, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.52) 56%, transparent 92%);
+    mask-composite: intersect;
+}
+
+.ta-hero-wall img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 42%;
+    filter: blur(0.6px) saturate(1.14) brightness(0.92);
+    transform: scale(1.03);
+    display: block;
+}
+
+/* Light Mode: Show vibrant multi-movie poster wall smoothly feathered behind floating hardware, while keeping left typography ultra-crisp */
+html.light-mode body.ta-body .ta-hero-wall {
+    display: block;
+    opacity: 0.58;
+    -webkit-mask-image:
+        linear-gradient(90deg, rgba(0, 0, 0, 0.14) 0%, rgba(0, 0, 0, 0.24) 36%, rgba(0, 0, 0, 0.86) 62%, rgba(0, 0, 0, 0.96) 86%, rgba(0, 0, 0, 0.65) 100%),
+        linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.96) 22%, rgba(0, 0, 0, 0.9) 76%, transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-image:
+        linear-gradient(90deg, rgba(0, 0, 0, 0.14) 0%, rgba(0, 0, 0, 0.24) 36%, rgba(0, 0, 0, 0.86) 62%, rgba(0, 0, 0, 0.96) 86%, rgba(0, 0, 0, 0.65) 100%),
+        linear-gradient(180deg, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.96) 22%, rgba(0, 0, 0, 0.9) 76%, transparent 100%);
+    mask-composite: intersect;
+}
+
+html.light-mode body.ta-body .ta-hero-wall img {
+    filter: blur(0.4px) saturate(1.16) brightness(1.06) contrast(1.04);
+}
+
+.ta-hero-inner {
+    position: relative;
+    z-index: 2;
+    max-width: 1540px;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 0 24px;
+    display: grid;
+    grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+    gap: 40px;
+    align-items: center;
+}
+
+.ta-hero-copy {
+    position: relative;
+    z-index: 3;
+    text-align: left;
+}
+
+.ta-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #fde68a !important;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(252, 213, 118, 0.28);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+html.light-mode body.ta-body .ta-eyebrow {
+    color: #92400e !important;
+    background: rgba(255, 255, 255, 0.56);
+    border-color: rgba(255, 255, 255, 0.85);
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 6px 18px -8px rgba(28, 25, 23, 0.16);
+}
+
+.ta-eyebrow-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.85);
+}
+
+.ta-title {
+    margin: 16px 0 0 !important;
+    font-size: clamp(30px, 3.6vw, 48px) !important;
+    font-weight: 800 !important;
+    line-height: 1.12 !important;
+    letter-spacing: -0.032em !important;
+    color: #ffffff !important;
+}
+
+html.light-mode body.ta-body main.ta-page .ta-hero .ta-title {
+    color: #141210 !important;
+}
+
+.ta-title-gold {
+    background: linear-gradient(96deg, #fef08a 0%, #fcd576 48%, #f59e0b 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent !important;
+    -webkit-text-fill-color: transparent !important;
+}
+
+html.light-mode body.ta-body main.ta-page .ta-hero .ta-title-gold {
+    background: linear-gradient(96deg, #d97706 0%, #ea580c 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent !important;
+    -webkit-text-fill-color: transparent !important;
+}
+
+.ta-lead {
+    margin: 16px 0 0 !important;
+    max-width: 540px;
+    font-size: 15.5px !important;
+    line-height: 1.66 !important;
+    color: rgba(226, 232, 240, 0.86) !important;
+}
+
+html.light-mode body.ta-body main.ta-page .ta-hero .ta-lead {
+    color: #57534e !important;
+}
+
+.ta-cta-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 26px;
+}
+
+.ta-lbl-desk {
+    display: inline;
+    font-style: normal;
+}
+
+.ta-lbl-mob {
+    display: none;
+    font-style: normal;
+}
+
+/* Tactile Pill Buttons */
+.ta-btn,
+html.light-mode body.ta-body main.ta-page a.ta-btn,
+html.light-mode body.ta-body main.ta-page button.ta-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 46px;
+    padding: 0 22px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-decoration: none !important;
+    cursor: pointer;
+    white-space: nowrap;
+    border: 1px solid transparent;
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.ta-btn svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+}
+
+.ta-btn-gold,
+html.light-mode body.ta-body main.ta-page a.ta-btn-gold,
+html.light-mode body.ta-body main.ta-page button.ta-btn-gold {
+    color: #1c1917 !important;
+    background: linear-gradient(180deg, #fef08a 0%, #fcd576 54%, #eab308 100%) !important;
+    border-color: rgba(254, 240, 138, 0.8) !important;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.78),
+        0 12px 26px -8px rgba(217, 119, 6, 0.44);
+}
+
+.ta-btn-gold:hover,
+html.light-mode body.ta-body main.ta-page a.ta-btn-gold:hover,
+html.light-mode body.ta-body main.ta-page button.ta-btn-gold:hover {
+    transform: translateY(-2px);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.9),
+        0 16px 32px -8px rgba(217, 119, 6, 0.56);
+}
+
+.ta-btn-secondary {
+    color: #ffffff !important;
+    background: rgba(255, 255, 255, 0.09) !important;
+    border-color: rgba(255, 255, 255, 0.22) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.ta-btn-secondary:hover {
+    transform: translateY(-2px);
+    background: rgba(255, 255, 255, 0.16) !important;
+    border-color: rgba(252, 213, 118, 0.55) !important;
+}
+
+html.light-mode body.ta-body main.ta-page a.ta-btn-secondary,
+html.light-mode body.ta-body main.ta-page button.ta-btn-secondary {
+    color: #1c1917 !important;
+    background: rgba(255, 255, 255, 0.62) !important;
+    border-color: rgba(255, 255, 255, 0.86) !important;
+    backdrop-filter: blur(18px) saturate(165%);
+    -webkit-backdrop-filter: blur(18px) saturate(165%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 8px 22px -10px rgba(28, 25, 23, 0.2);
+}
+
+html.light-mode body.ta-body main.ta-page a.ta-btn-secondary:hover,
+html.light-mode body.ta-body main.ta-page button.ta-btn-secondary:hover {
+    transform: translateY(-2px);
+    color: #1c1917 !important;
+    background: rgba(255, 255, 255, 0.82) !important;
+    border-color: rgba(217, 119, 6, 0.45) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 12px 24px -10px rgba(217, 119, 6, 0.25);
+}
+
+.ta-btn-subtle {
+    color: #f1f5f9 !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+    backdrop-filter: blur(14px) saturate(150%);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    height: 42px;
+    padding: 0 18px;
+    font-size: 13.5px;
+}
+
+.ta-btn-subtle:hover {
+    background: rgba(255, 255, 255, 0.14) !important;
+    border-color: rgba(252, 213, 118, 0.45) !important;
+}
+
+html.light-mode body.ta-body main.ta-page .ta-hub a.ta-btn-subtle,
+html.light-mode body.ta-body main.ta-page .ta-hub button.ta-btn-subtle {
+    color: #1c1917 !important;
+    background: rgba(255, 255, 255, 0.56) !important;
+    border-color: rgba(28, 25, 23, 0.12) !important;
+    backdrop-filter: blur(14px) saturate(155%);
+    -webkit-backdrop-filter: blur(14px) saturate(155%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 4px 14px -8px rgba(28, 25, 23, 0.14);
+}
+
+html.light-mode body.ta-body main.ta-page .ta-hub a.ta-btn-subtle:hover,
+html.light-mode body.ta-body main.ta-page .ta-hub button.ta-btn-subtle:hover {
+    color: #1c1917 !important;
+    background: rgba(255, 255, 255, 0.82) !important;
+    border-color: rgba(28, 25, 23, 0.22) !important;
+}
+
+.ta-specs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    margin-top: 22px;
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(203, 213, 225, 0.85);
+}
+
+html.light-mode body.ta-body .ta-specs {
+    color: #57534e;
+}
+
+.ta-specs span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.ta-spec-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #f59e0b;
+    flex-shrink: 0;
+}
+
+/* Floating Transparent Cutout Hero Stage */
+.ta-hero-visual {
+    position: relative;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.ta-stage-aura {
+    position: absolute;
+    inset: 4% 2% 8% 10%;
+    border-radius: 50%;
+    background:
+        radial-gradient(ellipse at 58% 46%, rgba(252, 213, 118, 0.24) 0%, rgba(99, 102, 241, 0.14) 44%, transparent 74%);
+    filter: blur(28px);
+    pointer-events: none;
+    z-index: 0;
+}
+
+html.light-mode body.ta-body .ta-stage-aura {
+    background:
+        radial-gradient(ellipse at 58% 46%, rgba(251, 191, 36, 0.22) 0%, rgba(253, 186, 116, 0.14) 48%, transparent 74%);
+}
+
+.ta-stage-desktop {
+    --ta-px: 0;
+    --ta-py: 0;
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    max-width: 780px;
+    aspect-ratio: 1600 / 1007;
+    margin-bottom: 24px;
+    overflow: visible;
+}
+
+.ta-stage-floor-shadow {
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    bottom: -7%;
+    height: 11%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.24) 54%, transparent 76%);
+    filter: blur(13px);
+    pointer-events: none;
+    z-index: 1;
+}
+
+html.light-mode body.ta-body .ta-stage-floor-shadow {
+    background: radial-gradient(ellipse at center, rgba(28, 25, 23, 0.26) 0%, rgba(28, 25, 23, 0.09) 54%, transparent 76%);
+}
+
+.ta-cutout-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    user-select: none;
+    -webkit-user-drag: none;
+    pointer-events: none;
+    will-change: transform;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ta-layer-tv {
+    z-index: 2;
+    filter: drop-shadow(0 26px 38px rgba(0, 0, 0, 0.72));
+    transform: translate3d(calc(var(--ta-px) * -5px), calc(var(--ta-py) * -3px), 0);
+}
+
+.ta-layer-devices {
+    z-index: 3;
+    top: 8.5%;
+    filter: drop-shadow(0 20px 26px rgba(0, 0, 0, 0.78));
+    transform: translate3d(calc(var(--ta-px) * 11px), calc(var(--ta-py) * 7px), 0) scale(1.015);
+}
+
+html.light-mode body.ta-body .ta-layer-tv {
+    filter: drop-shadow(0 24px 32px rgba(28, 25, 23, 0.2));
+}
+
+html.light-mode body.ta-body .ta-layer-devices {
+    filter: drop-shadow(0 18px 22px rgba(28, 25, 23, 0.24));
+}
+
+.ta-stage-mobile {
+    display: none;
+}
+
+/* ── 2. UNIFIED ARCHITECTURAL 2-COLUMN STUDIO SHOWCASE & INSTALL HUB ── */
+.ta-hub-wrap {
+    position: relative;
+    z-index: 4;
+    max-width: 1540px;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 10px auto 0;
+    padding: 0 24px;
+    scroll-margin-top: 84px;
+}
+
+.ta-hub {
+    border-radius: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    overflow: visible;
+}
+
+/* Top Bar — Floating Glass Switcher directly on the page canvas (Zero double background slab!) */
+.ta-hub-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 0 0 22px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    background: transparent;
+}
+
+.ta-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    padding: 5px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.05) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(20px) saturate(175%);
+    -webkit-backdrop-filter: blur(20px) saturate(175%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 10px 26px -14px rgba(0, 0, 0, 0.5);
+}
+
+.ta-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 15px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: #cbd5e1;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ta-tab svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    opacity: 0.82;
+}
+
+.ta-tab:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.07);
+}
+
+.ta-tab.active {
+    color: #1c1917;
+    background: linear-gradient(180deg, #fde68a 0%, #fcd576 100%);
+    border-color: rgba(254, 240, 138, 0.7);
+    box-shadow: 0 6px 18px -6px rgba(245, 158, 11, 0.5);
+}
+
+.ta-tab.active svg {
+    opacity: 1;
+}
+
+.ta-qr-shortcut {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #fcd576 !important;
+    text-decoration: none !important;
+    white-space: nowrap;
+    padding: 7px 14px;
+    border-radius: 999px;
+    transition: background-color 0.18s ease;
+}
+
+.ta-qr-shortcut:hover {
+    background: rgba(252, 213, 118, 0.12);
+}
+
+/* Main Balanced 2-Column Workspace (Clean open canvas, zero outer box!) */
+.ta-hub-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+    gap: 32px;
+    padding: 28px 0 32px;
+    align-items: stretch;
+}
+
+/* LEFT COLUMN: Full-Height Sculpted Cinema Showcase Card + Real Scannable QR Dock */
+.ta-visual-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 410px;
+    border-radius: 22px;
+    background: #0a0e18;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        0 20px 44px -22px rgba(0, 0, 0, 0.65);
+    overflow: hidden;
+    isolation: isolate;
+    padding: 18px;
+}
+
+.ta-visual-wall {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center center;
+    opacity: 0.88;
+    filter: blur(0.25px) saturate(1.2) brightness(1.06) contrast(1.06);
+    transform: scale(1.02);
+    pointer-events: none;
+    z-index: 0;
+}
+
+.ta-visual-vignette {
+    position: absolute;
+    inset: 0;
+    background:
+        linear-gradient(180deg, rgba(8, 11, 20, 0.5) 0%, rgba(8, 11, 20, 0.16) 38%, rgba(8, 11, 20, 0.22) 68%, rgba(8, 11, 20, 0.56) 100%),
+        radial-gradient(ellipse 72% 58% at 50% 44%, rgba(252, 213, 118, 0.22) 0%, transparent 72%);
+    pointer-events: none;
+    z-index: 1;
+}
+
+.ta-visual-top {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.ta-visual-pill,
+html.light-mode body.ta-body main.ta-page .ta-visual-card .ta-visual-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 13px;
+    border-radius: 999px;
+    font-size: 10.5px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.08em;
+    color: #ffffff !important;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 8px 20px -10px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(18px) saturate(175%);
+    -webkit-backdrop-filter: blur(18px) saturate(175%);
+}
+
+.ta-visual-pill-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #34d399;
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.9);
+}
+
+.ta-visual-ver,
+html.light-mode body.ta-body main.ta-page .ta-visual-card .ta-visual-ver {
+    font-size: 11px !important;
+    font-weight: 700;
+    color: #ffffff !important;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    padding: 4px 10px;
+    border-radius: 999px;
+    backdrop-filter: blur(16px) saturate(170%);
+    -webkit-backdrop-filter: blur(16px) saturate(170%);
+}
+
+.ta-visual-center {
+    position: relative;
+    z-index: 2;
+    flex: 1 1 auto;
+    min-height: 224px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 8px;
+}
+
+.ta-stage-cutout {
+    position: absolute;
+    max-width: 94%;
+    max-height: 220px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+    pointer-events: none;
+    filter: drop-shadow(0 20px 30px rgba(0, 0, 0, 0.85));
+    transition: opacity 0.34s ease, transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ta-stage-cutout.active {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+.ta-stage-cutout-mobile {
+    max-height: 174px;
+}
+
+/* Bottom True Clear Liquid Mirror-Glass Dock (Gương nền trong suốt!) */
+.ta-visual-dock {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 13px 15px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.08) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.38),
+        0 14px 32px -12px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(22px) saturate(185%);
+    -webkit-backdrop-filter: blur(22px) saturate(185%);
+}
+
+.ta-dock-qr {
+    position: relative;
+    width: 68px;
+    height: 68px;
+    border-radius: 12px;
+    background: #ffffff;
+    padding: 5px;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    box-shadow: 0 8px 18px -6px rgba(0, 0, 0, 0.55);
+}
+
+.ta-dock-qr-box {
+    display: none;
+    width: 100%;
+    height: 100%;
+}
+
+.ta-dock-qr-box.active {
+    display: block;
+}
+
+.ta-dock-qr-box svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.ta-dock-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.ta-dock-label,
+html.light-mode body.ta-body main.ta-page .ta-visual-card .ta-dock-label {
+    font-size: 10px !important;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: #fcd576 !important;
+}
+
+.ta-dock-copy {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 4px 4px 11px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.13);
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.ta-dock-url,
+html.light-mode body.ta-body main.ta-page .ta-visual-card .ta-dock-url {
+    flex: 1;
+    min-width: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px !important;
+    font-weight: 700;
+    color: #ffffff !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ta-dock-copy-btn,
+html.light-mode body.ta-body main.ta-page .ta-visual-card button.ta-dock-copy-btn {
+    padding: 5px 11px;
+    border-radius: 7px;
+    background: #fcd576 !important;
+    border: none !important;
+    color: #1c1917 !important;
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.ta-dock-copy-btn:hover,
+html.light-mode body.ta-body main.ta-page .ta-visual-card button.ta-dock-copy-btn:hover {
+    background: #fef08a !important;
+    transform: translateY(-1px);
+}
+
+.ta-dock-hint,
+html.light-mode body.ta-body main.ta-page .ta-visual-card .ta-dock-hint {
+    font-size: 11.5px !important;
+    line-height: 1.4;
+    color: rgba(203, 213, 225, 0.82) !important;
+}
+
+/* RIGHT COLUMN: Crisp Single Heading + CTA Row + 3-Card Horizontal Step Grid */
+.ta-panels-col {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+}
+
+.ta-panel {
+    display: none;
+    height: 100%;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 24px;
+}
+
+.ta-panel.active {
+    display: flex;
+}
+
+.ta-panel-head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.ta-panel-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #34d399;
+    margin-bottom: 8px;
+}
+
+.ta-panel-meta-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #34d399;
+}
+
+.ta-panel-title {
+    margin: 0 !important;
+    font-size: 24px !important;
+    font-weight: 800 !important;
+    line-height: 1.24 !important;
+    letter-spacing: -0.025em;
+    color: #ffffff !important;
+}
+
+.ta-panel-desc {
+    margin: 10px 0 0 !important;
+    max-width: 660px;
+    font-size: 14px !important;
+    line-height: 1.62 !important;
+    color: #94a3b8 !important;
+}
+
+/* Clean Transparent Mirror-Glass Release Note (NO orange left bar!) */
+.ta-release-note {
+    margin: 14px 0 0;
+    padding: 10px 16px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(14px) saturate(155%);
+    -webkit-backdrop-filter: blur(14px) saturate(155%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    font-size: 13px;
+    line-height: 1.56;
+    color: #cbd5e1;
+}
+
+.ta-panel-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.ta-panel-actions .ta-btn {
+    height: 42px;
+    padding: 0 20px;
+    font-size: 13.5px;
+}
+
+/* 3 Equal Centered Mirror-Glass Step Cards (01 | 02 | 03 Centered!) */
+.ta-steps-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.ta-step-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 9px;
+    padding: 20px 16px;
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    transition: border-color 0.2s ease, transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ta-step-card:hover {
+    border-color: rgba(252, 213, 118, 0.38);
+    background: rgba(255, 255, 255, 0.1);
+    transform: translateY(-2px);
+}
+
+.ta-step-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 800;
+    color: #fcd576;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+.ta-step-card strong {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.35;
+}
+
+.ta-step-card p {
+    margin: 0 !important;
+    font-size: 12.8px !important;
+    line-height: 1.56 !important;
+    color: #94a3b8 !important;
+}
+
+/* Bottom Inline Compact FAQ Strip (Clean open layout directly on canvas) */
+.ta-faq-strip {
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+    padding: 24px 0 8px;
+    background: transparent;
+}
+
+.ta-faq-label {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #94a3b8;
+    margin-bottom: 10px;
+}
+
+.ta-faq-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 36px;
+}
+
+.ta-faq-item {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.ta-faq-item summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+    cursor: pointer;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #e2e8f0;
+    user-select: none;
+}
+
+.ta-faq-item summary::-webkit-details-marker {
+    display: none;
+}
+
+.ta-faq-plus {
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 1;
+    color: #fcd576;
+    flex-shrink: 0;
+    transition: transform 0.2s ease;
+}
+
+.ta-faq-item[open] .ta-faq-plus {
+    transform: rotate(45deg);
+}
+
+.ta-faq-body {
+    padding: 0 0 14px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: #94a3b8;
+}
+
+/* ── LIGHT MODE CLEAR MIRROR-GLASS HARMONY (Zero outer white slab!) ── */
+html.light-mode body.ta-body .ta-hub {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+html.light-mode body.ta-body .ta-hub-bar {
+    background: transparent;
+    border-bottom-color: rgba(28, 25, 23, 0.09);
+}
+
+html.light-mode body.ta-body .ta-tabs {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.44) 100%);
+    border-color: rgba(255, 255, 255, 0.88);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 8px 22px -12px rgba(28, 25, 23, 0.15);
+}
+
+html.light-mode body.ta-body .ta-tab {
+    color: #44403c;
+}
+
+html.light-mode body.ta-body .ta-tab:hover {
+    color: #1c1917;
+    background: rgba(255, 255, 255, 0.72);
+}
+
+html.light-mode body.ta-body .ta-tab.active {
+    color: #ffffff;
+    background: rgba(20, 24, 36, 0.9);
+    border-color: rgba(20, 24, 36, 0.92);
+    box-shadow: 0 6px 16px -6px rgba(15, 23, 42, 0.35);
+}
+
+html.light-mode body.ta-body .ta-qr-shortcut {
+    color: #b45309 !important;
+}
+
+html.light-mode body.ta-body .ta-qr-shortcut:hover {
+    background: rgba(255, 255, 255, 0.68);
+}
+
+html.light-mode body.ta-body .ta-panel-meta {
+    color: #059669;
+}
+
+html.light-mode body.ta-body .ta-panel-title,
+html.light-mode body.ta-body .ta-step-card strong,
+html.light-mode body.ta-body .ta-faq-item summary {
+    color: #1c1917 !important;
+}
+
+html.light-mode body.ta-body .ta-panel-desc,
+html.light-mode body.ta-body .ta-release-note,
+html.light-mode body.ta-body .ta-step-card p,
+html.light-mode body.ta-body .ta-faq-body,
+html.light-mode body.ta-body .ta-faq-label {
+    color: #57534e !important;
+}
+
+html.light-mode body.ta-body .ta-release-note {
+    border: 1px solid rgba(255, 255, 255, 0.88);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0.44) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 8px 22px -14px rgba(28, 25, 23, 0.14);
+}
+
+html.light-mode body.ta-body .ta-step-card {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.46) 100%);
+    border-color: rgba(255, 255, 255, 0.88);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 10px 26px -14px rgba(28, 25, 23, 0.15);
+}
+
+html.light-mode body.ta-body .ta-step-card:hover {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.64) 100%);
+    border-color: rgba(255, 255, 255, 1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 16px 32px -14px rgba(28, 25, 23, 0.2);
+}
+
+html.light-mode body.ta-body .ta-step-badge {
+    color: #1c1917;
+    background: rgba(255, 255, 255, 0.8);
+    border-color: rgba(255, 255, 255, 0.95);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 4px 12px -6px rgba(28, 25, 23, 0.16);
+}
+
+html.light-mode body.ta-body .ta-faq-strip {
+    background: transparent;
+    border-top-color: rgba(28, 25, 23, 0.09);
+}
+
+html.light-mode body.ta-body .ta-faq-item {
+    border-bottom-color: rgba(28, 25, 23, 0.08);
+}
+
+html.light-mode body.ta-body .ta-faq-plus {
+    color: #b45309;
+}
+
+/* ── RESPONSIVE (EXACT MATCH WITH GLOBAL .app-container 24 / 16 / 12px) ── */
+@media (max-width: 1180px) {
+    .ta-hub-workspace {
+        grid-template-columns: 1fr;
+        gap: 24px;
+    }
+
+    .ta-visual-card {
+        min-height: 340px;
+    }
+}
+
+@media (max-width: 1024px) {
+    .ta-hero-inner {
+        grid-template-columns: 1fr;
+        gap: 28px;
+        text-align: center;
+    }
+
+    .ta-hero-copy {
+        text-align: center;
+        max-width: 660px;
+        margin: 0 auto;
+    }
+
+    .ta-lead {
+        margin-left: auto !important;
+        margin-right: auto !important;
+    }
+
+    .ta-cta-bar,
+    .ta-specs {
+        justify-content: center;
+    }
+
+    .ta-hero-visual {
+        justify-content: center;
+    }
+
+    .ta-stage-desktop {
+        max-width: 680px;
+    }
+}
+
+@media (max-width: 1023px) {
+    .ta-hero-inner,
+    .ta-hub-wrap {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+}
+
+@media (max-width: 900px) {
+    .ta-steps-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .ta-step-card {
+        display: grid;
+        grid-template-columns: 38px minmax(0, 1fr);
+        grid-template-rows: auto auto;
+        column-gap: 14px;
+        row-gap: 4px;
+        align-items: start;
+        text-align: left;
+        padding: 15px 16px;
+        border-radius: 16px;
+    }
+
+    .ta-step-badge {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+        width: 38px;
+        height: 38px;
+        border-radius: 12px;
+        font-size: 13px;
+        margin-top: 1px;
+    }
+
+    .ta-step-card strong {
+        grid-column: 2;
+        grid-row: 1;
+        font-size: 14.5px;
+        line-height: 1.34;
+    }
+
+    .ta-step-card p {
+        grid-column: 2;
+        grid-row: 2;
+        font-size: 13px !important;
+        line-height: 1.54 !important;
+    }
+
+    .ta-faq-grid {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+}
+
+@media (max-width: 767px) {
+    body.ta-body {
+        padding-top: 58px !important;
+    }
+
+    .ta-page {
+        padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .ta-hero {
+        padding: 20px 0 24px;
+    }
+
+    .ta-hero-inner {
+        gap: 20px;
+    }
+
+    .ta-hero-copy {
+        width: 100%;
+        max-width: 100%;
+        margin: 0;
+    }
+
+    .ta-eyebrow {
+        padding: 5px 12px;
+        font-size: 10.5px;
+    }
+
+    .ta-title {
+        width: 100%;
+        margin-top: 12px !important;
+        font-size: clamp(26px, 7.2vw, 31px) !important;
+        line-height: 1.16 !important;
+        text-wrap: balance;
+    }
+
+    .ta-lead {
+        width: 100%;
+        max-width: 100%;
+        margin: 10px 0 0 !important;
+        font-size: 13.5px !important;
+        line-height: 1.6 !important;
+        text-align: justify;
+        text-align-last: center;
+    }
+
+    .ta-lbl-desk {
+        display: none;
+    }
+
+    .ta-lbl-mob {
+        display: inline;
+    }
+
+    .ta-cta-bar {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: stretch;
+        gap: 8px;
+        margin-top: 16px;
+    }
+
+    .ta-cta-bar .ta-btn,
+    html.light-mode body.ta-body main.ta-page .ta-cta-bar a.ta-btn,
+    html.light-mode body.ta-body main.ta-page .ta-cta-bar button.ta-btn {
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+        height: 44px;
+        border-radius: 12px;
+        font-size: 13px;
+        padding: 0 10px;
+        gap: 6px;
+    }
+
+    .ta-cta-bar .ta-btn svg {
+        width: 15px;
+        height: 15px;
+    }
+
+    .ta-specs {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+        width: 100%;
+        margin-top: 12px;
+        font-size: 11px;
+    }
+
+    .ta-specs span {
+        justify-content: center;
+        padding: 5px 4px;
+        gap: 5px;
+        min-width: 0;
+        white-space: nowrap;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .ta-specs .ta-spec-dot {
+        width: 5px;
+        height: 5px;
+    }
+
+    html.light-mode body.ta-body .ta-specs span {
+        background: rgba(255, 255, 255, 0.68);
+        border-color: rgba(28, 25, 23, 0.09);
+        color: #44403c;
+    }
+
+    .ta-stage-desktop {
+        display: none;
+    }
+
+    .ta-stage-mobile {
+        display: flex;
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        max-width: 300px;
+        margin: 2px auto 0;
+        justify-content: center;
+    }
+
+    .ta-mobile-cutout-img {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        height: auto;
+        display: block;
+        object-fit: contain;
+        filter: drop-shadow(0 20px 28px rgba(0, 0, 0, 0.7));
+    }
+
+    html.light-mode body.ta-body .ta-mobile-cutout-img {
+        filter: drop-shadow(0 18px 24px rgba(28, 25, 23, 0.22));
+    }
+
+    .ta-stage-floor-mobile {
+        left: 12%;
+        right: 12%;
+        height: 26px;
+        bottom: -6px;
+    }
+
+    .ta-hub-wrap {
+        margin-top: 4px;
+    }
+
+    .ta-hub {
+        border-radius: 0;
+    }
+
+    .ta-hub-bar {
+        padding: 0 0 14px;
+        gap: 10px;
+    }
+
+    .ta-tabs {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 5px;
+        border-radius: 16px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 5px;
+    }
+
+    .ta-tab {
+        justify-content: center;
+        height: 40px;
+        padding: 0 10px;
+        border-radius: 12px;
+        font-size: 12.5px;
+    }
+
+    .ta-qr-shortcut {
+        width: 100%;
+        box-sizing: border-box;
+        height: 40px;
+        padding: 0 14px;
+        border-radius: 12px;
+        justify-content: center;
+        font-size: 12.5px;
+        background: rgba(252, 213, 118, 0.11);
+        border: 1px solid rgba(252, 213, 118, 0.24);
+    }
+
+    html.light-mode body.ta-body .ta-qr-shortcut {
+        background: rgba(245, 158, 11, 0.10);
+        border: 1px solid rgba(217, 119, 6, 0.22);
+    }
+
+    .ta-hub-workspace {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 16px 0 22px;
+        gap: 18px;
+    }
+
+    .ta-visual-card {
+        width: 100%;
+        box-sizing: border-box;
+        min-height: 264px;
+        padding: 13px;
+        border-radius: 18px;
+        gap: 8px;
+    }
+
+    .ta-visual-top {
+        gap: 8px;
+    }
+
+    .ta-visual-pill,
+    html.light-mode body.ta-body main.ta-page .ta-visual-card .ta-visual-pill {
+        padding: 4px 10px;
+        font-size: 10px !important;
+    }
+
+    .ta-visual-ver,
+    html.light-mode body.ta-body main.ta-page .ta-visual-card .ta-visual-ver {
+        padding: 3px 9px;
+        font-size: 10.5px !important;
+    }
+
+    .ta-visual-center {
+        min-height: 138px;
+        padding: 8px 4px;
+    }
+
+    .ta-stage-cutout {
+        max-width: 92%;
+        max-height: 132px;
+    }
+
+    .ta-stage-cutout-mobile {
+        max-height: 118px;
+    }
+
+    .ta-visual-dock {
+        gap: 11px;
+        padding: 11px 12px;
+        border-radius: 14px;
+    }
+
+    .ta-dock-qr {
+        width: 56px;
+        height: 56px;
+        border-radius: 10px;
+        padding: 4px;
+    }
+
+    .ta-dock-copy {
+        min-height: 38px;
+        padding: 3px 3px 3px 10px;
+        border-radius: 10px;
+    }
+
+    .ta-dock-url,
+    html.light-mode body.ta-body main.ta-page .ta-visual-card .ta-dock-url {
+        font-size: 11.5px !important;
+    }
+
+    .ta-dock-copy-btn,
+    html.light-mode body.ta-body main.ta-page .ta-visual-card button.ta-dock-copy-btn {
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 8px;
+        font-size: 11.5px;
+    }
+
+    .ta-dock-hint,
+    html.light-mode body.ta-body main.ta-page .ta-visual-card .ta-dock-hint {
+        font-size: 11px !important;
+    }
+
+    .ta-panel {
+        gap: 16px;
+    }
+
+    .ta-panel-head {
+        width: 100%;
+        align-items: stretch;
+    }
+
+    .ta-panel-meta {
+        align-self: flex-start;
+        padding: 5px 11px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        background: rgba(16, 185, 129, 0.12);
+        border: 1px solid rgba(16, 185, 129, 0.24);
+        margin-bottom: 10px;
+    }
+
+    html.light-mode body.ta-body .ta-panel-meta {
+        background: rgba(5, 150, 105, 0.09);
+        border-color: rgba(5, 150, 105, 0.22);
+    }
+
+    .ta-panel-title {
+        width: 100%;
+        text-align: left;
+        font-size: 20px !important;
+        line-height: 1.28 !important;
+    }
+
+    .ta-panel-desc {
+        width: 100%;
+        max-width: 100%;
+        margin-top: 8px !important;
+        font-size: 13.5px !important;
+        line-height: 1.6 !important;
+        text-align: justify;
+        text-align-last: left;
+    }
+
+    .ta-release-note {
+        width: 100%;
+        max-width: 100%;
+        box-sizing: border-box;
+        margin-top: 12px;
+        padding: 11px 14px;
+        border-radius: 14px;
+        font-size: 12.8px;
+        line-height: 1.56;
+        text-align: justify;
+        text-align-last: left;
+    }
+
+    .ta-panel-actions {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: stretch;
+        gap: 8px;
+        margin-top: 14px;
+    }
+
+    .ta-panel-actions .ta-btn,
+    html.light-mode body.ta-body main.ta-page .ta-hub .ta-panel-actions a.ta-btn,
+    html.light-mode body.ta-body main.ta-page .ta-hub .ta-panel-actions button.ta-btn {
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+        height: 44px;
+        border-radius: 12px;
+        font-size: 13px;
+        padding: 0 10px;
+    }
+
+    .ta-steps-grid {
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .ta-step-card {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 12px 13px;
+        column-gap: 12px;
+    }
+
+    .ta-step-card p {
+        text-align: justify;
+        text-align-last: left;
+    }
+
+    html.light-mode body.ta-body .ta-step-badge {
+        color: #92400e;
+        background: linear-gradient(180deg, #fef3c7 0%, #fde68a 100%);
+        border-color: rgba(217, 119, 6, 0.28);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 4px 10px -6px rgba(180, 83, 9, 0.35);
+    }
+
+    .ta-faq-strip {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 20px 0 6px;
+    }
+
+    .ta-faq-label {
+        margin-bottom: 12px;
+        text-align: left;
+    }
+
+    .ta-faq-grid {
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .ta-faq-item {
+        width: 100%;
+        box-sizing: border-box;
+        border: 1px solid rgba(255, 255, 255, 0.10);
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.045);
+        padding: 0 14px;
+    }
+
+    html.light-mode body.ta-body .ta-faq-item {
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.48) 100%);
+        border: 1px solid rgba(255, 255, 255, 0.88);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 6px 18px -12px rgba(28, 25, 23, 0.12);
+    }
+
+    .ta-faq-item summary {
+        padding: 13px 0;
+        font-size: 13.5px;
+        line-height: 1.42;
+        text-align: left;
+    }
+
+    .ta-faq-body {
+        padding: 0 0 13px;
+        font-size: 12.8px;
+        line-height: 1.58;
+        text-align: justify;
+        text-align-last: left;
+    }
+}
+
+@media (max-width: 480px) {
+    .ta-hero-inner,
+    .ta-hub-wrap {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+}
+
+/* ── GÓI 1 & 3 ADMIN CONTROLS: ANNOUNCEMENT BANNER, PAUSE NOTICE & APK METADATA ── */
+.ta-announce-wrap {
+    position: relative;
+    z-index: 5;
+    max-width: 1540px;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 14px auto 0;
+    padding: 0 24px;
+}
+
+.ta-announce-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 16px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(252, 213, 118, 0.16) 0%, rgba(245, 158, 11, 0.09) 100%);
+    border: 1px solid rgba(252, 213, 118, 0.34);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 10px 24px -14px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(14px) saturate(155%);
+    -webkit-backdrop-filter: blur(14px) saturate(155%);
+}
+
+.ta-announce-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #fcd576;
+    box-shadow: 0 0 10px rgba(252, 213, 118, 0.85);
+    flex-shrink: 0;
+}
+
+.ta-announce-text {
+    margin: 0 !important;
+    font-size: 13px !important;
+    font-weight: 600;
+    line-height: 1.5 !important;
+    color: #fef3c7 !important;
+}
+
+html.light-mode body.ta-body .ta-announce-banner {
+    background: linear-gradient(135deg, rgba(254, 243, 199, 0.88) 0%, rgba(255, 255, 255, 0.72) 100%);
+    border-color: rgba(217, 119, 6, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 8px 20px -12px rgba(180, 83, 9, 0.2);
+}
+
+html.light-mode body.ta-body .ta-announce-dot {
+    background: #d97706;
+    box-shadow: 0 0 8px rgba(217, 119, 6, 0.55);
+}
+
+html.light-mode body.ta-body .ta-announce-text {
+    color: #78350f !important;
+}
+
+.ta-apk-pause-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 12px;
+    padding: 10px 14px;
+    border-radius: 13px;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(251, 191, 36, 0.36);
+    color: #fde68a;
+    font-size: 12.8px;
+    line-height: 1.5;
+}
+
+.ta-apk-pause-note svg {
+    width: 16px;
+    height: 16px;
+    color: #fcd34d;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+html.light-mode body.ta-body .ta-apk-pause-note {
+    background: rgba(254, 243, 199, 0.78);
+    border-color: rgba(217, 119, 6, 0.30);
+    color: #92400e;
+}
+
+html.light-mode body.ta-body .ta-apk-pause-note svg {
+    color: #d97706;
+}
+
+/* Hero Amber Glass Status Notice when pauseTaiAppDownload is ON */
+.ta-hero-pause-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    width: 100%;
+    max-width: 540px;
+    box-sizing: border-box;
+    margin-top: 18px;
+    padding: 12px 15px;
+    border-radius: 15px;
+    text-align: left;
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.20) 0%, rgba(217, 119, 6, 0.11) 100%);
+    border: 1px solid rgba(251, 191, 36, 0.44);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.16),
+        0 12px 28px -14px rgba(245, 158, 11, 0.45);
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+}
+
+.ta-hero-pause-notice + .ta-cta-bar {
+    margin-top: 18px;
+}
+
+.ta-hero-pause-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 8px;
+    background: rgba(251, 191, 36, 0.20);
+    border: 1px solid rgba(252, 211, 77, 0.38);
+    color: #fcd34d;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.ta-hero-pause-icon svg {
+    width: 15px;
+    height: 15px;
+    display: block;
+}
+
+.ta-hero-pause-text {
+    margin: 0 !important;
+    font-size: 13.5px !important;
+    line-height: 1.56 !important;
+    color: #fef3c7 !important;
+}
+
+.ta-hero-pause-text strong {
+    color: #fde68a;
+    font-weight: 800;
+}
+
+.ta-hero-pause-host {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.92em;
+    font-weight: 700;
+    color: #fef08a;
+    background: rgba(251, 191, 36, 0.18);
+    border: 1px solid rgba(252, 211, 77, 0.32);
+    white-space: nowrap;
+}
+
+html.light-mode body.ta-body .ta-hero-pause-notice {
+    background: linear-gradient(135deg, rgba(254, 243, 199, 0.92) 0%, rgba(255, 251, 235, 0.84) 100%);
+    border-color: rgba(217, 119, 6, 0.36);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.95),
+        0 10px 24px -14px rgba(180, 83, 9, 0.24);
+}
+
+html.light-mode body.ta-body .ta-hero-pause-icon {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(217, 119, 6, 0.30);
+    color: #b45309;
+}
+
+html.light-mode body.ta-body .ta-hero-pause-text {
+    color: #78350f !important;
+}
+
+html.light-mode body.ta-body .ta-hero-pause-text strong {
+    color: #92400e;
+}
+
+html.light-mode body.ta-body .ta-hero-pause-host {
+    color: #92400e;
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(217, 119, 6, 0.28);
+}
+
+@media (max-width: 1024px) {
+    .ta-hero-pause-notice {
+        margin-left: auto;
+        margin-right: auto;
+    }
+}
+
+@media (max-width: 767px) {
+    .ta-hero-pause-notice {
+        max-width: 100%;
+        margin-top: 14px;
+        margin-left: 0;
+        margin-right: 0;
+        padding: 11px 13px;
+        gap: 10px;
+        border-radius: 13px;
+    }
+
+    .ta-hero-pause-notice + .ta-cta-bar {
+        margin-top: 14px;
+    }
+
+    .ta-hero-pause-icon {
+        width: 22px;
+        height: 22px;
+        border-radius: 7px;
+    }
+
+    .ta-hero-pause-icon svg {
+        width: 14px;
+        height: 14px;
+    }
+
+    .ta-hero-pause-text {
+        font-size: 12.6px !important;
+        line-height: 1.54 !important;
+    }
+}
+
+.ta-apk-meta-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+    width: 100%;
+}
+
+.ta-meta-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px 5px 11px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    font-size: 12px;
+    color: #e2e8f0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.ta-meta-chip-gold {
+    background: rgba(252, 213, 118, 0.13);
+    border-color: rgba(252, 213, 118, 0.38);
+}
+
+.ta-meta-k {
+    color: #94a3b8;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.ta-meta-chip-gold .ta-meta-k {
+    color: #fde68a;
+}
+
+.ta-meta-v {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-weight: 700;
+    color: #ffffff;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.ta-meta-copy-btn {
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: none;
+    background: rgba(252, 213, 118, 0.92);
+    color: #1c1917;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.ta-meta-copy-btn:hover {
+    background: #fef08a;
+    transform: translateY(-1px);
+}
+
+html.light-mode body.ta-body .ta-meta-chip {
+    background: rgba(255, 255, 255, 0.72);
+    border-color: rgba(28, 25, 23, 0.12);
+    color: #1c1917;
+}
+
+html.light-mode body.ta-body .ta-meta-chip-gold {
+    background: rgba(254, 243, 199, 0.85);
+    border-color: rgba(217, 119, 6, 0.32);
+}
+
+html.light-mode body.ta-body .ta-meta-k {
+    color: #57534e;
+}
+
+html.light-mode body.ta-body .ta-meta-chip-gold .ta-meta-k {
+    color: #92400e;
+}
+
+html.light-mode body.ta-body .ta-meta-v {
+    color: #1c1917;
+}
+
+@media (max-width: 1023px) {
+    .ta-announce-wrap {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+}
+
+@media (max-width: 767px) {
+    .ta-announce-wrap {
+        margin-top: 10px;
+    }
+
+    .ta-announce-banner {
+        padding: 10px 13px;
+        border-radius: 12px;
+    }
+
+    .ta-announce-text {
+        font-size: 12.5px !important;
+    }
+
+    .ta-tabs[data-tab-count="1"] {
+        grid-template-columns: 1fr;
+    }
+
+    .ta-apk-meta-bar {
+        gap: 6px;
+    }
+
+    .ta-meta-chip {
+        padding: 5px 7px 5px 10px;
+        font-size: 11.5px;
+    }
+}
+
+@media (max-width: 480px) {
+    .ta-announce-wrap {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+}

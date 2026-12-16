@@ -361,6 +361,47 @@
         white-space: nowrap !important;
     }
 
+    .footer-tv-btn {
+        grid-column: 1 / -1 !important;
+        background: linear-gradient(135deg, rgba(252, 213, 118, 0.16), rgba(99, 102, 241, 0.16)) !important;
+        border-color: rgba(252, 213, 118, 0.42) !important;
+    }
+
+    .footer-tv-btn .app-btn-text-small {
+        color: #fde68a !important;
+    }
+
+    .footer-tv-qr-link {
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        color: #fcd576 !important;
+        text-decoration: none !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+        transition: opacity 0.18s ease !important;
+    }
+
+    .footer-tv-qr-link:hover {
+        opacity: 0.85 !important;
+        text-decoration: underline !important;
+    }
+
+    html.light-mode footer.aphim-footer .footer-tv-btn {
+        background: linear-gradient(135deg, #1c1917 0%, #292524 100%) !important;
+        border-color: rgba(217, 119, 6, 0.55) !important;
+        color: #ffffff !important;
+    }
+
+    html.light-mode footer.aphim-footer .footer-tv-btn svg {
+        fill: none !important;
+        stroke: #fcd576 !important;
+    }
+
+    html.light-mode footer.aphim-footer .footer-tv-qr-link {
+        color: #b45309 !important;
+    }
+
     /* ── TIER 4: SEO DESCRIPTION + BOTTOM LEGAL / COPYRIGHT BAR ── */
     .footer-bottom-zone {
         padding-top: 1.35rem;
@@ -640,6 +681,11 @@
     }
 </style>
 
+<%
+    const _hideTaiApp = (typeof tvPauseTaiAppDownload !== 'undefined' && tvPauseTaiAppDownload);
+    const _hideTvActivate = (typeof tvPausePairing !== 'undefined' && tvPausePairing) || (typeof tvMaintenanceMode !== 'undefined' && tvMaintenanceMode);
+%>
+
 <footer class="aphim-footer relative overflow-hidden text-gray-400">
     <div class="app-container relative z-10">
 
@@ -792,8 +838,8 @@
             </div>
 
             <div class="footer-col-right">
-                <h3 class="footer-app-title">THÊM APHIM VÀO MÀN HÌNH CHÍNH</h3>
-                <p class="footer-app-sub">Xem phim nhanh, mượt mà hơn trên thiết bị của bạn</p>
+                <h3 class="footer-app-title">TẢI ỨNG DỤNG APHIM &amp; SMART TV</h3>
+                <p class="footer-app-sub">Xem phim 4K mượt mà trên Điện thoại, Android TV, Samsung &amp; LG</p>
                 <div class="footer-app-btns">
                     <button onclick="aphimOpenGuide()" class="app-btn" type="button">
                         <svg width="22" height="22" class="shrink-0" viewBox="0 0 814 1000" fill="white">
@@ -819,7 +865,26 @@
                             <div class="app-btn-text-large">Google Play</div>
                         </div>
                     </button>
+                    <% if (!_hideTaiApp) { %>
+                    <a href="/tai-app" class="app-btn footer-tv-btn" title="Tải ứng dụng APhim cho Android TV, TV Box, Samsung & LG">
+                        <svg width="21" height="21" class="shrink-0" viewBox="0 0 24 24" fill="none" stroke="#fcd576" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="4" width="20" height="14" rx="2.5"></rect>
+                            <path d="M8 21h8M12 18v3"></path>
+                        </svg>
+                        <div class="text-left min-w-0">
+                            <div class="app-btn-text-small">Android TV APK &middot; Web TV</div>
+                            <div class="app-btn-text-large">Tải App Smart TV 4K</div>
+                        </div>
+                    </a>
+                    <% } %>
                 </div>
+                <% if (!_hideTvActivate) { %>
+                <div style="margin-top: 10px; text-align: center;">
+                    <a href="/tv-activate" rel="nofollow" class="footer-tv-qr-link" title="Nhập mã 6 ký tự hoặc quét QR kết nối Smart TV">
+                        <span>Kích hoạt Smart TV bằng mã QR &rarr;</span>
+                    </a>
+                </div>
+                <% } %>
             </div>
         </div>
 
@@ -834,6 +899,7 @@
             <div class="footer-legal-bar">
                 <div class="footer-copyright">Copyright © 2026 APhim (aphim.store)</div>
                 <nav aria-label="Thông tin và chính sách APhim" class="footer-policy-links">
+                    <% if (!_hideTaiApp) { %><a href="/tai-app" title="Tải ứng dụng APhim Smart TV & Điện thoại">Tải App &amp; TV</a><% } %>
                     <a href="/hoi-dap" title="Câu hỏi thường gặp về APhim">Hỏi-Đáp</a>
                     <a href="/chinh-sach-bao-mat" title="Chính sách bảo mật APhim">Chính sách bảo mật</a>
                     <a href="/dieu-khoan-su-dung" title="Điều khoản sử dụng APhim">Điều khoản sử dụng</a>
@@ -920,5 +986,7 @@
 <script src="/js/gamification-core.js?v=112" defer></script>
 <script src="/js/smooth-scroll.js?v=102" defer></script>
 <script src="/js/mobile-interaction-pro.js?v=20269" defer></script>
+<% if (typeof activePage === 'undefined' || activePage !== 'tai-app') { %>
 <link rel="stylesheet" href="/css/catfish-banner.css?v=48" media="print" data-defer-css="1">
 <script src="/js/catfish-banner.js?v=20261209sc88" defer></script>
+<% } %>

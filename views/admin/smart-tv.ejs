@@ -1,4 +1,9 @@
-<%- include('partials/head', { title: 'Trung Tâm Quản Lý Smart TV & Thiết Bị', activePage: 'smart-tv' }) %>
+<%
+  const _activeTvTab = (typeof activeTvTab !== 'undefined' && ['overview', 'devices', 'pair-logs', 'config', 'audit-logs'].includes(activeTvTab)) ? activeTvTab : 'overview';
+  const _adminPrefix = (typeof adminPrefix !== 'undefined' && adminPrefix) ? adminPrefix : '/aphim-quan-tri-2026';
+  const _tvBase = _adminPrefix + '/smart-tv';
+%>
+<%- include('partials/head', { title: typeof title !== 'undefined' ? title : 'Trung Tâm Quản Lý Smart TV & Thiết Bị', activePage: 'smart-tv' }) %>
 
 <div class="admin-wrapper">
   <!-- Sidebar Navigation -->
@@ -7,18 +12,17 @@
   <!-- Main Content Layout -->
   <div class="admin-main" data-admin-page="smart-tv">
     <!-- Header -->
-    <%- include('partials/header', { pageTitle: 'Smart TV & Thiết Bị' }) %>
+    <%- include('partials/header', { pageTitle: typeof pageTitle !== 'undefined' ? pageTitle : 'Smart TV & Thiết Bị' }) %>
 
     <!-- Page Body -->
     <main class="admin-content">
-      <link rel="stylesheet" href="/css/admin-smart-tv.css?v=20261215tv5">
-      <div class="tv-page" id="tvAdminPageRoot">
+      <div class="tv-page" id="tvAdminPageRoot" data-initial-tab="<%= _activeTvTab %>" data-tv-base="<%= _tvBase %>" data-admin-prefix="<%= _adminPrefix %>">
 
         <!-- 1. 3D Executive Hero Banner -->
         <section class="tv-header tv-hero-3d">
           <div class="tv-header-left">
             <div class="tv-hero-visual-3d" aria-hidden="true">
-              <img src="/images/admin-smarttv-3d.png" alt="APhim Smart TV 3D" class="tv-hero-img-3d" width="112" height="101" decoding="async">
+              <img src="/images/tai-app/cutout-tv-solo.webp" alt="APhim Smart TV 3D" class="tv-hero-img-3d tv-hero-cutout-3d" width="136" height="93" decoding="async" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/images/admin-smarttv-3d.png';}">
               <span class="tv-hero-pedestal-shadow"></span>
             </div>
             <div class="tv-header-copy">
@@ -32,7 +36,7 @@
                 </span>
               </div>
               <h1 class="tv-title">Trung Tâm Quản Lý Smart TV</h1>
-              <p class="tv-subtitle">Giám sát thiết bị TV trực tuyến theo thời gian thực, nhật ký ghép mã QR chống chia sẻ VIP, khóa phần cứng và phát hành bản cập nhật Android TV APK.</p>
+              <p class="tv-subtitle">Giám sát thiết bị TV trực tuyến theo thời gian thực, kiểm soát luồng xem đồng thời, nhật ký ghép mã QR chống chia sẻ VIP, khóa phần cứng, chặn IP và phát hành bản cập nhật Android TV APK.</p>
             </div>
           </div>
 
@@ -48,32 +52,55 @@
           </div>
         </section>
 
+        <!-- 1B. Default Security PIN Warning Banner (shown when overview/config pinStatus.isDefault === true) -->
+        <div id="tvDefaultPinBanner" class="tv-pin-warn-banner" style="display:none;" role="alert">
+          <div class="tv-pin-warn-inner">
+            <div class="tv-pin-warn-left">
+              <div class="tv-pin-warn-icon">
+                <i data-lucide="shield-alert"></i>
+              </div>
+              <div>
+                <div class="tv-pin-warn-title">Cảnh báo bảo mật: Mã PIN quản trị 6 số mặc định vẫn đang được sử dụng!</div>
+                <div class="tv-pin-warn-desc">Mã PIN 6 số bảo vệ các thao tác nguy hiểm (khóa TV, thu hồi toàn hệ thống, đổi link APK &amp; Kill-Switch). Vui lòng đổi ngay qua biến môi trường <code>ADMIN_DELETE_PIN</code> hoặc trong mục <strong>Cài Đặt &rarr; Bảo mật</strong>.</div>
+              </div>
+            </div>
+            <a href="<%= _adminPrefix %>/settings" class="tv-pin-warn-cta">
+              <i data-lucide="key-round"></i>
+              <span>Đổi Mã PIN Ngay</span>
+            </a>
+          </div>
+        </div>
+
         <!-- 2. QR Spam / Abuse Alert Banner (hidden by default, auto-shown when qrSpamAlerts > 0) -->
         <div id="tvQrSpamBanner" class="tv-alert-banner" style="display:none;" role="alert">
           <!-- Injected dynamically via smart-tv-admin.js -->
         </div>
 
-        <!-- 3. Segmented 4-Zone 3D Tactile Dock -->
+        <!-- 3. Segmented 5-Zone 3D Tactile Dock -->
         <nav class="tv-zone-bar tv-zone-dock-3d" aria-label="Phân khu quản lý Smart TV">
           <div class="tv-zone-tabs" role="tablist">
-            <button type="button" role="tab" aria-selected="true" class="tv-zone-tab active" data-tv-tab="overview" onclick="window.SmartTvAdmin && window.SmartTvAdmin.switchTab('overview', this)">
+            <a href="<%= _tvBase %>" data-no-pjax role="tab" aria-selected="<%= _activeTvTab === 'overview' ? 'true' : 'false' %>" class="tv-zone-tab<%= _activeTvTab === 'overview' ? ' active' : '' %>" data-tv-tab="overview" style="text-decoration:none;" onclick="if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0)return; event.preventDefault(); window.SmartTvAdmin && window.SmartTvAdmin.switchTab('overview', this)">
               <i data-lucide="bar-chart-3"></i>
               <span>Tổng Quan &amp; Phân Tích</span>
-            </button>
-            <button type="button" role="tab" aria-selected="false" class="tv-zone-tab" data-tv-tab="devices" onclick="window.SmartTvAdmin && window.SmartTvAdmin.switchTab('devices', this)">
+            </a>
+            <a href="<%= _tvBase %>/thiet-bi" data-no-pjax role="tab" aria-selected="<%= _activeTvTab === 'devices' ? 'true' : 'false' %>" class="tv-zone-tab<%= _activeTvTab === 'devices' ? ' active' : '' %>" data-tv-tab="devices" style="text-decoration:none;" onclick="if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0)return; event.preventDefault(); window.SmartTvAdmin && window.SmartTvAdmin.switchTab('devices', this)">
               <i data-lucide="tv"></i>
               <span>Thiết Bị TV</span>
               <span class="tv-zone-tab-count" id="tvTabBadgeDevices">0</span>
-            </button>
-            <button type="button" role="tab" aria-selected="false" class="tv-zone-tab" data-tv-tab="pair-logs" onclick="window.SmartTvAdmin && window.SmartTvAdmin.switchTab('pair-logs', this)">
+            </a>
+            <a href="<%= _tvBase %>/nhat-ky-qr" data-no-pjax role="tab" aria-selected="<%= _activeTvTab === 'pair-logs' ? 'true' : 'false' %>" class="tv-zone-tab<%= _activeTvTab === 'pair-logs' ? ' active' : '' %>" data-tv-tab="pair-logs" style="text-decoration:none;" onclick="if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0)return; event.preventDefault(); window.SmartTvAdmin && window.SmartTvAdmin.switchTab('pair-logs', this)">
               <i data-lucide="qr-code"></i>
-              <span>Nhật Ký Ghép Mã QR</span>
+              <span>Nhật Ký QR</span>
               <span class="tv-zone-tab-count" id="tvTabBadgePairLogs">0</span>
-            </button>
-            <button type="button" role="tab" aria-selected="false" class="tv-zone-tab" data-tv-tab="config" onclick="window.SmartTvAdmin && window.SmartTvAdmin.switchTab('config', this)">
+            </a>
+            <a href="<%= _tvBase %>/cau-hinh" data-no-pjax role="tab" aria-selected="<%= _activeTvTab === 'config' ? 'true' : 'false' %>" class="tv-zone-tab<%= _activeTvTab === 'config' ? ' active' : '' %>" data-tv-tab="config" style="text-decoration:none;" onclick="if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0)return; event.preventDefault(); window.SmartTvAdmin && window.SmartTvAdmin.switchTab('config', this)">
               <i data-lucide="sliders-horizontal"></i>
-              <span>Cấu Hình &amp; Phát Hành APK</span>
-            </button>
+              <span>Cấu Hình &amp; APK</span>
+            </a>
+            <a href="<%= _tvBase %>?tab=audit-logs" data-no-pjax role="tab" aria-selected="<%= _activeTvTab === 'audit-logs' ? 'true' : 'false' %>" class="tv-zone-tab<%= _activeTvTab === 'audit-logs' ? ' active' : '' %>" data-tv-tab="audit-logs" title="Nhật Ký Quản Trị &amp; Xuất Dữ Liệu" style="text-decoration:none;" onclick="if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button!==0)return; event.preventDefault(); window.SmartTvAdmin && window.SmartTvAdmin.switchTab('audit-logs', this)">
+              <i data-lucide="file-clock"></i>
+              <span>Nhật Ký &amp; Xuất</span>
+            </a>
           </div>
 
           <div class="tv-status-chip" id="tvConfigStatusChip" title="Phiên bản Remote Config đang đồng bộ với các ứng dụng TV">
@@ -87,9 +114,42 @@
         <!-- ================================================================
              TAB 1: TỔNG QUAN & PHÂN TÍCH
              ================================================================ -->
-        <section class="tv-pane active" id="tvPaneOverview" role="tabpanel">
-          <!-- 5 Interactive 3D Volumetric Ceramic KPI Cards -->
-          <div class="tv-kpi-grid">
+        <section class="tv-pane<%= _activeTvTab === 'overview' ? ' active' : '' %>" id="tvPaneOverview" role="tabpanel">
+
+          <!-- Emergency Action & Live SSE Telemetry Dark-Glass Bar -->
+          <div class="tv-command-bar" id="tvEmergencyActionBar" aria-label="Thanh điều phối khẩn cấp & trạng thái SSE">
+            <div class="tv-command-telemetry">
+              <span class="tv-cmd-tele-pill is-sse" title="Số luồng SSE kết nối trực tiếp tới máy chủ">
+                <i data-lucide="radio"></i>
+                <span id="tvSseStatsSummary">TV SSE: 0 (0 TV / 0 Khách) &middot; Admin SSE: 0</span>
+              </span>
+              <button type="button" class="tv-cmd-tele-pill is-block" id="tvTeleBlockedIpsBtn" onclick="window.SmartTvAdmin && window.SmartTvAdmin.openIpBlocklistPanel()" title="Mở danh sách IP / dải /24 bị chặn trên Tab Thiết bị">
+                <i data-lucide="shield-off"></i>
+                <span id="tvTeleBlockedIpsText">0 IP bị chặn</span>
+              </button>
+              <button type="button" class="tv-cmd-tele-pill is-violators" id="tvTeleViolatorsBtn" onclick="window.SmartTvAdmin && window.SmartTvAdmin.scrollToViolators()" title="Xem tài khoản đang xem vượt số luồng đồng thời">
+                <i data-lucide="alert-octagon"></i>
+                <span id="tvTeleViolatorsText">0 vi phạm đồng thời</span>
+              </button>
+            </div>
+            <div class="tv-command-actions">
+              <button type="button" class="tv-cmd-btn is-cache" id="btnTvClearCache" onclick="window.SmartTvAdmin && window.SmartTvAdmin.clearTvCaches()" title="Xóa bộ nhớ đệm Catalog TV, ẩn DMCA/CAM và cache /tai-app ngay lập tức">
+                <i data-lucide="sparkles"></i>
+                <span>Xóa Cache TV &amp; DMCA</span>
+              </button>
+              <button type="button" class="tv-cmd-btn is-warn" id="btnTvCancelAllQr" onclick="window.SmartTvAdmin && window.SmartTvAdmin.cancelAllLivePairs()" title="Hủy khẩn cấp toàn bộ mã QR đang chờ quét (Yêu cầu PIN 6 số)">
+                <i data-lucide="qr-code"></i>
+                <span>Xóa QR đang chờ</span>
+              </button>
+              <button type="button" class="tv-cmd-btn is-panic" id="btnTvPanicRevokeFleet" onclick="window.SmartTvAdmin && window.SmartTvAdmin.revokeAllFleetPanic()" title="Đăng xuất khẩn cấp toàn bộ Smart TV trên hệ thống (Yêu cầu PIN 6 số)">
+                <i data-lucide="power-off"></i>
+                <span>Ngắt toàn bộ TV</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 6 Interactive 3D Volumetric Ceramic KPI Cards -->
+          <div class="tv-kpi-grid tv-kpi-grid-6">
             <button type="button" class="tv-kpi-card tone-sky" id="tvKpiCardRegistered" onclick="window.SmartTvAdmin && window.SmartTvAdmin.quickFilterDevices('all')">
               <div class="tv-kpi-meta">
                 <div class="tv-kpi-label">Tổng TV đăng ký</div>
@@ -112,6 +172,17 @@
               </div>
             </button>
 
+            <button type="button" class="tv-kpi-card tone-violet" id="tvKpiCardWatching" onclick="window.SmartTvAdmin && window.SmartTvAdmin.quickFilterDevices('watching')">
+              <div class="tv-kpi-meta">
+                <div class="tv-kpi-label">Đang xem phim</div>
+                <div class="tv-kpi-value violet" id="tvKpiWatchingCount">0</div>
+                <div class="tv-kpi-hint" id="tvKpiWatchingSub">0 vi phạm đồng thời</div>
+              </div>
+              <div class="tv-kpi-icon violet">
+                <i data-lucide="play-circle"></i>
+              </div>
+            </button>
+
             <button type="button" class="tv-kpi-card tone-indigo" id="tvKpiCardQr" onclick="window.SmartTvAdmin && window.SmartTvAdmin.quickFilterPairs('all')">
               <div class="tv-kpi-meta">
                 <div class="tv-kpi-label">Lượt ghép QR 24h</div>
@@ -127,18 +198,18 @@
               <div class="tv-kpi-meta">
                 <div class="tv-kpi-label">Thiết bị bị khóa</div>
                 <div class="tv-kpi-value rose" id="tvKpiBannedCount">0</div>
-                <div class="tv-kpi-hint">Chặn TV ID / Hardware</div>
+                <div class="tv-kpi-hint" id="tvKpiBannedSub">0 IP / dải /24 bị chặn</div>
               </div>
               <div class="tv-kpi-icon rose">
                 <i data-lucide="shield-ban"></i>
               </div>
             </button>
 
-            <button type="button" class="tv-kpi-card tone-amber" id="tvKpiCardOverLimit" onclick="window.SmartTvAdmin && window.SmartTvAdmin.scrollToTopUsers()">
+            <button type="button" class="tv-kpi-card tone-amber" id="tvKpiCardOverLimit" onclick="window.SmartTvAdmin && window.SmartTvAdmin.quickFilterDevices('overLimit')">
               <div class="tv-kpi-meta">
                 <div class="tv-kpi-label">Vượt giới hạn TV</div>
                 <div class="tv-kpi-value amber" id="tvKpiOverLimitCount">0</div>
-                <div class="tv-kpi-hint">Tài khoản cần rà soát</div>
+                <div class="tv-kpi-hint">Nhấn lọc TV vượt mức</div>
               </div>
               <div class="tv-kpi-icon amber">
                 <i data-lucide="alert-triangle"></i>
@@ -170,6 +241,23 @@
                 <div class="tv-live-chips-empty">Chưa ghi nhận sự kiện realtime nào trong phiên làm việc hiện tại.</div>
               </div>
             </div>
+          </div>
+
+          <!-- Concurrent Stream Violators Alert Panel (Auto-shown when > 0 users exceed maxConcurrentStreams) -->
+          <div class="tv-card tv-violators-card" id="tvConcurrentViolatorsCard" style="display:none;">
+            <div class="tv-card-header">
+              <div class="tv-card-title-group">
+                <div class="tv-card-icon rose">
+                  <i data-lucide="alert-octagon"></i>
+                </div>
+                <div>
+                  <h2 class="tv-card-title">Cảnh Báo Vi Phạm Xem Đồng Thời (Concurrent Streams)</h2>
+                  <p class="tv-card-desc">Các tài khoản đang phát phim cùng lúc vượt hạn mức gói VIP — có thể mở Hồ Sơ hoặc thu hồi ngay</p>
+                </div>
+              </div>
+              <span class="tv-mini-pill is-danger" id="tvViolatorsCountBadge">0 vi phạm</span>
+            </div>
+            <div class="tv-violators-list" id="tvConcurrentViolatorsList"></div>
           </div>
 
           <!-- 2 Charts Side-by-Side (3D Elevated Ceramic Cards) -->
@@ -223,6 +311,47 @@
             </div>
           </div>
 
+          <!-- New Analytics Row: App Version Breakdown + Top Abusive IPs 24h -->
+          <div class="tv-analytics-grid">
+            <!-- App Version Distribution -->
+            <div class="tv-card" id="tvAppVersionCard">
+              <div class="tv-card-header">
+                <div class="tv-card-title-group">
+                  <div class="tv-card-icon indigo">
+                    <i data-lucide="package-check"></i>
+                  </div>
+                  <div>
+                    <h2 class="tv-card-title">Phân Bổ Phiên Bản Ứng Dụng TV</h2>
+                    <p class="tv-card-desc">Kiểm tra tỷ lệ <code>app_version</code> &amp; <code>app_build</code> trước khi bật Ép cập nhật (Force Update)</p>
+                  </div>
+                </div>
+                <span class="tv-mini-pill" id="tvAppVersionTotalBadge">0 phiên</span>
+              </div>
+              <div class="tv-card-body tv-compact-body" id="tvAppVersionList">
+                <div class="tv-empty-inline">Đang tổng hợp phiên bản ứng dụng...</div>
+              </div>
+            </div>
+
+            <!-- Top Abusive IPs 24h -->
+            <div class="tv-card" id="tvAbusiveIpsCard">
+              <div class="tv-card-header">
+                <div class="tv-card-title-group">
+                  <div class="tv-card-icon rose">
+                    <i data-lucide="radar"></i>
+                  </div>
+                  <div>
+                    <h2 class="tv-card-title">Top IP Nghi Vấn QR (24 Giờ)</h2>
+                    <p class="tv-card-desc">Các IP tạo &ge;5 mã QR trong 24h — hỗ trợ lọc nhanh hoặc chặn IP / dải <code>/24</code> 1 chạm</p>
+                  </div>
+                </div>
+                <span class="tv-mini-pill" id="tvAbusiveIpsCountBadge">0 IP</span>
+              </div>
+              <div class="tv-card-body tv-compact-body" id="tvAbusiveIpsList">
+                <div class="tv-empty-inline">Đang rà soát lưu lượng ghép QR 24 giờ qua...</div>
+              </div>
+            </div>
+          </div>
+
           <!-- Top Accounts with Most Linked TVs -->
           <div class="tv-card" id="tvTopUsersCard">
             <div class="tv-card-header">
@@ -268,9 +397,9 @@
         </section>
 
         <!-- ================================================================
-             TAB 2: THIẾT BỊ TV (DEVICES & SESSIONS)
+             TAB 2: THIẾT BỊ TV (DEVICES, SESSIONS, BAN HISTORY & IP BLOCKLIST)
              ================================================================ -->
-        <section class="tv-pane" id="tvPaneDevices" role="tabpanel">
+        <section class="tv-pane<%= _activeTvTab === 'devices' ? ' active' : '' %>" id="tvPaneDevices" role="tabpanel">
           <div class="tv-card">
             <!-- Dual-Layer Filter Toolbar -->
             <div class="tv-toolbar">
@@ -292,6 +421,11 @@
                     <option value="webos">LG webOS</option>
                     <option value="web-tv">Web TV / Trình duyệt</option>
                   </select>
+                  <button type="button" class="btn btn-outline tv-btn-reset" onclick="window.SmartTvAdmin && window.SmartTvAdmin.openIpBlocklistPanel()" title="Mở bảng quản lý IP & dải /24 bị chặn">
+                    <i data-lucide="shield-off"></i>
+                    <span>Chặn IP</span>
+                    <span class="tv-mini-count warn" id="tvIpBlocklistBtnCount">0</span>
+                  </button>
                   <button type="button" class="btn btn-outline tv-btn-reset" onclick="window.SmartTvAdmin && window.SmartTvAdmin.resetDeviceFilters()" title="Đặt lại toàn bộ bộ lọc thiết bị">
                     <i data-lucide="rotate-ccw"></i> Đặt lại
                   </button>
@@ -304,6 +438,15 @@
                   <button type="button" class="tv-chip-btn active" data-dev-chip="all" onclick="window.SmartTvAdmin && window.SmartTvAdmin.selectDeviceChip('all', this)">Tất cả</button>
                   <button type="button" class="tv-chip-btn" data-dev-chip="online" onclick="window.SmartTvAdmin && window.SmartTvAdmin.selectDeviceChip('online', this)">
                     <span class="tv-dot-emerald"></span> Đang Online
+                  </button>
+                  <button type="button" class="tv-chip-btn" data-dev-chip="watching" onclick="window.SmartTvAdmin && window.SmartTvAdmin.selectDeviceChip('watching', this)">
+                    <i data-lucide="play-circle"></i> Đang xem
+                  </button>
+                  <button type="button" class="tv-chip-btn" data-dev-chip="active" onclick="window.SmartTvAdmin && window.SmartTvAdmin.selectDeviceChip('active', this)">
+                    <i data-lucide="check-circle-2"></i> Đang hoạt động
+                  </button>
+                  <button type="button" class="tv-chip-btn is-warn-chip" data-dev-chip="overLimit" onclick="window.SmartTvAdmin && window.SmartTvAdmin.selectDeviceChip('overLimit', this)">
+                    <i data-lucide="alert-triangle"></i> Vượt giới hạn
                   </button>
                   <button type="button" class="tv-chip-btn" data-dev-chip="guest" onclick="window.SmartTvAdmin && window.SmartTvAdmin.selectDeviceChip('guest', this)">
                     <i data-lucide="user-round"></i> Khách chưa ĐN
@@ -322,26 +465,39 @@
                   </button>
                 </div>
               </div>
+
+              <!-- Ban History Sub-bar (shown when chip === 'banned') -->
+              <div class="tv-ban-history-bar" id="tvBannedHistoryToolbar" style="display:none;">
+                <label class="tv-check-inline" for="tvIncludeInactiveBansToggle">
+                  <input type="checkbox" id="tvIncludeInactiveBansToggle" onchange="window.SmartTvAdmin && window.SmartTvAdmin.toggleIncludeInactiveBans(this.checked)">
+                  <span>Hiển thị <strong>Lịch sử thiết bị bị Ban</strong> (gồm cả bản ghi đã gỡ khóa &amp; hết hạn)</span>
+                </label>
+                <span class="tv-mini-pill" id="tvBannedHistoryCount">Chỉ thiết bị đang bị khóa</span>
+              </div>
             </div>
 
-            <!-- 8-Column Devices Table -->
-            <div class="table-responsive tv-table-scroll">
+            <!-- 9-Column Devices Table (Checkbox + 8 data columns) -->
+            <div class="table-responsive tv-table-scroll" id="tvDevicesTableWrap">
               <table class="data-table tv-data-table tv-devices-table">
                 <thead>
                   <tr>
-                    <th style="width: 21%;">THIẾT BỊ &amp; HÃNG / MODEL</th>
+                    <th class="tv-col-check" style="width: 42px;">
+                      <input type="checkbox" id="tvDevicesSelectAll" class="tv-row-checkbox" aria-label="Chọn tất cả thiết bị trên trang" onchange="window.SmartTvAdmin && window.SmartTvAdmin.toggleSelectAllDevices(this.checked)">
+                    </th>
+                    <th style="width: 20%;">THIẾT BỊ &amp; HÃNG / MODEL</th>
                     <th style="width: 15%;">CHỦ TÀI KHOẢN</th>
-                    <th style="width: 11.5%;">TRẠNG THÁI</th>
-                    <th style="width: 8%;">KIỂU ĐN</th>
-                    <th style="width: 12%;">NỀN TẢNG</th>
-                    <th style="width: 9%;">ĐỊA CHỈ IP</th>
-                    <th style="width: 10%;">HOẠT ĐỘNG</th>
-                    <th style="width: 13.5%; text-align: right;">THAO TÁC</th>
+                    <th style="width: 10.5%;">TRẠNG THÁI</th>
+                    <th style="width: 8.5%;">KIỂU ĐN</th>
+                    <th style="width: 10%;">NỀN TẢNG</th>
+                    <th style="width: 8.5%;">ĐỊA CHỈ IP</th>
+                    <th style="width: 9.5%;">HOẠT ĐỘNG</th>
+                    <th style="width: 14%; text-align: right;">THAO TÁC</th>
                   </tr>
                 </thead>
                 <tbody id="tvDevicesTableBody">
                   <% for (let i = 0; i < 6; i++) { %>
                   <tr class="skeleton-row">
+                    <td><span class="skeleton-bar sm"></span></td>
                     <td><span class="skeleton-bar lg"></span></td>
                     <td><span class="skeleton-bar md"></span></td>
                     <td><span class="skeleton-bar sm"></span></td>
@@ -353,6 +509,23 @@
                   </tr>
                   <% } %>
                 </tbody>
+              </table>
+            </div>
+
+            <!-- Ban History Full Audit Table (shown when devChip === 'banned' && includeInactiveBans) -->
+            <div class="table-responsive tv-table-scroll" id="tvBanHistoryTableWrap" style="display:none;">
+              <table class="data-table tv-data-table">
+                <thead>
+                  <tr>
+                    <th style="width: 22%;">THIẾT BỊ &amp; TV ID / HWID</th>
+                    <th style="width: 24%;">LÝ DO KHÓA</th>
+                    <th style="width: 14%;">NGƯỜI KHÓA</th>
+                    <th style="width: 16%;">THỜI ĐIỂM / HẾT HẠN</th>
+                    <th style="width: 14%;">TRẠNG THÁI / GỠ KHÓA</th>
+                    <th style="width: 10%; text-align: right;">THAO TÁC</th>
+                  </tr>
+                </thead>
+                <tbody id="tvBanHistoryTableBody"></tbody>
               </table>
             </div>
 
@@ -372,14 +545,123 @@
               </div>
             </div>
           </div>
+
+          <!-- Sticky Floating Bulk Action Bar for Devices -->
+          <div class="tv-bulk-bar" id="tvDevicesBulkBar" hidden role="region" aria-label="Thao tác hàng loạt thiết bị TV">
+            <div class="tv-bulk-bar-left">
+              <span class="tv-bulk-count-pill">
+                <i data-lucide="check-square"></i>
+                <span>Đã chọn <strong id="tvDevicesBulkCount">0</strong> thiết bị</span>
+              </span>
+              <button type="button" class="tv-bulk-clear-btn" onclick="window.SmartTvAdmin && window.SmartTvAdmin.clearDeviceSelection()">Bỏ chọn</button>
+            </div>
+            <div class="tv-bulk-bar-actions">
+              <button type="button" class="tv-bulk-btn is-warn" onclick="window.SmartTvAdmin && window.SmartTvAdmin.bulkRevokeSelectedDevices()">
+                <i data-lucide="log-out"></i>
+                <span>Thu hồi đã chọn (PIN)</span>
+              </button>
+              <button type="button" class="tv-bulk-btn is-danger" onclick="window.SmartTvAdmin && window.SmartTvAdmin.bulkBanSelectedDevices()">
+                <i data-lucide="shield-ban"></i>
+                <span>Khóa thiết bị đã chọn (PIN + thời hạn)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Collapsible TV IP / /24 Subnet Blocklist Panel -->
+          <div class="tv-card tv-blocklist-card" id="tvBlockedIpsCard">
+            <div class="tv-card-header tv-collapsible-header" onclick="window.SmartTvAdmin && window.SmartTvAdmin.toggleIpBlocklistPanel()">
+              <div class="tv-card-title-group">
+                <div class="tv-card-icon rose">
+                  <i data-lucide="shield-off"></i>
+                </div>
+                <div>
+                  <h2 class="tv-card-title">Quản Lý IP / Dải <code>/24</code> Bị Chặn (TV IP Blocklist)</h2>
+                  <p class="tv-card-desc">Chặn IP hoặc cả dải mạng <code>/24</code> spam ghép mã QR — tự động ngắt ngay các luồng TV SSE trùng khớp</p>
+                </div>
+              </div>
+              <div class="tv-blocklist-head-right" onclick="event.stopPropagation()">
+                <span class="tv-mini-pill is-danger" id="tvBlockedIpsCountBadge">0 đang chặn</span>
+                <button type="button" class="tv-act-btn" title="Tải lại danh sách IP bị chặn" onclick="window.SmartTvAdmin && window.SmartTvAdmin.loadBlockedIps(true)">
+                  <i data-lucide="refresh-cw"></i>
+                </button>
+                <button type="button" class="tv-act-btn" id="btnCollapseIpBlocklist" aria-expanded="false" title="Mở rộng / Thu gọn danh sách chặn IP" onclick="window.SmartTvAdmin && window.SmartTvAdmin.toggleIpBlocklistPanel()">
+                  <i data-lucide="chevron-down"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="tv-blocklist-body" id="tvBlockedIpsBody" hidden>
+              <form class="tv-block-ip-form" id="tvBlockIpForm" onsubmit="event.preventDefault(); window.SmartTvAdmin && window.SmartTvAdmin.submitBlockIpForm()">
+                <div class="tv-block-ip-field is-target">
+                  <label class="tv-field-label" for="tvBlockIpTarget">Địa chỉ IP hoặc dải /24</label>
+                  <input type="text" id="tvBlockIpTarget" class="form-control" placeholder="VD: 113.161.42.19 hoặc 113.161.42.0/24" required>
+                </div>
+                <div class="tv-block-ip-field is-reason">
+                  <label class="tv-field-label" for="tvBlockIpReason">Lý do chặn (tùy chọn)</label>
+                  <input type="text" id="tvBlockIpReason" class="form-control" maxlength="240" placeholder="VD: Spam QR bot, tấn công ghép nối...">
+                </div>
+                <div class="tv-block-ip-field is-dur">
+                  <label class="tv-field-label" for="tvBlockIpDuration">Thời hạn</label>
+                  <select id="tvBlockIpDuration" class="form-control">
+                    <option value="permanent">Vĩnh viễn</option>
+                    <option value="1h">1 giờ</option>
+                    <option value="24h" selected>24 giờ</option>
+                    <option value="7d">7 ngày</option>
+                    <option value="30d">30 ngày</option>
+                  </select>
+                </div>
+                <label class="tv-check-inline tv-block-subnet-check" for="tvBlockIpSubnet24" title="Tự động chuyển IPv4 thành dải x.x.x.0/24">
+                  <input type="checkbox" id="tvBlockIpSubnet24">
+                  <span>Chặn cả dải <code>/24</code></span>
+                </label>
+                <button type="submit" class="tv-btn-3d tv-btn-3d-danger" id="btnSubmitBlockIp">
+                  <i data-lucide="shield-off"></i>
+                  <span>Chặn Ngay</span>
+                </button>
+              </form>
+
+              <div class="table-responsive tv-table-scroll">
+                <table class="data-table tv-data-table">
+                  <thead>
+                    <tr>
+                      <th style="width: 20%;">MỤC TIÊU IP / CIDR</th>
+                      <th style="width: 11%;">LOẠI</th>
+                      <th style="width: 28%;">LÝ DO CHẶN</th>
+                      <th style="width: 15%;">THỜI HẠN</th>
+                      <th style="width: 16%;">NGƯỜI CHẶN / TẠO LÚC</th>
+                      <th style="width: 10%; text-align: right;">THAO TÁC</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tvBlockedIpsTableBody">
+                    <tr>
+                      <td colspan="6" class="tv-empty-cell">Chưa có địa chỉ IP nào bị chặn.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- ================================================================
              TAB 3: NHẬT KÝ GHÉP MÃ QR (PAIR AUDIT LOGS)
              ================================================================ -->
-        <section class="tv-pane" id="tvPanePairLogs" role="tabpanel">
+        <section class="tv-pane<%= _activeTvTab === 'pair-logs' ? ' active' : '' %>" id="tvPanePairLogs" role="tabpanel">
           <div class="tv-card">
             <div class="tv-toolbar">
+              <div class="tv-toolbar-row tv-toolbar-row-nowrap tv-pair-toolbar-top">
+                <div class="tv-search-wrap">
+                  <i data-lucide="search"></i>
+                  <input type="text" id="tvPairSearchInput" class="form-control tv-search-input" placeholder="Tìm IP TV, IP ĐT, Email, TV ID, mã gợi ý..." oninput="window.SmartTvAdmin && window.SmartTvAdmin.onPairSearchInput(this.value)">
+                </div>
+                <div class="tv-pair-toolbar-actions">
+                  <button type="button" class="tv-inline-danger-btn" onclick="window.SmartTvAdmin && window.SmartTvAdmin.cancelAllLivePairs()" title="Hủy toàn bộ mã QR đang chờ quét (Yêu cầu PIN 6 số)">
+                    <i data-lucide="trash-2"></i>
+                    <span>Xóa sạch QR đang chờ (PIN)</span>
+                  </button>
+                </div>
+              </div>
+
               <div class="tv-toolbar-row">
                 <div class="tv-filter-group" id="tvPairStatusChips">
                   <span class="tv-filter-label">Trạng thái:</span>
@@ -397,15 +679,10 @@
                   <button type="button" class="tv-chip-btn" data-pair-status="expired" onclick="window.SmartTvAdmin && window.SmartTvAdmin.selectPairStatus('expired', this)">
                     <i data-lucide="timer-off"></i> Hết hạn
                   </button>
-                  <button type="button" class="tv-chip-btn" data-pair-status="mismatch" onclick="window.SmartTvAdmin && window.SmartTvAdmin.selectPairStatus('mismatch', this)">
+                  <button type="button" class="tv-chip-btn is-warn-chip" data-pair-status="mismatch" onclick="window.SmartTvAdmin && window.SmartTvAdmin.selectPairStatus('mismatch', this)">
                     <i data-lucide="shield-alert"></i> Khác mạng / Rủi ro
                     <span class="tv-mini-count warn" id="tvPairMismatchCount">0</span>
                   </button>
-                </div>
-
-                <div class="tv-search-wrap">
-                  <i data-lucide="search"></i>
-                  <input type="text" id="tvPairSearchInput" class="form-control tv-search-input" placeholder="Tìm IP TV, IP ĐT, Email, TV ID, mã..." oninput="window.SmartTvAdmin && window.SmartTvAdmin.onPairSearchInput(this.value)">
                 </div>
               </div>
             </div>
@@ -414,18 +691,22 @@
               <table class="data-table tv-data-table tv-pairs-table">
                 <thead>
                   <tr>
-                    <th style="width: 10%;">MÃ GỢI Ý</th>
-                    <th style="width: 19%;">THIẾT BỊ TV &amp; HÃNG</th>
-                    <th style="width: 16%;">TÀI KHOẢN XÁC NHẬN</th>
-                    <th style="width: 24%;">IP TV VS IP ĐIỆN THOẠI</th>
-                    <th style="width: 11%;">TRẠNG THÁI</th>
-                    <th style="width: 10%;">THỜI GIAN</th>
+                    <th class="tv-col-check" style="width: 42px;">
+                      <input type="checkbox" id="tvPairsSelectAll" class="tv-row-checkbox" aria-label="Chọn tất cả mã QR trên trang" onchange="window.SmartTvAdmin && window.SmartTvAdmin.toggleSelectAllPairs(this.checked)">
+                    </th>
+                    <th style="width: 8%;">MÃ GỢI Ý</th>
+                    <th style="width: 18%;">THIẾT BỊ TV &amp; HÃNG</th>
+                    <th style="width: 14%;">TÀI KHOẢN</th>
+                    <th style="width: 26%;">IP TV VS IP ĐIỆN THOẠI</th>
+                    <th style="width: 10.5%;">TRẠNG THÁI</th>
+                    <th style="width: 10.5%;">THỜI GIAN</th>
                     <th style="width: 10%; text-align: right;">THAO TÁC</th>
                   </tr>
                 </thead>
                 <tbody id="tvPairLogsTableBody">
                   <% for (let i = 0; i < 6; i++) { %>
                   <tr class="skeleton-row">
+                    <td><span class="skeleton-bar sm"></span></td>
                     <td><span class="skeleton-bar sm"></span></td>
                     <td><span class="skeleton-bar lg"></span></td>
                     <td><span class="skeleton-bar md"></span></td>
@@ -444,12 +725,29 @@
               <div class="pagination-controls" id="tvPairPaginationControls"></div>
             </div>
           </div>
+
+          <!-- Sticky Floating Bulk Action Bar for QR Pair Logs -->
+          <div class="tv-bulk-bar" id="tvPairsBulkBar" hidden role="region" aria-label="Thao tác hàng loạt mã QR">
+            <div class="tv-bulk-bar-left">
+              <span class="tv-bulk-count-pill">
+                <i data-lucide="qr-code"></i>
+                <span>Đã chọn <strong id="tvPairsBulkCount">0</strong> mã QR</span>
+              </span>
+              <button type="button" class="tv-bulk-clear-btn" onclick="window.SmartTvAdmin && window.SmartTvAdmin.clearPairSelection()">Bỏ chọn</button>
+            </div>
+            <div class="tv-bulk-bar-actions">
+              <button type="button" class="tv-bulk-btn is-warn" onclick="window.SmartTvAdmin && window.SmartTvAdmin.bulkCancelSelectedPairs()">
+                <i data-lucide="x-circle"></i>
+                <span>Hủy mã QR đã chọn</span>
+              </button>
+            </div>
+          </div>
         </section>
 
         <!-- ================================================================
-             TAB 4: CẤU HÌNH, CHÍNH SÁCH & PHÁT HÀNH APK
+             TAB 4: CẤU HÌNH, CHÍNH SÁCH, KILL-SWITCHES & PHÁT HÀNH APK
              ================================================================ -->
-        <section class="tv-pane" id="tvPaneConfig" role="tabpanel">
+        <section class="tv-pane<%= _activeTvTab === 'config' ? ' active' : '' %>" id="tvPaneConfig" role="tabpanel">
           <div class="tv-config-grid">
 
             <!-- CARD 1: Chính sách giới hạn TV & Chống share VIP -->
@@ -461,12 +759,17 @@
                   </div>
                   <div>
                     <h2 class="tv-card-title">Chính Sách Giới Hạn TV &amp; Chống Share VIP</h2>
-                    <p class="tv-card-desc">Thiết lập hạn mức số lượng Smart TV được phép gắn và xem đồng thời theo từng hạng gói</p>
+                    <p class="tv-card-desc">Thiết lập hạn mức số Smart TV được gắn, luồng xem đồng thời và giới hạn tạo QR chống spam</p>
                   </div>
                 </div>
               </div>
 
               <div class="tv-card-body">
+                <div class="tv-sub-section-title">
+                  <i data-lucide="sliders"></i>
+                  <span>Hạn mức thiết bị &amp; luồng xem theo hạng gói</span>
+                </div>
+
                 <div class="tv-tier-table-wrap">
                   <table class="tv-tier-table">
                     <thead>
@@ -487,8 +790,20 @@
                             </div>
                           </div>
                         </td>
-                        <td><input type="number" id="cfgMaxRegFree" class="form-control tv-num-input" min="1" max="50" value="1"></td>
-                        <td><input type="number" id="cfgMaxStreamFree" class="form-control tv-num-input" min="1" max="20" value="1"></td>
+                        <td>
+                          <div class="tv-stepper">
+                            <button type="button" class="tv-step-btn" aria-label="Giảm" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxRegFree', -1)">&minus;</button>
+                            <input type="number" id="cfgMaxRegFree" class="tv-stepper-input" min="1" max="100" value="1">
+                            <button type="button" class="tv-step-btn" aria-label="Tăng" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxRegFree', 1)">+</button>
+                          </div>
+                        </td>
+                        <td>
+                          <div class="tv-stepper">
+                            <button type="button" class="tv-step-btn" aria-label="Giảm" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxStreamFree', -1)">&minus;</button>
+                            <input type="number" id="cfgMaxStreamFree" class="tv-stepper-input" min="1" max="50" value="1">
+                            <button type="button" class="tv-step-btn" aria-label="Tăng" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxStreamFree', 1)">+</button>
+                          </div>
+                        </td>
                       </tr>
                       <tr>
                         <td>
@@ -500,8 +815,20 @@
                             </div>
                           </div>
                         </td>
-                        <td><input type="number" id="cfgMaxRegVip" class="form-control tv-num-input" min="1" max="50" value="3"></td>
-                        <td><input type="number" id="cfgMaxStreamVip" class="form-control tv-num-input" min="1" max="20" value="2"></td>
+                        <td>
+                          <div class="tv-stepper">
+                            <button type="button" class="tv-step-btn" aria-label="Giảm" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxRegVip', -1)">&minus;</button>
+                            <input type="number" id="cfgMaxRegVip" class="tv-stepper-input" min="1" max="100" value="3">
+                            <button type="button" class="tv-step-btn" aria-label="Tăng" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxRegVip', 1)">+</button>
+                          </div>
+                        </td>
+                        <td>
+                          <div class="tv-stepper">
+                            <button type="button" class="tv-step-btn" aria-label="Giảm" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxStreamVip', -1)">&minus;</button>
+                            <input type="number" id="cfgMaxStreamVip" class="tv-stepper-input" min="1" max="50" value="2">
+                            <button type="button" class="tv-step-btn" aria-label="Tăng" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxStreamVip', 1)">+</button>
+                          </div>
+                        </td>
                       </tr>
                       <tr>
                         <td>
@@ -513,43 +840,141 @@
                             </div>
                           </div>
                         </td>
-                        <td><input type="number" id="cfgMaxRegVipYear" class="form-control tv-num-input" min="1" max="50" value="5"></td>
-                        <td><input type="number" id="cfgMaxStreamVipYear" class="form-control tv-num-input" min="1" max="20" value="3"></td>
+                        <td>
+                          <div class="tv-stepper">
+                            <button type="button" class="tv-step-btn" aria-label="Giảm" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxRegVipYear', -1)">&minus;</button>
+                            <input type="number" id="cfgMaxRegVipYear" class="tv-stepper-input" min="1" max="100" value="5">
+                            <button type="button" class="tv-step-btn" aria-label="Tăng" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxRegVipYear', 1)">+</button>
+                          </div>
+                        </td>
+                        <td>
+                          <div class="tv-stepper">
+                            <button type="button" class="tv-step-btn" aria-label="Giảm" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxStreamVipYear', -1)">&minus;</button>
+                            <input type="number" id="cfgMaxStreamVipYear" class="tv-stepper-input" min="1" max="50" value="3">
+                            <button type="button" class="tv-step-btn" aria-label="Tăng" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxStreamVipYear', 1)">+</button>
+                          </div>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <div class="tv-tier-name">
+                            <span class="tv-tier-dot indigo"></span>
+                            <div>
+                              <strong>Quản trị viên (Admin)</strong>
+                              <span>Tài khoản vận hành &amp; kiểm thử</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <div class="tv-stepper">
+                            <button type="button" class="tv-step-btn" aria-label="Giảm" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxRegAdmin', -1)">&minus;</button>
+                            <input type="number" id="cfgMaxRegAdmin" class="tv-stepper-input" min="1" max="200" value="20">
+                            <button type="button" class="tv-step-btn" aria-label="Tăng" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxRegAdmin', 1)">+</button>
+                          </div>
+                        </td>
+                        <td>
+                          <div class="tv-stepper">
+                            <button type="button" class="tv-step-btn" aria-label="Giảm" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxStreamAdmin', -1)">&minus;</button>
+                            <input type="number" id="cfgMaxStreamAdmin" class="tv-stepper-input" min="1" max="100" value="10">
+                            <button type="button" class="tv-step-btn" aria-label="Tăng" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgMaxStreamAdmin', 1)">+</button>
+                          </div>
+                        </td>
                       </tr>
                     </tbody>
                   </table>
+                </div>
+
+                <div class="tv-form-divider" aria-hidden="true"></div>
+                <div class="tv-sub-section-title">
+                  <i data-lucide="user-check"></i>
+                  <span>Chính sách chống chia sẻ tài khoản</span>
                 </div>
 
                 <div class="tv-form-section">
                   <label class="tv-field-label">Chế độ xử lý khi vượt số TV gắn tối đa</label>
                   <div class="tv-radio-cards">
                     <label class="tv-radio-card" for="cfgLimitStrict">
-                      <input type="radio" name="tvLimitMode" id="cfgLimitStrict" value="strict_block" checked>
+                      <input type="radio" name="tvLimitMode" id="cfgLimitStrict" value="strict_block" onchange="window.SmartTvAdmin && window.SmartTvAdmin.syncConfigControlStates && window.SmartTvAdmin.syncConfigControlStates()">
                       <div>
                         <strong>Chặn máy mới (Strict)</strong>
-                        <span>Từ chối ghép TV mới và báo lỗi 409 để người dùng tự đăng xuất bớt thiết bị cũ.</span>
+                        <span>Từ chối ghép TV mới (409) để người dùng tự đăng xuất bớt thiết bị cũ.</span>
                       </div>
+                      <span class="tv-radio-check" aria-hidden="true"><i data-lucide="check"></i></span>
                     </label>
-                    <label class="tv-radio-card" for="cfgLimitFifo">
-                      <input type="radio" name="tvLimitMode" id="cfgLimitFifo" value="auto_kick_oldest">
+                    <label class="tv-radio-card is-selected" for="cfgLimitFifo">
+                      <input type="radio" name="tvLimitMode" id="cfgLimitFifo" value="auto_kick_oldest" checked onchange="window.SmartTvAdmin && window.SmartTvAdmin.syncConfigControlStates && window.SmartTvAdmin.syncConfigControlStates()">
                       <div>
-                        <strong>Tự đá máy cũ nhất (FIFO)</strong>
-                        <span>Tự động thu hồi phiên TV cũ nhất để nhường chỗ ngay lập tức cho thiết bị vừa đăng nhập.</span>
+                        <div class="tv-radio-title-row">
+                          <strong>Tự đá máy cũ nhất (FIFO)</strong>
+                          <span class="tv-rec-pill is-amber">Khuyên dùng cho Free 1/1</span>
+                        </div>
+                        <span class="tv-radio-desc">Tự động đăng xuất phiên TV cũ nhất để nhường chỗ ngay cho TV mới — không làm kẹt khách khi đổi TV hay xóa cache.</span>
                       </div>
+                      <span class="tv-radio-check" aria-hidden="true"><i data-lucide="check"></i></span>
                     </label>
+                  </div>
+                </div>
+
+                <div class="tv-form-section">
+                  <div class="tv-policy-select-head">
+                    <label class="tv-field-label" for="cfgConcurrentStreamAction">Hành động khi vượt số TV xem đồng thời (Concurrent Streams)</label>
+                    <span class="tv-rec-pill is-emerald">Khuyên dùng · kick_oldest</span>
+                  </div>
+                  <select id="cfgConcurrentStreamAction" class="form-control tv-policy-select">
+                    <option value="kick_oldest" selected>Tự tạm dừng TV cũ nhất (kick_oldest — Khuyên dùng)</option>
+                    <option value="warn_only">Chỉ cảnh báo (warn_only) — Ghi nhận vi phạm, không ngắt phim</option>
+                  </select>
+                  <p class="tv-policy-select-hint">Chế độ <strong>kick_oldest</strong> tự thoát trình phát về trang chủ ở TV cũ kèm thông báo rõ ràng nhưng vẫn giữ nguyên phiên đăng nhập.</p>
+                </div>
+
+                <div class="tv-form-divider" aria-hidden="true"></div>
+                <div class="tv-sub-section-title">
+                  <i data-lucide="shield-alert"></i>
+                  <span>Bảo vệ tốc độ &amp; chống Spam mã QR</span>
+                </div>
+
+                <div class="tv-form-2col">
+                  <div class="tv-field-block">
+                    <label class="tv-field-label" for="cfgQrCreateLimitPer5mPerTv">Giới hạn tạo QR / 5 phút / TV</label>
+                    <div class="tv-stepper is-fluid">
+                      <button type="button" class="tv-step-btn" aria-label="Giảm" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgQrCreateLimitPer5mPerTv', -1)">&minus;</button>
+                      <input type="number" id="cfgQrCreateLimitPer5mPerTv" class="tv-stepper-input" min="2" max="60" value="6">
+                      <button type="button" class="tv-step-btn" aria-label="Tăng" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgQrCreateLimitPer5mPerTv', 1)">+</button>
+                    </div>
+                  </div>
+                  <div class="tv-field-block">
+                    <label class="tv-field-label" for="cfgQrCreateLimitPer5mPerIp">Giới hạn tạo QR / 5 phút / IP</label>
+                    <div class="tv-stepper is-fluid">
+                      <button type="button" class="tv-step-btn" aria-label="Giảm" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgQrCreateLimitPer5mPerIp', -1)">&minus;</button>
+                      <input type="number" id="cfgQrCreateLimitPer5mPerIp" class="tv-stepper-input" min="5" max="200" value="20">
+                      <button type="button" class="tv-step-btn" aria-label="Tăng" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgQrCreateLimitPer5mPerIp', 1)">+</button>
+                    </div>
                   </div>
                 </div>
 
                 <div class="tv-form-row-inline">
                   <div class="tv-field-block">
                     <label class="tv-field-label" for="cfgQrSpamThreshold">Ngưỡng cảnh báo Spam QR (mã / 10 phút / IP)</label>
-                    <input type="number" id="cfgQrSpamThreshold" class="form-control" min="3" max="500" value="10">
+                    <div class="tv-spam-box">
+                      <div class="tv-stepper">
+                        <button type="button" class="tv-step-btn" aria-label="Giảm" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgQrSpamThreshold', -1)">&minus;</button>
+                        <input type="number" id="cfgQrSpamThreshold" class="tv-stepper-input" min="3" max="500" value="10">
+                        <button type="button" class="tv-step-btn" aria-label="Tăng" onclick="window.SmartTvAdmin && window.SmartTvAdmin.stepNum('cfgQrSpamThreshold', 1)">+</button>
+                      </div>
+                      <div class="tv-preset-chips" role="group" aria-label="Chọn nhanh ngưỡng Spam QR">
+                        <button type="button" class="tv-preset-chip" data-qr-val="5" onclick="window.SmartTvAdmin && window.SmartTvAdmin.setQrThreshold(5)">5</button>
+                        <button type="button" class="tv-preset-chip active" data-qr-val="10" onclick="window.SmartTvAdmin && window.SmartTvAdmin.setQrThreshold(10)">10</button>
+                        <button type="button" class="tv-preset-chip" data-qr-val="20" onclick="window.SmartTvAdmin && window.SmartTvAdmin.setQrThreshold(20)">20</button>
+                        <button type="button" class="tv-preset-chip" data-qr-val="50" onclick="window.SmartTvAdmin && window.SmartTvAdmin.setQrThreshold(50)">50</button>
+                      </div>
+                    </div>
+                    <p class="tv-field-micro-hint">Hệ thống tự động bật biểu ngữ cảnh báo đỏ trên đầu trang khi một địa chỉ IP vượt ngưỡng tạo mã QR trong 10 phút.</p>
                   </div>
                 </div>
               </div>
             </div>
 
-            <!-- CARD 2: Quản lý Phát hành Android TV APK & Bảo trì -->
+            <!-- CARD 2: APK Supply-Chain & Phân Phối /tai-app -->
             <div class="tv-card">
               <div class="tv-card-header">
                 <div class="tv-card-title-group">
@@ -557,13 +982,38 @@
                     <i data-lucide="package"></i>
                   </div>
                   <div>
-                    <h2 class="tv-card-title">Quản Lý Phát Hành Android TV APK &amp; Bảo Trì</h2>
-                    <p class="tv-card-desc">Kiểm soát phiên bản tối thiểu, liên kết tải gói cài đặt APK và trạng thái bảo trì ứng dụng TV</p>
+                    <h2 class="tv-card-title">Phát Hành Android TV APK &amp; Phân Phối <code>/tai-app</code></h2>
+                    <p class="tv-card-desc">Kiểm soát chuỗi cung ứng APK (HEAD check, SHA-256), mã Downloader và hiển thị trang <code>/tai-app</code></p>
                   </div>
                 </div>
               </div>
 
               <div class="tv-card-body">
+                <!-- Live APK Summary Strip -->
+                <div class="tv-apk-status-strip">
+                  <div class="tv-apk-stat">
+                    <span class="tv-apk-stat-label">Phiên bản live</span>
+                    <strong class="tv-apk-stat-val" id="cfgSummaryVer">v1.1.0</strong>
+                  </div>
+                  <div class="tv-apk-stat">
+                    <span class="tv-apk-stat-label">Build tối thiểu</span>
+                    <strong class="tv-apk-stat-val" id="cfgSummaryBuild">Build &ge; 1</strong>
+                  </div>
+                  <div class="tv-apk-stat">
+                    <span class="tv-apk-stat-label">Kênh tải /tai-app</span>
+                    <strong class="tv-apk-stat-val" id="cfgSummaryChannel">Web TV</strong>
+                  </div>
+                  <a href="/tai-app" target="_blank" rel="noopener" data-no-pjax class="tv-apk-open-link" title="Mở trang tải ứng dụng công khai /tai-app">
+                    <i data-lucide="external-link"></i>
+                    <span>/tai-app</span>
+                  </a>
+                </div>
+
+                <div class="tv-sub-section-title">
+                  <i data-lucide="package-check"></i>
+                  <span>Chuỗi cung ứng &amp; Phát hành APK</span>
+                </div>
+
                 <div class="tv-form-2col">
                   <div class="tv-field-block">
                     <label class="tv-field-label" for="cfgLatestAppVersion">Phiên bản mới nhất (Version Name)</label>
@@ -571,59 +1021,277 @@
                   </div>
                   <div class="tv-field-block">
                     <label class="tv-field-label" for="cfgMinAppBuild">Mã Build tối thiểu (minAppBuild)</label>
-                    <input type="number" id="cfgMinAppBuild" class="form-control" min="1" max="9999" value="1">
+                    <input type="number" id="cfgMinAppBuild" class="form-control" min="1" max="999999" value="1">
                   </div>
                 </div>
 
-                <div class="tv-field-block" style="margin-top: 12px;">
-                  <label class="tv-field-label" for="cfgApkDownloadUrl">Link tải APK trực tiếp</label>
-                  <input type="url" id="cfgApkDownloadUrl" class="form-control" placeholder="https://cdn.aphim.store/releases/aphim-tv-latest.apk">
+                <div class="tv-field-block">
+                  <div class="tv-label-row">
+                    <label class="tv-field-label" for="cfgApkDownloadUrl">Link tải APK trực tiếp</label>
+                    <span class="tv-pin-tag-inline">Đổi link cần PIN</span>
+                  </div>
+                  <div class="tv-input-with-action">
+                    <input type="url" id="cfgApkDownloadUrl" class="form-control" placeholder="https://cdn.aphim.store/releases/aphim-tv-latest.apk">
+                    <button type="button" class="tv-inline-action-btn is-check" id="btnCheckApkUrl" onclick="window.SmartTvAdmin && window.SmartTvAdmin.checkApkUrl(this)" title="Kiểm tra liên kết APK phía máy chủ (HEAD + chống SSRF)">
+                      <i data-lucide="shield-check"></i>
+                      <span>Kiểm tra (HEAD)</span>
+                    </button>
+                    <button type="button" class="tv-inline-action-btn" onclick="window.SmartTvAdmin && window.SmartTvAdmin.copyApkUrl(this)" title="Sao chép link tải APK">
+                      <i data-lucide="copy"></i>
+                      <span>Chép</span>
+                    </button>
+                  </div>
+                  <div id="tvApkCheckResult" class="tv-apk-check-result" style="display:none;" role="status" aria-live="polite"></div>
                 </div>
 
-                <div class="tv-field-block" style="margin-top: 12px;">
+                <div class="tv-field-block">
+                  <label class="tv-field-label" for="cfgApkSha256">Mã băm SHA-256 tệp APK (64 ký tự hex — Supply-Chain Integrity)</label>
+                  <input type="text" id="cfgApkSha256" class="form-control tv-mono-input" maxlength="64" placeholder="VD: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855">
+                </div>
+
+                <div class="tv-form-3col">
+                  <div class="tv-field-block">
+                    <label class="tv-field-label" for="cfgApkSizeMb">Dung lượng APK (MB)</label>
+                    <input type="text" id="cfgApkSizeMb" class="form-control" maxlength="24" placeholder="VD: 24.8 MB">
+                  </div>
+                  <div class="tv-field-block">
+                    <label class="tv-field-label" for="cfgDownloaderCode" title="Mã tải nhanh trên AFTVnews Downloader">Mã Downloader</label>
+                    <input type="text" id="cfgDownloaderCode" class="form-control tv-mono-input" maxlength="32" placeholder="VD: 749210">
+                  </div>
+                  <div class="tv-field-block">
+                    <label class="tv-field-label" for="cfgTvHeroMode">Chế độ Hero TV</label>
+                    <select id="cfgTvHeroMode" class="form-control">
+                      <option value="auto">Tự động (auto)</option>
+                      <option value="featured_sync">Đồng bộ Phim Nổi Bật (featured_sync)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="tv-form-divider" aria-hidden="true"></div>
+                <div class="tv-sub-section-title">
+                  <i data-lucide="globe"></i>
+                  <span>Trang tải ứng dụng <code>/tai-app</code> &amp; Ghi chú phát hành</span>
+                </div>
+
+                <div class="tv-form-2col">
+                  <div class="tv-field-block">
+                    <label class="tv-field-label" for="cfgTvWebOrigin">Origin Web TV chính thức (https://)</label>
+                    <input type="url" id="cfgTvWebOrigin" class="form-control" placeholder="https://aphim.store">
+                  </div>
+                  <div class="tv-field-block">
+                    <label class="tv-field-label" for="cfgTaiAppBanner">Banner thông báo trang /tai-app</label>
+                    <input type="text" id="cfgTaiAppBanner" class="form-control" maxlength="240" placeholder="VD: Bản Android TV v1.2 hỗ trợ 4K Dolby mượt hơn!">
+                  </div>
+                </div>
+
+                <div class="tv-field-block">
+                  <label class="tv-field-label">Các tab nền tảng hiển thị trên trang <code>/tai-app</code></label>
+                  <div class="tv-tabs-checkbox-grid">
+                    <label class="tv-tab-check-pill is-checked" for="cfgTaiAppTabAndroidTv">
+                      <input type="checkbox" id="cfgTaiAppTabAndroidTv" checked>
+                      <i data-lucide="tv"></i>
+                      <span>Android TV</span>
+                    </label>
+                    <label class="tv-tab-check-pill is-checked" for="cfgTaiAppTabSmartTv">
+                      <input type="checkbox" id="cfgTaiAppTabSmartTv" checked>
+                      <i data-lucide="monitor"></i>
+                      <span>Smart TV Samsung/LG</span>
+                    </label>
+                    <label class="tv-tab-check-pill is-checked" for="cfgTaiAppTabIos">
+                      <input type="checkbox" id="cfgTaiAppTabIos" checked>
+                      <i data-lucide="smartphone"></i>
+                      <span>iOS</span>
+                    </label>
+                    <label class="tv-tab-check-pill is-checked" for="cfgTaiAppTabAndroidPhone">
+                      <input type="checkbox" id="cfgTaiAppTabAndroidPhone" checked>
+                      <i data-lucide="tablet-smartphone"></i>
+                      <span>Android Mobile</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="tv-field-block">
                   <label class="tv-field-label" for="cfgReleaseNotes">Ghi chú phát hành (Release Notes)</label>
-                  <textarea id="cfgReleaseNotes" class="form-control tv-textarea" rows="3" placeholder="Tối ưu tốc độ mở phim 4K, cải thiện tương thích điều khiển từ xa..."></textarea>
+                  <textarea id="cfgReleaseNotes" class="form-control tv-textarea" rows="2" placeholder="Tối ưu tốc độ mở phim 4K, cải thiện tương thích điều khiển từ xa..."></textarea>
                 </div>
+              </div>
+            </div>
+          </div>
 
-                <div class="tv-switch-stack">
-                  <label class="tv-switch-row" for="cfgForceUpdate">
-                    <div class="tv-switch-copy">
-                      <strong>Ép cập nhật bắt buộc (Force Update)</strong>
-                      <span>Chặn các TV có <code>appBuild &lt; minAppBuild</code> cho đến khi nâng cấp APK mới.</span>
+          <!-- CARD 2B: Server-Enforced Kill-Switches Panel -->
+          <div class="tv-card tv-killswitches-card" id="tvKillSwitchesCard">
+            <div class="tv-card-header">
+              <div class="tv-card-title-group">
+                <div class="tv-card-icon rose">
+                  <i data-lucide="power"></i>
+                </div>
+                <div>
+                  <h2 class="tv-card-title">Bảng Công Tắc Khẩn Cấp Thực Thi Phía Máy Chủ (Server-Enforced Kill-Switches)</h2>
+                  <p class="tv-card-desc">Tác động trực tiếp lên API Smart TV, trang <code>/tv-activate</code> và <code>/tai-app</code>. 8 công tắc bảo mật phía trên bắt buộc xác thực Mã PIN 6 số khi lưu.</p>
+                </div>
+              </div>
+              <span class="tv-mini-pill is-danger">
+                <i data-lucide="key-round"></i>
+                <span>PIN 6 SỐ BẮT BUỘC</span>
+              </span>
+            </div>
+
+            <div class="tv-card-body">
+              <div class="tv-killswitch-grid">
+                <label class="tv-switch-row" for="cfgMaintenanceMode" data-switch-tone="rose" data-ks-field="maintenanceMode" data-ks-pin="true">
+                  <div class="tv-switch-copy">
+                    <div class="tv-switch-title-row">
+                      <strong>Chế độ bảo trì Smart TV (maintenanceMode)</strong>
+                      <em class="tv-switch-state-badge" data-ks-badge="maintenanceMode"></em>
                     </div>
-                    <span class="tv-toggle-switch">
-                      <input type="checkbox" id="cfgForceUpdate" onchange="window.SmartTvAdmin && window.SmartTvAdmin.updateBroadcastPreview()">
-                      <span class="tv-toggle-slider"></span>
-                    </span>
-                  </label>
-
-                  <label class="tv-switch-row" for="cfgMaintenanceMode">
-                    <div class="tv-switch-copy">
-                      <strong>Chế độ bảo trì Smart TV</strong>
-                      <span>Hiển thị màn hình tạm ngưng bảo trì trên toàn bộ thiết bị TV kết nối.</span>
-                    </div>
-                    <span class="tv-toggle-switch">
-                      <input type="checkbox" id="cfgMaintenanceMode" onchange="window.SmartTvAdmin && window.SmartTvAdmin.updateBroadcastPreview()">
-                      <span class="tv-toggle-slider"></span>
-                    </span>
-                  </label>
-
-                  <div class="tv-field-block" id="cfgMaintenanceMsgWrap" style="display:none; margin-top: 4px;">
-                    <label class="tv-field-label" for="cfgMaintenanceMessage">Nội dung thông báo bảo trì TV</label>
-                    <input type="text" id="cfgMaintenanceMessage" class="form-control" placeholder="Hệ thống Smart TV đang nâng cấp máy chủ, vui lòng quay lại sau ít phút." oninput="window.SmartTvAdmin && window.SmartTvAdmin.updateBroadcastPreview()">
+                    <span>Chặn toàn bộ API TV &amp; <code>/tv-activate</code> bằng mã <code>503</code> và hiển thị màn hình bảo trì.</span>
                   </div>
+                  <span class="tv-toggle-switch">
+                    <input type="checkbox" id="cfgMaintenanceMode" onchange="window.SmartTvAdmin && (window.SmartTvAdmin.updateBroadcastPreview(), window.SmartTvAdmin.syncConfigControlStates && window.SmartTvAdmin.syncConfigControlStates())">
+                    <span class="tv-toggle-slider"></span>
+                  </span>
+                </label>
 
-                  <label class="tv-switch-row" for="cfgActivationCodeEnabled">
-                    <div class="tv-switch-copy">
-                      <strong>Bật cổng Mã kích hoạt Admin</strong>
-                      <span>Cho phép TV nhập mã kích hoạt đặc biệt do quản trị viên cấp ngoài luồng QR.</span>
+                <label class="tv-switch-row" for="cfgForceUpdate" data-switch-tone="indigo" data-ks-field="forceUpdate" data-ks-pin="true">
+                  <div class="tv-switch-copy">
+                    <div class="tv-switch-title-row">
+                      <strong>Ép cập nhật bắt buộc (forceUpdate)</strong>
+                      <em class="tv-switch-state-badge" data-ks-badge="forceUpdate"></em>
                     </div>
-                    <span class="tv-toggle-switch">
-                      <input type="checkbox" id="cfgActivationCodeEnabled">
-                      <span class="tv-toggle-slider"></span>
-                    </span>
-                  </label>
-                </div>
+                    <span>Chặn <code>426 Upgrade Required</code> mọi app build cũ hơn <code>minAppBuild</code>.</span>
+                  </div>
+                  <span class="tv-toggle-switch">
+                    <input type="checkbox" id="cfgForceUpdate" onchange="window.SmartTvAdmin && (window.SmartTvAdmin.updateBroadcastPreview(), window.SmartTvAdmin.syncConfigControlStates && window.SmartTvAdmin.syncConfigControlStates())">
+                    <span class="tv-toggle-slider"></span>
+                  </span>
+                </label>
+
+                <label class="tv-switch-row" for="cfgPausePairing" data-switch-tone="amber" data-ks-field="pausePairing" data-ks-pin="true">
+                  <div class="tv-switch-copy">
+                    <div class="tv-switch-title-row">
+                      <strong>Tạm dừng ghép nối QR (pausePairing)</strong>
+                      <em class="tv-switch-state-badge" data-ks-badge="pausePairing"></em>
+                    </div>
+                    <span>Ngừng tạo mã mới và khóa tạm trang xác nhận <code>/tv-activate</code> khi có tấn công QR.</span>
+                  </div>
+                  <span class="tv-toggle-switch">
+                    <input type="checkbox" id="cfgPausePairing" onchange="window.SmartTvAdmin && window.SmartTvAdmin.syncConfigControlStates && window.SmartTvAdmin.syncConfigControlStates()">
+                    <span class="tv-toggle-slider"></span>
+                  </span>
+                </label>
+
+                <label class="tv-switch-row" for="cfgPauseTvLogin" data-switch-tone="amber" data-ks-field="pauseTvLogin" data-ks-pin="true">
+                  <div class="tv-switch-copy">
+                    <div class="tv-switch-title-row">
+                      <strong>Tạm dừng đăng nhập mật khẩu TV (pauseTvLogin)</strong>
+                      <em class="tv-switch-state-badge" data-ks-badge="pauseTvLogin"></em>
+                    </div>
+                    <span>Khóa luồng đăng nhập bằng email/mật khẩu trực tiếp trên ứng dụng TV.</span>
+                  </div>
+                  <span class="tv-toggle-switch">
+                    <input type="checkbox" id="cfgPauseTvLogin" onchange="window.SmartTvAdmin && window.SmartTvAdmin.syncConfigControlStates && window.SmartTvAdmin.syncConfigControlStates()">
+                    <span class="tv-toggle-slider"></span>
+                  </span>
+                </label>
+
+                <label class="tv-switch-row" for="cfgPauseTaiAppDownload" data-switch-tone="amber" data-ks-field="pauseTaiAppDownload" data-ks-pin="true">
+                  <div class="tv-switch-copy">
+                    <div class="tv-switch-title-row">
+                      <strong>Tạm ẩn nút Tải App &amp; APK trên Trang chính / /tai-app (pauseTaiAppDownload)</strong>
+                      <em class="tv-switch-state-badge" data-ks-badge="pauseTaiAppDownload"></em>
+                    </div>
+                    <span>Ẩn ngay nút Tải App ở Header/Footer trang chính và ngừng phân phối tệp APK trên /tai-app khi bảo trì hoặc phát hiện lỗi bản build.</span>
+                  </div>
+                  <span class="tv-toggle-switch">
+                    <input type="checkbox" id="cfgPauseTaiAppDownload" onchange="window.SmartTvAdmin && window.SmartTvAdmin.syncConfigControlStates && window.SmartTvAdmin.syncConfigControlStates()">
+                    <span class="tv-toggle-slider"></span>
+                  </span>
+                </label>
+
+                <label class="tv-switch-row" for="cfgDisableGuestTv" data-switch-tone="rose" data-ks-field="disableGuestTv" data-ks-pin="true">
+                  <div class="tv-switch-copy">
+                    <div class="tv-switch-title-row">
+                      <strong>Tắt chế độ Khách không đăng nhập (disableGuestTv)</strong>
+                      <em class="tv-switch-state-badge" data-ks-badge="disableGuestTv"></em>
+                    </div>
+                    <span>Bắt buộc người dùng đăng nhập tài khoản để xem phim và mở kết nối SSE trên TV.</span>
+                  </div>
+                  <span class="tv-toggle-switch">
+                    <input type="checkbox" id="cfgDisableGuestTv" onchange="window.SmartTvAdmin && window.SmartTvAdmin.syncConfigControlStates && window.SmartTvAdmin.syncConfigControlStates()">
+                    <span class="tv-toggle-slider"></span>
+                  </span>
+                </label>
+
+                <label class="tv-switch-row" for="cfgPauseTvEnrichment" data-switch-tone="sky" data-ks-field="pauseTvEnrichment" data-ks-pin="true">
+                  <div class="tv-switch-copy">
+                    <div class="tv-switch-title-row">
+                      <strong>Tiết kiệm tải — tắt tra TMDB/Wiki (pauseTvEnrichment)</strong>
+                      <em class="tv-switch-state-badge" data-ks-badge="pauseTvEnrichment"></em>
+                    </div>
+                    <span>Ngừng gọi API làm giàu dữ liệu bên ngoài (TMDB/Wiki) cho TV khi máy chủ cao tải.</span>
+                  </div>
+                  <span class="tv-toggle-switch">
+                    <input type="checkbox" id="cfgPauseTvEnrichment" onchange="window.SmartTvAdmin && window.SmartTvAdmin.syncConfigControlStates && window.SmartTvAdmin.syncConfigControlStates()">
+                    <span class="tv-toggle-slider"></span>
+                  </span>
+                </label>
+
+                <label class="tv-switch-row" for="cfgBlockCountryMismatchPair" data-switch-tone="rose" data-ks-field="blockCountryMismatchPair" data-ks-pin="true">
+                  <div class="tv-switch-copy">
+                    <div class="tv-switch-title-row">
+                      <strong>Chặn cứng ghép QR khác quốc gia (blockCountryMismatchPair)</strong>
+                      <em class="tv-switch-state-badge" data-ks-badge="blockCountryMismatchPair"></em>
+                    </div>
+                    <span>Từ chối xác nhận QR nếu quốc gia IP Smart TV và IP Điện thoại không trùng khớp.</span>
+                  </div>
+                  <span class="tv-toggle-switch">
+                    <input type="checkbox" id="cfgBlockCountryMismatchPair" onchange="window.SmartTvAdmin && window.SmartTvAdmin.syncConfigControlStates && window.SmartTvAdmin.syncConfigControlStates()">
+                    <span class="tv-toggle-slider"></span>
+                  </span>
+                </label>
+              </div>
+
+              <div class="tv-field-block tv-maint-msg-wrap" id="cfgMaintenanceMsgWrap" style="display:none;">
+                <label class="tv-field-label" for="cfgMaintenanceMessage">Nội dung thông báo bảo trì TV</label>
+                <input type="text" id="cfgMaintenanceMessage" class="form-control" placeholder="Hệ thống Smart TV đang nâng cấp máy chủ, vui lòng quay lại sau ít phút." oninput="window.SmartTvAdmin && window.SmartTvAdmin.updateBroadcastPreview()">
+              </div>
+
+              <div class="tv-legacy-switch-wrap">
+                <label class="tv-switch-row is-legacy" for="cfgActivationCodeEnabled" data-switch-tone="emerald" data-ks-field="activationCodeEnabled" data-ks-pin="false">
+                  <div class="tv-switch-copy">
+                    <div class="tv-switch-title-row">
+                      <strong>Dự phòng (Legacy): Bật cổng Mã kích hoạt Admin (activationCodeEnabled)</strong>
+                      <em class="tv-switch-legacy-tag">Không cần PIN</em>
+                      <em class="tv-switch-state-badge" data-ks-badge="activationCodeEnabled"></em>
+                    </div>
+                    <span>Chỉ dùng cho kênh dự phòng khi cấp mã kích hoạt thủ công ngoài luồng QR chuẩn (công tắc legacy, không yêu cầu PIN 6 số).</span>
+                  </div>
+                  <span class="tv-toggle-switch">
+                    <input type="checkbox" id="cfgActivationCodeEnabled" onchange="window.SmartTvAdmin && window.SmartTvAdmin.syncConfigControlStates && window.SmartTvAdmin.syncConfigControlStates()">
+                    <span class="tv-toggle-slider"></span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <!-- In-Card Kill-Switch Sync Status & Immediate PIN Save Action Bar -->
+            <div class="tv-ks-action-bar is-synced" id="tvKillSwitchesActionBar" role="region" aria-live="polite" aria-label="Trạng thái đồng bộ và lưu nhanh Kill-Switches">
+              <div class="tv-ks-status-group">
+                <span class="tv-ks-sync-badge is-synced" id="tvKsSyncBadge">
+                  <span class="tv-ks-sync-dot" aria-hidden="true"></span>
+                  <span id="tvKsSyncText">Đã đồng bộ máy chủ</span>
+                </span>
+                <span class="tv-ks-active-summary" id="tvKsActiveSummary">Tất cả công tắc đang tắt trên máy chủ</span>
+              </div>
+              <div class="tv-ks-action-btns">
+                <button type="button" class="tv-btn-3d tv-btn-3d-ceramic tv-ks-reset-btn" id="btnResetTvKillSwitches" style="display:none;" onclick="window.SmartTvAdmin && window.SmartTvAdmin.resetKillSwitchEdits()" title="Hoàn tác các công tắc chưa lưu về đúng trạng thái máy chủ">
+                  <i data-lucide="rotate-ccw"></i>
+                  <span>Hoàn tác</span>
+                </button>
+                <button type="button" class="tv-btn-3d tv-btn-3d-primary tv-ks-save-btn" id="btnSaveTvKillSwitches" onclick="window.SmartTvAdmin && window.SmartTvAdmin.saveConfig()" title="Lưu và áp dụng ngay các Kill-Switch xuống máy chủ (xác thực Mã PIN 6 số)">
+                  <i data-lucide="shield-check"></i>
+                  <span>Lưu Công Tắc Ngay (PIN)</span>
+                </button>
               </div>
             </div>
           </div>
@@ -652,18 +1320,44 @@
             <div class="tv-card-body tv-broadcast-split">
               <!-- Controls Column -->
               <div class="tv-broadcast-controls">
+                <!-- 1-Tap Quick Broadcast Presets -->
+                <div class="tv-broadcast-presets">
+                  <span class="tv-broadcast-presets-label"><i data-lucide="sparkles"></i> Mẫu thông báo nhanh 1 chạm:</span>
+                  <div class="tv-broadcast-presets-row">
+                    <button type="button" class="tv-preset-btn" data-preset="new4k" onclick="window.SmartTvAdmin && window.SmartTvAdmin.applyBroadcastPreset('new4k')">
+                      <i data-lucide="film"></i>
+                      <span>Phim 4K mới</span>
+                    </button>
+                    <button type="button" class="tv-preset-btn" data-preset="vip" onclick="window.SmartTvAdmin && window.SmartTvAdmin.applyBroadcastPreset('vip')">
+                      <i data-lucide="crown"></i>
+                      <span>Ưu đãi VIP</span>
+                    </button>
+                    <button type="button" class="tv-preset-btn" data-preset="maint" onclick="window.SmartTvAdmin && window.SmartTvAdmin.applyBroadcastPreset('maint')">
+                      <i data-lucide="wrench"></i>
+                      <span>Lịch bảo trì</span>
+                    </button>
+                    <button type="button" class="tv-preset-btn is-clear" data-preset="clear" onclick="window.SmartTvAdmin && window.SmartTvAdmin.applyBroadcastPreset('clear')">
+                      <i data-lucide="eraser"></i>
+                      <span>Xóa nội dung</span>
+                    </button>
+                  </div>
+                </div>
+
                 <div class="tv-field-block">
                   <label class="tv-field-label" for="cfgTickerText">Nội dung thông báo chạy chữ trên màn hình TV</label>
                   <textarea id="cfgTickerText" class="form-control tv-textarea" rows="3" maxlength="280" placeholder="VD: Hệ thống vừa cập nhật kho phim 4K Dolby mới! Nâng cấp VIP để xem không quảng cáo trên Smart TV." oninput="window.SmartTvAdmin && window.SmartTvAdmin.updateBroadcastPreview()"></textarea>
                   <div class="tv-field-hint">
-                    <span>Hiển thị sắc nét trên màn hình TV 1080p / 4K</span>
+                    <span>Hiển thị sắc nét trên màn hình TV 1080p / 4K (tối đa 280 ký tự)</span>
                     <span id="cfgTickerCharCount">0 / 280</span>
                   </div>
                 </div>
 
-                <div class="tv-field-block" style="margin-top: 14px;">
-                  <label class="tv-field-label">Mức độ ưu tiên &amp; Màu sắc thanh chạy chữ</label>
-                  <div class="tv-level-pills" role="radiogroup" aria-label="Mức độ thông báo TV">
+                <div class="tv-field-block tv-broadcast-field">
+                  <div class="tv-label-row">
+                    <label class="tv-field-label">Mức độ ưu tiên &amp; Màu sắc thanh chạy chữ</label>
+                    <span class="tv-pin-tag-inline">Khẩn cấp / Nghiêm trọng cần PIN</span>
+                  </div>
+                  <div class="tv-level-pills tv-level-pills-4" role="radiogroup" aria-label="Mức độ thông báo TV">
                     <label class="tv-level-pill info" for="cfgTickerLevelInfo">
                       <input type="radio" name="tvTickerLevel" id="cfgTickerLevelInfo" value="info" checked onchange="window.SmartTvAdmin && window.SmartTvAdmin.updateBroadcastPreview()">
                       <i data-lucide="info"></i>
@@ -679,10 +1373,15 @@
                       <i data-lucide="siren"></i>
                       <span>Khẩn cấp</span>
                     </label>
+                    <label class="tv-level-pill critical" for="cfgTickerLevelCritical">
+                      <input type="radio" name="tvTickerLevel" id="cfgTickerLevelCritical" value="critical" onchange="window.SmartTvAdmin && window.SmartTvAdmin.updateBroadcastPreview()">
+                      <i data-lucide="flame"></i>
+                      <span>Nghiêm trọng</span>
+                    </label>
                   </div>
                 </div>
 
-                <div class="tv-field-block" style="margin-top: 14px;">
+                <div class="tv-field-block tv-broadcast-field">
                   <label class="tv-field-label" for="cfgTickerExpiresAt">Tự động tắt sau thời điểm (tùy chọn)</label>
                   <input type="datetime-local" id="cfgTickerExpiresAt" class="form-control">
                 </div>
@@ -711,6 +1410,8 @@
                   <div class="tv-hardware-3d">
                     <div class="tv-screen-bezel tv-chassis-3d">
                       <div class="tv-screen-16x9" id="tvPreviewScreen">
+                        <img src="/images/tai-app/cutout-cinema-wall.webp" alt="" class="tv-screen-bg-wall" aria-hidden="true" decoding="async">
+                        <div class="tv-screen-scrim" aria-hidden="true"></div>
                         <div class="tv-oled-glare" aria-hidden="true"></div>
 
                         <!-- Broadcast Ticker Bar Overlay -->
@@ -731,17 +1432,36 @@
                         </div>
 
                         <div class="tv-screen-hero">
-                          <div class="tv-screen-hero-badge">4K ULTRA HD &middot; DOLBY</div>
+                          <div class="tv-screen-hero-badge">4K ULTRA HD &middot; DOLBY VISION</div>
                           <div class="tv-screen-hero-title">Rạp Phim Tại Gia APhim</div>
-                          <div class="tv-screen-hero-sub">Giao diện mô phỏng trực tiếp trên Android TV / Samsung / LG</div>
+                          <div class="tv-screen-hero-sub">Mô phỏng trực tiếp Android TV &middot; Samsung Tizen &middot; LG webOS</div>
+                          <div class="tv-screen-hero-pills" aria-hidden="true">
+                            <span class="tv-screen-cta-pill is-primary">Xem Ngay</span>
+                            <span class="tv-screen-cta-pill">VIP 4K</span>
+                          </div>
                         </div>
 
-                        <div class="tv-screen-poster-row">
-                          <div class="tv-screen-poster is-focused"></div>
-                          <div class="tv-screen-poster"></div>
-                          <div class="tv-screen-poster"></div>
-                          <div class="tv-screen-poster"></div>
-                          <div class="tv-screen-poster"></div>
+                        <div class="tv-screen-poster-row" aria-hidden="true">
+                          <div class="tv-screen-poster tone-1 is-focused">
+                            <span class="tv-poster-tag">4K</span>
+                            <span class="tv-poster-bar"></span>
+                          </div>
+                          <div class="tv-screen-poster tone-2">
+                            <span class="tv-poster-tag">HDR</span>
+                            <span class="tv-poster-bar"></span>
+                          </div>
+                          <div class="tv-screen-poster tone-3">
+                            <span class="tv-poster-tag">VIP</span>
+                            <span class="tv-poster-bar"></span>
+                          </div>
+                          <div class="tv-screen-poster tone-4">
+                            <span class="tv-poster-tag">NEW</span>
+                            <span class="tv-poster-bar"></span>
+                          </div>
+                          <div class="tv-screen-poster tone-5">
+                            <span class="tv-poster-tag">HOT</span>
+                            <span class="tv-poster-bar"></span>
+                          </div>
                         </div>
 
                         <!-- Maintenance Preview Overlay -->
@@ -767,23 +1487,211 @@
                 </div>
               </div>
             </div>
+          </div>
 
-            <!-- Save Config Footer Bar -->
-            <div class="tv-config-save-bar">
-              <div class="tv-config-save-meta">
+          <!-- Sticky Save Config Footer Bar -->
+          <div class="tv-config-save-bar tv-sticky-save-bar" id="tvConfigSaveBar">
+            <div class="tv-config-save-meta">
+              <span class="tv-dirty-pill" id="tvConfigDirtyPill">Đã đồng bộ</span>
+              <span class="tv-config-save-ver">
                 <i data-lucide="history"></i>
-                <span>Phiên bản cấu hình hiện tại: <strong id="cfgVersionReadout">v1</strong> &middot; Đồng bộ tức thì qua SSE Realtime &amp; ETag Remote Config</span>
+                <span>Phiên bản cấu hình hiện tại: <strong id="cfgVersionReadout">v1</strong> &middot; Đồng bộ tức thì qua SSE Realtime &amp; ETag</span>
+              </span>
+            </div>
+            <div class="tv-config-save-actions">
+              <button type="button" class="tv-btn-3d tv-btn-3d-ceramic" onclick="window.SmartTvAdmin && window.SmartTvAdmin.loadConfig(true)">
+                <i data-lucide="rotate-ccw"></i>
+                <span>Khôi phục</span>
+              </button>
+              <button type="button" class="tv-btn-3d tv-btn-3d-primary" id="btnSaveTvConfig" onclick="window.SmartTvAdmin && window.SmartTvAdmin.saveConfig()">
+                <i data-lucide="save"></i>
+                <span>Lưu Cấu Hình</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             TAB 5: NHẬT KÝ QUẢN TRỊ & XUẤT DỮ LIỆU (AUDIT LOGS & EXPORT)
+             ================================================================ -->
+        <section class="tv-pane<%= _activeTvTab === 'audit-logs' ? ' active' : '' %>" id="tvPaneAuditLogs" role="tabpanel">
+
+          <!-- Export Data Toolbar Card -->
+          <div class="tv-card" id="tvExportCard">
+            <div class="tv-card-header">
+              <div class="tv-card-title-group">
+                <div class="tv-card-icon emerald">
+                  <i data-lucide="download"></i>
+                </div>
+                <div>
+                  <h2 class="tv-card-title">Xuất Báo Cáo Dữ Liệu Smart TV (CSV Excel UTF-8 / JSON)</h2>
+                  <p class="tv-card-desc">Tối đa 2.000 dòng mỗi lần tải &middot; CSV tự động chèn UTF-8 BOM và chống Formula Injection</p>
+                </div>
               </div>
-              <div class="tv-config-save-actions">
-                <button type="button" class="tv-btn-3d tv-btn-3d-ceramic" onclick="window.SmartTvAdmin && window.SmartTvAdmin.loadConfig(true)">
-                  <i data-lucide="rotate-ccw"></i>
-                  <span>Khôi phục</span>
-                </button>
-                <button type="button" class="tv-btn-3d tv-btn-3d-primary" id="btnSaveTvConfig" onclick="window.SmartTvAdmin && window.SmartTvAdmin.saveConfig()">
-                  <i data-lucide="save"></i>
-                  <span>Lưu Cấu Hình</span>
+              <span class="tv-mini-pill">MAX 2.000 DÒNG</span>
+            </div>
+
+            <div class="tv-card-body">
+              <div class="tv-export-grid">
+                <div class="tv-export-tile">
+                  <div class="tv-export-tile-head">
+                    <span class="tv-export-tile-icon sky" aria-hidden="true">
+                      <i data-lucide="tv"></i>
+                    </span>
+                    <div>
+                      <strong>Thiết Bị &amp; Phiên TV</strong>
+                      <span>Toàn bộ danh sách TV đã liên kết</span>
+                    </div>
+                  </div>
+                  <div class="tv-export-tile-actions">
+                    <button type="button" class="tv-export-btn is-csv" onclick="window.SmartTvAdmin && window.SmartTvAdmin.exportTvData('devices', 'csv', this)">
+                      <i data-lucide="file-spreadsheet"></i> CSV (Excel)
+                    </button>
+                    <button type="button" class="tv-export-btn is-json" onclick="window.SmartTvAdmin && window.SmartTvAdmin.exportTvData('devices', 'json', this)">
+                      <i data-lucide="file-json"></i> JSON
+                    </button>
+                  </div>
+                </div>
+
+                <div class="tv-export-tile">
+                  <div class="tv-export-tile-head">
+                    <span class="tv-export-tile-icon indigo" aria-hidden="true">
+                      <i data-lucide="qr-code"></i>
+                    </span>
+                    <div>
+                      <strong>Nhật Ký Ghép QR</strong>
+                      <span>Lịch sử mã QR, IP TV/ĐT &amp; điểm rủi ro</span>
+                    </div>
+                  </div>
+                  <div class="tv-export-tile-actions">
+                    <button type="button" class="tv-export-btn is-csv" onclick="window.SmartTvAdmin && window.SmartTvAdmin.exportTvData('pair-logs', 'csv', this)">
+                      <i data-lucide="file-spreadsheet"></i> CSV (Excel)
+                    </button>
+                    <button type="button" class="tv-export-btn is-json" onclick="window.SmartTvAdmin && window.SmartTvAdmin.exportTvData('pair-logs', 'json', this)">
+                      <i data-lucide="file-json"></i> JSON
+                    </button>
+                  </div>
+                </div>
+
+                <div class="tv-export-tile">
+                  <div class="tv-export-tile-head">
+                    <span class="tv-export-tile-icon rose" aria-hidden="true">
+                      <i data-lucide="shield-ban"></i>
+                    </span>
+                    <div>
+                      <strong>Thiết Bị Bị Khóa</strong>
+                      <span>Danh sách khóa cứng TV ID / Hardware</span>
+                    </div>
+                  </div>
+                  <label class="tv-export-mini-check" for="tvExportBannedIncludeInactive">
+                    <input type="checkbox" id="tvExportBannedIncludeInactive" checked>
+                    <span>Gồm lịch sử đã gỡ / hết hạn</span>
+                  </label>
+                  <div class="tv-export-tile-actions">
+                    <button type="button" class="tv-export-btn is-csv" onclick="window.SmartTvAdmin && window.SmartTvAdmin.exportTvData('banned', 'csv', this)">
+                      <i data-lucide="file-spreadsheet"></i> CSV (Excel)
+                    </button>
+                    <button type="button" class="tv-export-btn is-json" onclick="window.SmartTvAdmin && window.SmartTvAdmin.exportTvData('banned', 'json', this)">
+                      <i data-lucide="file-json"></i> JSON
+                    </button>
+                  </div>
+                </div>
+
+                <div class="tv-export-tile">
+                  <div class="tv-export-tile-head">
+                    <span class="tv-export-tile-icon amber" aria-hidden="true">
+                      <i data-lucide="file-clock"></i>
+                    </span>
+                    <div>
+                      <strong>Nhật Ký Quản Trị (Audit)</strong>
+                      <span>Theo bộ lọc hành động &amp; ngày bên dưới</span>
+                    </div>
+                  </div>
+                  <div class="tv-export-tile-actions">
+                    <button type="button" class="tv-export-btn is-csv" onclick="window.SmartTvAdmin && window.SmartTvAdmin.exportTvData('audit-logs', 'csv', this)">
+                      <i data-lucide="file-spreadsheet"></i> CSV (Excel)
+                    </button>
+                    <button type="button" class="tv-export-btn is-json" onclick="window.SmartTvAdmin && window.SmartTvAdmin.exportTvData('audit-logs', 'json', this)">
+                      <i data-lucide="file-json"></i> JSON
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Filterable Audit Log Table Card -->
+          <div class="tv-card" id="tvAuditLogsCard">
+            <div class="tv-toolbar">
+              <div class="tv-toolbar-row tv-audit-filter-row">
+                <div class="tv-search-wrap">
+                  <i data-lucide="search"></i>
+                  <input type="text" id="tvAuditSearchInput" class="form-control tv-search-input" placeholder="Tìm tên Admin, TV ID, ghi chú, IP..." oninput="window.SmartTvAdmin && window.SmartTvAdmin.onAuditSearchInput(this.value)">
+                </div>
+
+                <select id="tvAuditActionFilter" class="form-control tv-filter-select" onchange="window.SmartTvAdmin && window.SmartTvAdmin.onAuditFilterChange()" aria-label="Lọc theo hành động quản trị">
+                  <option value="all">Tất cả hành động TV</option>
+                  <option value="tv_update_config">Cập nhật cấu hình &amp; APK</option>
+                  <option value="tv_broadcast_now">Phát thông báo tức thì</option>
+                  <option value="tv_ban_device">Khóa cứng thiết bị TV</option>
+                  <option value="tv_unban_device">Mở khóa thiết bị TV</option>
+                  <option value="tv_revoke_session">Đăng xuất 1 phiên TV</option>
+                  <option value="tv_delete_session">Xóa bản ghi phiên TV</option>
+                  <option value="tv_revoke_all_user_sessions">Thu hồi toàn bộ TV của User</option>
+                  <option value="tv_revoke_all_fleet">Ngắt toàn bộ hệ thống (Panic)</option>
+                  <option value="tv_bulk_revoke">Thu hồi hàng loạt (Bulk)</option>
+                  <option value="tv_bulk_ban">Khóa cứng hàng loạt (Bulk)</option>
+                  <option value="tv_cancel_pair_code">Hủy 1 mã QR</option>
+                  <option value="tv_bulk_cancel_pairs">Hủy hàng loạt mã QR</option>
+                  <option value="tv_cancel_all_live_pairs">Xóa sạch toàn bộ QR sống</option>
+                  <option value="tv_ip_block">Chặn IP / dải /24</option>
+                  <option value="tv_ip_unblock">Gỡ chặn IP / dải /24</option>
+                  <option value="tv_clear_cache">Xóa Cache TV &amp; /tai-app</option>
+                  <option value="tv_export_data">Xuất dữ liệu báo cáo</option>
+                </select>
+
+                <div class="tv-date-range-group">
+                  <input type="date" id="tvAuditFromInput" class="form-control tv-date-input" aria-label="Từ ngày" onchange="window.SmartTvAdmin && window.SmartTvAdmin.onAuditFilterChange()">
+                  <span class="tv-date-sep">&rarr;</span>
+                  <input type="date" id="tvAuditToInput" class="form-control tv-date-input" aria-label="Đến ngày" onchange="window.SmartTvAdmin && window.SmartTvAdmin.onAuditFilterChange()">
+                </div>
+
+                <button type="button" class="btn btn-outline tv-btn-reset" onclick="window.SmartTvAdmin && window.SmartTvAdmin.resetAuditFilters()" title="Đặt lại bộ lọc nhật ký">
+                  <i data-lucide="rotate-ccw"></i> Đặt lại
                 </button>
               </div>
+            </div>
+
+            <div class="table-responsive tv-table-scroll">
+              <table class="data-table tv-data-table tv-audit-table">
+                <thead>
+                  <tr>
+                    <th style="width: 14%;">THỜI GIAN</th>
+                    <th style="width: 14%;">QUẢN TRỊ VIÊN</th>
+                    <th style="width: 16%;">HÀNH ĐỘNG</th>
+                    <th style="width: 18%;">MỤC TIÊU</th>
+                    <th style="width: 28%;">CHI TIẾT / GHI CHÚ</th>
+                    <th style="width: 10%;">ĐỊA CHỈ IP</th>
+                  </tr>
+                </thead>
+                <tbody id="tvAuditLogsTableBody">
+                  <% for (let i = 0; i < 5; i++) { %>
+                  <tr class="skeleton-row">
+                    <td><span class="skeleton-bar sm"></span></td>
+                    <td><span class="skeleton-bar md"></span></td>
+                    <td><span class="skeleton-bar sm"></span></td>
+                    <td><span class="skeleton-bar md"></span></td>
+                    <td><span class="skeleton-bar lg"></span></td>
+                    <td><span class="skeleton-bar sm"></span></td>
+                  </tr>
+                  <% } %>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="table-pagination users-pagination-footer tv-pagination-footer" id="tvAuditPaginationBar">
+              <div class="pagination-info" id="tvAuditPaginationInfo">Đang tải nhật ký quản trị Smart TV...</div>
+              <div class="pagination-controls" id="tvAuditPaginationControls"></div>
             </div>
           </div>
         </section>
@@ -794,7 +1702,7 @@
 </div>
 
 <!-- Dedicated Smart TV Admin Script -->
-<script src="/js/admin/smart-tv-admin.js?v=20261215tv5" defer></script>
+<script src="/js/admin/smart-tv-admin.js?v=20261216tv14" defer></script>
 
 <!-- Shared Admin Shell Partials -->
 <%- include('partials/drawer') %>

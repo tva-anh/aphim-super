@@ -5,6 +5,8 @@
 const express = require('express');
 const router  = express.Router();
 const crypto  = require('crypto');
+const dns     = require('dns');
+const net     = require('net');
 const axios   = require('axios');
 const {
     requireAdmin,
@@ -24,6 +26,7 @@ const customStreams = require('../lib/customStreams');
 const regAntiSpam   = require('../lib/regAntiSpam.service');
 const adminDeletePin = require('../lib/adminDeletePin.service');
 const tvFleet       = require('../lib/tvFleet.service');
+const securityShield = require('../lib/securityShield');
 const TvDeviceSession = require('../models/TvDeviceSession');
 
 function getStatelessAuthClient() {
@@ -2381,12 +2384,36 @@ router.get('/logs', requireAdmin, async (req, res) => {
         const limitNum = Math.min(200, Math.max(1, parseInt(req.query.limit) || 50));
         const skip = (pageNum - 1) * limitNum;
         const isForce = req.query.force === 'true' || req.query.force === '1';
-        const cacheKey = `admin_logs:${pageNum}:${limitNum}`;
+        const targetType = String(req.query.target_type || '').trim();
+        const action = String(req.query.action || '').trim();
+        const q = String(req.query.q || '').trim();
+        const cacheKey = `admin_logs:${pageNum}:${limitNum}:${targetType}:${action}:${q.toLowerCase()}`;
 
         const swr = await getAdminSwr(cacheKey, 20000, 120000, async () => {
+            const filter = {};
+            if (targetType && targetType !== 'all') {
+                filter.target_type = targetType;
+            }
+            if (action && action !== 'all') {
+                filter.action = action;
+            }
+            if (q) {
+                const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+                filter.$or = [
+                    { admin_name: rx },
+                    { admin_id: rx },
+                    { action: rx },
+                    { target_type: rx },
+                    { target_id: rx },
+                    { target_name: rx },
+                    { note: rx },
+                    { ip: rx }
+                ];
+            }
+
             const [logs, total] = await Promise.all([
-                AdminLog.find().sort({ created_at: -1 }).skip(skip).limit(limitNum).lean(),
-                AdminLog.countDocuments()
+                AdminLog.find(filter).sort({ created_at: -1 }).skip(skip).limit(limitNum).maxTimeMS(3000).lean(),
+                AdminLog.countDocuments(filter).maxTimeMS(3000)
             ]);
             return { success: true, data: logs, total, page: pageNum };
         }, isForce);
@@ -2717,6 +2744,16 @@ router.get('/notifications', requireAdmin, async (req, res) => {
 // ── MOVIE CONTROLS: CHẶN DMCA, ẨN KHỎI WEB, GHIM TRANG CHỦ ───────────────────
 const moviesControl = require('../lib/moviesControl');
 
+function invalidateMovieVisibilityCaches(slug = '') {
+    try {
+        if (slug && typeof global.clearMovieCache === 'function') {
+            global.clearMovieCache(slug);
+        }
+    } catch (_) {}
+    try { global.invalidateTvCatalogCaches?.(slug || undefined); } catch (_) {}
+    try { global.invalidateStreamHiddenCache?.(); } catch (_) {}
+}
+
 // GET /api/admin/movies/control — Lấy toàn bộ danh sách DMCA, Ẩn, và Ghim
 router.get('/movies/control', requireAdmin, (req, res) => {
     try {
@@ -2733,6 +2770,7 @@ router.post('/movies/toggle-dmca', requireAdmin, (req, res) => {
         const { slug, forceState } = req.body;
         const result = moviesControl.toggleDMCA(slug, typeof forceState === 'boolean' ? forceState : null);
         invalidateAdminCache('movies_by_status');
+        invalidateMovieVisibilityCaches(slug);
         return res.json(result);
     } catch (e) {
         return res.status(500).json({ success: false, message: e.message });
@@ -2744,6 +2782,7 @@ router.post('/dmca/block', requireAdmin, (req, res) => {
     const { slug } = req.body;
     const result = moviesControl.toggleDMCA(slug, true);
     invalidateAdminCache('movies_by_status');
+    invalidateMovieVisibilityCaches(slug);
     return res.json(result);
 });
 
@@ -2751,6 +2790,7 @@ router.post('/dmca/unblock', requireAdmin, (req, res) => {
     const { slug } = req.body;
     const result = moviesControl.toggleDMCA(slug, false);
     invalidateAdminCache('movies_by_status');
+    invalidateMovieVisibilityCaches(slug);
     return res.json(result);
 });
 
@@ -2760,6 +2800,7 @@ router.post('/movies/toggle-hidden', requireAdmin, (req, res) => {
         const { slug, forceState } = req.body;
         const result = moviesControl.toggleHidden(slug, typeof forceState === 'boolean' ? forceState : null);
         invalidateAdminCache('movies_by_status');
+        invalidateMovieVisibilityCaches(slug);
         return res.json(result);
     } catch (e) {
         return res.status(500).json({ success: false, message: e.message });
@@ -2772,6 +2813,7 @@ router.post('/movies/toggle-featured', requireAdmin, (req, res) => {
         const { slug, forceState } = req.body;
         const result = moviesControl.toggleFeatured(slug, typeof forceState === 'boolean' ? forceState : null);
         invalidateAdminCache('movies_by_status');
+        try { global.invalidateTvCatalogCaches?.(slug || undefined); } catch (_) {}
         return res.json(result);
     } catch (e) {
         return res.status(500).json({ success: false, message: e.message });
@@ -2784,6 +2826,7 @@ router.post('/movies/batch-action', requireAdmin, (req, res) => {
         const { slugs, action } = req.body;
         const result = moviesControl.batchAction(slugs, action);
         invalidateAdminCache('movies_by_status');
+        invalidateMovieVisibilityCaches();
         return res.json(result);
     } catch (e) {
         return res.status(500).json({ success: false, message: e.message });
@@ -3008,13 +3051,187 @@ router.get('/custom-streams/:slug', requireAdmin, (req, res) => {
     }
 });
 
-// POST /api/admin/custom-streams — Lưu hoặc cập nhật link phát cho phim
-router.post('/custom-streams', requireAdmin, (req, res) => {
+function isPrivateOrReservedStreamIp(ip) {
+    if (!ip || typeof ip !== 'string') return true;
+    const clean = ip.trim().toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
+    if (!clean) return true;
+    if (typeof securityShield.isPrivateOrReservedIp === 'function' && securityShield.isPrivateOrReservedIp(clean)) {
+        return true;
+    }
+    if (clean.startsWith('::ffff:')) {
+        const suffix = clean.slice(7);
+        if (net.isIPv4(suffix)) return isPrivateOrReservedStreamIp(suffix);
+        const hexPair = suffix.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+        if (hexPair) {
+            const hi = parseInt(hexPair[1], 16);
+            const lo = parseInt(hexPair[2], 16);
+            return isPrivateOrReservedStreamIp(`${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`);
+        }
+        return true;
+    }
+    if (net.isIPv6(clean)) {
+        if (clean === '::' || clean === '::1' || clean.startsWith('::')) return true;
+        const firstHextet = parseInt(clean.split(':')[0], 16);
+        if (Number.isNaN(firstHextet)) return true;
+        if ((firstHextet & 0xfe00) === 0xfc00) return true; // fc00::/7 ULA
+        if ((firstHextet & 0xffc0) === 0xfe80) return true; // fe80::/10 Link-local
+        if ((firstHextet & 0xff00) === 0xff00) return true; // ff00::/8 Multicast
+    }
+    return false;
+}
+
+/**
+ * Xác thực URL luồng phát Admin gửi lên để ngăn chặn SSRF injection (P0-6)
+ * Ưu tiên securityShield.validateSafeUpstreamUrl; với tên miền CDN/embed tùy biến ngoài whitelist
+ * bắt buộc https://, cấm IP trần / localhost / internal / trap domain / userinfo / cổng lạ + DNS non-private.
+ */
+async function validateAdminCustomStreamUrl(rawUrl, fieldLabel = 'url') {
+    if (rawUrl === undefined || rawUrl === null) return { ok: true };
+    if (typeof rawUrl !== 'string') {
+        return { ok: false, field: fieldLabel, error: `Trường ${fieldLabel} phải là chuỗi URL hợp lệ.` };
+    }
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return { ok: true };
+    if (trimmed.length > 2048 || /[\s\x00-\x1F\x7F<>]/.test(trimmed)) {
+        return { ok: false, field: fieldLabel, error: `URL tại ${fieldLabel} chứa ký tự không hợp lệ hoặc quá dài.` };
+    }
+
+    if (typeof securityShield.validateSafeUpstreamUrl === 'function') {
+        const shieldRes = await securityShield.validateSafeUpstreamUrl(trimmed);
+        if (shieldRes && shieldRes.safe) {
+            return { ok: true, url: shieldRes.url || trimmed };
+        }
+        const reason = String(shieldRes?.reason || '');
+        // Mọi lỗi an ninh thực sự (protocol, private IP, trap domain, DNS nội bộ, port lạ...) bị chặn ngay
+        if (!reason.startsWith('Untrusted upstream domain:')) {
+            return {
+                ok: false,
+                field: fieldLabel,
+                error: `URL không an toàn tại ${fieldLabel}: ${reason || 'bị chặn bởi chính sách chống SSRF'}.`
+            };
+        }
+    }
+
+    // Fallback kiểm tra chặt cho tên miền CDN/Embed HTTPS công khai ngoài whitelist tĩnh
+    let parsed;
     try {
-        const { slug, name, origin_name, poster_url, thumb_url, year, quality, lang, content, time, trailer_url, category, country, type, link_m3u8, link_embed, server_name, episode_name, episode_slug, episodes } = req.body;
-        if (!slug || !slug.trim()) {
+        parsed = new URL(trimmed);
+    } catch (_) {
+        return { ok: false, field: fieldLabel, error: `Định dạng URL không hợp lệ tại ${fieldLabel}.` };
+    }
+    if (parsed.protocol !== 'https:') {
+        return { ok: false, field: fieldLabel, error: `URL tại ${fieldLabel} bắt buộc sử dụng giao thức https://.` };
+    }
+    if (parsed.username || parsed.password) {
+        return { ok: false, field: fieldLabel, error: `URL tại ${fieldLabel} không được chứa thông tin đăng nhập.` };
+    }
+    if (parsed.port && parsed.port !== '443') {
+        return { ok: false, field: fieldLabel, error: `URL tại ${fieldLabel} không được dùng cổng không chuẩn.` };
+    }
+
+    const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+    if (
+        !hostname ||
+        hostname === 'localhost' ||
+        hostname.endsWith('.local') ||
+        hostname.endsWith('.localhost') ||
+        hostname.endsWith('.internal') ||
+        hostname.endsWith('.lan') ||
+        hostname.endsWith('.home') ||
+        hostname.endsWith('.corp') ||
+        net.isIP(hostname) !== 0 ||
+        /^[0-9.]+$/.test(hostname) ||
+        /^0x[0-9a-f]+$/i.test(hostname)
+    ) {
+        return { ok: false, field: fieldLabel, error: `Tên miền/IP nội bộ không được phép tại ${fieldLabel}.` };
+    }
+
+    if (typeof securityShield.isTrapDomain === 'function' && securityShield.isTrapDomain(hostname)) {
+        return { ok: false, field: fieldLabel, error: `Tên miền bị chặn bởi chính sách bảo mật tại ${fieldLabel}.` };
+    }
+
+    try {
+        const records = await dns.promises.lookup(hostname, { all: true });
+        if (!records || records.length === 0) {
+            return { ok: false, field: fieldLabel, error: `Không thể phân giải DNS cho tên miền tại ${fieldLabel}.` };
+        }
+        for (const rec of records) {
+            if (isPrivateOrReservedStreamIp(rec.address)) {
+                return { ok: false, field: fieldLabel, error: `Tên miền tại ${fieldLabel} phân giải về địa chỉ IP nội bộ/cấm.` };
+            }
+        }
+    } catch (_) {
+        return { ok: false, field: fieldLabel, error: `Phân giải DNS thất bại cho URL tại ${fieldLabel}.` };
+    }
+
+    return { ok: true, url: parsed.href };
+}
+
+function collectCustomStreamUrlsToValidate(body = {}) {
+    const list = [];
+    const pushIfPresent = (field, value) => {
+        if (value !== undefined && value !== null && String(value).trim() !== '') {
+            list.push({ field, value });
+        }
+    };
+
+    pushIfPresent('url', body.url);
+    pushIfPresent('link_m3u8', body.link_m3u8);
+    pushIfPresent('link_embed', body.link_embed);
+    pushIfPresent('trailer_url', body.trailer_url);
+    pushIfPresent('poster_url', body.poster_url);
+    pushIfPresent('thumb_url', body.thumb_url);
+
+    if (Array.isArray(body.episodes)) {
+        body.episodes.forEach((server, sIdx) => {
+            if (!server || !Array.isArray(server.server_data)) return;
+            server.server_data.forEach((ep, eIdx) => {
+                if (!ep || typeof ep !== 'object') return;
+                pushIfPresent(`episodes[${sIdx}].server_data[${eIdx}].url`, ep.url);
+                pushIfPresent(`episodes[${sIdx}].server_data[${eIdx}].link_m3u8`, ep.link_m3u8);
+                pushIfPresent(`episodes[${sIdx}].server_data[${eIdx}].link_embed`, ep.link_embed);
+                if (Array.isArray(ep.subtitles)) {
+                    ep.subtitles.forEach((sub, subIdx) => {
+                        if (!sub || typeof sub !== 'object') return;
+                        pushIfPresent(`episodes[${sIdx}].server_data[${eIdx}].subtitles[${subIdx}].url`, sub.url);
+                        pushIfPresent(`episodes[${sIdx}].server_data[${eIdx}].subtitles[${subIdx}].direct_url`, sub.direct_url);
+                    });
+                }
+            });
+        });
+    }
+
+    return list;
+}
+
+// POST /api/admin/custom-streams — Lưu hoặc cập nhật link phát cho phim
+router.post('/custom-streams', requireAdmin, async (req, res) => {
+    try {
+        const { slug, name, origin_name, poster_url, thumb_url, year, quality, lang, content, time, trailer_url, category, country, type, url, link_m3u8, link_embed, server_name, episode_name, episode_slug, episodes } = req.body || {};
+        if (!slug || !String(slug).trim()) {
             return res.status(400).json({ success: false, message: 'Vui lòng cung cấp slug phim hợp lệ' });
         }
+
+        // Xác thực chống SSRF toàn bộ URL luồng phát / phụ đề / ảnh gửi lên
+        const urlsToCheck = collectCustomStreamUrlsToValidate(req.body || {});
+        const checkedCache = new Map();
+        for (const item of urlsToCheck) {
+            const key = typeof item.value === 'string' ? item.value.trim() : '';
+            let verdict = key && checkedCache.has(key)
+                ? checkedCache.get(key)
+                : await validateAdminCustomStreamUrl(item.value, item.field);
+            if (key) checkedCache.set(key, verdict);
+            if (!verdict.ok) {
+                return res.status(400).json({
+                    success: false,
+                    code: 'UNSAFE_STREAM_URL',
+                    field: item.field,
+                    message: verdict.error
+                });
+            }
+        }
+
+        const effectiveM3u8 = link_m3u8 || (url && !link_embed ? url : link_m3u8);
 
         const saved = customStreams.saveStream(slug, {
             slug,
@@ -3031,7 +3248,7 @@ router.post('/custom-streams', requireAdmin, (req, res) => {
             category,
             country,
             type,
-            link_m3u8,
+            link_m3u8: effectiveM3u8,
             link_embed,
             server_name,
             episode_name,
@@ -3039,10 +3256,8 @@ router.post('/custom-streams', requireAdmin, (req, res) => {
             episodes
         });
 
-        // Xóa cache để có hiệu lực tức thì 0ms trên trang chính
-        if (typeof global.clearMovieCache === 'function') {
-            global.clearMovieCache(slug);
-        }
+        // Xóa cache trang chính, Smart TV catalog & Stream Gateway để có hiệu lực tức thì 0ms
+        invalidateMovieVisibilityCaches(slug);
 
         return res.json({
             success: true,
@@ -3060,9 +3275,7 @@ router.delete('/custom-streams/:slug', requireAdmin, (req, res) => {
         const slug = req.params.slug;
         const deleted = customStreams.deleteStream(slug);
 
-        if (typeof global.clearMovieCache === 'function') {
-            global.clearMovieCache(slug);
-        }
+        invalidateMovieVisibilityCaches(slug);
 
         return res.json({
             success: true,

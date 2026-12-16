@@ -3,6 +3,8 @@ const dns = require('dns');
 try { dns.setDefaultResultOrder('ipv4first'); } catch (e) {}
 const fs = require('fs');
 const { Transform } = require('stream');
+const { monitorEventLoopDelay } = require('perf_hooks');
+const v8 = require('v8');
 const express = require('express');
 const compression = require('compression');
 const path = require('path');
@@ -38,13 +40,74 @@ const streamRoutes = require('./routes/stream.routes');
 const communityRoutes = require('./routes/community.routes');
 const { submitUrlsToIndexNow, queueUrlsForIndexNow, autoSubmitRecentMovies } = require('./lib/indexnow.service');
 const trendsControl = require('./lib/trendsControl');
-const { requireAdmin } = require('./middleware/adminAuth.middleware');
+const { requireAdmin, verifyAdminSessionToken, extractCookieValue } = require('./middleware/adminAuth.middleware');
+const tvFleet = require('./lib/tvFleet.service');
 const {
     signProxyUrl,
     trustUpstreamHost,
     validateSafeUpstreamUrl,
     originIpShieldMiddleware
 } = require('./lib/securityShield');
+
+// ==========================================
+// 🩺 EVENT-LOOP & MEMORY HEALTH MONITOR (P1-5)
+// ==========================================
+const SERVER_BOOT_TS = Date.now();
+const HEALTH_COLD_BOOT_GRACE_MS = 15000;
+let _eventLoopHistogram = null;
+try {
+    _eventLoopHistogram = monitorEventLoopDelay({ resolution: 20 });
+    _eventLoopHistogram.enable();
+} catch (_) {
+    _eventLoopHistogram = null;
+}
+
+let _serverHealthState = {
+    p99Ms: 0,
+    heapUsedMb: 0,
+    heapLimitMb: 0,
+    heapRatio: 0,
+    rssMb: 0,
+    overloaded: false
+};
+
+function refreshServerHealthState() {
+    try {
+        let p99Ms = 0;
+        if (_eventLoopHistogram) {
+            const p99Ns = Number(_eventLoopHistogram.percentile(99)) || 0;
+            if (Number.isFinite(p99Ns) && p99Ns > 0) {
+                p99Ms = Math.round((p99Ns / 1e6) * 100) / 100;
+            }
+            _eventLoopHistogram.reset();
+        }
+        const mem = process.memoryUsage();
+        const heapStats = v8.getHeapStatistics();
+        const heapLimitBytes = Number(heapStats && heapStats.heap_size_limit) || (512 * 1024 * 1024);
+        const heapUsedMb = Math.round((mem.heapUsed / (1024 * 1024)) * 100) / 100;
+        const heapLimitMb = Math.round((heapLimitBytes / (1024 * 1024)) * 100) / 100;
+        const rssMb = Math.round((mem.rss / (1024 * 1024)) * 100) / 100;
+        const heapRatio = heapLimitBytes > 0 ? Math.round((mem.heapUsed / heapLimitBytes) * 10000) / 10000 : 0;
+        const inColdBoot = (Date.now() - SERVER_BOOT_TS) < HEALTH_COLD_BOOT_GRACE_MS;
+        const overloaded = !inColdBoot && (p99Ms > 150 || heapRatio > 0.80);
+
+        _serverHealthState = {
+            p99Ms,
+            heapUsedMb,
+            heapLimitMb,
+            heapRatio,
+            rssMb,
+            overloaded
+        };
+    } catch (_) {}
+}
+
+refreshServerHealthState();
+const _serverHealthMonitorTimer = setInterval(refreshServerHealthState, 2000);
+if (typeof _serverHealthMonitorTimer.unref === 'function') {
+    _serverHealthMonitorTimer.unref();
+}
+global.getServerHealthState = () => ({ ..._serverHealthState });
 
 const app = express();
 app.set('trust proxy', 1);
@@ -274,6 +337,13 @@ function initCrossInstanceProfileRealtime() {
 
 // Middleware
 // 0. Ghi Log mọi Request (Bỏ qua static files, assets và các endpoint polling nhẹ để không spam log)
+const REQUEST_LOG_SENSITIVE_QUERY_RE = /([?&](?:token|access_token|refresh_token|sig|s|code|key|pin|password)=)[^&\s#]*/gi;
+function scrubRequestUrlForLog(rawUrl) {
+    if (typeof rawUrl !== 'string' || !rawUrl) return '';
+    if (!rawUrl.includes('?')) return rawUrl;
+    return rawUrl.replace(REQUEST_LOG_SENSITIVE_QUERY_RE, '$1[REDACTED]');
+}
+
 app.use((req, res, next) => {
     const url = req.url;
     const isStaticAsset = /\.(css|js|woff2|woff|ttf|png|jpg|jpeg|webp|svg|ico|json|map)$/i.test(url) ||
@@ -284,7 +354,7 @@ app.use((req, res, next) => {
         url.startsWith('/api/health');
 
     if (!isStaticAsset) {
-        logger.info(`${req.method} ${req.url}`, { ip: req.ip });
+        logger.info(`${req.method} ${scrubRequestUrlForLog(req.url)}`, { ip: req.ip });
     }
     next();
 });
@@ -321,6 +391,32 @@ app.disable('x-powered-by');
 
 // 🛡️ Enterprise Security Headers & Anti-Clickjacking for Admin Area
 const ADMIN_SECRET_PATH = '/aphim-quan-tri-2026';
+const TV_NODE_ROLE = String(process.env.TV_NODE_ROLE || 'primary').trim().toLowerCase() || 'primary';
+const IS_TV_API_NODE = TV_NODE_ROLE === 'tv-api';
+
+if (IS_TV_API_NODE) {
+    app.use((req, res, next) => {
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        const reqPath = req.path || '/';
+        if (reqPath === '/robots.txt') {
+            return res.type('text/plain').send('User-agent: *\nDisallow: /\n');
+        }
+        if (reqPath === '/') {
+            return res.json({
+                success: true,
+                service: 'APhim Smart TV API Gateway',
+                role: 'tv-api',
+                status: 'online',
+                timestamp: new Date().toISOString()
+            });
+        }
+        if (reqPath.startsWith(ADMIN_SECRET_PATH) || reqPath.startsWith('/admin') || reqPath.startsWith('/api/admin')) {
+            return res.status(404).json({ success: false, error: 'Not available on TV API gateway node' });
+        }
+        return next();
+    });
+}
+
 app.use([ADMIN_SECRET_PATH, '/admin', '/api/admin'], (req, res, next) => {
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -360,9 +456,10 @@ function setPublicEdgeCache(res, { browserSec = 300, edgeSec = 900, swrSec = 360
 }
 
 function clearPublicEdgeCache(res) {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-    res.removeHeader('CDN-Cache-Control');
-    res.removeHeader('Cloudflare-CDN-Cache-Control');
+    res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+    res.setHeader('CDN-Cache-Control', 'no-store');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
 }
 
 // 🚀 Dynamic SEO Sitemaps & Robots.txt
@@ -462,15 +559,89 @@ app.use(globalLimiter);
 
 
 
+const CORS_STATIC_ALLOWED_ORIGINS = new Set([
+    'https://aphim.store',
+    'https://www.aphim.store',
+    'https://tv.aphim.store',
+    'https://tv-api.aphim.store',
+    'capacitor://localhost',
+    'ionic://localhost',
+    'file://',
+    'null'
+]);
+
+const CORS_ENV_ALLOWED_ORIGINS = new Set(
+    String(process.env.CORS_ALLOWED_ORIGINS || '')
+        .split(',')
+        .map((s) => s.trim().replace(/\/+$/, '').toLowerCase())
+        .filter(Boolean)
+);
+
+function isAllowedCorsOrigin(rawOrigin) {
+    // Cho phép request không có Origin header (server-to-server, curl, native apps)
+    if (!rawOrigin) return true;
+    const origin = String(rawOrigin).trim();
+    if (!origin) return true;
+    const normalized = origin.replace(/\/+$/, '').toLowerCase();
+
+    if (origin === 'file://' || normalized === 'file:' || normalized === 'null') return true;
+    if (CORS_STATIC_ALLOWED_ORIGINS.has(normalized) || CORS_ENV_ALLOWED_ORIGINS.has(normalized)) return true;
+
+    // Cho phép mọi subdomain https://*.aphim.store
+    if (/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+aphim\.store$/i.test(normalized)) {
+        return true;
+    }
+
+    // Cho phép localhost / 127.0.0.1 mọi cổng cho môi trường dev
+    if (/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/i.test(normalized)) {
+        return true;
+    }
+
+    return false;
+}
+
 app.use(cors({
-    origin: true,
+    origin: (origin, callback) => {
+        if (isAllowedCorsOrigin(origin)) {
+            return callback(null, true);
+        }
+        return callback(null, false);
+    },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'If-None-Match', 'X-Requested-With', 'Range', 'x-tv-id', 'x-tv-hardware-id'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'If-None-Match', 'X-Requested-With', 'Range', 'x-tv-id', 'x-tv-hardware-id', 'x-tv-app-build', 'x-tv-app-version'],
     exposedHeaders: ['ETag']
 }));
-app.use(express.json({ limit: '100mb' }));
-app.use(express.urlencoded({ extended: true, limit: '100mb' }));
+
+// P1-4: Scoped body limits — strict 32kb cho /api/tv, 100mb chỉ cho Admin & Upload, mặc định toàn cục 2mb chống OOM
+app.use('/api/tv', express.json({ limit: '32kb' }), express.urlencoded({ extended: true, limit: '32kb' }));
+
+const largePayloadJsonParser = express.json({ limit: '100mb' });
+const largePayloadUrlEncodedParser = express.urlencoded({ extended: true, limit: '100mb' });
+app.use(
+    [
+        '/api/admin',
+        '/api/settings/upload-interest-image',
+        '/api/settings/desktop-hero-showcase',
+        '/api/settings/desktop-interests',
+        '/api/settings/mobile-3d-showcase',
+        '/api/upload',
+        '/api/r2'
+    ],
+    largePayloadJsonParser,
+    largePayloadUrlEncodedParser
+);
+
+const profileMediaJsonParser = express.json({ limit: '16mb' });
+const profileMediaUrlEncodedParser = express.urlencoded({ extended: true, limit: '16mb' });
+app.use(
+    ['/api/auth/profile', '/api/auth/updatedetails'],
+    profileMediaJsonParser,
+    profileMediaUrlEncodedParser
+);
+
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
 // Safe JSON error handler for body-parser errors (413 Payload Too Large, malformed JSON, etc.)
 app.use((err, req, res, next) => {
@@ -490,7 +661,7 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
 // ⚡ Global SEO & Trending Hub Context for public HTML routes only (skip /api/* and admin routes)
-app.use((req, res, next) => {
+app.use(async (req, res, next) => {
     const reqPath = req.path || '';
     if (
         reqPath.startsWith('/api/') ||
@@ -511,6 +682,16 @@ app.use((req, res, next) => {
         res.locals.bilingualSlugs = getBilingualSlugs();
     } catch (e) {
         res.locals.bilingualSlugs = [];
+    }
+    try {
+        const tvRemoteSnap = await tvFleet.getTvRemoteConfig().catch(() => null);
+        res.locals.tvPauseTaiAppDownload = Boolean(tvRemoteSnap?.pauseTaiAppDownload);
+        res.locals.tvPausePairing = Boolean(tvRemoteSnap?.pausePairing);
+        res.locals.tvMaintenanceMode = Boolean(process.env.TV_DISABLED === '1' || tvRemoteSnap?.maintenanceMode);
+    } catch (_) {
+        res.locals.tvPauseTaiAppDownload = false;
+        res.locals.tvPausePairing = false;
+        res.locals.tvMaintenanceMode = false;
     }
     next();
 });
@@ -538,10 +719,32 @@ app.use('/api/phim-ngan', phimNganRoutes);
 app.use('/api/stream', streamRoutes); // Enterprise video streaming proxy (giấu R2, hỗ trợ 206 Range)
 app.use('/api/community', communityRoutes);
 app.use('/api/tv', require('./routes/tv.routes'));
-app.get('/tv-activate', (req, res) => {
-    clearPublicEdgeCache(res);
-    const rawCode = String(req.query.code || '').toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 6);
-    res.render('tv-activate', { initialCode: rawCode });
+app.get('/tv-activate', async (req, res) => {
+    try {
+        clearPublicEdgeCache(res);
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        const rawCode = String(req.query.code || '').toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 6);
+        const tvRemote = await tvFleet.getTvRemoteConfig().catch(() => ({}));
+        const fallbackTvWebOrigin = String(process.env.TV_WEB_ORIGIN || 'https://tv.aphim.store').trim().replace(/\/+$/, '');
+        const tvWebOrigin = String((tvRemote && tvRemote.tvWebOrigin) || fallbackTvWebOrigin).trim().replace(/\/+$/, '');
+        const r2PublicBase = String(process.env.R2_PUBLIC_DOMAIN || '').trim().replace(/\/+$/, '');
+        const tvAuthWallUrl = r2PublicBase
+            ? `${r2PublicBase}/brand/tai-app/aphim-ecosystem-16x9-v1.webp`
+            : '/images/tai-app/aphim-ecosystem-16x9.webp';
+        return res.render('tv-activate', {
+            initialCode: rawCode,
+            tvMaintenanceMode: !!(tvRemote && tvRemote.maintenanceMode),
+            tvMaintenanceMessage: String((tvRemote && tvRemote.maintenanceMessage) || ''),
+            tvPausePairing: !!(tvRemote && tvRemote.pausePairing),
+            tvWebOrigin,
+            tvAuthWallUrl
+        });
+    } catch (err) {
+        console.error('[GET /tv-activate] Error:', err?.message || err);
+        clearPublicEdgeCache(res);
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        return res.status(500).type('html').send('<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>Lỗi tải trang kích hoạt TV — APhim</title></head><body style="background:#07080C;color:#fff;font-family:sans-serif;padding:40px;text-align:center;"><h2>Không thể tải trang kích hoạt Smart TV</h2><p>Vui lòng thử lại sau ít phút.</p></body></html>');
+    }
 });
 
 // Health check endpoint
@@ -549,8 +752,14 @@ app.get('/api/health', (req, res) => {
     res.json({
         success: true,
         status: 'online',
+        nodeRole: TV_NODE_ROLE,
         timestamp: new Date().toISOString(),
-        services: { supabase: '✅', mongodb: '✅', firebase: '✅ (client-side)' }
+        services: {
+            supabase: '✅',
+            mongodb: '✅',
+            firebase: '✅ (client-side)',
+            redisBus: tvFleet.getRedisBusStatus()
+        }
     });
 });
 
@@ -2122,6 +2331,8 @@ global.clearMovieCache = (slug) => {
     const clean = String(slug).toLowerCase().trim();
     movieMetadataCache.delete(clean);
     vsmovCache.delete(clean);
+    try { global.invalidateTvCatalogCaches?.(clean); } catch (_) {}
+    try { global.invalidateStreamHiddenCache?.(); } catch (_) {}
 };
 
 app.get('/api/vsmov/:slug', async (req, res) => {
@@ -2536,6 +2747,8 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
             timeout: 12000,
             maxRedirects: 3,
             responseType: 'text',
+            maxContentLength: 2 * 1024 * 1024,
+            maxBodyLength: 2 * 1024 * 1024,
             httpAgent: cdnHttpAgent,
             httpsAgent: cdnHttpsAgent,
             headers
@@ -2628,6 +2841,17 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
 
             const base = new URL(targetUrl);
             const lines = m3u8Content.split('\n');
+            // Thu thập các GROUP-ID audio tách rời hợp lệ (có URI="...") để chỉ giữ AUDIO="..." khi thực sự có track audio tương ứng
+            const validAudioGroups = new Set();
+            for (const rawLine of lines) {
+                const t = rawLine.trim();
+                if (/^#EXT-X-MEDIA:.*\bTYPE=AUDIO\b/i.test(t) && /\bURI="[^"]+"/i.test(t)) {
+                    const groupMatch = t.match(/\bGROUP-ID="([^"]+)"/i);
+                    if (groupMatch && groupMatch[1]) {
+                        validAudioGroups.add(groupMatch[1]);
+                    }
+                }
+            }
             const rewritten = [];
             for (let line of lines) {
                 const trimmed = line.trim();
@@ -2639,14 +2863,20 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
                 }
 
                 // 🛡️ TRIỆT TIÊU MÀN HÌNH ĐEN TRÊN SAFARI MOBILE:
-                if (trimmed.startsWith('#EXT-X-MEDIA:TYPE=AUDIO') && !trimmed.includes('URI="')) {
+                if (/^#EXT-X-MEDIA:.*\bTYPE=AUDIO\b/i.test(trimmed) && !/\bURI="[^"]+"/i.test(trimmed)) {
                     continue;
                 }
 
-                // Xóa thuộc tính SUBTITLES="..." và AUDIO="..." trong #EXT-X-STREAM-INF khi audio là muxed
+                // Xóa thuộc tính SUBTITLES="..." và chỉ xóa AUDIO="..." khi không có #EXT-X-MEDIA:TYPE=AUDIO (có URI) khớp GROUP-ID
                 if (trimmed.startsWith('#EXT-X-STREAM-INF:')) {
                     line = line.replace(/,SUBTITLES="[^"]+"/g, '');
-                    line = line.replace(/,AUDIO="[^"]+"/g, '');
+                    line = line.replace(/(^\s*#EXT-X-STREAM-INF:|,)\s*AUDIO="([^"]+)"(,)?/g, (match, prefix, groupId, trailingComma) => {
+                        if (validAudioGroups.has(groupId)) return match;
+                        if (prefix.trim().startsWith('#EXT-X-STREAM-INF:')) {
+                            return prefix;
+                        }
+                        return trailingComma || '';
+                    });
                 }
 
                 // 🛡️ Bọc 100% mọi URI trong các thẻ EXT-X-MEDIA (AUDIO), EXT-X-KEY, EXT-X-MAP
@@ -3940,11 +4170,12 @@ async function buildAndCacheHomepageHtml() {
     if (homepageBuildInFlight) return homepageBuildInFlight;
     homepageBuildInFlight = (async () => {
         const freshness = getHomepageFreshnessData();
-        const [heroSlides, heroAutoSlide, desktopInterests, mobileShowcase] = await Promise.all([
+        const [heroSlides, heroAutoSlide, desktopInterests, mobileShowcase, tvRemoteSnap] = await Promise.all([
             getDesktopHeroSlides(),
             getDesktopHeroAutoSlide(),
             getDesktopInterests(),
-            getMobile3DShowcase()
+            getMobile3DShowcase(),
+            tvFleet.getTvRemoteConfig().catch(() => null)
         ]);
         const { CURATED_REVIEWS } = require('./lib/reels.seeds');
         const homeReels = (CURATED_REVIEWS || []).slice(0, 10);
@@ -4021,7 +4252,10 @@ async function buildAndCacheHomepageHtml() {
                 heroAutoSlide: heroAutoSlide || null,
                 desktopInterests: desktopInterests || null,
                 homeReels: homeReels || [],
-                mobileShowcase: mobileShowcase || null
+                mobileShowcase: mobileShowcase || null,
+                tvPauseTaiAppDownload: Boolean(tvRemoteSnap?.pauseTaiAppDownload),
+                tvPausePairing: Boolean(tvRemoteSnap?.pausePairing),
+                tvMaintenanceMode: Boolean(process.env.TV_DISABLED === '1' || tvRemoteSnap?.maintenanceMode)
             }, (err, renderedHtml) => {
                 if (err) reject(err);
                 else resolve(renderedHtml);
@@ -7081,6 +7315,179 @@ app.get('/gioi-thieu', (req, res) => {
     });
 });
 
+// 10B. Tải Ứng Dụng & Smart TV Route: /tai-app (đồng bộ trực tiếp từ Admin Smart TV Tab 4)
+app.get(['/smart-tv', '/tai-ung-dung', '/ung-dung', '/download-app'], (req, res) => {
+    return res.redirect(301, '/tai-app');
+});
+
+const TAI_APP_QR_CACHE_MAX_ENTRIES = 20;
+let _taiAppQrLib = undefined;
+const _taiAppQrSvgCache = new Map();
+
+global.invalidateTaiAppCache = () => {
+    _taiAppQrSvgCache.clear();
+    cachedHomepageHtml = null;
+    cachedHomepageTime = 0;
+    cachedHomepageLastModified = new Date().toUTCString();
+};
+
+try {
+    if (tvFleet && typeof tvFleet.registerConfigUpdatedHook === 'function') {
+        tvFleet.registerConfigUpdatedHook(() => {
+            if (typeof global.invalidateTaiAppCache === 'function') {
+                global.invalidateTaiAppCache();
+            }
+        });
+    }
+} catch (_) {}
+
+async function getTaiAppQrSvg(targetUrl) {
+    const cleanUrl = String(targetUrl || '').trim();
+    if (!cleanUrl) return '';
+    if (_taiAppQrLib === undefined) {
+        try { _taiAppQrLib = require('qrcode'); } catch (_) { _taiAppQrLib = null; }
+    }
+    if (!_taiAppQrLib || typeof _taiAppQrLib.toString !== 'function') return '';
+    if (_taiAppQrSvgCache.has(cleanUrl)) {
+        const cached = _taiAppQrSvgCache.get(cleanUrl);
+        // Refresh recency (LRU)
+        _taiAppQrSvgCache.delete(cleanUrl);
+        _taiAppQrSvgCache.set(cleanUrl, cached);
+        return cached;
+    }
+    try {
+        const svg = await _taiAppQrLib.toString(cleanUrl, { type: 'svg', margin: 1, width: 168 });
+        if (_taiAppQrSvgCache.size >= TAI_APP_QR_CACHE_MAX_ENTRIES) {
+            const oldestKey = _taiAppQrSvgCache.keys().next().value;
+            if (oldestKey !== undefined) _taiAppQrSvgCache.delete(oldestKey);
+        }
+        _taiAppQrSvgCache.set(cleanUrl, svg);
+        return svg;
+    } catch (_) {
+        return '';
+    }
+}
+
+app.get('/tai-app', async (req, res) => {
+    try {
+        const siteUrl = 'https://aphim.store';
+        const fallbackTvWebOrigin = String(process.env.TV_WEB_ORIGIN || 'https://tv.aphim.store').trim().replace(/\/+$/, '');
+
+        const [tvRemote, tvPolicy] = await Promise.all([
+            tvFleet.getTvRemoteConfig().catch(() => tvFleet.DEFAULT_TV_REMOTE_CONFIG),
+            tvFleet.getTvPolicy().catch(() => tvFleet.DEFAULT_TV_POLICY)
+        ]);
+        const resolvedTvRemote = tvRemote || tvFleet.DEFAULT_TV_REMOTE_CONFIG;
+        const resolvedTvPolicy = tvPolicy || tvFleet.DEFAULT_TV_POLICY;
+
+        const tvWebOrigin = String(resolvedTvRemote?.tvWebOrigin || fallbackTvWebOrigin).trim().replace(/\/+$/, '');
+        const pauseTaiAppDownload = Boolean(resolvedTvRemote?.pauseTaiAppDownload);
+        const tvMaintenanceMode = Boolean(process.env.TV_DISABLED === '1' || resolvedTvRemote?.maintenanceMode === true);
+        if (pauseTaiAppDownload || tvMaintenanceMode) {
+            clearPublicEdgeCache(res);
+        } else {
+            setPublicEdgeCache(res, { browserSec: 60, edgeSec: 120, swrSec: 600 });
+        }
+        const downloaderCode = String(resolvedTvRemote?.downloaderCode || '').trim();
+        const apkSha256 = String(resolvedTvRemote?.apkSha256 || '').trim();
+        const apkSizeMb = String(resolvedTvRemote?.apkSizeMb || '').trim();
+        const taiAppBanner = String(resolvedTvRemote?.taiAppBanner || '').trim();
+        const rawEnabledTabs = (resolvedTvRemote && typeof resolvedTvRemote.taiAppEnabledTabs === 'object' && resolvedTvRemote.taiAppEnabledTabs)
+            ? resolvedTvRemote.taiAppEnabledTabs
+            : {};
+        const taiAppEnabledTabs = {
+            androidTv: rawEnabledTabs.androidTv !== false,
+            smartTv: rawEnabledTabs.smartTv !== false,
+            ios: rawEnabledTabs.ios !== false,
+            androidPhone: rawEnabledTabs.androidPhone !== false
+        };
+
+        const rawApkUrl = String(resolvedTvRemote?.apkDownloadUrl || '').trim();
+        const activeApkDownloadUrl = (!pauseTaiAppDownload && /^https?:\/\//i.test(rawApkUrl)) ? rawApkUrl : '';
+
+        const [qrTvSvg, qrApkSvg, qrActivateSvg, qrSiteSvg] = await Promise.all([
+            getTaiAppQrSvg(tvWebOrigin),
+            activeApkDownloadUrl ? getTaiAppQrSvg(activeApkDownloadUrl) : Promise.resolve(''),
+            getTaiAppQrSvg(`${siteUrl}/tv-activate`),
+            getTaiAppQrSvg(siteUrl)
+        ]);
+
+        const tvPreviewStats = {
+            totalMoviesLabel: (seoCatalogList.length > 0 ? Math.floor(seoCatalogList.length / 1000) + '.000+' : '25.000+'),
+            appVersion: String(resolvedTvRemote?.latestAppVersion || '1.1.0')
+        };
+        const r2PublicBase = String(process.env.R2_PUBLIC_DOMAIN || '').trim().replace(/\/+$/, '');
+        const taiAppAsset = (r2Key, localPath) => (r2PublicBase ? `${r2PublicBase}/${r2Key}` : localPath);
+        const taiAppAssets = {
+            heroTv: taiAppAsset('brand/tai-app/cutout-hero-tv-v2.webp', '/images/tai-app/cutout-hero-tv.webp'),
+            heroDevices: taiAppAsset('brand/tai-app/cutout-hero-devices-v2.webp', '/images/tai-app/cutout-hero-devices.webp'),
+            mobileTrio: taiAppAsset('brand/tai-app/cutout-mobile-trio-v2.webp', '/images/tai-app/cutout-mobile-trio.webp'),
+            tvSolo: taiAppAsset('brand/tai-app/cutout-tv-solo-v2.webp', '/images/tai-app/cutout-tv-solo.webp'),
+            laptopPhone: taiAppAsset('brand/tai-app/cutout-laptop-phone-v2.webp', '/images/tai-app/cutout-laptop-phone.webp'),
+            cinemaWall: taiAppAsset('brand/tai-app/cutout-cinema-wall-v6.webp', '/images/tai-app/cutout-cinema-wall.webp')
+        };
+        const title = formatSeoTitle('Tải App APhim Smart TV & Điện Thoại (Android TV APK 4K)', 65);
+        const metaDescription = formatMetaDescription('Tải ứng dụng APhim cho Android TV, TV Box, Samsung Tizen, LG webOS, iPhone và Android. Xem phim 4K miễn phí, điều khiển Remote mượt mà, đồng bộ qua mã QR.', 155);
+        const canonicalUrl = 'https://aphim.store/tai-app';
+        return res.render('tai-app', {
+            activePage: 'tai-app',
+            title,
+            metaDescription,
+            canonicalUrl,
+            siteUrl,
+            tvRemote: resolvedTvRemote,
+            tvPolicy: resolvedTvPolicy,
+            tvWebOrigin,
+            tvWebUrl: tvWebOrigin,
+            pauseTaiAppDownload,
+            downloaderCode,
+            apkSha256,
+            apkSizeMb,
+            taiAppBanner,
+            taiAppEnabledTabs,
+            siteLogoUrl: '/logo-aphim1.webp',
+            taiAppAssets,
+            tvPreviewStats,
+            qrTvSvg,
+            qrApkSvg,
+            qrActivateSvg,
+            qrSiteSvg,
+            qrMobileSvg: qrSiteSvg || qrActivateSvg,
+            tvWebQrSvg: qrTvSvg,
+            tvActivateQrSvg: qrActivateSvg,
+            schemaData: {
+                "@context": "https://schema.org",
+                "@graph": [
+                    {
+                        "@type": "SoftwareApplication",
+                        "name": "APhim Smart TV",
+                        "operatingSystem": "Android TV, Google TV, Samsung Tizen, LG webOS, iOS, Android",
+                        "applicationCategory": "EntertainmentApplication",
+                        "softwareVersion": tvPreviewStats.appVersion,
+                        "offers": {
+                            "@type": "Offer",
+                            "price": "0",
+                            "priceCurrency": "VND"
+                        },
+                        "url": canonicalUrl
+                    },
+                    {
+                        "@type": "BreadcrumbList",
+                        "itemListElement": [
+                            { "@type": "ListItem", "position": 1, "name": "Trang Chủ", "item": "https://aphim.store/" },
+                            { "@type": "ListItem", "position": 2, "name": "Tải App & Smart TV", "item": canonicalUrl }
+                        ]
+                    }
+                ]
+            }
+        });
+    } catch (err) {
+        console.error('[GET /tai-app] Error:', err?.message || err);
+        clearPublicEdgeCache(res);
+        return res.status(500).type('html').send('<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><title>Tạm thời gián đoạn — APhim</title></head><body style="background:#07080C;color:#fff;font-family:sans-serif;padding:40px;text-align:center;"><h2>Không thể tải trang Tải Ứng Dụng APhim</h2><p>Hệ thống đang cập nhật, vui lòng tải lại sau ít giây.</p><p><a href="/" style="color:#F5C451;">Quay về trang chủ APhim</a></p></body></html>');
+    }
+});
+
 // 11. Liên Hệ Route: /lien-he
 app.get('/lien-he', (req, res) => {
     setPublicEdgeCache(res, { browserSec: 600, edgeSec: 3600, swrSec: 86400 });
@@ -7347,12 +7754,60 @@ app.get(`${ADMIN_SECRET_PATH}/social-studio`, (req, res) => {
     });
 });
 
-// 9B. Admin Smart TV & Fleet Management
-app.get(`${ADMIN_SECRET_PATH}/smart-tv`, (req, res) => {
+// 9B. Admin Smart TV & Fleet Management (Sub-route SSR per tab)
+const SMART_TV_TAB_MAP = {
+    '': { tab: 'overview', subTitle: 'Tổng Quan & Phân Tích' },
+    'tong-quan': { tab: 'overview', subTitle: 'Tổng Quan & Phân Tích' },
+    'overview': { tab: 'overview', subTitle: 'Tổng Quan & Phân Tích' },
+    'thiet-bi': { tab: 'devices', subTitle: 'Thiết Bị TV' },
+    'devices': { tab: 'devices', subTitle: 'Thiết Bị TV' },
+    'nhat-ky-qr': { tab: 'pair-logs', subTitle: 'Nhật Ký Ghép Mã QR' },
+    'pair-logs': { tab: 'pair-logs', subTitle: 'Nhật Ký Ghép Mã QR' },
+    'cau-hinh': { tab: 'config', subTitle: 'Cấu Hình & Phát Hành APK' },
+    'config': { tab: 'config', subTitle: 'Cấu Hình & Phát Hành APK' },
+    'audit-logs': { tab: 'audit-logs', subTitle: 'Nhật Ký & Xuất Dữ Liệu' },
+    'audit': { tab: 'audit-logs', subTitle: 'Nhật Ký & Xuất Dữ Liệu' },
+    'nhat-ky': { tab: 'audit-logs', subTitle: 'Nhật Ký & Xuất Dữ Liệu' }
+};
+
+app.get([`${ADMIN_SECRET_PATH}/smart-tv`, `${ADMIN_SECRET_PATH}/smart-tv/:subTab`], (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    clearPublicEdgeCache(res);
+
+    // Server-side admin cookie guard (fast local HMAC check; compatible with Admin PJAX & /login bootstrap redirect)
+    const cookieHeader = String(req.headers.cookie || '');
+    const sessionCookie = extractCookieValue(cookieHeader, 'aphim_admin_session');
+    const tokenCookie = extractCookieValue(cookieHeader, 'aphim_admin_token');
+    const hasValidAdminCookie = Boolean(
+        (sessionCookie && verifyAdminSessionToken(sessionCookie)) ||
+        (tokenCookie && verifyAdminSessionToken(tokenCookie))
+    );
+    if (!hasValidAdminCookie) {
+        const safeRedirect = (req.originalUrl && req.originalUrl.startsWith(ADMIN_SECRET_PATH))
+            ? req.originalUrl
+            : `${ADMIN_SECRET_PATH}/smart-tv`;
+        return res.redirect(302, `${ADMIN_SECRET_PATH}/login?redirect=${encodeURIComponent(safeRedirect)}`);
+    }
+
+    const rawSubTab = typeof req.params.subTab === 'string' ? req.params.subTab.trim().toLowerCase() : '';
+    if (rawSubTab && !Object.prototype.hasOwnProperty.call(SMART_TV_TAB_MAP, rawSubTab)) {
+        return res.redirect(302, `${ADMIN_SECRET_PATH}/smart-tv`);
+    }
+
+    const rawQueryTab = !rawSubTab && typeof req.query.tab === 'string' ? req.query.tab.trim().toLowerCase() : '';
+    const resolved = (rawSubTab && SMART_TV_TAB_MAP[rawSubTab])
+        || (rawQueryTab && Object.prototype.hasOwnProperty.call(SMART_TV_TAB_MAP, rawQueryTab) ? SMART_TV_TAB_MAP[rawQueryTab] : null)
+        || SMART_TV_TAB_MAP[''];
+
+    const activeTvTab = resolved.tab;
+    const subTitle = resolved.subTitle;
+
     res.render('admin/smart-tv', {
-        title: 'Trung Tâm Quản Lý Smart TV & Thiết Bị',
+        title: `${subTitle} — Smart TV & Thiết Bị`,
         activePage: 'smart-tv',
-        pageTitle: 'Smart TV & Thiết Bị',
+        pageTitle: activeTvTab === 'overview' ? 'Smart TV & Thiết Bị' : `Smart TV · ${subTitle}`,
+        activeTvTab,
+        tvSubTitle: subTitle,
         adminPrefix: ADMIN_SECRET_PATH,
         adminPath: ADMIN_SECRET_PATH
     });
@@ -7437,16 +7892,48 @@ app.post('/api/admin/cache/clear', requireAdmin, (req, res) => {
     if (typeof global.invalidateInterestsCache === 'function') global.invalidateInterestsCache();
     if (typeof global.invalidateMobile3DShowcaseCache === 'function') global.invalidateMobile3DShowcaseCache();
     if (typeof global.invalidateSettingsRouteCache === 'function') global.invalidateSettingsRouteCache();
+    try { global.invalidateTvCatalogCaches?.(); } catch (_) {}
+    try { global.invalidateStreamHiddenCache?.(); } catch (_) {}
+    try { global.invalidateTaiAppCache?.(); } catch (_) {}
     console.log('🧹 [ADMIN] Đã xóa cache hệ thống!');
     res.json({ success: true, message: 'Đã xóa cache thành công!' });
 });
 
 // Start Server
 server.listen(PORT, () => {
-    console.log(`🚀 APhim Super đang chạy tại: http://localhost:${PORT}`);
+    console.log(`🚀 APhim Super đang chạy tại: http://localhost:${PORT} [role=${TV_NODE_ROLE}]`);
     console.log(`🔵 Supabase: ${process.env.SUPABASE_URL ? '✅ Đã cấu hình' : '❌ Chưa cấu hình'}`);
     console.log(`🟠 MongoDB : ${process.env.MONGODB_URI && !process.env.MONGODB_URI.includes('<YOUR_MONGODB_PASSWORD>') ? '✅ Đang kết nối...' : '❌ Chưa cấu hình password'}`);
     console.log(`🟢 Firebase: ✅ Client-side (aphim-super-new)`);
+
+    // 🔁 Khởi chạy Redis Pub/Sub Bus đồng bộ Smart TV đa VPS (tự bỏ qua nếu chưa cấu hình REDIS_URL)
+    try {
+        const busState = tvFleet.initRedisFleetBus();
+        console.log(`🟣 TV Redis Bus: ${busState.enabled ? `Đang kết nối (node=${busState.nodeId})` : 'Chế độ 1 VPS (chưa bật REDIS_URL)'}`);
+    } catch (e) {
+        console.warn('[TV Redis Bus] ⚠️ Không thể khởi tạo:', e.message);
+    }
+
+    if (IS_TV_API_NODE) {
+        console.log('📺 [TV-API Node] Chạy chế độ chuyên dụng Smart TV Gateway — bỏ qua các tác vụ web SSR & IndexNow để tiết kiệm RAM/CPU.');
+        // Chỉ nạp cache public settings nhẹ và đồng bộ catalog song ngữ định kỳ
+        setTimeout(() => {
+            if (typeof global.prewarmPublicSettingsCache === 'function') {
+                global.prewarmPublicSettingsCache();
+            }
+        }, 300);
+        setInterval(async () => {
+            try {
+                const { syncBilingualCatalog } = require('./lib/bilingual.service');
+                const count = await syncBilingualCatalog();
+                console.log(`[TV-API Auto Sync Bilingual] 🔄 Cập nhật định kỳ: ${count} phim song ngữ.`);
+            } catch (e) {
+                console.warn('[TV-API Auto Sync Bilingual] ⚠️ Lỗi:', e.message);
+            }
+        }, 12 * 60 * 60 * 1000);
+        return;
+    }
+
     console.log(`⚡ IndexNow: ✅ Tự động lập chỉ mục Bing & Yandex`);
 
     // ⚡ Làm nóng ngay SSR HTML trang chủ + /api/settings/public sau 150ms khi khởi động server
@@ -7602,3 +8089,81 @@ server.on('error', (err) => {
         console.error('❌ Lỗi server:', err);
     }
 });
+
+// ==========================================
+// 🛡️ GRACEFUL SHUTDOWN (SIGTERM / SIGINT) & UNHANDLED REJECTION LOGGING (P1-5)
+// ==========================================
+process.on('unhandledRejection', (reason) => {
+    const msg = reason instanceof Error ? reason.message : String(reason);
+    console.error('⚠️ [UnhandledRejection]', msg);
+    try {
+        if (reason instanceof Error) {
+            logger.error(reason);
+        } else {
+            logger.error(`UnhandledRejection: ${msg}`);
+        }
+    } catch (_) {}
+});
+
+let isShuttingDown = false;
+async function gracefulShutdown(signal) {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`🛑 [Shutdown] Nhận tín hiệu ${signal}, bắt đầu đóng kết nối an toàn...`);
+
+    const forceExitTimer = setTimeout(() => {
+        console.warn('⚠️ [Shutdown] Hết 10s chờ đóng kết nối, thoát tiến trình.');
+        process.exit(0);
+    }, 10000);
+    if (typeof forceExitTimer.unref === 'function') {
+        forceExitTimer.unref();
+    }
+
+    try {
+        if (_serverHealthMonitorTimer) clearInterval(_serverHealthMonitorTimer);
+        if (_eventLoopHistogram && typeof _eventLoopHistogram.disable === 'function') {
+            _eventLoopHistogram.disable();
+        }
+    } catch (_) {}
+
+    // 1. Đóng toàn bộ TV/Admin SSE và flush presence dirty vào MongoDB
+    try {
+        if (tvFleet && typeof tvFleet.shutdownTvSseAndFlush === 'function') {
+            const tvShutdownResult = await tvFleet.shutdownTvSseAndFlush();
+            console.log('📺 [Shutdown] TV SSE & presence flushed:', tvShutdownResult);
+        }
+    } catch (tvErr) {
+        console.warn('⚠️ [Shutdown] shutdownTvSseAndFlush warning:', tvErr?.message || tvErr);
+    }
+
+    // 2. Đóng Socket.IO (nếu có)
+    try {
+        if (io && typeof io.close === 'function') {
+            await new Promise((resolve) => {
+                try { io.close(() => resolve()); } catch (_) { resolve(); }
+            });
+        }
+    } catch (_) {}
+
+    // 3. Đóng HTTP server
+    try {
+        await new Promise((resolve) => {
+            if (!server || !server.listening) return resolve();
+            try {
+                server.close(() => resolve());
+                if (typeof server.closeIdleConnections === 'function') {
+                    server.closeIdleConnections();
+                }
+            } catch (_) {
+                resolve();
+            }
+        });
+    } catch (_) {}
+
+    clearTimeout(forceExitTimer);
+    console.log('✅ [Shutdown] Đã đóng server hoàn tất.');
+    process.exit(0);
+}
+
+process.on('SIGTERM', () => { gracefulShutdown('SIGTERM'); });
+process.on('SIGINT', () => { gracefulShutdown('SIGINT'); });

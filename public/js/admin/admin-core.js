@@ -34,7 +34,7 @@
   }
 
   function getAdminAssetVersion() {
-    return window.__ADMIN_ASSET_V__ || '20261213antispam';
+    return window.__ADMIN_ASSET_V__ || '20261216tv14';
   }
 
   // Active page AbortController & cleanup registry (aborted on PJAX swap)
@@ -371,11 +371,23 @@
     return p;
   }
 
+  function isSmartTvRoutePath(url) {
+    const pfx = getAdminPrefix().replace(/\/+$/, '');
+    const clean = String(url || '').split('#')[0].split('?')[0].replace(/\/+$/, '');
+    return (
+      clean === pfx + '/smart-tv' ||
+      clean.startsWith(pfx + '/smart-tv/') ||
+      clean === '/admin/smart-tv' ||
+      clean.startsWith('/admin/smart-tv/')
+    );
+  }
+
   function inferRouteKey(url, activePage) {
     if (activePage) return String(activePage).toLowerCase().trim();
-    const pfx = getAdminPrefix();
-    const clean = String(url || window.location.pathname || '').split('?')[0].replace(/\/+$/, '');
+    const pfx = getAdminPrefix().replace(/\/+$/, '');
+    const clean = String(url || window.location.pathname || '').split('#')[0].split('?')[0].replace(/\/+$/, '');
     if (clean === pfx || clean === '/admin' || clean.endsWith('/dashboard')) return 'dashboard';
+    if (isSmartTvRoutePath(clean)) return 'smart-tv';
     const seg = clean.split('/').pop() || '';
     return seg.toLowerCase();
   }
@@ -418,9 +430,9 @@
     } else if (routeKey === 'subscriptions') {
       tasks.push(ensureStylesheet(`/css/admin-subscriptions.css?v=${v}`));
     } else if (routeKey === 'smart-tv') {
-      tasks.push(ensureStylesheet('/css/admin-smart-tv.css?v=20261215tv5'));
+      tasks.push(ensureStylesheet(`/css/admin-smart-tv.css?v=${v}`));
       tasks.push(ensureScript('https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js', () => typeof window.Chart !== 'undefined'));
-      tasks.push(ensureScript('/js/admin/smart-tv-admin.js?v=20261215tv5', () => !!window.SmartTvAdmin));
+      tasks.push(ensureScript(`/js/admin/smart-tv-admin.js?v=${v}`, () => !!window.SmartTvAdmin));
     } else if (routeKey === 'settings') {
       tasks.push(
         ensureScript(`/js/admin/frames-catalog.js?v=${v}`, () => !!window.ADMIN_FRAMES_MAP)
@@ -477,13 +489,15 @@
   }
 
   function updateActiveSidebarNav(url) {
-    const pfx = getAdminPrefix();
-    const cleanUrl = String(url || '').split('?')[0].replace(/\/+$/, '') || pfx;
+    const pfx = getAdminPrefix().replace(/\/+$/, '');
+    const cleanUrl = String(url || '').split('#')[0].split('?')[0].replace(/\/+$/, '') || pfx;
+    const isSmartTvUrl = isSmartTvRoutePath(cleanUrl);
     document.querySelectorAll('.sidebar-nav .nav-item').forEach(el => {
       el.classList.remove('active');
-      const href = (el.getAttribute('href') || '').replace(/\/+$/, '');
+      const href = (el.getAttribute('href') || '').split('#')[0].split('?')[0].replace(/\/+$/, '');
       if (
         href === cleanUrl ||
+        (isSmartTvUrl && (href === pfx + '/smart-tv' || href === '/admin/smart-tv' || href.endsWith('/smart-tv'))) ||
         (cleanUrl === pfx && href === pfx + '/dashboard') ||
         (cleanUrl === pfx + '/dashboard' && href === pfx) ||
         (cleanUrl === '/admin' && href === pfx)
@@ -563,7 +577,7 @@
     },
 
     async navigateTo(url, push = true) {
-      if (!url || url === (window.location.pathname + window.location.search)) return;
+      if (!url || (push && url === (window.location.pathname + window.location.search))) return;
       const navId = ++this._navSeq;
 
       // Optimistic active tab highlight + close transient overlays immediately
@@ -706,6 +720,21 @@
         const href = link.getAttribute('href');
         if (href && !href.includes('/login') && !href.startsWith('#')) {
           e.preventDefault();
+          if (
+            document.getElementById('tvAdminPageRoot') &&
+            isSmartTvRoutePath(href) &&
+            window.SmartTvAdmin &&
+            typeof window.SmartTvAdmin.syncFromUrl === 'function'
+          ) {
+            const currentFull = window.location.pathname + window.location.search;
+            if (href !== currentFull) {
+              try { history.pushState({ url: href }, '', href); } catch (_) {}
+              updateActiveSidebarNav(href);
+              window.SmartTvAdmin.syncFromUrl();
+            }
+            if (typeof setMobileSidebarOpen === 'function') setMobileSidebarOpen(false);
+            return;
+          }
           this.navigateTo(href);
         }
       });
@@ -716,6 +745,16 @@
 
       window.addEventListener('popstate', () => {
         const url = window.location.pathname + window.location.search;
+        if (
+          document.getElementById('tvAdminPageRoot') &&
+          isSmartTvRoutePath(window.location.pathname) &&
+          window.SmartTvAdmin &&
+          typeof window.SmartTvAdmin.syncFromUrl === 'function'
+        ) {
+          updateActiveSidebarNav(url);
+          window.SmartTvAdmin.syncFromUrl();
+          return;
+        }
         if ((url.startsWith(pfx) || url.startsWith('/admin')) && !url.includes('/login')) {
           this.navigateTo(url, false);
         }
@@ -1980,14 +2019,10 @@
     if (!document.getElementById('sidebarTvOnlineBadge')) return;
     if (_sidebarTvSse) return;
 
-    const token = getAdminToken();
-    const url = (token && token.length <= 4000)
-      ? '/api/admin/tv/stream?token=' + encodeURIComponent(token)
-      : '/api/admin/tv/stream';
-
+    // P0-3: Cookie-only SSE auth (HttpOnly aphim_admin_session) — never leak JWT in URL/logs
     let es;
     try {
-      es = new window.EventSource(url, { withCredentials: true });
+      es = new window.EventSource('/api/admin/tv/stream', { withCredentials: true });
     } catch (_) {
       return;
     }
@@ -6253,7 +6288,7 @@
             <span>Xóa luôn toàn bộ bình luận của tài khoản này <em>(nếu bỏ trống, bình luận cũ sẽ được ẩn danh thành &ldquo;Tài khoản đã xóa&rdquo;)</em>.</span>
           </label>
 
-          <input type="text" id="delPinReasonInput" class="admin-pin-reason-input" maxlength="250" placeholder="Lý do xóa (lưu Nhật Ký Quản Trị — VD: Tài khoản clone spam Xu)...">
+          <input type="text" id="delPinReasonInput" name="del_audit_note_${Date.now().toString(36)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" class="admin-pin-reason-input" maxlength="250" placeholder="Lý do xóa (lưu Nhật Ký Quản Trị — VD: Tài khoản clone spam Xu)...">
 
           <div class="admin-pin-section">
             <div class="admin-pin-section-head">
@@ -6268,12 +6303,12 @@
             </div>
 
             <div class="admin-pin-slots" id="delPinSlots" role="group" aria-label="Mã PIN xác thực 6 chữ số">
-              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="one-time-code" class="admin-pin-slot" data-pin-idx="0" aria-label="Chữ số thứ 1">
-              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="1" aria-label="Chữ số thứ 2">
-              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="2" aria-label="Chữ số thứ 3">
-              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="3" aria-label="Chữ số thứ 4">
-              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="4" aria-label="Chữ số thứ 5">
-              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="5" aria-label="Chữ số thứ 6">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="del_pin_0_${Date.now().toString(36)}" class="admin-pin-slot is-masked" data-pin-idx="0" aria-label="Chữ số thứ 1">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="del_pin_1_${Date.now().toString(36)}" class="admin-pin-slot is-masked" data-pin-idx="1" aria-label="Chữ số thứ 2">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="del_pin_2_${Date.now().toString(36)}" class="admin-pin-slot is-masked" data-pin-idx="2" aria-label="Chữ số thứ 3">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="del_pin_3_${Date.now().toString(36)}" class="admin-pin-slot is-masked" data-pin-idx="3" aria-label="Chữ số thứ 4">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="del_pin_4_${Date.now().toString(36)}" class="admin-pin-slot is-masked" data-pin-idx="4" aria-label="Chữ số thứ 5">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="del_pin_5_${Date.now().toString(36)}" class="admin-pin-slot is-masked" data-pin-idx="5" aria-label="Chữ số thứ 6">
             </div>
 
             <div class="admin-pin-hint">
@@ -6417,7 +6452,7 @@
       toggleVisBtn.addEventListener('click', () => {
         isPinVisible = !isPinVisible;
         slots.forEach((el) => {
-          el.type = isPinVisible ? 'text' : 'password';
+          el.classList.toggle('is-masked', !isPinVisible);
         });
         toggleVisBtn.setAttribute('aria-pressed', String(isPinVisible));
         toggleVisBtn.innerHTML = isPinVisible
@@ -6427,7 +6462,23 @@
       });
 
       slots.forEach((slot, idx) => {
+        slot.addEventListener('mousedown', (e) => {
+          if (idx > 0 && !slot.value) {
+            const firstEmpty = slots.findIndex((s) => !s.value);
+            if (firstEmpty !== -1 && firstEmpty < idx) {
+              e.preventDefault();
+              slots[firstEmpty].focus();
+            }
+          }
+        });
         slot.addEventListener('focus', () => {
+          if (idx > 0 && !slot.value) {
+            const firstEmpty = slots.findIndex((s) => !s.value);
+            if (firstEmpty !== -1 && firstEmpty < idx) {
+              queueMicrotask(() => { try { slots[firstEmpty].focus(); } catch (_) {} });
+              return;
+            }
+          }
           slot.select();
         });
 
@@ -6621,6 +6672,489 @@
         try { slots[0].focus(); } catch (_) {}
       }, 40);
     },
+    openTvSecurityPinModal: (opts) => {
+      const cfg = opts && typeof opts === 'object' ? opts : {};
+      const title = String(cfg.title || 'Xác Thực Bảo Mật Smart TV').trim();
+      const subtitle = String(cfg.subtitle || 'Thao tác này có mức độ ảnh hưởng cao. Vui lòng nhập Mã PIN quản trị 6 số để tiếp tục.').trim();
+      const warningText = String(cfg.warningText || '').trim();
+      const confirmLabel = String(cfg.confirmLabel || 'Xác Nhận Thực Hiện').trim();
+      const isDanger = cfg.danger !== false;
+      const confirmIcon = String(cfg.confirmIcon || (isDanger ? 'shield-alert' : 'shield-check')).trim();
+      const showReason = Boolean(cfg.showReason);
+      const reasonPlaceholder = String(cfg.reasonPlaceholder || 'Lý do thực hiện (tùy chọn)...').trim();
+      const defaultReason = String(cfg.defaultReason || '').trim();
+      const showDuration = Boolean(cfg.showDuration);
+      const defaultDuration = String(cfg.defaultDuration || 'permanent').trim();
+      const targetTitle = String(cfg.targetTitle || '').trim();
+      const targetMeta = String(cfg.targetMeta || '').trim();
+      const targetBadge = String(cfg.targetBadge || '').trim();
+      const onConfirm = typeof cfg.onConfirm === 'function' ? cfg.onConfirm : null;
+
+      function computeDurationIso(durKey) {
+        const now = Date.now();
+        if (durKey === '1h') return new Date(now + 1 * 3600 * 1000).toISOString();
+        if (durKey === '24h') return new Date(now + 24 * 3600 * 1000).toISOString();
+        if (durKey === '7d') return new Date(now + 7 * 24 * 3600 * 1000).toISOString();
+        if (durKey === '30d') return new Date(now + 30 * 24 * 3600 * 1000).toISOString();
+        return null;
+      }
+
+      return new Promise((resolve) => {
+        const existing = document.getElementById('adminTvSecPinBackdrop');
+        if (existing) existing.remove();
+
+        let settled = false;
+        const finish = (val) => {
+          if (settled) return;
+          settled = true;
+          resolve(val);
+        };
+
+        const backdrop = document.createElement('div');
+        backdrop.id = 'adminTvSecPinBackdrop';
+        backdrop.className = 'admin-confirm-backdrop open';
+        backdrop.setAttribute('role', 'dialog');
+        backdrop.setAttribute('aria-modal', 'true');
+        backdrop.setAttribute('aria-labelledby', 'adminTvSecPinTitle');
+
+        const badgeStyle = isDanger
+          ? 'background:linear-gradient(180deg,#fff5f5 0%,#ffe4e6 100%);color:#be123c;border-color:#fda4af;box-shadow:inset 0 1px 0 rgba(255,255,255,0.85);'
+          : 'background:linear-gradient(180deg,#f5f7ff 0%,#e0e7ff 100%);color:#3730a3;border-color:#a5b4fc;box-shadow:inset 0 1px 0 rgba(255,255,255,0.85);';
+        const submitStyle = isDanger
+          ? 'box-shadow:inset 0 1px 0 rgba(255,255,255,0.24),0 6px 16px -4px rgba(225,29,72,0.38);'
+          : 'background:linear-gradient(180deg,#5d55f7 0%,#4f46e5 100%);border-color:#4338ca;box-shadow:inset 0 1px 0 rgba(255,255,255,0.24),0 6px 16px -4px rgba(79,70,229,0.36);';
+
+        const durAccentBorder = isDanger ? '#e11d48' : '#4f46e5';
+        const durAccentBg = isDanger
+          ? 'linear-gradient(180deg,#fff5f5 0%,#ffe4e6 100%)'
+          : 'linear-gradient(180deg,#f5f7ff 0%,#e0e7ff 100%)';
+        const durAccentColor = isDanger ? '#be123c' : '#3730a3';
+        const durAccentShadow = isDanger
+          ? 'inset 0 1px 0 rgba(255,255,255,0.88),0 2px 8px -2px rgba(225,29,72,0.24)'
+          : 'inset 0 1px 0 rgba(255,255,255,0.88),0 2px 8px -2px rgba(79,70,229,0.24)';
+
+        const targetHtml = targetTitle ? `
+          <div class="admin-pin-target-card">
+            <div class="admin-pin-target-info">
+              <div class="admin-pin-target-name">${sanitize(targetTitle)}</div>
+              ${targetMeta ? `<div class="admin-pin-target-meta">${sanitize(targetMeta)}</div>` : ''}
+            </div>
+            ${targetBadge ? `<span class="admin-pin-target-xu" style="${badgeStyle}">${sanitize(targetBadge)}</span>` : ''}
+          </div>
+        ` : '';
+
+        const warningHtml = warningText ? `
+          <div class="admin-pin-warn-banner" style="${isDanger ? '' : 'background:linear-gradient(180deg,#fffbeb 0%,#fef3c7 100%);border-color:#fcd34d;color:#92400e;'}">
+            <strong>Lưu ý bảo mật:</strong> ${sanitize(warningText)}
+          </div>
+        ` : '';
+
+        const durationHtml = showDuration ? `
+          <div class="admin-pin-duration-wrap" style="padding:10px 12px;border-radius:12px;background:#faf7f2;border:1px solid #e7e0d3;margin-bottom:11px;">
+            <div style="font-size:11.5px;font-weight:700;color:#44403c;margin-bottom:7px;display:flex;align-items:center;gap:5px;">
+              <i data-lucide="clock" style="width:13px;height:13px;color:${durAccentBorder};"></i>
+              <span>Thời hạn khóa thiết bị</span>
+            </div>
+            <div class="admin-pin-duration-group" id="tvSecPinDurationGroup" role="radiogroup" aria-label="Thời hạn khóa" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;">
+              ${[
+                { k: 'permanent', label: 'Vĩnh viễn' },
+                { k: '24h', label: '24 giờ' },
+                { k: '7d', label: '7 ngày' },
+                { k: '30d', label: '30 ngày' }
+              ].map((opt) => {
+                const active = opt.k === defaultDuration;
+                return `<button type="button" class="admin-pin-dur-btn${active ? ' active' : ''}" data-dur="${opt.k}" aria-pressed="${active ? 'true' : 'false'}" style="height:34px;border-radius:9px;border:1.5px solid ${active ? durAccentBorder : '#e2d8c7'};background:${active ? durAccentBg : '#ffffff'};color:${active ? durAccentColor : '#44403c'};box-shadow:${active ? durAccentShadow : 'inset 0 1px 0 rgba(255,255,255,0.9)'};font-size:11.5px;font-weight:700;cursor:pointer;transition:all 0.14s ease;">${opt.label}</button>`;
+              }).join('')}
+            </div>
+          </div>
+        ` : '';
+
+        const pinNonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        const reasonHtml = showReason ? `
+          <input type="text" id="tvSecPinReasonInput" name="tv_audit_note_${pinNonce}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" class="admin-pin-reason-input" maxlength="280" placeholder="${sanitize(reasonPlaceholder)}" value="${sanitize(defaultReason)}">
+        ` : '';
+
+        backdrop.innerHTML = `
+          <div class="admin-pin-modal-box">
+            <div class="admin-pin-modal-head">
+              <div class="admin-pin-icon-badge" style="${badgeStyle}">
+                <i data-lucide="${sanitize(confirmIcon)}"></i>
+              </div>
+              <div style="flex:1;min-width:0;">
+                <h3 class="admin-pin-title" id="adminTvSecPinTitle">${sanitize(title)}</h3>
+                <p class="admin-pin-subtitle">${sanitize(subtitle)}</p>
+              </div>
+            </div>
+
+            ${targetHtml}
+            ${warningHtml}
+            ${durationHtml}
+            ${reasonHtml}
+
+            <div class="admin-pin-section">
+              <div class="admin-pin-section-head">
+                <span class="admin-pin-label">
+                  <i data-lucide="key-round"></i>
+                  Nhập Mã Xác Thực 6 Số (PIN)
+                </span>
+                <button type="button" class="admin-pin-toggle-btn" id="tvSecPinToggleVis" aria-pressed="false">
+                  <i data-lucide="eye"></i>
+                  <span>Hiện mã</span>
+                </button>
+              </div>
+
+              <div class="admin-pin-slots" id="tvSecPinSlots" role="group" aria-label="Mã PIN xác thực 6 chữ số">
+                <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="tv_pin_0_${pinNonce}" class="admin-pin-slot is-masked" data-pin-idx="0" aria-label="Chữ số thứ 1">
+                <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="tv_pin_1_${pinNonce}" class="admin-pin-slot is-masked" data-pin-idx="1" aria-label="Chữ số thứ 2">
+                <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="tv_pin_2_${pinNonce}" class="admin-pin-slot is-masked" data-pin-idx="2" aria-label="Chữ số thứ 3">
+                <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="tv_pin_3_${pinNonce}" class="admin-pin-slot is-masked" data-pin-idx="3" aria-label="Chữ số thứ 4">
+                <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="tv_pin_4_${pinNonce}" class="admin-pin-slot is-masked" data-pin-idx="4" aria-label="Chữ số thứ 5">
+                <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="tv_pin_5_${pinNonce}" class="admin-pin-slot is-masked" data-pin-idx="5" aria-label="Chữ số thứ 6">
+              </div>
+
+              <div class="admin-pin-hint">
+                <span>Hỗ trợ dán trực tiếp 6 số &middot; Xác thực an toàn phía máy chủ</span>
+                <span id="tvSecPinAttemptsBadge">Tối đa 5 lần thử</span>
+              </div>
+
+              <div class="admin-pin-error-bar" id="tvSecPinErrorBar" role="alert">
+                <i data-lucide="alert-circle"></i>
+                <span id="tvSecPinErrorText"></span>
+              </div>
+            </div>
+
+            <div class="admin-pin-actions">
+              <button type="button" class="btn btn-outline" id="tvSecPinCancelBtn">Hủy bỏ</button>
+              <button type="button" class="admin-pin-submit-btn" id="tvSecPinSubmitBtn" style="${submitStyle}" disabled>
+                <i data-lucide="${sanitize(confirmIcon)}"></i>
+                <span id="tvSecPinSubmitLabel">${sanitize(confirmLabel)}</span>
+              </button>
+            </div>
+          </div>
+        `;
+
+        document.body.appendChild(backdrop);
+        renderScopedIcons(backdrop);
+
+        const slotsWrap = backdrop.querySelector('#tvSecPinSlots');
+        const slots = Array.from(backdrop.querySelectorAll('.admin-pin-slot'));
+        const toggleVisBtn = backdrop.querySelector('#tvSecPinToggleVis');
+        const cancelBtn = backdrop.querySelector('#tvSecPinCancelBtn');
+        const submitBtn = backdrop.querySelector('#tvSecPinSubmitBtn');
+        const submitLabel = backdrop.querySelector('#tvSecPinSubmitLabel');
+        const errorBar = backdrop.querySelector('#tvSecPinErrorBar');
+        const errorText = backdrop.querySelector('#tvSecPinErrorText');
+        const attemptsBadge = backdrop.querySelector('#tvSecPinAttemptsBadge');
+        const reasonInput = backdrop.querySelector('#tvSecPinReasonInput');
+        const durBtns = Array.from(backdrop.querySelectorAll('.admin-pin-dur-btn'));
+
+        let selectedDuration = defaultDuration;
+        let isPinVisible = false;
+        let isSubmitting = false;
+        let lockoutRemainingSec = 0;
+        let lockoutInterval = null;
+        const prevActive = document.activeElement;
+
+        function applyDurBtnStyle(b, on) {
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', String(on));
+          b.style.borderColor = on ? durAccentBorder : '#e2d8c7';
+          b.style.background = on ? durAccentBg : '#ffffff';
+          b.style.color = on ? durAccentColor : '#44403c';
+          b.style.boxShadow = on ? durAccentShadow : 'inset 0 1px 0 rgba(255,255,255,0.9)';
+        }
+
+        durBtns.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedDuration = btn.getAttribute('data-dur') || 'permanent';
+            durBtns.forEach((b) => applyDurBtnStyle(b, b === btn));
+          });
+          btn.addEventListener('mouseenter', () => {
+            if (!btn.classList.contains('active')) {
+              btn.style.borderColor = '#cfc3ae';
+              btn.style.background = '#fdfaf4';
+            }
+          });
+          btn.addEventListener('mouseleave', () => {
+            if (!btn.classList.contains('active')) {
+              applyDurBtnStyle(btn, false);
+            }
+          });
+        });
+
+        function getPinValue() {
+          return slots.map((el) => String(el.value || '').replace(/\D/g, '').slice(0, 1)).join('');
+        }
+
+        function showError(msg) {
+          if (!msg) {
+            errorBar.classList.remove('show');
+            errorText.textContent = '';
+            return;
+          }
+          errorText.textContent = msg;
+          errorBar.classList.add('show');
+        }
+
+        function clearSlotErrors() {
+          slots.forEach((s) => s.classList.remove('is-error'));
+        }
+
+        function triggerPinShake() {
+          slotsWrap.classList.remove('is-shaking');
+          void slotsWrap.offsetWidth;
+          slotsWrap.classList.add('is-shaking');
+          slots.forEach((s) => s.classList.add('is-error'));
+        }
+
+        function updateSubmitState() {
+          const pinReady = /^\d{6}$/.test(getPinValue());
+          submitBtn.disabled = isSubmitting || lockoutRemainingSec > 0 || !pinReady;
+        }
+
+        function startLockoutCountdown(seconds, customMsg) {
+          if (lockoutInterval) clearInterval(lockoutInterval);
+          lockoutRemainingSec = Math.max(1, parseInt(seconds, 10) || 60);
+          const renderTick = () => {
+            const mm = String(Math.floor(lockoutRemainingSec / 60)).padStart(2, '0');
+            const ss = String(lockoutRemainingSec % 60).padStart(2, '0');
+            attemptsBadge.textContent = `Tạm khóa ${mm}:${ss}`;
+            showError(customMsg || `Đã nhập sai quá nhiều lần. Vui lòng thử lại sau ${mm}:${ss}.`);
+            updateSubmitState();
+          };
+          renderTick();
+          lockoutInterval = setInterval(() => {
+            lockoutRemainingSec -= 1;
+            if (lockoutRemainingSec <= 0) {
+              clearInterval(lockoutInterval);
+              lockoutInterval = null;
+              lockoutRemainingSec = 0;
+              attemptsBadge.textContent = 'Có thể thử lại';
+              showError('');
+              clearSlotErrors();
+              updateSubmitState();
+              return;
+            }
+            renderTick();
+          }, 1000);
+        }
+
+        function cleanupAndClose(resultVal) {
+          if (lockoutInterval) {
+            clearInterval(lockoutInterval);
+            lockoutInterval = null;
+          }
+          document.removeEventListener('keydown', onModalKeyDown, true);
+          backdrop.remove();
+          if (prevActive && typeof prevActive.focus === 'function') {
+            try { prevActive.focus(); } catch (_) {}
+          }
+          finish(resultVal !== undefined ? resultVal : null);
+        }
+
+        function onModalKeyDown(e) {
+          if (e.key === 'Escape' && !isSubmitting) {
+            e.preventDefault();
+            e.stopPropagation();
+            cleanupAndClose(null);
+          }
+        }
+
+        document.addEventListener('keydown', onModalKeyDown, true);
+        backdrop.addEventListener('click', (e) => {
+          if (e.target === backdrop && !isSubmitting) cleanupAndClose(null);
+        });
+        cancelBtn.addEventListener('click', () => {
+          if (!isSubmitting) cleanupAndClose(null);
+        });
+
+        toggleVisBtn.addEventListener('click', () => {
+          isPinVisible = !isPinVisible;
+          slots.forEach((el) => { el.classList.toggle('is-masked', !isPinVisible); });
+          toggleVisBtn.setAttribute('aria-pressed', String(isPinVisible));
+          toggleVisBtn.innerHTML = isPinVisible
+            ? '<i data-lucide="eye-off"></i><span>Ẩn mã</span>'
+            : '<i data-lucide="eye"></i><span>Hiện mã</span>';
+          renderScopedIcons(toggleVisBtn);
+        });
+
+        slots.forEach((slot, idx) => {
+          slot.addEventListener('mousedown', (e) => {
+            if (idx > 0 && !slot.value) {
+              const firstEmpty = slots.findIndex((s) => !s.value);
+              if (firstEmpty !== -1 && firstEmpty < idx) {
+                e.preventDefault();
+                slots[firstEmpty].focus();
+              }
+            }
+          });
+          slot.addEventListener('focus', () => {
+            if (idx > 0 && !slot.value) {
+              const firstEmpty = slots.findIndex((s) => !s.value);
+              if (firstEmpty !== -1 && firstEmpty < idx) {
+                queueMicrotask(() => { try { slots[firstEmpty].focus(); } catch (_) {} });
+                return;
+              }
+            }
+            slot.select();
+          });
+          slot.addEventListener('input', () => {
+            clearSlotErrors();
+            if (lockoutRemainingSec <= 0) showError('');
+            const digits = String(slot.value || '').replace(/\D/g, '');
+            if (!digits) {
+              slot.value = '';
+              slot.classList.remove('is-filled');
+              updateSubmitState();
+              return;
+            }
+            if (digits.length > 1) {
+              for (let i = 0; i < digits.length && idx + i < slots.length; i++) {
+                slots[idx + i].value = digits[i];
+                slots[idx + i].classList.add('is-filled');
+              }
+              slots[Math.min(slots.length - 1, idx + digits.length)].focus();
+            } else {
+              slot.value = digits[0];
+              slot.classList.add('is-filled');
+              if (idx < slots.length - 1) slots[idx + 1].focus();
+            }
+            updateSubmitState();
+          });
+          slot.addEventListener('keydown', (e) => {
+            if (e.key === 'Backspace') {
+              clearSlotErrors();
+              if (slot.value) {
+                slot.value = '';
+                slot.classList.remove('is-filled');
+                updateSubmitState();
+              } else if (idx > 0) {
+                e.preventDefault();
+                slots[idx - 1].value = '';
+                slots[idx - 1].classList.remove('is-filled');
+                slots[idx - 1].focus();
+                updateSubmitState();
+              }
+            } else if (e.key === 'ArrowLeft' && idx > 0) {
+              e.preventDefault();
+              slots[idx - 1].focus();
+            } else if (e.key === 'ArrowRight' && idx < slots.length - 1) {
+              e.preventDefault();
+              slots[idx + 1].focus();
+            } else if (e.key === 'Enter') {
+              e.preventDefault();
+              if (!submitBtn.disabled) submitBtn.click();
+            }
+          });
+          slot.addEventListener('paste', (e) => {
+            const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+            const digits = text.replace(/\D/g, '').slice(0, 6);
+            if (!digits) return;
+            e.preventDefault();
+            clearSlotErrors();
+            if (lockoutRemainingSec <= 0) showError('');
+            slots.forEach((s, i) => {
+              s.value = digits[i] || '';
+              s.classList.toggle('is-filled', Boolean(digits[i]));
+            });
+            slots[digits.length >= 6 ? 5 : digits.length].focus();
+            updateSubmitState();
+          });
+        });
+
+        (async () => {
+          try {
+            const token = getAdminToken();
+            const headers = { 'Accept': 'application/json' };
+            if (token) headers['Authorization'] = 'Bearer ' + token;
+            const stRes = await fetch('/api/admin/security/delete-pin/status', {
+              headers,
+              credentials: 'same-origin'
+            });
+            if (!stRes.ok || !document.getElementById('adminTvSecPinBackdrop')) return;
+            const stJson = await stRes.json();
+            const st = stJson && stJson.data;
+            if (!st) return;
+            if (st.locked && st.retryAfterSeconds > 0) {
+              startLockoutCountdown(st.retryAfterSeconds);
+            } else if (typeof st.remainingAttempts === 'number') {
+              attemptsBadge.textContent = `Còn ${st.remainingAttempts}/${st.maxAttempts || 5} lần thử`;
+            }
+          } catch (_) {}
+        })();
+
+        submitBtn.addEventListener('click', async () => {
+          if (isSubmitting || submitBtn.disabled) return;
+          const pin = getPinValue();
+          if (!/^\d{6}$/.test(pin)) {
+            triggerPinShake();
+            showError('Vui lòng nhập đủ 6 chữ số xác thực.');
+            return;
+          }
+          const reason = showReason ? String(reasonInput ? reasonInput.value : '').trim() : '';
+          const expiresAt = showDuration ? computeDurationIso(selectedDuration) : null;
+
+          if (!onConfirm) {
+            cleanupAndClose({ pin, reason, expiresAt, duration: selectedDuration });
+            return;
+          }
+
+          isSubmitting = true;
+          submitBtn.disabled = true;
+          submitLabel.textContent = 'Đang xác thực...';
+          showError('');
+
+          try {
+            const resp = await onConfirm({ pin, reason, expiresAt, duration: selectedDuration });
+            const status = Number(resp?.status || (resp?.ok ? 200 : 400));
+            const data = (resp && typeof resp === 'object' && 'data' in resp) ? (resp.data || {}) : (resp || {});
+            const succeeded = resp && typeof resp === 'object' && 'ok' in resp
+              ? Boolean(resp.ok && data.success !== false)
+              : Boolean(data && data.success !== false);
+
+            if (succeeded) {
+              cleanupAndClose({ pin, reason, expiresAt, duration: selectedDuration, data });
+              return;
+            }
+
+            if (status === 429 || data.code === 'PIN_LOCKED') {
+              triggerPinShake();
+              slots.forEach((s) => { s.value = ''; s.classList.remove('is-filled'); });
+              startLockoutCountdown(data.retryAfterSeconds || 900, data.message);
+              return;
+            }
+
+            if (status === 403 && (data.code === 'INVALID_PIN' || data.code === 'PIN_MISMATCH') || data.code === 'INVALID_PIN' || data.code === 'PIN_MISMATCH') {
+              triggerPinShake();
+              slots.forEach((s) => { s.value = ''; s.classList.remove('is-filled'); });
+              if (typeof data.remainingAttempts === 'number') {
+                attemptsBadge.textContent = `Còn ${data.remainingAttempts} lần thử`;
+              }
+              showError(data.message || 'Mã PIN 6 số không chính xác.');
+              setTimeout(() => { try { slots[0].focus(); } catch (_) {} }, 60);
+              return;
+            }
+
+            if (status === 400 && data.code === 'PIN_REQUIRED') {
+              triggerPinShake();
+              showError(data.message || 'Thao tác này bắt buộc nhập Mã PIN 6 số.');
+              setTimeout(() => { try { slots[0].focus(); } catch (_) {} }, 60);
+              return;
+            }
+
+            showError(data.message || 'Không thể thực hiện thao tác. Vui lòng thử lại.');
+          } catch (err) {
+            showError((err && err.message) || 'Lỗi kết nối máy chủ. Vui lòng thử lại.');
+          } finally {
+            isSubmitting = false;
+            submitLabel.textContent = confirmLabel;
+            updateSubmitState();
+          }
+        });
+
+        setTimeout(() => { try { slots[0].focus(); } catch (_) {} }, 40);
+      });
+    },
     openBanTvDevicePinModal: (deviceCtx, onSuccess) => {
       const ctx = deviceCtx && typeof deviceCtx === 'object' ? deviceCtx : {};
       const tvId = String(ctx.tvId || ctx.tv_id || '').trim();
@@ -6634,6 +7168,14 @@
 
       const deviceName = String(ctx.deviceName || ctx.device_name || 'Smart TV').trim();
       const brandModel = [ctx.brand && ctx.brand !== 'Unknown' ? ctx.brand : '', ctx.model || ''].filter(Boolean).join(' ') || 'Smart TV';
+
+      function computeBanExpiresIso(durKey) {
+        const now = Date.now();
+        if (durKey === '24h') return new Date(now + 24 * 3600 * 1000).toISOString();
+        if (durKey === '7d') return new Date(now + 7 * 24 * 3600 * 1000).toISOString();
+        if (durKey === '30d') return new Date(now + 30 * 24 * 3600 * 1000).toISOString();
+        return null;
+      }
 
       const backdrop = document.createElement('div');
       backdrop.id = 'adminBanTvPinBackdrop';
@@ -6650,7 +7192,7 @@
             </div>
             <div style="flex:1;min-width:0;">
               <h3 class="admin-pin-title" id="adminBanTvPinTitle">Xác Thực Khóa Cứng Thiết Bị Smart TV</h3>
-              <p class="admin-pin-subtitle">Thiết bị bị khóa sẽ bị đăng xuất ngay lập tức và chặn vĩnh viễn mọi lượt ghép QR / đăng nhập mới. Bắt buộc xác thực PIN 6 số.</p>
+              <p class="admin-pin-subtitle">Thiết bị bị khóa sẽ bị đăng xuất ngay lập tức và chặn mọi lượt ghép QR / đăng nhập mới trong thời hạn đã chọn. Bắt buộc xác thực PIN 6 số.</p>
             </div>
           </div>
 
@@ -6659,10 +7201,23 @@
               <div class="admin-pin-target-name">${sanitize(deviceName)}</div>
               <div class="admin-pin-target-meta">${sanitize(brandModel)} &middot; TV ID: ${sanitize(tvId)}</div>
             </div>
-            <span class="admin-pin-target-xu" style="background:#fef2f2;color:#be123c;border-color:#fecaca;">KHÓA TV</span>
+            <span class="admin-pin-target-xu" style="background:linear-gradient(180deg,#fff5f5 0%,#ffe4e6 100%);color:#be123c;border-color:#fda4af;box-shadow:inset 0 1px 0 rgba(255,255,255,0.85);">KHÓA TV</span>
           </div>
 
-          <input type="text" id="banTvPinReasonInput" class="admin-pin-reason-input" maxlength="280" placeholder="Lý do khóa thiết bị (VD: Chia sẻ VIP trái phép, spam mã QR...)" value="${sanitize(ctx.defaultReason || '')}">
+          <div class="admin-pin-duration-wrap" style="padding:10px 12px;border-radius:12px;background:#faf7f2;border:1px solid #e7e0d3;margin-bottom:11px;">
+            <div style="font-size:11.5px;font-weight:700;color:#44403c;margin-bottom:7px;display:flex;align-items:center;gap:5px;">
+              <i data-lucide="clock" style="width:13px;height:13px;color:#e11d48;"></i>
+              <span>Thời hạn khóa thiết bị</span>
+            </div>
+            <div class="admin-pin-duration-group" id="banTvPinDurationGroup" role="radiogroup" aria-label="Thời hạn khóa thiết bị" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;">
+              <button type="button" class="admin-pin-dur-btn active" data-dur="permanent" aria-pressed="true" style="height:34px;border-radius:9px;border:1.5px solid #e11d48;background:linear-gradient(180deg,#fff5f5 0%,#ffe4e6 100%);color:#be123c;box-shadow:inset 0 1px 0 rgba(255,255,255,0.88),0 2px 8px -2px rgba(225,29,72,0.24);font-size:11.5px;font-weight:700;cursor:pointer;transition:all 0.14s ease;">Vĩnh viễn</button>
+              <button type="button" class="admin-pin-dur-btn" data-dur="24h" aria-pressed="false" style="height:34px;border-radius:9px;border:1.5px solid #e2d8c7;background:#ffffff;color:#44403c;box-shadow:inset 0 1px 0 rgba(255,255,255,0.9);font-size:11.5px;font-weight:700;cursor:pointer;transition:all 0.14s ease;">24 giờ</button>
+              <button type="button" class="admin-pin-dur-btn" data-dur="7d" aria-pressed="false" style="height:34px;border-radius:9px;border:1.5px solid #e2d8c7;background:#ffffff;color:#44403c;box-shadow:inset 0 1px 0 rgba(255,255,255,0.9);font-size:11.5px;font-weight:700;cursor:pointer;transition:all 0.14s ease;">7 ngày</button>
+              <button type="button" class="admin-pin-dur-btn" data-dur="30d" aria-pressed="false" style="height:34px;border-radius:9px;border:1.5px solid #e2d8c7;background:#ffffff;color:#44403c;box-shadow:inset 0 1px 0 rgba(255,255,255,0.9);font-size:11.5px;font-weight:700;cursor:pointer;transition:all 0.14s ease;">30 ngày</button>
+            </div>
+          </div>
+
+          <input type="text" id="banTvPinReasonInput" name="ban_audit_note_${Date.now().toString(36)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" class="admin-pin-reason-input" maxlength="280" placeholder="Lý do khóa thiết bị (VD: Chia sẻ VIP trái phép, spam mã QR...)" value="${sanitize(ctx.defaultReason || '')}">
 
           <div class="admin-pin-section">
             <div class="admin-pin-section-head">
@@ -6677,12 +7232,12 @@
             </div>
 
             <div class="admin-pin-slots" id="banTvPinSlots" role="group" aria-label="Mã PIN xác thực 6 chữ số">
-              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="one-time-code" class="admin-pin-slot" data-pin-idx="0" aria-label="Chữ số thứ 1">
-              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="1" aria-label="Chữ số thứ 2">
-              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="2" aria-label="Chữ số thứ 3">
-              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="3" aria-label="Chữ số thứ 4">
-              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="4" aria-label="Chữ số thứ 5">
-              <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" class="admin-pin-slot" data-pin-idx="5" aria-label="Chữ số thứ 6">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="ban_pin_0_${Date.now().toString(36)}" class="admin-pin-slot is-masked" data-pin-idx="0" aria-label="Chữ số thứ 1">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="ban_pin_1_${Date.now().toString(36)}" class="admin-pin-slot is-masked" data-pin-idx="1" aria-label="Chữ số thứ 2">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="ban_pin_2_${Date.now().toString(36)}" class="admin-pin-slot is-masked" data-pin-idx="2" aria-label="Chữ số thứ 3">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="ban_pin_3_${Date.now().toString(36)}" class="admin-pin-slot is-masked" data-pin-idx="3" aria-label="Chữ số thứ 4">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="ban_pin_4_${Date.now().toString(36)}" class="admin-pin-slot is-masked" data-pin-idx="4" aria-label="Chữ số thứ 5">
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" name="ban_pin_5_${Date.now().toString(36)}" class="admin-pin-slot is-masked" data-pin-idx="5" aria-label="Chữ số thứ 6">
             </div>
 
             <div class="admin-pin-hint">
@@ -6719,12 +7274,43 @@
       const errorText = backdrop.querySelector('#banTvPinErrorText');
       const attemptsBadge = backdrop.querySelector('#banTvPinAttemptsBadge');
       const reasonInput = backdrop.querySelector('#banTvPinReasonInput');
+      const durBtns = Array.from(backdrop.querySelectorAll('#banTvPinDurationGroup .admin-pin-dur-btn'));
 
+      let selectedBanDuration = 'permanent';
       let isPinVisible = false;
       let isSubmitting = false;
       let lockoutRemainingSec = 0;
       let lockoutInterval = null;
       const prevActive = document.activeElement;
+
+      function applyBanDurStyle(b, on) {
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', String(on));
+        b.style.borderColor = on ? '#e11d48' : '#e2d8c7';
+        b.style.background = on ? 'linear-gradient(180deg,#fff5f5 0%,#ffe4e6 100%)' : '#ffffff';
+        b.style.color = on ? '#be123c' : '#44403c';
+        b.style.boxShadow = on
+          ? 'inset 0 1px 0 rgba(255,255,255,0.88),0 2px 8px -2px rgba(225,29,72,0.24)'
+          : 'inset 0 1px 0 rgba(255,255,255,0.9)';
+      }
+
+      durBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedBanDuration = btn.getAttribute('data-dur') || 'permanent';
+          durBtns.forEach((b) => applyBanDurStyle(b, b === btn));
+        });
+        btn.addEventListener('mouseenter', () => {
+          if (!btn.classList.contains('active')) {
+            btn.style.borderColor = '#cfc3ae';
+            btn.style.background = '#fdfaf4';
+          }
+        });
+        btn.addEventListener('mouseleave', () => {
+          if (!btn.classList.contains('active')) {
+            applyBanDurStyle(btn, false);
+          }
+        });
+      });
 
       function getPinValue() {
         return slots.map((el) => String(el.value || '').replace(/\D/g, '').slice(0, 1)).join('');
@@ -6813,7 +7399,7 @@
 
       toggleVisBtn.addEventListener('click', () => {
         isPinVisible = !isPinVisible;
-        slots.forEach((el) => { el.type = isPinVisible ? 'text' : 'password'; });
+        slots.forEach((el) => { el.classList.toggle('is-masked', !isPinVisible); });
         toggleVisBtn.setAttribute('aria-pressed', String(isPinVisible));
         toggleVisBtn.innerHTML = isPinVisible
           ? '<i data-lucide="eye-off"></i><span>Ẩn mã</span>'
@@ -6822,7 +7408,25 @@
       });
 
       slots.forEach((slot, idx) => {
-        slot.addEventListener('focus', () => slot.select());
+        slot.addEventListener('mousedown', (e) => {
+          if (idx > 0 && !slot.value) {
+            const firstEmpty = slots.findIndex((s) => !s.value);
+            if (firstEmpty !== -1 && firstEmpty < idx) {
+              e.preventDefault();
+              slots[firstEmpty].focus();
+            }
+          }
+        });
+        slot.addEventListener('focus', () => {
+          if (idx > 0 && !slot.value) {
+            const firstEmpty = slots.findIndex((s) => !s.value);
+            if (firstEmpty !== -1 && firstEmpty < idx) {
+              queueMicrotask(() => { try { slots[firstEmpty].focus(); } catch (_) {} });
+              return;
+            }
+          }
+          slot.select();
+        });
         slot.addEventListener('input', () => {
           clearSlotErrors();
           if (lockoutRemainingSec <= 0) showError('');
@@ -6921,6 +7525,7 @@
 
         try {
           const token = getAdminToken();
+          const expiresAt = computeBanExpiresIso(selectedBanDuration);
           const res = await fetch(`/api/admin/tv/devices/${encodeURIComponent(tvId)}/ban`, {
             method: 'POST',
             headers: {
@@ -6932,6 +7537,7 @@
             body: JSON.stringify({
               pin,
               reason: String(reasonInput ? reasonInput.value : '').trim() || 'Vi phạm chính sách sử dụng Smart TV',
+              expiresAt,
               hardwareId: ctx.hardwareId || ctx.hardware_id || '',
               deviceName,
               brand: ctx.brand || '',
@@ -6955,13 +7561,20 @@
             return;
           }
 
-          if (res.status === 403 && data.code === 'PIN_MISMATCH') {
+          if ((res.status === 403 && (data.code === 'INVALID_PIN' || data.code === 'PIN_MISMATCH')) || data.code === 'INVALID_PIN' || data.code === 'PIN_MISMATCH') {
             triggerPinShake();
             slots.forEach((s) => { s.value = ''; s.classList.remove('is-filled'); });
             if (typeof data.remainingAttempts === 'number') {
               attemptsBadge.textContent = `Còn ${data.remainingAttempts} lần thử`;
             }
             showError(data.message || 'Mã PIN 6 số không chính xác.');
+            setTimeout(() => { try { slots[0].focus(); } catch (_) {} }, 60);
+            return;
+          }
+
+          if (res.status === 400 && data.code === 'PIN_REQUIRED') {
+            triggerPinShake();
+            showError(data.message || 'Khóa cứng thiết bị Smart TV yêu cầu nhập Mã PIN 6 số.');
             setTimeout(() => { try { slots[0].focus(); } catch (_) {} }, 60);
             return;
           }
@@ -7013,68 +7626,78 @@
     },
     unbanTvDeviceQuick: async (tvIdOrBanId, deviceName, onSuccess) => {
       if (!tvIdOrBanId) return;
-      const ok = await showConfirmDialog({
-        title: 'Mở khóa thiết bị Smart TV',
-        message: `Mở khóa thiết bị "${deviceName || tvIdOrBanId}" để cho phép ghép mã QR và đăng nhập lại?`,
-        confirmText: 'Mở khóa TV',
-        cancelText: 'Hủy'
-      });
-      if (!ok) return;
-      try {
-        const token = getAdminToken();
-        const res = await fetch(`/api/admin/tv/devices/${encodeURIComponent(tvIdOrBanId)}/ban`, {
-          method: 'DELETE',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + token,
-            'Accept': 'application/json'
-          },
-          credentials: 'same-origin',
-          body: JSON.stringify({ reason: 'admin_unbanned' })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.success) {
-          showToast(data.message || 'Đã mở khóa thiết bị Smart TV!', 'success');
-          if (typeof onSuccess === 'function') onSuccess(data);
-        } else {
-          showToast(data.message || 'Không thể mở khóa thiết bị.', 'error');
+      const modalRes = await window.AdminCore.openTvSecurityPinModal({
+        title: 'Xác Thực Mở Khóa Thiết Bị Smart TV',
+        subtitle: `Mở khóa thiết bị "${deviceName || tvIdOrBanId}" để cho phép ghép mã QR và đăng nhập lại.`,
+        targetTitle: deviceName || tvIdOrBanId,
+        targetMeta: `TV ID / Mã khóa: ${tvIdOrBanId}`,
+        targetBadge: 'MỞ KHÓA TV',
+        confirmLabel: 'Xác Nhận Mở Khóa',
+        confirmIcon: 'unlock',
+        danger: false,
+        showReason: true,
+        reasonPlaceholder: 'Ghi chú mở khóa (tùy chọn)...',
+        defaultReason: '',
+        onConfirm: async ({ pin, reason }) => {
+          const token = getAdminToken();
+          const res = await fetch(`/api/admin/tv/devices/${encodeURIComponent(tvIdOrBanId)}/ban`, {
+            method: 'DELETE',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + token,
+              'Accept': 'application/json'
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({ pin, reason: reason || 'admin_unbanned' })
+          });
+          const data = await res.json().catch(() => ({}));
+          return { ok: res.ok, status: res.status, data };
         }
-      } catch (e) {
-        showToast('Lỗi kết nối máy chủ.', 'error');
+      });
+      if (modalRes && modalRes.data && modalRes.data.success) {
+        showToast(modalRes.data.message || 'Đã mở khóa thiết bị Smart TV!', 'success');
+        if (typeof onSuccess === 'function') onSuccess(modalRes.data);
       }
     },
     revokeAllUserTvFromInspector: async (userId, userName, onSuccess) => {
       if (!userId) return;
-      const ok = await showConfirmDialog({
-        title: 'Đăng xuất toàn bộ Smart TV',
-        message: `Đăng xuất ngay lập tức tất cả thiết bị Smart TV đang gắn với tài khoản "${userName || userId}"?`,
-        confirmText: 'Đăng xuất tất cả TV',
-        cancelText: 'Hủy',
-        danger: true
-      });
-      if (!ok) return;
-      try {
-        const token = getAdminToken();
-        const res = await fetch(`/api/admin/tv/users/${encodeURIComponent(userId)}/revoke-all`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + token,
-            'Accept': 'application/json'
-          },
-          credentials: 'same-origin',
-          body: JSON.stringify({ reason: 'admin_revoke_all', userName: userName || '' })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.success) {
-          showToast(formatTvRealtimeToast(data.message || 'Đã đăng xuất toàn bộ Smart TV của thành viên!', data.deliveredCount), 'success');
-          await refreshUserInspectorTvTab(userId);
-          if (typeof onSuccess === 'function') onSuccess(data);
-        } else {
-          showToast(data.message || 'Không thể thu hồi phiên Smart TV.', 'error');
+      const modalRes = await window.AdminCore.openTvSecurityPinModal({
+        title: 'Xác Thực Thu Hồi Toàn Bộ Smart TV',
+        subtitle: `Đăng xuất khẩn cấp toàn bộ thiết bị Smart TV đang gắn với tài khoản "${userName || userId}".`,
+        warningText: 'Mọi Smart TV của tài khoản này sẽ bị ngắt kết nối ngay lập tức qua SSE Realtime và phải đăng nhập lại.',
+        targetTitle: userName || userId,
+        targetMeta: `User ID: ${userId}`,
+        targetBadge: 'THU HỒI TẤT CẢ',
+        confirmLabel: 'Xác Nhận Thu Hồi Toàn Bộ',
+        confirmIcon: 'log-out',
+        danger: true,
+        showReason: true,
+        reasonPlaceholder: 'Lý do thu hồi toàn bộ TV (VD: Nghi ngờ chia sẻ VIP)...',
+        defaultReason: '',
+        onConfirm: async ({ pin, reason }) => {
+          const token = getAdminToken();
+          const res = await fetch(`/api/admin/tv/users/${encodeURIComponent(userId)}/revoke-all`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + token,
+              'Accept': 'application/json'
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+              pin,
+              reason: reason || 'admin_revoke_all',
+              userName: userName || ''
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          return { ok: res.ok, status: res.status, data };
         }
-      } catch (e) {
-        showToast('Lỗi kết nối máy chủ.', 'error');
+      });
+      if (modalRes && modalRes.data && modalRes.data.success) {
+        showToast(formatTvRealtimeToast(modalRes.data.message || 'Đã đăng xuất toàn bộ Smart TV của thành viên!', modalRes.data.deliveredCount), 'success');
+        await refreshUserInspectorTvTab(userId);
+        if (typeof onSuccess === 'function') onSuccess(modalRes.data);
       }
     },
     refreshUserInspectorTvTab,
@@ -11988,6 +12611,8 @@
     }
     const banTvModal = document.getElementById('adminBanTvPinBackdrop');
     if (banTvModal) banTvModal.remove();
+    const secTvModal = document.getElementById('adminTvSecPinBackdrop');
+    if (secTvModal) secTvModal.remove();
     lastDashboardPayloadHash = '';
     lastMoviesRenderState = null;
     moviesGridRendered = false;
@@ -12320,13 +12945,13 @@
         }
       };
       if (window.SmartTvAdmin && typeof window.Chart !== 'undefined') {
-        ensureStylesheet('/css/admin-smart-tv.css?v=20261215tv5');
+        ensureStylesheet(`/css/admin-smart-tv.css?v=${v}`);
         bootSmartTv();
       } else {
         Promise.all([
-          ensureStylesheet('/css/admin-smart-tv.css?v=20261215tv5'),
+          ensureStylesheet(`/css/admin-smart-tv.css?v=${v}`),
           ensureScript('https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js', () => typeof window.Chart !== 'undefined'),
-          ensureScript('/js/admin/smart-tv-admin.js?v=20261215tv5', () => !!window.SmartTvAdmin)
+          ensureScript(`/js/admin/smart-tv-admin.js?v=${v}`, () => !!window.SmartTvAdmin)
         ]).then(bootSmartTv);
       }
     } else {
@@ -12558,6 +13183,7 @@
   AdminCore.initShellOnce = initShellOnce;
   AdminCore.cleanupCurrentAdminPage = cleanupCurrentAdminPage;
   AdminCore.initCurrentAdminPage = initCurrentAdminPage;
+  AdminCore.updateActiveSidebarNav = updateActiveSidebarNav;
   AdminCore.navigateTo = (url, push) => AdminNavigator.navigateTo(url, push);
   AdminCore.getToken = getAdminToken;
   AdminCore.logout = logoutAdmin;

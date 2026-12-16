@@ -8,7 +8,7 @@
     <!-- Immediate Authentication Guard & Static Asset Version -->
     <script>
       window.ADMIN_PREFIX = '<%= typeof adminPrefix !== "undefined" ? adminPrefix : "/aphim-quan-tri-2026" %>';
-      window.__ADMIN_ASSET_V__ = '20261215tv5';
+      window.__ADMIN_ASSET_V__ = '20261216tv14';
       window.__aphimAdminIsValidToken = function(val, maxLen) {
         if (!val || typeof val !== 'string') return false;
         var clean = val.trim();
@@ -185,9 +185,9 @@
     <% } %>
 
     <!-- Enterprise Master Admin Stylesheet -->
-    <link rel="stylesheet" href="/css/admin-enterprise.css?v=20261213pin">
+    <link rel="stylesheet" href="/css/admin-enterprise.css?v=20261216pin2">
     <% if (typeof activePage !== 'undefined' && activePage === 'smart-tv') { %>
-    <link rel="stylesheet" href="/css/admin-smart-tv.css?v=20261215tv5">
+    <link rel="stylesheet" href="/css/admin-smart-tv.css?v=20261216tv14">
     <% } %>
 
     <script>

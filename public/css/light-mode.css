@@ -3999,7 +3999,7 @@ html.light-mode .app-btn .app-btn-text-large {
     font-weight: 800 !important;
 }
 
-html.light-mode .app-btn svg {
+html.light-mode .app-btn:not(.footer-tv-btn) svg {
     fill: #ffffff !important;
 }
 

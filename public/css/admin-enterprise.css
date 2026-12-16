@@ -6720,6 +6720,20 @@ textarea.cs-input {
   -webkit-appearance: none;
 }
 
+.admin-pin-slot.is-masked {
+  -webkit-text-security: disc;
+  text-security: disc;
+}
+
+.admin-pin-slot:-webkit-autofill,
+.admin-pin-slot:-webkit-autofill:focus,
+.admin-pin-reason-input:-webkit-autofill,
+.admin-pin-reason-input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 100px #faf7f2 inset !important;
+  -webkit-text-fill-color: #1c1917 !important;
+  transition: background-color 9999s ease-out 0s;
+}
+
 .admin-pin-slot:focus {
   border-color: #e11d48;
   background: #ffffff;

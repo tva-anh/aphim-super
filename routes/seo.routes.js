@@ -646,6 +646,7 @@ function buildSitemapsFromMovies(movies, options = {}) {
         { loc: `${BASE_URL}/phim-ngan`, priority: '0.95', changefreq: 'always' },
         { loc: `${BASE_URL}/phim-ngan/de-xuat`, priority: '0.90', changefreq: 'daily' },
         { loc: `${BASE_URL}/reels`, priority: '0.90', changefreq: 'always' },
+        { loc: `${BASE_URL}/tai-app`, priority: '0.85', changefreq: 'weekly' },
         { loc: `${BASE_URL}/hoi-dap`, priority: '0.5', changefreq: 'weekly' },
         { loc: `${BASE_URL}/gioi-thieu`, priority: '0.4', changefreq: 'monthly' },
         { loc: `${BASE_URL}/lien-he`, priority: '0.4', changefreq: 'monthly' },

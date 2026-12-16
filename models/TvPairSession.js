@@ -70,6 +70,10 @@ const TvPairSessionSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.Mixed,
         default: null
     },
+    kicked_sessions: {
+        type: [mongoose.Schema.Types.Mixed],
+        default: []
+    },
     created_at: {
         type: Date,
         default: Date.now,

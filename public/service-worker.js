@@ -4,7 +4,7 @@
  * Features: Static Assets Cache + Ultra-Fast Movie Poster & Image Caching (Cache-First 0ms)
  */
 
-const STATIC_CACHE = 'aphim-static-v76';
+const STATIC_CACHE = 'aphim-static-v77';
 const IMAGE_CACHE = 'aphim-images-v2';
 const MAX_IMAGE_ENTRIES = 120;
 
@@ -144,8 +144,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 🛡️ Bỏ qua API routes, trang chi tiết phim SSR, video player, admin
-  // Giúp trình duyệt trực tiếp nạp từ Server với HTTP Cache siêu tốc, không bao giờ bị lỗi 504
+  // 🛡️ Bỏ qua API routes, trang chi tiết phim SSR, video player, admin, kích hoạt TV & đặt lại mật khẩu
+  // Giúp trình duyệt trực tiếp nạp từ Server với HTTP Cache siêu tốc, không bao giờ bị lỗi 504 hoặc cache token/mã kích hoạt
   if (
     url.origin !== self.location.origin ||
     url.pathname.startsWith('/api') ||
@@ -153,7 +153,9 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/xem-phim') ||
     url.pathname.startsWith('/phim-song-ngu') ||
     url.pathname.startsWith('/aphim-quan-tri') ||
-    url.pathname.startsWith('/admin')
+    url.pathname.startsWith('/admin') ||
+    url.pathname.startsWith('/tv-activate') ||
+    url.pathname.startsWith('/reset-password')
   ) {
     return;
   }
@@ -167,7 +169,10 @@ self.addEventListener('fetch', (event) => {
         if (cached) return cached;
         const netRes = await fetch(req);
         if (netRes && netRes.status === 200 && netRes.type === 'basic') {
-          cache.put(req, netRes.clone()).catch(() => {});
+          const cc = (netRes.headers.get('cache-control') || '').toLowerCase();
+          if (!cc.includes('no-store')) {
+            cache.put(req, netRes.clone()).catch(() => {});
+          }
         }
         return netRes;
       }).catch(() => caches.match(req))
@@ -180,6 +185,10 @@ self.addEventListener('fetch', (event) => {
     fetch(req)
       .then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+          const cc = (networkResponse.headers.get('cache-control') || '').toLowerCase();
+          if (cc.includes('no-store')) {
+            return networkResponse;
+          }
           const responseToCache = networkResponse.clone();
           caches.open(STATIC_CACHE).then((cache) => {
             cache.put(req, responseToCache).catch(() => {});

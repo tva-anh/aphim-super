@@ -2,26 +2,182 @@
  * routes/stream.routes.js
  * 🚀 High-Performance Enterprise Video Streaming Gateway
  * - Giấu 100% URL gốc của Cloudflare R2 / S3 / Direct Storage / HLS M3U8
- * - Hỗ trợ chuẩn HTTP 206 Partial Content (Range requests) cho Player tua video siêu mượt
+ * - Cổng kiểm duyệt DMCA (451) & Phim ẩn (404) theo moviesControl + MovieOverride (RAM cache 30s, fail-open)
+ * - Chống SSRF đầy đủ qua DNS lookup (IPv4/IPv6 private/loopback/link-local/ULA/IPv4-mapped) + kiểm tra từng redirect hop (tối đa 2 hop)
+ * - Chống lạm dụng băng thông ?proxy=1 trên R2 MP4 & giới hạn 2MB chống OOM cho playlist M3U8
+ * - Hỗ trợ chuẩn HTTP 206 Partial Content (Range requests) + header timeout 15s + idle stream timeout 30s
  * - Tự động viết lại (rewrite) mọi đường dẫn tương đối bên trong playlist HLS M3U8 v6
  *   (#EXT-X-MEDIA audio, #EXT-X-MAP fMP4, #EXT-X-KEY, sub-playlist .m3u8, segment .ts/.m4s)
- * - Hỗ trợ cả CDN mở CORS (*) lẫn CDN khóa CORS (qua sub-proxy có chữ ký HMAC chống SSRF)
- * - Client (Player/Browser) chỉ thấy link nội bộ: /api/stream/:slug/:epSlug.mp4 hoặc .m3u8
+ * - Phản chiếu CORS chỉ cho origin hợp lệ (web APhim, localhost, Capacitor/Ionic, native TV WebView)
  */
 
 const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
+const dns = require('dns');
+const net = require('net');
 const http = require('http');
 const https = require('https');
 const axios = require('axios');
 const customStreams = require('../lib/customStreams');
+const moviesControl = require('../lib/moviesControl');
+const MovieOverride = require('../models/MovieOverride');
+const securityShield = require('../lib/securityShield');
 
 // Keep-Alive Connection Pool để tái sử dụng kết nối TLS, giảm độ trễ mỗi phân đoạn buffer
 const streamHttpAgent = new http.Agent({ keepAlive: true, maxSockets: 100, maxFreeSockets: 25, timeout: 60000 });
 const streamHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 100, maxFreeSockets: 25, timeout: 60000 });
 
 const STREAM_SIGN_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET || 'aphim-stream-gw-v2-secret';
+
+const MAX_M3U8_BYTES = 2 * 1024 * 1024; // 2MB hard cap to prevent OOM on text fetches
+const UPSTREAM_HEADER_TIMEOUT_MS = 15000;
+const STREAM_IDLE_TIMEOUT_MS = 30000;
+const MAX_SAFE_REDIRECT_HOPS = 2;
+
+// Cache 30s cho danh sách phim ẩn trong MongoDB MovieOverride (fail-open nếu DB mất kết nối)
+const STREAM_HIDDEN_CACHE_TTL_MS = 30 * 1000;
+let streamHiddenCache = { set: new Set(), ts: 0 };
+
+function invalidateStreamHiddenCache() {
+    streamHiddenCache = { set: new Set(), ts: 0 };
+}
+global.invalidateStreamHiddenCache = invalidateStreamHiddenCache;
+
+async function getStreamHiddenSlugSet() {
+    const now = Date.now();
+    if (streamHiddenCache.ts && (now - streamHiddenCache.ts < STREAM_HIDDEN_CACHE_TTL_MS)) {
+        return streamHiddenCache.set;
+    }
+    try {
+        if (!MovieOverride || !MovieOverride.db || MovieOverride.db.readyState !== 1) {
+            // Fail-open ngay lập tức nếu MongoDB chưa sẵn sàng; thử lại sau 5s
+            streamHiddenCache = { set: streamHiddenCache.set, ts: now - (STREAM_HIDDEN_CACHE_TTL_MS - 5000) };
+            return streamHiddenCache.set;
+        }
+        const docs = await Promise.race([
+            MovieOverride.find({ is_hidden: true }).select('slug -_id').maxTimeMS(1200).lean(),
+            new Promise((resolve) => {
+                const t = setTimeout(() => resolve(null), 1300);
+                if (typeof t.unref === 'function') t.unref();
+            })
+        ]);
+        if (!Array.isArray(docs)) {
+            return streamHiddenCache.set;
+        }
+        const nextSet = new Set(
+            docs.map(d => String(d.slug || '').toLowerCase().trim()).filter(Boolean)
+        );
+        streamHiddenCache = { set: nextSet, ts: now };
+        return nextSet;
+    } catch (_) {
+        return streamHiddenCache.set;
+    }
+}
+
+// DNS validation cache (5 phút, tối đa 1000 hostname)
+const STREAM_DNS_CACHE_TTL_MS = 5 * 60 * 1000;
+const streamDnsCache = new Map();
+
+// CORS Origin Allowlist (chống hotlinking từ domain lạ; vẫn hỗ trợ web APhim, CORS_ALLOWED_ORIGINS, preview Vercel/Netlify, LAN dev, Capacitor/Ionic & native TV WebView)
+const ALLOWED_STREAM_EXACT_ORIGINS = new Set([
+    'https://aphim.store',
+    'https://www.aphim.store',
+    'https://tv.aphim.store',
+    'http://aphim.store',
+    'http://www.aphim.store',
+    'http://tv.aphim.store',
+    'capacitor://localhost',
+    'ionic://localhost',
+    'file://',
+    'null'
+]);
+
+let cachedStreamEnvOriginsRaw = null;
+let cachedStreamEnvOriginsSet = new Set();
+
+function getStreamEnvAllowedOrigins() {
+    const rawEnv = String(process.env.CORS_ALLOWED_ORIGINS || '');
+    if (rawEnv === cachedStreamEnvOriginsRaw) {
+        return cachedStreamEnvOriginsSet;
+    }
+    cachedStreamEnvOriginsRaw = rawEnv;
+    cachedStreamEnvOriginsSet = new Set(
+        rawEnv
+            .split(',')
+            .map((s) => s.trim().replace(/\/+$/, '').toLowerCase())
+            .filter(Boolean)
+    );
+    return cachedStreamEnvOriginsSet;
+}
+
+function isPrivateLanIpv4(hostname) {
+    const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(hostname);
+    if (!match) return false;
+    const octets = match.slice(1).map((n) => Number(n));
+    if (octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+    const [a, b] = octets;
+    if (a === 10) return true; // 10.0.0.0/8
+    if (a === 192 && b === 168) return true; // 192.168.0.0/16
+    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
+    return false;
+}
+
+function resolveAllowedStreamOrigin(originHeader) {
+    if (!originHeader || typeof originHeader !== 'string') return null;
+    const raw = originHeader.trim();
+    if (!raw) return null;
+    const lower = raw.toLowerCase();
+    const normalized = lower.replace(/\/+$/, '');
+    if (
+        ALLOWED_STREAM_EXACT_ORIGINS.has(lower) ||
+        normalized === 'file:' ||
+        getStreamEnvAllowedOrigins().has(normalized)
+    ) {
+        return raw;
+    }
+    try {
+        const u = new URL(raw);
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+        if (u.pathname !== '/' || u.search || u.hash || u.username || u.password) return null;
+        const h = u.hostname.toLowerCase();
+        if (
+            h === 'aphim.store' ||
+            /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+aphim\.store$/i.test(h) ||
+            h === 'localhost' ||
+            h === '127.0.0.1'
+        ) {
+            return raw;
+        }
+        // Preview deployments (Vercel / Netlify) cho TV & web staging builds
+        if (
+            u.protocol === 'https:' &&
+            /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:vercel\.app|netlify\.app)$/i.test(h)
+        ) {
+            return raw;
+        }
+        // Private LAN TV/mobile dev builds (192.168.*, 10.*, 172.16-31.*)
+        if (isPrivateLanIpv4(h)) {
+            return raw;
+        }
+    } catch (_) {}
+    return null;
+}
+
+function applyStreamCorsHeaders(req, res) {
+    const allowedOrigin = resolveAllowedStreamOrigin(req.headers.origin);
+    if (allowedOrigin) {
+        res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+        res.vary('Origin');
+    } else {
+        res.removeHeader('Access-Control-Allow-Origin');
+    }
+    res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Range, If-Range, Accept-Ranges, Content-Type, User-Agent, x-tv-id, x-tv-hardware-id, x-tv-app-build, x-tv-app-version'
+    );
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges, Content-Type, ETag');
+}
 
 function sanitizeStreamUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== 'string') return '';
@@ -56,28 +212,290 @@ function verifyHlsProxySig(targetUrl, sig) {
     }
 }
 
-function isSafePublicHttpUrl(rawUrl) {
+function signDirectProxyUrl(targetUrl) {
+    return crypto.createHmac('sha256', STREAM_SIGN_SECRET).update(`direct-proxy:${String(targetUrl)}`).digest('hex').slice(0, 24);
+}
+
+function verifyDirectProxySig(targetUrl, sig) {
+    if (!sig || typeof sig !== 'string') return false;
+    const expected = signDirectProxyUrl(targetUrl);
+    if (sig.length !== expected.length) return false;
     try {
-        const u = new URL(rawUrl);
-        if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
-        const h = u.hostname.toLowerCase();
-        if (
-            h === 'localhost' ||
-            h === '127.0.0.1' ||
-            h === '0.0.0.0' ||
-            h === '::1' ||
-            h.endsWith('.local') ||
-            /^10\./.test(h) ||
-            /^192\.168\./.test(h) ||
-            /^169\.254\./.test(h) ||
-            /^172\.(1[6-9]|2\d|3[0-1])\./.test(h)
-        ) {
-            return false;
-        }
-        return true;
+        return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
     } catch (_) {
         return false;
     }
+}
+
+/**
+ * Kiểm tra IP (IPv4 / IPv6) thuộc dải nội bộ, loopback, link-local, CGNAT, ULA, IPv4-mapped hoặc dành riêng
+ */
+function isPrivateOrReservedIpAddress(ip) {
+    if (!ip || typeof ip !== 'string') return true;
+    const cleanIp = ip.trim().toLowerCase().replace(/^\[|\]$/g, '').split('%')[0];
+    if (!cleanIp) return true;
+
+    if (typeof securityShield.isPrivateOrReservedIp === 'function' && securityShield.isPrivateOrReservedIp(cleanIp)) {
+        return true;
+    }
+
+    // IPv4-mapped IPv6 dạng dotted (::ffff:127.0.0.1) hoặc dạng hex (::ffff:7f00:1)
+    if (cleanIp.startsWith('::ffff:')) {
+        const suffix = cleanIp.slice(7);
+        if (net.isIPv4(suffix)) {
+            return isPrivateOrReservedIpAddress(suffix);
+        }
+        const hexPair = suffix.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+        if (hexPair) {
+            const hi = parseInt(hexPair[1], 16);
+            const lo = parseInt(hexPair[2], 16);
+            const mappedV4 = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
+            return isPrivateOrReservedIpAddress(mappedV4);
+        }
+        return true;
+    }
+
+    if (net.isIPv4(cleanIp)) {
+        const parts = cleanIp.split('.').map(Number);
+        if (parts.length !== 4 || parts.some(p => Number.isNaN(p) || p < 0 || p > 255)) return true;
+        const [a, b] = parts;
+        if (a === 0) return true;                            // 0.0.0.0/8
+        if (a === 10) return true;                           // 10.0.0.0/8
+        if (a === 100 && b >= 64 && b <= 127) return true;   // 100.64.0.0/10
+        if (a === 127) return true;                          // 127.0.0.0/8
+        if (a === 169 && b === 254) return true;             // 169.254.0.0/16
+        if (a === 172 && b >= 16 && b <= 31) return true;    // 172.16.0.0/12
+        if (a === 192 && b === 168) return true;             // 192.168.0.0/16
+        if (a >= 224) return true;                           // 224.0.0.0/4 & 240.0.0.0/4
+        return false;
+    }
+
+    if (net.isIPv6(cleanIp)) {
+        if (cleanIp === '::' || cleanIp === '::1') return true;
+        if (cleanIp.startsWith('::')) return true; // ::/96 IPv4-compatible / unspecified
+        const firstGroup = cleanIp.split(':')[0];
+        const firstHextet = parseInt(firstGroup, 16);
+        if (Number.isNaN(firstHextet)) return true;
+        if ((firstHextet & 0xfe00) === 0xfc00) return true; // fc00::/7 (ULA)
+        if ((firstHextet & 0xffc0) === 0xfe80) return true; // fe80::/10 (Link-local)
+        if ((firstHextet & 0xff00) === 0xff00) return true; // ff00::/8 (Multicast)
+        if (cleanIp.startsWith('2001:db8:')) return true;   // Documentation
+        if (cleanIp.startsWith('100::')) return true;       // Discard-only
+        return false;
+    }
+
+    return true;
+}
+
+/**
+ * Xác thực URL công khai an toàn chống SSRF (chặn protocol lạ, userinfo, non-standard port, IP trần, trap domain & DNS rebinding)
+ * @returns {Promise<{ safe: boolean, url?: string, reason?: string }>}
+ */
+async function isSafePublicHttpUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') {
+        return { safe: false, reason: 'Missing URL' };
+    }
+    const trimmed = rawUrl.trim();
+    let u;
+    try {
+        u = new URL(trimmed);
+    } catch (_) {
+        return { safe: false, reason: 'Malformed URL' };
+    }
+
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+        return { safe: false, reason: 'Disallowed protocol' };
+    }
+    if (u.username || u.password) {
+        return { safe: false, reason: 'Credentials in URL not allowed' };
+    }
+    if (u.port && u.port !== '80' && u.port !== '443') {
+        return { safe: false, reason: 'Non-standard port not allowed' };
+    }
+
+    const hostname = u.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+    if (
+        !hostname ||
+        hostname === 'localhost' ||
+        hostname.endsWith('.localhost') ||
+        hostname.endsWith('.local') ||
+        hostname.endsWith('.internal') ||
+        hostname.endsWith('.lan') ||
+        hostname === 'metadata' ||
+        hostname === 'metadata.google.internal'
+    ) {
+        return { safe: false, reason: 'Local hostname not allowed' };
+    }
+
+    if (net.isIP(hostname) !== 0 || /^[0-9.]+$/.test(hostname) || /^0x[0-9a-f]+$/i.test(hostname)) {
+        return { safe: false, reason: 'Direct IP literals are forbidden' };
+    }
+
+    if (typeof securityShield.isTrapDomain === 'function' && securityShield.isTrapDomain(hostname)) {
+        return { safe: false, reason: 'Blocked trap domain' };
+    }
+
+    // Ưu tiên kiểm tra qua securityShield.validateSafeUpstreamUrl với các domain trong whitelist chính thức
+    if (
+        typeof securityShield.isAllowedUpstreamDomain === 'function' &&
+        typeof securityShield.validateSafeUpstreamUrl === 'function' &&
+        securityShield.isAllowedUpstreamDomain(hostname)
+    ) {
+        const shieldCheck = await securityShield.validateSafeUpstreamUrl(u.href);
+        if (!shieldCheck.safe) {
+            return { safe: false, reason: shieldCheck.reason || 'Blocked by security shield' };
+        }
+        return { safe: true, url: shieldCheck.url || u.href };
+    }
+
+    // Với các CDN hợp lệ khác (vd: video.twimg.com / custom CDN do Admin cấu hình), luôn phân giải DNS & kiểm tra mọi bản ghi IP
+    const cached = streamDnsCache.get(hostname);
+    if (cached && (Date.now() - cached.ts < STREAM_DNS_CACHE_TTL_MS)) {
+        if (!cached.safe) {
+            return { safe: false, reason: cached.reason || 'DNS resolved to private/reserved IP' };
+        }
+        return { safe: true, url: u.href };
+    }
+
+    try {
+        const records = await dns.promises.lookup(hostname, { all: true });
+        if (!records || records.length === 0) {
+            return { safe: false, reason: 'DNS resolution failed' };
+        }
+        for (const rec of records) {
+            if (isPrivateOrReservedIpAddress(rec.address)) {
+                streamDnsCache.set(hostname, { safe: false, ts: Date.now(), reason: 'DNS resolved to private/reserved IP' });
+                return { safe: false, reason: 'DNS resolved to private/reserved IP' };
+            }
+        }
+        if (streamDnsCache.size > 1000) {
+            const oldestKey = streamDnsCache.keys().next().value;
+            streamDnsCache.delete(oldestKey);
+        }
+        streamDnsCache.set(hostname, { safe: true, ts: Date.now() });
+    } catch (_) {
+        return { safe: false, reason: 'DNS lookup failed' };
+    }
+
+    return { safe: true, url: u.href };
+}
+
+/**
+ * Tải upstream an toàn: tắt blind redirects (maxRedirects: 0), xác thực từng Location hop tối đa maxHops (mặc định 2)
+ */
+async function fetchSafeUpstream(initialUrl, axiosOptions, maxHops = MAX_SAFE_REDIRECT_HOPS) {
+    let currentUrl = initialUrl;
+
+    for (let hop = 0; hop <= maxHops; hop++) {
+        const check = await isSafePublicHttpUrl(currentUrl);
+        if (!check.safe) {
+            const err = new Error(`Blocked upstream URL: ${check.reason}`);
+            err.code = 'SSRF_BLOCKED';
+            throw err;
+        }
+
+        const response = await axios({
+            ...axiosOptions,
+            url: check.url,
+            maxRedirects: 0,
+            httpAgent: streamHttpAgent,
+            httpsAgent: streamHttpsAgent,
+            validateStatus: status => status >= 200 && status < 400
+        });
+
+        const isRedirect =
+            response.status >= 300 &&
+            response.status < 400 &&
+            response.headers &&
+            Boolean(response.headers.location);
+
+        if (!isRedirect) {
+            response._resolvedUrl = check.url;
+            return response;
+        }
+
+        if (response.data && typeof response.data.destroy === 'function') {
+            try { response.data.destroy(); } catch (_) {}
+        }
+
+        if (hop === maxHops) {
+            const err = new Error('Too many upstream redirects');
+            err.code = 'MAX_REDIRECTS';
+            throw err;
+        }
+
+        try {
+            currentUrl = new URL(String(response.headers.location), check.url).href;
+        } catch (_) {
+            const err = new Error('Invalid redirect Location header');
+            err.code = 'INVALID_REDIRECT';
+            throw err;
+        }
+    }
+}
+
+/**
+ * Gắn bộ bảo vệ stream upstream:
+ * - Idle socket timeout 30s trên luồng response (sau 15s header timeout)
+ * - Hủy luồng upstream khi client ngắt kết nối sớm qua res.on('close') thay vì req.on('close')
+ */
+function attachUpstreamStreamGuards(upstream, res, label) {
+    const stream = upstream && upstream.data;
+    if (!stream || typeof stream.on !== 'function') return;
+
+    try {
+        if (upstream.request && typeof upstream.request.setTimeout === 'function') {
+            upstream.request.setTimeout(STREAM_IDLE_TIMEOUT_MS);
+        }
+        if (stream.socket && typeof stream.socket.setTimeout === 'function') {
+            stream.socket.setTimeout(STREAM_IDLE_TIMEOUT_MS);
+        }
+    } catch (_) {}
+
+    let idleTimer = null;
+    const clearIdleTimer = () => {
+        if (idleTimer) {
+            clearTimeout(idleTimer);
+            idleTimer = null;
+        }
+    };
+    const resetIdleTimer = () => {
+        clearIdleTimer();
+        idleTimer = setTimeout(() => {
+            try {
+                if (typeof stream.destroy === 'function') {
+                    stream.destroy(new Error(`Upstream stream idle timeout (${STREAM_IDLE_TIMEOUT_MS}ms)`));
+                }
+            } catch (_) {}
+        }, STREAM_IDLE_TIMEOUT_MS);
+        if (typeof idleTimer.unref === 'function') idleTimer.unref();
+    };
+
+    resetIdleTimer();
+    stream.on('data', resetIdleTimer);
+    stream.once('end', clearIdleTimer);
+    stream.once('close', clearIdleTimer);
+
+    stream.on('error', (streamErr) => {
+        clearIdleTimer();
+        console.warn(`[StreamProxy] Upstream stream closed (${label}):`, streamErr?.message || 'stream error');
+        if (!res.headersSent) {
+            try { res.status(502).json({ error: 'Stream upstream unavailable' }); } catch (_) {}
+        } else {
+            try { res.end(); } catch (_) {}
+        }
+    });
+
+    res.on('close', () => {
+        clearIdleTimer();
+        if (!res.writableFinished) {
+            try {
+                if (typeof stream.destroy === 'function') {
+                    stream.destroy();
+                }
+            } catch (_) {}
+        }
+    });
 }
 
 /**
@@ -91,12 +509,16 @@ function rewriteHlsPlaylist(m3u8Text, baseUrl, needsProxySubResources = false) {
     const resolveUri = (uri) => {
         const cleaned = String(uri || '').trim();
         if (!cleaned) return cleaned;
-        let abs;
+        let parsed;
         try {
-            abs = new URL(cleaned, baseUrl).href;
+            parsed = new URL(cleaned, baseUrl);
         } catch (_) {
             return cleaned;
         }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            return cleaned;
+        }
+        const abs = parsed.href;
         if (!needsProxySubResources) return abs;
         const sig = signHlsProxyUrl(abs);
         return `/api/stream/_hls?u=${encodeURIComponent(abs)}&s=${sig}`;
@@ -131,7 +553,12 @@ function rewriteHlsPlaylist(m3u8Text, baseUrl, needsProxySubResources = false) {
 async function handleSignedHlsSubProxy(req, res) {
     const targetUrl = sanitizeStreamUrl(String(req.query.u || ''));
     const sig = String(req.query.s || '');
-    if (!targetUrl || !verifyHlsProxySig(targetUrl, sig) || !isSafePublicHttpUrl(targetUrl)) {
+    if (!targetUrl || !verifyHlsProxySig(targetUrl, sig)) {
+        return res.status(403).json({ error: 'Invalid or unauthorized HLS proxy signature' });
+    }
+
+    const urlCheck = await isSafePublicHttpUrl(targetUrl);
+    if (!urlCheck.safe) {
         return res.status(403).json({ error: 'Invalid or unauthorized HLS proxy signature' });
     }
 
@@ -147,21 +574,16 @@ async function handleSignedHlsSubProxy(req, res) {
             headers['range'] = req.headers.range;
         }
 
-        const upstream = await axios({
+        const isTextMode = isHead || isLikelyM3u8;
+        const upstream = await fetchSafeUpstream(urlCheck.url, {
             method: isHead ? 'head' : 'get',
-            url: targetUrl,
             headers,
-            responseType: (!isHead && isLikelyM3u8) ? 'text' : (isHead ? 'text' : 'stream'),
-            timeout: isLikelyM3u8 ? 15000 : 30000,
-            maxRedirects: 5,
-            httpAgent: streamHttpAgent,
-            httpsAgent: streamHttpsAgent,
-            validateStatus: status => status >= 200 && status < 400
+            responseType: isTextMode ? 'text' : 'stream',
+            timeout: UPSTREAM_HEADER_TIMEOUT_MS,
+            ...(isTextMode ? { maxContentLength: MAX_M3U8_BYTES, maxBodyLength: MAX_M3U8_BYTES } : {})
         });
 
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Headers', 'Range, If-Range, Accept-Ranges, Content-Type, User-Agent');
-        res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges, Content-Type, ETag');
+        applyStreamCorsHeaders(req, res);
 
         if (isHead) {
             res.status(upstream.status);
@@ -172,7 +594,7 @@ async function handleSignedHlsSubProxy(req, res) {
 
         const cType = String(upstream.headers['content-type'] || '').toLowerCase();
         if (isLikelyM3u8 && typeof upstream.data === 'string' && upstream.data.includes('#EXTM3U')) {
-            const finalUrl = (upstream.request && upstream.request.res && upstream.request.res.responseUrl) || targetUrl;
+            const finalUrl = upstream._resolvedUrl || urlCheck.url;
             const acao = String(upstream.headers['access-control-allow-origin'] || '').trim();
             const rewritten = rewriteHlsPlaylist(upstream.data, finalUrl, acao !== '*' || isRefererBlockedHost(finalUrl));
             res.status(200);
@@ -198,18 +620,15 @@ async function handleSignedHlsSubProxy(req, res) {
             return res.send(upstream.data);
         }
 
-        upstream.data.on('error', () => {
-            if (!res.headersSent) { try { res.status(502).end(); } catch (_) {} }
-            else { try { res.end(); } catch (_) {} }
-        });
+        attachUpstreamStreamGuards(upstream, res, '_hls');
         upstream.data.pipe(res);
-        req.on('close', () => {
-            try { if (upstream.data && typeof upstream.data.destroy === 'function') upstream.data.destroy(); } catch (_) {}
-        });
     } catch (err) {
         console.warn('[StreamProxy:_hls] Upstream error:', err.message);
         if (!res.headersSent) {
-            return res.status(502).json({ error: 'HLS sub-resource proxy error' });
+            if (err && err.code === 'SSRF_BLOCKED') {
+                return res.status(403).json({ error: 'Forbidden upstream target' });
+            }
+            return res.status(502).json({ error: 'Stream upstream unavailable' });
         }
     }
 }
@@ -222,6 +641,19 @@ async function handleStreamProxy(req, res) {
 
     const cleanSlug = String(slug).replace(/\.(mp4|m3u8|webm|ts)$/i, '').toLowerCase().trim();
     const cleanEpSlug = epSlug ? String(epSlug).replace(/\.(mp4|m3u8|webm|ts)$/i, '').toLowerCase().trim() : '';
+
+    // 🛡️ P0-4: Cổng kiểm duyệt DMCA (451) & Phim ẩn (404) từ moviesControl + MongoDB MovieOverride
+    if (moviesControl.isBlockedDMCA(cleanSlug)) {
+        return res.status(451).json({ error: 'Content unavailable due to DMCA policy' });
+    }
+    if (moviesControl.isHidden(cleanSlug)) {
+        return res.status(404).json({ error: 'Video stream not found', slug: cleanSlug });
+    }
+    const dbHiddenSlugs = await getStreamHiddenSlugSet();
+    if (dbHiddenSlugs.has(cleanSlug)) {
+        return res.status(404).json({ error: 'Video stream not found', slug: cleanSlug });
+    }
+
     const rawSv = req.query.sv;
     const serverIdx = (rawSv !== undefined && /^\d+$/.test(String(rawSv))) ? parseInt(String(rawSv), 10) : null;
 
@@ -232,46 +664,51 @@ async function handleStreamProxy(req, res) {
 
     // Nếu không phải URL HTTP/HTTPS (ví dụ iframe code), không thể proxy byte
     if (!realUrl.startsWith('http://') && !realUrl.startsWith('https://')) {
-        return res.status(400).json({ error: 'Stream source is not a direct URL', stream: realUrl });
+        return res.status(400).json({ error: 'Stream source is not a direct URL' });
+    }
+
+    // 🛡️ P0-6: Xác thực SSRF qua DNS lookup + IPv4/IPv6 private/reserved trước khi redirect hoặc fetch
+    const urlCheck = await isSafePublicHttpUrl(realUrl);
+    if (!urlCheck.safe) {
+        console.warn(`[StreamProxy] Blocked unsafe upstream URL for ${cleanSlug}: ${urlCheck.reason}`);
+        return res.status(403).json({ error: 'Forbidden upstream target' });
     }
 
     const isHead = req.method.toUpperCase() === 'HEAD';
 
     // ⚡ FAST-PATH CLOUDFLARE R2 / DIRECT MP4 EDGE REDIRECT:
-    // Thay vì bắt Node.js pipe file MP4 700MB–5.5GB qua 2 chặng (tốn ~1000ms/Range & bóp băng thông 0.5-1.7MB/s,
-    // dễ treo/đen hình trên iPhone Safari AVPlayer), chuyển hướng 302 thẳng tới Cloudflare R2 Edge CDN (~40ms, 12-50MB/s, chuẩn HTTP/3 + Range 206).
-    const isDirectEdgeMedia = req.query.proxy !== '1' &&
-        /\.(mp4|m4v|webm)(?:\?|$)/i.test(realUrl) &&
-        /(?:\.r2\.dev|\.r2\.cloudflarestorage\.com|cdn\.aphim\.)/i.test(realUrl);
+    // Luôn chuyển hướng 302 thẳng tới Cloudflare R2 Edge CDN cho file MP4/M4V/WEBM/MOV/MKV để không bị lạm dụng ?proxy=1 ép Node.js pipe file hàng GB.
+    // Chỉ cho phép ?proxy=1 khi kèm chữ ký HMAC nội bộ ?psig=<hmac24> hợp lệ.
+    const hasAuthorizedInternalProxy =
+        req.query.proxy === '1' && verifyDirectProxySig(urlCheck.url, String(req.query.psig || ''));
+    const isDirectEdgeMedia =
+        !hasAuthorizedInternalProxy &&
+        /\.(mp4|m4v|webm|mov|mkv)(?:\?|#|$)/i.test(urlCheck.url) &&
+        /(?:\.r2\.dev|\.r2\.cloudflarestorage\.com|cdn\.aphim\.)/i.test(urlCheck.url);
 
     if (isDirectEdgeMedia) {
-        res.setHeader('Access-Control-Allow-Origin', '*');
+        applyStreamCorsHeaders(req, res);
         res.setHeader('Cache-Control', 'public, max-age=300');
-        return res.redirect(302, realUrl);
+        return res.redirect(302, urlCheck.url);
     }
 
     // 🎬 HLS M3U8 SMART GATEWAY (Hỗ trợ đầy đủ HLS v6, Twitter video.twimg.com, relative URI, audio/video .m4s tách riêng)
-    const isM3u8Url = /\.m3u8(\?|#|$)/i.test(realUrl) || String(epSlug || '').toLowerCase().endsWith('.m3u8');
+    const isM3u8Url = /\.m3u8(\?|#|$)/i.test(urlCheck.url) || String(epSlug || '').toLowerCase().endsWith('.m3u8');
     if (isM3u8Url) {
         try {
-            const upstream = await axios({
+            const upstream = await fetchSafeUpstream(urlCheck.url, {
                 method: isHead ? 'head' : 'get',
-                url: realUrl,
                 headers: {
                     'User-Agent': req.headers['user-agent'] || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
                     'Accept': '*/*'
                 },
                 responseType: 'text',
-                timeout: 15000,
-                maxRedirects: 5,
-                httpAgent: streamHttpAgent,
-                httpsAgent: streamHttpsAgent,
-                validateStatus: status => status >= 200 && status < 400
+                timeout: UPSTREAM_HEADER_TIMEOUT_MS,
+                maxContentLength: MAX_M3U8_BYTES,
+                maxBodyLength: MAX_M3U8_BYTES
             });
 
-            res.setHeader('Access-Control-Allow-Origin', '*');
-            res.setHeader('Access-Control-Allow-Headers', 'Range, If-Range, Accept-Ranges, Content-Type, User-Agent');
-            res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges, Content-Type, ETag');
+            applyStreamCorsHeaders(req, res);
             res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
             res.setHeader('Cache-Control', 'public, max-age=120, no-transform');
             res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -281,7 +718,7 @@ async function handleStreamProxy(req, res) {
             }
 
             const bodyText = typeof upstream.data === 'string' ? upstream.data : String(upstream.data || '');
-            const finalUrl = (upstream.request && upstream.request.res && upstream.request.res.responseUrl) || realUrl;
+            const finalUrl = upstream._resolvedUrl || urlCheck.url;
             const acao = String(upstream.headers['access-control-allow-origin'] || '').trim();
             // Nếu CDN gốc mở CORS (*) và không chặn Referer, viết thẳng sang URL tuyệt đối để tải tối đa băng thông CDN.
             // Nếu CDN gốc khóa CORS hoặc chặn Referer (vd: video.twimg.com), bọc qua endpoint nội bộ có chữ ký HMAC để phát 100% mọi trình duyệt.
@@ -292,10 +729,10 @@ async function handleStreamProxy(req, res) {
         } catch (err) {
             console.error(`[StreamProxy:M3U8] Lỗi nạp playlist ${cleanSlug}:`, err.message);
             if (!res.headersSent) {
-                return res.status(502).json({
-                    error: 'HLS playlist gateway connection error',
-                    message: err.message
-                });
+                if (err && err.code === 'SSRF_BLOCKED') {
+                    return res.status(403).json({ error: 'Forbidden upstream target' });
+                }
+                return res.status(502).json({ error: 'Stream upstream unavailable' });
             }
             return;
         }
@@ -316,16 +753,13 @@ async function handleStreamProxy(req, res) {
             headers['user-agent'] = req.headers['user-agent'];
         }
 
-        const upstream = await axios({
+        const upstream = await fetchSafeUpstream(urlCheck.url, {
             method: isHead ? 'head' : 'get',
-            url: realUrl,
             headers,
             responseType: isHead ? 'text' : 'stream',
-            // Không đặt tổng timeout 25s cho stream đang phát vì iOS AVPlayer mở Range dài đọc dần theo tốc độ xem
-            timeout: isHead ? 15000 : 0,
-            httpAgent: streamHttpAgent,
-            httpsAgent: streamHttpsAgent,
-            validateStatus: status => status >= 200 && status < 400
+            // Header timeout 15s (socket sẽ được nâng sang idle timeout 30s ngay khi luồng stream bắt đầu)
+            timeout: UPSTREAM_HEADER_TIMEOUT_MS,
+            ...(isHead ? { maxContentLength: MAX_M3U8_BYTES, maxBodyLength: MAX_M3U8_BYTES } : {})
         });
 
         res.status(upstream.status);
@@ -353,17 +787,15 @@ async function handleStreamProxy(req, res) {
         // Content-Type mặc định video/mp4 nếu server upstream trả octet-stream
         const cType = upstream.headers['content-type'] || '';
         if (!cType || cType.includes('application/octet-stream')) {
-            if (realUrl.endsWith('.m3u8')) {
+            if (urlCheck.url.endsWith('.m3u8')) {
                 res.setHeader('Content-Type', 'application/vnd.apple.mpegurl');
             } else {
                 res.setHeader('Content-Type', 'video/mp4');
             }
         }
 
-        res.setHeader('Access-Control-Allow-Origin', '*');
-        res.setHeader('Access-Control-Allow-Headers', 'Range, If-Range, Accept-Ranges, Content-Type, User-Agent');
-        res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges, Content-Type, ETag');
-        res.setHeader('Vary', 'Range');
+        applyStreamCorsHeaders(req, res);
+        res.vary('Range');
         res.setHeader('Cache-Control', 'public, max-age=86400, no-transform');
         res.setHeader('X-Content-Type-Options', 'nosniff');
 
@@ -371,41 +803,22 @@ async function handleStreamProxy(req, res) {
             return res.end();
         }
 
-        upstream.data.on('error', (streamErr) => {
-            console.warn(`[StreamProxy] Upstream stream closed (${cleanSlug}):`, streamErr.message);
-            if (!res.headersSent) {
-                try { res.status(502).end(); } catch (e) {}
-            } else {
-                try { res.end(); } catch (e) {}
-            }
-        });
-
+        attachUpstreamStreamGuards(upstream, res, cleanSlug);
         upstream.data.pipe(res);
-
-        // Hủy luồng tải từ R2 nếu người dùng đóng tab / dừng xem
-        req.on('close', () => {
-            try {
-                if (upstream.data && typeof upstream.data.destroy === 'function') {
-                    upstream.data.destroy();
-                }
-            } catch (e) {}
-        });
 
     } catch (err) {
         console.error(`[StreamProxy] Lỗi proxy luồng phim ${cleanSlug}:`, err.message);
         if (!res.headersSent) {
-            return res.status(502).json({
-                error: 'Stream gateway connection error',
-                message: err.message
-            });
+            if (err && err.code === 'SSRF_BLOCKED') {
+                return res.status(403).json({ error: 'Forbidden upstream target' });
+            }
+            return res.status(502).json({ error: 'Stream upstream unavailable' });
         }
     }
 }
 
 router.use((req, res, next) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Headers', 'Range, Accept-Ranges, Content-Type, User-Agent');
-    res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges, Content-Type');
+    applyStreamCorsHeaders(req, res);
     if (req.method === 'OPTIONS') {
         res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
         res.setHeader('Access-Control-Max-Age', '86400');
