@@ -9,12 +9,14 @@ const {
     warmCommunityHubCache
 } = require('../lib/communityHub.service');
 
-// Gentle background warmup after server boot (.unref() so test scripts exit cleanly)
-const warmupTimer = setTimeout(() => {
-    warmCommunityHubCache();
-}, 3500);
-if (typeof warmupTimer.unref === 'function') {
-    warmupTimer.unref();
+// Gentle background warmup after server boot (disabled on dedicated tv-api node)
+if (process.env.TV_NODE_ROLE !== 'tv-api') {
+    const warmupTimer = setTimeout(() => {
+        warmCommunityHubCache();
+    }, 3500);
+    if (typeof warmupTimer.unref === 'function') {
+        warmupTimer.unref();
+    }
 }
 
 /**

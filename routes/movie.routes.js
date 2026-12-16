@@ -1381,8 +1381,11 @@ global.getLatestSeoFreshnessData = function () {
     };
 };
 
-// Khởi động làm mới cache Google Trends ngay khi server chạy
-setTimeout(() => { refreshTrending24hInBackground(); }, 1500);
+// Khởi động làm mới cache Google Trends ngay khi server chạy (tắt trên TV-API node chuyên dụng)
+if (process.env.TV_NODE_ROLE !== 'tv-api') {
+    const _trendBootTimer = setTimeout(() => { refreshTrending24hInBackground(); }, 1500);
+    if (typeof _trendBootTimer.unref === 'function') _trendBootTimer.unref();
+}
 
 router.get('/trending-24h', async (req, res) => {
     try {

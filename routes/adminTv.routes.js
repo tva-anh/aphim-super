@@ -2961,6 +2961,11 @@ router.post('/cache/clear', async (req, res) => {
         try { global.invalidateTvCatalogCaches?.(); } catch (_) {}
         try { global.invalidateStreamHiddenCache?.(); } catch (_) {}
         try { global.invalidateTaiAppCache?.(); } catch (_) {}
+        try {
+            if (typeof tvFleet.publishCatalogCacheInvalidation === 'function') {
+                tvFleet.publishCatalogCacheInvalidation({ scope: 'tv_all' });
+            }
+        } catch (_) {}
         invalidateOverviewCache();
 
         const clearedAt = new Date().toISOString();

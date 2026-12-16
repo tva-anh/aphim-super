@@ -12,6 +12,7 @@ const cors = require('cors');
 const axios = require('axios');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
+const { ipKeyGenerator } = rateLimit;
 const logger = require('./lib/logger');
 
 // ==========================================
@@ -541,17 +542,22 @@ app.get(['/assets/poster/:file', '/poster/:file'], async (req, res) => {
     }
 });
 
-// 2. Cấu hình Rate Limiter (Chống Spam / DDoS)
+// 2. Cấu hình Rate Limiter (Chống Spam / DDoS — dùng đúng IP thật sau Cloudflare + Nginx)
 const globalLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 phút
     max: 5000, // Giới hạn 5000 requests / 15 phút
     message: { status: false, message: 'Quá nhiều yêu cầu từ IP của bạn, vui lòng thử lại sau 15 phút.' },
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: (req) => {
+        const rawIp = tvFleet.extractClientIp(req) || req.ip || '127.0.0.1';
+        return typeof ipKeyGenerator === 'function' ? ipKeyGenerator(rawIp) : rawIp;
+    },
+    validate: { keyGeneratorIpFallback: false, xForwardedForHeader: false },
     skip: (req) => {
         // Tự động bỏ qua rate limit trên localhost / môi trường test nội bộ
         const host = req.hostname || '';
-        const ip = req.ip || req.connection?.remoteAddress || '';
+        const ip = tvFleet.extractClientIp(req) || req.ip || req.connection?.remoteAddress || '';
         return host === 'localhost' || host === '127.0.0.1' || ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
     }
 });
@@ -592,8 +598,13 @@ function isAllowedCorsOrigin(rawOrigin) {
         return true;
     }
 
-    // Cho phép localhost / 127.0.0.1 mọi cổng cho môi trường dev
-    if (/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/i.test(normalized)) {
+    // Cho phép preview URL của Cloudflare Pages (*.pages.dev)
+    if (/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+pages\.dev$/i.test(normalized)) {
+        return true;
+    }
+
+    // Cho phép http/https localhost & 127.0.0.1 (dev + Capacitor Android WebView)
+    if (/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/i.test(normalized)) {
         return true;
     }
 
@@ -609,8 +620,22 @@ app.use(cors({
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'If-None-Match', 'X-Requested-With', 'Range', 'x-tv-id', 'x-tv-hardware-id', 'x-tv-app-build', 'x-tv-app-version'],
-    exposedHeaders: ['ETag']
+    allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'If-None-Match',
+        'If-Range',
+        'Accept-Ranges',
+        'Cache-Control',
+        'X-Requested-With',
+        'Range',
+        'x-tv-id',
+        'x-tv-device-id',
+        'x-tv-hardware-id',
+        'x-tv-app-build',
+        'x-tv-app-version'
+    ],
+    exposedHeaders: ['ETag', 'Content-Range', 'Content-Length', 'Accept-Ranges']
 }));
 
 // P1-4: Scoped body limits — strict 32kb cho /api/tv, 100mb chỉ cho Admin & Upload, mặc định toàn cục 2mb chống OOM
@@ -749,14 +774,17 @@ app.get('/tv-activate', async (req, res) => {
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
-    res.json({
-        success: true,
-        status: 'online',
+    const mongoose = require('mongoose');
+    const mongoReady = mongoose.connection && mongoose.connection.readyState === 1;
+    res.status(mongoReady ? 200 : 503).json({
+        success: mongoReady,
+        status: mongoReady ? 'online' : 'degraded',
         nodeRole: TV_NODE_ROLE,
         timestamp: new Date().toISOString(),
         services: {
             supabase: '✅',
-            mongodb: '✅',
+            mongodb: mongoReady ? '✅' : '❌',
+            mongodbReadyState: mongoose.connection ? mongoose.connection.readyState : 0,
             firebase: '✅ (client-side)',
             redisBus: tvFleet.getRedisBusStatus()
         }
@@ -2717,6 +2745,7 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
 
         const cachedM3u8 = m3u8Cache.get(cacheKey);
         if (cachedM3u8 && (Date.now() - cachedM3u8.time < 30 * 60 * 1000)) {
+            res.removeHeader('Access-Control-Allow-Credentials');
             res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
             res.setHeader('Access-Control-Allow-Origin', '*');
             res.setHeader('Access-Control-Allow-Headers', '*');
@@ -2754,6 +2783,7 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
             headers
         });
 
+        res.removeHeader('Access-Control-Allow-Credentials');
         res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Headers', '*');
@@ -2894,7 +2924,7 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
                             if (isMapTag && !isPlaylist) {
                                 return `URI="/api/proxy/media/init.mp4?url=${encodeURIComponent(absUri)}${sigParam}"`;
                             }
-                            if (!isPlaylist && ((absUri.includes('vicdn.cc') && !isAppleNative) || absUri.includes('kvp726.com') || absUri.includes('kkphim'))) {
+                            if (!isPlaylist && ((absUri.includes('vicdn.cc') && !isAppleNative) || /kvp\d+\./i.test(absUri) || absUri.includes('kkphim'))) {
                                 return `URI="${absUri}"`;
                             }
                             const endpoint = isPlaylist ? '/api/proxy/m3u8' : (absUri.includes('vicdn.cc') ? '/api/proxy/media/seg.m4s' : '/api/proxy/media');
@@ -2912,8 +2942,8 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
                 const sigParam = `&sig=${signProxyUrl(absUrl)}`;
 
                 const isPlaylist = absUrl.includes('.m3u8') || absUrl.includes('format=m3u8') || absUrl.includes('media=');
-                // ⚡ Desktop & Android (hls.js): tải trực tiếp từ CDN vicdn.cc; Riêng iPhone/Safari (isAppleNative): đi qua /api/proxy/media/seg.m4s để đổi image/png -> video/mp4
-                if (!isPlaylist && ((absUrl.includes('vicdn.cc') && !isAppleNative) || absUrl.includes('kvp726.com') || absUrl.includes('kkphim'))) {
+                // ⚡ Desktop & Android (hls.js): tải trực tiếp từ CDN vicdn.cc, kvp*.com, kkphim; Riêng iPhone/Safari (isAppleNative): đi qua /api/proxy/media/seg.m4s để đổi image/png -> video/mp4
+                if (!isPlaylist && ((absUrl.includes('vicdn.cc') && !isAppleNative) || /kvp\d+\./i.test(absUrl) || absUrl.includes('kkphim'))) {
                     rewritten.push(absUrl);
                     continue;
                 }
@@ -3001,6 +3031,7 @@ app.get(['/api/proxy/media', '/api/proxy/media/:filename', '/api/bilingual/media
         });
 
         res.status(upstream.status);
+        res.removeHeader('Access-Control-Allow-Credentials');
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, Accept');
 
@@ -3114,6 +3145,7 @@ app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
         try {
             const cachedVtt = fs.readFileSync(diskCachePath, 'utf8');
             if (cachedVtt && cachedVtt.length > 20) {
+                res.removeHeader('Access-Control-Allow-Credentials');
                 res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
                 res.setHeader('Access-Control-Allow-Origin', '*');
                 res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800, immutable');
@@ -3165,6 +3197,7 @@ app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
         if (typeof data === 'string' && data.length > 20) {
             // Lưu vĩnh viễn vào ổ cứng để lần sau không bao giờ sợ sập nguồn
             fs.writeFile(diskCachePath, data, 'utf8', () => {});
+            res.removeHeader('Access-Control-Allow-Credentials');
             res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
             res.setHeader('Access-Control-Allow-Origin', '*');
             res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800, immutable');
@@ -3193,6 +3226,7 @@ app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
             });
             if (response.data && typeof response.data === 'string' && response.data.length > 20) {
                 fs.writeFile(diskCachePath, response.data, 'utf8', () => {});
+                res.removeHeader('Access-Control-Allow-Credentials');
                 res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
                 res.setHeader('Access-Control-Allow-Origin', '*');
                 res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800, immutable');
@@ -3206,6 +3240,7 @@ app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
         try {
             const cachedVtt = fs.readFileSync(diskCachePath, 'utf8');
             if (cachedVtt) {
+                res.removeHeader('Access-Control-Allow-Credentials');
                 res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
                 res.setHeader('Access-Control-Allow-Origin', '*');
                 res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800, immutable');
@@ -7895,6 +7930,7 @@ app.post('/api/admin/cache/clear', requireAdmin, (req, res) => {
     try { global.invalidateTvCatalogCaches?.(); } catch (_) {}
     try { global.invalidateStreamHiddenCache?.(); } catch (_) {}
     try { global.invalidateTaiAppCache?.(); } catch (_) {}
+    try { tvFleet.publishCatalogCacheInvalidation?.({ scope: 'all' }); } catch (_) {}
     console.log('🧹 [ADMIN] Đã xóa cache hệ thống!');
     res.json({ success: true, message: 'Đã xóa cache thành công!' });
 });
@@ -7915,22 +7951,18 @@ server.listen(PORT, () => {
     }
 
     if (IS_TV_API_NODE) {
-        console.log('📺 [TV-API Node] Chạy chế độ chuyên dụng Smart TV Gateway — bỏ qua các tác vụ web SSR & IndexNow để tiết kiệm RAM/CPU.');
-        // Chỉ nạp cache public settings nhẹ và đồng bộ catalog song ngữ định kỳ
+        console.log('📺 [TV-API Node] Chạy chế độ chuyên dụng Smart TV Gateway — đã tắt toàn bộ crawler/SSR/IndexNow để tối ưu RAM/CPU.');
         setTimeout(() => {
             if (typeof global.prewarmPublicSettingsCache === 'function') {
                 global.prewarmPublicSettingsCache();
             }
         }, 300);
-        setInterval(async () => {
+        // Giữ đồng bộ Supabase Realtime cho hồ sơ VIP/Khóa tài khoản trên TV-API node
+        setTimeout(() => {
             try {
-                const { syncBilingualCatalog } = require('./lib/bilingual.service');
-                const count = await syncBilingualCatalog();
-                console.log(`[TV-API Auto Sync Bilingual] 🔄 Cập nhật định kỳ: ${count} phim song ngữ.`);
-            } catch (e) {
-                console.warn('[TV-API Auto Sync Bilingual] ⚠️ Lỗi:', e.message);
-            }
-        }, 12 * 60 * 60 * 1000);
+                initCrossInstanceProfileRealtime();
+            } catch (_) {}
+        }, 1200);
         return;
     }
 

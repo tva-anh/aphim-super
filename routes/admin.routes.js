@@ -43,6 +43,12 @@ function invalidateUserSyncCaches(userId) {
         if (typeof global.invalidateCommunityHubCache === 'function') global.invalidateCommunityHubCache();
         if (typeof global.invalidateHomeShowcaseCommentsCache === 'function') global.invalidateHomeShowcaseCommentsCache();
         if (typeof global.clearLeaderboardMetaCache === 'function') global.clearLeaderboardMetaCache();
+        if (userId) {
+            const tvFleet = require('../lib/tvFleet.service');
+            if (typeof tvFleet.invalidateUserTvCache === 'function') {
+                tvFleet.invalidateUserTvCache(userId);
+            }
+        }
     } catch (_) {}
 }
 
@@ -2752,6 +2758,12 @@ function invalidateMovieVisibilityCaches(slug = '') {
     } catch (_) {}
     try { global.invalidateTvCatalogCaches?.(slug || undefined); } catch (_) {}
     try { global.invalidateStreamHiddenCache?.(); } catch (_) {}
+    try {
+        const tvFleet = require('../lib/tvFleet.service');
+        if (typeof tvFleet.publishCatalogCacheInvalidation === 'function') {
+            tvFleet.publishCatalogCacheInvalidation({ scope: 'movies_visibility', slug: String(slug || '').trim().toLowerCase() });
+        }
+    } catch (_) {}
 }
 
 // GET /api/admin/movies/control — Lấy toàn bộ danh sách DMCA, Ẩn, và Ghim

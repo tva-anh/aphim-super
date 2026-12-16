@@ -45,7 +45,8 @@ let sitemapCache = createEmptySitemapCache();
 let isRefreshingSitemaps = false;
 let inFlightBuildPromise = null;
 
-// Chỉ nạp disk cache nếu khớp đúng SITEMAP_SCHEMA_VERSION (tránh phục vụ cache v3 cũ chứa query-string)
+// Chỉ nạp disk cache nếu khớp đúng SITEMAP_SCHEMA_VERSION (bỏ qua trên TV-API node để tiết kiệm RAM)
+if (process.env.TV_NODE_ROLE !== 'tv-api') {
 try {
     if (fs.existsSync(SITEMAP_CACHE_FILE)) {
         const diskData = JSON.parse(fs.readFileSync(SITEMAP_CACHE_FILE, 'utf8'));
@@ -69,6 +70,7 @@ try {
     }
 } catch (e) {
     console.warn('[SEO Cache] Chưa có cache đĩa hoặc file cache bị hỏng:', e.message);
+}
 }
 
 // Danh sách phim bị chặn (DMCA/Vi phạm) — đồng bộ thêm từ moviesControl

@@ -149,10 +149,10 @@ function resolveAllowedStreamOrigin(originHeader) {
         ) {
             return raw;
         }
-        // Preview deployments (Vercel / Netlify) cho TV & web staging builds
+        // Preview deployments (Cloudflare Pages / Vercel / Netlify) cho TV & web staging builds
         if (
             u.protocol === 'https:' &&
-            /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:vercel\.app|netlify\.app)$/i.test(h)
+            /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:pages\.dev|vercel\.app|netlify\.app)$/i.test(h)
         ) {
             return raw;
         }

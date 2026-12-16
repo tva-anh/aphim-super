@@ -632,6 +632,15 @@ const _tvUserTierCache = new Map();
 const TV_USER_TIER_CACHE_TTL_MS = 5 * 60 * 1000;
 const TV_USER_TIER_CACHE_MAX = 10000;
 
+global.clearTvUserTierCache = (userId) => {
+    const key = String(userId || '').trim();
+    if (key) {
+        _tvUserTierCache.delete(key);
+    } else {
+        _tvUserTierCache.clear();
+    }
+};
+
 function cacheTvUserTier(userId, info) {
     const key = String(userId || '').trim();
     if (!key || !info) return;
@@ -5439,6 +5448,24 @@ router.get('/home', tvCatalogLimiter, async (req, res) => {
 // ==========================================
 // 5. TV MOVIE DETAIL (Bulletproof Cross-CDN Resolver + Custom R2 + Bilingual + Related)
 // ==========================================
+function trustMediaUrlOrProxyTarget(rawUrl) {
+    const clean = String(rawUrl || '').trim();
+    if (!clean) return;
+    try {
+        if (/\/api\/proxy\/(?:m3u8|vtt|media)\b|\/api\/bilingual\/(?:vtt|stream)\b/i.test(clean)) {
+            const parsed = new URL(clean, 'https://tv-api.aphim.store');
+            const inner = parsed.searchParams.get('url');
+            if (inner && /^https?:\/\//i.test(inner)) {
+                trustUpstreamHost(inner);
+                return;
+            }
+        }
+        if (/^https?:\/\//i.test(clean)) {
+            trustUpstreamHost(clean);
+        }
+    } catch (_) {}
+}
+
 function normalizeSubtitleTracks(rawSubs, apiOrigin, epSlug = '') {
     if (!Array.isArray(rawSubs)) return [];
     const out = [];
@@ -5447,9 +5474,9 @@ function normalizeSubtitleTracks(rawSubs, apiOrigin, epSlug = '') {
         if (!s) continue;
         const url = resolveTvMediaUrl(s.url || s.src || s.direct_url || '', apiOrigin);
         if (!url) continue;
-        if (/^https:\/\//i.test(url)) trustUpstreamHost(url);
+        trustMediaUrlOrProxyTarget(url);
         const directUrl = s.direct_url ? resolveTvMediaUrl(s.direct_url, apiOrigin) : url;
-        if (/^https:\/\//i.test(directUrl)) trustUpstreamHost(directUrl);
+        trustMediaUrlOrProxyTarget(directUrl);
         const lang = String(s.language || s.lang || s.srclang || 'vi').toLowerCase().trim();
         const key = `${lang}|${url}`;
         if (seen.has(key)) continue;
@@ -5478,7 +5505,7 @@ function normalizeEpisodeServers(servers, apiOrigin) {
                 const linkM3u8 = resolveTvMediaUrl(ep.link_m3u8 || '', apiOrigin);
                 const linkEmbed = resolveTvMediaUrl(ep.link_embed || '', apiOrigin);
                 if (!linkM3u8 && !linkEmbed) return null;
-                if (/^https:\/\//i.test(linkM3u8)) trustUpstreamHost(linkM3u8);
+                trustMediaUrlOrProxyTarget(linkM3u8);
                 return {
                     name: epName,
                     slug: epSlug,
