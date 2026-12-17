@@ -31,6 +31,12 @@
         --showcase-ambient-color: rgba(245, 158, 11, 0.35);
         --showcase-ambient-sub: rgba(217, 119, 6, 0.15);
         --showcase-border-color: rgba(255, 255, 255, 0.95);
+        /* Kích thước thống nhất cho MỌI thẻ (100% GPU transform scale/translate3d, 0 layout thrashing khi lướt) */
+        --sc-center-w: clamp(180px, 54vw, 232px);
+        --sc-center-h: clamp(282px, 84.5vw, 362px);
+        --sc-side-scale: 0.805;
+        /* Fallback CSS chính xác 12px/16px trước khi JS ResizeObserver sync tức thì theo track.clientWidth */
+        --sc-side-x: clamp(76px, calc(50vw - 16px - 0.405 * var(--sc-center-w)), 142px);
     }
 
     /* Topbar with "Đề xuất" Capsule Pill */
@@ -74,77 +80,79 @@
     .showcase-3d-stage {
         position: relative;
         width: 100%;
-        height: clamp(352px, 88vw, 396px);
-        perspective: 800px;
-        -webkit-perspective: 800px;
-        perspective-origin: 50% 50%;
-        -webkit-perspective-origin: 50% 50%;
+        height: calc(var(--sc-center-h) + 28px);
         display: flex;
         align-items: center;
         justify-content: center;
         touch-action: pan-y !important;
         z-index: 2;
-        overflow: visible !important; /* 🔥 KHÔNG KHUẤT TRÊN DƯỚI: Giữ trọn vẹn bo góc 22px và hào quang thẻ bài 3D */
+        overflow: visible !important; /* 🔥 KHÔNG KHUẤT TRÊN DƯỚI: Giữ trọn vẹn bo góc 24px và hào quang thẻ bài 3D */
         max-width: 100% !important;
         margin: 4px auto 11px auto;
+        contain: layout style;
     }
 
-    /* Ambient Spotlight Background BÊN TRONG STAGE (Chỉ phủ quanh poster phim bên trên) */
+    /* Ambient Spotlight Background BÊN TRONG STAGE (Radial mềm sẵn không dùng filter:blur 44px -> 100% nhẹ GPU) */
     .showcase-3d-ambient-light {
         position: absolute;
         top: 50%;
         left: 50%;
-        transform: translate(-50%, -50%) translateZ(0);
-        width: 360px;
-        height: 330px;
-        max-height: 330px;
-        background: radial-gradient(ellipse at 50% 50%, var(--showcase-ambient-color, rgba(245, 158, 11, 0.35)) 0%, var(--showcase-ambient-sub, rgba(217, 119, 6, 0.12)) 46%, transparent 75%);
-        filter: blur(44px) !important;
+        transform: translate3d(-50%, -50%, 0);
+        width: min(400px, 108%);
+        height: 360px;
+        max-height: 360px;
+        background: radial-gradient(ellipse at 50% 50%, var(--showcase-ambient-color, rgba(245, 158, 11, 0.32)) 0%, var(--showcase-ambient-sub, rgba(217, 119, 6, 0.12)) 42%, transparent 72%);
         pointer-events: none;
         z-index: 0;
-        transition: background 0.6s cubic-bezier(0.4, 0, 0.2, 1);
-        opacity: 0.95;
+        opacity: 0.92;
         contain: strict;
     }
 
     .showcase-3d-card-track {
         position: relative;
         width: 100%;
+        max-width: 480px;
         height: 100%;
+        margin: 0 auto;
         display: flex;
         align-items: center;
         justify-content: center;
-        transform-style: preserve-3d;
-        -webkit-transform-style: preserve-3d;
         z-index: 2;
         overflow: visible !important;
+        touch-action: pan-y;
+        contain: layout style;
     }
 
-    /* Individual 3D Poster Card (Hình to rõ, viền mỏng trắng tinh tế + 100% Bleed in all 4 rounded corners) */
+    /* Khi Physics Spring Engine 120FPS đã khởi chạy: tắt CSS transition để JS rAF chạy liền mạch 0 khựng, 0 handoff */
+    .showcase-3d-card-track.is-physics-ready .showcase-3d-card,
+    .showcase-3d-card-track.is-dragging .showcase-3d-card,
+    .showcase-3d-card-track.is-resizing .showcase-3d-card {
+        transition: none !important;
+    }
+
+    /* Individual 3D Poster Card: Căn giữa bằng margin âm (0 calc() mỗi frame) + 100% GPU transform & opacity thuần */
     .showcase-3d-card {
         position: absolute;
         top: 50%;
         left: 50%;
+        margin-left: calc(var(--sc-center-w) * -0.5);
+        margin-top: calc(var(--sc-center-h) * -0.5);
         transform-origin: center center;
         -webkit-transform-origin: center center;
-        width: clamp(190px, 51vw, 218px);
-        height: clamp(298px, 80vw, 340px);
-        border-radius: 22px;
+        width: var(--sc-center-w);
+        height: var(--sc-center-h);
+        border-radius: 24px;
         overflow: hidden;
         -webkit-backface-visibility: hidden;
         backface-visibility: hidden;
-        transform-style: preserve-3d;
-        -webkit-transform-style: preserve-3d;
         cursor: pointer;
-        transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), 
-                    opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), 
-                    box-shadow 0.6s cubic-bezier(0.22, 1, 0.36, 1),
-                    border-color 0.45s ease;
-        will-change: transform, opacity, box-shadow;
+        -webkit-tap-highlight-color: transparent;
+        will-change: transform, opacity;
         background: #0d0f18;
         box-sizing: border-box;
-        border: 1.8px solid rgba(255, 255, 255, 0.65);
-        isolation: isolate;
+        border: 1.5px solid rgba(255, 255, 255, 0.52);
+        box-shadow: 0 14px 28px -6px rgba(0, 0, 0, 0.45);
+        contain: layout paint style;
     }
 
     .showcase-3d-card img {
@@ -155,156 +163,87 @@
         display: block !important;
         border-radius: inherit !important;
         -webkit-border-radius: inherit !important;
-        image-rendering: -webkit-optimize-contrast !important;
-        image-rendering: high-quality !important;
-        filter: brightness(1.08) contrast(1.04) !important;
         -webkit-transform: translateZ(0) !important;
         transform: translateZ(0) !important;
         pointer-events: none;
+        user-select: none;
+        -webkit-user-drag: none;
     }
 
-    /* State 0: Active / Center Card (Hình lớn nổi bật + Bọc viền mỏng trắng sắc nét + Ánh xạ hào quang) */
+    /* State 0: Active / Center Card (SSR First Paint + semantic highlight, đồng nhất shadow nhẹ GPU không repaint khi lướt) */
     .showcase-3d-card.is-center {
-        transform: translate(-50%, -50%) !important;
-        -webkit-transform: translate(-50%, -50%) !important;
-        transform-style: flat !important;
-        -webkit-transform-style: flat !important;
-        width: clamp(202px, 54vw, 230px) !important;
-        height: clamp(316px, 84vw, 360px) !important;
-        will-change: auto !important;
+        transform: translate3d(0px, 0px, 0) perspective(800px) rotateY(0deg) scale(1);
+        -webkit-transform: translate3d(0px, 0px, 0) perspective(800px) rotateY(0deg) scale(1);
         opacity: 1;
         z-index: 30;
-        border: 2px solid rgba(255, 255, 255, 0.95) !important;
-        border-radius: 24px !important;
-        box-shadow: 0 26px 54px -10px rgba(0, 0, 0, 0.65), 
-                    0 10px 22px -4px rgba(0, 0, 0, 0.35),
-                    0 0 35px var(--showcase-glow-color, rgba(245, 158, 11, 0.45)),
-                    inset 0 1.5px 2px 0 rgba(255, 255, 255, 0.95),
-                    inset 0 -1.5px 2px 0 rgba(0, 0, 0, 0.25) !important;
+        pointer-events: auto;
+        border-color: rgba(255, 255, 255, 0.95);
     }
 
-    /* State -1: Left Card (Cân lề 2 bên đối xứng hoàn hảo, độ lồi & lề mép cân bằng tuyệt đối) */
+    /* State -1: Left Card (Mép ngoài trái thẳng 12.0px cùng lưới phim) */
     .showcase-3d-card.is-left {
-        transform: translate3d(calc(-50% - 96px), -50%, -42px) scale(0.85) rotateY(7deg);
-        opacity: 0.82;
+        transform: translate3d(calc(var(--sc-side-x) * -1), 0px, 0) perspective(800px) rotateY(7deg) scale(var(--sc-side-scale));
+        -webkit-transform: translate3d(calc(var(--sc-side-x) * -1), 0px, 0) perspective(800px) rotateY(7deg) scale(var(--sc-side-scale));
+        opacity: 0.92;
         z-index: 20;
-        border: 1.5px solid rgba(255, 255, 255, 0.45) !important;
-        border-radius: 20px !important;
-        box-shadow: 0 16px 36px rgba(0, 0, 0, 0.48), 0 0 1px rgba(255, 255, 255, 0.20);
-        filter: brightness(0.82) contrast(0.95);
+        pointer-events: auto;
+        border-color: rgba(255, 255, 255, 0.45);
     }
 
-    /* State +1: Right Card (Cân lề 2 bên đối xứng hoàn hảo, độ lồi & lề mép cân bằng tuyệt đối) */
+    /* State +1: Right Card (Mép ngoài phải thẳng 12.0px cùng lưới phim) */
     .showcase-3d-card.is-right {
-        transform: translate3d(calc(-50% + 96px), -50%, -42px) scale(0.85) rotateY(-7deg);
-        opacity: 0.82;
+        transform: translate3d(var(--sc-side-x), 0px, 0) perspective(800px) rotateY(-7deg) scale(var(--sc-side-scale));
+        -webkit-transform: translate3d(var(--sc-side-x), 0px, 0) perspective(800px) rotateY(-7deg) scale(var(--sc-side-scale));
+        opacity: 0.92;
         z-index: 20;
-        border: 1.5px solid rgba(255, 255, 255, 0.45) !important;
-        border-radius: 20px !important;
-        box-shadow: 0 16px 36px rgba(0, 0, 0, 0.48), 0 0 1px rgba(255, 255, 255, 0.20);
-        filter: brightness(0.82) contrast(0.95);
+        pointer-events: auto;
+        border-color: rgba(255, 255, 255, 0.45);
     }
 
     /* State -2: Far Left */
     .showcase-3d-card.is-far-left {
-        transform: translate3d(calc(-50% - 210px), -50%, -120px) scale(0.62) rotateY(16deg);
+        transform: translate3d(calc(var(--sc-side-x) * -1.40), 0px, 0) perspective(800px) rotateY(15deg) scale(0.62);
+        -webkit-transform: translate3d(calc(var(--sc-side-x) * -1.40), 0px, 0) perspective(800px) rotateY(15deg) scale(0.62);
         opacity: 0;
         z-index: 10;
         pointer-events: none;
-        visibility: hidden !important;
     }
 
     /* State +2: Far Right */
     .showcase-3d-card.is-far-right {
-        transform: translate3d(calc(-50% + 210px), -50%, -120px) scale(0.62) rotateY(-16deg);
+        transform: translate3d(calc(var(--sc-side-x) * 1.40), 0px, 0) perspective(800px) rotateY(-15deg) scale(0.62);
+        -webkit-transform: translate3d(calc(var(--sc-side-x) * 1.40), 0px, 0) perspective(800px) rotateY(-15deg) scale(0.62);
         opacity: 0;
         z-index: 10;
         pointer-events: none;
-        visibility: hidden !important;
     }
 
-    /* Responsive: Large Mobile (410px - 480px: iPhone 16/15/14 Pro Max, Plus, Galaxy Ultra) */
     @media (max-width: 480px) {
-        .showcase-3d-stage {
-            height: 366px;
-            overflow: visible !important;
-        }
-        .showcase-3d-card {
-            width: 204px;
-            height: 314px;
-            border-radius: 20px;
-        }
-        .showcase-3d-card.is-left {
-            transform: translate3d(calc(-50% - 94px), -50%, -40px) scale(0.85) rotateY(7deg);
-        }
-        .showcase-3d-card.is-right {
-            transform: translate3d(calc(-50% + 94px), -50%, -40px) scale(0.85) rotateY(-7deg);
+        #mobile3DShowcaseSection {
+            --sc-side-x: clamp(74px, calc(50vw - 12px - 0.405 * var(--sc-center-w)), 142px);
         }
     }
 
-    /* Responsive: Standard Mobile (381px - 410px: iPhone 16/15 Pro, 14/13/12, Galaxy S24/S23) */
-    @media (max-width: 410px) {
-        .showcase-3d-stage {
-            height: 352px;
-            overflow: visible !important;
-        }
-        .showcase-3d-card {
-            width: 192px;
-            height: 298px;
-            border-radius: 20px;
-        }
-        .showcase-3d-card.is-left {
-            transform: translate3d(calc(-50% - 88px), -50%, -38px) scale(0.85) rotateY(6deg);
-        }
-        .showcase-3d-card.is-right {
-            transform: translate3d(calc(-50% + 88px), -50%, -38px) scale(0.85) rotateY(-6deg);
-        }
-    }
-
-    /* Responsive: Compact Mobile (345px - 380px: iPhone SE, 12/13 Mini, Galaxy A) */
-    @media (max-width: 380px) {
-        .showcase-3d-stage {
-            height: 334px;
-            overflow: visible !important;
-        }
-        .showcase-3d-card {
-            width: 178px;
-            height: 278px;
-            border-radius: 18px;
-        }
-        .showcase-3d-card.is-left {
-            transform: translate3d(calc(-50% - 82px), -50%, -36px) scale(0.84) rotateY(6deg);
-        }
-        .showcase-3d-card.is-right {
-            transform: translate3d(calc(-50% + 82px), -50%, -36px) scale(0.84) rotateY(-6deg);
-        }
-    }
-
-    /* Responsive: Ultra-compact Mobile (<= 344px) */
+    /* Ultra-compact Mobile (<= 344px) */
     @media (max-width: 344px) {
-        .showcase-3d-stage {
-            height: 304px;
-            overflow: visible !important;
+        #mobile3DShowcaseSection {
+            --sc-center-w: 176px;
+            --sc-center-h: 276px;
+            --sc-side-x: calc(50vw - 12px - 71.3px);
         }
         .showcase-3d-card {
-            width: 162px;
-            height: 254px;
-            border-radius: 16px;
-        }
-        .showcase-3d-card.is-left {
-            transform: translate3d(calc(-50% - 82px), -50%, -34px) scale(0.83) rotateY(6deg);
-        }
-        .showcase-3d-card.is-right {
-            transform: translate3d(calc(-50% + 82px), -50%, -34px) scale(0.83) rotateY(-6deg);
+            border-radius: 20px;
         }
     }
 
     .showcase-3d-card.is-hidden {
         opacity: 0;
-        transform: translate3d(-50%, -50%, -220px) scale(0.5);
+        transform: translate3d(0px, 0px, 0) scale(0.5);
+        -webkit-transform: translate3d(0px, 0px, 0) scale(0.5);
         z-index: 0;
         pointer-events: none;
-        visibility: hidden !important;
+        visibility: hidden;
+        will-change: auto;
     }
 
     /* ─── MOVIE INFORMATION PANEL (KHÔNG ÁNH XẠ, GIỮ BỐ CỤC GỌN CÂN ĐỐI) ─── */
@@ -669,7 +608,7 @@
         height: 6px;
         border-radius: 50%;
         background: rgba(255, 255, 255, 0.24);
-        transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+        transition: width 0.15s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.15s ease-out;
         cursor: pointer;
     }
 
@@ -689,37 +628,31 @@ html.light-mode #mobile3DShowcaseSection {
 }
 
 html.light-mode .showcase-top-pill {
-    background: rgba(255, 255, 255, 0.85) !important;
-    backdrop-filter: blur(12px) !important;
-    -webkit-backdrop-filter: blur(12px) !important;
+    background: rgba(255, 255, 255, 0.92) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     color: #1c1917 !important;
     box-shadow: 0 2px 8px rgba(78, 64, 45, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
     border: 1px solid rgba(215, 202, 183, 0.75) !important;
 }
 
 html.light-mode .showcase-3d-ambient-light {
-    background: radial-gradient(ellipse at 50% 50%, var(--showcase-ambient-color, rgba(217, 119, 6, 0.22)) 0%, var(--showcase-ambient-sub, rgba(217, 119, 6, 0.08)) 48%, transparent 75%) !important;
-    filter: blur(46px) !important;
+    background: radial-gradient(ellipse at 50% 50%, var(--showcase-ambient-color, rgba(217, 119, 6, 0.20)) 0%, var(--showcase-ambient-sub, rgba(217, 119, 6, 0.07)) 44%, transparent 72%) !important;
     opacity: 0.85 !important;
 }
 
+html.light-mode .showcase-3d-card {
+    box-shadow: 0 14px 26px -6px rgba(45, 30, 15, 0.20);
+}
+
 html.light-mode .showcase-3d-card.is-center {
-    border: 2px solid rgba(255, 255, 255, 0.98) !important;
-    border-radius: 24px !important;
-    box-shadow: 0 24px 50px -10px rgba(45, 30, 15, 0.24), 
-                0 10px 22px -4px rgba(78, 64, 45, 0.12),
-                0 0 32px var(--showcase-glow-color, rgba(217, 119, 6, 0.25)),
-                inset 0 1.5px 2px 0 rgba(255, 255, 255, 0.98),
-                inset 0 -1.5px 2px 0 rgba(78, 64, 45, 0.15) !important;
+    border-color: rgba(255, 255, 255, 0.98);
 }
 
 html.light-mode .showcase-3d-card.is-left,
 html.light-mode .showcase-3d-card.is-right {
-    border: 1.5px solid rgba(180, 140, 100, 0.28) !important;
-    border-radius: 20px !important;
-    box-shadow: 0 14px 28px rgba(78, 64, 45, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.06) !important;
-    opacity: 0.86 !important;
-    filter: brightness(0.90) contrast(0.96) !important;
+    border-color: rgba(180, 140, 100, 0.30);
+    opacity: 0.92;
 }
 
 html.light-mode .showcase-3d-title {

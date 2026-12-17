@@ -223,6 +223,31 @@ const io = new Server(server, {
 });
 app.set('io', io);
 
+// Cross-worker / cross-VPS Socket.IO relay cho Web Announcements (nhận từ tvFleet Redis Pub/Sub)
+global.relayWebSystemNotificationFromRedis = function relayWebSystemNotificationFromRedis(msg = {}) {
+    try {
+        if (!io || !msg || typeof msg !== 'object') return false;
+        const eventName = String(msg.eventName || 'SYSTEM_NOTIFICATION').trim();
+        const payload = (msg.payload && typeof msg.payload === 'object') ? msg.payload : {};
+        if (eventName === 'NEW_NOTIFICATION' && Array.isArray(msg.targetUserIds) && msg.targetUserIds.length > 0) {
+            for (const rawUid of msg.targetUserIds) {
+                const uid = String(rawUid || '').trim();
+                if (!uid) continue;
+                io.to(`user:${uid}`).to(`user_${uid}`).emit('NEW_NOTIFICATION', payload);
+            }
+            return true;
+        }
+        if (eventName === 'SYSTEM_NOTIFICATION') {
+            io.emit('SYSTEM_NOTIFICATION', payload);
+            return true;
+        }
+        return false;
+    } catch (err) {
+        console.warn('[Socket.io] relayWebSystemNotificationFromRedis warning:', err.message);
+        return false;
+    }
+};
+
 async function verifySocketJwt(rawToken) {
     if (!rawToken || typeof rawToken !== 'string') return null;
     const token = rawToken.replace(/^Bearer\s+/i, '').trim();
@@ -605,6 +630,14 @@ app.use(express.static(path.join(__dirname, 'public'), {
     etag: true,
     lastModified: true,
     setHeaders: (res, filePath) => {
+        const baseName = path.basename(String(filePath || '')).toLowerCase();
+        if (baseName === 'service-worker.js' || baseName === 'sw.js') {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.setHeader('CDN-Cache-Control', 'no-store');
+            res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+            res.setHeader('Pragma', 'no-cache');
+            return;
+        }
         if (/\.(css|js|woff2|woff|ttf|png|jpg|jpeg|webp|svg|ico)$/i.test(filePath)) {
             const req = res.req;
             const hasVersionQuery = Boolean(
@@ -5634,9 +5667,52 @@ let cachedMobile3DShowcase = null;
 let cachedMobile3DShowcaseTime = 0;
 let mobile3DShowcaseInFlight = null;
 
+let cachedMobile3DAutoSlide = null;
+let cachedMobile3DAutoSlideTime = 0;
+let mobile3DAutoSlideInFlight = null;
+
+function refreshMobile3DAutoSlideFromDb() {
+    if (mobile3DAutoSlideInFlight) return mobile3DAutoSlideInFlight;
+    const fallbackAuto = { enabled: true, interval: 5 };
+    mobile3DAutoSlideInFlight = withSsrTimeout((async () => {
+        try {
+            const { data: row } = await supabaseAdmin
+                .from('system_settings')
+                .select('value')
+                .eq('key', 'mobile_3d_autoslide')
+                .maybeSingle();
+
+            if (row && row.value && typeof row.value === 'object') {
+                const parsedInterval = parseInt(row.value.interval, 10);
+                cachedMobile3DAutoSlide = {
+                    enabled: typeof row.value.enabled === 'boolean' ? row.value.enabled : true,
+                    interval: Math.min(10, Math.max(3, !isNaN(parsedInterval) ? parsedInterval : 5))
+                };
+                cachedMobile3DAutoSlideTime = Date.now();
+                return cachedMobile3DAutoSlide;
+            }
+        } catch (e) {}
+        return cachedMobile3DAutoSlide || fallbackAuto;
+    })(), 3500, cachedMobile3DAutoSlide || fallbackAuto).finally(() => { mobile3DAutoSlideInFlight = null; });
+    return mobile3DAutoSlideInFlight;
+}
+
+async function getMobile3DAutoSlide() {
+    if (cachedMobile3DAutoSlide && (Date.now() - cachedMobile3DAutoSlideTime < 300000)) {
+        return cachedMobile3DAutoSlide;
+    }
+    if (cachedMobile3DAutoSlide) {
+        refreshMobile3DAutoSlideFromDb().catch(() => {});
+        return cachedMobile3DAutoSlide;
+    }
+    return refreshMobile3DAutoSlideFromDb();
+}
+
 global.invalidateMobile3DShowcaseCache = function() {
     cachedMobile3DShowcase = null;
     cachedMobile3DShowcaseTime = 0;
+    cachedMobile3DAutoSlide = null;
+    cachedMobile3DAutoSlideTime = 0;
     if (global.invalidateSettingsRouteCache) global.invalidateSettingsRouteCache();
     if (global.invalidateHomepageCache) global.invalidateHomepageCache();
 };
@@ -5648,6 +5724,8 @@ global.invalidateAllShowcaseCaches = function() {
     cachedHeroAutoSlideTime = 0;
     cachedMobile3DShowcase = null;
     cachedMobile3DShowcaseTime = 0;
+    cachedMobile3DAutoSlide = null;
+    cachedMobile3DAutoSlideTime = 0;
     if (global.invalidateSettingsRouteCache) global.invalidateSettingsRouteCache();
     if (global.invalidateHomepageCache) global.invalidateHomepageCache();
 };
@@ -5774,11 +5852,12 @@ async function buildAndCacheHomepageHtml() {
     if (homepageBuildInFlight) return homepageBuildInFlight;
     homepageBuildInFlight = (async () => {
         const freshness = getHomepageFreshnessData();
-        const [heroSlides, heroAutoSlide, desktopInterests, mobileShowcase, tvRemoteSnap] = await Promise.all([
+        const [heroSlides, heroAutoSlide, desktopInterests, mobileShowcase, mobileShowcaseAutoSlide, tvRemoteSnap] = await Promise.all([
             getDesktopHeroSlides(),
             getDesktopHeroAutoSlide(),
             getDesktopInterests(),
             getMobile3DShowcase(),
+            getMobile3DAutoSlide(),
             tvFleet.getTvRemoteConfig().catch(() => null)
         ]);
         const { CURATED_REVIEWS } = require('./lib/reels.seeds');
@@ -5857,6 +5936,7 @@ async function buildAndCacheHomepageHtml() {
                 desktopInterests: desktopInterests || null,
                 homeReels: homeReels || [],
                 mobileShowcase: mobileShowcase || null,
+                mobileShowcaseAutoSlide: mobileShowcaseAutoSlide || null,
                 tvPauseTaiAppDownload: Boolean(tvRemoteSnap?.pauseTaiAppDownload),
                 tvPausePairing: Boolean(tvRemoteSnap?.pausePairing),
                 tvMaintenanceMode: Boolean(process.env.TV_DISABLED === '1' || tvRemoteSnap?.maintenanceMode)
@@ -8321,6 +8401,7 @@ app.get('/phim-moi', (req, res) => res.redirect(301, '/phim-moi-cap-nhat'));
 app.get('/truyen-hinh', (req, res) => res.redirect(301, '/tv-shows'));
 app.get('/phim-chieu', (req, res) => res.redirect(301, '/phim-chieu-rap'));
 app.get('/thuvi', (req, res) => res.redirect(301, '/profile?tab=favorites'));
+app.get('/mua-vip', (req, res) => res.redirect(301, '/profile?tab=shop'));
 app.get(['/dien-vien', '/dang-chieu', '/lich-chieu', '/ghep-phim'], (req, res) => res.redirect(301, '/danh-sach'));
 
 // 3.5 Account & Profile Routes: /profile, /tai-khoan, /tai-khoan/:tab

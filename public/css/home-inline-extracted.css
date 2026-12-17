@@ -216,6 +216,10 @@
                         text-shadow: none !important;
                         filter: none !important;
                     }
+                    /* Caption dưới ảnh chỉ bật trên Mobile (<=767px trong home-layout.css), Desktop giữ nguyên 100% */
+                    .sn-country-frame .sn-row-card .sn-mob-caption {
+                        display: none;
+                    }
 
 /* === Block 2: Cinema showcase (.rap-showcase) === */
 /* ============ SHOWCASE PHIM CHIẾU RẠP MỚI ============ */

@@ -387,7 +387,16 @@
                                 isPlaceholder
                             );
 
-                            const epLabel = isFull ? 'Full' : (num ? `Tập ${num}` : (cleanEpRaw ? (cleanEpRaw.toLowerCase().startsWith('tập') ? cleanEpRaw : `Tập ${cleanEpRaw}`) : 'Full'));
+                            const epLower = cleanEpRaw.toLowerCase();
+                            const epLabel = isFull
+                                ? 'Full'
+                                : (num
+                                    ? `Tập ${num}`
+                                    : (epLower === 'ongoing' || epLower === 'đang chiếu' || epLower === 'dang chieu'
+                                        ? 'Đang chiếu'
+                                        : (epLower === 'trailer'
+                                            ? 'Trailer'
+                                            : (cleanEpRaw ? (epLower.startsWith('tập') ? cleanEpRaw : `Tập ${cleanEpRaw}`) : 'Full'))));
                             leftPills.push(`<span class="ap-badge-gold">${epLabel}</span>`);
 
                             // 4. Nhãn Phụ đề / Vietsub (Xanh Mint Ngọc Lục Bảo) - nếu chưa có nhãn Song Ngữ hoặc muốn hiển thị
@@ -1997,10 +2006,10 @@
 
                         function createSnCountryCardHTML(movie, idx) {
                             const watchUrl = '/phim/' + movie.slug;
-                            // Ảnh ngang TMDB: desktop thẻ đã to 268-324px (DPR 2 ~650px) nên lấy w780 cho nét,
-                            // mobile thẻ 172px giữ w500 cho nhẹ; host khác định tuyến proxy w480/w420 qua getImgUrl.
+                            // Ảnh ngang TMDB: desktop thẻ 268-324px (DPR 2 ~650px) lấy w780,
+                            // mobile thẻ 222px (DPR 2 ~444px) lấy 480/w500 cho nét căng Retina.
                             const snNarrow = snIsNarrow();
-                            const snW = snNarrow ? 420 : 520;
+                            const snW = snNarrow ? 480 : 520;
                             const snImg = function (u, isDirect) {
                                 if (!u || /\/example\.(?:jpe?g|png|webp)(?:$|\?)/i.test(String(u))) {
                                     return '';
@@ -2017,15 +2026,22 @@
                             const imgInitialSrc = (cleanThumb || cleanPoster) || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
                             const directOriginalSrc = directThumb || directPoster || imgInitialSrc;
                             const needsAutoRepair = !(cleanThumb || cleanPoster);
+                            const escSn = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                            const rawName = String(movie.name || '').trim();
+                            const rawOrigin = String(movie.origin_name || '').trim();
+                            const sameOrigin = rawOrigin && rawName && rawOrigin.toLowerCase() === rawName.toLowerCase();
+                            const mobSubText = (!sameOrigin && rawOrigin)
+                                ? rawOrigin
+                                : ([movie.year, movie.quality || 'Full HD'].filter(Boolean).join(' · ') || 'Phụ đề Song Ngữ');
                             const badgesHeaderHTML = renderCardBadgesHeader(movie);
 
                             return `
                 <div class="normal-card-item sn-row-card">
-                    <a href="${watchUrl}" title="${(movie.name || '').replace(/"/g, '&quot;')}" class="block" style="text-decoration:none;">
+                    <a href="${watchUrl}" title="${escSn(rawName)}" class="block sn-card-link" style="text-decoration:none;">
                         <div class="landscape-poster-wrap">
                             ${badgesHeaderHTML}
 
-                            <img src="${imgInitialSrc}" data-original-src="${directOriginalSrc}" data-fallback="${fallbackImg}" data-slug="${movie.slug || ''}" data-title="${(movie.name || '').replace(/"/g, '&quot;')}" data-origin="${(movie.origin_name || '').replace(/"/g, '&quot;')}" alt="Xem phim ${(movie.name || 'APhim').replace(/"/g, '&quot;')} Vietsub Song Ngữ Full HD" loading="lazy" decoding="async" referrerpolicy="no-referrer" ${needsAutoRepair ? 'onload="if(!this.dataset.repaired){this.dataset.repaired=\'1\';window.handleCardImgError(this);}"' : ''} onerror="window.handleCardImgError(this)" />
+                            <img src="${imgInitialSrc}" data-original-src="${directOriginalSrc}" data-fallback="${fallbackImg}" data-slug="${escSn(movie.slug)}" data-title="${escSn(rawName)}" data-origin="${escSn(rawOrigin)}" alt="Xem phim ${escSn(rawName || 'APhim')} Vietsub Song Ngữ Full HD" loading="lazy" decoding="async" referrerpolicy="no-referrer" ${needsAutoRepair ? 'onload="if(!this.dataset.repaired){this.dataset.repaired=\'1\';window.handleCardImgError(this);}"' : ''} onerror="window.handleCardImgError(this)" />
 
                             <div class="phimmoi-play-overlay">
                                 <div class="phimmoi-play-btn">
@@ -2034,9 +2050,13 @@
                             </div>
 
                             <div class="card-bottom-overlay">
-                                <div class="card-title-vi">${movie.name}</div>
-                                ${movie.origin_name ? `<div class="card-title-en">${movie.origin_name}</div>` : ''}
+                                <div class="card-title-vi">${escSn(rawName)}</div>
+                                ${rawOrigin && !sameOrigin ? `<div class="card-title-en">${escSn(rawOrigin)}</div>` : ''}
                             </div>
+                        </div>
+                        <div class="sn-mob-caption">
+                            <div class="sn-mob-title">${escSn(rawName)}</div>
+                            <div class="sn-mob-sub">${escSn(mobSubText)}</div>
                         </div>
                     </a>
                 </div>
@@ -2050,12 +2070,13 @@
 
                             const narrow = snIsNarrow();
                             const showLimit = narrow ? 10 : (row.limit || 15);
-                            const cacheKey = 'aphim_sn_row_cache_v4_' + row.key + (narrow ? '_mob' : '_desk');
+                            const cacheKey = 'aphim_sn_row_cache_v5_' + row.key + (narrow ? '_mob' : '_desk');
 
-                            // ⚡ 0ms SWR Instant LocalStorage Cache: nạp tức thì trong 0ms, bỏ qua cache cũ nếu chứa ảnh placeholder lỗi
+                            // ⚡ 0ms SWR Instant LocalStorage Cache: nạp tức thì trong 0ms, dọn cache bản cũ
                             try {
                                 localStorage.removeItem('aphim_sn_row_cache_v2_' + row.key + (narrow ? '_mob' : '_desk'));
                                 localStorage.removeItem('aphim_sn_row_cache_v3_' + row.key + (narrow ? '_mob' : '_desk'));
+                                localStorage.removeItem('aphim_sn_row_cache_v4_' + row.key + (narrow ? '_mob' : '_desk'));
                                 const cached = localStorage.getItem(cacheKey);
                                 if (cached && !cached.includes('/quangcao/no-cover.png') && !cached.includes('example.jpg') && track.querySelector('.landscape-poster-wrap')) {
                                     track.innerHTML = cached;
@@ -2108,7 +2129,7 @@
                             const track = document.getElementById('snTrack-' + key);
                             if (!track) return;
                             const cardEl = track.querySelector('.sn-row-card');
-                            const cardWidth = cardEl ? (cardEl.offsetWidth + 10) : (window.innerWidth < 640 ? 165 : 240);
+                            const cardWidth = cardEl ? (cardEl.offsetWidth + 11) : (window.innerWidth < 640 ? 234 : 240);
                             const scrollStep = direction * (cardWidth * 2);
                             track.scrollBy({
                                 left: scrollStep,
@@ -2179,6 +2200,34 @@
                         let showcase3DIndex = 0;
                         let showcase3DAutoTimer = null;
                         let showcase3DInitialized = false;
+                        let showcase3DAutoConfig = {
+                            enabled: true,
+                            interval: 5
+                        };
+
+                        function normalizeMobile3DAutoConfig(raw) {
+                            if (!raw || typeof raw !== 'object') {
+                                return { enabled: true, interval: 5 };
+                            }
+                            const parsed = parseInt(raw.interval, 10);
+                            return {
+                                enabled: typeof raw.enabled === 'boolean' ? raw.enabled : true,
+                                interval: Math.min(10, Math.max(3, !isNaN(parsed) ? parsed : 5))
+                            };
+                        }
+
+                        if (typeof window !== 'undefined' && window.__INITIAL_MOBILE_3D_AUTOSLIDE__ && typeof window.__INITIAL_MOBILE_3D_AUTOSLIDE__ === 'object') {
+                            showcase3DAutoConfig = normalizeMobile3DAutoConfig(window.__INITIAL_MOBILE_3D_AUTOSLIDE__);
+                        }
+
+                        function applyMobile3DAutoSlideConfig(raw) {
+                            showcase3DAutoConfig = normalizeMobile3DAutoConfig(raw);
+                            if (!showcase3DAutoConfig.enabled) {
+                                stop3DAutoPlay();
+                            } else if (showcase3DInitialized) {
+                                start3DAutoPlay();
+                            }
+                        }
 
                         async function loadMobile3DShowcase() {
                             if (typeof window !== 'undefined' && window.innerWidth >= 1024) return;
@@ -2186,6 +2235,23 @@
                             const section = document.getElementById('mobile3DShowcaseSection');
                             if (!section) return;
                             showcase3DInitialized = true;
+
+                            const hasSsrAutoConfig = Boolean(
+                                typeof window !== 'undefined' &&
+                                window.__INITIAL_MOBILE_3D_AUTOSLIDE__ &&
+                                typeof window.__INITIAL_MOBILE_3D_AUTOSLIDE__ === 'object'
+                            );
+
+                            if (!hasSsrAutoConfig) {
+                                fetch('/api/settings/mobile-3d-autoslide')
+                                    .then(r => r.json())
+                                    .then(autoRes => {
+                                        if (autoRes && autoRes.success && autoRes.data) {
+                                            applyMobile3DAutoSlideConfig(autoRes.data);
+                                        }
+                                    })
+                                    .catch(() => {});
+                            }
 
                             if (showcase3DItems && showcase3DItems.length > 0) {
                                 initMobile3DShowcase(true);
@@ -2204,6 +2270,260 @@
                             }
                         }
 
+                        let showcase3DSideX = 95;
+                        let showcase3DDragSpan = 95;
+                        let showcase3DTitleMaxW = 310;
+                        let showcase3DSuppressClickUntil = 0;
+                        let _lastShowcaseGlowKey = '';
+                        let _showcaseResizeObserver = null;
+
+                        // Continuous 120FPS Analytical Spring Physics State (0 CSS handoff, 0 offsetWidth reflow, 0 rapid-swipe stutter)
+                        let scCards = [];
+                        let scDots = [];
+                        let scPos = 0;
+                        let scTarget = 0;
+                        let scVel = 0;
+                        let scOmega = 24;
+                        let scSpringRaf = 0;
+                        let scLastTs = 0;
+                        let scActiveIdx = 0;
+                        let scDom = null;
+
+                        function cacheShowcaseDom() {
+                            const track = document.getElementById('showcase3DTrack');
+                            scCards = track ? Array.prototype.slice.call(track.querySelectorAll('.showcase-3d-card')) : [];
+                            scDots = Array.prototype.slice.call(document.querySelectorAll('.showcase-dot'));
+                            scDom = {
+                                section: document.getElementById('mobile3DShowcaseSection'),
+                                track: track,
+                                ambientLight: document.getElementById('showcase3DAmbientLight'),
+                                title: document.getElementById('showcase3DTitle'),
+                                origin: document.getElementById('showcase3DOrigin'),
+                                btnWatch: document.getElementById('showcase3DBtnWatch'),
+                                btnInfo: document.getElementById('showcase3DBtnInfo'),
+                                imdb: document.getElementById('showcase3DImdb'),
+                                quality: document.getElementById('showcase3DQuality'),
+                                year: document.getElementById('showcase3DYear'),
+                                lang: document.getElementById('showcase3DLang'),
+                                ep: document.getElementById('showcase3DEp'),
+                                genres: document.getElementById('showcase3DGenres'),
+                                desc: document.getElementById('showcase3DDesc')
+                            };
+                        }
+
+                        function wrapShowcaseIdx(n, total) {
+                            if (!total) return 0;
+                            return ((Math.round(n) % total) + total) % total;
+                        }
+
+                        // Pure numeric GPU transform renderer: 0 calc(), 0 DOM queries, 0 layout reads, 0 writes on unchanged props
+                        function layoutShowcaseAt(vPos) {
+                            const total = scCards.length;
+                            if (!total) return;
+                            const sideX = showcase3DSideX || 95;
+                            const halfTotal = total / 2;
+
+                            for (let i = 0; i < total; i++) {
+                                const card = scCards[i];
+                                let d = ((i - vPos) % total + total) % total;
+                                if (d > halfTotal) d -= total;
+                                const ad = Math.abs(d);
+
+                                if (ad >= 2.04) {
+                                    if (!card._scHidden) {
+                                        card.style.visibility = 'hidden';
+                                        card.style.opacity = '0';
+                                        card.style.pointerEvents = 'none';
+                                        card.style.zIndex = '0';
+                                        card._scHidden = true;
+                                        card._scZ = 0;
+                                        card._scPe = 'none';
+                                    }
+                                    continue;
+                                }
+
+                                let x, s, ry, op;
+                                if (ad <= 1) {
+                                    x = d * sideX;
+                                    s = 1 - 0.195 * ad;
+                                    ry = -7 * d;
+                                    op = 1 - 0.08 * ad;
+                                } else {
+                                    const t = ad - 1;
+                                    const sign = d > 0 ? 1 : -1;
+                                    x = sign * sideX * (1 + 0.40 * t);
+                                    s = 0.805 - 0.185 * t;
+                                    ry = -sign * (7 + 8 * t);
+                                    op = 0.92 * Math.max(0, 1 - t);
+                                }
+
+                                const z = ad < 0.5 ? 30 : (ad < 1.5 ? 20 : 10);
+                                const pe = ad < 1.35 ? 'auto' : 'none';
+
+                                if (card._scHidden) {
+                                    card.style.visibility = 'visible';
+                                    card._scHidden = false;
+                                }
+                                card.style.transform = `translate3d(${x.toFixed(2)}px,0,0) perspective(800px) rotateY(${ry.toFixed(2)}deg) scale(${s.toFixed(4)})`;
+                                card.style.opacity = op.toFixed(3);
+                                if (card._scZ !== z) {
+                                    card.style.zIndex = String(z);
+                                    card._scZ = z;
+                                }
+                                if (card._scPe !== pe) {
+                                    card.style.pointerEvents = pe;
+                                    card._scPe = pe;
+                                }
+                            }
+                        }
+
+                        function syncShowcaseSemanticClasses(activeIdx) {
+                            const total = scCards.length;
+                            if (!total) return;
+                            for (let idx = 0; idx < total; idx++) {
+                                const card = scCards[idx];
+                                let diff = (idx - activeIdx + total) % total;
+                                if (diff > total / 2) diff -= total;
+                                let stateCls = 'is-hidden';
+                                if (diff === 0) stateCls = 'is-center';
+                                else if (diff === -1 || (activeIdx === 0 && idx === total - 1)) stateCls = 'is-left';
+                                else if (diff === 1 || (activeIdx === total - 1 && idx === 0)) stateCls = 'is-right';
+                                else if (diff === -2) stateCls = 'is-far-left';
+                                else if (diff === 2) stateCls = 'is-far-right';
+                                const nextClass = 'showcase-3d-card ' + stateCls;
+                                if (card.className !== nextClass) {
+                                    card.className = nextClass;
+                                }
+                            }
+                        }
+
+                        function onShowcaseSpringSettled() {
+                            const total = showcase3DItems.length;
+                            if (!total) return;
+                            const idx = wrapShowcaseIdx(scTarget, total);
+                            showcase3DIndex = idx;
+                            scActiveIdx = idx;
+                            // Re-normalize continuous pos cleanly when idle so floats never grow unbounded
+                            scPos = idx;
+                            scTarget = idx;
+                            syncShowcaseSemanticClasses(idx);
+                            layoutShowcaseAt(idx);
+                            // Chỉ chạy giải mã ảnh lân cận & đổi ambient glow SAU KHI hiệu ứng dừng hẳn -> 0 giật khung hình khi lướt
+                            prewarmShowcaseNeighbors(scCards, idx, total);
+                            const activeCard = scCards[idx];
+                            updateShowcaseAmbientGlow(showcase3DItems[idx], activeCard ? activeCard.querySelector('img') : null);
+                        }
+
+                        function stepShowcaseSpring(ts) {
+                            if (!scLastTs) scLastTs = ts;
+                            const dt = Math.min(0.032, Math.max(0.001, (ts - scLastTs) / 1000));
+                            scLastTs = ts;
+
+                            // Exact analytical critically-damped spring (100% frame-rate independent: 60/90/120/144Hz, 0 overshoot)
+                            const x0 = scPos - scTarget;
+                            const exp = Math.exp(-scOmega * dt);
+                            const newX = (x0 + (scVel + scOmega * x0) * dt) * exp;
+                            const newVel = (scVel - (scVel + scOmega * x0) * scOmega * dt) * exp;
+                            scPos = scTarget + newX;
+                            scVel = newVel;
+
+                            if (Math.abs(newX) < 0.0012 && Math.abs(newVel) < 0.015) {
+                                scPos = scTarget;
+                                scVel = 0;
+                                scSpringRaf = 0;
+                                scLastTs = 0;
+                                onShowcaseSpringSettled();
+                                return;
+                            }
+
+                            layoutShowcaseAt(scPos);
+                            scSpringRaf = requestAnimationFrame(stepShowcaseSpring);
+                        }
+
+                        function springToShowcaseTarget(targetFloat, initialVel, omega = 24) {
+                            const total = showcase3DItems.length;
+                            if (!total) return;
+                            if (!scDom || !scCards.length) cacheShowcaseDom();
+                            if (scDom && scDom.track && !scDom.track.classList.contains('is-physics-ready')) {
+                                scDom.track.classList.add('is-physics-ready');
+                            }
+                            scTarget = Math.round(targetFloat);
+                            scOmega = omega;
+                            if (typeof initialVel === 'number' && !isNaN(initialVel)) {
+                                // Khóa vận tốc cùng hướng đích <= omega * |dist| -> lao nhanh tối đa theo đà ngón tay nhưng TUYỆT ĐỐI 0 vọt lố / 0 giật lùi
+                                const dist = scTarget - scPos;
+                                if (dist * initialVel > 0) {
+                                    const maxNoOvershoot = Math.min(14, scOmega * Math.abs(dist));
+                                    scVel = (initialVel > 0 ? 1 : -1) * Math.min(Math.abs(initialVel), maxNoOvershoot);
+                                } else {
+                                    scVel = 0;
+                                }
+                            }
+                            const nextIdx = wrapShowcaseIdx(scTarget, total);
+                            if (nextIdx !== showcase3DIndex) {
+                                showcase3DIndex = nextIdx;
+                                scActiveIdx = nextIdx;
+                                update3DShowcasePositions({ deferHeavy: true });
+                            }
+                            if (!scSpringRaf) {
+                                scLastTs = 0;
+                                scSpringRaf = requestAnimationFrame(stepShowcaseSpring);
+                            }
+                        }
+
+                        function syncShowcase3DMetrics(instantSnap = false) {
+                            if (typeof window === 'undefined' || window.innerWidth > 768) return;
+                            const section = (scDom && scDom.section) || document.getElementById('mobile3DShowcaseSection');
+                            const track = (scDom && scDom.track) || document.getElementById('showcase3DTrack');
+                            if (!section || !track) return;
+                            const trackW = track.clientWidth;
+                            if (!trackW) return;
+                            const sampleCard = (scCards && scCards[0]) || track.querySelector('.showcase-3d-card');
+                            const cardW = sampleCard ? sampleCard.offsetWidth : Math.min(232, Math.max(180, window.innerWidth * 0.54));
+                            if (!cardW) return;
+
+                            const titleEl = (scDom && scDom.title) || document.getElementById('showcase3DTitle');
+                            if (titleEl && titleEl.clientWidth > 80) {
+                                showcase3DTitleMaxW = titleEl.clientWidth;
+                            }
+
+                            // Phép chiếu chính xác cho: translate3d(±sideX, 0, 0) perspective(800px) rotateY(∓7deg) scale(0.805)
+                            const sideScale = 0.805;
+                            const rad = (7 * Math.PI) / 180;
+                            const r = (cardW / 2) * sideScale;
+                            const outerHalfW = r * Math.cos(rad) * (800 / (800 - r * Math.sin(rad)));
+                            const sideX = Math.max(66, Math.min(155, (trackW / 2) - outerHalfW));
+
+                            showcase3DSideX = sideX;
+                            // Kéo tay 1:1 tuyệt đối đúng bằng cự ly thẻ phụ (sideX ~90px -> tay đi 1px thẻ đi đúng 1px)
+                            showcase3DDragSpan = Math.max(82, Math.min(130, sideX));
+                            section.style.setProperty('--sc-side-x', sideX.toFixed(2) + 'px');
+
+                            if (scCards.length > 0 && track.classList.contains('is-physics-ready')) {
+                                layoutShowcaseAt(scPos);
+                            }
+                        }
+
+                        function prewarmShowcaseNeighbors(cards, activeIdx, total) {
+                            if (!cards || !cards.length || !total) return;
+                            const offsets = [0, 1, -1, 2, -2];
+                            for (let i = 0; i < offsets.length; i++) {
+                                const targetIdx = (activeIdx + offsets[i] + total) % total;
+                                const card = cards[targetIdx];
+                                if (!card) continue;
+                                const img = card.querySelector('img');
+                                if (!img) continue;
+                                if (img.dataset.mobileSrc && img.getAttribute('src') !== img.dataset.mobileSrc) {
+                                    img.src = img.dataset.mobileSrc;
+                                }
+                                if (img.loading === 'lazy') img.loading = 'eager';
+                                if (!img.dataset.decoded && typeof img.decode === 'function') {
+                                    img.dataset.decoded = '1';
+                                    img.decode().catch(() => { delete img.dataset.decoded; });
+                                }
+                            }
+                        }
+
                         function initMobile3DShowcase(isAlreadyRendered = false) {
                             const track = document.getElementById('showcase3DTrack');
                             const pagination = document.getElementById('showcase3DPagination');
@@ -2211,13 +2531,20 @@
 
                             // If not SSR rendered or cards don't exist yet, render 3D Cards (keep crisp w780 on mobile hero!)
                             if (!isAlreadyRendered || !track.querySelector('.showcase-3d-card')) {
+                                const total = showcase3DItems.length;
                                 track.innerHTML = showcase3DItems.map((item, idx) => {
                                     const rawImg = item.poster_url || item.thumb_url || 'https://phimimg.com/upload/vod/20240506-1/3ea3a7267104b2bfe6f481c4e72750db.jpg';
                                     const finalImg = getImgUrl(rawImg, null, 780, 90, { hero: true, mobileHero: true });
                                     const fallbackImg = getImgUrl(item.thumb_url || item.poster_url || rawImg, null, 780, 90, { hero: true, mobileHero: true });
+                                    let cls = 'is-hidden';
+                                    if (idx === 0) cls = 'is-center';
+                                    else if (idx === 1) cls = 'is-right';
+                                    else if (idx === total - 1) cls = 'is-left';
+                                    else if (idx === 2) cls = 'is-far-right';
+                                    else if (total > 3 && idx === total - 2) cls = 'is-far-left';
                                     return `
-                    <div class="showcase-3d-card ${idx === 0 ? 'is-center' : (idx === 1 ? 'is-right' : (idx === showcase3DItems.length - 1 ? 'is-left' : ''))}" data-index="${idx}" onclick="handle3DCardClick(${idx})" role="button" aria-label="${item.name || 'Phim'}">
-                        <img src="${finalImg}" data-original-src="${finalImg}" data-fallback="${fallbackImg}" alt="${item.name || 'Phim'}" loading="${idx === 0 ? 'eager' : 'lazy'}" fetchpriority="${idx === 0 ? 'high' : 'low'}" decoding="${idx === 0 ? 'sync' : 'async'}" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
+                    <div class="showcase-3d-card ${cls}" data-index="${idx}" onclick="handle3DCardClick(${idx})" role="button" aria-label="${item.name || 'Phim'}">
+                        <img src="${finalImg}" data-original-src="${finalImg}" data-fallback="${fallbackImg}" alt="${item.name || 'Phim'}" loading="${(idx <= 2 || idx >= total - 2) ? 'eager' : 'lazy'}" fetchpriority="${idx === 0 ? 'high' : 'low'}" decoding="${idx === 0 ? 'sync' : 'async'}" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
                     </div>
                 `;
                                 }).join('');
@@ -2229,54 +2556,246 @@
                                 }
                             }
 
+                            cacheShowcaseDom();
+                            track.classList.add('is-physics-ready');
+                            scPos = showcase3DIndex;
+                            scTarget = showcase3DIndex;
+                            scVel = 0;
+
+                            syncShowcase3DMetrics(true);
+                            if (typeof ResizeObserver !== 'undefined' && !_showcaseResizeObserver) {
+                                _showcaseResizeObserver = new ResizeObserver(() => syncShowcase3DMetrics(true));
+                                _showcaseResizeObserver.observe(track);
+                            }
+                            syncShowcaseSemanticClasses(showcase3DIndex);
+                            layoutShowcaseAt(scPos);
                             update3DShowcasePositions({ skipTitleFit: true });
                             start3DAutoPlay();
 
-                            // Touch & Swipe Gestures for entire 3D Showcase Section
+                            // ============================================================
+                            // CONTINUOUS 120FPS ANALYTICAL SPRING COVERFLOW ENGINE
+                            // - 0 forced layout reflow (0 offsetWidth, 0 clientWidth khi vuốt)
+                            // - 0 CSS-handoff stutter: 1 vòng lặp rAF duy nhất cho kéo + thả + lướt liên thanh
+                            // - Bắt nhịp giữa chừng mượt mà khi vuốt liên tục 3-5 phim liên tiếp
+                            // - Khóa trục ngang/dọc chính xác + chống click nhầm cả khi kéo ngang & cuộn dọc
+                            // ============================================================
                             const showcaseSection = document.getElementById('mobile3DShowcaseSection');
                             if (showcaseSection && !showcaseSection.dataset.touchInit) {
                                 showcaseSection.dataset.touchInit = 'true';
+
                                 let startX = 0;
                                 let startY = 0;
-                                let isSwiping = false;
+                                let currentDx = 0;
+                                let maxMoveDist = 0;
+                                let dragStartPos = 0;
+                                let gestureBaseTarget = 0;
+                                let axisLock = null; // null | 'x' | 'y'
+                                let isTracking = false;
+                                let hasDragged = false;
+                                let dragRafId = 0;
+                                let moveSamples = []; // Ring window 80ms gần nhất để đo chính xác vận tốc cú vẩy 1 nhịp (kể cả khi chạm giữ rồi mới vẩy)
 
-                                showcaseSection.addEventListener('touchstart', (e) => {
-                                    if (!e.touches.length) return;
-                                    startX = e.touches[0].clientX;
-                                    startY = e.touches[0].clientY;
-                                    isSwiping = false;
+                                // Lướt 1 nhịp chuẩn mobile: bám tay 1:1 trọn 1 khung phim, kéo lố quá 1 khung có đệm đàn hồi mềm (không nhảy cóc)
+                                const mapSingleSwipeDelta = (dx, dragSpan) => {
+                                    const raw = -dx / dragSpan;
+                                    const absRaw = Math.abs(raw);
+                                    if (absRaw <= 1) return raw;
+                                    return (raw > 0 ? 1 : -1) * (1 + Math.min(0.18, (absRaw - 1) * 0.22));
+                                };
+
+                                const recordSample = (x, t) => {
+                                    moveSamples.push({ x, t });
+                                    if (moveSamples.length > 6) moveSamples.shift();
+                                };
+
+                                const computeFlickVelocity = (now) => {
+                                    if (moveSamples.length < 2) return 0;
+                                    const last = moveSamples[moveSamples.length - 1];
+                                    // Nếu tay đã dừng yên > 95ms trước khi nhấc lên -> không tính là vẩy nhanh
+                                    if (now - last.t > 95) return 0;
+                                    let ref = moveSamples[0];
+                                    for (let i = moveSamples.length - 2; i >= 0; i--) {
+                                        ref = moveSamples[i];
+                                        if (last.t - ref.t >= 24) break;
+                                    }
+                                    const dt = Math.max(8, last.t - ref.t);
+                                    return (last.x - ref.x) / dt; // px/ms
+                                };
+
+                                const isInteractiveControl = (target) => {
+                                    if (!target || typeof target.closest !== 'function') return false;
+                                    return Boolean(target.closest('.showcase-3d-actions, .showcase-3d-pagination, .showcase-3d-topbar, a, button'));
+                                };
+
+                                const beginGesture = (clientX, clientY, target) => {
+                                    if (showcase3DItems.length <= 1) return false;
+                                    if (isInteractiveControl(target)) return false;
+                                    const now = performance.now();
+                                    isTracking = true;
+                                    hasDragged = false;
+                                    axisLock = null;
+                                    startX = clientX;
+                                    startY = clientY;
+                                    currentDx = 0;
+                                    maxMoveDist = 0;
+                                    moveSamples = [{ x: clientX, t: now }];
+                                    // Bắt dính đúng vị trí thẻ đang bay nếu người dùng chạm giữa chừng (0 nhảy giật)
+                                    gestureBaseTarget = scTarget;
+                                    if (scSpringRaf) {
+                                        cancelAnimationFrame(scSpringRaf);
+                                        scSpringRaf = 0;
+                                        scLastTs = 0;
+                                        scVel = 0;
+                                    }
+                                    dragStartPos = scPos;
                                     stop3DAutoPlay();
+                                    return true;
+                                };
+
+                                const moveGesture = (clientX, clientY, nativeEvent) => {
+                                    if (!isTracking) return;
+                                    const dx = clientX - startX;
+                                    const dy = clientY - startY;
+                                    maxMoveDist = Math.max(maxMoveDist, Math.abs(dx), Math.abs(dy));
+
+                                    if (!axisLock) {
+                                        if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+                                        if (Math.abs(dx) > Math.abs(dy) * 1.05) {
+                                            axisLock = 'x';
+                                            hasDragged = true;
+                                            track.classList.add('is-dragging');
+                                            currentDx = dx;
+                                            recordSample(clientX, performance.now());
+                                            scPos = dragStartPos + mapSingleSwipeDelta(dx, showcase3DDragSpan || 95);
+                                            layoutShowcaseAt(scPos);
+                                        } else {
+                                            axisLock = 'y';
+                                            return;
+                                        }
+                                    }
+
+                                    if (axisLock !== 'x') return;
+                                    if (nativeEvent && nativeEvent.cancelable) {
+                                        nativeEvent.preventDefault();
+                                    }
+
+                                    recordSample(clientX, performance.now());
+                                    currentDx = dx;
+
+                                    if (!dragRafId) {
+                                        dragRafId = requestAnimationFrame(() => {
+                                            dragRafId = 0;
+                                            if (isTracking && axisLock === 'x') {
+                                                scPos = dragStartPos + mapSingleSwipeDelta(currentDx, showcase3DDragSpan || 95);
+                                                layoutShowcaseAt(scPos);
+                                            }
+                                        });
+                                    }
+                                };
+
+                                const finishGesture = (cancelled = false) => {
+                                    if (!isTracking) return;
+                                    isTracking = false;
+                                    if (dragRafId) {
+                                        cancelAnimationFrame(dragRafId);
+                                        dragRafId = 0;
+                                    }
+
+                                    const now = performance.now();
+                                    const wasHorizontalDrag = axisLock === 'x' && hasDragged;
+                                    const movedTooFar = maxMoveDist > 10;
+                                    const finalDx = currentDx;
+                                    const vx = computeFlickVelocity(now); // px/ms trong cửa sổ 80ms cuối
+
+                                    axisLock = null;
+                                    hasDragged = false;
+                                    maxMoveDist = 0;
+                                    moveSamples = [];
+
+                                    // Chặn tuyệt đối click nhầm sau cả kéo ngang lẫn cuộn dọc vượt 10px
+                                    if (wasHorizontalDrag || movedTooFar) {
+                                        showcase3DSuppressClickUntil = Date.now() + 260;
+                                    }
+
+                                    if (wasHorizontalDrag) {
+                                        track.classList.remove('is-dragging');
+                                        const dragSpan = showcase3DDragSpan || 95;
+                                        scPos = dragStartPos + mapSingleSwipeDelta(finalDx, dragSpan);
+
+                                        // Lướt 1 nhịp chuẩn mobile: mỗi cú vuốt luôn chuyển đúng ±1 phim (không nhảy cóc qua phim kế)
+                                        const baseIdx = gestureBaseTarget;
+                                        let nextTarget = baseIdx;
+                                        if (!cancelled) {
+                                            const distThreshold = Math.max(20, dragSpan * 0.21);
+                                            const isFastFlick = Math.abs(vx) > 0.16 && Math.abs(finalDx) > 8;
+                                            if (finalDx < -distThreshold || (isFastFlick && vx < -0.16 && finalDx < -8)) {
+                                                nextTarget = baseIdx + 1;
+                                            } else if (finalDx > distThreshold || (isFastFlick && vx > 0.16 && finalDx > 8)) {
+                                                nextTarget = baseIdx - 1;
+                                            }
+                                        }
+
+                                        if (nextTarget !== baseIdx) {
+                                            showcase3DHasInteracted = true;
+                                        }
+
+                                        // Kế thừa vận tốc ngón tay lúc thả vào lò xo giảm chấn tới hạn (0 vọt lố, 0 khựng!)
+                                        const releaseVel = cancelled ? 0 : (-vx / dragSpan) * 1000;
+                                        springToShowcaseTarget(nextTarget, releaseVel, 25);
+                                    } else if (Math.abs(scPos - scTarget) > 0.001) {
+                                        // Nếu người dùng chỉ chạm nhẹ làm dừng lò xo giữa chừng -> tiếp tục đưa về đích mượt mà
+                                        springToShowcaseTarget(scTarget, 0, 24);
+                                    }
+
+                                    start3DAutoPlay();
+                                };
+
+                                // Touch events (mobile thật — passive:false để khóa cuộn dọc chỉ khi đã lock trục ngang)
+                                showcaseSection.addEventListener('touchstart', (e) => {
+                                    if (!e.touches || e.touches.length !== 1) return;
+                                    beginGesture(e.touches[0].clientX, e.touches[0].clientY, e.target);
                                 }, { passive: true });
 
                                 showcaseSection.addEventListener('touchmove', (e) => {
-                                    if (!e.touches.length) return;
-                                    const dx = e.touches[0].clientX - startX;
-                                    const dy = e.touches[0].clientY - startY;
-                                    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.1) {
-                                        isSwiping = true;
-                                    }
-                                }, { passive: true });
+                                    if (!isTracking || !e.touches || !e.touches.length) return;
+                                    moveGesture(e.touches[0].clientX, e.touches[0].clientY, e);
+                                }, { passive: false });
 
-                                showcaseSection.addEventListener('touchend', (e) => {
-                                    if (isSwiping && e.changedTouches.length) {
-                                        const dx = e.changedTouches[0].clientX - startX;
-                                        if (dx < -25) {
-                                            next3DShowcaseSlide();
-                                        } else if (dx > 25) {
-                                            prev3DShowcaseSlide();
+                                showcaseSection.addEventListener('touchend', () => finishGesture(false), { passive: true });
+                                showcaseSection.addEventListener('touchcancel', () => finishGesture(true), { passive: true });
+
+                                // Mouse drag support trên #showcase3DStage (giúp giả lập mobile trên Chrome DevTools cũng lướt 1:1 mượt như thật)
+                                const stageEl = document.getElementById('showcase3DStage');
+                                if (stageEl) {
+                                    let mouseDragging = false;
+                                    stageEl.addEventListener('mousedown', (e) => {
+                                        if (e.button !== 0 || window.innerWidth > 768) return;
+                                        if (beginGesture(e.clientX, e.clientY, e.target)) {
+                                            mouseDragging = true;
                                         }
-                                    }
-                                    start3DAutoPlay();
-                                }, { passive: true });
+                                    });
+                                    window.addEventListener('mousemove', (e) => {
+                                        if (!mouseDragging) return;
+                                        moveGesture(e.clientX, e.clientY, e);
+                                    });
+                                    window.addEventListener('mouseup', () => {
+                                        if (!mouseDragging) return;
+                                        mouseDragging = false;
+                                        finishGesture(false);
+                                    });
+                                }
                             }
                         }
 
                         function updateShowcaseAmbientGlow(current, activeImg) {
-                            const section = document.getElementById('mobile3DShowcaseSection');
+                            const section = (scDom && scDom.section) || document.getElementById('mobile3DShowcaseSection');
                             if (!section) return;
 
                             const rgb = extractPosterColor(activeImg, current);
                             const isLight = document.documentElement.classList.contains('light-mode');
+                            const nextGlowKey = `${isLight ? 'L' : 'D'}:${rgb.r},${rgb.g},${rgb.b}`;
+                            if (nextGlowKey === _lastShowcaseGlowKey) return;
+                            _lastShowcaseGlowKey = nextGlowKey;
 
                             // Tinh chỉnh độ đậm nhạt & hào quang phù hợp từng chế độ (Light vs Dark)
                             const glowAlpha = isLight ? 0.26 : 0.50;
@@ -2294,46 +2813,44 @@
                             section.style.setProperty('--showcase-glow-solid', glowSolid);
                             section.style.setProperty('--showcase-rgb', `${rgb.r}, ${rgb.g}, ${rgb.b}`);
 
-                            const ambientLight = document.getElementById('showcase3DAmbientLight');
+                            const ambientLight = (scDom && scDom.ambientLight) || document.getElementById('showcase3DAmbientLight');
                             if (ambientLight) {
-                                ambientLight.style.background = `radial-gradient(ellipse at 50% 50%, ${ambientRgba} 0%, ${ambientSub} 48%, transparent 75%)`;
+                                ambientLight.style.background = `radial-gradient(ellipse at 50% 50%, ${ambientRgba} 0%, ${ambientSub} 44%, transparent 72%)`;
                             }
                         }
 
-                        let _fitShowcaseRaf = 0;
                         function fitShowcase3DTitle(el) {
                             if (!el || window.innerWidth > 768) return;
-                            if (_fitShowcaseRaf) cancelAnimationFrame(_fitShowcaseRaf);
-                            _fitShowcaseRaf = requestAnimationFrame(() => {
-                                _fitShowcaseRaf = 0;
-                                // Batch all layout reads before DOM write (no write-then-read loop -> zero forced reflow)
-                                const textLen = (el.textContent || '').trim().length;
-                                const maxW = el.clientWidth;
-                                if (!maxW || !textLen) return;
-                                // Approximate average glyph width (~9.8px at 19px bold) to pick exact font-size in 1 write
-                                const estimatedW = textLen * 9.8;
-                                let nextSize = 19;
-                                if (estimatedW > maxW) {
-                                    nextSize = Math.max(12.5, Math.min(19, Math.floor((maxW / textLen) / 0.515 * 2) / 2));
-                                }
-                                if (el.style.fontSize !== nextSize + 'px') {
-                                    el.style.fontSize = nextSize + 'px';
-                                }
-                            });
+                            // Dùng showcase3DTitleMaxW đã cache sẵn từ init/resize -> 0 forced layout reflow khi lướt!
+                            const textLen = (el.textContent || '').trim().length;
+                            const maxW = showcase3DTitleMaxW || 310;
+                            if (!maxW || !textLen) return;
+                            const estimatedW = textLen * 9.8;
+                            let nextSize = 19;
+                            if (estimatedW > maxW) {
+                                nextSize = Math.max(12.5, Math.min(19, Math.floor((maxW / textLen) / 0.515 * 2) / 2));
+                            }
+                            if (el.style.fontSize !== nextSize + 'px') {
+                                el.style.fontSize = nextSize + 'px';
+                            }
                         }
 
                         if (typeof window !== 'undefined') {
                             let _fitResizeTimer = null;
                             window.addEventListener('resize', () => {
                                 if (window.innerWidth > 768) return;
+                                if (!showcase3DInitialized) loadMobile3DShowcase();
+                                syncShowcase3DMetrics(true);
                                 clearTimeout(_fitResizeTimer);
                                 _fitResizeTimer = setTimeout(() => {
+                                    syncShowcase3DMetrics(true);
                                     const t = document.getElementById('showcase3DTitle');
                                     if (t) fitShowcase3DTitle(t);
-                                }, 120);
+                                }, 90);
                             }, { passive: true });
                             if (window.innerWidth <= 768) {
                                 requestAnimationFrame(() => {
+                                    syncShowcase3DMetrics(true);
                                     const t = document.getElementById('showcase3DTitle');
                                     if (t) fitShowcase3DTitle(t);
                                 });
@@ -2341,26 +2858,27 @@
                         }
 
                         function update3DShowcasePositions(opts = {}) {
-                            const cards = document.querySelectorAll('.showcase-3d-card');
-                            const dots = document.querySelectorAll('.showcase-dot');
+                            if (!scDom || !scCards.length) cacheShowcaseDom();
+                            const cards = scCards;
+                            const dots = scDots;
                             const total = showcase3DItems.length;
                             if (!total) return;
 
                             const current = showcase3DItems[showcase3DIndex];
                             if (!current) return;
 
-                            // Update Info Section
-                            const elTitle = document.getElementById('showcase3DTitle');
-                            const elOrigin = document.getElementById('showcase3DOrigin');
-                            const elBtnWatch = document.getElementById('showcase3DBtnWatch');
-                            const elBtnInfo = document.getElementById('showcase3DBtnInfo');
-                            const elImdb = document.getElementById('showcase3DImdb');
-                            const elQuality = document.getElementById('showcase3DQuality');
-                            const elYear = document.getElementById('showcase3DYear');
-                            const elLang = document.getElementById('showcase3DLang');
-                            const elEp = document.getElementById('showcase3DEp');
-                            const elGenres = document.getElementById('showcase3DGenres');
-                            const elDesc = document.getElementById('showcase3DDesc');
+                            // Update Info Section using pre-cached DOM refs (0 getElementById queries)
+                            const elTitle = scDom.title;
+                            const elOrigin = scDom.origin;
+                            const elBtnWatch = scDom.btnWatch;
+                            const elBtnInfo = scDom.btnInfo;
+                            const elImdb = scDom.imdb;
+                            const elQuality = scDom.quality;
+                            const elYear = scDom.year;
+                            const elLang = scDom.lang;
+                            const elEp = scDom.ep;
+                            const elGenres = scDom.genres;
+                            const elDesc = scDom.desc;
 
                             if (elTitle) {
                                 const nextTitle = current.name || '';
@@ -2442,49 +2960,33 @@
                             if (elDesc) elDesc.textContent = current.content ? current.content.replace(/<[^>]*>/g, '').trim() : '';
 
                             // Update Pagination Dots
-                            dots.forEach((dot, idx) => {
+                            for (let idx = 0; idx < dots.length; idx++) {
                                 if (idx === showcase3DIndex) {
-                                    dot.classList.add('active');
+                                    dots[idx].classList.add('active');
                                 } else {
-                                    dot.classList.remove('active');
+                                    dots[idx].classList.remove('active');
                                 }
-                            });
+                            }
 
-                            // Update 3D Positions & Ambient Glow (skip redundant class rewrites if card already matches)
-                            let activeCardImg = null;
-                            cards.forEach((card, idx) => {
-                                let diff = (idx - showcase3DIndex + total) % total;
-                                if (diff > total / 2) diff -= total;
+                            // Cập nhật semantic class ngay để accessibility/test luôn khớp (không gây giật vì is-physics-ready tắt transition)
+                            syncShowcaseSemanticClasses(showcase3DIndex);
 
-                                let stateCls = 'is-hidden';
-                                if (diff === 0) {
-                                    stateCls = 'is-center';
-                                    activeCardImg = card.querySelector('img');
-                                } else if (diff === -1 || (showcase3DIndex === 0 && idx === total - 1)) {
-                                    stateCls = 'is-left';
-                                } else if (diff === 1 || (showcase3DIndex === total - 1 && idx === 0)) {
-                                    stateCls = 'is-right';
-                                } else if (diff === -2) {
-                                    stateCls = 'is-far-left';
-                                } else if (diff === 2) {
-                                    stateCls = 'is-far-right';
-                                }
-
-                                const nextClass = 'showcase-3d-card ' + stateCls;
-                                if (card.className !== nextClass) {
-                                    card.className = nextClass;
-                                }
-                            });
-
-                            // Trigger Dynamic Poster Ambient Glow Effect
-                            updateShowcaseAmbientGlow(current, activeCardImg);
+                            // Khi đang lướt lò xo: hoãn decode ảnh & ambient glow tới lúc onShowcaseSpringSettled() -> 120FPS 0 khựng!
+                            if (!opts.deferHeavy) {
+                                prewarmShowcaseNeighbors(cards, showcase3DIndex, total);
+                                const activeCard = cards[showcase3DIndex];
+                                updateShowcaseAmbientGlow(current, activeCard ? activeCard.querySelector('img') : null);
+                            }
                         }
 
                         window.handle3DCardClick = function (idx) {
-                            const isMobileScreen = window.innerWidth <= 768;
-                            // ⚡ Trên mobile: Chạm bất kỳ card nào cũng mở phim ngay lập tức (1 chạm ăn ngay)
-                            // Trên desktop: Click card trung tâm để xem, click card 2 bên để xoay vào giữa
-                            if (idx === showcase3DIndex || isMobileScreen) {
+                            // Chặn tuyệt đối click nhầm phát sinh ngay sau cử chỉ vuốt tay
+                            if (Date.now() < showcase3DSuppressClickUntil) return;
+
+                            // Logic trực quan chuẩn iOS/Netflix:
+                            // - Chạm vào thẻ TRUNG TÂM đang nổi: mở xem phim ngay (1 chạm ăn ngay)
+                            // - Chạm vào 2 thẻ phụ bên TRÁI / PHẢI: xoay mượt thẻ đó vào trung tâm để xem thông tin trước
+                            if (idx === showcase3DIndex) {
                                 const current = showcase3DItems[idx];
                                 if (current && current.slug) {
                                     const isCurSingle = Boolean(
@@ -2509,21 +3011,27 @@
 
                         let showcase3DHasInteracted = false;
                         window.goTo3DShowcaseSlide = function (idx) {
+                            const total = showcase3DItems.length;
+                            if (!total) return;
                             showcase3DHasInteracted = true;
-                            showcase3DIndex = (idx + showcase3DItems.length) % showcase3DItems.length;
-                            update3DShowcasePositions();
+                            const targetMod = ((idx % total) + total) % total;
+                            const curRounded = Math.round(scPos);
+                            const curMod = wrapShowcaseIdx(curRounded, total);
+                            let delta = (targetMod - curMod + total) % total;
+                            if (delta > total / 2) delta -= total;
+                            springToShowcaseTarget(curRounded + delta, 0, 24);
                             stop3DAutoPlay();
                             start3DAutoPlay();
                         };
 
                         window.next3DShowcaseSlide = function () {
-                            showcase3DIndex = (showcase3DIndex + 1) % showcase3DItems.length;
-                            update3DShowcasePositions();
+                            if (!showcase3DItems.length) return;
+                            springToShowcaseTarget(Math.round(scTarget) + 1, 0, 22);
                         };
 
                         window.prev3DShowcaseSlide = function () {
-                            showcase3DIndex = (showcase3DIndex - 1 + showcase3DItems.length) % showcase3DItems.length;
-                            update3DShowcasePositions();
+                            if (!showcase3DItems.length) return;
+                            springToShowcaseTarget(Math.round(scTarget) - 1, 0, 22);
                         };
 
                         let isShowcaseVisible = true;
@@ -2531,15 +3039,24 @@
 
                         function start3DAutoPlay() {
                             stop3DAutoPlay();
+                            if (!showcase3DAutoConfig.enabled) return;
+                            if (!showcase3DItems || showcase3DItems.length <= 1) return;
                             if (!isShowcaseVisible || (typeof document !== 'undefined' && document.hidden)) return;
+                            const intervalMs = Math.min(10, Math.max(3, parseInt(showcase3DAutoConfig.interval, 10) || 5)) * 1000;
                             // Wait past initial LCP finalization window before auto-rotating so slide 1's promotion from
                             // scale(0.85) -> full size never re-triggers a late 5.3s LCP entry on warm loads.
                             const remainingLcpWindow = Math.max(0, showcase3DWarmLcpLockUntil - Date.now());
-                            const initialDelay = showcase3DHasInteracted ? 5000 : Math.max(5000, remainingLcpWindow + 500);
+                            const initialDelay = showcase3DHasInteracted ? intervalMs : Math.max(intervalMs, remainingLcpWindow + 500);
                             showcase3DAutoTimer = setTimeout(() => {
-                                if (!isShowcaseVisible || (typeof document !== 'undefined' && document.hidden)) return;
+                                if (!showcase3DAutoConfig.enabled || !isShowcaseVisible || (typeof document !== 'undefined' && document.hidden)) return;
                                 next3DShowcaseSlide();
-                                showcase3DAutoTimer = setInterval(next3DShowcaseSlide, 5000);
+                                showcase3DAutoTimer = setInterval(() => {
+                                    if (!showcase3DAutoConfig.enabled || !isShowcaseVisible || (typeof document !== 'undefined' && document.hidden)) {
+                                        stop3DAutoPlay();
+                                        return;
+                                    }
+                                    next3DShowcaseSlide();
+                                }, intervalMs);
                             }, initialDelay);
                         }
 

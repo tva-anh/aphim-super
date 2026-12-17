@@ -2,7 +2,7 @@
  * models/WebAnnouncement.js
  * Thông báo hệ thống / quảng bá web do Admin phát hành từ /aphim-quan-tri-2026/notifications.
  * Lưu trữ tập trung trên MongoDB Atlas theo cơ chế Pull-on-Read (Zero O(N) Fan-out)
- * kết hợp RAM SWR cache 30s và Socket.IO realtime push.
+ * kết hợp RAM cache 10s, lastGoodItems fallback chống trả rỗng giả, Redis Pub/Sub cross-worker và Socket.IO realtime push.
  */
 const { mongoose } = require('../lib/mongodb');
 
@@ -65,9 +65,11 @@ WebAnnouncementSchema.index({ created_at: -1 });
 
 const WebAnnouncement = mongoose.models.WebAnnouncement || mongoose.model('WebAnnouncement', WebAnnouncementSchema);
 
-// ── Bounded 30s RAM SWR Cache cho danh sách thông báo đang hoạt động ──
-const ACTIVE_CACHE_TTL_MS = 30 * 1000;
+// ── Bounded 10s RAM Cache + Last-Known-Good Fallback + Redis Pub/Sub Cross-Worker Invalidation ──
+const ACTIVE_CACHE_TTL_MS = 10 * 1000;
 let _activeCache = { items: null, ts: 0, epoch: 0 };
+let _lastGoodItems = null;
+let _lastGoodTs = 0;
 let _activeInFlight = null;
 
 function isAnnouncementCurrentlyLive(doc, nowMs = Date.now()) {
@@ -83,15 +85,34 @@ function isAnnouncementCurrentlyLive(doc, nowMs = Date.now()) {
     return true;
 }
 
-function invalidateActiveCache() {
+function invalidateActiveCache(opts = {}) {
+    const options = (opts && typeof opts === 'object') ? opts : {};
+    const fromRedis = Boolean(options.fromRedis || options._fromRedis);
+    // Xóa cache tươi để ép đọc lại MongoDB, nhưng GIỮ NGUYÊN _lastGoodItems làm fallback chống trả rỗng giả khi Mongo chập chờn
     _activeCache = { items: null, ts: 0, epoch: _activeCache.epoch + 1 };
     _activeInFlight = null;
+
+    if (!fromRedis) {
+        try {
+            const tvFleet = require('../lib/tvFleet.service');
+            if (tvFleet && typeof tvFleet.publishWebAnnouncementInvalidation === 'function') {
+                tvFleet.publishWebAnnouncementInvalidation({
+                    reason: String(options.reason || 'invalidate'),
+                    announcementId: String(options.announcementId || '')
+                });
+            }
+        } catch (_) {}
+    }
 }
 
-async function getActiveCached(force = false) {
+async function getActiveCachedWithMeta(force = false) {
     const now = Date.now();
     if (!force && Array.isArray(_activeCache.items) && (now - _activeCache.ts < ACTIVE_CACHE_TTL_MS)) {
-        return _activeCache.items.filter((doc) => isAnnouncementCurrentlyLive(doc, now));
+        return {
+            items: _activeCache.items.filter((doc) => isAnnouncementCurrentlyLive(doc, now)),
+            degraded: false,
+            source: 'ram_cache'
+        };
     }
 
     if (!force && _activeInFlight) {
@@ -115,25 +136,55 @@ async function getActiveCached(force = false) {
                 .lean();
 
             const list = Array.isArray(docs) ? docs : [];
+            const fetchedAt = Date.now();
+            _lastGoodItems = list;
+            _lastGoodTs = fetchedAt;
             if (reqEpoch === _activeCache.epoch) {
-                _activeCache = { items: list, ts: Date.now(), epoch: reqEpoch };
+                _activeCache = { items: list, ts: fetchedAt, epoch: reqEpoch };
             }
-            return list;
+            return {
+                items: list.filter((doc) => isAnnouncementCurrentlyLive(doc, fetchedAt)),
+                degraded: false,
+                source: 'mongodb'
+            };
         } catch (err) {
             console.warn('[WebAnnouncement] Active cache read warn:', err.message);
-            return Array.isArray(_activeCache.items) ? _activeCache.items : [];
+            const fallbackNow = Date.now();
+            if (Array.isArray(_lastGoodItems)) {
+                return {
+                    items: _lastGoodItems.filter((doc) => isAnnouncementCurrentlyLive(doc, fallbackNow)),
+                    degraded: true,
+                    source: 'stale_fallback',
+                    lastGoodAgeMs: _lastGoodTs ? Math.max(0, fallbackNow - _lastGoodTs) : null
+                };
+            }
+            return {
+                items: [],
+                degraded: true,
+                source: 'error_empty'
+            };
         } finally {
             if (_activeInFlight === loader) _activeInFlight = null;
         }
     })();
 
-    _activeInFlight = loader;
+    if (!force) {
+        _activeInFlight = loader;
+    }
     return loader;
 }
+
+async function getActiveCached(force = false) {
+    const res = await getActiveCachedWithMeta(force);
+    return Array.isArray(res?.items) ? res.items : [];
+}
+
+global.invalidateWebAnnouncementCacheFromRedis = () => invalidateActiveCache({ fromRedis: true });
 
 WebAnnouncement.ALLOWED_NOTIFICATION_TYPES = ALLOWED_NOTIFICATION_TYPES;
 WebAnnouncement.ALLOWED_AUDIENCES = ALLOWED_AUDIENCES;
 WebAnnouncement.isAnnouncementCurrentlyLive = isAnnouncementCurrentlyLive;
+WebAnnouncement.getActiveCachedWithMeta = getActiveCachedWithMeta;
 WebAnnouncement.getActiveCached = getActiveCached;
 WebAnnouncement.invalidateActiveCache = invalidateActiveCache;
 

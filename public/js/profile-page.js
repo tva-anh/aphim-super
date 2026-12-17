@@ -4860,11 +4860,94 @@
       let profileNotifSearchQuery = '';
       let profileNotifCurrentPage = 1;
       const PROFILE_NOTIFS_PER_PAGE = 8;
-      const _pncPendingReadOps = new Map();
       let _pncSelfDispatch = false;
       let _pncLastRenderSig = '';
       let _pncLastFetchTs = 0;
+      let _pncLastVisSyncTs = 0;
       let _pncInitialFetchDone = false;
+      let _pncAuthReadyWaited = false;
+      let _pncPendingForceFetch = false;
+
+      function _pncGetRecentReadOps() {
+        const ops = (window._apRecentNotifReadOps = window._apRecentNotifReadOps || {});
+        const nowTs = Date.now();
+        Object.keys(ops).forEach(k => {
+          if (!ops[k] || (nowTs - ops[k].ts) > 12000) delete ops[k];
+        });
+        return ops;
+      }
+
+      function _pncRecordReadOp(id, readBool) {
+        const sid = String(id || '');
+        if (!sid) return;
+        const ops = _pncGetRecentReadOps();
+        ops[sid] = { read: Boolean(readBool), ts: Date.now() };
+      }
+
+      function _pncGetCurrentUid() {
+        const u = currentUser || getUser() || {};
+        return u._id || u.id || '';
+      }
+
+      function _pncGetDeletedKey(uid) {
+        return uid ? `ap_deleted_notifs_${uid}` : 'ap_deleted_notifs';
+      }
+
+      function _pncGetDeletedIdSet(uid) {
+        const key = _pncGetDeletedKey(uid);
+        try {
+          let raw = localStorage.getItem(key);
+          if (raw === null && uid) {
+            raw = localStorage.getItem('ap_deleted_notifs');
+          }
+          const parsed = JSON.parse(raw || '[]');
+          if (Array.isArray(parsed)) return new Set(parsed.map(String).filter(Boolean));
+        } catch (e) { }
+        return new Set();
+      }
+
+      async function _pncWaitAuthReady(timeoutMs = 2500) {
+        if (_pncAuthReadyWaited) return;
+        _pncAuthReadyWaited = true;
+        try {
+          if (window.authService && window.authService.whenReady && typeof window.authService.whenReady.then === 'function') {
+            await Promise.race([
+              window.authService.whenReady.catch(() => { }),
+              new Promise(resolve => setTimeout(resolve, timeoutMs))
+            ]);
+          }
+        } catch (e) { }
+      }
+
+      async function _pncResolveToken(allowRefresh = true) {
+        let token = '';
+        try {
+          if (window.authService && typeof window.authService.getToken === 'function') {
+            token = window.authService.getToken() || '';
+          }
+        } catch (e) { }
+        if (!token) {
+          try { token = localStorage.getItem('cinestream_token') || ''; } catch (e) { }
+        }
+        if (!token && allowRefresh) {
+          let hasRefresh = false;
+          try {
+            hasRefresh = Boolean(
+              (window.authService && typeof window.authService.getRefreshToken === 'function' && window.authService.getRefreshToken()) ||
+              localStorage.getItem('cinestream_refresh_token')
+            );
+          } catch (e) { }
+          if (hasRefresh && window.authService && typeof window.authService.refreshToken === 'function') {
+            try {
+              const refreshed = await window.authService.refreshToken('');
+              if (refreshed) {
+                token = (typeof window.authService.getToken === 'function' ? window.authService.getToken() : '') || localStorage.getItem('cinestream_token') || '';
+              }
+            } catch (e) { }
+          }
+        }
+        return token;
+      }
 
       function _sortProfileNotifs(list) {
         if (!Array.isArray(list)) return [];
@@ -4890,7 +4973,7 @@
           const n = notifs[i];
           if (!n) continue;
           parts.push(
-            `${n.id || n._id || ''}|${(n.read || n.isRead) ? 1 : 0}|${n.is_pinned ? 1 : 0}|${n.type || ''}|${n.title || ''}|${n.content || n.message || ''}|${n.badge_label || ''}|${n.cta_label || ''}|${n.link || ''}|${n.createdAt || n.created_at || n.date || ''}`
+            `${n.id || n._id || ''}|${(n.read || n.isRead) ? 1 : 0}|${n.is_pinned ? 1 : 0}|${n.type || ''}|${n.title || ''}|${n.content || n.message || ''}|${n.detail || ''}|${n.amount != null ? n.amount : ''}|${n.badge_label || ''}|${n.cta_label || ''}|${n.link || ''}|${n.createdAt || n.created_at || n.date || ''}`
           );
         }
         return parts.join('\x1f');
@@ -4902,11 +4985,13 @@
         const uid = u._id || u.id;
 
         try {
-          if (uid) notifs = JSON.parse(localStorage.getItem(`ap_notifs_${uid}`) || '[]');
-          if (!notifs || !notifs.length) {
+          const rawUserNotifs = uid ? localStorage.getItem(`ap_notifs_${uid}`) : null;
+          if (rawUserNotifs !== null) {
+            notifs = JSON.parse(rawUserNotifs || '[]');
+          } else {
             notifs = JSON.parse(localStorage.getItem('cinestream_notifications') || '[]');
           }
-          if ((!notifs || !notifs.length) && u && Array.isArray(u.notifications) && u.notifications.length) {
+          if ((!notifs || !notifs.length) && rawUserNotifs === null && u && Array.isArray(u.notifications) && u.notifications.length) {
             notifs = u.notifications;
           }
         } catch (e) { }
@@ -4922,8 +5007,9 @@
           });
           if (cleanNotifs.length !== notifs.length) {
             try {
-              localStorage.setItem('cinestream_notifications', JSON.stringify(cleanNotifs));
-              if (uid) localStorage.setItem(`ap_notifs_${uid}`, JSON.stringify(cleanNotifs));
+              const cleanJson = JSON.stringify(cleanNotifs);
+              localStorage.setItem('cinestream_notifications', cleanJson);
+              if (uid) localStorage.setItem(`ap_notifs_${uid}`, cleanJson);
             } catch (e) { }
             return _sortProfileNotifs(cleanNotifs);
           }
@@ -4934,81 +5020,141 @@
 
       let _profileNotifFetching = false;
       async function fetchProfileNotificationsFromServer(force = false) {
-        const nowReq = Date.now();
-        if (!force && (_profileNotifFetching || (nowReq - _pncLastFetchTs) < 4000)) return;
-        _profileNotifFetching = true;
-        _pncLastFetchTs = nowReq;
-
-        const u = currentUser || getUser() || {};
-        const uid = u._id || u.id;
-        const token = localStorage.getItem('cinestream_token');
-        if (!token) {
-          _pncInitialFetchDone = true;
-          _profileNotifFetching = false;
+        if (_profileNotifFetching) {
+          if (force) _pncPendingForceFetch = true;
           return;
         }
+        const nowReq = Date.now();
+        if (!force && _pncLastFetchTs > 0 && (nowReq - _pncLastFetchTs) < 4000) return;
+
+        _profileNotifFetching = true;
+        let fetchedOk = false;
 
         try {
-          const res = await fetch('/api/notifications', {
+          await _pncWaitAuthReady(2500);
+
+          const u = currentUser || getUser() || {};
+          const uid = u._id || u.id;
+          let token = await _pncResolveToken(true);
+          if (!token) {
+            _pncLastFetchTs = 0;
+            return;
+          }
+
+          const buildUrl = () => (force ? `/api/notifications?_t=${Date.now()}` : '/api/notifications');
+          const doFetch = (bearer) => fetch(buildUrl(), {
             headers: {
-              'Authorization': 'Bearer ' + token,
+              'Authorization': 'Bearer ' + bearer,
               'Content-Type': 'application/json'
-            }
+            },
+            cache: 'no-store'
           });
 
-          if (res.ok) {
-            const data = await res.json();
-            if (data && data.success && Array.isArray(data.data)) {
-              let deletedIds = new Set();
-              try {
-                const rawDel = JSON.parse(localStorage.getItem('ap_deleted_notifs') || '[]');
-                if (Array.isArray(rawDel)) deletedIds = new Set(rawDel.map(String));
-              } catch (e) { }
+          let res = await doFetch(token);
 
-              const nowTs = Date.now();
-              const serverNotifs = _sortProfileNotifs(
-                data.data
-                  .filter(n => {
-                    const k = String((n && (n.id || n._id)) || '');
-                    return k && !deletedIds.has(k);
-                  })
-                  .map(n => {
-                    const k = String(n.id || n._id || '');
-                    const pending = _pncPendingReadOps.get(k);
-                    if (pending && (nowTs - pending.ts) < 5000) {
-                      n.read = pending.read;
-                      n.isRead = pending.read;
-                    } else {
-                      if (pending) _pncPendingReadOps.delete(k);
-                      const isReadBool = Boolean(n.read || n.isRead);
-                      n.read = isReadBool;
-                      n.isRead = isReadBool;
-                    }
-                    return n;
-                  })
-              );
-
-              const nextJson = JSON.stringify(serverNotifs);
-              const prevJson = localStorage.getItem('cinestream_notifications') || '';
-              if (nextJson !== prevJson) {
-                if (uid) localStorage.setItem(`ap_notifs_${uid}`, nextJson);
-                localStorage.setItem('cinestream_notifications', nextJson);
+          // On 401, refresh token via authService mutex and retry exactly once
+          if (res.status === 401 && window.authService && typeof window.authService.refreshToken === 'function') {
+            try {
+              const refreshed = await window.authService.refreshToken(token);
+              if (refreshed) {
+                const freshToken = await _pncResolveToken(false);
+                if (freshToken) {
+                  token = freshToken;
+                  res = await doFetch(freshToken);
+                }
               }
+            } catch (e) { }
+          }
 
-              _pncInitialFetchDone = true;
-              updateProfileNotifBadge();
-              if (typeof currentTab !== 'undefined' && currentTab === 'notifications') {
-                syncProfileNotifPanelIfNeeded();
+          if (!res.ok) {
+            _pncLastFetchTs = 0;
+            return;
+          }
+
+          const data = await res.json();
+          if (data && data.success && Array.isArray(data.data)) {
+            fetchedOk = true;
+            _pncLastFetchTs = Date.now();
+
+            const deletedIds = _pncGetDeletedIdSet(uid);
+            const recentOps = _pncGetRecentReadOps();
+            const existingCached = getStoredProfileNotifications();
+
+            const mappedServer = data.data
+              .filter(n => {
+                const k = String((n && (n.id || n._id)) || '');
+                return k && !deletedIds.has(k);
+              })
+              .map(n => {
+                const copy = { ...n };
+                const k = String(copy.id || copy._id || '');
+                if (recentOps[k]) {
+                  copy.read = Boolean(recentOps[k].read);
+                  copy.isRead = Boolean(recentOps[k].read);
+                } else {
+                  const isReadBool = Boolean(copy.read || copy.isRead);
+                  copy.read = isReadBool;
+                  copy.isRead = isReadBool;
+                }
+                return copy;
+              });
+
+            // Preserve cached Admin broadcasts (ann_*) if server reports temporary MongoDB degradation
+            let finalList = mappedServer;
+            if (data.broadcastsDegraded === true && existingCached.length > 0) {
+              const seenIds = new Set(mappedServer.map(n => String(n.id || n._id || '')));
+              const preserved = existingCached.filter(n => {
+                const k = String((n && (n.id || n._id)) || '');
+                if (!k || seenIds.has(k) || deletedIds.has(k)) return false;
+                return Boolean(n.is_broadcast || k.startsWith('ann_'));
+              });
+              if (preserved.length > 0) {
+                finalList = mappedServer.concat(preserved);
               }
             }
+
+            const serverNotifs = _sortProfileNotifs(finalList);
+            const nextJson = JSON.stringify(serverNotifs);
+            const prevUserJson = uid ? localStorage.getItem(`ap_notifs_${uid}`) : null;
+            const prevGlobalJson = localStorage.getItem('cinestream_notifications');
+            const storageChanged = (uid ? prevUserJson !== nextJson : false) || (prevGlobalJson !== nextJson);
+
+            if (storageChanged) {
+              try {
+                if (uid) localStorage.setItem(`ap_notifs_${uid}`, nextJson);
+                localStorage.setItem('cinestream_notifications', nextJson);
+              } catch (e) { }
+            }
+
+            _pncInitialFetchDone = true;
+            updateProfileNotifBadge();
+            if (typeof currentTab !== 'undefined' && currentTab === 'notifications') {
+              syncProfileNotifPanelIfNeeded(false);
+            }
+            if (storageChanged) {
+              try {
+                _pncSelfDispatch = true;
+                window.dispatchEvent(new CustomEvent('ap:notifications-updated', { detail: { source: 'profile', items: serverNotifs } }));
+              } catch (e) { } finally {
+                _pncSelfDispatch = false;
+              }
+            }
+          } else {
+            _pncLastFetchTs = 0;
           }
         } catch (err) {
+          _pncLastFetchTs = 0;
           console.warn('[Profile] Fetch notifications from server failed:', err);
         } finally {
+          if (!fetchedOk) _pncLastFetchTs = 0;
           _pncInitialFetchDone = true;
           _profileNotifFetching = false;
           if (typeof currentTab !== 'undefined' && currentTab === 'notifications') {
-            syncProfileNotifPanelIfNeeded();
+            syncProfileNotifPanelIfNeeded(false);
+          }
+          if (_pncPendingForceFetch) {
+            _pncPendingForceFetch = false;
+            setTimeout(() => { fetchProfileNotificationsFromServer(true); }, 0);
           }
         }
       }
@@ -5025,7 +5171,7 @@
         updateProfileNotifBadge();
         try {
           _pncSelfDispatch = true;
-          window.dispatchEvent(new CustomEvent('ap:notifications-updated', { detail: notifs }));
+          window.dispatchEvent(new CustomEvent('ap:notifications-updated', { detail: { source: 'profile', items: notifs } }));
         } catch (e) { } finally {
           _pncSelfDispatch = false;
         }
@@ -5046,7 +5192,21 @@
         window.addEventListener('ap:notifications-updated', function () {
           if (_pncSelfDispatch) return;
           _pncInitialFetchDone = true;
+          updateProfileNotifBadge();
           syncProfileNotifPanelIfNeeded(false);
+        });
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState !== 'visible') return;
+          if (typeof currentTab === 'undefined' || currentTab !== 'notifications') return;
+          const nowVis = Date.now();
+          if (nowVis - _pncLastVisSyncTs < 8000) return;
+          _pncLastVisSyncTs = nowVis;
+          fetchProfileNotificationsFromServer(true);
+        });
+        window.addEventListener('pageshow', function (e) {
+          if (e && e.persisted && typeof currentTab !== 'undefined' && currentTab === 'notifications') {
+            fetchProfileNotificationsFromServer(true);
+          }
         });
       }
 
@@ -5229,10 +5389,10 @@
         if (item && !item.read && !item.isRead) {
           item.read = true;
           item.isRead = true;
-          _pncPendingReadOps.set(sid, { read: true, ts: Date.now() });
+          _pncRecordReadOp(sid, true);
           try { localStorage.setItem(`ap_toast_seen_${sid}`, 'true'); } catch (e) { }
           saveStoredProfileNotifications(notifs);
-          const token = localStorage.getItem('cinestream_token');
+          const token = (window.authService && typeof window.authService.getToken === 'function' ? window.authService.getToken() : '') || localStorage.getItem('cinestream_token');
           if (token) {
             fetch(`/api/notifications/${encodeURIComponent(sid)}/read`, {
               method: 'PUT',
@@ -5240,7 +5400,8 @@
                 'Authorization': 'Bearer ' + token,
                 'Content-Type': 'application/json'
               },
-              body: JSON.stringify({ read: true })
+              body: JSON.stringify({ read: true }),
+              cache: 'no-store'
             }).catch(() => { });
           }
         }
@@ -5638,14 +5799,16 @@
 
       function rememberDeletedNotifIds(ids) {
         try {
-          const raw = JSON.parse(localStorage.getItem('ap_deleted_notifs') || '[]');
-          const list = Array.isArray(raw) ? raw.map(String) : [];
+          const uid = _pncGetCurrentUid();
+          const key = _pncGetDeletedKey(uid);
+          const existingSet = _pncGetDeletedIdSet(uid);
+          const list = Array.from(existingSet);
           ids.forEach(id => {
             const s = String(id || '');
             if (s && !list.includes(s)) list.push(s);
             if (s) localStorage.setItem(`ap_toast_seen_${s}`, 'true');
           });
-          localStorage.setItem('ap_deleted_notifs', JSON.stringify(list.slice(-200)));
+          localStorage.setItem(key, JSON.stringify(list.slice(-200)));
         } catch (e) { }
       }
 
@@ -5658,7 +5821,7 @@
         const nextRead = !(item.read || item.isRead);
         item.read = nextRead;
         item.isRead = nextRead;
-        _pncPendingReadOps.set(sid, { read: nextRead, ts: Date.now() });
+        _pncRecordReadOp(sid, nextRead);
 
         if (nextRead) {
           try { localStorage.setItem(`ap_toast_seen_${sid}`, 'true'); } catch (e) { }
@@ -5668,7 +5831,7 @@
         if (typeof showToast === 'function') {
           showToast(nextRead ? 'Đã đánh dấu đã đọc' : 'Đã đánh dấu chưa đọc', 'info');
         }
-        const token = localStorage.getItem('cinestream_token');
+        const token = (window.authService && typeof window.authService.getToken === 'function' ? window.authService.getToken() : '') || localStorage.getItem('cinestream_token');
         if (token) {
           const endpoint = nextRead
             ? `/api/notifications/${encodeURIComponent(sid)}/read`
@@ -5679,7 +5842,8 @@
               'Authorization': 'Bearer ' + token,
               'Content-Type': 'application/json'
             },
-            body: JSON.stringify({ read: nextRead })
+            body: JSON.stringify({ read: nextRead }),
+            cache: 'no-store'
           }).catch(() => { });
         }
       }
@@ -5694,11 +5858,12 @@
         if (typeof showToast === 'function') {
           showToast('Đã xóa thông báo', 'info');
         }
-        const token = localStorage.getItem('cinestream_token');
+        const token = (window.authService && typeof window.authService.getToken === 'function' ? window.authService.getToken() : '') || localStorage.getItem('cinestream_token');
         if (token) {
           fetch(`/api/notifications/${encodeURIComponent(sid)}`, {
             method: 'DELETE',
-            headers: { 'Authorization': 'Bearer ' + token }
+            headers: { 'Authorization': 'Bearer ' + token },
+            cache: 'no-store'
           }).catch(() => { });
         }
       }
@@ -5707,13 +5872,12 @@
         const notifs = getStoredProfileNotifications();
         const hasUnread = notifs.some(n => !n.read && !n.isRead);
         if (!hasUnread) return;
-        const nowTs = Date.now();
         notifs.forEach(n => {
           n.read = true;
           n.isRead = true;
           const nid = String(n.id || n._id || '');
           if (nid) {
-            _pncPendingReadOps.set(nid, { read: true, ts: nowTs });
+            _pncRecordReadOp(nid, true);
             try { localStorage.setItem(`ap_toast_seen_${nid}`, 'true'); } catch (e) { }
           }
         });
@@ -5722,11 +5886,12 @@
         if (typeof showToast === 'function') {
           showToast('Đã đánh dấu tất cả thông báo là đã đọc', 'success');
         }
-        const token = localStorage.getItem('cinestream_token');
+        const token = (window.authService && typeof window.authService.getToken === 'function' ? window.authService.getToken() : '') || localStorage.getItem('cinestream_token');
         if (token) {
           fetch('/api/notifications/read-all', {
             method: 'PUT',
-            headers: { 'Authorization': 'Bearer ' + token }
+            headers: { 'Authorization': 'Bearer ' + token },
+            cache: 'no-store'
           }).catch(() => { });
         }
       }
@@ -5746,12 +5911,13 @@
         if (typeof showToast === 'function') {
           showToast(`Đã dọn ${readNotifs.length} thông báo đã đọc`, 'success');
         }
-        const token = localStorage.getItem('cinestream_token');
+        const token = (window.authService && typeof window.authService.getToken === 'function' ? window.authService.getToken() : '') || localStorage.getItem('cinestream_token');
         if (token && readNotifs.length) {
           readNotifs.forEach(n => {
             fetch(`/api/notifications/${encodeURIComponent(n.id || n._id)}`, {
               method: 'DELETE',
-              headers: { 'Authorization': 'Bearer ' + token }
+              headers: { 'Authorization': 'Bearer ' + token },
+              cache: 'no-store'
             }).catch(() => { });
           });
         }
@@ -5772,11 +5938,11 @@
         if (!item.read && !item.isRead) {
           item.read = true;
           item.isRead = true;
-          _pncPendingReadOps.set(sid, { read: true, ts: Date.now() });
+          _pncRecordReadOp(sid, true);
           try { localStorage.setItem(`ap_toast_seen_${sid}`, 'true'); } catch (e) { }
           saveStoredProfileNotifications(notifs);
           syncProfileNotifPanelIfNeeded(true);
-          const token = localStorage.getItem('cinestream_token');
+          const token = (window.authService && typeof window.authService.getToken === 'function' ? window.authService.getToken() : '') || localStorage.getItem('cinestream_token');
           if (token) {
             fetch(`/api/notifications/${encodeURIComponent(sid)}/read`, {
               method: 'PUT',
@@ -5784,7 +5950,8 @@
                 'Authorization': 'Bearer ' + token,
                 'Content-Type': 'application/json'
               },
-              body: JSON.stringify({ read: true })
+              body: JSON.stringify({ read: true }),
+              cache: 'no-store'
             }).catch(() => { });
           }
         }
@@ -7491,6 +7658,14 @@
           if (typeof currentTab !== 'undefined' && (currentTab === 'watchlist' || currentTab === 'playlists')) {
             renderTab('watchlist');
           }
+        } else if (
+          e.key === 'cinestream_notifications' ||
+          (e.key && (e.key.startsWith('ap_notifs_') || e.key.startsWith('ap_deleted_notifs')))
+        ) {
+          try { updateProfileNotifBadge(); } catch (err) { }
+          if (typeof syncProfileNotifPanelIfNeeded === 'function') {
+            syncProfileNotifPanelIfNeeded(false);
+          }
         }
       });
 
@@ -7574,9 +7749,15 @@
       });
       window.addEventListener('auth:login', function () {
         _syncProfileSessionBanner(false);
+        if (typeof fetchProfileNotificationsFromServer === 'function') {
+          fetchProfileNotificationsFromServer(true);
+        }
       });
       window.addEventListener('auth:tokenRefreshed', function () {
         _syncProfileSessionBanner(false);
+        if (typeof fetchProfileNotificationsFromServer === 'function') {
+          fetchProfileNotificationsFromServer(true);
+        }
       });
       // ═══════════════════════════════════════════════════════
       // 📱 MOBILE SMOOTH HORIZONTAL SCROLL & GHOST-CLICK GUARD

@@ -34,7 +34,7 @@
   }
 
   function getAdminAssetVersion() {
-    return window.__ADMIN_ASSET_V__ || '20261217sync2';
+    return window.__ADMIN_ASSET_V__ || '20261217m3d1';
   }
 
   // Active page AbortController & cleanup registry (aborted on PJAX swap)

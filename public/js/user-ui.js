@@ -2010,12 +2010,13 @@ function applyEquippedBanner(coverEl, u) {
 window.applyEquippedBanner = applyEquippedBanner;
 
 function updateUserUI() {
-    let user = (typeof authService !== 'undefined' && authService.getCurrentUser) ? authService.getCurrentUser() : null;
-    if (!user) {
+    let rawUser = (typeof authService !== 'undefined' && authService.getCurrentUser) ? authService.getCurrentUser() : null;
+    if (!rawUser) {
         try {
-            user = JSON.parse(localStorage.getItem('cinestream_user') || localStorage.getItem('A Phim_user') || localStorage.getItem('user') || 'null');
+            rawUser = JSON.parse(localStorage.getItem('cinestream_user') || localStorage.getItem('A Phim_user') || localStorage.getItem('user') || 'null');
         } catch (e) { }
     }
+    const user = (rawUser && _hasAuthCredential()) ? rawUser : null;
 
     // Đồng bộ class trạng thái trên <html> để triệt tiêu FOUC
     if (typeof document !== 'undefined' && document.documentElement) {
@@ -2664,6 +2665,8 @@ setTimeout(updateUserUI, 100);
 
 window.addEventListener('auth:logout', function () {
     window._notifAuthStopped = false;
+    window._lastNotifFetchTs = 0;
+    window._pendingForceNotifSync = false;
     window.__apNotifMode = 'guest';
     window._navNotifFilter = 'all';
     updateUserUI();
@@ -2673,6 +2676,7 @@ window.addEventListener('auth:logout', function () {
 });
 window.addEventListener('auth:login', function () {
     window._notifAuthStopped = false;
+    window._lastNotifFetchTs = 0;
     window.__apNotifMode = 'auth';
     window._navNotifFilter = 'all';
     updateUserUI();
@@ -2682,6 +2686,13 @@ window.addEventListener('auth:login', function () {
 });
 window.addEventListener('auth:tokenRefreshed', function () {
     window._notifAuthStopped = false;
+    window._lastNotifFetchTs = 0;
+    if (_isCurrentClientLoggedIn()) {
+        window.__apNotifMode = 'auth';
+        if (typeof window.syncNotifications === 'function') {
+            try { window.syncNotifications(true); } catch (e) { }
+        }
+    }
 });
 
 window.addEventListener('ap:user-updated', function (e) {
@@ -2697,20 +2708,79 @@ window.addEventListener('storage', function (e) {
     if (e.key === 'cinestream_user' || e.key === 'user_avatar' || (e.key && e.key.startsWith('avatar_'))) {
         updateUserUI();
     }
-    if (window.__apNotifMode === 'guest' && (e.key === 'ap_guest_read_notifs' || e.key === 'ap_guest_deleted_notifs')) {
+    if (e.key === 'cinestream_token' || e.key === 'cinestream_refresh_token') {
+        window._notifAuthStopped = false;
+        window._lastNotifFetchTs = 0;
+        updateUserUI();
+        if (_isCurrentClientLoggedIn() && typeof window.syncNotifications === 'function') {
+            try { window.syncNotifications(true); } catch (_) { }
+        } else if (!_isCurrentClientLoggedIn() && typeof window.syncGuestNotifications === 'function') {
+            try { window.syncGuestNotifications(true); } catch (_) { }
+        }
+        return;
+    }
+    if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn() && (e.key === 'ap_guest_read_notifs' || e.key === 'ap_guest_deleted_notifs')) {
         if (typeof window.renderGuestNotifications === 'function') window.renderGuestNotifications();
         return;
     }
-    if (window.__apNotifMode !== 'guest' && (e.key === 'cinestream_notifications' || (e.key && e.key.startsWith('ap_notifs_')))) {
+    if (_isCurrentClientLoggedIn() && (e.key === 'cinestream_notifications' || (e.key && (e.key.startsWith('ap_notifs_') || e.key.startsWith('ap_deleted_notifs_'))))) {
         renderNotifications();
         updateNotifBadge();
     }
 });
 
 window.addEventListener('ap:notifications-updated', function () {
+    if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+        if (typeof window.renderGuestNotifications === 'function') window.renderGuestNotifications();
+        return;
+    }
     renderNotifications();
     updateNotifBadge();
 });
+
+if (!window._apNotifVisibilityBound) {
+    window._apNotifVisibilityBound = true;
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) return;
+        const now = Date.now();
+        if (now - (window._apLastVisibilityNotifSyncTs || 0) < 8000) return;
+        window._apLastVisibilityNotifSyncTs = now;
+        if (_isCurrentClientLoggedIn()) {
+            if (typeof window.syncNotifications === 'function') {
+                try { window.syncNotifications(true); } catch (_) { }
+            }
+        } else {
+            if (typeof window.syncGuestNotifications === 'function') {
+                try { window.syncGuestNotifications(true); } catch (_) { }
+            }
+        }
+    });
+    window.addEventListener('pageshow', function (e) {
+        if (!e || !e.persisted) return;
+        window._apLastVisibilityNotifSyncTs = Date.now();
+        if (_isCurrentClientLoggedIn()) {
+            if (typeof window.syncNotifications === 'function') {
+                try { window.syncNotifications(true); } catch (_) { }
+            }
+        } else {
+            if (typeof window.syncGuestNotifications === 'function') {
+                try { window.syncGuestNotifications(true); } catch (_) { }
+            }
+        }
+    });
+    window.addEventListener('online', function () {
+        window._apLastVisibilityNotifSyncTs = Date.now();
+        if (_isCurrentClientLoggedIn()) {
+            if (typeof window.syncNotifications === 'function') {
+                try { window.syncNotifications(true); } catch (_) { }
+            }
+        } else {
+            if (typeof window.syncGuestNotifications === 'function') {
+                try { window.syncGuestNotifications(true); } catch (_) { }
+            }
+        }
+    });
+}
 
 // Export để các script khác gọi sau khi login/logout
 window.updateUserUI = updateUserUI;
@@ -3542,24 +3612,116 @@ window.showConfirm = function (title, message) {
 window._apRecentNotifReadOps = window._apRecentNotifReadOps || {};
 window._apGuestExpandedNotifIds = window._apGuestExpandedNotifIds || {};
 
-function _isCurrentClientLoggedIn() {
-    if (window.__apNotifMode === 'auth') return true;
+function _hasAuthCredential() {
     try {
-        if (typeof authService !== 'undefined' && authService && typeof authService.getCurrentUser === 'function') {
-            const u = authService.getCurrentUser();
-            if (u && (u._id || u.id || u.email || u.name)) return true;
+        if (typeof authService !== 'undefined' && authService) {
+            if (authService._tokenExpired && !authService._refreshPromise) {
+                const rtOnly = typeof authService.getRefreshToken === 'function' ? authService.getRefreshToken() : '';
+                if (!rtOnly) return false;
+            }
+            if (authService._refreshPromise) return true;
+            if (typeof authService.getToken === 'function' && String(authService.getToken() || '').trim()) return true;
+            if (typeof authService.getRefreshToken === 'function' && String(authService.getRefreshToken() || '').trim()) return true;
         }
     } catch (_) { }
     try {
-        const rawUser = localStorage.getItem('cinestream_user') || localStorage.getItem('A Phim_user') || localStorage.getItem('user');
         const tok = localStorage.getItem('cinestream_token') || localStorage.getItem('cinestream_refresh_token');
-        if (rawUser && tok) {
-            const u = JSON.parse(rawUser);
-            return Boolean(u && (u._id || u.id || u.email || u.name || u.displayName));
-        }
+        if (tok && String(tok).trim()) return true;
     } catch (_) { }
     return false;
 }
+
+function _getCurrentAuthUser() {
+    let user = null;
+    try {
+        if (typeof authService !== 'undefined' && authService && typeof authService.getCurrentUser === 'function') {
+            user = authService.getCurrentUser();
+        }
+    } catch (_) { }
+    if (!user) {
+        try {
+            user = JSON.parse(localStorage.getItem('cinestream_user') || localStorage.getItem('A Phim_user') || localStorage.getItem('user') || 'null');
+        } catch (_) { }
+    }
+    if (user && (user._id || user.id || user.email || user.name || user.displayName)) {
+        return user;
+    }
+    return null;
+}
+
+function _isCurrentClientLoggedIn() {
+    const u = _getCurrentAuthUser();
+    if (!u) return false;
+    return _hasAuthCredential();
+}
+
+function _getDeletedNotifsStorageKey(userId) {
+    const uid = String(userId || '').trim();
+    return uid ? `ap_deleted_notifs_${uid}` : 'ap_deleted_notifs';
+}
+
+function _readDeletedNotifIdSet(userId) {
+    const key = _getDeletedNotifsStorageKey(userId);
+    try {
+        const rawDel = JSON.parse(localStorage.getItem(key) || '[]');
+        if (Array.isArray(rawDel)) return new Set(rawDel.map(String).filter(Boolean));
+    } catch (_) { }
+    return new Set();
+}
+
+function _saveDeletedNotifIdSet(userId, idSet) {
+    const key = _getDeletedNotifsStorageKey(userId);
+    try {
+        localStorage.setItem(key, JSON.stringify(Array.from(idSet).slice(-200)));
+    } catch (_) { }
+}
+
+window.unhideNotificationId = function (rawId) {
+    const clean = String(rawId || '').trim();
+    if (!clean) return false;
+    const variants = new Set([clean]);
+    if (clean.startsWith('ann_')) {
+        variants.add(clean.slice(4));
+    } else {
+        variants.add(`ann_${clean}`);
+    }
+    let changed = false;
+
+    // 1. Remove from Guest deleted/read lists
+    try {
+        if (window.APHeaderBellNotif && typeof window.APHeaderBellNotif.removeGuestDeletedId === 'function') {
+            if (window.APHeaderBellNotif.removeGuestDeletedId(clean)) changed = true;
+        }
+    } catch (_) { }
+
+    // 2. Remove from user-scoped deleted list + legacy global key if present
+    const u = _getCurrentAuthUser();
+    const uid = u ? String(u._id || u.id || '').trim() : '';
+    const keysToClean = [];
+    if (uid) keysToClean.push(`ap_deleted_notifs_${uid}`);
+    keysToClean.push('ap_deleted_notifs');
+
+    keysToClean.forEach((storageKey) => {
+        try {
+            const raw = localStorage.getItem(storageKey);
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return;
+            const filtered = parsed.filter((v) => !variants.has(String(v || '').trim()));
+            if (filtered.length !== parsed.length) {
+                localStorage.setItem(storageKey, JSON.stringify(filtered));
+                changed = true;
+            }
+        } catch (_) { }
+    });
+
+    // 3. Clear toast-seen marker so resent announcements can display toast again
+    variants.forEach((v) => {
+        try { localStorage.removeItem(`ap_toast_seen_${v}`); } catch (_) { }
+    });
+
+    return changed;
+};
 
 window.getGuestNotifications = function () {
     return window.APHeaderBellNotif ? window.APHeaderBellNotif.buildGuestNotifications() : [];
@@ -3591,34 +3753,61 @@ window.syncGuestNotifications = async function (force = false) {
     const api = window.APHeaderBellNotif;
     if (!api) return [];
 
+    // Optimistic instant paint from sessionStorage, then ALWAYS revalidate unless fetched < 3s ago
     const cached = api.readGuestPublicCache();
-    if (!force && cached && (Date.now() - cached.ts < 30000)) {
+    if (cached && Array.isArray(cached.items)) {
         window.renderGuestNotifications();
-        return api.buildGuestNotifications(cached.items);
+        if (!force && (Date.now() - cached.ts < 3000)) {
+            return api.buildGuestNotifications(cached.items);
+        }
     }
 
     if (window._apGuestNotifInFlight) {
+        if (force && !window._apGuestNotifInFlightForced) {
+            window._guestNotifPendingForce = true;
+        }
         return window._apGuestNotifInFlight;
     }
 
     const backendUrl = (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL) ? API_CONFIG.BACKEND_URL : '/api';
-    window._apGuestNotifInFlight = fetch(`${backendUrl}/notifications/public`, {
-        cache: force ? 'no-store' : 'default'
+    const reqUrl = `${backendUrl}/notifications/public${force ? `?_t=${Date.now()}` : ''}`;
+    window._apGuestNotifInFlightForced = Boolean(force);
+    window._apGuestNotifInFlight = fetch(reqUrl, {
+        cache: 'no-store'
     })
         .then(res => (res && res.ok ? res.json() : null))
         .then(payload => {
-            if (payload && payload.success && Array.isArray(payload.data)) {
-                api.writeGuestPublicCache(payload.data);
-                if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
-                    window.renderGuestNotifications();
-                    return api.buildGuestNotifications(payload.data);
+            if (!payload || !payload.success || !Array.isArray(payload.data)) {
+                return cached ? api.buildGuestNotifications(cached.items) : [];
+            }
+            const isDegraded = Boolean(payload.degraded || payload.broadcastsDegraded);
+            if (isDegraded) {
+                const hasExisting = Boolean(cached && Array.isArray(cached.items) && cached.items.length > 0);
+                if (hasExisting || payload.data.length === 0) {
+                    return cached ? api.buildGuestNotifications(cached.items) : [];
                 }
+                api.writeGuestPublicCache(payload.data, 0);
+            } else {
+                api.writeGuestPublicCache(payload.data);
+            }
+            if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+                window.renderGuestNotifications();
+                return api.buildGuestNotifications(payload.data);
             }
             return [];
         })
-        .catch(() => [])
+        .catch(() => (cached ? api.buildGuestNotifications(cached.items) : []))
         .finally(() => {
             window._apGuestNotifInFlight = null;
+            window._apGuestNotifInFlightForced = false;
+            if (window._guestNotifPendingForce) {
+                window._guestNotifPendingForce = false;
+                if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+                    setTimeout(() => {
+                        try { window.syncGuestNotifications(true); } catch (_) { }
+                    }, 0);
+                }
+            }
         });
 
     return window._apGuestNotifInFlight;
@@ -3636,17 +3825,20 @@ window.toggleGuestNotifDetail = function (id, e) {
 };
 
 window.syncNotifications = async function (force = false) {
-    if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+    if (!_isCurrentClientLoggedIn()) {
         return;
     }
     if (window._notifAuthStopped && !force) {
         return;
     }
     if (window._notifSyncInFlight) {
+        if (force) {
+            window._pendingForceNotifSync = true;
+        }
         return;
     }
 
-    // Throttle: chỉ fetch lại sau 15 giây trừ khi có cờ force
+    // Throttle: chỉ fetch lại sau 15 giây trừ khi có cờ force (chỉ stamp sau 200 OK!)
     const NOTIF_COOLDOWN = 15000;
     const now = Date.now();
     const lastFetch = window._lastNotifFetchTs || 0;
@@ -3654,44 +3846,39 @@ window.syncNotifications = async function (force = false) {
         return;
     }
 
-    // Wait for AuthService startup refresh if present so we NEVER race at 0ms against an expired JWT
-    if (window.authService && window.authService.whenReady) {
-        try { await window.authService.whenReady; } catch (e) { }
-    }
-
-    let user = (typeof authService !== 'undefined' && authService.getCurrentUser) ? authService.getCurrentUser() : null;
-    if (!user) {
-        try {
-            user = JSON.parse(localStorage.getItem('cinestream_user') || localStorage.getItem('A Phim_user') || localStorage.getItem('user') || 'null');
-        } catch (e) { }
-    }
-    if (!user) {
-        return;
-    }
-
-    let token = (window.authService && typeof window.authService.getToken === 'function')
-        ? window.authService.getToken()
-        : localStorage.getItem('cinestream_token');
-    if (!token && window.authService && typeof window.authService.getRefreshToken === 'function' && window.authService.getRefreshToken()) {
-        const refreshed = await window.authService.refreshToken('');
-        if (refreshed) {
-            token = window.authService.getToken();
-        }
-    }
-    if (!token) {
-        return;
-    }
-    if (window.authService && window.authService._tokenExpired && !force) {
-        return;
-    }
-
-    const userId = user._id || user.id;
     window._notifSyncInFlight = true;
-    window._lastNotifFetchTs = Date.now();
 
     try {
+        // Wait for AuthService startup refresh if present so we NEVER race at 0ms against an expired JWT
+        if (window.authService && window.authService.whenReady) {
+            try { await window.authService.whenReady; } catch (e) { }
+        }
+
+        const user = _getCurrentAuthUser();
+        if (!user) {
+            return;
+        }
+
+        let token = (window.authService && typeof window.authService.getToken === 'function')
+            ? window.authService.getToken()
+            : localStorage.getItem('cinestream_token');
+        if (!token && window.authService && typeof window.authService.getRefreshToken === 'function' && window.authService.getRefreshToken()) {
+            const refreshed = await window.authService.refreshToken('');
+            if (refreshed) {
+                token = window.authService.getToken();
+            }
+        }
+        if (!token) {
+            return;
+        }
+        if (window.authService && window.authService._tokenExpired && !force) {
+            return;
+        }
+
+        const userId = user._id || user.id;
         const backendUrl = (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL) ? API_CONFIG.BACKEND_URL : '/api';
-        let response = await fetch(`${backendUrl}/notifications`, {
+        const reqUrl = `${backendUrl}/notifications${force ? `?_t=${Date.now()}` : ''}`;
+        let response = await fetch(reqUrl, {
             headers: { 'Authorization': `Bearer ${token}` },
             cache: 'no-store'
         });
@@ -3705,7 +3892,7 @@ window.syncNotifications = async function (force = false) {
                         ? window.authService.getToken()
                         : localStorage.getItem('cinestream_token');
                     if (freshToken) {
-                        response = await fetch(`${backendUrl}/notifications`, {
+                        response = await fetch(`${backendUrl}/notifications?_t=${Date.now()}`, {
                             headers: { 'Authorization': `Bearer ${freshToken}` },
                             cache: 'no-store'
                         });
@@ -3729,17 +3916,17 @@ window.syncNotifications = async function (force = false) {
         window._notifAuthStopped = false;
 
         const data = await response.json();
-        if (data.success && Array.isArray(data.data)) {
+        if (data && data.success && Array.isArray(data.data)) {
+            const broadcastsDegraded = Boolean(data.broadcastsDegraded || data.degraded);
+            if (!broadcastsDegraded) {
+                window._lastNotifFetchTs = Date.now();
+            }
+
             // MERGE thông minh: tôn trọng server truth cho broadcasts + bảo vệ thao tác vừa bấm local
             const localNotifs = getNotifications();
             const serverNotifs = data.data;
             const notifMap = new Map();
-
-            let deletedIds = new Set();
-            try {
-                const rawDel = JSON.parse(localStorage.getItem('ap_deleted_notifs') || '[]');
-                if (Array.isArray(rawDel)) deletedIds = new Set(rawDel.map(String));
-            } catch (e) { }
+            const deletedIds = _readDeletedNotifIdSet(userId);
 
             const recentOps = window._apRecentNotifReadOps || {};
             const nowTs = Date.now();
@@ -3765,11 +3952,16 @@ window.syncNotifications = async function (force = false) {
                 notifMap.set(k, copy);
             });
 
-            // 2. Chỉ giữ lại thông báo cá nhân vừa tạo offline (KHÔNG hồi sinh broadcast ann_* đã tắt/xóa trên Admin)
+            // 2. Giữ lại thông báo cá nhân vừa tạo offline; nếu broadcastsDegraded thì bảo toàn luôn ann_* hiện có
             localNotifs.forEach(n => {
                 const k = String(n.id || n._id || '');
                 if (!k || deletedIds.has(k) || notifMap.has(k)) return;
-                if (n.is_broadcast || k.startsWith('ann_')) return;
+                if (n.is_broadcast || k.startsWith('ann_')) {
+                    if (broadcastsDegraded) {
+                        notifMap.set(k, n);
+                    }
+                    return;
+                }
                 if (k.startsWith('notif_')) {
                     const ageMs = nowTs - new Date(n.createdAt || 0).getTime();
                     if (!isNaN(ageMs) && ageMs < 300000) {
@@ -3788,22 +3980,21 @@ window.syncNotifications = async function (force = false) {
             let dataChanged = true;
             try {
                 const serialized = JSON.stringify(merged);
-                const prevUserSerialized = localStorage.getItem(`ap_notifs_${userId}`);
+                const prevUserSerialized = userId ? localStorage.getItem(`ap_notifs_${userId}`) : null;
                 const prevGlobalSerialized = localStorage.getItem('cinestream_notifications');
-                dataChanged = (prevUserSerialized !== serialized) || (prevGlobalSerialized !== serialized);
+                dataChanged = (userId ? (prevUserSerialized !== serialized) : false) || (prevGlobalSerialized !== serialized);
                 if (dataChanged) {
-                    localStorage.setItem(`ap_notifs_${userId}`, serialized);
+                    if (userId) localStorage.setItem(`ap_notifs_${userId}`, serialized);
                     localStorage.setItem('cinestream_notifications', serialized);
                     window.dispatchEvent(new CustomEvent('ap:notifications-updated', { detail: merged }));
                 }
             } catch (e) { }
 
-            if (dataChanged) {
-                renderNotifications();
-                updateNotifBadge();
-                if (typeof updateProfileNotifBadge === 'function') {
-                    try { updateProfileNotifBadge(); } catch (e) { }
-                }
+            // Always call renderNotifications & updateNotifBadge (renderIntoContainer skips DOM writes when signature matches -> 0 jitter)
+            renderNotifications();
+            updateNotifBadge();
+            if (dataChanged && typeof updateProfileNotifBadge === 'function') {
+                try { updateProfileNotifBadge(); } catch (e) { }
             }
 
             // 🚀 DELIVER PENDING UNREAD TOASTS (User returned to site)
@@ -3875,6 +4066,14 @@ window.syncNotifications = async function (force = false) {
         console.warn('Silent fail: could not sync notifications', e);
     } finally {
         window._notifSyncInFlight = false;
+        if (window._pendingForceNotifSync) {
+            window._pendingForceNotifSync = false;
+            if (_isCurrentClientLoggedIn()) {
+                setTimeout(() => {
+                    try { window.syncNotifications(true); } catch (_) { }
+                }, 30);
+            }
+        }
     }
 };
 
@@ -3893,17 +4092,18 @@ function formatRelativeNotifTime(dateVal) {
 }
 
 window.getNotifications = function () {
-    let user = (typeof authService !== 'undefined' && authService.getCurrentUser) ? authService.getCurrentUser() : null;
-    if (!user) {
-        try {
-            user = JSON.parse(localStorage.getItem('cinestream_user') || localStorage.getItem('A Phim_user') || localStorage.getItem('user') || 'null');
-        } catch (e) { }
-    }
+    const user = _getCurrentAuthUser();
     const userId = user ? (user._id || user.id) : null;
     let notifs = [];
     try {
-        if (userId) notifs = JSON.parse(localStorage.getItem(`ap_notifs_${userId}`) || '[]');
-        if (!notifs || !notifs.length) {
+        if (userId) {
+            const scopedRaw = localStorage.getItem(`ap_notifs_${userId}`);
+            if (scopedRaw !== null) {
+                notifs = JSON.parse(scopedRaw || '[]');
+            } else {
+                notifs = [];
+            }
+        } else {
             notifs = JSON.parse(localStorage.getItem('cinestream_notifications') || '[]');
         }
     } catch (e) { }
@@ -4157,10 +4357,9 @@ window.deleteNavNotif = function (id, e) {
     const userId = user ? (user._id || user.id) : null;
 
     try {
-        const rawDel = JSON.parse(localStorage.getItem('ap_deleted_notifs') || '[]');
-        const delSet = new Set(Array.isArray(rawDel) ? rawDel.map(String) : []);
+        const delSet = _readDeletedNotifIdSet(userId);
         delSet.add(cleanId);
-        localStorage.setItem('ap_deleted_notifs', JSON.stringify(Array.from(delSet).slice(-200)));
+        _saveDeletedNotifIdSet(userId, delSet);
     } catch (_) { }
 
     const remaining = getNotifications().filter(n => String(n._id || n.id || '') !== cleanId);
@@ -4418,9 +4617,11 @@ document.addEventListener('keydown', (e) => {
 
 // Initial notifications render from local cache immediately; defer network sync to avoid 0ms token race
 try {
-    if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+    if (!_isCurrentClientLoggedIn()) {
+        window.__apNotifMode = 'guest';
         if (typeof window.renderGuestNotifications === 'function') window.renderGuestNotifications();
     } else {
+        window.__apNotifMode = 'auth';
         if (typeof window.renderNotifications === 'function') window.renderNotifications();
         if (typeof updateNotifBadge === 'function') updateNotifBadge();
     }
@@ -4428,9 +4629,11 @@ try {
 
 setTimeout(() => {
     try {
-        if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+        if (!_isCurrentClientLoggedIn()) {
+            window.__apNotifMode = 'guest';
             if (typeof window.syncGuestNotifications === 'function') window.syncGuestNotifications(false);
         } else {
+            window.__apNotifMode = 'auth';
             if (typeof window.renderNotifications === 'function') window.renderNotifications();
             if (typeof updateNotifBadge === 'function') updateNotifBadge();
             if (typeof syncNotifications === 'function') syncNotifications(false);

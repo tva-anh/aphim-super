@@ -194,6 +194,33 @@
                         } catch (e) { }
                     }
 
+                    function removeGuestIdFromList(storageKey, rawId) {
+                        try {
+                            var clean = String(rawId || '').trim();
+                            if (!clean) return false;
+                            var variants = {};
+                            variants[clean] = true;
+                            if (clean.indexOf('ann_') === 0) {
+                                variants[clean.slice(4)] = true;
+                            } else {
+                                variants['ann_' + clean] = true;
+                            }
+                            var arr = getGuestIdList(storageKey);
+                            var next = arr.filter(function (v) { return !variants[String(v || '').trim()]; });
+                            if (next.length !== arr.length) {
+                                saveGuestIdList(storageKey, next);
+                                return true;
+                            }
+                        } catch (e) { }
+                        return false;
+                    }
+
+                    function removeGuestDeletedId(rawId) {
+                        var changedDel = removeGuestIdFromList(GUEST_DELETED_KEY, rawId);
+                        var changedRead = removeGuestIdFromList(GUEST_READ_KEY, rawId);
+                        return changedDel || changedRead;
+                    }
+
                     function readGuestPublicCache() {
                         if (window._apGuestPublicCache && Array.isArray(window._apGuestPublicCache.items)) {
                             return window._apGuestPublicCache;
@@ -211,8 +238,8 @@
                         return null;
                     }
 
-                    function writeGuestPublicCache(items) {
-                        var entry = { ts: Date.now(), items: Array.isArray(items) ? items : [] };
+                    function writeGuestPublicCache(items, customTs) {
+                        var entry = { ts: typeof customTs === 'number' ? customTs : Date.now(), items: Array.isArray(items) ? items : [] };
                         window._apGuestPublicCache = entry;
                         try {
                             sessionStorage.setItem(GUEST_CACHE_KEY, JSON.stringify(entry));
@@ -404,7 +431,9 @@
                                 String(n.message || n.content || ''),
                                 String(n.cta_label || ''),
                                 String(n.link || ''),
-                                (isGuest && expandedMap[id]) ? ('E:' + String(n.detail || '')) : ''
+                                String(n.detail || ''),
+                                String(n.createdAt || n.date || ''),
+                                (isGuest && expandedMap[id]) ? 'E1' : 'E0'
                             ].join('\x1f'));
                         }
                         return parts.join('\x1e');
@@ -620,6 +649,7 @@
                         isProfileInternalPath: isProfileInternalPath,
                         getGuestIdList: getGuestIdList,
                         saveGuestIdList: saveGuestIdList,
+                        removeGuestDeletedId: removeGuestDeletedId,
                         readGuestPublicCache: readGuestPublicCache,
                         writeGuestPublicCache: writeGuestPublicCache,
                         buildGuestNotifications: buildGuestNotifications,
@@ -654,11 +684,12 @@
                                     var avatarKey = userId ? ('avatar_' + userId) : 'user_avatar';
                                     var savedAvatar = (u.avatar || u.avatar_url) || localStorage.getItem(avatarKey) || localStorage.getItem('user_avatar') || '';
 
-                                    // Unread notifications count
+                                    // Unread notifications count (strictly user-scoped when userId is known)
                                     var unreadCount = 0;
                                     var notifList = [];
                                     try {
-                                        var rawNotifs = localStorage.getItem('ap_notifs_' + userId) || localStorage.getItem('cinestream_notifications');
+                                        var scopedRawNotifs = userId ? localStorage.getItem('ap_notifs_' + userId) : null;
+                                        var rawNotifs = userId ? scopedRawNotifs : localStorage.getItem('cinestream_notifications');
                                         if (rawNotifs) {
                                             notifList = JSON.parse(rawNotifs);
                                             if (Array.isArray(notifList)) {
@@ -895,32 +926,61 @@
                             var api = window.APHeaderBellNotif;
                             if (!api) return Promise.resolve([]);
 
+                            // Optimistic instant paint from sessionStorage, then revalidate unless fetched < 3s ago
                             var cached = api.readGuestPublicCache();
-                            if (!force && cached && (Date.now() - cached.ts < 30000)) {
+                            if (cached && Array.isArray(cached.items)) {
                                 window.renderGuestNotifications();
-                                return Promise.resolve(api.buildGuestNotifications(cached.items));
+                                if (!force && (Date.now() - cached.ts < 3000)) {
+                                    return Promise.resolve(api.buildGuestNotifications(cached.items));
+                                }
                             }
                             if (window._apGuestNotifInFlight) {
+                                if (force && !window._apGuestNotifInFlightForced) {
+                                    window._guestNotifPendingForce = true;
+                                }
                                 return window._apGuestNotifInFlight;
                             }
 
                             var backendUrl = (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL) ? API_CONFIG.BACKEND_URL : '/api';
-                            window._apGuestNotifInFlight = fetch(backendUrl + '/notifications/public', {
-                                cache: force ? 'no-store' : 'default'
+                            var reqUrl = backendUrl + '/notifications/public' + (force ? ('?_t=' + Date.now()) : '');
+                            window._apGuestNotifInFlightForced = Boolean(force);
+                            window._apGuestNotifInFlight = fetch(reqUrl, {
+                                cache: 'no-store'
                             })
                                 .then(function (res) { return res && res.ok ? res.json() : null; })
                                 .then(function (payload) {
-                                    if (payload && payload.success && Array.isArray(payload.data)) {
-                                        api.writeGuestPublicCache(payload.data);
-                                        if (window.__apNotifMode === 'guest' && !_hasStoredAuthSession()) {
-                                            window.renderGuestNotifications();
-                                            return api.buildGuestNotifications(payload.data);
+                                    if (!payload || !payload.success || !Array.isArray(payload.data)) {
+                                        return cached ? api.buildGuestNotifications(cached.items) : [];
+                                    }
+                                    var isDegraded = Boolean(payload.degraded || payload.broadcastsDegraded);
+                                    if (isDegraded) {
+                                        var hasExisting = Boolean(cached && Array.isArray(cached.items) && cached.items.length > 0);
+                                        if (hasExisting || payload.data.length === 0) {
+                                            return cached ? api.buildGuestNotifications(cached.items) : [];
                                         }
+                                        api.writeGuestPublicCache(payload.data, 0);
+                                    } else {
+                                        api.writeGuestPublicCache(payload.data);
+                                    }
+                                    if (window.__apNotifMode === 'guest' && !_hasStoredAuthSession()) {
+                                        window.renderGuestNotifications();
+                                        return api.buildGuestNotifications(payload.data);
                                     }
                                     return [];
                                 })
-                                .catch(function () { return []; })
-                                .finally(function () { window._apGuestNotifInFlight = null; });
+                                .catch(function () { return cached ? api.buildGuestNotifications(cached.items) : []; })
+                                .finally(function () {
+                                    window._apGuestNotifInFlight = null;
+                                    window._apGuestNotifInFlightForced = false;
+                                    if (window._guestNotifPendingForce) {
+                                        window._guestNotifPendingForce = false;
+                                        if (window.__apNotifMode === 'guest' && !_hasStoredAuthSession()) {
+                                            setTimeout(function () {
+                                                try { window.syncGuestNotifications(true); } catch (e) { }
+                                            }, 0);
+                                        }
+                                    }
+                                });
 
                             return window._apGuestNotifInFlight;
                         };
@@ -951,11 +1011,16 @@
                                 if (listEl && window.APHeaderBellNotif) {
                                     var cached = [];
                                     try {
-                                        cached = JSON.parse(localStorage.getItem('cinestream_notifications') || '[]');
+                                        var rUser = localStorage.getItem('cinestream_user') || localStorage.getItem('A Phim_user') || localStorage.getItem('user');
+                                        var parsedU = rUser ? JSON.parse(rUser) : null;
+                                        var uid = parsedU ? (parsedU._id || parsedU.id || '') : '';
+                                        var scopedRaw = uid ? localStorage.getItem('ap_notifs_' + uid) : null;
+                                        var rawFallback = uid ? scopedRaw : localStorage.getItem('cinestream_notifications');
+                                        cached = JSON.parse(rawFallback || '[]');
                                     } catch (err) { cached = []; }
                                     var sorted = window.APHeaderBellNotif.sortNotifs(cached);
                                     var unread = sorted.filter(function (n) { return !n.isRead && !n.read; }).length;
-                                    listEl.innerHTML = window.APHeaderBellNotif.renderItemsHtml(sorted, window._navNotifFilter, { mode: 'auth' });
+                                    window.APHeaderBellNotif.renderIntoContainer(listEl, sorted, window._navNotifFilter, { mode: 'auth' });
                                     window.APHeaderBellNotif.syncTabUI(unread, window._navNotifFilter);
                                 }
                             };

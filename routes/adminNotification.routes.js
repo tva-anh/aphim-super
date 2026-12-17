@@ -68,7 +68,7 @@ const WEB_NOTIFICATION_TEMPLATES = Object.freeze([
         title: 'Ưu đãi nâng cấp gói VIP 4K — Tặng thêm ngày xem!',
         message: 'Mở khóa kho phim 4K UltraHD, máy chủ VIP riêng không giật lag và khung avatar độc quyền với giá siêu tốt.',
         detail: 'Chương trình ưu đãi đặc biệt dành cho thành viên APhim: nâng cấp gói VIP hôm nay để nhận ngay quyền lợi xem phim 4K không giới hạn, tốc độ đường truyền ưu tiên trên cả Web, Mobile và Smart TV.',
-        link: '/mua-vip',
+        link: '/profile?tab=shop',
         cta_label: 'Nâng Cấp VIP',
         target_audience: 'public',
         is_pinned: true,
@@ -213,7 +213,18 @@ function parseOptionalDate(rawVal, fieldLabel) {
     if (rawVal === undefined || rawVal === null || rawVal === '') {
         return { valid: true, value: null };
     }
-    const d = new Date(rawVal);
+    let candidate = rawVal;
+    if (typeof rawVal === 'string') {
+        const trimmed = rawVal.trim();
+        if (!trimmed) return { valid: true, value: null };
+        // Chuỗi datetime-local không có múi giờ (VD: "2026-12-17T20:15") mặc định hiểu theo giờ Việt Nam (+07:00) để không lệch +7h trên VPS UTC
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/.test(trimmed)) {
+            candidate = `${trimmed}+07:00`;
+        } else {
+            candidate = trimmed;
+        }
+    }
+    const d = new Date(candidate);
     if (Number.isNaN(d.getTime())) {
         return { valid: false, message: `${fieldLabel} không đúng định dạng ngày giờ.` };
     }
@@ -306,23 +317,34 @@ function logWebNotifAudit(req, payload) {
     } catch (_) {}
 }
 
-function emitAnnouncementRealtime(req, ann, { showToastOverride = null, silentSyncOnly = false } = {}) {
+function emitAnnouncementRealtime(req, ann, { showToastOverride = null, silentSyncOnly = false, action = '', resentAt = null } = {}) {
     try {
         const io = req.app.get('io');
-        if (!io) return;
+        const relayToRedis = (eventName, payload, targetUserIds = []) => {
+            try {
+                if (tvFleet && typeof tvFleet.publishWebSystemNotification === 'function') {
+                    tvFleet.publishWebSystemNotification({ eventName, payload, targetUserIds });
+                }
+            } catch (_) {}
+        };
 
         const audience = String(ann?.target_audience || 'all').toLowerCase();
         const isPublicVisible = audience === 'public' || audience === 'guest';
+        const extraMeta = {};
+        if (action) extraMeta.action = String(action);
+        if (resentAt) extraMeta.resent_at = String(resentAt);
 
         if (silentSyncOnly || !ann) {
-            io.emit('SYSTEM_NOTIFICATION', {
-                action: 'sync',
+            const syncPayload = {
+                action: action || 'sync',
                 id: ann?.id || '',
                 target_audience: audience,
                 show_toast: false,
                 public_visible: !ann ? true : isPublicVisible,
                 ts: Date.now()
-            });
+            };
+            if (io) io.emit('SYSTEM_NOTIFICATION', syncPayload);
+            relayToRedis('SYSTEM_NOTIFICATION', syncPayload);
             return;
         }
 
@@ -343,18 +365,22 @@ function emitAnnouncementRealtime(req, ann, { showToastOverride = null, silentSy
                 is_broadcast: true,
                 target_audience: audience,
                 show_toast: shouldToast,
-                createdAt: createdAtIso
+                createdAt: createdAtIso,
+                ...extraMeta
             };
-            for (const uid of ann.target_user_ids) {
-                if (!uid) continue;
-                io.to(`user:${uid}`).to(`user_${uid}`).emit('NEW_NOTIFICATION', privatePayload);
+            const validTargets = ann.target_user_ids.map((uid) => String(uid || '').trim()).filter(Boolean);
+            if (io) {
+                for (const uid of validTargets) {
+                    io.to(`user:${uid}`).to(`user_${uid}`).emit('NEW_NOTIFICATION', privatePayload);
+                }
             }
+            relayToRedis('NEW_NOTIFICATION', privatePayload, validTargets);
             return;
         }
 
         // Public / Guest-visible broadcasts: safe to include display fields on global socket
         if (isPublicVisible) {
-            io.emit('SYSTEM_NOTIFICATION', {
+            const publicPayload = {
                 id: ann.id,
                 title: ann.title,
                 message: ann.message,
@@ -367,20 +393,26 @@ function emitAnnouncementRealtime(req, ann, { showToastOverride = null, silentSy
                 is_pinned: Boolean(ann.is_pinned),
                 public_visible: true,
                 createdAt: createdAtIso,
-                ts: Date.now()
-            });
+                ts: Date.now(),
+                ...extraMeta
+            };
+            if (io) io.emit('SYSTEM_NOTIFICATION', publicPayload);
+            relayToRedis('SYSTEM_NOTIFICATION', publicPayload);
             return;
         }
 
         // Member-only broadcasts ('all' | 'vip' | 'free'):
         // SECURITY: emit ONLY minimal refresh trigger — NEVER send private title/message/detail/link to anonymous guest sockets!
-        io.emit('SYSTEM_NOTIFICATION', {
+        const memberSyncPayload = {
             id: ann.id,
             target_audience: audience,
             show_toast: shouldToast,
             public_visible: false,
-            ts: Date.now()
-        });
+            ts: Date.now(),
+            ...extraMeta
+        };
+        if (io) io.emit('SYSTEM_NOTIFICATION', memberSyncPayload);
+        relayToRedis('SYSTEM_NOTIFICATION', memberSyncPayload);
     } catch (err) {
         console.warn('[Admin WebNotif] Socket emit warn:', err.message);
     }
@@ -615,7 +647,7 @@ router.post('/', async (req, res) => {
             created_by: { id: actor.id, name: actor.name }
         });
 
-        WebAnnouncement.invalidateActiveCache();
+        WebAnnouncement.invalidateActiveCache({ reason: 'admin_create', announcementId: created.id });
 
         let tvSynced = false;
         if (created.sync_to_tv && created.is_active) {
@@ -679,7 +711,7 @@ router.put('/:id', async (req, res) => {
         Object.assign(existing, parsed.data);
         await existing.save();
 
-        WebAnnouncement.invalidateActiveCache();
+        WebAnnouncement.invalidateActiveCache({ reason: 'admin_update', announcementId: existing.id });
 
         const actor = getAdminActor(req);
         let tvSynced = false;
@@ -725,7 +757,7 @@ router.patch('/:id/toggle', async (req, res) => {
         existing.is_active = nextActive;
         await existing.save();
 
-        WebAnnouncement.invalidateActiveCache();
+        WebAnnouncement.invalidateActiveCache({ reason: 'admin_toggle', announcementId: existing.id });
         emitAnnouncementRealtime(req, existing, { silentSyncOnly: true });
 
         const item = formatAdminAnnouncement(existing);
@@ -763,7 +795,7 @@ router.patch('/:id/pin', async (req, res) => {
         existing.is_pinned = nextPinned;
         await existing.save();
 
-        WebAnnouncement.invalidateActiveCache();
+        WebAnnouncement.invalidateActiveCache({ reason: 'admin_pin', announcementId: existing.id });
         emitAnnouncementRealtime(req, existing, { silentSyncOnly: true });
 
         const item = formatAdminAnnouncement(existing);
@@ -799,14 +831,33 @@ router.post('/:id/resend', async (req, res) => {
         if (!existing.is_active) {
             existing.is_active = true;
             await existing.save();
-            WebAnnouncement.invalidateActiveCache();
         }
+
+        if (!WebAnnouncement.isAnnouncementCurrentlyLive(existing)) {
+            const currentStatus = computeAnnouncementStatus(existing);
+            const reasonMsg = currentStatus === 'expired'
+                ? 'Thông báo đã hết hạn hiển thị. Vui lòng gia hạn hoặc xóa thời gian hết hạn trước khi phát lại.'
+                : 'Thông báo đang hẹn giờ (chưa tới thời điểm bắt đầu). Vui lòng điều chỉnh thời gian bắt đầu trước khi phát lại.';
+            return res.status(400).json({
+                success: false,
+                status: currentStatus,
+                message: reasonMsg
+            });
+        }
+
+        // Luôn xóa cache (cả local lẫn Redis cross-worker) trước khi phát lại realtime
+        WebAnnouncement.invalidateActiveCache({ reason: 'admin_resend', announcementId: existing.id });
 
         const showToast = (req.body && typeof req.body.show_toast === 'boolean')
             ? req.body.show_toast
             : Boolean(existing.show_toast);
+        const resentAt = new Date().toISOString();
 
-        emitAnnouncementRealtime(req, existing, { showToastOverride: showToast });
+        emitAnnouncementRealtime(req, existing, {
+            showToastOverride: showToast,
+            action: 'resend',
+            resentAt
+        });
 
         const item = formatAdminAnnouncement(existing);
         logWebNotifAudit(req, {
@@ -837,7 +888,7 @@ router.delete('/:id', async (req, res) => {
             return res.status(404).json({ success: false, message: 'Không tìm thấy thông báo cần xóa.' });
         }
 
-        WebAnnouncement.invalidateActiveCache();
+        WebAnnouncement.invalidateActiveCache({ reason: 'admin_delete', announcementId: cleanId });
         emitAnnouncementRealtime(req, { id: cleanId, target_audience: deleted.target_audience || 'all' }, { silentSyncOnly: true });
 
         logWebNotifAudit(req, {

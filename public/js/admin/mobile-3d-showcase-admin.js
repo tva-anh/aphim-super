@@ -127,6 +127,12 @@
     }
 
     const MobileShowcaseAdmin = {
+        autoSlideState: {
+            enabled: true,
+            interval: 5
+        },
+        _autoSlideSaveTimer: null,
+
         // PJAX-safe: runs EXACTLY ONCE per #mobileShowcaseList DOM node (direct load or PJAX swap)
         async init() {
             const container = document.getElementById('mobileShowcaseList');
@@ -135,6 +141,7 @@
             container.dataset.showcaseInit = '1';
 
             this.bindEvents();
+            renderIcons(document.getElementById('mobile3DAutoSlideCard'));
             await this.loadData();
             if (!cachedTrendingList || cachedTrendingList.length === 0) {
                 if (window.requestIdleCallback) {
@@ -203,10 +210,20 @@
             }
 
             try {
-                const res = await fetch(`/api/settings/mobile-3d-showcase?fresh=1&_t=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
-                const data = await res.json();
-                if (data.success && Array.isArray(data.data)) {
-                    showcaseItems = data.data;
+                const ts = Date.now();
+                const [res, autoRes] = await Promise.all([
+                    fetch(`/api/settings/mobile-3d-showcase?fresh=1&_t=${ts}`, { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({ success: false })),
+                    fetch(`/api/settings/mobile-3d-autoslide?fresh=1&_t=${ts}`, { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({ success: false }))
+                ]);
+
+                if (autoRes && autoRes.success && autoRes.data && typeof autoRes.data === 'object') {
+                    this.renderAutoSlideControls(autoRes.data);
+                } else {
+                    this.renderAutoSlideControls(this.autoSlideState);
+                }
+
+                if (res && res.success && Array.isArray(res.data)) {
+                    showcaseItems = res.data;
                     this.renderList(!!force); // skipped automatically when payload identical unless force=true
                 } else if (!showcaseItems.length) {
                     container.innerHTML = '<div style="color:#ef4444;text-align:center;padding:20px;">Không thể tải dữ liệu 3D Showcase</div>';
@@ -216,6 +233,123 @@
                 if (!showcaseItems.length) {
                     container.innerHTML = '<div style="color:#ef4444;text-align:center;padding:20px;">Lỗi kết nối máy chủ</div>';
                 }
+            }
+        },
+
+        // ================================================================
+        // MOBILE 3D AUTO-SLIDE CONTROLS (BẬT / TẮT TỰ CHUYỂN ĐỘNG 3D MOBILE)
+        // ================================================================
+        renderAutoSlideControls(data) {
+            if (!data || typeof data !== 'object') return;
+            this.autoSlideState.enabled = typeof data.enabled === 'boolean' ? data.enabled : true;
+            const parsed = parseInt(data.interval, 10);
+            this.autoSlideState.interval = Math.min(10, Math.max(3, !isNaN(parsed) ? parsed : 5));
+
+            const cardEl = document.getElementById('mobile3DAutoSlideCard');
+            const toggleEl = document.getElementById('mobile3DAutoSlideToggle');
+            const intervalEl = document.getElementById('mobile3DAutoSlideIntervalInput');
+            const badgeEl = document.getElementById('mobile3DAutoSlideStatusBadge');
+            const timingWrap = document.getElementById('mobile3DAutoSlideTimingWrap');
+
+            if (toggleEl) toggleEl.checked = this.autoSlideState.enabled;
+            if (intervalEl) intervalEl.value = this.autoSlideState.interval;
+            if (cardEl) cardEl.classList.toggle('is-off', !this.autoSlideState.enabled);
+            if (timingWrap) timingWrap.classList.toggle('is-disabled', !this.autoSlideState.enabled);
+
+            if (badgeEl) {
+                badgeEl.classList.toggle('is-on', this.autoSlideState.enabled);
+                badgeEl.classList.toggle('is-off', !this.autoSlideState.enabled);
+                badgeEl.textContent = this.autoSlideState.enabled
+                    ? `Đang Bật (${this.autoSlideState.interval}s/phim)`
+                    : 'Đã Tắt (Vuốt tay thủ công)';
+            }
+
+            if (cardEl) {
+                cardEl.querySelectorAll('[data-mobile-preset]').forEach(btn => {
+                    const sec = parseInt(btn.getAttribute('data-mobile-preset'), 10);
+                    btn.classList.toggle('is-active', this.autoSlideState.enabled && sec === this.autoSlideState.interval);
+                });
+            }
+        },
+
+        handleAutoSlideToggle(checked) {
+            const prev = { ...this.autoSlideState };
+            this.autoSlideState.enabled = !!checked;
+            this.renderAutoSlideControls(this.autoSlideState);
+            this.saveAutoSlideConfig(prev);
+        },
+
+        handleAutoSlideIntervalInput(val) {
+            let num = parseInt(val, 10);
+            if (isNaN(num)) num = 5;
+            if (num > 10) {
+                num = 10;
+                const el = document.getElementById('mobile3DAutoSlideIntervalInput');
+                if (el) el.value = 10;
+                showNotice('Giới hạn thời gian tự chuyển động 3D Mobile tối đa là 10 giây!', 'info');
+            }
+            if (num < 3 && val !== '') {
+                num = 3;
+            }
+            this.autoSlideState.interval = num;
+            this.renderAutoSlideControls(this.autoSlideState);
+            this.saveAutoSlideConfigDebounced();
+        },
+
+        setAutoSlidePreset(seconds) {
+            const prev = { ...this.autoSlideState };
+            const num = Math.min(10, Math.max(3, parseInt(seconds, 10) || 5));
+            this.autoSlideState.interval = num;
+            this.autoSlideState.enabled = true;
+            this.renderAutoSlideControls(this.autoSlideState);
+            this.saveAutoSlideConfig(prev);
+        },
+
+        saveAutoSlideConfigDebounced() {
+            if (this._autoSlideSaveTimer) clearTimeout(this._autoSlideSaveTimer);
+            this._autoSlideSaveTimer = setTimeout(() => {
+                this.saveAutoSlideConfig();
+            }, 500);
+        },
+
+        async saveAutoSlideConfig(fallbackState = null) {
+            try {
+                const token = getAdminToken();
+                const headers = { 'Content-Type': 'application/json' };
+                if (token) headers['Authorization'] = `Bearer ${token}`;
+
+                const res = await fetch('/api/settings/mobile-3d-autoslide', {
+                    method: 'PUT',
+                    credentials: 'same-origin',
+                    headers,
+                    body: JSON.stringify(this.autoSlideState)
+                });
+                const data = await res.json();
+                if (res.ok && data && data.success) {
+                    if (data.data && typeof data.data === 'object') {
+                        this.renderAutoSlideControls(data.data);
+                    }
+                    const msg = data.message || 'Đã lưu cấu hình tự chuyển động 3D Mobile!';
+                    if (window.AdminNotice) {
+                        AdminNotice.toast(msg, 'success');
+                    } else {
+                        showNotice(msg, 'success');
+                    }
+                    return true;
+                }
+                if (fallbackState) this.renderAutoSlideControls(fallbackState);
+                const errMsg = (data && data.message) || 'Không thể lưu cấu hình tự chuyển động 3D Mobile';
+                if (window.AdminNotice) {
+                    AdminNotice.toast(`❌ ${errMsg}`, 'error');
+                } else {
+                    showNotice(`❌ ${errMsg}`, 'error');
+                }
+                return false;
+            } catch (err) {
+                if (fallbackState) this.renderAutoSlideControls(fallbackState);
+                console.warn('Lỗi lưu cấu hình Mobile 3D AutoSlide:', err);
+                showNotice('❌ Lỗi kết nối khi lưu cấu hình tự chuyển động 3D Mobile', 'error');
+                return false;
             }
         },
 

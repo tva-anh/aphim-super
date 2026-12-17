@@ -1168,6 +1168,96 @@ router.put('/desktop-hero-autoslide', requireAdmin, async (req, res) => {
     }
 });
 
+// ── GET /api/settings/mobile-3d-autoslide — Public/Admin (Bật/Tắt tự chuyển động 3D Mobile) ──
+router.get('/mobile-3d-autoslide', async (req, res) => {
+    try {
+        const defaultConfig = {
+            enabled: true,
+            interval: 5 // Mặc định 5s, giới hạn 3s - 10s
+        };
+        const result = await getSettingEntryForRequest(req, res, 'mobile-3d-autoslide', SETTINGS_SWR_TTL, async () => {
+            const { data: row, error } = await supabaseAdmin
+                .from('system_settings')
+                .select('value')
+                .eq('key', 'mobile_3d_autoslide')
+                .maybeSingle();
+            if (error) return null;
+            if (row && row.value && typeof row.value === 'object') {
+                const val = row.value;
+                const parsedInterval = parseInt(val.interval, 10);
+                return {
+                    enabled: typeof val.enabled === 'boolean' ? val.enabled : true,
+                    interval: Math.min(10, Math.max(3, !isNaN(parsedInterval) ? parsedInterval : 5))
+                };
+            }
+            return defaultConfig;
+        });
+
+        res.setHeader('X-Settings-Cache', result.state);
+        if (!result.freshBypass && result.state !== 'FALLBACK') {
+            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+        }
+        return res.json({ success: true, data: result.value || defaultConfig });
+    } catch (e) {
+        return res.json({ success: true, data: { enabled: true, interval: 5 } });
+    }
+});
+
+// ── PUT /api/settings/mobile-3d-autoslide — Admin cập nhật Tự Chuyển Động 3D Coverflow Mobile ──
+router.put('/mobile-3d-autoslide', requireAdmin, async (req, res) => {
+    try {
+        const { enabled, interval } = req.body || {};
+        const parsedInterval = parseInt(interval, 10);
+        const cleanInterval = Math.min(10, Math.max(3, !isNaN(parsedInterval) ? parsedInterval : 5));
+        const cleanConfig = {
+            enabled: enabled === true || enabled === 'true' || enabled === 1,
+            interval: cleanInterval
+        };
+
+        const { error: upsertErr } = await supabaseAdmin.from('system_settings').upsert({
+            key: 'mobile_3d_autoslide',
+            value: cleanConfig,
+            category: 'content',
+            updated_at: new Date().toISOString()
+        }, { onConflict: 'key' });
+        if (upsertErr) {
+            throw upsertErr;
+        }
+
+        invalidateSettingsCache('mobile-3d-autoslide');
+        invalidateSettingsCache('admin:all-settings');
+        if (typeof global.invalidateMobile3DShowcaseCache === 'function') {
+            global.invalidateMobile3DShowcaseCache();
+        }
+        if (typeof global.invalidateHomepageCache === 'function') {
+            global.invalidateHomepageCache();
+        }
+
+        try {
+            if (AdminLog && req.admin) {
+                AdminLog.create({
+                    admin_id: req.admin.id,
+                    admin_name: req.admin.profile?.name || req.admin.email || 'Admin',
+                    action: 'update_mobile_3d_autoslide',
+                    target_type: 'showcase',
+                    after: cleanConfig,
+                    ip: req.ip
+                }).catch(e => console.warn('[AdminLog warning]', e.message));
+            }
+        } catch (_) {}
+
+        setNoStoreHeaders(res);
+        return res.json({
+            success: true,
+            message: `Đã lưu cấu hình tự chuyển động 3D Mobile (${cleanConfig.enabled ? `Bật, mỗi ${cleanConfig.interval}s` : 'Đã Tắt'}) thành công!`,
+            data: cleanConfig
+        });
+    } catch (err) {
+        console.error('[Mobile 3D AutoSlide Save Error]', err);
+        return res.status(500).json({ success: false, message: 'Lỗi server: ' + err.message });
+    }
+});
+
 // ── GET /api/settings/desktop-interests — Public, Cụm "Bạn đang quan tâm gì?" ──
 router.get('/desktop-interests', async (req, res) => {
     try {

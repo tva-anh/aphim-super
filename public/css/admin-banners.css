@@ -377,6 +377,97 @@
   border-color: var(--border-default, #e7e0d3) !important;
 }
 
+/* Mobile 3D Coverflow Auto-Slide Bar (Cyan Accent Harmony) */
+.hero-autoslide-config-card.is-mobile-cyan {
+  background: linear-gradient(135deg, rgba(248, 252, 255, 0.96) 0%, rgba(250, 247, 242, 0.96) 100%);
+  border-color: rgba(2, 132, 199, 0.24);
+}
+
+.hero-autoslide-config-card.is-mobile-cyan.is-off {
+  background: var(--bg-secondary, #faf7f2);
+  border-color: var(--border-default, #e7e0d3);
+}
+
+.autoslide-icon-box.is-cyan {
+  background: rgba(2, 132, 199, 0.11);
+  border-color: rgba(2, 132, 199, 0.26);
+  color: #0369a1;
+}
+
+.hero-autoslide-config-card.is-mobile-cyan.is-off .autoslide-icon-box.is-cyan {
+  background: rgba(120, 113, 108, 0.1);
+  border-color: var(--border-default, #e7e0d3);
+  color: var(--text-muted, #6b6560);
+}
+
+.autoslide-switch-pill.is-cyan-pill {
+  border-color: rgba(2, 132, 199, 0.28);
+}
+
+.hero-autoslide-config-card.is-mobile-cyan.is-off .autoslide-switch-pill.is-cyan-pill {
+  border-color: var(--border-default, #e7e0d3);
+}
+
+.mobile-autoslide-badge {
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-autoslide-badge.is-on {
+  background: rgba(5, 150, 105, 0.12);
+  color: #047857;
+  border: 1px solid rgba(5, 150, 105, 0.28);
+}
+
+.mobile-autoslide-badge.is-off {
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-muted, #6b6560);
+  border: 1px solid var(--border-default, #e7e0d3);
+}
+
+.mobile-autoslide-timing {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  transition: opacity 160ms ease;
+}
+
+.mobile-autoslide-timing.is-disabled {
+  opacity: 0.55;
+}
+
+.autoslide-interval-input.is-cyan {
+  border-color: rgba(2, 132, 199, 0.36);
+  color: #0369a1;
+}
+
+.autoslide-interval-input.is-cyan:focus {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
+}
+
+.hero-autoslide-config-card.is-mobile-cyan .btn-preset:hover,
+.hero-autoslide-config-card.is-mobile-cyan .btn-preset.is-active {
+  background: rgba(2, 132, 199, 0.12);
+  color: #0369a1;
+}
+
+.hero-autoslide-config-card.is-mobile-cyan .btn-preset.is-max {
+  background: transparent;
+  color: var(--text-secondary, #57534e);
+}
+
+.hero-autoslide-config-card.is-mobile-cyan .btn-preset.is-active,
+.hero-autoslide-config-card.is-mobile-cyan .btn-preset.is-max.is-active {
+  background: rgba(2, 132, 199, 0.14);
+  color: #0369a1;
+  box-shadow: inset 0 0 0 1px rgba(2, 132, 199, 0.3);
+}
+
 /* =========================================================
    UNIFIED ACTION BUTTON BAR (WARM CREAM LIGHT ENTERPRISE)
    ========================================================= */

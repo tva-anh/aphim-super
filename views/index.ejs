@@ -74,10 +74,10 @@ if (_mob0Poster) { %>
 <link rel="preconnect" href="https://i0.wp.com" crossorigin>
 <link rel="preconnect" href="https://static-cgv.vncdn.vn" crossorigin>
 <style>@media (min-width: 769px){#mobile3DShowcaseSection{display:none!important}} @media (max-width: 1023px){#desktopHeroShowcase{display:none!important}}</style>
-<link rel="stylesheet" href="/css/mobile-3d-showcase.css?v=31" media="(max-width: 768px)">
+<link rel="stylesheet" href="/css/mobile-3d-showcase.css?v=41" media="(max-width: 768px)">
 <link rel="stylesheet" href="/css/hero-banner.css?v=20261217h1" media="(min-width: 1024px)">
 <link rel="stylesheet" href="/css/interests-section.css?v=173">
-<link rel="stylesheet" href="/css/home-layout.css?v=20261217h1">
+<link rel="stylesheet" href="/css/home-layout.css?v=20261217sn4">
 <link rel="stylesheet" href="/css/top-comments.css?v=20261209svg1">
 <style id="home-cls-perf-stabilizer">
 /* Prevent post-scroll CLS across lazy sections & Community Hub */
@@ -99,7 +99,7 @@ contain-intrinsic-size: auto !important;
 }
 #tcFeaturedCarousel { min-height: 192px; }
 </style>
-<link rel="stylesheet" href="/css/home-inline-extracted.css?v=20261212seo">
+<link rel="stylesheet" href="/css/home-inline-extracted.css?v=20261217sn1">
 </head>
 <body class="bg-[#1f2331] text-white antialiased has-desktop-hero">
 <%- include('partials/header') %>
@@ -174,6 +174,7 @@ const ssrDesc = ssrHero0 ? (ssrHero0.content || '"Người đàn ông sát phạ
 window.__INITIAL_HERO_SLIDES__ = <%- JSON.stringify(ssrHeroList || null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
 window.__INITIAL_HERO_AUTOSLIDE__ = <%- JSON.stringify(typeof heroAutoSlide !== 'undefined' ? heroAutoSlide : null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
 window.__INITIAL_MOBILE_SHOWCASE__ = <%- JSON.stringify(_mobileList || null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
+window.__INITIAL_MOBILE_3D_AUTOSLIDE__ = <%- JSON.stringify(typeof mobileShowcaseAutoSlide !== 'undefined' ? mobileShowcaseAutoSlide : null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
 </script>
 <h1 class="sr-only"
 style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;">
@@ -667,6 +668,8 @@ cardClass += ' is-right';
 cardClass += ' is-left';
 } else if (idx === 2) {
 cardClass += ' is-far-right';
+} else if (total > 3 && idx === total - 2) {
+cardClass += ' is-far-left';
 } else {
 cardClass += ' is-hidden';
 }
@@ -1002,7 +1005,7 @@ Xem toàn bộ
 <div class="sn-body">
 <div class="sn-track" id="snTrack-<%= r.key %>">
 <% for (let i = 0; i < 6; i++) { %>
-<div class="normal-card-item sn-row-card" aria-hidden="true"><div class="landscape-poster-wrap"></div></div>
+<div class="normal-card-item sn-row-card sn-row-skeleton" aria-hidden="true"><div class="landscape-poster-wrap"></div><div class="sn-mob-caption sn-mob-skel-caption"><span class="sn-skel-line sn-skel-l1"></span><span class="sn-skel-line sn-skel-l2"></span></div></div>
 <% } %>
 </div>
 </div>
@@ -1642,7 +1645,7 @@ SECTION 7: CÂU HỎI THƯỜNG GẶP (FAQ)
 </div>
 </div>
 <!-- Dynamic PhimMoi Render Script -->
-<script src="/js/home-page-core.js?v=20261212seo"></script>
+<script src="/js/home-page-core.js?v=20261217m3d10"></script>
 <script src="/js/hero-banner.js?v=20261206c" defer></script>
 <script src="/js/top-comments.js?v=20261209svg1" defer></script>
 </body>

@@ -1,5 +1,5 @@
 <%- include('partials/head', { title: 'Quản Lý Banners & Hero Slider', activePage: 'banners' }) %>
-<link rel="stylesheet" href="/css/admin-banners.css?v=20261216sync1">
+<link rel="stylesheet" href="/css/admin-banners.css?v=20261217m3d1">
 
 <div class="admin-wrapper">
   <!-- Sidebar Navigation -->
@@ -458,6 +458,49 @@
             <button class="btn-top-action btn-top-cyan-solid" onclick="if(window.MobileShowcaseAdmin)MobileShowcaseAdmin.saveConfig()" id="btnSave3DShowcase">
               <i data-lucide="save"></i> Lưu Cấu Hình 3D Mobile
             </button>
+          </div>
+        </div>
+
+        <!-- Cấu hình Bật / Tắt Tự Chuyển Động 3D Coverflow Mobile -->
+        <div id="mobile3DAutoSlideCard" class="hero-autoslide-config-card is-mobile-cyan">
+          <div class="autoslide-lead">
+            <div class="autoslide-icon-box is-cyan" aria-hidden="true">
+              <i data-lucide="rotate-cw"></i>
+            </div>
+            <div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span style="font-size: 13.5px; font-weight: 800; color: var(--text-primary, #1c1917);">Tự Động Chuyển Động 3D Mobile (Auto-Slide)</span>
+                <span id="mobile3DAutoSlideStatusBadge" class="badge mobile-autoslide-badge is-on">Đang Bật (5s/phim)</span>
+              </div>
+              <p style="margin: 2px 0 0 0; font-size: 12px; color: var(--text-muted, #6b6560);">Bật hoặc tắt tự động xoay các thẻ phim 3D trên điện thoại. Khi tắt, người dùng vẫn vuốt tay qua lại bình thường (Giới hạn chuẩn: 3s – 10s).</p>
+            </div>
+          </div>
+
+          <div class="autoslide-controls">
+            <!-- Toggle Bật/Tắt Tự Chuyển Động -->
+            <div class="autoslide-switch-pill is-cyan-pill">
+              <label class="toggle-switch" title="Bật hoặc tắt tự chuyển động khối 3D Mobile">
+                <input type="checkbox" id="mobile3DAutoSlideToggle" checked onchange="if(window.MobileShowcaseAdmin)MobileShowcaseAdmin.handleAutoSlideToggle(this.checked)">
+                <span class="toggle-slider"></span>
+              </label>
+              <label for="mobile3DAutoSlideToggle" style="cursor:pointer;">Bật tự chuyển động</label>
+            </div>
+
+            <!-- Thời gian & Presets -->
+            <div id="mobile3DAutoSlideTimingWrap" class="mobile-autoslide-timing">
+              <div class="autoslide-interval-box">
+                <span style="font-size: 12px; color: var(--text-secondary, #57534e); font-weight: 600;">Thời gian:</span>
+                <input type="number" id="mobile3DAutoSlideIntervalInput" class="autoslide-interval-input is-cyan" min="3" max="10" step="1" value="5" oninput="if(window.MobileShowcaseAdmin)MobileShowcaseAdmin.handleAutoSlideIntervalInput(this.value)">
+                <span style="font-size: 12px; color: #0369a1; font-weight: 700;">giây</span>
+              </div>
+
+              <div class="autoslide-presets">
+                <button type="button" data-mobile-preset="3" onclick="if(window.MobileShowcaseAdmin)MobileShowcaseAdmin.setAutoSlidePreset(3)" class="btn-preset">3s</button>
+                <button type="button" data-mobile-preset="5" onclick="if(window.MobileShowcaseAdmin)MobileShowcaseAdmin.setAutoSlidePreset(5)" class="btn-preset is-active">5s</button>
+                <button type="button" data-mobile-preset="7" onclick="if(window.MobileShowcaseAdmin)MobileShowcaseAdmin.setAutoSlidePreset(7)" class="btn-preset">7s</button>
+                <button type="button" data-mobile-preset="10" onclick="if(window.MobileShowcaseAdmin)MobileShowcaseAdmin.setAutoSlidePreset(10)" class="btn-preset is-max" title="Thời gian tối đa 10s">10s</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1054,7 +1097,7 @@
 
 <!-- Dedicated Banners & Hero Sync Scripts (Cache-Busted) -->
 <script src="/js/admin/desktop-hero-admin.js?v=20261217sync2" defer></script>
-<script src="/js/admin/mobile-3d-showcase-admin.js?v=20261217sync2" defer></script>
+<script src="/js/admin/mobile-3d-showcase-admin.js?v=20261217m3d1" defer></script>
 
 <!-- Partials & Scripts -->
 <%- include('partials/drawer') %>

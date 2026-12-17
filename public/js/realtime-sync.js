@@ -7,9 +7,14 @@
 class RealtimeSync {
     constructor() {
         this.socket = null;
+        this.socketMode = null;
         this.currentToken = '';
         this.currentUserId = '';
         this._initPromise = null;
+        this._guestInitPromise = null;
+        this._guestIdleTimer = null;
+        this._hadAuthConnectedOnce = false;
+        this._hadGuestConnectedOnce = false;
         this._lastAuthRefreshAttempt = 0;
         this._handlingUpdate = false;
         this._pendingUpdateData = null;
@@ -19,10 +24,18 @@ class RealtimeSync {
 
         this._setupListeners();
 
-        if (document.readyState === 'complete') {
+        this._bootTriggered = false;
+        const triggerBoot = () => {
+            if (this._bootTriggered) return;
+            this._bootTriggered = true;
             this.delayedInit();
+        };
+        if (document.readyState === 'complete') {
+            triggerBoot();
         } else {
-            window.addEventListener('load', () => this.delayedInit(), { once: true });
+            window.addEventListener('load', triggerBoot, { once: true });
+            // Never stall behind slow external movie posters or ad scripts
+            setTimeout(triggerBoot, 900);
         }
     }
 
@@ -69,6 +82,7 @@ class RealtimeSync {
 
     _setupListeners() {
         const handleAuthEvent = () => {
+            this._clearGuestIdleTimer();
             this.ensureConnectedWithLatestToken();
         };
 
@@ -78,29 +92,60 @@ class RealtimeSync {
         window.addEventListener('userLogin', handleAuthEvent);
         window.addEventListener('auth:profileSynced', handleAuthEvent);
 
-        // Tear down socket cleanly on logout
+        // Tear down auth socket cleanly on logout, then resume lightweight guest broadcast socket
         window.addEventListener('auth:logout', () => {
             this.disconnect();
+            this._scheduleGuestConnect(1200);
         });
 
-        // Self-heal immediately on tab return or network recovery
+        // Self-heal immediately on tab return or network recovery (both Member and Guest)
         document.addEventListener('visibilitychange', () => {
-            if (!document.hidden && this._isLoggedInSafe()) {
+            if (document.hidden) return;
+            if (this._isLoggedInSafe()) {
                 this.ensureConnectedWithLatestToken();
+            } else {
+                this.ensureGuestConnected();
             }
         });
         window.addEventListener('online', () => {
             if (this._isLoggedInSafe()) {
                 this.ensureConnectedWithLatestToken();
+            } else {
+                this.ensureGuestConnected();
             }
         });
 
-        // Periodic self-healing check (catches disconnected sockets & deferred auth)
+        // Periodic self-healing check for authenticated sessions only (zero background polling for guests)
         setInterval(() => {
-            if ((!this.socket || !this.socket.connected) && this._isLoggedInSafe()) {
+            if (this._isLoggedInSafe() && (!this.socket || !this.socket.connected || this.socketMode !== 'auth')) {
                 this.ensureConnectedWithLatestToken();
             }
         }, 10000);
+    }
+
+    _clearGuestIdleTimer() {
+        if (this._guestIdleTimer) {
+            clearTimeout(this._guestIdleTimer);
+            this._guestIdleTimer = null;
+        }
+    }
+
+    _scheduleGuestConnect(delayMs = 800) {
+        this._clearGuestIdleTimer();
+        this._guestIdleTimer = setTimeout(() => {
+            this._guestIdleTimer = null;
+            if (this._isLoggedInSafe() || document.hidden) return;
+            const run = () => {
+                if (!this._isLoggedInSafe() && !document.hidden) {
+                    this.ensureGuestConnected();
+                }
+            };
+            if (typeof window.requestIdleCallback === 'function') {
+                window.requestIdleCallback(run, { timeout: 600 });
+            } else {
+                run();
+            }
+        }, delayMs);
     }
 
     async delayedInit() {
@@ -110,14 +155,29 @@ class RealtimeSync {
             attempts++;
         }
 
+        if (typeof authService !== 'undefined' && authService && authService.whenReady) {
+            try {
+                await Promise.race([
+                    authService.whenReady,
+                    new Promise((r) => setTimeout(r, 1200))
+                ]);
+            } catch (_) {}
+        }
+
         if (this._isLoggedInSafe()) {
             this.init();
+        } else {
+            this._scheduleGuestConnect(800);
         }
     }
 
     disconnect() {
+        this._clearGuestIdleTimer();
+        this.socketMode = null;
         this.currentToken = '';
         this.currentUserId = '';
+        this._hadAuthConnectedOnce = false;
+        this._hadGuestConnectedOnce = false;
         if (this.socket) {
             try {
                 this.socket.removeAllListeners();
@@ -127,13 +187,176 @@ class RealtimeSync {
         }
     }
 
+    async _ensureSocketIoLoaded() {
+        if (typeof io !== 'undefined') return true;
+        try {
+            await this.loadScript(`${this.backendUrl}/socket.io/socket.io.js`);
+        } catch (_) {
+            try {
+                await this.loadScript('https://cdn.socket.io/4.7.2/socket.io.min.js');
+            } catch (e) {
+                console.warn('[Realtime] Socket.io client load failed:', e);
+                return false;
+            }
+        }
+        return typeof io !== 'undefined';
+    }
+
+    _mapNotifToastType(rawType) {
+        const t = String(rawType || 'info').trim().toLowerCase();
+        if (t === 'tv_app' || t === 'app_update' || t === 'vip' || t === 'promotion') return 'promo';
+        if (t === 'success' || t === 'error' || t === 'warning' || t === 'coin') return t;
+        return 'info';
+    }
+
+    _dispatchRealtimeToast(payload) {
+        if (!payload || payload.show_toast !== true) return;
+        const body = String(payload.message || payload.title || '').trim();
+        if (!body) return;
+        const title = String(payload.badge_label || payload.title || '').trim();
+        const type = this._mapNotifToastType(payload.type);
+        const safeLink = (payload.link && typeof payload.link === 'string' && /^(\/|https?:\/\/)/i.test(payload.link.trim()))
+            ? payload.link.trim()
+            : '';
+        try {
+            if (typeof window.showToast === 'function') {
+                window.showToast(body, {
+                    type,
+                    title: title && title !== body ? title : undefined,
+                    duration: 5500,
+                    onClick: safeLink ? () => { window.location.href = safeLink; } : null
+                });
+            } else if (typeof showMessage === 'function') {
+                showMessage(body, type, 5500);
+            }
+        } catch (_) {}
+    }
+
+    _isClientAuthenticated() {
+        try {
+            if (this._isLoggedInSafe()) return true;
+            const tok = this._getAuthToken();
+            const usr = this._getCurrentUserSafe();
+            return Boolean(tok && usr);
+        } catch (_) {
+            return false;
+        }
+    }
+
+    _unhideBroadcastId(rawId) {
+        const clean = String(rawId || '').trim();
+        if (!clean) return;
+        try {
+            if (typeof window.unhideNotificationId === 'function') {
+                window.unhideNotificationId(clean);
+            } else if (window.APHeaderBellNotif && typeof window.APHeaderBellNotif.removeGuestDeletedId === 'function') {
+                window.APHeaderBellNotif.removeGuestDeletedId(clean);
+            }
+        } catch (_) {}
+    }
+
+    _handleSystemNotification(data) {
+        const payload = (data && typeof data === 'object') ? data : {};
+        const audience = String(payload.target_audience || payload.audience || '').toLowerCase();
+        const action = String(payload.action || '').toLowerCase();
+        const isResend = action === 'resend' || Boolean(payload.resent_at);
+        const annId = String(payload.id || payload._id || payload.announcement_id || '').trim();
+
+        const loggedIn = this._isClientAuthenticated();
+        if (loggedIn) {
+            // Guest-only announcements never target logged-in members
+            if (audience === 'guest') return;
+            if (isResend && annId) {
+                this._unhideBroadcastId(annId);
+            }
+            if (typeof window.syncNotifications === 'function') {
+                try { window.syncNotifications(true); } catch (_) {}
+            }
+            if (payload.title || payload.message) {
+                this._dispatchRealtimeToast(payload);
+            }
+            return;
+        }
+
+        // Guest mode: ONLY react when explicitly marked public_visible === true (public or guest audience)
+        if (payload.public_visible !== true) return;
+        if (audience && audience !== 'public' && audience !== 'guest') return;
+
+        if (isResend && annId) {
+            this._unhideBroadcastId(annId);
+        }
+        if (typeof window.syncGuestNotifications === 'function') {
+            try { window.syncGuestNotifications(true); } catch (_) {}
+        }
+        if (payload.title || payload.message) {
+            this._dispatchRealtimeToast(payload);
+        }
+    }
+
+    async ensureGuestConnected() {
+        if (this._isLoggedInSafe()) {
+            return this.ensureConnectedWithLatestToken();
+        }
+        if (this.socket && this.socketMode === 'guest') {
+            if (!this.socket.connected && !this.socket.active) {
+                try { this.socket.connect(); } catch (_) {}
+            }
+            return;
+        }
+        if (this._guestInitPromise) return this._guestInitPromise;
+        this._guestInitPromise = this._doInitGuest().finally(() => {
+            this._guestInitPromise = null;
+        });
+        return this._guestInitPromise;
+    }
+
+    async _doInitGuest() {
+        if (this._isLoggedInSafe()) return;
+        if (this.socket && this.socketMode === 'guest' && (this.socket.connected || this.socket.active)) {
+            return;
+        }
+
+        const loaded = await this._ensureSocketIoLoaded();
+        if (!loaded || this._isLoggedInSafe()) return;
+
+        if (this.socket) {
+            this.disconnect();
+        }
+
+        this.socketMode = 'guest';
+        this.currentToken = '';
+        this.currentUserId = '';
+        this._hadGuestConnectedOnce = false;
+
+        this.socket = io(this.backendUrl, {
+            path: '/socket.io/',
+            transports: ['websocket', 'polling'],
+            reconnection: true,
+            reconnectionDelay: 3000,
+            reconnectionDelayMax: 60000,
+            timeout: 10000
+        });
+
+        this.socket.on('connect', () => {
+            const isReconnect = this._hadGuestConnectedOnce;
+            this._hadGuestConnectedOnce = true;
+            if (isReconnect && !this._isLoggedInSafe() && typeof window.syncGuestNotifications === 'function') {
+                try { window.syncGuestNotifications(true); } catch (_) {}
+            }
+        });
+
+        this.socket.on('SYSTEM_NOTIFICATION', (data) => {
+            this._handleSystemNotification(data);
+        });
+    }
+
     async ensureConnectedWithLatestToken() {
         if (!this._isLoggedInSafe()) return;
         const token = this._getAuthToken();
         const userId = this._getUserIdSafe();
         if (!token || !userId) return;
 
-        if (!this.socket) {
+        if (!this.socket || this.socketMode !== 'auth') {
             return this.init();
         }
 
@@ -184,33 +407,23 @@ class RealtimeSync {
             return;
         }
 
-        if (this.socket && this.socket.connected && this.currentToken === token && this.currentUserId === userId) {
+        if (this.socket && this.socketMode === 'auth' && this.socket.connected && this.currentToken === token && this.currentUserId === userId) {
             return;
         }
 
         // 1. Dynamically load Socket.IO Client (prefer same-origin server bundle, fallback to CDN)
-        if (typeof io === 'undefined') {
-            try {
-                await this.loadScript(`${this.backendUrl}/socket.io/socket.io.js`);
-            } catch (_) {
-                try {
-                    await this.loadScript('https://cdn.socket.io/4.7.2/socket.io.min.js');
-                } catch (e) {
-                    console.warn('[Realtime] Socket.io client load failed:', e);
-                    return;
-                }
-            }
-        }
+        const loaded = await this._ensureSocketIoLoaded();
+        if (!loaded || !this._isLoggedInSafe()) return;
 
-        if (typeof io === 'undefined') return;
-
-        // If an existing socket exists for another user/token, tear it down before reconnecting
+        // If an existing socket exists (guest socket or another user/token), tear it down before reconnecting
         if (this.socket) {
             this.disconnect();
         }
 
+        this.socketMode = 'auth';
         this.currentToken = token;
         this.currentUserId = userId;
+        this._hadAuthConnectedOnce = false;
 
         // 2. Connect authenticated Socket.IO client (unbounded exponential backoff, no dead-end attempts cap)
         this.socket = io(this.backendUrl, {
@@ -224,9 +437,14 @@ class RealtimeSync {
         });
 
         this.socket.on('connect', () => {
+            const isReconnect = this._hadAuthConnectedOnce;
+            this._hadAuthConnectedOnce = true;
             const liveToken = this._getAuthToken() || this.currentToken;
             if (liveToken && this.socket) {
                 this.socket.emit('join_user_room', { token: liveToken });
+            }
+            if (isReconnect && typeof window.syncNotifications === 'function') {
+                try { window.syncNotifications(true); } catch (_) {}
             }
         });
 
@@ -258,88 +476,25 @@ class RealtimeSync {
             this._enqueueUserUpdate(data || {});
         });
 
-        const mapNotifToastType = (rawType) => {
-            const t = String(rawType || 'info').trim().toLowerCase();
-            if (t === 'tv_app' || t === 'app_update' || t === 'vip' || t === 'promotion') return 'promo';
-            if (t === 'success' || t === 'error' || t === 'warning' || t === 'coin') return t;
-            return 'info';
-        };
-
-        const dispatchRealtimeToast = (payload) => {
-            if (!payload || payload.show_toast !== true) return;
-            const body = String(payload.message || payload.title || '').trim();
-            if (!body) return;
-            const title = String(payload.badge_label || payload.title || '').trim();
-            const type = mapNotifToastType(payload.type);
-            const safeLink = (payload.link && typeof payload.link === 'string' && /^(\/|https?:\/\/)/i.test(payload.link.trim()))
-                ? payload.link.trim()
-                : '';
-            try {
-                if (typeof window.showToast === 'function') {
-                    window.showToast(body, {
-                        type,
-                        title: title && title !== body ? title : undefined,
-                        duration: 5500,
-                        onClick: safeLink ? () => { window.location.href = safeLink; } : null
-                    });
-                } else if (typeof showMessage === 'function') {
-                    showMessage(body, type, 5500);
-                }
-            } catch (_) {}
-        };
-
-        const isClientAuthenticated = () => {
-            if (window.__apNotifMode === 'auth') return true;
-            if (window.__apNotifMode === 'guest') return false;
-            try {
-                const tok = (window.authService && typeof window.authService.getToken === 'function')
-                    ? window.authService.getToken()
-                    : localStorage.getItem('cinestream_token');
-                const usr = this._getCurrentUserSafe();
-                return Boolean(tok && usr);
-            } catch (_) {
-                return false;
-            }
-        };
-
         // 4. Listen to private NEW_NOTIFICATION events (force bypass 15s cooldown)
         this.socket.on('NEW_NOTIFICATION', (data) => {
+            const payload = (data && typeof data === 'object') ? data : {};
+            const isResend = String(payload.action || '').toLowerCase() === 'resend' || Boolean(payload.resent_at);
+            const notifId = String(payload.id || payload._id || '').trim();
+            if (isResend && notifId) {
+                this._unhideBroadcastId(notifId);
+            }
             if (typeof window.syncNotifications === 'function') {
                 try { window.syncNotifications(true); } catch (_) {}
             }
-            if (data && (data.title || data.message)) {
-                dispatchRealtimeToast(data);
+            if (payload.title || payload.message) {
+                this._dispatchRealtimeToast(payload);
             }
         });
 
         // 5. Listen to system-wide broadcasts (strict Guest vs Member isolation)
         this.socket.on('SYSTEM_NOTIFICATION', (data) => {
-            const payload = (data && typeof data === 'object') ? data : {};
-            const audience = String(payload.target_audience || payload.audience || '').toLowerCase();
-            const loggedIn = isClientAuthenticated();
-
-            if (loggedIn) {
-                // Guest-only announcements never target logged-in members
-                if (audience === 'guest') return;
-                if (typeof window.syncNotifications === 'function') {
-                    try { window.syncNotifications(true); } catch (_) {}
-                }
-                if (payload.title || payload.message) {
-                    dispatchRealtimeToast(payload);
-                }
-                return;
-            }
-
-            // Guest mode: ONLY react when explicitly marked public_visible === true (public or guest audience)
-            if (payload.public_visible !== true) return;
-            if (audience && audience !== 'public' && audience !== 'guest') return;
-
-            if (typeof window.syncGuestNotifications === 'function') {
-                try { window.syncGuestNotifications(true); } catch (_) {}
-            }
-            if (payload.title || payload.message) {
-                dispatchRealtimeToast(payload);
-            }
+            this._handleSystemNotification(data);
         });
     }
 
@@ -430,9 +585,9 @@ class RealtimeSync {
                 try { updateBalanceDisplay(); } catch (_) {}
             }
 
-            // 7. Sync persistent notifications if needed
+            // 7. Sync persistent notifications if needed (force bypass 15s cooldown)
             if (typeof window.syncNotifications === 'function' && data.type !== 'profile_updated') {
-                try { window.syncNotifications(); } catch (_) {}
+                try { window.syncNotifications(true); } catch (_) {}
             }
 
             // 8. Display user-facing toast only for explicit server messages or coin adjustments

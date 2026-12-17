@@ -1,7 +1,7 @@
 /**
  * routes/notification.routes.js
  * Persistent user notifications stored exclusively in MongoDB Atlas (UserNotification)
- * + Pull-on-Read global/targeted Admin broadcasts (WebAnnouncement, 30s RAM SWR cache)
+ * + Pull-on-Read global/targeted Admin broadcasts (WebAnnouncement, 10s RAM cache + Redis Pub/Sub invalidation)
  * + read-only transaction feed from Supabase transactions.
  * TUYỆT ĐỐI KHÔNG ghi notifications vào Supabase auth.users.user_metadata để tránh race condition & phình JWT.
  */
@@ -11,6 +11,63 @@ const { requireAuth } = require('../middleware/auth.middleware');
 const { supabaseAdmin } = require('../lib/supabase');
 const UserNotification = require('../models/UserNotification');
 const WebAnnouncement = require('../models/WebAnnouncement');
+
+const VIP_STATUS_CACHE_TTL_MS = 60 * 1000;
+const MAX_VIP_STATUS_CACHE_ENTRIES = 5000;
+const _vipStatusFallbackCache = new Map();
+
+function setVipFallbackCache(userId, isVip) {
+    if (!userId) return;
+    if (_vipStatusFallbackCache.has(userId)) {
+        _vipStatusFallbackCache.delete(userId);
+    } else if (_vipStatusFallbackCache.size >= MAX_VIP_STATUS_CACHE_ENTRIES) {
+        const oldestKey = _vipStatusFallbackCache.keys().next().value;
+        if (oldestKey !== undefined) _vipStatusFallbackCache.delete(oldestKey);
+    }
+    _vipStatusFallbackCache.set(userId, { isVip: Boolean(isVip), ts: Date.now() });
+}
+
+function getVipFallbackCache(userId) {
+    if (!userId || !_vipStatusFallbackCache.has(userId)) return null;
+    const entry = _vipStatusFallbackCache.get(userId);
+    if (!entry || (Date.now() - entry.ts > VIP_STATUS_CACHE_TTL_MS)) {
+        _vipStatusFallbackCache.delete(userId);
+        return null;
+    }
+    return entry.isVip;
+}
+
+function setNoStoreHeaders(res, { isPrivate = false, varyAuth = false } = {}) {
+    res.setHeader(
+        'Cache-Control',
+        isPrivate
+            ? 'private, no-store, no-cache, must-revalidate'
+            : 'no-store, no-cache, must-revalidate'
+    );
+    res.setHeader('CDN-Cache-Control', 'no-store');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    if (varyAuth) {
+        res.setHeader('Vary', 'Authorization, Cookie');
+    }
+}
+
+// Áp header chống cache tầng router để kể cả phản hồi 401 từ requireAuth cũng có CDN-Cache-Control: no-store + Vary
+router.use((req, res, next) => {
+    const isPublic = req.path === '/public';
+    setNoStoreHeaders(res, { isPrivate: !isPublic, varyAuth: !isPublic });
+    next();
+});
+
+async function trimArrayFieldIfOversized(userId, fieldName, currentLength, maxLen = 200, triggerLen = 220) {
+    if (!userId || !fieldName || Number(currentLength) <= triggerLen) return;
+    try {
+        await UserNotification.updateOne(
+            { user_id: userId },
+            { $push: { [fieldName]: { $each: [], $slice: -maxLen } } }
+        );
+    } catch (_) {}
+}
 
 function mapBroadcastToNotifItem(ann, readBroadcastSet = null) {
     const id = String(ann.id || '');
@@ -38,31 +95,46 @@ function mapBroadcastToNotifItem(ann, readBroadcastSet = null) {
 }
 
 async function resolveIsVipUser(req) {
+    const userId = String(req.user?.id || '').trim();
     const profile = req.user?.profile || {};
     const role = String(profile.role || '').trim().toLowerCase();
-    if (['admin', 'superadmin', 'moderator'].includes(role)) return true;
+    if (['admin', 'superadmin', 'moderator'].includes(role)) {
+        setVipFallbackCache(userId, true);
+        return true;
+    }
 
     const plan = String(profile.plan || profile.vip_plan || '').trim().toUpperCase();
     if (profile.is_vip === true || (plan && plan !== 'FREE')) {
         if (!profile.vip_expires_at || new Date(profile.vip_expires_at).getTime() > Date.now()) {
+            setVipFallbackCache(userId, true);
             return true;
         }
     }
 
     try {
-        const { data: sub } = await supabaseAdmin
+        const { data: sub, error } = await supabaseAdmin
             .from('vip_subscriptions')
             .select('plan, status, expires_at')
-            .eq('user_id', req.user.id)
+            .eq('user_id', userId)
             .eq('status', 'active')
             .gt('expires_at', new Date().toISOString())
+            .order('expires_at', { ascending: false })
             .limit(1)
             .maybeSingle();
-        if (sub && String(sub.plan || 'VIP').toUpperCase() !== 'FREE') {
-            return true;
-        }
-    } catch (_) {}
 
+        if (!error) {
+            const isVip = Boolean(sub && String(sub.plan || 'VIP').toUpperCase() !== 'FREE');
+            setVipFallbackCache(userId, isVip);
+            return isVip;
+        }
+        console.warn('[Notifications] resolveIsVipUser query warn:', error.message);
+    } catch (err) {
+        console.warn('[Notifications] resolveIsVipUser error:', err?.message || err);
+    }
+
+    // Fallback 60s RAM khi Supabase chập chờn để tránh hạ hạng user VIP nhầm
+    const cachedFallback = getVipFallbackCache(userId);
+    if (cachedFallback !== null) return cachedFallback;
     return false;
 }
 
@@ -80,11 +152,21 @@ function matchesUserAudience(ann, userId, isVip) {
     return false;
 }
 
-// ── GET /api/notifications/public — Thông báo công khai & dành riêng cho Khách (không cần đăng nhập, cache 30s) ──
+// ── GET /api/notifications/public — Thông báo công khai & dành riêng cho Khách (không cần đăng nhập, no-store tuyệt đối) ──
 router.get('/public', async (req, res) => {
     try {
-        res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=120');
-        const activeBroadcasts = await WebAnnouncement.getActiveCached();
+        setNoStoreHeaders(res, { isPrivate: false });
+        const { items: activeBroadcasts, degraded, source } = await WebAnnouncement.getActiveCachedWithMeta();
+
+        if (degraded && source === 'error_empty') {
+            return res.status(503).json({
+                success: false,
+                degraded: true,
+                data: [],
+                message: 'Hệ thống thông báo đang tạm đồng bộ, vui lòng thử lại sau ít giây.'
+            });
+        }
+
         const publicItems = (activeBroadcasts || [])
             .filter((ann) => ann && (ann.target_audience === 'public' || ann.target_audience === 'guest'))
             .map((ann) => mapBroadcastToNotifItem(ann, null))
@@ -93,31 +175,41 @@ router.get('/public', async (req, res) => {
 
         return res.json({
             success: true,
-            data: publicItems
+            data: publicItems,
+            ...(degraded ? { degraded: true } : {})
         });
     } catch (err) {
         console.error('[Notifications] GET public error:', err);
-        return res.status(500).json({ success: false, data: [] });
+        setNoStoreHeaders(res, { isPrivate: false });
+        return res.status(503).json({ success: false, degraded: true, data: [] });
     }
 });
 
 // ── GET /api/notifications — Lấy danh sách thông báo của user (MongoDB SSOT + Pull-on-Read Broadcasts) ──
 router.get('/', requireAuth, async (req, res) => {
     try {
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        setNoStoreHeaders(res, { isPrivate: true, varyAuth: true });
         const userId = String(req.user.id);
         let storedNotifs = [];
 
-        // 1. Lấy song song UserNotification + Active WebAnnouncements (30s RAM SWR cache)
+        // 1. Lấy song song UserNotification + Active WebAnnouncements (10s RAM cache + fallback an toàn)
         let mongoDoc = null;
-        const [mongoRes, activeBroadcasts] = await Promise.all([
-            UserNotification.findOne({ user_id: userId }).lean().catch((mErr) => {
+        let mongoReadFailed = false;
+        const [mongoRes, broadcastMeta] = await Promise.all([
+            UserNotification.findOne({ user_id: userId }).maxTimeMS(3000).lean().catch((mErr) => {
+                mongoReadFailed = true;
                 console.warn('[Notifications] Mongo read warn:', mErr.message);
                 return null;
             }),
-            WebAnnouncement.getActiveCached().catch(() => [])
+            WebAnnouncement.getActiveCachedWithMeta().catch(() => ({
+                items: [],
+                degraded: true,
+                source: 'error_empty'
+            }))
         ]);
         mongoDoc = mongoRes;
+        const activeBroadcasts = Array.isArray(broadcastMeta?.items) ? broadcastMeta.items : [];
+        const broadcastsDegraded = Boolean(broadcastMeta?.degraded);
 
         if (mongoDoc && Array.isArray(mongoDoc.notifications) && mongoDoc.notifications.length > 0) {
             storedNotifs = mongoDoc.notifications.map((n) => ({
@@ -128,9 +220,9 @@ router.get('/', requireAuth, async (req, res) => {
             }));
         }
 
-        // 2. Chỉ đọc một lần từ legacy user_metadata nếu user chưa có document trên MongoDB (read-only migration)
-        const legacyMeta = (!mongoDoc && req.user?.user_metadata) ? req.user.user_metadata : {};
-        if (!mongoDoc && !storedNotifs.length && Array.isArray(legacyMeta.notifications) && legacyMeta.notifications.length > 0) {
+        // 2. Chỉ đọc một lần từ legacy user_metadata nếu user chưa có document trên MongoDB (read-only migration, bỏ qua nếu Mongo lỗi đọc)
+        const legacyMeta = (!mongoReadFailed && !mongoDoc && req.user?.user_metadata) ? req.user.user_metadata : {};
+        if (!mongoReadFailed && !mongoDoc && !storedNotifs.length && Array.isArray(legacyMeta.notifications) && legacyMeta.notifications.length > 0) {
             storedNotifs = legacyMeta.notifications.map((n) => ({
                 ...n,
                 id: String(n.id || n._id || ''),
@@ -203,7 +295,7 @@ router.get('/', requireAuth, async (req, res) => {
                         } else if (tx.type === 'vip_purchase' || tx.type === 'xu_redeem_vip') {
                             title = 'Kích Hoạt Gói VIP';
                             type = 'vip';
-                            link = '/mua-vip';
+                            link = '/profile?tab=shop';
                         }
 
                         const formattedXu = tx.xu_amount
@@ -231,10 +323,10 @@ router.get('/', requireAuth, async (req, res) => {
             console.warn('[Notifications] Transactions fetch warn:', txErr.message);
         }
 
-        // 5. Luôn đảm bảo có thông báo chào mừng nếu hộp thư cá nhân rỗng (và user chưa từng xóa nó)
+        // 5. Luôn đảm bảo có thông báo chào mừng nếu hộp thư cá nhân rỗng (chỉ khi Mongo đọc sạch & user chưa xóa)
         const existingIds = new Set(storedNotifs.map((n) => String(n.id || n._id || '')));
         const welcomeId = 'welcome_' + userId;
-        if (!existingIds.has(welcomeId) && !deletedIds.has(welcomeId) && storedNotifs.length === 0) {
+        if (!mongoReadFailed && !existingIds.has(welcomeId) && !deletedIds.has(welcomeId) && storedNotifs.length === 0) {
             storedNotifs.push({
                 id: welcomeId,
                 title: 'Chào Mừng Đến Với APhim!',
@@ -251,9 +343,9 @@ router.get('/', requireAuth, async (req, res) => {
             hasNewAutoNotifs = true;
         }
 
-        // 5b. Fallback Telegram: chỉ tự chèn nếu Admin chưa có thông báo Cộng đồng đang hoạt động
+        // 5b. Fallback Telegram: chỉ tự chèn nếu Mongo & Broadcasts khỏe và Admin chưa có thông báo Cộng đồng đang hoạt động
         const tgNotifId = 'tg_community_2026_' + userId;
-        if (!hasActiveAdminCommunity && !existingIds.has(tgNotifId) && !deletedIds.has(tgNotifId)) {
+        if (!mongoReadFailed && !broadcastsDegraded && !hasActiveAdminCommunity && !existingIds.has(tgNotifId) && !deletedIds.has(tgNotifId)) {
             storedNotifs.push({
                 id: tgNotifId,
                 title: 'Tham Gia Nhóm Telegram APhim',
@@ -270,11 +362,11 @@ router.get('/', requireAuth, async (req, res) => {
             hasNewAutoNotifs = true;
         }
 
-        // 6. Lưu phần thông báo cá nhân (không lưu broadcast vào UserNotification.notifications để đảm bảo Zero Fan-Out)
+        // 6. Lưu phần thông báo cá nhân (TUYỆT ĐỐI KHÔNG $set ghi đè khi mongoReadFailed = true!)
         storedNotifs.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
         storedNotifs = storedNotifs.slice(0, 100);
 
-        if (hasNewAutoNotifs || !mongoDoc) {
+        if (!mongoReadFailed && (hasNewAutoNotifs || !mongoDoc)) {
             try {
                 await UserNotification.findOneAndUpdate(
                     { user_id: userId },
@@ -311,7 +403,9 @@ router.get('/', requireAuth, async (req, res) => {
 
         return res.json({
             success: true,
-            data: mergedList.slice(0, 120)
+            data: mergedList.slice(0, 120),
+            ...(broadcastsDegraded ? { broadcastsDegraded: true } : {}),
+            ...(mongoReadFailed ? { personalDegraded: true } : {})
         });
 
     } catch (err) {
@@ -320,46 +414,57 @@ router.get('/', requireAuth, async (req, res) => {
     }
 });
 
-// ── PUT /api/notifications/read-all — Đánh dấu tất cả là đã đọc (cá nhân + broadcast) ──
+// ── PUT /api/notifications/read-all — Đánh dấu tất cả là đã đọc (atomic, không ghi đè mất dữ liệu) ──
 router.put('/read-all', requireAuth, async (req, res) => {
     try {
+        setNoStoreHeaders(res, { isPrivate: true, varyAuth: true });
         const userId = String(req.user.id);
 
-        let notifs = [];
-        let readBroadcastIds = [];
-        let doc = null;
-        const [mongoRes, activeBroadcasts] = await Promise.all([
-            UserNotification.findOne({ user_id: userId }).lean().catch(() => null),
+        const [doc, activeBroadcasts] = await Promise.all([
+            UserNotification.findOne({ user_id: userId }, { _id: 1, read_broadcast_ids: 1 }).maxTimeMS(3000).lean(),
             WebAnnouncement.getActiveCached().catch(() => [])
         ]);
-        doc = mongoRes;
 
-        if (doc && Array.isArray(doc.notifications)) notifs = doc.notifications;
-        if (doc && Array.isArray(doc.read_broadcast_ids)) readBroadcastIds = doc.read_broadcast_ids.map(String);
-
-        if (!doc && !notifs.length) {
-            const meta = req.user.user_metadata || {};
-            if (Array.isArray(meta.notifications)) notifs = meta.notifications;
-        }
-
-        notifs = notifs.map((n) => ({ ...n, read: true, isRead: true }));
-
-        const readSet = new Set(readBroadcastIds);
+        const broadcastIds = [];
+        const seenIds = new Set();
         for (const ann of activeBroadcasts || []) {
-            if (ann && ann.id && ann.target_audience !== 'guest') readSet.add(String(ann.id));
+            const aid = ann && ann.id ? String(ann.id) : '';
+            if (!aid || ann.target_audience === 'guest' || seenIds.has(aid)) continue;
+            seenIds.add(aid);
+            broadcastIds.push(aid);
         }
 
-        await UserNotification.findOneAndUpdate(
-            { user_id: userId },
-            {
+        if (doc) {
+            const updateOps = {
                 $set: {
-                    notifications: notifs,
-                    read_broadcast_ids: Array.from(readSet).slice(-200),
+                    'notifications.$[].read': true,
+                    'notifications.$[].isRead': true,
                     updated_at: new Date()
                 }
-            },
-            { upsert: true }
-        );
+            };
+            if (broadcastIds.length > 0) {
+                updateOps.$addToSet = { read_broadcast_ids: { $each: broadcastIds } };
+            }
+            await UserNotification.updateOne({ user_id: userId }, updateOps);
+            const approxLen = (Array.isArray(doc.read_broadcast_ids) ? doc.read_broadcast_ids.length : 0) + broadcastIds.length;
+            await trimArrayFieldIfOversized(userId, 'read_broadcast_ids', approxLen);
+        } else {
+            const meta = req.user.user_metadata || {};
+            const legacyNotifs = Array.isArray(meta.notifications)
+                ? meta.notifications.map((n) => ({ ...n, read: true, isRead: true })).slice(0, 100)
+                : [];
+            const updateOps = {
+                $setOnInsert: {
+                    notifications: legacyNotifs,
+                    deleted_ids: Array.isArray(meta.deleted_notif_ids) ? meta.deleted_notif_ids.map(String).slice(-200) : []
+                },
+                $set: { updated_at: new Date() }
+            };
+            if (broadcastIds.length > 0) {
+                updateOps.$addToSet = { read_broadcast_ids: { $each: broadcastIds.slice(-200) } };
+            }
+            await UserNotification.findOneAndUpdate({ user_id: userId }, updateOps, { upsert: true });
+        }
 
         return res.json({ success: true });
     } catch (err) {
@@ -368,53 +473,56 @@ router.put('/read-all', requireAuth, async (req, res) => {
     }
 });
 
-// ── PUT /api/notifications/:id/read — Đánh dấu 1 thông báo là đã đọc (hỗ trợ cả cá nhân & broadcast) ──
+// ── PUT /api/notifications/:id/read — Đánh dấu 1 thông báo là đã đọc (atomic $addToSet / $pull / positional) ──
 router.put('/:id/read', requireAuth, async (req, res) => {
     try {
+        setNoStoreHeaders(res, { isPrivate: true, varyAuth: true });
         const userId = String(req.user.id);
         const notifId = String(req.params.id || '').trim();
+        if (!notifId) {
+            return res.status(400).json({ success: false, message: 'Thiếu mã thông báo.' });
+        }
         const readState = (req.body && typeof req.body.read === 'boolean') ? req.body.read : true;
 
-        let notifs = [];
-        let readBroadcastIds = [];
-        let doc = null;
-        try {
-            doc = await UserNotification.findOne({ user_id: userId }).lean();
-            if (doc && Array.isArray(doc.notifications)) notifs = doc.notifications;
-            if (doc && Array.isArray(doc.read_broadcast_ids)) readBroadcastIds = doc.read_broadcast_ids.map(String);
-        } catch (e) {}
-
-        if (!doc && !notifs.length) {
-            const meta = req.user.user_metadata || {};
-            if (Array.isArray(meta.notifications)) notifs = meta.notifications;
+        if (notifId.startsWith('ann_')) {
+            const updatedDoc = await UserNotification.findOneAndUpdate(
+                { user_id: userId },
+                {
+                    ...(readState
+                        ? { $addToSet: { read_broadcast_ids: notifId } }
+                        : { $pull: { read_broadcast_ids: notifId } }),
+                    $set: { updated_at: new Date() }
+                },
+                { upsert: true, new: true, projection: { read_broadcast_ids: 1 } }
+            );
+            await trimArrayFieldIfOversized(userId, 'read_broadcast_ids', updatedDoc?.read_broadcast_ids?.length || 0);
+            return res.json({ success: true, read: readState });
         }
 
-        let matchedPersonal = false;
-        notifs = notifs.map((n) => {
-            if (String(n.id) === notifId || String(n._id) === notifId) {
-                matchedPersonal = true;
-                return { ...n, read: readState, isRead: readState };
-            }
-            return n;
-        });
-
-        const readSet = new Set(readBroadcastIds);
-        if (notifId.startsWith('ann_') || !matchedPersonal) {
-            if (readState) readSet.add(notifId);
-            else readSet.delete(notifId);
-        }
-
-        await UserNotification.findOneAndUpdate(
-            { user_id: userId },
+        const personalUpdate = await UserNotification.updateOne(
+            { user_id: userId, 'notifications.id': notifId },
             {
                 $set: {
-                    notifications: notifs,
-                    read_broadcast_ids: Array.from(readSet).slice(-200),
+                    'notifications.$.read': readState,
+                    'notifications.$.isRead': readState,
                     updated_at: new Date()
                 }
-            },
-            { upsert: true }
+            }
         );
+
+        if (!personalUpdate || personalUpdate.matchedCount === 0) {
+            const updatedDoc = await UserNotification.findOneAndUpdate(
+                { user_id: userId },
+                {
+                    ...(readState
+                        ? { $addToSet: { read_broadcast_ids: notifId } }
+                        : { $pull: { read_broadcast_ids: notifId } }),
+                    $set: { updated_at: new Date() }
+                },
+                { upsert: true, new: true, projection: { read_broadcast_ids: 1 } }
+            );
+            await trimArrayFieldIfOversized(userId, 'read_broadcast_ids', updatedDoc?.read_broadcast_ids?.length || 0);
+        }
 
         return res.json({ success: true, read: readState });
     } catch (err) {
@@ -423,41 +531,48 @@ router.put('/:id/read', requireAuth, async (req, res) => {
     }
 });
 
-// ── PUT /api/notifications/:id/unread — Đánh dấu 1 thông báo là chưa đọc (cá nhân + broadcast) ──
+// ── PUT /api/notifications/:id/unread — Đánh dấu 1 thông báo là chưa đọc (atomic $pull / positional) ──
 router.put('/:id/unread', requireAuth, async (req, res) => {
     try {
+        setNoStoreHeaders(res, { isPrivate: true, varyAuth: true });
         const userId = String(req.user.id);
         const notifId = String(req.params.id || '').trim();
+        if (!notifId) {
+            return res.status(400).json({ success: false, message: 'Thiếu mã thông báo.' });
+        }
 
-        let notifs = [];
-        let readBroadcastIds = [];
-        let doc = null;
-        try {
-            doc = await UserNotification.findOne({ user_id: userId }).lean();
-            if (doc && Array.isArray(doc.notifications)) notifs = doc.notifications;
-            if (doc && Array.isArray(doc.read_broadcast_ids)) readBroadcastIds = doc.read_broadcast_ids.map(String);
-        } catch (e) {}
+        if (notifId.startsWith('ann_')) {
+            await UserNotification.updateOne(
+                { user_id: userId },
+                {
+                    $pull: { read_broadcast_ids: notifId },
+                    $set: { updated_at: new Date() }
+                }
+            );
+            return res.json({ success: true, read: false });
+        }
 
-        notifs = notifs.map((n) => {
-            if (String(n.id) === notifId || String(n._id) === notifId) {
-                return { ...n, read: false, isRead: false };
-            }
-            return n;
-        });
-
-        const nextReadBroadcasts = readBroadcastIds.filter((id) => id !== notifId);
-
-        await UserNotification.findOneAndUpdate(
-            { user_id: userId },
+        const personalUpdate = await UserNotification.updateOne(
+            { user_id: userId, 'notifications.id': notifId },
             {
                 $set: {
-                    notifications: notifs,
-                    read_broadcast_ids: nextReadBroadcasts,
+                    'notifications.$.read': false,
+                    'notifications.$.isRead': false,
                     updated_at: new Date()
-                }
-            },
-            { upsert: true }
+                },
+                $pull: { read_broadcast_ids: notifId }
+            }
         );
+
+        if (!personalUpdate || personalUpdate.matchedCount === 0) {
+            await UserNotification.updateOne(
+                { user_id: userId },
+                {
+                    $pull: { read_broadcast_ids: notifId },
+                    $set: { updated_at: new Date() }
+                }
+            );
+        }
 
         return res.json({ success: true, read: false });
     } catch (err) {
@@ -466,52 +581,30 @@ router.put('/:id/unread', requireAuth, async (req, res) => {
     }
 });
 
-// ── DELETE /api/notifications/:id — Xóa / Ẩn 1 thông báo (cá nhân + broadcast) ──
+// ── DELETE /api/notifications/:id — Xóa / Ẩn 1 thông báo (atomic $pull + $addToSet) ──
 router.delete('/:id', requireAuth, async (req, res) => {
     try {
+        setNoStoreHeaders(res, { isPrivate: true, varyAuth: true });
         const userId = String(req.user.id);
         const notifId = String(req.params.id || '').trim();
-
-        let notifs = [];
-        let deletedIds = [];
-        let readBroadcastIds = [];
-        let doc = null;
-        try {
-            doc = await UserNotification.findOne({ user_id: userId }).lean();
-            if (doc && Array.isArray(doc.notifications)) notifs = doc.notifications;
-            if (doc && Array.isArray(doc.deleted_ids)) deletedIds = doc.deleted_ids.map(String);
-            if (doc && Array.isArray(doc.read_broadcast_ids)) readBroadcastIds = doc.read_broadcast_ids.map(String);
-        } catch (e) {}
-
-        if (!doc) {
-            const meta = req.user.user_metadata || {};
-            if (!notifs.length && Array.isArray(meta.notifications)) {
-                notifs = meta.notifications;
-            }
-            if (Array.isArray(meta.deleted_notif_ids)) {
-                deletedIds = Array.from(new Set([...deletedIds, ...meta.deleted_notif_ids.map(String)]));
-            }
+        if (!notifId) {
+            return res.status(400).json({ success: false, message: 'Thiếu mã thông báo.' });
         }
-        if (notifId && !deletedIds.includes(notifId)) {
-            deletedIds.push(notifId);
-        }
-        deletedIds = deletedIds.slice(-200);
 
-        notifs = notifs.filter((n) => String(n.id) !== notifId && String(n._id) !== notifId);
-        readBroadcastIds = readBroadcastIds.filter((id) => id !== notifId);
-
-        await UserNotification.findOneAndUpdate(
+        const updatedDoc = await UserNotification.findOneAndUpdate(
             { user_id: userId },
             {
-                $set: {
-                    notifications: notifs,
-                    deleted_ids: deletedIds,
-                    read_broadcast_ids: readBroadcastIds,
-                    updated_at: new Date()
-                }
+                $pull: {
+                    notifications: { id: notifId },
+                    read_broadcast_ids: notifId
+                },
+                $addToSet: { deleted_ids: notifId },
+                $set: { updated_at: new Date() }
             },
-            { upsert: true }
+            { upsert: true, new: true, projection: { deleted_ids: 1 } }
         );
+
+        await trimArrayFieldIfOversized(userId, 'deleted_ids', updatedDoc?.deleted_ids?.length || 0);
 
         return res.json({ success: true });
     } catch (err) {
@@ -520,9 +613,10 @@ router.delete('/:id', requireAuth, async (req, res) => {
     }
 });
 
-// ── POST /api/notifications — Tạo thông báo mới cho user ────────────────────
+// ── POST /api/notifications — Tạo thông báo mới cho user (atomic $push) ───────
 router.post('/', requireAuth, async (req, res) => {
     try {
+        setNoStoreHeaders(res, { isPrivate: true, varyAuth: true });
         const userId = String(req.user.id);
         const {
             id: clientId,
@@ -541,21 +635,10 @@ router.post('/', requireAuth, async (req, res) => {
             return res.status(400).json({ success: false, message: 'Thiếu tiêu đề hoặc nội dung thông báo' });
         }
 
-        let notifs = [];
-        let doc = null;
-        try {
-            doc = await UserNotification.findOne({ user_id: userId }).lean();
-            if (doc && Array.isArray(doc.notifications)) notifs = doc.notifications;
-        } catch (e) {}
-
-        if (!doc && !notifs.length) {
-            const meta = req.user.user_metadata || {};
-            if (Array.isArray(meta.notifications)) notifs = meta.notifications;
-        }
-
         const notifId = clientId ? String(clientId) : ('notif_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5));
 
-        if (notifs.some((n) => String(n.id || n._id) === notifId)) {
+        const exists = await UserNotification.exists({ user_id: userId, 'notifications.id': notifId });
+        if (exists) {
             return res.json({ success: true, duplicate: true });
         }
 
@@ -574,12 +657,18 @@ router.post('/', requireAuth, async (req, res) => {
             isRead: false
         };
 
-        notifs.unshift(newNotif);
-        notifs = notifs.slice(0, 100);
-
         await UserNotification.findOneAndUpdate(
             { user_id: userId },
-            { $set: { notifications: notifs, updated_at: new Date() } },
+            {
+                $push: {
+                    notifications: {
+                        $each: [newNotif],
+                        $position: 0,
+                        $slice: 100
+                    }
+                },
+                $set: { updated_at: new Date() }
+            },
             { upsert: true }
         );
 
