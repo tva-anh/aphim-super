@@ -277,9 +277,9 @@ const _upstreamQueue = [];
 let _upstreamActive = 0;
 let _lastUpstreamAt = 0;
 let _drainUpstreamTimer = null;
-const MAX_UPSTREAM_CONCURRENT = 3;
+const MAX_UPSTREAM_CONCURRENT = 6;
 const MAX_UPSTREAM_QUEUE_SIZE = 40;
-const MIN_UPSTREAM_GAP_MS = 220;
+const MIN_UPSTREAM_GAP_MS = 80;
 
 function enqueuePhimApiFetch(taskFn) {
     if (_upstreamQueue.length >= MAX_UPSTREAM_QUEUE_SIZE) {
@@ -403,12 +403,16 @@ router.get('/phimapi-proxy', async (req, res) => {
         if (cached && age < PROXY_CACHE_TTL) {
             res.setHeader('X-Proxy-Cache', 'HIT');
             res.setHeader('Cache-Control', 'public, max-age=180, s-maxage=300, stale-while-revalidate=900');
+            res.setHeader('CDN-Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
+            res.setHeader('Cloudflare-CDN-Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
             return res.json(cached.data);
         }
         if (cached && age < PROXY_STALE_TTL) {
             refreshPhimApiProxy(cleanPath).catch(() => {});
             res.setHeader('X-Proxy-Cache', 'STALE');
             res.setHeader('Cache-Control', 'public, max-age=180, s-maxage=300, stale-while-revalidate=900');
+            res.setHeader('CDN-Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
+            res.setHeader('Cloudflare-CDN-Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
             return res.json(cached.data);
         }
 
@@ -416,6 +420,8 @@ router.get('/phimapi-proxy', async (req, res) => {
         if (fresh && fresh.data) {
             res.setHeader('X-Proxy-Cache', 'MISS');
             res.setHeader('Cache-Control', 'public, max-age=180, s-maxage=300, stale-while-revalidate=900');
+            res.setHeader('CDN-Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
+            res.setHeader('Cloudflare-CDN-Cache-Control', 'public, max-age=300, stale-while-revalidate=900');
             return res.json(fresh.data);
         }
         return res.status(fresh?.errorStatus || 502).json({ status: false, message: 'Nguồn phimapi trả về mã lỗi' });
@@ -710,6 +716,8 @@ router.get('/cinema-hot', async (req, res) => {
         if (cinemaHotCache && (Date.now() - cinemaHotCacheTime < CINEMA_HOT_TTL)) {
             res.setHeader('X-Cinema-Cache', 'HIT');
             res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1200, stale-while-revalidate=1800');
+            res.setHeader('CDN-Cache-Control', 'public, max-age=1200, stale-while-revalidate=1800');
+            res.setHeader('Cloudflare-CDN-Cache-Control', 'public, max-age=1200, stale-while-revalidate=1800');
             return res.json({ success: true, source: 'momo_live', items: cinemaHotCache });
         }
 
@@ -718,7 +726,9 @@ router.get('/cinema-hot', async (req, res) => {
         if (momoList && momoList.length > 0) {
             cinemaHotCache = momoList;
             cinemaHotCacheTime = Date.now();
-            res.setHeader('Cache-Control', 'public, max-age=1200');
+            res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=1200, stale-while-revalidate=1800');
+            res.setHeader('CDN-Cache-Control', 'public, max-age=1200, stale-while-revalidate=1800');
+            res.setHeader('Cloudflare-CDN-Cache-Control', 'public, max-age=1200, stale-while-revalidate=1800');
             return res.json({ success: true, source: 'momo_live', items: momoList });
         }
 
@@ -838,11 +848,34 @@ const UNIFIED_SEARCH_MAX_ENTRIES = 600;
 const unifiedSearchCache = new Map();             // normK -> { items, time }
 const unifiedSearchInFlight = new Map();          // normK -> Promise<{ items, upstreamOk }>
 
-// Dự phòng siêu tốc từ catalog 27.500+ phim có sẵn trên đĩa (chỉ nạp 1 lần vào RAM khi cần)
+// Dự phòng siêu tốc từ catalog 27.500+ phim đã nạp sẵn trong RAM (global.seoCatalogMovies — 0ms fs.readFileSync block!)
 let localCatalogIndex = null;
+function buildNormalizedCatalogIndex(arr) {
+    if (!Array.isArray(arr) || arr.length === 0) return [];
+    const out = [];
+    for (let i = 0; i < arr.length; i++) {
+        const m = arr[i];
+        if (!m || !m.slug || !m.name) continue;
+        out.push({
+            slug: m.slug,
+            name: m.name,
+            normName: normalizeSearchVN(m.name),
+            normSlug: normalizeSearchVN(String(m.slug).replace(/-/g, ' ')),
+            poster_url: m.poster_url || m.thumb_url || '',
+            thumb_url: m.thumb_url || m.poster_url || '',
+            year: m.year ? String(m.year) : (m.updated_at ? String(m.updated_at).slice(0, 4) : '')
+        });
+    }
+    return out;
+}
+
 function getLocalCatalogIndex() {
-    if (localCatalogIndex) return localCatalogIndex;
+    if (localCatalogIndex && localCatalogIndex.length > 0) return localCatalogIndex;
     try {
+        if (Array.isArray(global.seoCatalogMovies) && global.seoCatalogMovies.length > 0) {
+            localCatalogIndex = buildNormalizedCatalogIndex(global.seoCatalogMovies);
+            return localCatalogIndex;
+        }
         const filePath = path.join(__dirname, '..', 'data', 'sitemap-catalog.json');
         if (!fs.existsSync(filePath)) {
             localCatalogIndex = [];
@@ -850,23 +883,23 @@ function getLocalCatalogIndex() {
         }
         const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
         const arr = Array.isArray(raw) ? raw : (raw.movies || raw.items || []);
-        localCatalogIndex = arr
-            .filter(m => m && m.slug && m.name)
-            .map(m => ({
-                slug: m.slug,
-                name: m.name,
-                normName: normalizeSearchVN(m.name),
-                normSlug: normalizeSearchVN(String(m.slug).replace(/-/g, ' ')),
-                poster_url: m.poster_url || m.thumb_url || '',
-                thumb_url: m.thumb_url || m.poster_url || '',
-                year: m.updated_at ? String(m.updated_at).slice(0, 4) : ''
-            }));
+        localCatalogIndex = buildNormalizedCatalogIndex(arr);
     } catch (e) {
         console.warn('[Search] Local catalog fallback load warning:', e.message);
         localCatalogIndex = [];
     }
     return localCatalogIndex;
 }
+
+// Làm ấm chỉ mục RAM không chặn startup (2.5s sau khi server đã nạp global.seoCatalogMovies)
+const _catalogIndexWarmTimer = setTimeout(() => {
+    try {
+        if (Array.isArray(global.seoCatalogMovies) && global.seoCatalogMovies.length > 0) {
+            getLocalCatalogIndex();
+        }
+    } catch (_) {}
+}, 2500);
+if (typeof _catalogIndexWarmTimer.unref === 'function') _catalogIndexWarmTimer.unref();
 
 function searchLocalCatalogFallback(normK, maxItems = 12) {
     if (!normK || normK.length < 2) return [];
@@ -935,8 +968,20 @@ function matchesSearchField(fieldNorm, normK) {
     return fieldNorm.includes(normK) || (fieldNorm.length >= 2 && normK.includes(fieldNorm));
 }
 
-async function fetchPhimApiSearchWithRetry(keyword) {
+async function fetchPhimApiSearchWithRetry(keyword, { isSuggestMode = false } = {}) {
     const url = `https://phimapi.com/v1/api/tim-kiem?keyword=${encodeURIComponent(keyword)}&limit=15&page=1`;
+    if (isSuggestMode) {
+        // Autocomplete suggest: timeout chặt 900ms (không đợi 5.4s retry kép), fallback tức thì sang kho 28k phim RAM nếu chậm
+        try {
+            return await axios.get(url, {
+                timeout: 900,
+                httpsAgent: searchHttpsAgent,
+                headers: { 'Accept': 'application/json' }
+            });
+        } catch (suggestErr) {
+            return null;
+        }
+    }
     try {
         return await axios.get(url, {
             timeout: 2600,
@@ -957,9 +1002,10 @@ async function fetchPhimApiSearchWithRetry(keyword) {
     }
 }
 
-function buildUnifiedSearchResults(keyword, normK) {
-    if (unifiedSearchInFlight.has(normK)) {
-        return unifiedSearchInFlight.get(normK);
+function buildUnifiedSearchResults(keyword, normK, { isSuggestMode = false } = {}) {
+    const inflightKey = isSuggestMode ? `suggest:${normK}` : normK;
+    if (unifiedSearchInFlight.has(inflightKey)) {
+        return unifiedSearchInFlight.get(inflightKey);
     }
 
     const promise = (async () => {
@@ -1018,7 +1064,7 @@ function buildUnifiedSearchResults(keyword, normK) {
                 })
             ]);
 
-        const phimApiPromise = fetchPhimApiSearchWithRetry(keyword);
+        const phimApiPromise = fetchPhimApiSearchWithRetry(keyword, { isSuggestMode });
 
         const [momoItems, phimRes] = await Promise.all([momoPromise, phimApiPromise]);
 
@@ -1077,10 +1123,10 @@ function buildUnifiedSearchResults(keyword, normK) {
         }
         return { items: list, upstreamOk };
     })().finally(() => {
-        unifiedSearchInFlight.delete(normK);
+        unifiedSearchInFlight.delete(inflightKey);
     });
 
-    unifiedSearchInFlight.set(normK, promise);
+    unifiedSearchInFlight.set(inflightKey, promise);
     return promise;
 }
 
@@ -1137,7 +1183,7 @@ async function handleUnifiedMovieSearch(req, res) {
         }
 
         if (!list) {
-            const fresh = await buildUnifiedSearchResults(keyword, normK || keyword.toLowerCase());
+            const fresh = await buildUnifiedSearchResults(keyword, normK || keyword.toLowerCase(), { isSuggestMode });
             list = fresh.items;
             upstreamOk = fresh.upstreamOk;
             if (!upstreamOk) cacheState = 'DEGRADED';
@@ -1146,10 +1192,16 @@ async function handleUnifiedMovieSearch(req, res) {
         res.setHeader('X-API-Cache', cacheState);
         if (!upstreamOk) {
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+            res.setHeader('CDN-Cache-Control', 'no-store');
+            res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
         } else if (list.length === 0) {
             res.setHeader('Cache-Control', 'public, max-age=5, s-maxage=15');
+            res.setHeader('CDN-Cache-Control', 'public, max-age=15');
+            res.setHeader('Cloudflare-CDN-Cache-Control', 'public, max-age=15');
         } else {
             res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=120, stale-while-revalidate=300');
+            res.setHeader('CDN-Cache-Control', 'public, max-age=120, stale-while-revalidate=300');
+            res.setHeader('Cloudflare-CDN-Cache-Control', 'public, max-age=120, stale-while-revalidate=300');
         }
 
         if (isSuggestMode) {

@@ -525,8 +525,17 @@ class APFilmChat {
         }
 
         if (this.el.bulkDeleteBtn) {
-            this.el.bulkDeleteBtn.onclick = () => {
-                if (confirm(`Xóa ${this.selectedMsgs.length} tin nhắn đã chọn?`)) {
+            this.el.bulkDeleteBtn.onclick = async () => {
+                const ok = typeof window.APConfirm === 'function'
+                    ? await window.APConfirm({
+                        title: 'Xóa tin nhắn đã chọn?',
+                        message: `Bạn có chắc muốn xóa ${this.selectedMsgs.length} tin nhắn đã chọn?`,
+                        confirmText: 'Xóa ngay',
+                        cancelText: 'Hủy',
+                        danger: true
+                    })
+                    : false;
+                if (ok) {
                     this.selectedMsgs.forEach(id => {
                         if (window.firebaseChat?.ready) window.firebaseChat.deleteMessage(this.currentTab, id);
                     });
@@ -602,8 +611,8 @@ class APFilmChat {
                 if (tab.disabled || tab.classList.contains('tab-disabled')) {
                     if (window.showMessage) {
                         window.showMessage('⚠️ Tính năng đang được nâng cấp', 'info');
-                    } else {
-                        alert('Tính năng đang được nâng cấp');
+                    } else if (typeof window.showToast === 'function') {
+                        window.showToast('Tính năng đang được nâng cấp', 'info');
                     }
                     return;
                 }
@@ -722,8 +731,8 @@ class APFilmChat {
         if (tabName === 'movies') {
             if (window.showMessage) {
                 window.showMessage('⚠️ Tính năng đang được nâng cấp', 'info');
-            } else {
-                alert('Tính năng đang được nâng cấp');
+            } else if (typeof window.showToast === 'function') {
+                window.showToast('Tính năng đang được nâng cấp', 'info');
             }
             return; // Don't switch to movies tab
         }
@@ -840,8 +849,16 @@ class APFilmChat {
         }
     }
 
-    _unpinCurrent() {
-        if (!confirm('Bỏ ghim tin nhắn này?')) return;
+    async _unpinCurrent() {
+        const ok = typeof window.APConfirm === 'function'
+            ? await window.APConfirm({
+                title: 'Bỏ ghim tin nhắn?',
+                message: 'Tin nhắn này sẽ không còn được ghim ở đầu phòng chat.',
+                confirmText: 'Bỏ ghim',
+                cancelText: 'Giữ lại'
+            })
+            : false;
+        if (!ok) return;
         if (window.firebaseChat?.ready) {
             window.firebaseChat.unpinAll(this.currentTab);
             if (window.showMessage) window.showMessage('Đã gỡ ghim tin nhắn', 'info');
@@ -1509,14 +1526,33 @@ class APFilmChat {
                 if (window.firebaseChat?.ready) window.firebaseChat.pinMessage(this.currentTab, msg.id);
                 menu.style.display = 'none';
             };
-            ctxBan.onclick = () => {
-                if (confirm(`Chặn người dùng "${msg.user}"? Họ sẽ không thể nhắn tin nữa.`)) {
-                    if (window.firebaseChat?.ready) window.firebaseChat.banUser(msg.userId, msg.user);
-                }
+            ctxBan.onclick = async () => {
                 menu.style.display = 'none';
+                const ok = typeof window.APConfirm === 'function'
+                    ? await window.APConfirm({
+                        title: `Chặn người dùng "${msg.user}"?`,
+                        message: 'Người dùng này sẽ không thể gửi tin nhắn trong phòng chat nữa.',
+                        confirmText: 'Chặn ngay',
+                        cancelText: 'Hủy',
+                        danger: true
+                    })
+                    : false;
+                if (ok && window.firebaseChat?.ready) {
+                    window.firebaseChat.banUser(msg.userId, msg.user);
+                }
             };
             ctxDelete.onclick = async () => {
-                if (confirm('Xóa tin nhắn này?')) {
+                menu.style.display = 'none';
+                const ok = typeof window.APConfirm === 'function'
+                    ? await window.APConfirm({
+                        title: 'Xóa tin nhắn này?',
+                        message: 'Tin nhắn sẽ bị xóa vĩnh viễn khỏi phòng chat.',
+                        confirmText: 'Xóa',
+                        cancelText: 'Hủy',
+                        danger: true
+                    })
+                    : false;
+                if (ok) {
                     try {
                         // Delete from Firebase first
                         if (window.firebaseChat?.ready) {
@@ -1562,7 +1598,17 @@ class APFilmChat {
             if (msg.isOwn) {
                 ctxDelete.style.display = 'flex';
                 ctxDelete.onclick = async () => {
-                    if (confirm('Xóa tin nhắn của bạn?')) {
+                    menu.style.display = 'none';
+                    const ok = typeof window.APConfirm === 'function'
+                        ? await window.APConfirm({
+                            title: 'Xóa tin nhắn của bạn?',
+                            message: 'Tin nhắn sẽ bị gỡ khỏi phòng chat.',
+                            confirmText: 'Xóa',
+                            cancelText: 'Hủy',
+                            danger: true
+                        })
+                        : false;
+                    if (ok) {
                         try {
                             // Delete from Firebase first
                             if (window.firebaseChat?.ready) {

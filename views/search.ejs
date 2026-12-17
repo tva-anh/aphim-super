@@ -3,7 +3,7 @@
 <head>
     <%- include('partials/head', { noindex: true }) %>
 </head>
-<body class="bg-[#1f2331] text-white antialiased">
+<body class="bg-[#1f2331] text-white antialiased <%= typeof bodyPageClass !== 'undefined' && bodyPageClass ? bodyPageClass : 'page-listing' %>">
     <%- include('partials/header') %>
 
     <!-- Main Container: Adjusted Top Padding to match homepage -->
@@ -327,42 +327,107 @@
         ]);
 
         window.applyFilterPanel = function() {
-            const selectedCat = (window.selectedCategoryPill || document.getElementById('filterCategory')?.value || '').trim().toLowerCase();
+            const selectedTopic = (document.getElementById('filterTopic')?.value || '').trim().toLowerCase();
+            const selectedCat = (window.selectedCategoryPill || document.getElementById('filterCategory')?.value || selectedTopic || '').trim().toLowerCase();
             const selectedCountry = (document.getElementById('filterCountry')?.value || '').trim().toLowerCase();
             const selectedList = (document.getElementById('filterList')?.value || '').trim().toLowerCase();
             const selectedYear = (document.getElementById('filterYear')?.value || '').trim();
+            const selectedLang = (document.getElementById('filterLang')?.value || '').trim().toLowerCase();
+            const selectedStatus = (document.getElementById('filterStatus')?.value || '').trim().toLowerCase();
+            const selectedSort = (document.getElementById('filterSort')?.value || '').trim().toLowerCase();
+            const selectedOrder = (document.getElementById('filterOrder')?.value || '').trim().toLowerCase();
             const selectedAZ = (window.selectedAZ || '').trim();
 
-            if (selectedCat) {
-                window.location.href = '/the-loai/' + encodeURIComponent(selectedCat);
-            } else if (selectedCountry) {
-                window.location.href = '/quoc-gia/' + encodeURIComponent(selectedCountry);
-            } else if (/^\d{4}$/.test(selectedYear)) {
-                window.location.href = '/nam-phat-hanh/' + selectedYear;
-            } else if (selectedAZ) {
-                window.location.href = '/az-list/' + (selectedAZ === '#' ? '0-9' : encodeURIComponent(selectedAZ.toLowerCase()));
-            } else if (selectedList) {
-                window.location.href = CLEAN_LIST_PATHS.has(selectedList) ? ('/' + selectedList) : ('/the-loai/' + encodeURIComponent(selectedList));
+            const hasSortOrOrder = (selectedSort && selectedSort !== 'year') || (selectedOrder && selectedOrder !== 'desc');
+            const activeCount = [selectedList, selectedCat, selectedCountry, selectedYear, selectedLang, selectedStatus, selectedAZ].filter(Boolean).length + (hasSortOrOrder ? 1 : 0);
+
+            if (activeCount === 0) return;
+
+            if (activeCount === 1) {
+                if (selectedCat) {
+                    window.location.href = (selectedCat === 'hot' || selectedCat === 'dexuat') ? '/phim-hot' : ('/the-loai/' + encodeURIComponent(selectedCat));
+                    return;
+                }
+                if (selectedCountry) {
+                    window.location.href = '/quoc-gia/' + encodeURIComponent(selectedCountry);
+                    return;
+                }
+                if (/^\d{4}$/.test(selectedYear)) {
+                    window.location.href = '/nam-phat-hanh/' + selectedYear;
+                    return;
+                }
+                if (selectedAZ) {
+                    window.location.href = '/az-list/' + (selectedAZ === '#' ? '0-9' : encodeURIComponent(selectedAZ.toLowerCase()));
+                    return;
+                }
+                if (selectedList) {
+                    window.location.href = CLEAN_LIST_PATHS.has(selectedList) ? ('/' + selectedList) : ('/the-loai/' + encodeURIComponent(selectedList));
+                    return;
+                }
+                if (selectedLang) {
+                    const langRouteMap = { 'vietsub': '/phim-vietsub', 'thuyet-minh': '/phim-thuyet-minh', 'long-tieng': '/phim-long-tieng' };
+                    if (langRouteMap[selectedLang]) {
+                        window.location.href = langRouteMap[selectedLang];
+                        return;
+                    }
+                }
+                if (selectedStatus) {
+                    const statusRouteMap = { 'completed': '/phim-bo-da-xong', 'ongoing': '/phim-bo-dang-chieu', 'trailer': '/phim-sap-chieu' };
+                    if (statusRouteMap[selectedStatus]) {
+                        window.location.href = statusRouteMap[selectedStatus];
+                        return;
+                    }
+                }
             }
+
+            let basePath = '/danh-sach';
+            if (selectedList && CLEAN_LIST_PATHS.has(selectedList)) {
+                basePath = '/' + selectedList;
+            } else if (selectedStatus === 'trailer' && !selectedList) {
+                basePath = '/phim-sap-chieu';
+            }
+            const qs = new URLSearchParams();
+            if (selectedList && !CLEAN_LIST_PATHS.has(selectedList)) qs.set('category', selectedList);
+            if (selectedCat && selectedCat !== 'hot' && selectedCat !== 'dexuat') qs.set('category', selectedCat);
+            if (selectedCountry) qs.set('country', selectedCountry);
+            if (selectedYear) qs.set('year', selectedYear);
+            if (selectedLang) qs.set('lang', selectedLang);
+            if (selectedStatus && !(selectedStatus === 'trailer' && basePath === '/phim-sap-chieu')) qs.set('status', selectedStatus);
+            if (selectedSort && selectedSort !== 'year') qs.set('sort', selectedSort);
+            if (selectedOrder && selectedOrder !== 'desc') qs.set('order', selectedOrder);
+            if (selectedAZ) qs.set('az', selectedAZ);
+
+            const queryStr = qs.toString();
+            window.location.href = queryStr ? (basePath + '?' + queryStr) : basePath;
         };
 
-        // Chờ APhimCore sẵn sàng trước khi fetch
+        // ⚡ Chờ APhimCore sẵn sàng bằng event (0ms polling overhead)
         function waitForAPhimCore() {
             if (window.APhimCore && typeof window.APhimCore.fetchMovieGridData === 'function') {
                 return Promise.resolve(window.APhimCore);
             }
             return new Promise((resolve) => {
-                let attempts = 0;
-                const interval = setInterval(() => {
-                    attempts++;
+                let settled = false;
+                const finish = (core) => {
+                    if (settled) return;
+                    settled = true;
+                    window.removeEventListener('aphim:core-ready', onReady);
+                    document.removeEventListener('DOMContentLoaded', onReady);
+                    window.removeEventListener('load', onReady);
+                    clearTimeout(fallbackTimer);
+                    resolve(core);
+                };
+                const onReady = () => {
                     if (window.APhimCore && typeof window.APhimCore.fetchMovieGridData === 'function') {
-                        clearInterval(interval);
-                        resolve(window.APhimCore);
-                    } else if (attempts > 150) {
-                        clearInterval(interval);
-                        resolve(null);
+                        finish(window.APhimCore);
                     }
-                }, 40);
+                };
+                window.addEventListener('aphim:core-ready', onReady);
+                document.addEventListener('DOMContentLoaded', onReady, { once: true });
+                window.addEventListener('load', onReady, { once: true });
+                const fallbackTimer = setTimeout(() => {
+                    finish((window.APhimCore && typeof window.APhimCore.fetchMovieGridData === 'function') ? window.APhimCore : null);
+                }, 4000);
             });
         }
 

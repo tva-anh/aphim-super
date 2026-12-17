@@ -1759,22 +1759,49 @@
             if (!isNaN(idx)) scrollToBoard(idx);
         });
 
+        // Cache scroll/column geometry via ResizeObserver so raw scroll events do 0 layout reads
+        let cachedClientWidth = 0;
+        let cachedMaxLeft = 0;
+        let cachedScrollable = false;
+        let cachedColCenters = [];
+
+        const measureBoardGeometry = () => {
+            const cw = grid.clientWidth;
+            const sw = grid.scrollWidth;
+            cachedClientWidth = cw;
+            cachedMaxLeft = Math.max(1, sw - cw);
+            cachedScrollable = sw > cw + 4;
+            const nextCenters = new Array(cols.length);
+            for (let i = 0; i < cols.length; i++) {
+                nextCenters[i] = cols[i].offsetLeft + cols[i].offsetWidth * 0.5;
+            }
+            cachedColCenters = nextCenters;
+        };
+
+        if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(() => {
+                measureBoardGeometry();
+            });
+            ro.observe(grid);
+        } else {
+            window.addEventListener('resize', measureBoardGeometry, { passive: true });
+        }
+        requestAnimationFrame(measureBoardGeometry);
+
         grid.addEventListener('scroll', () => {
-            if (rafId || grid.scrollWidth <= grid.clientWidth + 4) return;
+            if (rafId || !cachedScrollable) return;
             rafId = window.requestAnimationFrame(() => {
                 rafId = 0;
                 const sl = grid.scrollLeft;
-                const maxLeft = Math.max(1, grid.scrollWidth - grid.clientWidth);
-                if (sl >= maxLeft - 12) {
+                if (sl >= cachedMaxLeft - 12) {
                     setActiveTab(cols.length - 1);
                     return;
                 }
-                const center = sl + grid.clientWidth * 0.45;
+                const center = sl + cachedClientWidth * 0.45;
                 let best = 0;
                 let bestDist = Infinity;
-                for (let i = 0; i < cols.length; i++) {
-                    const colCenter = cols[i].offsetLeft + cols[i].offsetWidth * 0.5;
-                    const dist = Math.abs(colCenter - center);
+                for (let i = 0; i < cachedColCenters.length; i++) {
+                    const dist = Math.abs(cachedColCenters[i] - center);
                     if (dist < bestDist) {
                         bestDist = dist;
                         best = i;

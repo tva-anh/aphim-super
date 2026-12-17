@@ -308,6 +308,7 @@
             v = Math.max(-42, Math.min(42, v)); // Giới hạn tốc độ tối đa tránh văng quá đà
             const friction = 0.925; // Hệ số ma sát mũ trơn tự nhiên
             const maxS = Math.max(0, container.scrollWidth - container.clientWidth);
+            let currScroll = container.scrollLeft;
 
             function cleanupGlide() {
                 if (container) {
@@ -324,11 +325,12 @@
                     return;
                 }
 
-                container.scrollLeft += v;
+                currScroll = Math.max(0, Math.min(maxS, currScroll + v));
+                container.scrollLeft = currScroll;
                 v *= friction;
 
-                // Dừng nếu chạm biên
-                if (container.scrollLeft <= 0 || container.scrollLeft >= maxS) {
+                // Dừng nếu chạm biên (dùng biến local currScroll, zero read-after-write reflow)
+                if (currScroll <= 0 || currScroll >= maxS) {
                     cleanupGlide();
                     return;
                 }
@@ -466,19 +468,44 @@
         }
     }, { passive: true });
 
-    // ── 5.1 TỰ ĐỘNG BẬT IS-SCROLLING KHI CUỘN ĐỂ KHÓA HOVER TRANSITIONS (120FPS) ──
+    // ── 5.1 TỰ ĐỘNG BẬT IS-SCROLLING KHI CUỘN (O(1) data-ap-slider tag + WeakSet memo) ──
+    const _nonSliderMemo = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
+    function tagKnownSliders() {
+        try {
+            const nodes = document.querySelectorAll(SLIDER_SELECTORS);
+            for (let i = 0; i < nodes.length; i++) {
+                nodes[i].dataset.apSlider = '1';
+            }
+        } catch (_) {}
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', tagKnownSliders, { once: true });
+    } else {
+        tagKnownSliders();
+    }
+
     document.addEventListener('scroll', function (e) {
         const target = e.target;
-        if (target && target.nodeType === 1 && target.matches && target.matches(SLIDER_SELECTORS)) {
-            target._userInteracted = true;
-            if (!target.classList.contains('is-scrolling')) {
-                target.classList.add('is-scrolling');
+        if (!target || target.nodeType !== 1) return;
+        let isSlider = target.dataset && target.dataset.apSlider === '1';
+        if (!isSlider) {
+            if (_nonSliderMemo && _nonSliderMemo.has(target)) return;
+            if (target.matches && target.matches(SLIDER_SELECTORS)) {
+                target.dataset.apSlider = '1';
+                isSlider = true;
+            } else {
+                if (_nonSliderMemo) _nonSliderMemo.add(target);
+                return;
             }
-            clearTimeout(target._scrollEndTimer);
-            target._scrollEndTimer = setTimeout(() => {
-                target.classList.remove('is-scrolling');
-            }, 120);
         }
+        target._userInteracted = true;
+        if (!target.classList.contains('is-scrolling')) {
+            target.classList.add('is-scrolling');
+        }
+        clearTimeout(target._scrollEndTimer);
+        target._scrollEndTimer = setTimeout(() => {
+            target.classList.remove('is-scrolling');
+        }, 120);
     }, { capture: true, passive: true });
 
     // ── 6. CSS INJECTION CHO TRẢI NGHIỆM DESKTOP MƯỢT NHƯ BƠ ──

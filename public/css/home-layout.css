@@ -1221,7 +1221,7 @@
                             cursor: pointer !important;
                             background: rgba(255, 255, 255, 0.12) !important;
                             color: #ffffff !important;
-                            transition: all 0.2s ease !important;
+                            transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
                             padding: 0 !important;
                             flex-shrink: 0 !important;
                         }
@@ -1318,7 +1318,7 @@
                             font-weight: 700 !important;
                             white-space: nowrap !important;
                             cursor: pointer !important;
-                            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+                            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
                             border: 1px solid rgba(255, 255, 255, 0.1) !important;
                             background: rgba(255, 255, 255, 0.05) !important;
                             color: #94a3b8 !important;
@@ -1587,7 +1587,7 @@
                             background: transparent !important;
                             border: none !important;
                             cursor: pointer !important;
-                            transition: all 0.2s ease !important;
+                            transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
                             user-select: none !important;
                             line-height: 1.25 !important;
                         }
@@ -1619,7 +1619,7 @@
                             padding: 2.5px 2.5px 2.5px 12px !important;
                             cursor: pointer !important;
                             user-select: none !important;
-                            transition: all 0.2s ease !important;
+                            transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
                         }
 
                         .top10-region-capsule:hover {
@@ -1644,7 +1644,7 @@
                             font-size: 13.5px !important;
                             font-weight: 700 !important;
                             color: #ffffff !important;
-                            transition: all 0.2s ease !important;
+                            transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
                             line-height: 1.25 !important;
                         }
 
@@ -1672,8 +1672,8 @@
                             right: 0 !important;
                             min-width: 165px !important;
                             background: rgba(15, 23, 42, 0.96) !important;
-                            backdrop-filter: blur(16px) !important;
-                            -webkit-backdrop-filter: blur(16px) !important;
+                            backdrop-filter: blur(10px) !important;
+                            -webkit-backdrop-filter: blur(10px) !important;
                             border: 1px solid rgba(255, 255, 255, 0.12) !important;
                             border-radius: 12px !important;
                             padding: 6px !important;
@@ -1701,7 +1701,7 @@
                             font-weight: 600 !important;
                             color: #e2e8f0 !important;
                             cursor: pointer !important;
-                            transition: all 0.15s ease !important;
+                            transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
                             user-select: none !important;
                         }
 
@@ -1757,12 +1757,12 @@
                             overflow: hidden !important;
                             background: #151821 !important;
                             border: 1px solid rgba(255, 255, 255, 0.06) !important;
-                            transition: transform 0.22s cubic-bezier(0.2, 0, 0.2, 1), border-color 0.2s ease, box-shadow 0.2s ease !important;
+                            transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease !important;
                             text-decoration: none !important;
                             display: block !important;
                             box-sizing: border-box !important;
                             transform: translateZ(0) !important;
-                            will-change: transform !important;
+                            will-change: auto !important;
                             backface-visibility: hidden !important;
                             -webkit-backface-visibility: hidden !important;
                         }
@@ -2047,22 +2047,23 @@
 
                         .home-comments-box {
                             background: linear-gradient(135deg, rgba(25, 27, 40, 0.5) 0%, rgba(18, 20, 30, 0.38) 100%);
-                            backdrop-filter: blur(16px);
-                            -webkit-backdrop-filter: blur(16px);
+                            background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.015) 48%, transparent 100%), rgba(20, 24, 36, 0.92);
+                            backdrop-filter: none;
+                            -webkit-backdrop-filter: none;
                             border: 1px solid rgba(255, 255, 255, 0.07);
                             border-radius: 24px;
                             padding: 14px 20px 0 14px;
                             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
                             position: relative;
                             overflow: hidden;
-                            transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+                            transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.35s ease, background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease;
                         }
 
                         /* Light Mode: Hòa trộn mượt mà vào màu nền trang, viền thanh thoát không thô */
                         html.light-mode .home-comments-box {
-                            background: linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, rgba(248, 243, 233, 0.3) 100%) !important;
-                            backdrop-filter: blur(12px) !important;
-                            -webkit-backdrop-filter: blur(12px) !important;
+                            background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(248, 243, 233, 0.94) 100%) !important;
+                            backdrop-filter: none !important;
+                            -webkit-backdrop-filter: none !important;
                             border: 1px solid rgba(215, 202, 183, 0.55) !important;
                             box-shadow: 0 6px 24px rgba(78, 64, 45, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.75) !important;
                             color: #1c1917 !important;
@@ -2085,7 +2086,7 @@
                             align-self: flex-end;
                             margin-bottom: 0;
                             line-height: 0;
-                            transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+                            transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease, background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease;
                         }
 
                         @media (max-width: 640px) {
@@ -2101,7 +2102,7 @@
                             object-fit: contain;
                             object-position: bottom center;
                             filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.38));
-                            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+                            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.4s ease, background-color 0.4s ease, border-color 0.4s ease, color 0.4s ease;
                             display: block;
                             margin-bottom: 0;
                             user-select: none;
@@ -2113,13 +2114,18 @@
                         }
 
                         /* Khi BẬT "Mở Bình Luận": Mascot tự động mở rộng chiều cao theo khung 2 hàng */
+                        .home-comment-mascot-img {
+                            transform-origin: bottom center;
+                        }
+
                         .home-comments-box.expanded .home-comment-mascot-col {
-                            width: 215px;
+                            transform: translateY(-4px) scale(1.06);
+                            transform-origin: bottom center;
                         }
 
                         .home-comments-box.expanded .home-comment-mascot-img {
-                            height: 350px;
-                            max-width: 215px;
+                            transform: scale(1.16);
+                            transform-origin: bottom center;
                         }
 
                         .home-comments-main-col {
@@ -2129,7 +2135,7 @@
                             flex-direction: column;
                             gap: 10px;
                             padding-bottom: 14px;
-                            transition: all 0.35s ease;
+                            transition: transform 0.35s ease, opacity 0.35s ease, background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease;
                         }
 
                         .home-comments-header {
@@ -2162,7 +2168,7 @@
                             border: none;
                             outline: none;
                             color: #94a3b8;
-                            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+                            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                             padding: 5px 15px;
                             border-radius: 9999px;
                             display: inline-flex;
@@ -2265,7 +2271,7 @@
                             padding: 4px 2px 6px 2px;
                             scrollbar-width: none;
                             -ms-overflow-style: none;
-                            transition: all 0.35s ease;
+                            transition: transform 0.35s ease, opacity 0.35s ease, background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease;
                         }
 
                         .home-comments-track::-webkit-scrollbar {
@@ -2288,16 +2294,16 @@
                             flex: 0 0 255px;
                             width: 255px;
                             min-height: 155px;
-                            background: rgba(30, 33, 48, 0.6);
-                            backdrop-filter: blur(10px);
-                            -webkit-backdrop-filter: blur(10px);
+                            background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, transparent 50%), rgba(26, 30, 44, 0.92);
+                            backdrop-filter: none;
+                            -webkit-backdrop-filter: none;
                             border: 1px solid rgba(255, 255, 255, 0.08);
                             border-radius: 18px;
                             padding: 13px 14px;
                             display: flex;
                             flex-direction: column;
                             justify-content: space-between;
-                            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+                            transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
                             box-sizing: border-box;
                         }
 
@@ -2309,9 +2315,9 @@
                         }
 
                         html.light-mode .home-comment-card {
-                            background: rgba(255, 255, 255, 0.65) !important;
-                            backdrop-filter: blur(10px) !important;
-                            -webkit-backdrop-filter: blur(10px) !important;
+                            background: rgba(255, 253, 248, 0.94) !important;
+                            backdrop-filter: none !important;
+                            -webkit-backdrop-filter: none !important;
                             border: 1px solid rgba(224, 214, 198, 0.75) !important;
                             box-shadow: 0 4px 14px rgba(78, 64, 45, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
                         }
@@ -2497,7 +2503,7 @@
                             overflow: hidden;
                             text-overflow: ellipsis;
                             max-width: 100%;
-                            transition: all 0.2s ease;
+                            transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                             margin-top: auto;
                         }
 
@@ -2553,7 +2559,7 @@
                             cursor: pointer;
                             z-index: 10;
                             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-                            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+                            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                         }
 
                         .home-comments-scroll-btn:hover {
@@ -2617,7 +2623,7 @@
                             }
 
                             .home-comments-box {
-                                transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1) !important;
+                                transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.35s ease, background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease !important;
                             }
 
                             .home-comments-track {
@@ -3156,4 +3162,48 @@ html.light-mode .de-cu-poster-wrap.aphim-poster-loaded {
         max-width: 152px !important;
     }
 }
-
+
+/* ==========================================================================
+   APHIM HOME GPU POLISH (Tactile :active, Touch Hover Guard, Scroll Lock, Desktop CV)
+   ========================================================================== */
+.top10-card:active,
+.top10-platform-pill:active,
+.top10-type-btn:active,
+.top10-region-capsule:active,
+.cinema-hot-nav-btn:active,
+.home-comment-card:active {
+    transform: scale(0.97) !important;
+    transition-duration: 80ms !important;
+}
+
+.sn-track.is-scrolling .sn-row-card,
+.sn-track.is-smooth-dragging .sn-row-card,
+.top10-platforms-scroll.is-scrolling .top10-card,
+.top10-platforms-scroll.is-smooth-dragging .top10-card {
+    pointer-events: none !important;
+    transition: none !important;
+}
+
+@media (hover: none), (pointer: coarse) {
+    .cinema-hot-card:hover .cinema-hot-poster-wrap,
+    html.light-mode .cinema-hot-card:hover .cinema-hot-poster-wrap,
+    .top10-card:hover,
+    .home-comment-card:hover,
+    .home-comments-box:hover .home-comment-mascot-img {
+        transform: none !important;
+    }
+}
+
+@media (min-width: 1024px) {
+    .sn-country-row,
+    .phimmoi-section-wrapper {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 420px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .skeleton-shimmer-bar {
+        animation: none !important;
+    }
+}

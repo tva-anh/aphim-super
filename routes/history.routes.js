@@ -236,6 +236,102 @@ router.get('/', requireAuth, async (req, res) => {
     }
 });
 
+const HISTORY_CLOUD_SYNC_DEBOUNCE_MS = 4000;
+const _pendingHistoryCloudSync = new Map(); // userId -> { timer, patches: Map<slug, payload> }
+
+function scheduleDebouncedHistoryCloudMirror(userId, entryPayload) {
+    const cleanId = String(userId || '').trim();
+    if (!cleanId || !entryPayload || !entryPayload.cleanSlug) return;
+    let bucket = _pendingHistoryCloudSync.get(cleanId);
+    if (!bucket) {
+        bucket = { timer: null, patches: new Map() };
+        _pendingHistoryCloudSync.set(cleanId, bucket);
+    }
+    bucket.patches.set(entryPayload.cleanSlug, entryPayload);
+    if (bucket.timer) return;
+
+    bucket.timer = setTimeout(() => {
+        const cur = _pendingHistoryCloudSync.get(cleanId);
+        _pendingHistoryCloudSync.delete(cleanId);
+        if (!cur || !cur.patches || cur.patches.size === 0) return;
+        const batch = Array.from(cur.patches.values());
+        mirrorUserMetadataCloud(cleanId, (meta) => {
+            let existingHistory = Array.isArray(meta.watchHistory)
+                ? meta.watchHistory
+                : (Array.isArray(meta.watch_history) ? meta.watch_history : []);
+            const existingProgress = (meta.watchProgress && typeof meta.watchProgress === 'object' && !Array.isArray(meta.watchProgress))
+                ? { ...meta.watchProgress }
+                : ((meta.watch_progress && typeof meta.watch_progress === 'object' && !Array.isArray(meta.watch_progress))
+                    ? { ...meta.watch_progress }
+                    : {});
+
+            for (const item of batch) {
+                const {
+                    cleanSlug, cleanName, cleanThumb, cleanPoster, year,
+                    cleanEpisode, cleanEpisodeName, cleanServerName,
+                    progressSec, durationSec, progressPct, nowIso
+                } = item;
+                const prevEntry = existingHistory.find(
+                    h => String(h?.slug || '').trim().toLowerCase() === cleanSlug
+                );
+                const filteredHistory = existingHistory.filter(
+                    h => String(h?.slug || '').trim().toLowerCase() !== cleanSlug
+                );
+                const resolvedName = (cleanName && cleanName.toLowerCase() !== cleanSlug)
+                    ? cleanName
+                    : (prevEntry?.name || prevEntry?.title || cleanName);
+                const resolvedThumb = cleanThumb || prevEntry?.thumb_url || prevEntry?.poster_url || '';
+                const resolvedPoster = cleanPoster || prevEntry?.poster_url || resolvedThumb;
+
+                const webHistoryEntry = {
+                    slug: cleanSlug,
+                    name: resolvedName,
+                    thumb_url: resolvedThumb,
+                    poster_url: resolvedPoster,
+                    year: year || prevEntry?.year || '',
+                    episode: cleanEpisodeName || cleanEpisode || prevEntry?.episode || '',
+                    episodeSlug: cleanEpisode || prevEntry?.episodeSlug || '',
+                    episode_name: cleanEpisodeName || prevEntry?.episode_name || '',
+                    server_name: cleanServerName || prevEntry?.server_name || '',
+                    currentTime: progressSec,
+                    duration: durationSec,
+                    progress_seconds: progressSec,
+                    duration_seconds: durationSec,
+                    progress_percent: progressPct,
+                    watchedAt: nowIso,
+                    watched_at: nowIso
+                };
+                existingHistory = [webHistoryEntry, ...filteredHistory].slice(0, MAX_CLOUD_HISTORY);
+
+                const isCompleted = durationSec > 0 && (
+                    (durationSec - progressSec <= 15) ||
+                    (progressSec / durationSec >= 0.95)
+                );
+                const progressEntry = {
+                    slug: cleanSlug,
+                    episode: cleanEpisode || null,
+                    currentTime: progressSec,
+                    duration: durationSec,
+                    percentage: durationSec > 0 ? Math.min(100, Math.round((progressSec / durationSec) * 1000) / 10) : progressPct,
+                    completed: Boolean(isCompleted),
+                    updatedAt: nowIso
+                };
+                existingProgress[cleanSlug] = progressEntry;
+                if (cleanEpisode) {
+                    existingProgress[`${cleanSlug}_${cleanEpisode}`] = progressEntry;
+                }
+            }
+
+            meta.watchHistory = existingHistory;
+            delete meta.watch_history;
+            meta.watchProgress = pruneWatchProgressMap(existingProgress, MAX_CLOUD_PROGRESS_KEYS);
+            delete meta.watch_progress;
+            return meta;
+        }).catch(() => {});
+    }, HISTORY_CLOUD_SYNC_DEBOUNCE_MS);
+    if (typeof bucket.timer.unref === 'function') bucket.timer.unref();
+}
+
 // ── POST /api/history/update ─────────────────────────────────────────────────
 router.post('/update', requireAuth, async (req, res) => {
     try {
@@ -262,17 +358,7 @@ router.post('/update', requireAuth, async (req, res) => {
         const nowIso = nowDate.toISOString();
         const userId = String(req.user.id);
 
-        let doc = await WatchHistory.findOne({ user_id: userId });
-        if (!doc) doc = await WatchHistory.create({ user_id: userId });
-
-        // Xóa entry cũ nếu có (cùng slug + episode)
-        doc.history = doc.history.filter(h => !(
-            String(h?.slug || '').trim().toLowerCase() === cleanSlug &&
-            String(h?.episode || '').trim() === cleanEpisode
-        ));
-
-        // Thêm vào đầu
-        doc.history.unshift({
+        const newHistoryItem = {
             slug: cleanSlug,
             name: cleanName,
             thumb_url: cleanThumb,
@@ -283,87 +369,33 @@ router.post('/update', requireAuth, async (req, res) => {
             progress_seconds: progressSec,
             duration_seconds: durationSec,
             progress_percent: progressPct
+        };
+
+        // Cập nhật MongoDB atomic (tránh đọc/ghi nguyên mảng 200 mục qua Mongoose doc.save)
+        await WatchHistory.updateOne(
+            { user_id: userId },
+            { $pull: { history: { slug: cleanSlug, episode: cleanEpisode } } }
+        );
+        await WatchHistory.findOneAndUpdate(
+            { user_id: userId },
+            {
+                $push: {
+                    history: {
+                        $each: [newHistoryItem],
+                        $position: 0,
+                        $slice: MAX_HISTORY
+                    }
+                }
+            },
+            { upsert: true }
+        );
+
+        // Non-blocking debounced/coalesced 4s mirror sang Supabase user_metadata (không spam Supabase)
+        scheduleDebouncedHistoryCloudMirror(userId, {
+            cleanSlug, cleanName, cleanThumb, cleanPoster, year,
+            cleanEpisode, cleanEpisodeName, cleanServerName,
+            progressSec, durationSec, progressPct, nowIso
         });
-
-        // Giới hạn 200 mục
-        if (doc.history.length > MAX_HISTORY) {
-            doc.history = doc.history.slice(0, MAX_HISTORY);
-        }
-
-        await doc.save();
-
-        // Non-blocking mirror sang Supabase auth.users.user_metadata để web aphim.store đồng bộ realtime
-        mirrorUserMetadataCloud(userId, (meta) => {
-            const existingHistory = Array.isArray(meta.watchHistory)
-                ? meta.watchHistory
-                : (Array.isArray(meta.watch_history) ? meta.watch_history : []);
-
-            const prevEntry = existingHistory.find(
-                h => String(h?.slug || '').trim().toLowerCase() === cleanSlug
-            );
-            const filteredHistory = existingHistory.filter(
-                h => String(h?.slug || '').trim().toLowerCase() !== cleanSlug
-            );
-
-            const resolvedName = (cleanName && cleanName.toLowerCase() !== cleanSlug)
-                ? cleanName
-                : (prevEntry?.name || prevEntry?.title || cleanName);
-            const resolvedThumb = cleanThumb || prevEntry?.thumb_url || prevEntry?.poster_url || '';
-            const resolvedPoster = cleanPoster || prevEntry?.poster_url || resolvedThumb;
-
-            const webHistoryEntry = {
-                slug: cleanSlug,
-                name: resolvedName,
-                thumb_url: resolvedThumb,
-                poster_url: resolvedPoster,
-                year: year || prevEntry?.year || '',
-                episode: cleanEpisodeName || cleanEpisode || prevEntry?.episode || '',
-                episodeSlug: cleanEpisode || prevEntry?.episodeSlug || '',
-                episode_name: cleanEpisodeName || prevEntry?.episode_name || '',
-                server_name: cleanServerName || prevEntry?.server_name || '',
-                currentTime: progressSec,
-                duration: durationSec,
-                progress_seconds: progressSec,
-                duration_seconds: durationSec,
-                progress_percent: progressPct,
-                watchedAt: nowIso,
-                watched_at: nowIso
-            };
-
-            const nextHistory = [webHistoryEntry, ...filteredHistory].slice(0, MAX_CLOUD_HISTORY);
-            meta.watchHistory = nextHistory;
-            delete meta.watch_history;
-
-            const existingProgress = (meta.watchProgress && typeof meta.watchProgress === 'object' && !Array.isArray(meta.watchProgress))
-                ? { ...meta.watchProgress }
-                : ((meta.watch_progress && typeof meta.watch_progress === 'object' && !Array.isArray(meta.watch_progress))
-                    ? { ...meta.watch_progress }
-                    : {});
-
-            const isCompleted = durationSec > 0 && (
-                (durationSec - progressSec <= 15) ||
-                (progressSec / durationSec >= 0.95)
-            );
-            const progressEntry = {
-                slug: cleanSlug,
-                episode: cleanEpisode || null,
-                currentTime: progressSec,
-                duration: durationSec,
-                percentage: durationSec > 0 ? Math.min(100, Math.round((progressSec / durationSec) * 1000) / 10) : progressPct,
-                completed: Boolean(isCompleted),
-                updatedAt: nowIso
-            };
-
-            existingProgress[cleanSlug] = progressEntry;
-            if (cleanEpisode) {
-                existingProgress[`${cleanSlug}_${cleanEpisode}`] = progressEntry;
-            }
-
-            const nextProgress = pruneWatchProgressMap(existingProgress, MAX_CLOUD_PROGRESS_KEYS);
-            meta.watchProgress = nextProgress;
-            delete meta.watch_progress;
-            return meta;
-        }).catch(() => {});
 
         // Piggyback Smart TV presence (non-blocking RAM update -> đẩy Admin SSE ● Đang xem tức thì, 0 DB write)
         try {
@@ -397,36 +429,35 @@ router.delete('/:slug', requireAuth, async (req, res) => {
         const targetSlug = String(req.params.slug || '').trim().toLowerCase();
         const userId = String(req.user.id);
 
-        const doc = await WatchHistory.findOne({ user_id: userId });
-        if (doc && Array.isArray(doc.history)) {
-            doc.history = doc.history.filter(h => String(h?.slug || '').trim().toLowerCase() !== targetSlug);
-            await doc.save();
-        }
-
         if (targetSlug) {
-            await settleNonBlocking(
-                mirrorUserMetadataCloud(userId, (meta) => {
-                    const existingHistory = Array.isArray(meta.watchHistory)
-                        ? meta.watchHistory
-                        : (Array.isArray(meta.watch_history) ? meta.watch_history : []);
-                    const filtered = existingHistory.filter(
-                        h => String(h?.slug || '').trim().toLowerCase() !== targetSlug
-                    );
-                    meta.watchHistory = filtered;
-                    delete meta.watch_history;
-
-                    const baseProgress = (meta.watchProgress && typeof meta.watchProgress === 'object' && !Array.isArray(meta.watchProgress))
-                        ? meta.watchProgress
-                        : ((meta.watch_progress && typeof meta.watch_progress === 'object' && !Array.isArray(meta.watch_progress))
-                            ? meta.watch_progress
-                            : null);
-                    if (baseProgress) {
-                        meta.watchProgress = removeSlugFromWatchProgress(baseProgress, targetSlug);
-                    }
-                    delete meta.watch_progress;
-                    return meta;
-                })
+            await WatchHistory.updateOne(
+                { user_id: userId },
+                { $pull: { history: { slug: targetSlug } } }
             );
+
+            // Đẩy đồng bộ Supabase chạy hoàn toàn ở nền — trả response tức thì cho người dùng
+            const prefetchedUser = (req.user && req.user.user_metadata && !req.user.isTvSession) ? req.user : null;
+            mirrorUserMetadataCloud(userId, (meta) => {
+                const existingHistory = Array.isArray(meta.watchHistory)
+                    ? meta.watchHistory
+                    : (Array.isArray(meta.watch_history) ? meta.watch_history : []);
+                const filtered = existingHistory.filter(
+                    h => String(h?.slug || '').trim().toLowerCase() !== targetSlug
+                );
+                meta.watchHistory = filtered;
+                delete meta.watch_history;
+
+                const baseProgress = (meta.watchProgress && typeof meta.watchProgress === 'object' && !Array.isArray(meta.watchProgress))
+                    ? meta.watchProgress
+                    : ((meta.watch_progress && typeof meta.watch_progress === 'object' && !Array.isArray(meta.watch_progress))
+                        ? meta.watch_progress
+                        : null);
+                if (baseProgress) {
+                    meta.watchProgress = removeSlugFromWatchProgress(baseProgress, targetSlug);
+                }
+                delete meta.watch_progress;
+                return meta;
+            }, prefetchedUser).catch(() => {});
         }
 
         return res.json({ success: true, message: 'Đã xóa khỏi lịch sử.' });
@@ -442,15 +473,14 @@ router.delete('/', requireAuth, async (req, res) => {
         const userId = String(req.user.id);
         await WatchHistory.findOneAndUpdate({ user_id: userId }, { $set: { history: [] } });
 
-        await settleNonBlocking(
-            mirrorUserMetadataCloud(userId, (meta) => {
-                meta.watchHistory = [];
-                delete meta.watch_history;
-                meta.watchProgress = {};
-                delete meta.watch_progress;
-                return meta;
-            })
-        );
+        const prefetchedUser = (req.user && req.user.user_metadata && !req.user.isTvSession) ? req.user : null;
+        mirrorUserMetadataCloud(userId, (meta) => {
+            meta.watchHistory = [];
+            delete meta.watch_history;
+            meta.watchProgress = {};
+            delete meta.watch_progress;
+            return meta;
+        }, prefetchedUser).catch(() => {});
 
         return res.json({ success: true, message: 'Đã xóa toàn bộ lịch sử xem.' });
     } catch (err) {
@@ -461,7 +491,7 @@ router.delete('/', requireAuth, async (req, res) => {
 // ── GET /api/favorites ───────────────────────────────────────────────────────
 router.get('/favorites', requireAuth, async (req, res) => {
     try {
-        const doc = await WatchHistory.findOne({ user_id: req.user.id });
+        const doc = await WatchHistory.findOne({ user_id: req.user.id }).select('favorites').lean();
         return res.json({ success: true, data: doc?.favorites || [] });
     } catch (err) {
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
@@ -476,13 +506,14 @@ router.post('/favorites/toggle', requireAuth, async (req, res) => {
         if (!cleanSlug) return res.status(400).json({ success: false, message: 'Thiếu slug phim.' });
 
         const userId = String(req.user.id);
+        // Bỏ gọi thừa fetchSupabaseAuthUser khi req.user.user_metadata đã có sẵn từ requireAuth
+        const hasReqUserMeta = Boolean(req.user && req.user.user_metadata && typeof req.user.user_metadata === 'object' && !req.user.isTvSession);
         const [existingDoc, sbUser] = await Promise.all([
-            WatchHistory.findOne({ user_id: userId }),
-            fetchSupabaseAuthUser(userId)
+            WatchHistory.findOne({ user_id: userId }).select('favorites history').lean(),
+            hasReqUserMeta ? Promise.resolve(req.user) : fetchSupabaseAuthUser(userId)
         ]);
-        const doc = existingDoc || await WatchHistory.create({ user_id: userId });
 
-        const mongoFavs = Array.isArray(doc.favorites) ? doc.favorites : [];
+        const mongoFavs = Array.isArray(existingDoc?.favorites) ? existingDoc.favorites : [];
         const inMongo = mongoFavs.some(s => String(s || '').trim().toLowerCase() === cleanSlug);
 
         const metaFavs = Array.isArray(sbUser?.user_metadata?.favorites)
@@ -491,34 +522,42 @@ router.post('/favorites/toggle', requireAuth, async (req, res) => {
         const inMeta = metaFavs.some(item => extractFavoriteSlug(item) === cleanSlug);
 
         const currentlyFavorited = inMongo || inMeta;
-        let added = false;
+        const added = !currentlyFavorited;
 
-        if (currentlyFavorited) {
-            doc.favorites = mongoFavs.filter(s => String(s || '').trim().toLowerCase() !== cleanSlug);
-            added = false;
+        // Cập nhật MongoDB atomic tức thì (không doc.save() toàn bộ mảng history)
+        if (added) {
+            await WatchHistory.findOneAndUpdate(
+                { user_id: userId },
+                { $addToSet: { favorites: cleanSlug } },
+                { upsert: true }
+            );
         } else {
-            doc.favorites = [...mongoFavs, cleanSlug];
-            added = true;
+            await WatchHistory.updateOne(
+                { user_id: userId },
+                { $pull: { favorites: cleanSlug } }
+            );
         }
 
-        await doc.save();
+        const nextMongoFavs = added
+            ? Array.from(new Set([...mongoFavs.map(s => String(s || '').trim().toLowerCase()).filter(Boolean), cleanSlug]))
+            : mongoFavs.map(s => String(s || '').trim().toLowerCase()).filter(s => s && s !== cleanSlug);
 
-        const favItemObj = added ? buildWebFavoriteItem(cleanSlug, req.body, doc.history) : null;
-        await settleNonBlocking(
-            mirrorUserMetadataCloud(userId, (meta) => {
-                const existing = Array.isArray(meta.favorites) ? meta.favorites : [];
-                const filtered = existing.filter(item => extractFavoriteSlug(item) !== cleanSlug);
-                if (added && favItemObj) {
-                    meta.favorites = [favItemObj, ...filtered].slice(0, MAX_CLOUD_FAVORITES);
-                } else {
-                    meta.favorites = filtered;
-                }
-                return meta;
-            }, sbUser)
-        );
+        const favItemObj = added ? buildWebFavoriteItem(cleanSlug, req.body, existingDoc?.history || []) : null;
+
+        // Non-blocking background sync sang Supabase user_metadata (không chặn nút Tim 1200ms!)
+        mirrorUserMetadataCloud(userId, (meta) => {
+            const existing = Array.isArray(meta.favorites) ? meta.favorites : [];
+            const filtered = existing.filter(item => extractFavoriteSlug(item) !== cleanSlug);
+            if (added && favItemObj) {
+                meta.favorites = [favItemObj, ...filtered].slice(0, MAX_CLOUD_FAVORITES);
+            } else {
+                meta.favorites = filtered;
+            }
+            return meta;
+        }, sbUser).catch(() => {});
 
         const mergedSlugs = Array.from(new Set([
-            ...doc.favorites.map(s => String(s || '').trim().toLowerCase()).filter(Boolean),
+            ...nextMongoFavs,
             ...metaFavs
                 .map(extractFavoriteSlug)
                 .filter(s => Boolean(s) && (added || s !== cleanSlug))

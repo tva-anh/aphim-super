@@ -434,6 +434,11 @@
           if (emailEl) {
             if (u.email) {
               emailEl.textContent = u.email;
+              emailEl.style.visibility = 'visible';
+              emailEl.style.display = 'block';
+            } else if (window.innerWidth >= 1024) {
+              emailEl.textContent = '\u00a0';
+              emailEl.style.visibility = 'hidden';
               emailEl.style.display = 'block';
             } else {
               emailEl.style.display = 'none';
@@ -698,7 +703,7 @@
             currentUser = Object.assign({}, prevUserSnapshot);
             const warnMsg = _getProfileSyncWarning(cloudRes, 'tiểu sử');
             if (typeof showToast === 'function') showToast(warnMsg, 'error', 4000);
-            else alert(warnMsg);
+            else if (typeof showCustomAlert === 'function') showCustomAlert(warnMsg, 'error');
             return;
           }
 
@@ -722,8 +727,8 @@
 
           if (typeof showToast === 'function') {
             showToast('✅ Đã lưu & đồng bộ tiểu sử thành công!', 'success');
-          } else {
-            alert('✅ Đã lưu & đồng bộ tiểu sử thành công!');
+          } else if (typeof showCustomAlert === 'function') {
+            showCustomAlert('Đã lưu & đồng bộ tiểu sử thành công!', 'success');
           }
         }
         window.saveBioFromModal = saveBioFromModal;
@@ -2890,7 +2895,7 @@
           if (mySeq === window._apEquipSeq) {
             const warnMsg = _getProfileSyncWarning(res, 'vật phẩm trang bị');
             if (typeof showToast === 'function') showToast(warnMsg, 'warning', 4000);
-            else alert(warnMsg);
+            else if (typeof showCustomAlert === 'function') showCustomAlert(warnMsg, 'warning');
           }
           return { success: false, res };
         }
@@ -2930,7 +2935,7 @@
 
         if (mySeq === window._apEquipSeq) {
           if (typeof showToast === 'function') showToast('Đã trang bị vật phẩm thành công!', 'success');
-          else alert('🎉 Đã trang bị vật phẩm!');
+          else if (typeof showCustomAlert === 'function') showCustomAlert('Đã trang bị vật phẩm thành công!', 'success');
         }
         return { success: true, res };
       }
@@ -2950,8 +2955,6 @@
             showCustomAlert(alertMsg, 'warning');
           } else if (typeof showToast === 'function') {
             showToast(`Bạn cần thêm ${diff} Xu để mua "${vnName}". Vui lòng nạp thêm Xu!`, 'warning');
-          } else {
-            alert(`Bạn cần thêm ${diff} Xu để mua "${vnName}". Vui lòng nạp thêm Xu!`);
           }
           return { success: false };
         }
@@ -3050,7 +3053,7 @@
           if (!_isProfileCloudSynced(res)) {
             const warnMsg = _getProfileSyncWarning(res, `mua & trang bị "${vnName}"`);
             if (typeof showToast === 'function') showToast(warnMsg, 'warning', 4500);
-            else alert(warnMsg);
+            else if (typeof showCustomAlert === 'function') showCustomAlert(warnMsg, 'warning');
             return { success: false, res };
           }
 
@@ -3128,8 +3131,6 @@
             showCustomAlert(alertMsg, 'warning');
           } else if (typeof showToast === 'function') {
             showToast(`Bạn cần thêm ${diff} Xu để đổi "${vnTitle}". Vui lòng nạp thêm Xu!`, 'warning');
-          } else {
-            alert(`Bạn cần thêm ${diff} Xu để đổi "${vnTitle}". Vui lòng nạp thêm Xu!`);
           }
           return { success: false };
         }
@@ -3180,7 +3181,7 @@
           if (!_isProfileCloudSynced(res)) {
             const warnMsg = _getProfileSyncWarning(res, `đổi "${vnTitle}"`);
             if (typeof showToast === 'function') showToast(warnMsg, 'warning', 4500);
-            else alert(warnMsg);
+            else if (typeof showCustomAlert === 'function') showCustomAlert(warnMsg, 'warning');
             return { success: false, res };
           }
 
@@ -3215,8 +3216,6 @@
             showCustomAlert(`🎉 Chúc mừng! Bạn đã đổi thành công <b>"${vnTitle}"</b>.<br><span style="color:#fcd576;font-weight:700;">Số dư Xu còn lại: ${currentXu.toLocaleString()} Xu</span>`, 'success');
           } else if (typeof showToast === 'function') {
             showToast(`🎉 Bạn đã đổi thành công "${vnTitle}". Số dư còn lại: ${currentXu.toLocaleString()} Xu`, 'success');
-          } else {
-            alert(`🎉 Chúc mừng! Bạn đã đổi thành công "${vnTitle}". Số dư Xu còn lại: ${currentXu.toLocaleString()} Xu.`);
           }
           _shopFastRefresh(null);
           initSidebar();
@@ -3239,9 +3238,13 @@
       window.closeGamifyModal = function () {
         const m = document.getElementById('ap-gamify-modal');
         if (m) m.remove();
-        document.body.style.overflow = '';
+        if (window.APScrollLock) {
+          window.APScrollLock.unlock('gamify-modal');
+        } else {
+          document.body.style.overflow = '';
+          document.body.style.paddingRight = '';
+        }
         document.documentElement.style.overflow = '';
-        document.body.style.paddingRight = '';
         if (window._gamifyEscListener) {
           document.removeEventListener('keydown', window._gamifyEscListener);
           window._gamifyEscListener = null;
@@ -3252,13 +3255,14 @@
         let modal = document.getElementById('ap-gamify-modal');
         if (modal) modal.remove();
 
-        // Lock background scroll without layout shift
-        const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
-        if (scrollbarWidth > 0) {
-          document.body.style.paddingRight = `${scrollbarWidth}px`;
+        // Lock background scroll without layout shift (ref-counted APScrollLock)
+        if (window.APScrollLock) {
+          window.APScrollLock.lock('gamify-modal');
+        } else {
+          const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+          if (scrollbarWidth > 0) document.body.style.paddingRight = `${scrollbarWidth}px`;
+          document.body.style.overflow = 'hidden';
         }
-        document.body.style.overflow = 'hidden';
-        document.documentElement.style.overflow = 'hidden';
 
         const core = window.GamificationCore || {};
         const streakData = (typeof core.getDailyStreakData === 'function')
@@ -3858,102 +3862,44 @@
       }
 
       // ════════════════════════════════════════════════════════════
-      // CUSTOM CONFIRM / ALERT — thay thế hoàn toàn dialog browser
+      // CUSTOM CONFIRM / ALERT — Unified through window.APConfirm (Dual-Theme, Zero Keydown Leak)
       // ════════════════════════════════════════════════════════════
       window.showCustomConfirm = function (opts) {
-        var ex = document.getElementById('ap-custom-confirm');
-        if (ex) ex.remove();
-
-        var overlay = document.createElement('div');
-        overlay.id = 'ap-custom-confirm';
-        overlay.setAttribute('style',
-          'position:fixed;inset:0;z-index:99999999;display:flex;align-items:center;justify-content:center;' +
-          'padding:16px;background:rgba(4,7,15,0.85);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);' +
-          'animation:apCfIn .18s ease-out;box-sizing:border-box;'
-        );
-
-        overlay.innerHTML = [
-          '<style>',
-          '@keyframes apCfIn{from{opacity:0;transform:scale(.93) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}',
-          '@keyframes apCfOut{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.93) translateY(8px)}}',
-          '#ap-custom-confirm *{box-sizing:border-box}',
-          '#ap-cf-box{',
-          '  background:#0d111d;',
-          '  background-image:radial-gradient(circle at 50% 0%,rgba(245,158,11,.18) 0%,transparent 55%),radial-gradient(circle at 100% 100%,rgba(99,102,241,.07) 0%,transparent 50%);',
-          '  border:1px solid rgba(245,158,11,.32);border-radius:20px;padding:28px 28px 24px;',
-          '  width:100%;max-width:400px;',
-          '  box-shadow:0 24px 60px rgba(0,0,0,.9),0 0 32px rgba(245,158,11,.12),inset 0 1px 0 rgba(255,255,255,.08);',
-          '  display:flex;flex-direction:column;align-items:center;',
-          '}',
-          '#ap-cf-icon{width:56px;height:56px;border-radius:16px;background:linear-gradient(135deg,rgba(245,158,11,.25),rgba(217,119,6,.12));',
-          '  border:1px solid rgba(245,158,11,.35);display:flex;align-items:center;justify-content:center;',
-          '  font-size:26px;margin-bottom:16px;box-shadow:0 6px 20px rgba(245,158,11,.25);}',
-          '#ap-cf-title{font-size:17px;font-weight:900;color:#fff;margin:0 0 10px;text-align:center;line-height:1.3;}',
-          '#ap-cf-msg{font-size:13.5px;color:#cbd5e1;text-align:center;line-height:1.65;margin-bottom:24px;}',
-          '#ap-cf-btns{display:flex;gap:10px;width:100%;}',
-          '.ap-cf-btn{flex:1;padding:12px 14px;border-radius:12px;border:none;font-size:13px;font-weight:800;cursor:pointer;transition:all .18s ease;display:flex;align-items:center;justify-content:center;gap:6px;}',
-          '#ap-cf-cancel{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)!important;color:#94a3b8;}',
-          '#ap-cf-cancel:hover{background:rgba(239,68,68,.12);color:#f87171;border-color:rgba(239,68,68,.3)!important;}',
-          '#ap-cf-ok{background:linear-gradient(135deg,#fcd576 0%,#f59e0b 55%,#d97706 100%);color:#111827;box-shadow:0 6px 20px rgba(245,158,11,.4);}',
-          '#ap-cf-ok:hover{transform:translateY(-1px);box-shadow:0 10px 28px rgba(245,158,11,.55);}',
-          '#ap-cf-ok:active{transform:translateY(0);}',
-          '</style>',
-          '<div id="ap-cf-box" onclick="event.stopPropagation()">',
-          '  <div id="ap-cf-icon">' + (opts.icon || '💎') + '</div>',
-          '  <div id="ap-cf-title">' + (opts.title || 'Xác nhận') + '</div>',
-          '  <div id="ap-cf-msg">' + (opts.message || '') + '</div>',
-          '  <div id="ap-cf-btns">',
-          opts.cancelText !== null
-            ? '    <button class="ap-cf-btn" id="ap-cf-cancel">' + (opts.cancelText || 'Hủy') + '</button>'
-            : '',
-          '    <button class="ap-cf-btn" id="ap-cf-ok">' + (opts.confirmText || 'Xác nhận') + '</button>',
-          '  </div>',
-          '</div>'
-        ].join('');
-
-        var close = function (confirmed) {
-          overlay.style.animation = 'apCfOut .14s ease-in forwards';
-          setTimeout(function () { if (overlay.parentNode) overlay.remove(); }, 140);
-          if (confirmed && typeof opts.onConfirm === 'function') opts.onConfirm();
-          else if (!confirmed && typeof opts.onCancel === 'function') opts.onCancel();
-        };
-
-        overlay.addEventListener('click', function (e) { if (e.target === overlay) close(false); });
-        document.body.appendChild(overlay);
-
-        var okBtn = document.getElementById('ap-cf-ok');
-        var cancelBtn = document.getElementById('ap-cf-cancel');
-        if (okBtn) okBtn.addEventListener('click', function () { close(true); });
-        if (cancelBtn) cancelBtn.addEventListener('click', function () { close(false); });
-
-        var escFn = function (e) { if (e.key === 'Escape') { close(false); document.removeEventListener('keydown', escFn); } };
-        document.addEventListener('keydown', escFn);
+        var cfg = (opts && typeof opts === 'object') ? opts : { title: String(opts || 'Xác nhận'), message: '' };
+        if (typeof window.APConfirm === 'function') {
+          return window.APConfirm({
+            title: cfg.title || 'Xác nhận',
+            message: cfg.message || '',
+            icon: cfg.icon || '',
+            confirmText: cfg.confirmText || 'Xác nhận',
+            cancelText: cfg.cancelText === null ? null : (cfg.cancelText || 'Hủy'),
+            alertOnly: cfg.cancelText === null,
+            danger: cfg.danger === true || cfg.type === 'danger',
+            allowHtml: true,
+            onConfirm: cfg.onConfirm,
+            onCancel: cfg.onCancel
+          });
+        }
+        return Promise.resolve(false);
       };
 
       window.showCustomAlert = function (message, type) {
-        var colorMap = {
-          error: { btn: 'linear-gradient(135deg,#ef4444,#b91c1c)', shadow: 'rgba(239,68,68,.45)', icon: '❌', title: 'Lỗi' },
-          success: { btn: 'linear-gradient(135deg,#22c55e,#16a34a)', shadow: 'rgba(34,197,94,.4)', icon: '✅', title: 'Thành công!' },
-          warning: { btn: 'linear-gradient(135deg,#fcd576,#f59e0b)', shadow: 'rgba(245,158,11,.4)', icon: '⚠️', title: 'Cảnh báo' },
-          info: { btn: 'linear-gradient(135deg,#38bdf8,#0284c7)', shadow: 'rgba(56,189,248,.4)', icon: 'ℹ️', title: 'Thông báo' }
+        var metaMap = {
+          error: { icon: '❌', title: 'Lỗi', danger: true },
+          success: { icon: '✅', title: 'Thành công!', danger: false },
+          warning: { icon: '⚠️', title: 'Cảnh báo', danger: false },
+          info: { icon: 'ℹ️', title: 'Thông báo', danger: false }
         };
-        var c = colorMap[type] || colorMap.info;
-        showCustomConfirm({
+        var c = metaMap[type] || metaMap.info;
+        return window.showCustomConfirm({
           icon: c.icon,
           title: c.title,
           message: message,
           confirmText: 'Đã hiểu',
           cancelText: null,
+          danger: c.danger,
           onConfirm: function () { }
         });
-        setTimeout(function () {
-          var okBtn = document.getElementById('ap-cf-ok');
-          if (okBtn) {
-            okBtn.style.background = c.btn;
-            okBtn.style.boxShadow = '0 6px 20px ' + c.shadow;
-            okBtn.style.color = type === 'warning' ? '#111827' : '#fff';
-          }
-        }, 10);
       };
 
       function redeemVipInProfile(days, xuCost) {
@@ -4189,16 +4135,8 @@
           window.openEditPlaylistModal(id);
           return;
         }
-        const pl = typeof playlistService !== 'undefined' ? playlistService.getById(id) : null;
-        if (!pl) return;
-        const newName = prompt('Nhập tên mới cho danh sách phát:', pl.name);
-        if (newName && newName.trim()) {
-          const newDesc = prompt('Nhập mô tả mới (không bắt buộc):', pl.description || pl.desc || '');
-          if (typeof playlistService !== 'undefined') {
-            playlistService.update(id, newName.trim(), newDesc !== null ? newDesc.trim() : '');
-          }
-          if (typeof showToast === 'function') showToast('Đã cập nhật danh sách phát', 'success');
-          renderTab(currentTab || 'playlists');
+        if (typeof showToast === 'function') {
+          showToast('Trình chỉnh sửa danh sách phát đang tải, vui lòng thử lại.', 'info');
         }
       };
 
@@ -6280,13 +6218,23 @@
         switchTab('history');
       }
 
-      function clearHistory() {
-        if (confirm('Xóa toàn bộ lịch sử xem phim?')) {
+      async function clearHistory() {
+        const ok = (typeof window.APConfirm === 'function')
+          ? await window.APConfirm({
+              title: 'Xóa toàn bộ lịch sử xem?',
+              message: 'Tất cả phim trong lịch sử xem gần đây sẽ bị xóa khỏi thiết bị và tài khoản của bạn.',
+              confirmText: 'Xóa tất cả',
+              cancelText: 'Hủy bỏ',
+              danger: true
+            })
+          : false;
+        if (ok) {
           localStorage.setItem('cinestream_watch_history', '[]');
           if (typeof authService !== 'undefined' && authService.isLoggedIn()) {
             authService.updateProfile({ watchHistory: [] }).catch(() => { });
           }
           try { window.dispatchEvent(new CustomEvent('watchHistoryUpdated', { detail: [] })); } catch (e) { }
+          if (typeof showToast === 'function') showToast('Đã xóa toàn bộ lịch sử xem phim', 'info');
           switchTab('history');
         }
       }
@@ -6581,13 +6529,13 @@
         const file = input.files[0];
         if (/svg/i.test(file.type || '') || /\.svg$/i.test(file.name || '')) {
           if (typeof showToast === 'function') showToast('Định dạng SVG không được hỗ trợ cho ảnh đại diện vì lý do bảo mật. Vui lòng chọn JPG, PNG hoặc WebP.', 'warning');
-          else alert('Định dạng SVG không được hỗ trợ cho ảnh đại diện.');
+          else if (typeof showCustomAlert === 'function') showCustomAlert('Định dạng SVG không được hỗ trợ cho ảnh đại diện.', 'warning');
           return;
         }
         const isImage = (file.type && /^image\/(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.type)) || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name || '');
         if (!isImage) {
           if (typeof showToast === 'function') showToast('Vui lòng chọn file hình ảnh hợp lệ (jpg, png, webp, heic...)', 'warning');
-          else alert('Vui lòng chọn file hình ảnh hợp lệ!');
+          else if (typeof showCustomAlert === 'function') showCustomAlert('Vui lòng chọn file hình ảnh hợp lệ!', 'warning');
           return;
         }
         if (file.size && file.size > 10 * 1024 * 1024) {
@@ -6606,8 +6554,8 @@
           if (syncResult && syncResult.success) {
             if (typeof showToast === 'function') {
               showToast('Đã tải ảnh lên & đồng bộ thành công!', 'success');
-            } else {
-              alert('Đã tải ảnh lên & đồng bộ thành công!');
+            } else if (typeof showCustomAlert === 'function') {
+              showCustomAlert('Đã tải ảnh lên & đồng bộ thành công!', 'success');
             }
           }
         } catch (err) {
@@ -6843,8 +6791,8 @@
         if (syncResult && syncResult.success) {
           if (typeof showToast === 'function') {
             showToast(`✨ Đã chọn & đồng bộ ảnh đại diện: ${name}!`, 'success');
-          } else {
-            alert(`Đã chọn ảnh đại diện: ${name}!`);
+          } else if (typeof showCustomAlert === 'function') {
+            showCustomAlert(`Đã chọn ảnh đại diện: ${name}!`, 'success');
           }
         }
       }
@@ -7112,8 +7060,8 @@
         if (nameChanged && !isAdmin && isReservedAdminName(newName)) {
           if (typeof showToast === 'function') {
             showToast('⚠️ Tên hiển thị chứa danh xưng đặc quyền của Admin (Admin, Quản trị viên, BQT...). Vui lòng chọn tên khác!', 'error');
-          } else {
-            alert('Tên hiển thị chứa danh xưng đặc quyền của Admin (Admin, Quản trị viên, BQT...). Vui lòng chọn tên khác!');
+          } else if (typeof showCustomAlert === 'function') {
+            showCustomAlert('Tên hiển thị chứa danh xưng đặc quyền của Admin (Admin, Quản trị viên, BQT...). Vui lòng chọn tên khác!', 'error');
           }
           if (nameInput) {
             nameInput.value = storedUser.displayName || storedUser.name || '';
@@ -7194,7 +7142,7 @@
           if (typeof authService !== 'undefined' && authService._tokenExpired) {
             const expMsg = _getProfileSyncWarning({ tokenExpired: true }, 'thông tin tài khoản');
             if (typeof showToast === 'function') showToast(expMsg, 'error', 4000);
-            else alert(expMsg);
+            else if (typeof showCustomAlert === 'function') showCustomAlert(expMsg, 'error');
             return;
           }
           if (typeof showToast === 'function') {
@@ -7237,7 +7185,7 @@
           if (typeof rebuildMobileMenu === 'function') rebuildMobileMenu();
           const warnMsg = _getProfileSyncWarning(cloudRes, 'thông tin tài khoản');
           if (typeof showToast === 'function') showToast(warnMsg, 'error', 4500);
-          else alert(warnMsg);
+          else if (typeof showCustomAlert === 'function') showCustomAlert(warnMsg, 'error');
           return;
         }
 
@@ -7303,8 +7251,8 @@
 
         if (typeof showToast === 'function') {
           showToast('✅ Đã lưu & đồng bộ thông tin tài khoản thành công!', 'success');
-        } else {
-          alert('✅ Đã lưu & đồng bộ thông tin tài khoản thành công!');
+        } else if (typeof showCustomAlert === 'function') {
+          showCustomAlert('Đã lưu & đồng bộ thông tin tài khoản thành công!', 'success');
         }
       }
 
@@ -7366,7 +7314,7 @@
           }
           if (typeof showToast === 'function') showToast(msg, 'error');
           else if (typeof showMessage === 'function') showMessage(msg, 'error');
-          else alert(msg);
+          else if (typeof showCustomAlert === 'function') showCustomAlert(msg, 'error');
         };
 
         if (!oldPw || !newPw || !cfmPw) {
@@ -7397,7 +7345,7 @@
             if (errEl) errEl.style.display = 'none';
             if (typeof showToast === 'function') showToast('✅ Đổi mật khẩu thành công!', 'success');
             else if (typeof showMessage === 'function') showMessage('✅ Đổi mật khẩu thành công!', 'success');
-            else alert('✅ Đổi mật khẩu thành công!');
+            else if (typeof showCustomAlert === 'function') showCustomAlert('Đổi mật khẩu thành công!', 'success');
 
             if (oldInput) oldInput.value = '';
             if (newInput) newInput.value = '';
@@ -7476,15 +7424,16 @@
 
       function doLogout() {
         try { sessionStorage.setItem('ap_explicit_logout', '1'); } catch (e) { }
-        if (typeof authService !== 'undefined') authService.logout();
-        else {
-          try {
-            localStorage.removeItem('cinestream_user');
-            localStorage.removeItem('cinestream_token');
-            localStorage.removeItem('user');
-            localStorage.removeItem('token');
-          } catch (e) { }
+        if (typeof authService !== 'undefined' && typeof authService.logout === 'function') {
+          authService.logout();
+          return;
         }
+        try {
+          localStorage.removeItem('cinestream_user');
+          localStorage.removeItem('cinestream_token');
+          localStorage.removeItem('user');
+          localStorage.removeItem('token');
+        } catch (e) { }
         window.location.href = '/';
       }
 
@@ -7581,10 +7530,10 @@
         initProfilePage();
       }
 
-      // Safety fallback chỉ chạy khi #tabPanel chưa có nội dung
+      // Safety fallback chỉ chạy khi #tabPanel chưa có nội dung hoặc vẫn còn SSR skeleton
       window.addEventListener('load', function () {
         const panel = document.getElementById('tabPanel');
-        if (!panel || !panel.innerHTML.trim()) {
+        if (!panel || !panel.innerHTML.trim() || panel.querySelector('.profile-panel-skeleton')) {
           initProfilePage();
         }
       }, { once: true });

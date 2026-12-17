@@ -3319,7 +3319,9 @@ if (__PN_BOOT__.hasInitialDrama && __PN_BOOT__.initialDrama) {
 
                     function toggleHeroBookmark() {
                         if (!HERO_ITEMS[activeHeroIdx]) return;
-                        alert(`Đã lưu "${HERO_ITEMS[activeHeroIdx].title}" vào thư viện của bạn!`);
+                        const msg = `Đã lưu "${HERO_ITEMS[activeHeroIdx].title}" vào thư viện của bạn!`;
+                        if (typeof window.showToast === 'function') window.showToast(msg, 'success');
+                        else if (typeof showToolToast === 'function') showToolToast(msg);
                     }
 
                     // 2. CONTINUE WATCHING STATE (LOCALSTORAGE CHO KHÁCH & MONGODB CHO USER ĐÃ ĐĂNG NHẬP)
@@ -3581,7 +3583,9 @@ if (__PN_BOOT__.hasInitialDrama && __PN_BOOT__.initialDrama) {
                     }
 
                     function savePlaylistNotification() {
-                        alert('Đã lưu danh sách phát thành công vào tài khoản của bạn!');
+                        const msg = 'Đã lưu danh sách phát thành công vào tài khoản của bạn!';
+                        if (typeof window.showToast === 'function') window.showToast(msg, 'success');
+                        else if (typeof showToolToast === 'function') showToolToast(msg);
                     }
 
                     // =======================================================
@@ -3877,11 +3881,13 @@ if (__PN_BOOT__.hasInitialDrama && __PN_BOOT__.initialDrama) {
                                 renderDramaDetailView(json.data, defaultEp);
                                 updateReadyEpisodesBadge(dramaId);
                             } else {
-                                alert('Không thể tải thông tin phim!');
+                                if (typeof window.showToast === 'function') window.showToast('Không thể tải thông tin phim!', 'error');
+                                else if (typeof showToolToast === 'function') showToolToast('Không thể tải thông tin phim!');
                             }
                         } catch (err) {
                             console.error(err);
-                            alert('Có lỗi xảy ra khi tải thông tin phim!');
+                            if (typeof window.showToast === 'function') window.showToast('Có lỗi xảy ra khi tải thông tin phim!', 'error');
+                            else if (typeof showToolToast === 'function') showToolToast('Có lỗi xảy ra khi tải thông tin phim!');
                         }
                     }
 
@@ -4575,8 +4581,8 @@ if (__PN_BOOT__.hasInitialDrama && __PN_BOOT__.initialDrama) {
                         if (val.length < 10) {
                             if (typeof showToolToast === 'function') {
                                 showToolToast('Vui lòng nhập tối thiểu 10 ký tự cảm nhận!');
-                            } else {
-                                alert('Vui lòng nhập tối thiểu 10 ký tự cảm nhận!');
+                            } else if (typeof window.showToast === 'function') {
+                                window.showToast('Vui lòng nhập tối thiểu 10 ký tự cảm nhận!', 'warning');
                             }
                             input.focus();
                             return;
@@ -4631,8 +4637,8 @@ if (__PN_BOOT__.hasInitialDrama && __PN_BOOT__.initialDrama) {
                         updateCharCount();
                         if (typeof showToolToast === 'function') {
                             showToolToast('Đã gửi nhận xét thành công! Cảm ơn bạn.');
-                        } else {
-                            alert('Đã gửi nhận xét thành công! Cảm ơn bạn.');
+                        } else if (typeof window.showToast === 'function') {
+                            window.showToast('Đã gửi nhận xét thành công! Cảm ơn bạn.', 'success');
                         }
                     }
 
@@ -7072,16 +7078,20 @@ if (__PN_BOOT__.hasInitialDrama && __PN_BOOT__.initialDrama) {
                         if (dubState === 'origin') {
                             dubState = 'dub';
                             if (dubBtn) dubBtn.classList.add('active');
-                            alert('Đang bật chế độ Thuyết minh Tiếng Việt (AI)');
+                            if (typeof window.showToast === 'function') window.showToast('Đang bật chế độ Thuyết minh Tiếng Việt (AI)', 'info');
+                            else if (typeof showToolToast === 'function') showToolToast('Đang bật chế độ Thuyết minh Tiếng Việt (AI)');
                         } else {
                             dubState = 'origin';
                             if (dubBtn) dubBtn.classList.remove('active');
-                            alert('Đang phát Âm thanh gốc + Vietsub');
+                            if (typeof window.showToast === 'function') window.showToast('Đang phát Âm thanh gốc + Vietsub', 'info');
+                            else if (typeof showToolToast === 'function') showToolToast('Đang phát Âm thanh gốc + Vietsub');
                         }
                     }
 
                     function showMoreDramaOptions() {
-                        alert('Cài đặt phát: Tự động chuyển tập [Bật] • Chất lượng [Full HD 1080p]');
+                        const msg = 'Cài đặt phát: Tự động chuyển tập [Bật] • Chất lượng [Full HD 1080p]';
+                        if (typeof window.showToast === 'function') window.showToast(msg, 'info');
+                        else if (typeof showToolToast === 'function') showToolToast(msg);
                     }
 
                     function toggleCinemaFullscreen() {

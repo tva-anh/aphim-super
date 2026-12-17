@@ -44,7 +44,7 @@ body.page-reels {
     html body,
     html body.is-reels-page,
     html body.page-reels,
-    body:has(.reels-page-wrapper) {
+    body.page-reels {
         padding: 0 !important;
         padding-top: 0 !important;
         margin: 0 !important;
@@ -128,7 +128,7 @@ body.page-reels {
     align-items: center;
     justify-content: center;
     text-decoration: none;
-    transition: all 0.2s ease;
+    transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
 .sidebar-home-btn:hover {
@@ -156,8 +156,8 @@ body.page-reels {
     background: rgba(12, 16, 26, 0.98);
     border: 1px solid rgba(252, 213, 118, 0.3);
     border-radius: 13px;
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.9), 0 0 20px rgba(252, 213, 118, 0.1);
     overflow: hidden;
     z-index: 999;
@@ -343,7 +343,7 @@ body.page-reels {
     color: #fcd576;
     border: 1px solid rgba(252, 213, 118, 0.28);
     text-decoration: none;
-    transition: all 0.14s ease;
+    transition: transform 0.14s ease, opacity 0.14s ease, background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
     cursor: pointer;
     line-height: 1;
     white-space: nowrap;
@@ -385,7 +385,7 @@ body.page-reels {
     font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition: transform 0.14s ease, opacity 0.14s ease, background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .sidebar-dropdown-footer-btn svg {
@@ -437,8 +437,8 @@ body.page-reels {
 }
 
 @keyframes sidebarShimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
+    0%, 100% { opacity: 0.72; transform: translateZ(0); }
+    50% { opacity: 1; transform: translateZ(0); }
 }
 
 .sidebar-dropdown-empty {
@@ -463,7 +463,7 @@ body.page-reels {
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 9999px;
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
     position: relative;
     width: 100%;
     box-sizing: border-box;
@@ -522,7 +522,7 @@ body.page-reels {
     cursor: pointer;
     border: none;
     padding: 0;
-    transition: all 0.15s ease;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     flex-shrink: 0;
 }
 
@@ -586,7 +586,7 @@ body.page-reels {
     text-decoration: none;
     font-size: 13.5px;
     font-weight: 600;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     border: 1px solid transparent;
     touch-action: manipulation;
 }
@@ -604,8 +604,8 @@ body.page-reels {
     border-radius: 12px;
     box-shadow: 0 4px 20px rgba(255, 43, 84, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.18);
     font-weight: 700;
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
 }
 
 .sidebar-nav-item.active:hover {
@@ -664,8 +664,8 @@ body.page-reels {
 }
 
 @keyframes histBadgePulse {
-    0%, 100% { box-shadow: 0 2px 8px rgba(14, 165, 233, 0.45); }
-    50% { box-shadow: 0 2px 14px rgba(14, 165, 233, 0.75); }
+    0%, 100% { transform: scale(1) translateZ(0); opacity: 0.88; }
+    50% { transform: scale(1.06) translateZ(0); opacity: 1; }
 }
 
 /* 🎬 Mini Last-Watched Card */
@@ -679,7 +679,7 @@ body.page-reels {
     background: linear-gradient(135deg, rgba(14, 165, 233, 0.1) 0%, rgba(99, 102, 241, 0.06) 100%);
     border: 1px solid rgba(56, 189, 248, 0.2);
     cursor: pointer;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
     position: relative;
     overflow: hidden;
@@ -824,7 +824,7 @@ body.page-reels {
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
-    transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
 }
 
 .sidebar-explore-item:hover {
@@ -882,7 +882,7 @@ body.page-reels {
     white-space: nowrap !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
-    transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
 }
 
 .sidebar-tag-item .tag-dot {
@@ -1036,7 +1036,7 @@ body.page-reels {
     text-decoration: none !important;
     width: 100% !important;
     box-sizing: border-box !important;
-    transition: all 0.18s ease !important;
+    transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
     white-space: nowrap !important;
 }
 
@@ -1343,8 +1343,8 @@ body.page-reels {
     padding: 4px 10px 4px 8px;
     border-radius: 20px;
     background: rgba(10, 14, 24, 0.95);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(252, 213, 118, 0.4);
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.8), 0 0 10px rgba(252, 213, 118, 0.2);
 }
@@ -1403,8 +1403,8 @@ body.page-reels {
     padding: 0 10px;
     z-index: 45;
     background: linear-gradient(to bottom, rgba(6, 8, 15, 0.72) 0%, rgba(6, 8, 15, 0.25) 70%, transparent 100%);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     pointer-events: none;
 }
 
@@ -1561,8 +1561,8 @@ body.page-reels {
     width: 44px;
     height: 164px;
     background: rgba(14, 16, 22, 0.90);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 14px;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
@@ -1676,8 +1676,8 @@ body.page-reels {
     position: absolute;
     inset: 0;
     background: rgba(0, 0, 0, 0.65);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     z-index: 70;
     opacity: 0;
     visibility: hidden;
@@ -1752,7 +1752,7 @@ body.page-reels {
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
 .sheet-close-btn:hover {
@@ -1998,8 +1998,8 @@ body.page-reels {
     min-height: 32px !important;
     border-radius: 10px !important;
     background: rgba(14, 16, 22, 0.56) !important;
-    backdrop-filter: blur(12px) !important;
-    -webkit-backdrop-filter: blur(12px) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.10) !important;
     color: rgba(255, 255, 255, 0.90);
     display: flex;
@@ -2077,7 +2077,7 @@ body.page-reels {
     justify-content: flex-end;
     overflow: hidden;
     transform: translate3d(0, 0, 0);
-    will-change: transform;
+    will-change: auto;
     touch-action: pan-y;
 }
 
@@ -2126,7 +2126,7 @@ body.page-reels {
     opacity: 0;
     transform: scale(0.3);
     pointer-events: none;
-    transition: all 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    transition: transform 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.45s ease, background-color 0.45s ease, border-color 0.45s ease, color 0.45s ease;
     filter: drop-shadow(0 0 35px rgba(255, 43, 84, 0.95)) drop-shadow(0 0 15px #ff2b54);
     z-index: 30;
 }
@@ -2149,8 +2149,8 @@ body.page-reels {
     height: 68px;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.22);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 2px solid rgba(255, 255, 255, 0.5);
     display: flex;
     align-items: center;
@@ -2320,12 +2320,8 @@ body.page-reels {
 }
 
 @keyframes avatarWatchPulse {
-    0%, 100% {
-        box-shadow: 0 2px 10px rgba(255, 43, 84, 0.85);
-    }
-    50% {
-        box-shadow: 0 0 16px rgba(255, 43, 84, 1), 0 0 22px rgba(255, 43, 84, 0.5);
-    }
+    0%, 100% { transform: scale(1) translateZ(0); opacity: 0.9; }
+    50% { transform: scale(1.05) translateZ(0); opacity: 1; }
 }
 
 /* Cinema 2026 Action Icons (Squircle Glass & Optical Elevation) */
@@ -2513,8 +2509,8 @@ body.page-reels {
     height: 44px;
     border-radius: 12px;
     background: rgba(14, 16, 22, 0.72);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.10);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
     display: flex;
@@ -2615,8 +2611,8 @@ body.page-reels {
     height: 44px;
     border-radius: 12px;
     background: rgba(14, 16, 22, 0.72);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.10);
     color: rgba(255, 255, 255, 0.90);
     display: flex;
@@ -2631,7 +2627,7 @@ body.page-reels {
                 border-color 150ms ease,
                 box-shadow 150ms ease,
                 color 150ms ease;
-    will-change: transform;
+    will-change: auto;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
 }
@@ -2980,7 +2976,7 @@ body.page-reels {
     box-shadow: 0 0 6px rgba(255, 43, 84, 0.3);
     pointer-events: none;
     z-index: 5;
-    will-change: width;
+    will-change: auto;
     transition: width 0.25s linear;
 }
 
@@ -3050,8 +3046,8 @@ body.page-reels {
     border-radius: 8px;
     background: rgba(14, 16, 22, 0.88);
     border: 1px solid rgba(255, 255, 255, 0.12);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     color: #ffffff;
     font-size: 11px;
     font-weight: 700;
@@ -3084,8 +3080,8 @@ body.page-reels {
     width: 360px;
     height: 100%;
     background: linear-gradient(180deg, rgba(12, 16, 28, 0.98) 0%, rgba(8, 11, 20, 0.99) 100%);
-    backdrop-filter: blur(28px);
-    -webkit-backdrop-filter: blur(28px);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border-left: 1px solid rgba(255, 255, 255, 0.05);
     flex-direction: column;
     padding: 22px 18px 36px 18px;
@@ -3187,8 +3183,8 @@ body.page-reels {
     font-weight: 750 !important;
     font-family: ui-monospace, SFMono-Regular, monospace !important;
     background: rgba(10, 14, 26, 0.72) !important;
-    backdrop-filter: blur(16px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     color: #f1f5f9 !important;
     border: 1px solid rgba(255, 255, 255, 0.22) !important;
     letter-spacing: 0.04em !important;
@@ -3300,7 +3296,7 @@ body.page-reels {
     text-overflow: ellipsis !important;
     flex: 1 !important;
     min-width: 0 !important;
-    backdrop-filter: blur(12px) !important;
+    backdrop-filter: none !important;
     box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.08) !important;
 }
 
@@ -3352,7 +3348,7 @@ body.page-reels {
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.28s ease, background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease !important;
 }
 
 .circle-play-triangle {
@@ -3429,7 +3425,7 @@ body.page-reels {
     letter-spacing: 0.03em;
     text-decoration: none;
     box-shadow: 0 8px 24px rgba(245, 158, 11, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.4);
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
     margin-bottom: 22px;
 }
 .info-panel-watch-cta svg {
@@ -3490,7 +3486,7 @@ body.page-reels {
     text-decoration: none;
     color: #ffffff;
     cursor: pointer;
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
 }
 
 .info-related-item:hover {
@@ -3534,7 +3530,7 @@ body.page-reels {
     font-weight: 900;
     color: #ffffff;
     background: rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(4px);
+    backdrop-filter: none !important;
     padding: 1px 4px;
     border-radius: 3px;
     line-height: 1;
@@ -3684,13 +3680,13 @@ body.page-reels {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
 }
 
 .info-related-play-icon svg {
     fill: #fcd576 !important;
     filter: drop-shadow(0 0 3px rgba(252, 213, 118, 0.7));
-    transition: all 0.2s ease;
+    transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
 .info-related-item:hover .info-related-play-icon {
@@ -3712,8 +3708,8 @@ body.page-reels {
     position: fixed;
     inset: 0;
     background: rgba(4, 6, 14, 0.72);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     z-index: 1199;
     opacity: 0;
     pointer-events: none;
@@ -3892,7 +3888,7 @@ body.page-reels {
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     color: rgba(255, 255, 255, 0.7);
 }
 
@@ -3923,7 +3919,7 @@ body.page-reels {
     color: rgba(255, 255, 255, 0.65);
     border: 1px solid rgba(255, 255, 255, 0.08);
     cursor: pointer;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -4117,7 +4113,7 @@ body.page-reels {
     font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     padding: 2px 4px;
     border-radius: 6px;
     touch-action: manipulation;
@@ -4153,7 +4149,7 @@ body.page-reels {
     font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     padding: 2px 4px;
     border-radius: 6px;
     touch-action: manipulation;
@@ -4191,7 +4187,7 @@ body.page-reels {
     font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -4248,7 +4244,7 @@ body.page-reels {
     border: 1.5px solid rgba(255, 255, 255, 0.14);
     border-radius: 999px;
     padding: 4px 5px 4px 14px;
-    transition: all 0.25s ease;
+    transition: transform 0.25s ease, opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
 }
 
 .comments-input-box:focus-within {
@@ -4314,7 +4310,7 @@ body.page-reels {
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     box-shadow: 0 4px 12px rgba(229, 9, 20, 0.35);
     color: #ffffff;
     flex-shrink: 0;
@@ -4387,8 +4383,8 @@ body.page-reels {
     position: fixed;
     inset: 0;
     background: rgba(3, 7, 18, 0.82);
-    backdrop-filter: blur(24px) saturate(180%);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(10px) saturate(180%);
+    -webkit-backdrop-filter: blur(10px) saturate(180%);
     z-index: 100;
     display: flex;
     align-items: flex-start;
@@ -4408,8 +4404,8 @@ body.page-reels {
     width: 100%;
     max-width: 580px;
     background: rgba(13, 18, 30, 0.94);
-    backdrop-filter: blur(28px);
-    -webkit-backdrop-filter: blur(28px);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 22px;
     box-shadow: 0 28px 80px rgba(0, 0, 0, 0.95), 0 0 35px rgba(255, 43, 84, 0.15), inset 0 1px 1px rgba(255, 255, 255, 0.2);
@@ -4418,7 +4414,7 @@ body.page-reels {
     flex-direction: column;
     max-height: calc(100vh - 100px);
     transform: translateY(-20px) scale(0.97);
-    transition: all 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.32s ease, background-color 0.32s ease, border-color 0.32s ease, color 0.32s ease;
 }
 
 .reels-search-modal-backdrop.active .reels-search-dialog {
@@ -4432,7 +4428,7 @@ body.page-reels {
     padding: 14px 18px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 100%);
-    transition: all 0.25s ease;
+    transition: transform 0.25s ease, opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
 }
 
 .reels-search-header:focus-within {
@@ -4496,7 +4492,7 @@ body.page-reels {
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     flex-shrink: 0;
 }
 
@@ -4521,7 +4517,7 @@ body.page-reels {
     font-size: 11px;
     font-weight: 750;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     flex-shrink: 0;
 }
 
@@ -4559,7 +4555,7 @@ body.page-reels {
     font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
-    transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease, background-color 0.22s ease, border-color 0.22s ease, color 0.22s ease;
     touch-action: manipulation;
 }
 
@@ -4625,7 +4621,7 @@ body.page-reels {
     background: rgba(255, 255, 255, 0.025);
     border: 1px solid rgba(255, 255, 255, 0.06);
     cursor: pointer;
-    transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease, background-color 0.22s ease, border-color 0.22s ease, color 0.22s ease;
     position: relative;
 }
 
@@ -4759,7 +4755,7 @@ body.page-reels {
     justify-content: center;
     opacity: 0;
     transform: scale(0.85);
-    transition: all 0.22s ease;
+    transition: transform 0.22s ease, opacity 0.22s ease, background-color 0.22s ease, border-color 0.22s ease, color 0.22s ease;
     flex-shrink: 0;
 }
 
@@ -4859,8 +4855,8 @@ body.page-reels {
     background:
         linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%),
         rgba(15, 19, 28, 0.80);
-    backdrop-filter: blur(26px) saturate(185%) brightness(1.06);
-    -webkit-backdrop-filter: blur(26px) saturate(185%) brightness(1.06);
+    backdrop-filter: blur(10px) saturate(185%) brightness(1.06);
+    -webkit-backdrop-filter: blur(10px) saturate(185%) brightness(1.06);
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 9999px;
     padding: 6px 15px 6px 8px;
@@ -4977,8 +4973,8 @@ body.page-reels {
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.78);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     z-index: 140;
     display: flex;
     align-items: center;
@@ -5054,7 +5050,7 @@ body.page-reels {
     border-radius: 8px;
     cursor: pointer;
     touch-action: manipulation;
-    transition: all 0.15s ease;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .history-clear-btn:hover {
@@ -5083,7 +5079,7 @@ body.page-reels {
     border-radius: 12px;
     cursor: pointer;
     touch-action: manipulation;
-    transition: all 0.15s ease;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     user-select: none;
 }
 
@@ -5168,7 +5164,7 @@ body.page-reels {
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    transition: all 0.15s ease;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .history-item-card:hover .history-resume-btn {
@@ -5203,8 +5199,8 @@ body.page-reels {
     padding: 8px 14px !important;
     border-radius: 10px !important;
     background: rgba(14, 16, 22, 0.84) !important;
-    backdrop-filter: blur(16px) !important;
-    -webkit-backdrop-filter: blur(16px) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
     color: rgba(255, 255, 255, 0.92) !important;
     font-size: 12.5px !important;
@@ -5251,7 +5247,7 @@ body.reels-theater-mode .reels-theater-exit-btn kbd {
                 transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
                 opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1),
                 visibility 0.38s ease !important;
-    will-change: width, transform, opacity !important;
+    will-change: transform, opacity!important;
     backface-visibility: hidden !important;
 }
 
@@ -5260,14 +5256,14 @@ body.reels-theater-mode .reels-theater-exit-btn kbd {
                 transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
                 opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1),
                 visibility 0.38s ease !important;
-    will-change: width, transform, opacity !important;
+    will-change: transform, opacity!important;
     backface-visibility: hidden !important;
 }
 
 .reels-main-container {
     transition: max-width 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
                 padding 0.38s cubic-bezier(0.16, 1, 0.3, 1) !important;
-    will-change: max-width !important;
+    will-change: auto!important;
 }
 
 .reels-viewport {
@@ -5275,7 +5271,7 @@ body.reels-theater-mode .reels-theater-exit-btn kbd {
                 height 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
                 border-radius 0.38s ease, 
                 box-shadow 0.38s ease !important;
-    will-change: max-width, height, transform !important;
+    will-change: transform !important;
     transform: translateZ(0) !important;
     backface-visibility: hidden !important;
 }
@@ -5285,14 +5281,14 @@ body.reels-theater-mode .reels-theater-exit-btn kbd {
                 right 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
                 transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
                 opacity 0.3s ease !important;
-    will-change: left, transform !important;
+    will-change: transform !important;
 }
 
 .reels-desktop-nav-dock {
     transition: right 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
                 transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
                 opacity 0.3s ease !important;
-    will-change: right, transform !important;
+    will-change: transform !important;
 }
 
 /* 🌟 When Theater Mode is Active: Smooth Glide Out */
@@ -5375,8 +5371,8 @@ body.reels-theater-mode .reels-desktop-nav-dock .desktop-dock-btn {
     height: 46px !important;
     border-radius: 12px !important;
     background: rgba(14, 16, 22, 0.72) !important;
-    backdrop-filter: blur(14px) !important;
-    -webkit-backdrop-filter: blur(14px) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
     color: rgba(255, 255, 255, 0.90) !important;
@@ -5448,7 +5444,7 @@ body.reels-theater-mode .reels-desktop-nav-dock .desktop-dock-btn {
                 border-radius 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
                 box-shadow 0.36s ease,
                 transform 0.36s cubic-bezier(0.16, 1, 0.3, 1) !important;
-    will-change: transform, width, height !important;
+    will-change: transform !important;
     transform: translateZ(0) !important;
     backface-visibility: hidden !important;
 }
@@ -5462,14 +5458,14 @@ body.reels-theater-mode .reels-desktop-nav-dock .desktop-dock-btn {
                 right 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
                 transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
                 opacity 0.25s ease !important;
-    will-change: left, right, transform !important;
+    will-change: transform !important;
 }
 .reels-desktop-nav-dock {
     transition: right 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
                 left 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
                 transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
                 opacity 0.25s ease !important;
-    will-change: right, left, transform !important;
+    will-change: transform !important;
 }
 #reels-aspect-btn {
     position: relative;
@@ -5536,8 +5532,8 @@ body.reels-cinema-mode .reels-yt-logo-shield {
     width: 165px !important;
     height: 62px !important;
     background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(15, 18, 24, 0.22) 25%, rgba(10, 12, 16, 0.58) 60%, rgba(5, 6, 10, 0.82) 100%) !important;
-    backdrop-filter: blur(16px) saturate(140%) !important;
-    -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border-bottom-right-radius: 24px !important;
     border-top-left-radius: 16px !important;
     z-index: 5 !important;
@@ -5644,8 +5640,8 @@ body.reels-cinema-mode .reels-desktop-nav-dock .desktop-dock-btn {
     height: 46px !important;
     border-radius: 12px !important;
     background: rgba(14, 16, 22, 0.72) !important;
-    backdrop-filter: blur(14px) !important;
-    -webkit-backdrop-filter: blur(14px) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
     color: rgba(255, 255, 255, 0.90) !important;
@@ -5665,4 +5661,2502 @@ body.reels-cinema-mode .reels-theater-exit-btn {
     visibility: visible !important;
     pointer-events: auto !important;
     transform: translate3d(0, 0, 0) scale(1) !important;
+}
+
+
+/* ==========================================================================
+   EXTRACTED FROM views/reels.ejs (Cacheable External Bundle — GPU Optimized)
+   ========================================================================== */
+
+        /* 🚀 CLIPPED IFRAME GEOMETRY: Đẩy tiêu đề (top -65px) & logo YouTube/Shorts (bottom clip 90px) ra ngoài cho dọc 9:16 */
+        .reels-global-player-host iframe,
+        .reels-viewport.is-tab-reel .reels-global-player-host iframe {
+            position: absolute !important;
+            top: -65px !important;
+            left: 0 !important;
+            width: 100% !important;
+            min-width: 100% !important;
+            height: calc(100% + 155px) !important;
+            min-height: calc(100% + 155px) !important;
+            transform: none !important;
+            border: none !important;
+        }
+        /* 🛡️ TẮT HOÀN TOÀN LỚP PHỦ GÓC DƯỚI TRÊN MÀN DỌC / MOBILE */
+        .reels-global-player-host::after {
+            display: none !important;
+            content: none !important;
+        }
+        /* 📱 TIKTOK-STYLE SEAMLESS OVERLAYS: Gradient nhẹ nhàng mượt mà, video sáng trong suốt */
+        .reel-top-mask {
+            display: none !important;
+        }
+        .reel-bottom-mask {
+            height: 140px !important;
+            background: linear-gradient(0deg,
+                rgba(6, 8, 15, 0.82) 0%,
+                rgba(6, 8, 15, 0.4) 45%,
+                transparent 100%
+            ) !important;
+            z-index: 5 !important;
+            pointer-events: none !important;
+        }
+        /* 🌟 VÙNG XEM VIDEO: 100% trong suốt, video sáng trong và sắc nét */
+        .reel-gradient-overlay {
+            background: transparent !important;
+            display: none !important;
+        }
+
+
+        .reels-actions-bar {
+            position: absolute !important;
+            right: 6px !important;
+            left: auto !important;
+            bottom: 125px !important;
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: center !important;
+            gap: 13px !important;
+            z-index: 35 !important;
+        }
+        .reel-bottom-info {
+            position: relative !important;
+            z-index: 20 !important;
+            padding: 0 12px 6px !important;
+            margin-right: 54px !important;
+            margin-left: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 6px !important;
+        }
+        .reels-desktop-action-dock {
+            display: none !important;
+        }
+        .reels-desktop-nav-dock {
+            display: none !important;
+        }
+
+        /* 🖥️ DESKTOP (≥ 1024px): 
+           - Bên TRÁI ngoài màn chiếu: Cụm thao tác (Avatar +, Like, Comment, Lưu, Share, Tốc độ)
+           - Bên PHẢI ngoài màn chiếu: Cụm điều hướng (Lên, Xuống, Xoay khung hình)
+           - Trong màn chiếu video: 100% gọn gàng sạch sẽ */
+        @media (min-width: 1024px) {
+            .reels-desktop-action-dock {
+                display: flex !important;
+                position: absolute !important;
+                right: calc(50% + 220px + 20px) !important;
+                left: auto !important;
+                top: 50% !important;
+                transform: translateY(-50%) !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                gap: 16px !important;
+                z-index: 60 !important;
+            }
+            .reels-desktop-nav-dock {
+                display: flex !important;
+                position: absolute !important;
+                left: calc(50% + 220px + 20px) !important;
+                right: auto !important;
+                top: 50% !important;
+                transform: translateY(-50%) !important;
+                flex-direction: column !important;
+                gap: 16px !important;
+                z-index: 60 !important;
+            }
+            .reels-actions-bar {
+                display: none !important; /* Ẩn cụm nút bên trong video trên desktop */
+            }
+            .reel-bottom-info {
+                margin-right: 14px !important;
+                margin-left: 0 !important;
+            }
+        }
+        .reel-action-btn {
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: center !important;
+            background: transparent !important;
+            border: none !important;
+            color: rgba(255, 255, 255, 0.92) !important;
+            cursor: pointer !important;
+            text-decoration: none !important;
+            transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease !important;
+            padding: 0 !important;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .reel-action-btn:hover .action-circle-icon {
+                background: rgba(255, 255, 255, 0.09) !important;
+                box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+                transform: translateY(-0.5px) scale(1.03) !important;
+            }
+        }
+        .reel-action-btn:active {
+            transform: scale(0.93) !important;
+        }
+        .reel-action-btn:focus-visible .action-circle-icon {
+            outline: none !important;
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45) !important;
+        }
+        .reel-avatar-btn {
+            position: relative !important;
+            margin-bottom: 8px !important;
+            text-decoration: none !important;
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: center !important;
+        }
+        .reel-avatar-disc {
+            width: 48px !important;
+            height: 48px !important;
+            border-radius: 50% !important;
+            border: 2px solid #ffffff !important;
+            overflow: hidden !important;
+            background: #111728 !important;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7), 0 0 10px rgba(255, 255, 255, 0.25) !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            position: relative !important;
+            transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease !important;
+        }
+        .reel-avatar-btn:hover .reel-avatar-disc {
+            transform: scale(1.08) !important;
+            border-color: #ff2b54 !important;
+            box-shadow: 0 4px 18px rgba(255, 43, 84, 0.6) !important;
+        }
+        .reel-avatar-disc img {
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover !important;
+            border-radius: 50% !important;
+            transform: scale(1.22) !important;
+            display: block !important;
+        }
+        .reel-avatar-plus-badge {
+            position: absolute !important;
+            bottom: -9px !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            width: 25px !important;
+            height: 25px !important;
+            border-radius: 50% !important;
+            background: linear-gradient(135deg, #ff2b54 0%, #ff1744 100%) !important;
+            border: none !important; /* ⚡ BỎ HOÀN TOÀN VIỀN ĐEN */
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            box-shadow: 0 3px 12px rgba(255, 43, 84, 0.85) !important;
+            z-index: 10 !important;
+            transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease !important;
+        }
+        .reel-avatar-btn:hover .reel-avatar-plus-badge {
+            transform: translateX(-50%) scale(1.15) !important;
+            box-shadow: 0 0 16px rgba(255, 43, 84, 1) !important;
+        }
+        .reel-avatar-plus-badge svg {
+            width: 14px !important;
+            height: 14px !important;
+            stroke: #ffffff !important;
+            stroke-width: 3.5 !important;
+        }
+        .action-circle-icon {
+            width: 42px !important;
+            height: 42px !important;
+            border-radius: 10px !important;
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65)) !important;
+            transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+        }
+        .action-circle-icon svg {
+            width: 28px !important;
+            height: 28px !important;
+            stroke: #ffffff !important;
+            color: #ffffff !important;
+            display: block !important;
+        }
+        .action-circle-icon svg.like-icon,
+        .action-circle-icon svg[fill="currentColor"] {
+            fill: #ffffff !important;
+        }
+        .action-label {
+            font-size: 11px !important;
+            font-weight: 700 !important;
+            margin-top: 1px !important;
+            color: #ffffff !important;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95) !important;
+            letter-spacing: -0.01em !important;
+        }
+        .btn-like.liked .action-circle-icon svg {
+            fill: #ff2b54 !important;
+            color: #ff2b54 !important;
+            stroke: #ff2b54 !important;
+            filter: drop-shadow(0 0 14px rgba(255, 43, 84, 0.85)) !important;
+        }
+        .btn-like.liked .action-label {
+            color: #ff2b54 !important;
+        }
+        .btn-bookmark.saved .action-circle-icon svg {
+            fill: #fcd576 !important;
+            color: #fcd576 !important;
+            stroke: #fcd576 !important;
+            filter: drop-shadow(0 0 12px rgba(252, 213, 118, 0.8)) !important;
+        }
+        .btn-bookmark.saved .action-label {
+            color: #fcd576 !important;
+        }
+        .btn-watch-movie {
+            display: none !important;
+        }
+        .sidebar-last-watched-card::before {
+            display: none !important;
+            content: none !important;
+        }
+        /* 🎨 SIDEBAR BALANCED STYLES & UNIFORM 2-COLUMN GRID SYSTEM */
+        .sidebar-scrollable-content {
+            padding: 8px 12px 24px !important;
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 14px !important;
+        }
+        .sidebar-nav-section {
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 5px !important;
+        }
+        .sidebar-section-title {
+            font-size: 10.5px !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.07em !important;
+            font-weight: 800 !important;
+            color: #64748b !important;
+            padding: 4px 6px 2px !important;
+            margin: 0 !important;
+            line-height: 1.2 !important;
+        }
+        .sidebar-nav-group {
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 3px !important;
+            margin: 0 !important;
+        }
+        .sidebar-nav-item {
+            display: flex !important;
+            align-items: center !important;
+            gap: 11px !important;
+            height: 38px !important;
+            padding: 0 10px !important;
+            border-radius: 9px !important;
+            color: #94a3b8 !important;
+            text-decoration: none !important;
+            font-size: 13px !important;
+            font-weight: 600 !important;
+            transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+            border: 1px solid transparent !important;
+            box-sizing: border-box !important;
+            width: 100% !important;
+        }
+        .sidebar-nav-item:hover {
+            background: rgba(255, 255, 255, 0.05) !important;
+            color: #ffffff !important;
+            transform: translateX(2px) !important;
+        }
+        .sidebar-nav-item.active {
+            background: rgba(255, 43, 84, 0.12) !important;
+            color: #ffffff !important;
+            border: 1px solid rgba(255, 43, 84, 0.35) !important;
+            border-radius: 9px !important;
+            box-shadow: 0 2px 12px rgba(255, 43, 84, 0.18) !important;
+            font-weight: 700 !important;
+            transform: none !important;
+        }
+        .sidebar-nav-item.active .sidebar-nav-icon {
+            filter: drop-shadow(0 0 6px rgba(255, 43, 84, 0.6)) !important;
+        }
+        .sidebar-nav-item.active span {
+            color: #ffffff !important;
+        }
+
+        /* 🎬 MINI LAST-WATCHED CARD */
+        .sidebar-last-watched-card {
+            width: 100% !important;
+            box-sizing: border-box !important;
+            margin: 3px 0 2px 0 !important;
+            padding: 7px 9px !important;
+            border-radius: 9px !important;
+            background: rgba(14, 165, 233, 0.08) !important;
+            border: 1px solid rgba(56, 189, 248, 0.22) !important;
+        }
+
+        /* 🎯 THỂ LOẠI HOT: 2 CỘT CÂN ĐỐI 100% (KHÔNG CÒN MỤC DÀI MỤC NGẮN) */
+        .sidebar-tags-grid {
+            display: grid !important;
+            grid-template-columns: repeat(2, 1fr) !important;
+            gap: 7px !important;
+            padding: 0 !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+        }
+        .sidebar-tag-item {
+            display: flex !important;
+            align-items: center !important;
+            gap: 7px !important;
+            height: 35px !important;
+            padding: 0 9px !important;
+            border-radius: 8px !important;
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            text-decoration: none !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+            border: 1px solid transparent !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
+        }
+        .sidebar-tag-item .tag-dot {
+            width: 6px !important;
+            height: 6px !important;
+            border-radius: 50% !important;
+            flex-shrink: 0 !important;
+        }
+        .sidebar-tag-item .tag-name {
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            flex: 1 !important;
+        }
+        .sidebar-tag-item.tag-action {
+            background: rgba(239, 68, 68, 0.1) !important;
+            border-color: rgba(239, 68, 68, 0.2) !important;
+            color: #fca5a5 !important;
+        }
+        .sidebar-tag-item.tag-action:hover, .sidebar-tag-item.tag-action.active {
+            background: rgba(239, 68, 68, 0.22) !important;
+            border-color: rgba(239, 68, 68, 0.5) !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 10px rgba(239, 68, 68, 0.3) !important;
+        }
+        .sidebar-tag-item.tag-romance {
+            background: rgba(244, 63, 94, 0.1) !important;
+            border-color: rgba(244, 63, 94, 0.2) !important;
+            color: #fda4af !important;
+        }
+        .sidebar-tag-item.tag-romance:hover, .sidebar-tag-item.tag-romance.active {
+            background: rgba(244, 63, 94, 0.22) !important;
+            border-color: rgba(244, 63, 94, 0.5) !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 10px rgba(244, 63, 94, 0.3) !important;
+        }
+        .sidebar-tag-item.tag-historical {
+            background: rgba(245, 158, 11, 0.1) !important;
+            border-color: rgba(245, 158, 11, 0.2) !important;
+            color: #fde68a !important;
+        }
+        .sidebar-tag-item.tag-historical:hover, .sidebar-tag-item.tag-historical.active {
+            background: rgba(245, 158, 11, 0.22) !important;
+            border-color: rgba(245, 158, 11, 0.5) !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.3) !important;
+        }
+        .sidebar-tag-item.tag-horror {
+            background: rgba(168, 85, 247, 0.1) !important;
+            border-color: rgba(168, 85, 247, 0.2) !important;
+            color: #d8b4fe !important;
+        }
+        .sidebar-tag-item.tag-horror:hover, .sidebar-tag-item.tag-horror.active {
+            background: rgba(168, 85, 247, 0.22) !important;
+            border-color: rgba(168, 85, 247, 0.5) !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 10px rgba(168, 85, 247, 0.3) !important;
+        }
+        .sidebar-tag-item.tag-comedy {
+            background: rgba(234, 179, 8, 0.1) !important;
+            border-color: rgba(234, 179, 8, 0.2) !important;
+            color: #fef08a !important;
+        }
+        .sidebar-tag-item.tag-comedy:hover, .sidebar-tag-item.tag-comedy.active {
+            background: rgba(234, 179, 8, 0.22) !important;
+            border-color: rgba(234, 179, 8, 0.5) !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 10px rgba(234, 179, 8, 0.3) !important;
+        }
+        .sidebar-tag-item.tag-scifi {
+            background: rgba(16, 185, 129, 0.1) !important;
+            border-color: rgba(16, 185, 129, 0.2) !important;
+            color: #6ee7b7 !important;
+        }
+        .sidebar-tag-item.tag-scifi:hover, .sidebar-tag-item.tag-scifi.active {
+            background: rgba(16, 185, 129, 0.22) !important;
+            border-color: rgba(16, 185, 129, 0.5) !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 10px rgba(16, 185, 129, 0.3) !important;
+        }
+        .sidebar-tag-item.tag-psychological {
+            background: rgba(99, 102, 241, 0.1) !important;
+            border-color: rgba(99, 102, 241, 0.2) !important;
+            color: #c7d2fe !important;
+        }
+        .sidebar-tag-item.tag-psychological:hover, .sidebar-tag-item.tag-psychological.active {
+            background: rgba(99, 102, 241, 0.22) !important;
+            border-color: rgba(99, 102, 241, 0.5) !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 10px rgba(99, 102, 241, 0.3) !important;
+        }
+        .sidebar-tag-item.tag-martial {
+            background: rgba(249, 115, 22, 0.1) !important;
+            border-color: rgba(249, 115, 22, 0.2) !important;
+            color: #fed7aa !important;
+        }
+        .sidebar-tag-item.tag-martial:hover, .sidebar-tag-item.tag-martial.active {
+            background: rgba(249, 115, 22, 0.22) !important;
+            border-color: rgba(249, 115, 22, 0.5) !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 10px rgba(249, 115, 22, 0.3) !important;
+        }
+
+        /* 🌐 QUỐC GIA: 2 CỘT CÂN ĐỐI 100% (MA TRẬN 3x2 HOÀN HẢO) */
+        .sidebar-countries-grid {
+            display: grid !important;
+            grid-template-columns: repeat(2, 1fr) !important;
+            gap: 7px !important;
+            padding: 0 !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+        }
+        .sidebar-country-pill {
+            display: flex !important;
+            align-items: center !important;
+            gap: 7px !important;
+            height: 35px !important;
+            padding: 0 9px !important;
+            border-radius: 8px !important;
+            background: rgba(255, 255, 255, 0.03) !important;
+            border: 1px solid rgba(255, 255, 255, 0.07) !important;
+            color: #cbd5e1 !important;
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            text-decoration: none !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+            transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
+            white-space: nowrap !important;
+        }
+        .sidebar-country-pill:hover {
+            background: rgba(255, 255, 255, 0.08) !important;
+            border-color: rgba(255, 255, 255, 0.18) !important;
+            color: #ffffff !important;
+            transform: translateY(-1px) !important;
+        }
+        .sidebar-country-pill .country-code {
+            font-size: 9px !important;
+            font-weight: 800 !important;
+            padding: 1px 4.5px !important;
+            border-radius: 4px !important;
+            line-height: 1.1 !important;
+            letter-spacing: 0.02em !important;
+            flex-shrink: 0 !important;
+        }
+        .sidebar-country-pill .country-name {
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            flex: 1 !important;
+        }
+        .code-kr { background: rgba(59, 130, 246, 0.15) !important; color: #60a5fa !important; border: 1px solid rgba(59, 130, 246, 0.3) !important; }
+        .code-cn { background: rgba(239, 68, 68, 0.15) !important; color: #f87171 !important; border: 1px solid rgba(239, 68, 68, 0.3) !important; }
+        .code-us { background: rgba(16, 185, 129, 0.15) !important; color: #34d399 !important; border: 1px solid rgba(16, 185, 129, 0.3) !important; }
+        .code-th { background: rgba(245, 158, 11, 0.15) !important; color: #fbbf24 !important; border: 1px solid rgba(245, 158, 11, 0.3) !important; }
+        .code-jp { background: rgba(236, 72, 153, 0.15) !important; color: #f472b6 !important; border: 1px solid rgba(236, 72, 153, 0.3) !important; }
+        .code-vn { background: rgba(220, 38, 38, 0.15) !important; color: #fca5a5 !important; border: 1px solid rgba(220, 38, 38, 0.3) !important; }
+
+        /* 🧭 KHÁM PHÁ: 2 CỘT CÂN ĐỐI 100% NHƯ THỂ LOẠI HOT VÀ QUỐC GIA */
+        .sidebar-explore-grid {
+            display: grid !important;
+            grid-template-columns: repeat(2, 1fr) !important;
+            gap: 7px !important;
+            padding: 0 !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+        }
+        .sidebar-explore-item {
+            display: flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            height: 36px !important;
+            padding: 0 10px !important;
+            border-radius: 8px !important;
+            background: rgba(255, 255, 255, 0.035) !important;
+            border: 1px solid rgba(255, 255, 255, 0.065) !important;
+            color: #cbd5e1 !important;
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            text-decoration: none !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
+        }
+        .sidebar-explore-item:hover {
+            background: rgba(255, 255, 255, 0.08) !important;
+            border-color: rgba(255, 255, 255, 0.18) !important;
+            color: #ffffff !important;
+            transform: translateY(-1px) !important;
+        }
+        .sidebar-explore-item .explore-icon {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            width: 17px !important;
+            height: 17px !important;
+            flex-shrink: 0 !important;
+        }
+        .sidebar-explore-item .explore-icon svg {
+            width: 16px !important;
+            height: 16px !important;
+            display: block !important;
+        }
+        .sidebar-explore-item .explore-label {
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            flex: 1 !important;
+        }
+
+        /* 🎬 ULTRA-SMOOTH THEATER / FULLSCREEN MODE (Cinema 2026) */
+        .reels-theater-exit-btn {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            position: fixed !important;
+            top: 18px !important;
+            left: 24px !important;
+            z-index: 90 !important;
+            padding: 8px 14px !important;
+            border-radius: 10px !important;
+            background: rgba(14, 16, 22, 0.84) !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
+            color: rgba(255, 255, 255, 0.92) !important;
+            font-size: 12.5px !important;
+            font-weight: 700 !important;
+            cursor: pointer !important;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5) !important;
+            opacity: 0 !important;
+            visibility: hidden !important;
+            pointer-events: none !important;
+            transform: translate3d(0, -12px, 0) scale(0.94) !important;
+            transition: opacity 220ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1), visibility 220ms ease, background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease !important;
+            will-change: transform, opacity !important;
+        }
+        body.reels-theater-mode .reels-theater-exit-btn {
+            opacity: 1 !important;
+            visibility: visible !important;
+            pointer-events: auto !important;
+            transform: translate3d(0, 0, 0) scale(1) !important;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            body.reels-theater-mode .reels-theater-exit-btn:hover {
+                background: rgba(255, 255, 255, 0.11) !important;
+                border-color: rgba(255, 255, 255, 0.2) !important;
+                color: #ffffff !important;
+                transform: translate3d(0, -0.5px, 0) scale(1.02) !important;
+                box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.55) !important;
+            }
+        }
+        body.reels-theater-mode .reels-theater-exit-btn kbd {
+            font-size: 10px !important;
+            padding: 1px 5px !important;
+            background: rgba(255, 255, 255, 0.12) !important;
+            border-radius: 4px !important;
+            font-family: monospace !important;
+            color: #cbd5e1 !important;
+        }
+
+        /* 🚀 High-Performance GPU Transitions for Desktop 3-Column Layout (Zero-Jank 60-120FPS GPU Acceleration) */
+        .reels-desktop-sidebar {
+            width: 280px !important;
+            min-width: 280px !important;
+            max-width: 280px !important;
+            flex-shrink: 0 !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            box-sizing: border-box !important;
+            contain: layout paint !important;
+            will-change: transform, opacity !important;
+            transform: translate3d(0, 0, 0) !important;
+            backface-visibility: hidden !important;
+            transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
+                        opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        }
+        .reels-desktop-info-panel {
+            width: 360px !important;
+            min-width: 360px !important;
+            max-width: 360px !important;
+            flex-shrink: 0 !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            box-sizing: border-box !important;
+            contain: layout paint !important;
+            will-change: transform, opacity !important;
+            transform: translate3d(0, 0, 0) !important;
+            backface-visibility: hidden !important;
+            transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
+                        opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        }
+        .reels-main-container {
+            flex: 1 1 auto;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            will-change: auto;
+            transition: max-width 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
+                        padding 0.36s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        }
+        .reels-viewport {
+            transform: translateZ(0) !important;
+            backface-visibility: hidden !important;
+            will-change: transform!important;
+            transition: width 0.36s cubic-bezier(0.16, 1, 0.3, 1),
+                        max-width 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
+                        height 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
+                        max-height 0.36s cubic-bezier(0.16, 1, 0.3, 1),
+                        border-radius 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
+                        box-shadow 0.36s ease,
+                        transform 0.36s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        }
+        .reels-global-player-host iframe {
+            border: none !important;
+            will-change: transform !important;
+            transform: translateZ(0) !important;
+        }
+        .reels-desktop-action-dock {
+            will-change: transform, opacity!important;
+            transition: left 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
+                        right 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
+                        transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
+                        opacity 0.25s ease !important;
+        }
+        .reels-desktop-nav-dock {
+            will-change: transform, opacity!important;
+            transition: right 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
+                        left 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
+                        transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
+                        opacity 0.25s ease !important;
+        }
+
+        /* 🔄 Aspect Rotate & Fullscreen Buttons Micro-Interactions (Cinema 2026 Squircle Glass) */
+        #reels-aspect-btn,
+        #reels-fullscreen-btn {
+            position: relative !important;
+            overflow: hidden !important;
+            border-radius: 12px !important;
+            transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), 
+                        background-color 150ms ease, 
+                        border-color 150ms ease, 
+                        box-shadow 150ms ease, 
+                        color 150ms ease !important;
+            will-change: transform !important;
+            user-select: none !important;
+            -webkit-tap-highlight-color: transparent !important;
+        }
+        #reels-aspect-btn::before,
+        #reels-fullscreen-btn::before {
+            display: none !important;
+            content: none !important;
+        }
+
+        #reels-fullscreen-btn.is-animating {
+            animation: dockBtnPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        #reels-fullscreen-btn.fullscreen-active {
+            background: rgba(255, 43, 84, 0.16) !important;
+            border-color: rgba(255, 43, 84, 0.48) !important;
+            color: #ff5c7c !important;
+            box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 4px 14px rgba(0, 0, 0, 0.38) !important;
+        }
+        #reels-fullscreen-btn svg {
+            transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), stroke 150ms ease !important;
+            will-change: transform !important;
+        }
+        #reels-fullscreen-btn.fullscreen-active svg {
+            transform: scale(1.03);
+        }
+
+        #reels-aspect-btn.is-rotating {
+            animation: dockRotateInertia 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        #reels-aspect-btn.is-active,
+        body.reels-cinema-mode #reels-aspect-btn {
+            background: rgba(245, 158, 11, 0.16) !important;
+            border-color: rgba(245, 158, 11, 0.48) !important;
+            color: #fbbf24 !important;
+            box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 4px 14px rgba(0, 0, 0, 0.38) !important;
+        }
+        #reels-aspect-btn svg {
+            transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), stroke 150ms ease !important;
+            will-change: transform !important;
+        }
+        body.reels-cinema-mode #reels-aspect-btn svg {
+            transform: rotate(180deg);
+        }
+
+        /* 🌟 When Theater Mode is Active: Smooth Flex Glide */
+        body.reels-theater-mode .reels-desktop-sidebar,
+        body.reels-cinema-mode .reels-desktop-sidebar {
+            width: 0 !important;
+            min-width: 0 !important;
+            max-width: 0 !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+            overflow: hidden !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            border: none !important;
+            transform: translate3d(-105%, 0, 0) !important;
+        }
+        body.reels-theater-mode .reels-desktop-info-panel,
+        body.reels-cinema-mode .reels-desktop-info-panel {
+            width: 0 !important;
+            min-width: 0 !important;
+            max-width: 0 !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+            overflow: hidden !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            border: none !important;
+            transform: translate3d(105%, 0, 0) !important;
+        }
+        body.reels-theater-mode .reels-main-container {
+            width: 100vw !important;
+            max-width: 100vw !important;
+            padding: 0 !important;
+            display: flex !important;
+            justify-content: center !important;
+            align-items: center !important;
+        }
+        body.reels-theater-mode:not(.reels-cinema-mode) .reels-viewport {
+            width: 100% !important;
+            max-width: min(530px, 48vw) !important;
+            height: min(96vh, 920px) !important;
+            border-radius: 28px !important;
+            box-shadow: 0 30px 100px rgba(0, 0, 0, 0.98), 0 0 60px rgba(0, 0, 0, 0.7) !important;
+            border: 1.5px solid rgba(255, 255, 255, 0.18) !important;
+            margin: 0 auto !important;
+        }
+        body.reels-theater-mode.reels-cinema-mode .reels-viewport {
+            width: min(1200px, 94vw) !important;
+            max-width: min(1200px, 94vw) !important;
+            height: min(675px, 92vh) !important;
+            max-height: 92vh !important;
+            aspect-ratio: 16 / 9 !important;
+            border-radius: 24px !important;
+            box-shadow: 0 30px 100px rgba(0, 0, 0, 0.98), 0 0 60px rgba(255, 43, 84, 0.25) !important;
+            border: 1.5px solid rgba(255, 255, 255, 0.2) !important;
+            margin: 0 auto !important;
+        }
+        /* Dời cụm thao tác (Action Dock) qua BÊN PHẢI sát cạnh khung hình reels */
+        body.reels-theater-mode:not(.reels-cinema-mode) .reels-desktop-action-dock {
+            display: flex !important;
+            position: absolute !important;
+            left: calc(50% + min(265px, 24vw) + 18px) !important;
+            right: auto !important;
+            top: 50% !important;
+            transform: translateY(-50%) translateZ(0) !important;
+            flex-direction: column !important;
+            align-items: center !important;
+            gap: 16px !important;
+            z-index: 70 !important;
+        }
+        /* Dời cụm điều hướng (Navigation Dock) ra BÊN PHẢI GÓC MÀN HÌNH */
+        body.reels-theater-mode .reels-desktop-nav-dock {
+            display: flex !important;
+            position: fixed !important;
+            right: 28px !important;
+            left: auto !important;
+            top: 50% !important;
+            transform: translateY(-50%) translateZ(0) !important;
+            flex-direction: column !important;
+            gap: 16px !important;
+            z-index: 75 !important;
+        }
+        body.reels-theater-mode .reels-desktop-nav-dock .desktop-dock-btn {
+            width: 46px !important;
+            height: 46px !important;
+            border-radius: 12px !important;
+            background: rgba(14, 16, 22, 0.72) !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
+            color: rgba(255, 255, 255, 0.90) !important;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            body.reels-theater-mode .reels-desktop-nav-dock .desktop-dock-btn:hover {
+                background: rgba(255, 255, 255, 0.10) !important;
+                border-color: rgba(255, 255, 255, 0.20) !important;
+                box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 20px rgba(0, 0, 0, 0.5) !important;
+                color: #ffffff !important;
+                transform: translateY(-0.5px) scale(1.03) !important;
+            }
+        }
+        #reels-fullscreen-btn.fullscreen-active {
+            background: rgba(255, 43, 84, 0.16) !important;
+            border-color: rgba(255, 43, 84, 0.48) !important;
+            color: #ff5c7c !important;
+            box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 4px 14px rgba(0, 0, 0, 0.38) !important;
+        }
+
+        /* 🎬 16:9 CINEMA LANDSCAPE MODE (RẠP CHIẾU NẰM NGANG CHUẨN 16:9 CHO DESKTOP) */
+        body.reels-cinema-mode .reels-main-container {
+            width: 100vw !important;
+            max-width: 100vw !important;
+            padding: 0 30px !important;
+            display: flex !important;
+            justify-content: center !important;
+            align-items: center !important;
+        }
+        body.reels-cinema-mode .reels-viewport,
+        .reels-viewport.mode-16-9 {
+            width: min(960px, 80vw) !important;
+            max-width: min(960px, 80vw) !important;
+            height: min(540px, calc(min(960px, 80vw) * 9 / 16)) !important;
+            max-height: 82vh !important;
+            aspect-ratio: 16 / 9 !important;
+            border-radius: 24px !important;
+            box-shadow: 0 25px 80px rgba(0, 0, 0, 0.95), 0 0 50px rgba(255, 43, 84, 0.15) !important;
+            border: 1.5px solid rgba(255, 255, 255, 0.18) !important;
+            margin: 0 auto !important;
+            overflow: hidden !important;
+        }
+        body.reels-cinema-mode .reels-global-player-host iframe,
+        .reels-viewport.mode-16-9 .reels-global-player-host iframe {
+            position: absolute !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 100% !important;
+            min-width: 100% !important;
+            height: 100% !important;
+            min-height: 100% !important;
+            transform: none !important;
+            border: none !important;
+        }
+        body.reels-cinema-mode .reels-global-player-host::after,
+        .reels-viewport.mode-16-9 .reels-global-player-host::after {
+            display: none !important;
+            content: none !important;
+        }
+        /* ⏱️ Precision 10s YouTube Logo Shield (CHỈ BẬT TRÊN MÀN 16:9, NẰM DƯỚI THANH TIẾN TRÌNH) */
+        .reels-yt-logo-shield {
+            display: none !important;
+        }
+        .reels-viewport.mode-16-9 .reels-yt-logo-shield,
+        body.reels-cinema-mode .reels-yt-logo-shield {
+            display: block !important;
+            position: absolute !important;
+            bottom: 0 !important;
+            right: 0 !important;
+            width: 165px !important;
+            height: 62px !important;
+            background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(15, 18, 24, 0.22) 25%, rgba(10, 12, 16, 0.58) 60%, rgba(5, 6, 10, 0.82) 100%) !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            border-bottom-right-radius: 24px !important;
+            border-top-left-radius: 16px !important;
+            z-index: 5 !important;
+            pointer-events: none !important;
+            opacity: 1;
+            visibility: visible;
+            transition: opacity 0.8s ease, visibility 0.8s ease !important;
+        }
+        .reels-yt-logo-shield.is-hidden {
+            opacity: 0 !important;
+            visibility: hidden !important;
+            pointer-events: none !important;
+        }
+        .reels-watermark-cover {
+            display: none !important;
+        }
+        /* 🛡️ Tránh tràn chữ / dính chữ vào các nút Chia Sẻ, Like ở bên phải */
+        body.reels-cinema-mode .reel-bottom-info,
+        .reels-viewport.mode-16-9 .reel-bottom-info {
+            max-width: min(650px, calc(100% - 240px)) !important;
+            margin-right: auto !important;
+            padding-right: 0 !important;
+        }
+        body.reels-cinema-mode .reel-caption-text,
+        .reels-viewport.mode-16-9 .reel-caption-text {
+            max-width: 100% !important;
+            white-space: normal !important;
+            display: -webkit-box !important;
+            -webkit-line-clamp: 2 !important;
+            -webkit-box-orient: vertical !important;
+            overflow: hidden !important;
+            word-break: break-word !important;
+        }
+        body.reels-cinema-mode .reels-viewport .reels-top-bar,
+        .reels-viewport.mode-16-9 .reels-top-bar {
+            height: 48px !important;
+            padding: 0 14px !important;
+        }
+        body.reels-cinema-mode .reels-viewport .reel-thumb-cover,
+        .reels-viewport.mode-16-9 .reel-thumb-cover {
+            background-size: contain !important;
+            background-position: center !important;
+            background-color: #000000 !important;
+        }
+        /* Dời cụm thao tác (Action Dock) sát bên phải cạnh khung hình 16:9 */
+        body.reels-cinema-mode .reels-desktop-action-dock {
+            display: flex !important;
+            position: absolute !important;
+            left: calc(50% + min(480px, 40vw) + 16px) !important;
+            right: auto !important;
+            top: 50% !important;
+            transform: translateY(-50%) translateZ(0) !important;
+            flex-direction: column !important;
+            align-items: center !important;
+            gap: 14px !important;
+            z-index: 70 !important;
+        }
+        /* Dời cụm điều hướng (Navigation Dock) ra BÊN PHẢI GÓC MÀN HÌNH */
+        body.reels-cinema-mode .reels-desktop-nav-dock {
+            display: flex !important;
+            position: fixed !important;
+            right: 24px !important;
+            left: auto !important;
+            top: 50% !important;
+            transform: translateY(-50%) translateZ(0) !important;
+            flex-direction: column !important;
+            gap: 14px !important;
+            z-index: 75 !important;
+        }
+        body.reels-cinema-mode .reels-desktop-nav-dock .desktop-dock-btn {
+            width: 46px !important;
+            height: 46px !important;
+            border-radius: 12px !important;
+            background: rgba(14, 16, 22, 0.72) !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
+            color: rgba(255, 255, 255, 0.90) !important;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            body.reels-cinema-mode .reels-desktop-nav-dock .desktop-dock-btn:hover {
+                background: rgba(255, 255, 255, 0.10) !important;
+                border-color: rgba(255, 255, 255, 0.20) !important;
+                box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 20px rgba(0, 0, 0, 0.5) !important;
+                color: #ffffff !important;
+                transform: translateY(-0.5px) scale(1.03) !important;
+            }
+        }
+        body.reels-cinema-mode .reels-theater-exit-btn {
+            opacity: 1 !important;
+            visibility: visible !important;
+            pointer-events: auto !important;
+            transform: translate3d(0, 0, 0) scale(1) !important;
+        }
+
+        /* 🖼️ UNIFIED LUXURY CINEMATIC HERO POSTER CARD */
+        .reels-desktop-info-panel .info-panel-poster-wrap,
+        .info-panel-poster-wrap {
+            position: relative !important;
+            width: 100% !important;
+            min-height: 268px !important;
+            height: auto !important;
+            border-radius: 22px !important;
+            overflow: hidden !important;
+            margin-bottom: 14px !important;
+            border: 1px solid rgba(255, 255, 255, 0.14) !important;
+            box-shadow: 0 20px 48px -10px rgba(0, 0, 0, 0.85), 0 0 24px rgba(245, 158, 11, 0.08), inset 0 1px 1.5px rgba(255, 255, 255, 0.35) !important;
+            background: #080c16 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: space-between !important;
+            padding: 14px !important;
+            box-sizing: border-box !important;
+            flex-shrink: 0 !important;
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.4s ease, box-shadow 0.4s ease !important;
+        }
+        .info-panel-poster-wrap::before {
+            content: '' !important;
+            position: absolute !important;
+            inset: 0 !important;
+            border-radius: 22px !important;
+            pointer-events: none !important;
+            z-index: 3 !important;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.02) 28%, transparent 55%) !important;
+        }
+        .info-panel-poster-wrap::after {
+            content: '' !important;
+            position: absolute !important;
+            inset: 0 !important;
+            background: linear-gradient(180deg, rgba(8, 12, 22, 0.5) 0%, rgba(8, 12, 22, 0.08) 28%, rgba(8, 12, 22, 0.72) 62%, rgba(8, 12, 22, 0.98) 100%), radial-gradient(circle at 86% 88%, rgba(245, 158, 11, 0.18) 0%, transparent 55%) !important;
+            pointer-events: none !important;
+            z-index: 2 !important;
+        }
+        .info-panel-poster-img {
+            position: absolute !important;
+            inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            object-fit: cover !important;
+            object-position: center top !important;
+            z-index: 1 !important;
+            filter: brightness(0.95) contrast(1.05) !important;
+            transition: transform 0.75s cubic-bezier(0.16, 1, 0.3, 1), filter 0.75s ease !important;
+        }
+        .info-panel-poster-wrap:hover {
+            transform: translateY(-2px) !important;
+            border-color: rgba(251, 191, 36, 0.45) !important;
+            box-shadow: 0 24px 60px -10px rgba(0, 0, 0, 0.95), 0 0 36px rgba(245, 158, 11, 0.22), inset 0 1px 2px rgba(255, 255, 255, 0.55) !important;
+        }
+        .info-panel-poster-wrap:hover .info-panel-poster-img {
+            transform: scale(1.07) !important;
+            filter: brightness(1.02) contrast(1.08) !important;
+        }
+        .info-panel-badge-overlay {
+            position: relative !important;
+            top: auto !important;
+            bottom: auto !important;
+            left: auto !important;
+            display: flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            z-index: 5 !important;
+            min-height: 85px !important;
+        }
+        .info-panel-pill {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 4px !important;
+            padding: 4px 10px !important;
+            border-radius: 8px !important;
+            font-size: 11px !important;
+            font-weight: 750 !important;
+            font-family: ui-monospace, SFMono-Regular, monospace !important;
+            background: rgba(10, 14, 26, 0.72) !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            color: #f1f5f9 !important;
+            border: 1px solid rgba(255, 255, 255, 0.22) !important;
+            letter-spacing: 0.04em !important;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.2) !important;
+        }
+        .info-panel-pill.gold {
+            background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 50%, #d97706 100%) !important;
+            color: #000000 !important;
+            font-family: inherit !important;
+            font-weight: 850 !important;
+            font-size: 11px !important;
+            letter-spacing: 0.05em !important;
+            text-transform: uppercase !important;
+            border: 1px solid rgba(255, 255, 255, 0.5) !important;
+            box-shadow: 0 4px 14px rgba(245, 158, 11, 0.5), inset 0 1px 2px rgba(255, 255, 255, 0.75) !important;
+        }
+        .reels-desktop-info-panel .info-panel-hero-header,
+        .info-panel-hero-header {
+            position: relative !important;
+            z-index: 5 !important;
+            display: flex !important;
+            align-items: flex-end !important;
+            justify-content: space-between !important;
+            gap: 14px !important;
+            margin-top: 10px !important;
+            margin-bottom: 0 !important;
+            width: 100% !important;
+        }
+        .reels-desktop-info-panel .info-panel-title-block,
+        .info-panel-title-block {
+            flex: 1 !important;
+            min-width: 0 !important;
+        }
+        .reels-desktop-info-panel .info-panel-title,
+        .info-panel-title {
+            font-size: 18px !important;
+            font-weight: 850 !important;
+            color: #ffffff !important;
+            line-height: 1.3 !important;
+            margin-bottom: 6px !important;
+            letter-spacing: -0.02em !important;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 24px rgba(0, 0, 0, 0.85) !important;
+            display: -webkit-box !important;
+            -webkit-line-clamp: 2 !important;
+            -webkit-box-orient: vertical !important;
+            overflow: hidden !important;
+            transition: color 0.2s ease !important;
+        }
+        .reels-desktop-info-panel .info-panel-sub,
+        .info-panel-sub {
+            font-size: 12px !important;
+            color: #fcd34d !important;
+            font-weight: 700 !important;
+            letter-spacing: 0.02em !important;
+            margin-bottom: 0 !important;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9), 0 0 12px rgba(245, 158, 11, 0.35) !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+        }
+
+        /* 🎚️ PROGRESS BAR INTERACTIVE SCRUBBER & TIME BADGES — CINEMA 2026 PRECISION CAPSULE */
+        .reel-controls-bar {
+            user-select: none !important;
+            display: flex !important;
+            align-items: center !important;
+            gap: 10px !important;
+            padding: 6px 14px 14px 14px !important;
+            position: relative !important;
+            z-index: 50 !important;
+            width: 100% !important;
+        }
+        .reel-current-time,
+        .reel-duration {
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+            font-weight: 700 !important;
+            font-size: 11.5px !important;
+            font-variant-numeric: tabular-nums !important;
+            letter-spacing: 0.2px !important;
+            min-width: 42px !important;
+            text-align: center !important;
+            padding: 2px 7px !important;
+            border-radius: 7px !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            user-select: none !important;
+            line-height: 1.25 !important;
+        }
+        .reel-current-time {
+            color: #ffffff !important;
+            background: rgba(14, 16, 22, 0.72) !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45) !important;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75) !important;
+        }
+        .reel-duration {
+            color: rgba(255, 255, 255, 0.78) !important;
+            background: rgba(14, 16, 22, 0.68) !important;
+            border: 1px solid rgba(255, 255, 255, 0.10) !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45) !important;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75) !important;
+        }
+        .reel-progress-track {
+            flex: 1 !important;
+            height: 3px !important;
+            background: rgba(255, 255, 255, 0.22) !important;
+            border: none !important;
+            box-shadow: none !important;
+            border-radius: 999px !important;
+            position: relative !important;
+            cursor: pointer !important;
+            touch-action: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            background-clip: border-box !important;
+            transition: height 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease !important;
+        }
+        /* Expands hit target area to 35px+ for zero-fail clicks & silky dragging */
+        .reel-progress-track::before {
+            content: "" !important;
+            position: absolute !important;
+            top: -16px !important;
+            bottom: -16px !important;
+            left: 0 !important;
+            right: 0 !important;
+            cursor: pointer !important;
+            z-index: 10 !important;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .reel-progress-track:hover {
+                height: 5px !important;
+                background: rgba(255, 255, 255, 0.30) !important;
+            }
+        }
+        .reel-progress-track.scrubbing,
+        .reel-progress-track.is-scrubbing {
+            height: 5px !important;
+            background: rgba(255, 255, 255, 0.30) !important;
+        }
+        .reel-progress-buffer {
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            bottom: 0 !important;
+            height: 100% !important;
+            width: 0% !important;
+            background: rgba(255, 255, 255, 0.34) !important;
+            border-radius: 999px !important;
+            pointer-events: none !important;
+        }
+        .reel-progress-fill {
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            bottom: 0 !important;
+            height: 100% !important;
+            width: 0%;
+            background: linear-gradient(90deg, #ff2b54 0%, #ff5c7c 100%) !important;
+            box-shadow: 0 0 6px rgba(255, 43, 84, 0.3) !important;
+            border-radius: 999px !important;
+            pointer-events: none !important;
+            z-index: 5 !important;
+            will-change: auto!important;
+            transition: width 0.25s linear;
+        }
+        .reel-progress-track.scrubbing .reel-progress-fill,
+        .reel-progress-track.is-scrubbing .reel-progress-fill {
+            transition: none !important;
+        }
+        .reel-progress-thumb {
+            position: absolute !important;
+            left: 100% !important;
+            right: auto !important;
+            top: 50% !important;
+            transform: translate(-50%, -50%) scaleY(1) !important;
+            width: 4px !important;
+            height: 14px !important;
+            border-radius: 999px !important;
+            background: #ffffff !important;
+            box-shadow: 0 1px 5px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.22) !important;
+            border: none !important;
+            opacity: 0.92 !important;
+            transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1), width 150ms cubic-bezier(0.22, 1, 0.36, 1), height 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease !important;
+            pointer-events: none !important;
+            z-index: 6 !important;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .reel-progress-thumb {
+                opacity: 0 !important;
+                transform: translate(-50%, -50%) scaleY(0.55) !important;
+            }
+            .reel-progress-track:hover .reel-progress-thumb {
+                opacity: 1 !important;
+                width: 4px !important;
+                height: 14px !important;
+                transform: translate(-50%, -50%) scaleY(1) !important;
+                box-shadow: 0 1px 5px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.22) !important;
+            }
+        }
+        @media (hover: none), (pointer: coarse) {
+            .reel-progress-thumb {
+                opacity: 0.92 !important;
+                width: 3.5px !important;
+                height: 12px !important;
+                transform: translate(-50%, -50%) scaleY(1) !important;
+            }
+        }
+        .reel-progress-track.scrubbing .reel-progress-thumb,
+        .reel-progress-track.is-scrubbing .reel-progress-thumb {
+            opacity: 1 !important;
+            width: 5px !important;
+            height: 16px !important;
+            transform: translate(-50%, -50%) scaleY(1) !important;
+            background: #ffffff !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.85), 0 0 0 1.5px rgba(255, 43, 84, 0.6) !important;
+            transition: none !important;
+        }
+        .reel-hover-time {
+            position: absolute !important;
+            bottom: 16px !important;
+            transform: translateX(-50%) !important;
+            padding: 3px 8px !important;
+            border-radius: 8px !important;
+            background: rgba(14, 16, 22, 0.88) !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            color: #ffffff !important;
+            font-size: 11px !important;
+            font-weight: 700 !important;
+            font-variant-numeric: tabular-nums !important;
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace !important;
+            pointer-events: none !important;
+            opacity: 0 !important;
+            transition: opacity 150ms ease !important;
+            white-space: nowrap !important;
+            z-index: 20 !important;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45) !important;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .reel-progress-track:hover .reel-hover-time {
+                opacity: 1 !important;
+            }
+        }
+        .reel-progress-track.scrubbing .reel-hover-time,
+        .reel-progress-track.is-scrubbing .reel-hover-time {
+            opacity: 1 !important;
+        }
+
+        /* 🌟 DYNAMIC ISLAND LIQUID-GLASS STATUS TOAST — FIXED TO VIEWPORT, ALWAYS CENTERED */
+        .reels-toast {
+            position: fixed !important;          /* ← fixed = luôn căn theo viewport, không bị ảnh hưởng bởi parent */
+            top: auto !important;
+            bottom: 80px !important;
+            left: 50% !important;
+            right: auto !important;
+            transform: translate3d(-50%, 10px, 0) scale(0.96) !important;
+            transform-origin: center bottom !important;
+            width: max-content !important;
+            max-width: min(88vw, 356px) !important;
+            /* Liquid-Glass specular capsule */
+            background:
+                linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%),
+                rgba(15, 19, 28, 0.80) !important;
+            backdrop-filter: blur(10px) saturate(185%) brightness(1.06) !important;
+            -webkit-backdrop-filter: blur(10px) saturate(185%) brightness(1.06) !important;
+            border: 1px solid rgba(255, 255, 255, 0.16) !important;
+            border-radius: 9999px !important;
+            padding: 6px 15px 6px 8px !important;
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.24),
+                0 14px 36px rgba(0, 0, 0, 0.48) !important;
+            z-index: 9999 !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+            display: flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            transition:
+                opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.26s cubic-bezier(0.22, 1, 0.36, 1) !important;
+            white-space: nowrap !important;
+        }
+        .reels-toast.show {
+            opacity: 1 !important;
+            transform: translate3d(-50%, 0, 0) scale(1) !important;
+        }
+        .reels-toast.toast-detecting {
+            border-color: rgba(244, 63, 94, 0.36) !important;
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, 0.24),
+                0 14px 36px rgba(0, 0, 0, 0.54),
+                0 0 22px rgba(244, 63, 94, 0.22) !important;
+            background:
+                linear-gradient(155deg, rgba(244, 63, 94, 0.16) 0%, rgba(255, 255, 255, 0.04) 100%),
+                rgba(15, 19, 28, 0.84) !important;
+        }
+
+        /* 🚫 XÓA HOÀN TOÀN THANH CUỘN / ĐIỀU HƯỚNG BÊN TRÁI (LEFT SIDEBAR SCROLLBAR) */
+        .sidebar-scrollable-content,
+        .reels-desktop-sidebar {
+            scrollbar-width: none !important;
+            -ms-overflow-style: none !important;
+        }
+        .sidebar-scrollable-content::-webkit-scrollbar,
+        .reels-desktop-sidebar::-webkit-scrollbar {
+            display: none !important;
+            width: 0 !important;
+            height: 0 !important;
+        }
+
+        .reels-desktop-info-panel .info-panel-meta-row {
+            border-bottom: none !important;
+            padding-bottom: 0 !important;
+        }
+        .reels-desktop-info-panel .info-trending-badge {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%) !important;
+            color: #ffffff !important;
+            font-weight: 900 !important;
+            font-size: 10px !important;
+            padding: 2.5px 8px !important;
+            border-radius: 9999px !important;
+            box-shadow: 0 0 12px rgba(239, 68, 68, 0.6) !important;
+            display: inline-flex !important;
+            letter-spacing: 0.05em !important;
+            border: none !important;
+        }
+        .reels-desktop-info-panel .info-panel-related-title,
+        .reels-desktop-info-panel .info-panel-related-title span,
+        .reels-desktop-info-panel .info-related-title {
+            color: #ffffff !important;
+        }
+        .reels-desktop-info-panel .info-related-play-icon {
+            width: 32px !important;
+            height: 32px !important;
+            border-radius: 50% !important;
+            background: radial-gradient(circle at 35% 35%, rgba(252, 213, 118, 0.25), rgba(245, 158, 11, 0.1)) !important;
+            border: 1.5px solid rgba(252, 213, 118, 0.5) !important;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.3) !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            flex-shrink: 0 !important;
+            transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease !important;
+        }
+        .reels-desktop-info-panel .info-related-play-icon svg {
+            fill: #fcd576 !important;
+            filter: drop-shadow(0 0 3px rgba(252, 213, 118, 0.8)) !important;
+        }
+        .reels-desktop-info-panel .info-related-item:hover .info-related-play-icon {
+            background: linear-gradient(135deg, #fcd576, #f59e0b) !important;
+            border-color: #fcd576 !important;
+            transform: scale(1.15) !important;
+            box-shadow: 0 0 20px rgba(252, 213, 118, 0.85), 0 4px 12px rgba(0, 0, 0, 0.6) !important;
+        }
+        .reels-desktop-info-panel .info-related-item:hover .info-related-play-icon svg {
+            fill: #ffffff !important;
+            filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5)) !important;
+        }
+        .reels-desktop-info-panel .info-related-thumb {
+            border: none !important;
+        }
+
+        /* 🌟 TOP-RIGHT LUXURY CIRCULAR PLAY BUTTON OVERRIDES */
+        .info-panel-circle-play-cta {
+            display: inline-flex !important;
+            flex-direction: column !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 5px !important;
+            flex-shrink: 0 !important;
+            text-decoration: none !important;
+            cursor: pointer !important;
+            margin-top: 0 !important;
+            background: transparent !important;
+            border: none !important;
+            outline: none !important;
+            transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        }
+        .circle-play-badge {
+            position: relative !important;
+            width: 56px !important;
+            height: 56px !important;
+            border-radius: 50% !important;
+            background: radial-gradient(circle at 35% 30%, #fffbeb 0%, #fde047 25%, #f59e0b 65%, #b45309 100%) !important;
+            border: 2.5px solid rgba(255, 255, 255, 0.85) !important;
+            box-shadow: 0 8px 24px rgba(245, 158, 11, 0.6), 0 0 22px rgba(251, 191, 36, 0.5), inset 0 2px 5px rgba(255, 255, 255, 0.9), inset 0 -3px 6px rgba(180, 83, 9, 0.45) !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.28s ease, background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease !important;
+        }
+        .circle-play-triangle {
+            width: 23px !important;
+            height: 23px !important;
+            min-width: 23px !important;
+            min-height: 23px !important;
+            fill: #ffffff !important;
+            filter: drop-shadow(0 2px 4px rgba(146, 64, 14, 0.75)) !important;
+            margin-left: 3px !important;
+            transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        }
+        .circle-play-pulse {
+            position: absolute !important;
+            inset: -5px !important;
+            border-radius: 50% !important;
+            border: 2px solid rgba(251, 191, 36, 0.85) !important;
+            pointer-events: none !important;
+            animation: circlePlayPulseKey 2.2s infinite cubic-bezier(0.25, 0.46, 0.45, 0.94) !important;
+        }
+        @keyframes circlePlayPulseKey {
+            0% {
+                transform: scale(0.95);
+                opacity: 0.9;
+            }
+            50% {
+                transform: scale(1.32);
+                opacity: 0;
+            }
+            100% {
+                transform: scale(1.32);
+                opacity: 0;
+            }
+        }
+        .circle-play-text {
+            font-size: 10.5px !important;
+            font-weight: 900 !important;
+            color: #fbbf24 !important;
+            letter-spacing: 0.08em !important;
+            text-transform: uppercase !important;
+            text-align: center !important;
+            white-space: nowrap !important;
+            background: linear-gradient(135deg, #ffffff 0%, #fef08a 40%, #fbbf24 100%) !important;
+            -webkit-background-clip: text !important;
+            -webkit-text-fill-color: transparent !important;
+            filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.95)) !important;
+            transition: filter 0.25s ease !important;
+        }
+        .info-panel-circle-play-cta:hover {
+            transform: translateY(-3px) scale(1.06) !important;
+        }
+        .info-panel-circle-play-cta:hover .circle-play-badge {
+            background: radial-gradient(circle at 35% 30%, #ffffff 0%, #fef08a 30%, #fbbf24 70%, #d97706 100%) !important;
+            box-shadow: 0 12px 36px rgba(245, 158, 11, 0.85), 0 0 35px rgba(253, 224, 71, 0.85), inset 0 2px 7px #ffffff !important;
+            border-color: #ffffff !important;
+        }
+        .info-panel-circle-play-cta:hover .circle-play-triangle {
+            fill: #ffffff !important;
+            transform: scale(1.15) !important;
+        }
+        .info-panel-circle-play-cta:hover .circle-play-text {
+            filter: drop-shadow(0 0 10px rgba(251, 191, 36, 1)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.9)) !important;
+        }
+        .info-panel-circle-play-cta:active {
+            transform: translateY(0) scale(0.95) !important;
+        }
+
+        /* 📊 FULL-WIDTH SLEEK METADATA ROW & ANTI-LINE-WRAP BADGES */
+        .info-panel-meta-row {
+            display: flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            width: 100% !important;
+            flex-wrap: nowrap !important;
+            overflow: hidden !important;
+            margin-top: 2px !important;
+            margin-bottom: 14px !important;
+        }
+        .panel-rating-badge {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 5px !important;
+            padding: 4px 9px !important;
+            background: rgba(245, 158, 11, 0.14) !important;
+            border: 1px solid rgba(245, 158, 11, 0.35) !important;
+            border-radius: 8px !important;
+            white-space: nowrap !important;
+            flex-shrink: 0 !important;
+        }
+        .panel-rating-text {
+            font-size: 12px !important;
+            font-weight: 800 !important;
+            color: #fbbf24 !important;
+            white-space: nowrap !important;
+            line-height: 1 !important;
+            font-family: ui-monospace, SFMono-Regular, monospace !important;
+            letter-spacing: 0.02em !important;
+        }
+        .panel-category-pill {
+            display: inline-flex !important;
+            align-items: center !important;
+            padding: 4px 10px !important;
+            background: rgba(255, 255, 255, 0.04) !important;
+            border: 1px solid rgba(255, 255, 255, 0.09) !important;
+            border-radius: 8px !important;
+            font-size: 11.5px !important;
+            font-weight: 600 !important;
+            color: #cbd5e1 !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            flex: 1 !important;
+            min-width: 0 !important;
+        }
+        #panel-categories {
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            display: inline-block !important;
+            max-width: 100% !important;
+        }
+
+        /* Search live recognition highlight */
+        .search-match-highlight {
+            color: #fcd576 !important;
+            font-weight: 800 !important;
+            background: rgba(252, 213, 118, 0.15) !important;
+            padding: 0 2px;
+            border-radius: 3px;
+        }
+
+        /* 🚀 TIKTOK ULTRA-SMOOTH HARDWARE ACCELERATION & ZERO-LATENCY ENGINE */
+        .reels-feed {
+            position: relative !important;
+            z-index: 20 !important;
+            scroll-behavior: smooth !important;
+            scroll-snap-type: y mandatory !important;
+            overscroll-behavior-y: contain !important;
+            overscroll-behavior-x: none !important;
+            -webkit-overflow-scrolling: touch !important;
+            transform: translate3d(0, 0, 0) !important;
+            will-change: scroll-position !important;
+            touch-action: pan-y !important;
+            contain: strict !important;
+            user-select: none !important;
+            -webkit-user-select: none !important;
+        }
+        .reel-item {
+            position: relative !important;
+            width: 100% !important;
+            height: 100% !important;
+            scroll-snap-align: start !important;
+            scroll-snap-stop: always !important;
+            transform: translate3d(0, 0, 0) !important;
+            will-change: transform !important;
+            touch-action: pan-y !important;
+            contain: layout style paint !important;
+            backface-visibility: hidden !important;
+            -webkit-backface-visibility: hidden !important;
+        }
+
+        /* 📱 TỐI ƯU CỰC ĐẠI TRÊN MOBILE (<= 1024px): 120fps siêu mượt, loại bỏ triệt để giật lag */
+        @media (max-width: 1024px) {
+            .reels-feed {
+                scroll-snap-type: y mandatory !important;
+                scroll-snap-stop: always !important;
+            }
+            .reel-item {
+                content-visibility: auto !important;
+                contain-intrinsic-size: 100vh !important;
+            }
+            .reel-item.is-active,
+            .reel-item.is-near {
+                content-visibility: visible !important;
+            }
+            /* Tắt paint của các slide ở xa ngoài màn hình để giải phóng GPU và RAM */
+            .reel-item:not(.is-active):not(.is-near) .reel-ui-layer {
+                visibility: hidden !important;
+                pointer-events: none !important;
+            }
+        }
+
+        .reel-thumb-cover {
+            transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.18s ease-out !important;
+            will-change: opacity, visibility !important;
+        }
+        .reel-thumb-cover.hidden,
+        .reel-item.is-playing .reel-thumb-cover {
+            opacity: 0 !important;
+            visibility: hidden !important;
+            pointer-events: none !important;
+        }
+
+        /* 🚫 ZERO PAUSE BEZEL OVERLAY ON SWITCH */
+        .reels-global-player-host {
+            position: absolute !important;
+            inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            background: transparent !important;
+            overflow: hidden !important;
+            pointer-events: none !important;
+            opacity: 0 !important;
+            visibility: hidden !important;
+            z-index: 1 !important;
+            will-change: transform !important;
+            transform: translate3d(0, 0, 0);
+            backface-visibility: hidden !important;
+            -webkit-backface-visibility: hidden !important;
+            transition: opacity 0.22s ease-out !important;
+        }
+        .reels-global-player-host.active {
+            opacity: 1 !important;
+            visibility: visible !important;
+            z-index: 3 !important;
+            pointer-events: auto !important;
+        }
+        .reels-global-player-host.is-prebuffering {
+            opacity: 0.001 !important;
+            visibility: visible !important;
+            z-index: 1 !important;
+            pointer-events: none !important;
+            transition: none !important;
+        }
+        .reels-global-player-host:not(.active):not(.is-prebuffering) {
+            opacity: 0 !important;
+            visibility: hidden !important;
+            z-index: 0 !important;
+            transition: none !important;
+            pointer-events: none !important;
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+           🎬 REELS TOP BAR — Premium TikTok-Style Navigation
+           ═══════════════════════════════════════════════════════════ */
+        .reels-top-bar {
+            position: absolute !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            box-sizing: border-box !important;
+            height: 56px !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            padding: 0 10px !important;
+            z-index: 50 !important;
+            background: linear-gradient(to bottom, rgba(6, 8, 15, 0.88) 0%, rgba(6, 8, 15, 0.35) 70%, transparent 100%) !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            pointer-events: none !important;
+            overflow: visible !important;
+        }
+        .reels-top-bar > * {
+            pointer-events: auto !important;
+        }
+        /* Left Group (Back + Speaker) & Right Group (Search + Options) */
+        .reels-top-left-group {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 5px !important;
+            z-index: 15 !important;
+            flex-shrink: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+        .reels-top-controls {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 5px !important;
+            z-index: 15 !important;
+            flex-shrink: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        /* ── Top Control Bar Squircle Glass Buttons (Cinema 2026) ────── */
+        .reels-top-btn {
+            width: 32px !important;
+            height: 32px !important;
+            min-width: 32px !important;
+            min-height: 32px !important;
+            max-width: 32px !important;
+            max-height: 32px !important;
+            border-radius: 10px !important;
+            background: rgba(14, 16, 22, 0.56) !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            border: 1px solid rgba(255, 255, 255, 0.10) !important;
+            color: rgba(255, 255, 255, 0.90) !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            cursor: pointer !important;
+            transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            flex-shrink: 0 !important;
+            z-index: 15 !important;
+        }
+        .reels-top-btn svg {
+            width: 15px !important;
+            height: 15px !important;
+            min-width: 15px !important;
+            max-width: 15px !important;
+            filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55)) !important;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .reels-top-btn:hover {
+                background: rgba(255, 255, 255, 0.10) !important;
+                border-color: rgba(255, 255, 255, 0.18) !important;
+                box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+                color: #ffffff !important;
+                transform: translateY(-0.5px) scale(1.03) !important;
+            }
+        }
+        .reels-top-btn:active {
+            transform: scale(0.93) !important;
+            background: rgba(255, 255, 255, 0.14) !important;
+        }
+        .reels-top-btn:focus-visible {
+            outline: none !important;
+            box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45) !important;
+        }
+        /* Volume & Search buttons — refined frosted glass */
+        .reels-top-btn.volume-btn,
+        .reels-top-btn.search-btn {
+            background: rgba(14, 16, 22, 0.56) !important;
+            border-color: rgba(255, 255, 255, 0.10) !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+            color: rgba(255, 255, 255, 0.90) !important;
+        }
+        .reels-top-btn.volume-btn.muted {
+            background: rgba(14, 16, 22, 0.56) !important;
+            border-color: rgba(255, 255, 255, 0.10) !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .reels-top-btn.volume-btn:hover,
+            .reels-top-btn.search-btn:hover {
+                background: rgba(255, 255, 255, 0.11) !important;
+                border-color: rgba(255, 255, 255, 0.20) !important;
+                box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.20), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+                color: #ffffff !important;
+            }
+        }
+
+        /* ── Center TikTok Tabs (Natural Flex Center, 100% Hard-Locked Visible) ── */
+        .reels-tiktok-tabs {
+            position: relative !important;
+            left: auto !important;
+            top: auto !important;
+            transform: none !important;
+            flex: 1 1 auto !important;
+            display: inline-flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 6px !important;
+            z-index: 25 !important;
+            pointer-events: auto !important;
+            white-space: nowrap !important;
+            width: auto !important;
+            max-width: none !important;
+            overflow: visible !important;
+            flex-shrink: 0 !important;
+            user-select: none !important;
+            padding: 0 4px !important;
+        }
+        .reels-tiktok-tab,
+        .reels-tiktok-tab.tap-ripple,
+        .reels-tiktok-tab.no-ripple {
+            position: relative !important;
+            padding: 4px 8px 8px 8px !important;
+            font-size: 14.8px !important;
+            font-weight: 650 !important;
+            color: rgba(255, 255, 255, 0.7) !important;
+            text-decoration: none !important;
+            cursor: pointer !important;
+            transition: color 0.18s ease, text-shadow 0.18s ease !important;
+            display: inline-flex !important;
+            flex-direction: column !important;
+            align-items: center !important;
+            justify-content: center !important;
+            line-height: 1.15 !important;
+            letter-spacing: -0.01em !important;
+            flex-shrink: 0 !important;
+            white-space: nowrap !important;
+            text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.8) !important;
+            overflow: visible !important;
+        }
+        .reels-tiktok-tab span {
+            white-space: nowrap !important;
+            display: inline-block !important;
+        }
+        .reels-tiktok-tab:hover {
+            color: rgba(255, 255, 255, 0.95) !important;
+        }
+        .reels-tiktok-tab.active {
+            color: #ffffff !important;
+            font-weight: 850 !important;
+            font-size: 14.8px !important;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 16px rgba(255, 255, 255, 0.35) !important;
+            overflow: visible !important;
+        }
+        /* Animated underbar */
+        .tiktok-tab-bar {
+            position: absolute !important;
+            bottom: 0px !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            width: 0px !important;
+            height: 3px !important;
+            border-radius: 9999px !important;
+            background: linear-gradient(90deg, #ff2b54, #ff6b8a) !important;
+            box-shadow: 0 0 10px rgba(255, 43, 84, 0.95), 0 0 16px rgba(255, 43, 84, 0.6) !important;
+            opacity: 0 !important;
+            transition: opacity 0.22s ease, width 0.25s cubic-bezier(.4, 0, .2, 1) !important;
+            pointer-events: none !important;
+        }
+        .reels-tiktok-tab.active .tiktok-tab-bar {
+            opacity: 1 !important;
+            width: 24px !important;
+        }
+        .reels-tab-divider {
+            color: rgba(255, 255, 255, 0.25) !important;
+            font-size: 13px !important;
+            user-select: none !important;
+            font-weight: 300 !important;
+            margin: 0 2px !important;
+            letter-spacing: 0 !important;
+            flex-shrink: 0 !important;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8) !important;
+        }
+
+        /* 🖥️ Desktop media query (>= 1024px) — Perfectly Proportioned & Harmonious */
+        @media (min-width: 1024px) {
+            .reels-top-bar {
+                height: 52px !important;
+                padding: 0 10px !important;
+            }
+            .reels-top-left-group,
+            .reels-top-controls {
+                gap: 4px !important;
+            }
+            /* 🎯 2 bên nút nhỏ gọn, thanh thoát, cân bằng tuyệt đối */
+            .reels-top-btn {
+                width: 30px !important;
+                height: 30px !important;
+                min-width: 30px !important;
+                min-height: 30px !important;
+                max-width: 30px !important;
+                max-height: 30px !important;
+                border-radius: 9px !important;
+                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35) !important;
+            }
+            .reels-top-btn svg {
+                width: 13.5px !important;
+                height: 13.5px !important;
+                min-width: 13.5px !important;
+                max-width: 13.5px !important;
+            }
+            .reels-top-btn.volume-btn,
+            .reels-top-btn.search-btn {
+                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35) !important;
+            }
+            /* 🌟 Chữ giữa nổi bật, cân đối và thoáng đãng */
+            .reels-tiktok-tabs {
+                gap: 8px !important;
+                padding: 0 6px !important;
+            }
+            .reels-tiktok-tab {
+                font-size: 15.5px !important;
+                font-weight: 700 !important;
+                padding: 4px 8px 8px 8px !important;
+            }
+            .reels-tiktok-tab.active {
+                font-size: 15.5px !important;
+                font-weight: 850 !important;
+            }
+            .reels-tiktok-tab.active .tiktok-tab-bar {
+                width: 26px !important;
+            }
+            .reels-tab-divider {
+                font-size: 13.5px !important;
+                margin: 0 3px !important;
+                opacity: 0.4 !important;
+            }
+        }
+
+        /* 🔊 SPEAKER BUTTON & VERTICAL VOLUME SLIDER (Cinema 2026 Precision) */
+        .reels-volume-control-wrap {
+            position: relative !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            flex-shrink: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+        .reels-volume-control-wrap .volume-btn.volume-unmuted,
+        .reels-volume-control-wrap.volume-active .volume-btn {
+            background: rgba(255, 43, 84, 0.18) !important;
+            border-color: rgba(255, 43, 84, 0.45) !important;
+            box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 43, 84, 0.15) !important;
+            color: #ffffff !important;
+        }
+        .reels-volume-control-wrap .volume-btn.volume-unmuted svg,
+        .reels-volume-control-wrap.volume-active .volume-btn svg {
+            color: #ffffff !important;
+            stroke: #ffffff !important;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .reels-volume-control-wrap:hover .volume-btn {
+                background: rgba(255, 255, 255, 0.11) !important;
+                border-color: rgba(255, 255, 255, 0.20) !important;
+                box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.20), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
+                color: #ffffff !important;
+            }
+            .reels-volume-control-wrap:hover .volume-btn.volume-unmuted {
+                background: rgba(255, 43, 84, 0.24) !important;
+                border-color: rgba(255, 43, 84, 0.55) !important;
+                box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 1px rgba(255, 43, 84, 0.18) !important;
+            }
+            .reels-volume-control-wrap:hover .volume-btn svg {
+                color: #ffffff !important;
+                stroke: #ffffff !important;
+            }
+        }
+        .reels-volume-capsule {
+            position: absolute !important;
+            top: calc(100% + 8px) !important;
+            left: 50% !important;
+            transform: translateX(-50%) translateY(-8px) scale(0.95) !important;
+            width: 42px !important;
+            height: 154px !important;
+            background: rgba(14, 16, 22, 0.90) !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
+            border-radius: 14px !important;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 0.5px 0 rgba(255, 255, 255, 0.12) !important;
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            padding: 14px 6px 12px 6px !important;
+            opacity: 0 !important;
+            visibility: hidden !important;
+            pointer-events: none !important;
+            transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), visibility 180ms ease !important;
+            z-index: 60 !important;
+        }
+        .reels-volume-capsule.active {
+            opacity: 1 !important;
+            visibility: visible !important;
+            pointer-events: auto !important;
+            transform: translateX(-50%) translateY(0) scale(1) !important;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .reels-volume-control-wrap:hover .reels-volume-capsule,
+            .reels-volume-capsule:hover {
+                opacity: 1 !important;
+                visibility: visible !important;
+                pointer-events: auto !important;
+                transform: translateX(-50%) translateY(0) scale(1) !important;
+            }
+        }
+        .reels-volume-track {
+            position: relative !important;
+            width: 3.5px !important;
+            height: 104px !important;
+            background: rgba(255, 255, 255, 0.22) !important;
+            border-radius: 999px !important;
+            cursor: pointer !important;
+            user-select: none !important;
+            touch-action: none !important;
+            transition: width 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease !important;
+        }
+        .reels-volume-track::before {
+            content: "" !important;
+            position: absolute !important;
+            top: -6px !important;
+            bottom: -6px !important;
+            left: -14px !important;
+            right: -14px !important;
+            cursor: pointer !important;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .reels-volume-track:hover {
+                width: 4.5px !important;
+                background: rgba(255, 255, 255, 0.30) !important;
+            }
+        }
+        .reels-volume-fill {
+            position: absolute !important;
+            bottom: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            background: linear-gradient(to top, #ff2b54 0%, #ff5c7c 100%) !important;
+            border-radius: 999px !important;
+            box-shadow: 0 0 6px rgba(255, 43, 84, 0.30) !important;
+            pointer-events: none !important;
+        }
+        .reels-volume-thumb {
+            position: absolute !important;
+            top: 0 !important;
+            left: 50% !important;
+            transform: translate(-50%, -50%) !important;
+            width: 13px !important;
+            height: 4px !important;
+            border-radius: 999px !important;
+            background: #ffffff !important;
+            border: none !important;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.22) !important;
+            cursor: grab !important;
+            pointer-events: auto !important;
+            transition: width 150ms cubic-bezier(0.22, 1, 0.36, 1), height 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease !important;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .reels-volume-track:hover .reels-volume-thumb {
+                width: 15px !important;
+                height: 5px !important;
+                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85), 0 0 0 1.5px rgba(255, 43, 84, 0.55) !important;
+            }
+        }
+        .reels-volume-label {
+            font-size: 11px !important;
+            font-weight: 700 !important;
+            font-variant-numeric: tabular-nums !important;
+            color: rgba(255, 255, 255, 0.90) !important;
+            text-align: center !important;
+            font-family: ui-monospace, SFMono-Regular, monospace !important;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6) !important;
+            user-select: none !important;
+            margin-top: 4px !important;
+        }
+
+        /* ⚙️ REELS OPTIONS BOTTOM SHEET (IMAGE 3) */
+        .reels-options-backdrop {
+            position: absolute !important;
+            inset: 0 !important;
+            background: rgba(0, 0, 0, 0.65) !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            z-index: 70 !important;
+            opacity: 0 !important;
+            visibility: hidden !important;
+            pointer-events: none !important;
+            transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.3s ease !important;
+            display: flex !important;
+            align-items: flex-end !important;
+            justify-content: center !important;
+        }
+        .reels-options-backdrop.show {
+            opacity: 1 !important;
+            visibility: visible !important;
+            pointer-events: auto !important;
+        }
+        .reels-options-sheet {
+            width: 100% !important;
+            max-height: 82% !important;
+            overflow-y: auto !important;
+            background: linear-gradient(180deg, #111728 0%, #0a0e19 100%) !important;
+            border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+            border-radius: 20px 20px 0 0 !important;
+            box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.92) !important;
+            padding: 10px 14px 18px 14px !important;
+            transform: translateY(100%) !important;
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+            scrollbar-width: thin !important;
+        }
+        .reels-options-backdrop.show .reels-options-sheet {
+            transform: translateY(0) !important;
+        }
+        .sheet-drag-handle {
+            width: 36px !important;
+            height: 3.5px !important;
+            background: rgba(255, 255, 255, 0.22) !important;
+            border-radius: 9999px !important;
+            margin: 0 auto 8px auto !important;
+        }
+        .sheet-header {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            padding-bottom: 8px !important;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+            margin-bottom: 10px !important;
+        }
+        .sheet-title-wrap {
+            display: flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+        }
+        .sheet-title {
+            font-size: 14.5px !important;
+            font-weight: 700 !important;
+            color: #ffffff !important;
+            letter-spacing: -0.01em !important;
+        }
+        .sheet-close-btn {
+            width: 26px !important;
+            height: 26px !important;
+            border-radius: 50% !important;
+            background: rgba(255, 255, 255, 0.07) !important;
+            border: none !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            cursor: pointer !important;
+            transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
+        }
+        .sheet-close-btn:hover {
+            background: rgba(255, 255, 255, 0.16) !important;
+            transform: scale(1.08) !important;
+        }
+        .sheet-body {
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 9px !important;
+        }
+        .sheet-section {
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 5px !important;
+        }
+        .sheet-section-head {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+        }
+        .sheet-section-title {
+            font-size: 13.5px !important;
+            font-weight: 700 !important;
+            color: #ffffff !important;
+            letter-spacing: -0.01em !important;
+        }
+
+        .sheet-val-badge {
+            font-size: 12px !important;
+            font-weight: 800 !important;
+            color: #ff3b65 !important;
+            font-family: ui-monospace, SFMono-Regular, monospace !important;
+        }
+        .sheet-pill-grid {
+            display: grid !important;
+            grid-template-columns: repeat(5, 1fr) !important;
+            gap: 6px !important;
+        }
+        .sheet-pill-grid.quality-grid {
+            grid-template-columns: repeat(3, 1fr) !important;
+        }
+        .sheet-pill-grid.aspect-grid {
+            grid-template-columns: repeat(3, 1fr) !important;
+        }
+        .sheet-pill-btn {
+            background: rgba(255, 255, 255, 0.06) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            color: #cbd5e1 !important;
+            border-radius: 8px !important;
+            padding: 8px 3px !important;
+            font-size: 12px !important;
+            font-weight: 700 !important;
+            cursor: pointer !important;
+            touch-action: manipulation !important;
+            transition: background 0.1s ease, border-color 0.1s ease, transform 0.1s ease !important;
+            text-align: center !important;
+            white-space: nowrap !important;
+            user-select: none !important;
+        }
+        .sheet-pill-btn:hover {
+            background: rgba(255, 255, 255, 0.12) !important;
+            color: #ffffff !important;
+            border-color: rgba(255, 255, 255, 0.25) !important;
+        }
+        .sheet-pill-btn:active {
+            transform: scale(0.93) !important;
+        }
+        .sheet-pill-btn.active {
+            background: rgba(255, 43, 84, 0.18) !important;
+            border: 1.5px solid #ff2b54 !important;
+            color: #ff3b65 !important;
+            box-shadow: 0 0 12px rgba(255, 43, 84, 0.35) !important;
+            font-weight: 800 !important;
+        }
+        .sheet-row-toggle {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            padding: 9px 12px !important;
+            background: rgba(255, 255, 255, 0.04) !important;
+            border: 1px solid rgba(255, 255, 255, 0.07) !important;
+            border-radius: 10px !important;
+            gap: 10px !important;
+            cursor: pointer !important;
+            touch-action: manipulation !important;
+            user-select: none !important;
+            transition: background 0.1s ease, border-color 0.1s ease, transform 0.1s ease !important;
+        }
+        .sheet-row-toggle:hover {
+            background: rgba(255, 255, 255, 0.06) !important;
+            border-color: rgba(255, 255, 255, 0.12) !important;
+        }
+        .sheet-row-toggle:active {
+            transform: scale(0.98) !important;
+        }
+        .sheet-toggle-info {
+            flex: 1 !important;
+            min-width: 0 !important;
+        }
+        .sheet-toggle-title {
+            font-size: 13.5px !important;
+            font-weight: 700 !important;
+            color: #ffffff !important;
+            margin-bottom: 2px !important;
+            letter-spacing: -0.01em !important;
+        }
+        .sheet-toggle-desc {
+            font-size: 11px !important;
+            color: #94a3b8 !important;
+            line-height: 1.3 !important;
+        }
+        /* iOS / TikTok Ultra-Fast Toggle Switch */
+        .tiktok-toggle {
+            position: relative !important;
+            display: inline-block !important;
+            width: 42px !important;
+            height: 24px !important;
+            flex-shrink: 0 !important;
+            cursor: pointer !important;
+            touch-action: manipulation !important;
+        }
+        .tiktok-toggle input {
+            opacity: 0 !important;
+            width: 0 !important;
+            height: 0 !important;
+        }
+        .tiktok-toggle-slider {
+            position: absolute !important;
+            inset: 0 !important;
+            background-color: rgba(255, 255, 255, 0.18) !important;
+            transition: background-color 0.15s ease !important;
+            border-radius: 9999px !important;
+        }
+        .tiktok-toggle-slider:before {
+            position: absolute !important;
+            content: "" !important;
+            height: 18px !important;
+            width: 18px !important;
+            left: 3px !important;
+            bottom: 3px !important;
+            background-color: #ffffff !important;
+            transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
+            border-radius: 50% !important;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45) !important;
+        }
+        .tiktok-toggle input:checked + .tiktok-toggle-slider {
+            background: linear-gradient(135deg, #ff2b54 0%, #ff5e7e 100%) !important;
+            box-shadow: 0 0 10px rgba(255, 43, 84, 0.55) !important;
+        }
+        .tiktok-toggle input:checked + .tiktok-toggle-slider:before {
+            transform: translateX(18px) !important;
+        }
+        /* Clean Quick Actions Grid (No icons, pure text pills) */
+        .sheet-actions-grid {
+            display: grid !important;
+            grid-template-columns: repeat(2, 1fr) !important;
+            gap: 8px !important;
+            margin-top: 2px !important;
+        }
+        .sheet-action-item {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            padding: 9px 6px !important;
+            background: rgba(255, 255, 255, 0.05) !important;
+            border: 1px solid rgba(255, 255, 255, 0.09) !important;
+            border-radius: 9px !important;
+            color: #e2e8f0 !important;
+            font-size: 11.5px !important;
+            font-weight: 700 !important;
+            cursor: pointer !important;
+            touch-action: manipulation !important;
+            transition: background 0.1s ease, border-color 0.1s ease, transform 0.1s ease !important;
+            text-align: center !important;
+            white-space: nowrap !important;
+        }
+        .sheet-action-item:hover {
+            background: rgba(255, 255, 255, 0.12) !important;
+            color: #ffffff !important;
+            border-color: rgba(255, 255, 255, 0.25) !important;
+        }
+        .sheet-action-item:active {
+            transform: scale(0.93) !important;
+        }
+
+        /* ⭐ RATING BADGE COMPACT STYLING (IMAGE 1 SPEC) */
+        .reel-card-row-top {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: flex-start !important;
+            gap: 6px !important;
+            width: 100% !important;
+        }
+        .reel-card-titles-wrap {
+            display: flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+            overflow: hidden !important;
+        }
+        .reel-card-name {
+            font-size: 14px !important;
+            font-weight: 800 !important;
+            color: #ffffff !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            letter-spacing: -0.01em !important;
+            flex-shrink: 1 !important;
+            min-width: 0 !important;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 2px 8px rgba(0, 0, 0, 0.8) !important;
+        }
+        .reel-card-year {
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            color: #94a3b8 !important;
+            flex-shrink: 0 !important;
+            white-space: nowrap !important;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95) !important;
+        }
+        .reel-card-rating-badge {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 3.5px !important;
+            padding: 1.5px 6.5px !important;
+            background: rgba(217, 154, 7, 0.22) !important;
+            border: 1.5px solid #f59e0b !important;
+            border-radius: 7px !important;
+            color: #fbbf24 !important;
+            font-size: 11.5px !important;
+            font-weight: 800 !important;
+            flex-shrink: 0 !important;
+            white-space: nowrap !important;
+            line-height: 1.2 !important;
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.25) !important;
+        }
+        .reel-card-rating-badge svg,
+        .rating-star-icon {
+            width: 12px !important;
+            height: 12px !important;
+            min-width: 12px !important;
+            max-width: 12px !important;
+            fill: #f59e0b !important;
+            color: #f59e0b !important;
+            flex-shrink: 0 !important;
+            display: inline-block !important;
+            vertical-align: middle !important;
+            filter: drop-shadow(0 0 3px rgba(245, 158, 11, 0.6)) !important;
+        }
+
+        /* 🚀 Accessibility & Zero-CLS SEO Hidden Utility */
+        .sr-only {
+            position: absolute !important;
+            width: 1px !important;
+            height: 1px !important;
+            padding: 0 !important;
+            margin: -1px !important;
+            overflow: hidden !important;
+            clip: rect(0, 0, 0, 0) !important;
+            white-space: nowrap !important;
+            border-width: 0 !important;
+        }
+
+        /* 🚀 MOBILE FULLSCREEN ZERO HEADER PADDING: Xóa bỏ hoàn toàn khoảng chừa header 60px trên mobile */
+        @media (max-width: 1023px) {
+            html,
+            body,
+            body.is-reels-page,
+            body.page-reels,
+            body.page-reels,
+            body.is-reels-page {
+                padding: 0 !important;
+                padding-top: 0 !important;
+                margin: 0 !important;
+            }
+        }
+    
+/* ==========================================================================
+   APHIM REELS GPU POLISH (Mobile Zero-Blur, Idle Pause, Reduced Motion)
+   ========================================================================== */
+.reel-item {
+    contain: layout style;
+}
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+    .sidebar-search-dropdown,
+    .reels-options-backdrop {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+}
+html.aphim-tab-hidden .circle-play-pulse,
+html.aphim-tab-hidden .info-panel-circle-play-cta::before {
+    animation-play-state: paused !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    .reel-item,
+    .desktop-dock-btn,
+    .reels-top-btn,
+    .sidebar-nav-item {
+        transition-duration: 0.01ms !important;
+        animation: none !important;
+    }
 }

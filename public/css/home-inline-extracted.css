@@ -72,7 +72,7 @@
                         display: inline-flex; align-items: center; justify-content: center;
                         border: none; outline: none; cursor: pointer;
                         background: rgba(255, 255, 255, 0.12); color: #ffffff;
-                        transition: all 0.2s ease; flex-shrink: 0;
+                        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease; flex-shrink: 0;
                     }
                     .sn-nav-arrow-btn:hover { background: #ff6a00; color: #ffffff; transform: scale(1.08); }
                     .sn-korea .sn-nav-arrow-btn:hover { background: #a855f7; }
@@ -283,7 +283,7 @@
                         width: 54px; height: 54px; border-radius: 50%; flex: 0 0 auto;
                         display: flex; align-items: center; justify-content: center; text-decoration: none;
                         background: radial-gradient(circle at 32% 28%, #fde68a, #f59e0b 62%, #d97706);
-                        box-shadow: 0 8px 22px rgba(245, 158, 11, .42); transition: transform .2s ease, box-shadow .2s ease;
+                        box-shadow: 0 8px 22px rgba(245, 158, 11, .42); transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
                     }
                     .rap-play:hover { transform: scale(1.07); box-shadow: 0 12px 28px rgba(245, 158, 11, .55); }
                     .rap-play svg { width: 22px; height: 22px; fill: #291a05; margin-left: 3px; }
@@ -305,13 +305,13 @@
                     .rap-strip { display: none; }
                     .rap-thumb {
                         flex: 0 0 auto; width: 88px; border-radius: 10px; overflow: hidden; cursor: pointer;
-                        opacity: .52; transition: opacity .25s ease, transform .25s ease, box-shadow .25s ease; background: #14161b;
+                        opacity: .52; transition: opacity 200ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1); background: #14161b;
                     }
                     .rap-thumb img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; }
                     .rap-thumb:hover { opacity: .85; }
                     .rap-thumb.active { opacity: 1; transform: translateY(-6px) scale(1.05); box-shadow: 0 0 0 2px rgba(255, 255, 255, .92), 0 12px 24px rgba(0, 0, 0, .42); }
                     .rap-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-top: 12px; padding: 0 8px; }
-                    .rap-dot { width: 8px; height: 8px; border-radius: 999px; background: rgba(120, 113, 108, .35); border: none; padding: 0; cursor: pointer; transition: all .25s ease; }
+                    .rap-dot { width: 8px; height: 8px; border-radius: 999px; background: rgba(120, 113, 108, .35); border: none; padding: 0; cursor: pointer; transition: transform .25s ease, opacity .25s ease, background-color .25s ease, border-color .25s ease, color .25s ease; }
                     html:not(.light-mode) .rap-dot:not(.active) { background: rgba(255, 255, 255, .22); }
                     .rap-dot.active { width: 20px; background: #f59e0b; }
 
@@ -559,3 +559,19 @@
                         html.light-mode .trending-kw-tag { color: #4b5563; background: rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.1); }
                         html.light-mode .trending-kw-tag:hover { color: #92400e; border-color: rgba(217,119,6,0.4); background: rgba(217,119,6,0.06); }
                         html.light-mode .trending-kw-summary { color: #4b5563; }
+
+/* APHIM HOME INLINE POLISH */
+.sn-nav-arrow-btn:active,
+.rap-play:active,
+.rap-thumb:active,
+.rap-dot:active {
+    transform: scale(0.95) !important;
+    transition-duration: 80ms !important;
+}
+@media (hover: none), (pointer: coarse) {
+    .sn-nav-arrow-btn:hover,
+    .rap-play:hover,
+    .rap-thumb:hover {
+        transform: none !important;
+    }
+}

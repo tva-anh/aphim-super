@@ -21,24 +21,46 @@
     }
 
     // <585px: ô đầu Vietsub / Thuyết Minh không có "#N" nên ngắn hơn các ô sau.
-    // Cân riêng từng nhóm theo ô dài nhất, không kéo ra mép phải.
+    // Batch toàn bộ reset -> read -> write trên mọi hàng để triệt tiêu forced synchronous reflow.
     function equalizeServerBoxes(container) {
+        if (!container) return;
         var rows = container.querySelectorAll('.server-group-row.server-group-vietsub, .server-group-row.server-group-thuyet-minh');
-        rows.forEach(function(row) {
-            var btns = row.querySelectorAll('.server-tab-btn');
-            var max = 0, i;
-            for (i = 0; i < btns.length; i++) btns[i].style.width = '';
-            if (btns.length) btns[0].style.justifyContent = '';
-            if (window.matchMedia && window.matchMedia('(min-width: 585px)').matches) return;
-            if (btns.length < 2) return;
+        if (!rows || !rows.length) return;
+        var isWide = Boolean(window.matchMedia && window.matchMedia('(min-width: 585px)').matches);
+        var rowBtns = [];
+        var r, i;
+
+        // Pass 1 (Write): Clear inline width & justifyContent on all rows together
+        for (r = 0; r < rows.length; r++) {
+            var btns = rows[r].querySelectorAll('.server-tab-btn');
             for (i = 0; i < btns.length; i++) {
-                var w = btns[i].getBoundingClientRect().width;
-                if (w > max) max = w;
+                if (btns[i].style.width) btns[i].style.width = '';
             }
-            for (i = 0; i < btns.length; i++) btns[i].style.width = Math.ceil(max) + 'px';
+            if (btns.length && btns[0].style.justifyContent) btns[0].style.justifyContent = '';
+            if (!isWide && btns.length >= 2) rowBtns.push(btns);
+        }
+        if (isWide || !rowBtns.length) return;
+
+        // Pass 2 (Read): Measure natural widths in a single layout pass
+        var maxWidths = new Array(rowBtns.length);
+        for (r = 0; r < rowBtns.length; r++) {
+            var list = rowBtns[r];
+            var maxW = 0;
+            for (i = 0; i < list.length; i++) {
+                var w = list[i].getBoundingClientRect().width;
+                if (w > maxW) maxW = w;
+            }
+            maxWidths[r] = Math.ceil(maxW);
+        }
+
+        // Pass 3 (Write): Apply equalized widths without triggering extra reads
+        for (r = 0; r < rowBtns.length; r++) {
+            var px = maxWidths[r] + 'px';
+            var targets = rowBtns[r];
+            for (i = 0; i < targets.length; i++) targets[i].style.width = px;
             // Chỉ giãn khoảng trống trong ô đầu thiếu "#N", không giãn cả hàng.
-            btns[0].style.justifyContent = 'space-between';
-        });
+            targets[0].style.justifyContent = 'space-between';
+        }
     }
 
     const ApWatchEarlyRender = {

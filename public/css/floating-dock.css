@@ -41,7 +41,7 @@
     opacity: 0 !important;
     visibility: hidden !important;
     transform: scale(0.85) !important;
-    transition: all 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+    transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 200ms ease, visibility 200ms ease, background-color 180ms ease, border-color 180ms ease !important;
     pointer-events: none !important;
     outline: none !important;
 }
@@ -53,15 +53,22 @@
     pointer-events: auto !important;
 }
 
-.fd-btn-top:hover {
-    background: linear-gradient(135deg, #2a3144 0%, #171f33 100%) !important;
-    border-color: #fcd576 !important;
-    box-shadow: -4px 6px 18px rgba(252, 213, 118, 0.35) !important;
-    transform: translateX(-3px) !important;
+@media (hover: hover) and (pointer: fine) {
+    .fd-btn-top:hover {
+        background: linear-gradient(135deg, #2a3144 0%, #171f33 100%) !important;
+        border-color: #fcd576 !important;
+        box-shadow: -4px 6px 18px rgba(252, 213, 118, 0.35) !important;
+        transform: translateX(-3px) !important;
+    }
+
+    .fd-btn-top:hover svg {
+        transform: translateY(-2px) !important;
+    }
 }
 
 .fd-btn-top:active {
-    transform: translateX(-1px) !important;
+    transform: translateX(-1px) scale(0.95) !important;
+    transition-duration: 80ms !important;
 }
 
 .fd-btn-top svg {
@@ -70,10 +77,6 @@
     color: #fcd576 !important;
     stroke: #fcd576 !important;
     transition: transform 0.25s ease !important;
-}
-
-.fd-btn-top:hover svg {
-    transform: translateY(-2px) !important;
 }
 
 /* ── The Dock ── */
@@ -93,7 +96,7 @@
     gap: 6px;
     cursor: pointer;
     box-shadow: -4px 4px 16px rgba(0, 0, 0, 0.4);
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease, background-color 180ms ease, border-color 180ms ease;
     transform: translateX(0);
 }
 
@@ -133,7 +136,7 @@
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease, visibility 220ms ease;
 }
 
 .fd-dock.expanded .fd-menu {
@@ -154,17 +157,20 @@
     cursor: pointer;
     border: none;
     box-shadow: -4px 4px 12px rgba(0, 0, 0, 0.3);
-    transition: transform 0.2s, filter 0.2s;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
     text-decoration: none;
 }
 
-.fd-btn:hover {
-    filter: brightness(1.1);
-    transform: translateX(-4px);
+@media (hover: hover) and (pointer: fine) {
+    .fd-btn:hover {
+        opacity: 0.94;
+        transform: translateX(-4px);
+    }
 }
 
 .fd-btn:active {
-    transform: translateX(0);
+    transform: translateX(0) scale(0.95);
+    transition-duration: 80ms;
 }
 
 .fd-btn-chat {
@@ -208,24 +214,20 @@ html.light-mode body {
     color: #1c1917 !important;
 }
 
-html.light-mode:not(:has(#asHeroSection)):not(:has(body.page-phim-ngan:has(#asHeroSection))) #sofa-header,
-html.light-mode:not(:has(#asHeroSection)):not(:has(body.page-phim-ngan:has(#asHeroSection))) header#sofa-header,
-html.light-mode:not(:has(#asHeroSection)):not(:has(body.page-phim-ngan:has(#asHeroSection))) header,
-html.light-mode:not(:has(#asHeroSection)):not(:has(body.page-phim-ngan:has(#asHeroSection))) nav.header-modern-nav {
+html.light-mode body:not(.page-phim-ngan):not(.page-detail-mode):not(.has-desktop-hero):not(.page-home):not(.page-phim-detail):not(.page-detail) #sofa-header,
+html.light-mode body:not(.page-phim-ngan):not(.page-detail-mode):not(.has-desktop-hero):not(.page-home):not(.page-phim-detail):not(.page-detail) header#sofa-header,
+html.light-mode body:not(.page-phim-ngan):not(.page-detail-mode):not(.has-desktop-hero):not(.page-home):not(.page-phim-detail):not(.page-detail) header,
+html.light-mode body:not(.page-phim-ngan):not(.page-detail-mode):not(.has-desktop-hero):not(.page-home):not(.page-phim-detail):not(.page-detail) nav.header-modern-nav {
     background: rgba(250, 247, 242, 0.98) !important;
     background-color: #faf7f2 !important;
     border-bottom: 1px solid #e7e0d3 !important;
     box-shadow: 0 4px 20px rgba(78, 64, 45, 0.08) !important;
 }
 
-html.light-mode body.page-phim-ngan:has(#asHeroSection) #sofa-header:not(.scrolled),
-html.light-mode body.page-phim-ngan:has(#asHeroSection) header#sofa-header:not(.scrolled),
-html.light-mode body.page-phim-ngan:has(#asDramaDetailView) #sofa-header:not(.scrolled),
-html.light-mode body.page-phim-ngan:has(#asDramaDetailView) header#sofa-header:not(.scrolled),
-html.light-mode body:has(#asHeroSection) #sofa-header:not(.scrolled),
-html.light-mode body:has(#asHeroSection) header#sofa-header:not(.scrolled),
-html.light-mode body:has(#asDramaDetailView) #sofa-header:not(.scrolled),
-html.light-mode body:has(#asDramaDetailView) header#sofa-header:not(.scrolled) {
+html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode):not(.page-recommend-mode) #sofa-header:not(.scrolled),
+html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode):not(.page-recommend-mode) header#sofa-header:not(.scrolled),
+html.light-mode body.page-detail-mode #sofa-header:not(.scrolled),
+html.light-mode body.page-detail-mode header#sofa-header:not(.scrolled) {
     background: transparent !important;
     background-color: transparent !important;
     border-bottom: 1px solid transparent !important;
@@ -238,8 +240,8 @@ html.light-mode body:has(#asDramaDetailView) header#sofa-header:not(.scrolled) {
 
     html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled),
     html.light-mode body.has-desktop-hero header#sofa-header:not(.scrolled),
-    html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled),
-    html.light-mode body:has(#desktopHeroShowcase) header#sofa-header:not(.scrolled) {
+    html.light-mode body.page-home #sofa-header:not(.scrolled),
+    html.light-mode body.page-home header#sofa-header:not(.scrolled) {
         background: transparent !important;
         background-color: transparent !important;
         border-bottom: 1px solid transparent !important;
@@ -437,33 +439,36 @@ html.light-mode .fd-handle .fd-handle-icon {
     justify-content: center !important;
     cursor: pointer !important;
     box-shadow: -3px 4px 14px rgba(0, 0, 0, 0.4), 0 0 6px rgba(252, 213, 118, 0.15) !important;
-    transition: all 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+    transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 180ms ease, border-color 180ms ease, color 180ms ease !important;
     outline: none !important;
     pointer-events: auto !important;
     padding: 0 0 0 3px !important;
     margin: 0 !important;
 }
 
-.theme-toggle-fab:hover {
-    transform: translateX(-3px) !important;
-    box-shadow: -4px 6px 18px rgba(252, 213, 118, 0.4) !important;
-    border-color: #fcd576 !important;
+@media (hover: hover) and (pointer: fine) {
+    .theme-toggle-fab:hover {
+        transform: translateX(-3px) !important;
+        box-shadow: -4px 6px 18px rgba(252, 213, 118, 0.4) !important;
+        border-color: #fcd576 !important;
+    }
+
+    .theme-toggle-fab:hover svg {
+        transform: rotate(20deg) scale(1.1) !important;
+    }
 }
 
 .theme-toggle-fab:active {
-    transform: translateX(-1px) !important;
+    transform: translateX(-1px) scale(0.94) !important;
+    transition-duration: 80ms !important;
 }
 
 .theme-toggle-fab svg {
     width: 15px !important;
     height: 15px !important;
-    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.3s ease !important;
+    transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.25s ease !important;
     color: #fcd576 !important;
     stroke: #fcd576 !important;
-}
-
-.theme-toggle-fab:hover svg {
-    transform: rotate(20deg) scale(1.1) !important;
 }
 
 @media (max-width: 768px) {
@@ -686,10 +691,10 @@ html.light-mode .fd-btn-close svg {
 }
 
 /* 🚫 Hide floating dock & theme toggle FAB completely on Profile Page */
-body:has(.profile-page-bg) #floatingDockContainer,
-body:has(.profile-page-bg) .floating-dock-container,
-body:has(.profile-page-bg) #themeToggleFab,
-body:has(.profile-page-bg) .theme-toggle-fab,
+body.page-profile #floatingDockContainer,
+body.page-profile .floating-dock-container,
+body.page-profile #themeToggleFab,
+body.page-profile .theme-toggle-fab,
 .profile-page-bg~#floatingDockContainer,
 .profile-page-bg~.floating-dock-container,
 .profile-layout~#floatingDockContainer,

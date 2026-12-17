@@ -715,6 +715,27 @@ function sanitizeAphimHlsPlaylist(m3u8Text, convertFallbackMap) {
 
 const APHIM_PREFETCH_ALLOWED_HOST_RE = /(?:^|\.)(?:streamvsmov\.com|vsmov\.com|oncdn\.vip|vicdn\.cc)$/i;
 const APHIM_PREFETCH_FORBIDDEN_PATH_RE = /\/api\/(?:proxy|stream|bilingual)\//i;
+const APHIM_KKPHIM_HOST_RE = /(?:^|\.)(?:kvp\d+\.com|kkphimplayer\d*\.com|phim1280\.tv)$/i;
+
+function getActiveAsiaHlsProxyOrigin() {
+    try {
+        if (typeof location !== 'undefined' && location.search) {
+            const q = new URLSearchParams(location.search).get('cfproxy');
+            if (q) {
+                const u = new URL(q.trim());
+                if (u.protocol === 'https:' || (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1'))) {
+                    return u.origin;
+                }
+            }
+        }
+        const cfg = typeof window !== 'undefined' ? String(window.__APHIM_ASIA_HLS_PROXY__ || '').trim() : '';
+        if (cfg) {
+            const u = new URL(cfg);
+            if (u.protocol === 'https:') return u.origin;
+        }
+    } catch (_) {}
+    return '';
+}
 
 function isEligibleAphimPrefetchUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== 'string') return false;
@@ -724,6 +745,24 @@ function isEligibleAphimPrefetchUrl(rawUrl) {
             : 'https://aphim.store/';
         const parsed = new URL(rawUrl, base);
         if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+
+        // Cho phép Worker Asia/CF Edge Proxy (/seg?url=...) khi được kích hoạt
+        const asiaOrigin = getActiveAsiaHlsProxyOrigin();
+        if (asiaOrigin && parsed.origin === asiaOrigin && parsed.pathname === '/seg') {
+            return true;
+        }
+
+        // Chỉ mở prefetch qua /api/proxy/media trên môi trường test local (localhost/127.0.0.1) cho VSMov;
+        // Trên production https://aphim.store luôn đi 100% DIRECT và cấm tuyệt đối /api/proxy/*!
+        const isLocalDev = typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+        if (isLocalDev && parsed.pathname.startsWith('/api/proxy/media')) {
+            const inner = parsed.searchParams.get('url') || '';
+            if (inner && /(?:streamvsmov\.com|vsmov\.com|oncdn\.vip|vicdn\.cc)/i.test(inner)) {
+                return true;
+            }
+            return false;
+        }
+
         if (APHIM_PREFETCH_FORBIDDEN_PATH_RE.test(parsed.pathname)) return false;
         return APHIM_PREFETCH_ALLOWED_HOST_RE.test(parsed.hostname);
     } catch (_) {
@@ -1127,10 +1166,10 @@ class AphimParallelSegmentPrefetcher {
         }
 
         if (idx >= 0) {
-            const isFirstOrSeek = prevIdx === -1 || Math.abs(idx - prevIdx) > 1;
+            const isInitial = prevIdx === -1;
             const isReadyHit = Boolean(entry && entry.status === 'ready');
-            // Mảnh đầu tiên / vừa tua xong chờ 120ms để không tranh băng thông của mảnh đang tải!
-            const delayMs = (!isReadyHit && isFirstOrSeek) ? this._initialDelayMs : 0;
+            // Chỉ trì hoãn 120ms trên mảnh đầu tiên (ưu tiên TTFF); khi tua nhảy chạy song song 0ms ngay lập tức để mồi nóng CF Edge!
+            const delayMs = (!isReadyHit && isInitial) ? this._initialDelayMs : 0;
             this.ensureWindow(idx, { delayMs });
         }
 
@@ -1901,10 +1940,35 @@ function normalizeServerNames(episodes) {
     });
 }
 
-// Server tốt nhất theo thứ tự ưu tiên CDN-Tier (r2 > vsmov/vicdn > other > kkphim > oncdn > embed):
-//   1) Khớp biến thể ngôn ngữ yêu cầu (Thuyết Minh / Lồng Tiếng / Vietsub)
-//   2) Trong cùng nhóm ngôn ngữ: xếp theo CDN Speed Tier (Tier 0 R2 > Tier 1 VSMov/ViCDN > Tier 2 Other HLS > Tier 3 KKPhim > Tier 4 OnCDN > Tier 5 Embed sạch)
-//   3) Nguồn hỏng / bị chặn (streamc.xyz, quality <= 1) luôn bị loại xuống cuối
+const VSMOV_VIDEO_EMBED_RE = /^https:\/\/(v\d+\.streamvsmov\.com)\/video\/([a-zA-Z0-9_-]+)\/?$/i;
+
+function isVietnameseSubTrack(sub) {
+    if (!sub || typeof sub !== 'object') return false;
+    const lang = String(sub.language || sub.lang || sub.srclang || '').trim().toLowerCase();
+    const label = String(sub.label || sub.name || '').trim().toLowerCase();
+    if (
+        lang === 'vi' || lang === 'vie' || lang === 'vn' ||
+        lang === 'vi-vn' || lang.startsWith('vi-') ||
+        lang.includes('viet') || lang.includes('tieng-viet')
+    ) {
+        return true;
+    }
+    return label.includes('việt') || label.includes('viet') || label.includes('vietsub');
+}
+
+function isVerifiedVietsubServer(server, movie, requestedEpSlug) {
+    if (!server) return false;
+    if (getServerTypeTag(server, movie) !== 'vietsub') return false;
+    if (server.subtitle_status === 'unverified' || server.has_vietsub === false) return false;
+    if (requestedEpSlug && Array.isArray(server.server_data)) {
+        const ep = findEpisodeInServer(server, requestedEpSlug);
+        if (ep && (ep.subtitle_status === 'unverified' || ep.has_vietsub === false)) return false;
+    }
+    return true;
+}
+
+// Server tốt nhất: Ưu tiên tuyệt đối Verified Vietsub (R2 > VSMov/ViCDN > Other > KKPhim > OnCDN)
+// > Unverified VSMov > Song Ngữ > Thuyết Minh / Lồng Tiếng (trừ khi URL yêu cầu rõ biến thể khác)
 function pickBestServerIndex(episodes, reqVariant, movie, requestedEpSlug) {
     if (!Array.isArray(episodes) || episodes.length === 0) return 0;
 
@@ -1919,6 +1983,7 @@ function pickBestServerIndex(episodes, reqVariant, movie, requestedEpSlug) {
         const linkQ = serverLinkQuality(s);
         const type = getServerTypeTag(s, movie);
         const tier = getServerSpeedTier(s, requestedEpSlug); // 0 (r2) .. 7 (empty)
+        const verifiedVietsub = isVerifiedVietsubServer(s, movie, requestedEpSlug);
 
         // Nguồn rỗng hoặc chỉ có embed bị chặn (streamc.xyz) -> luôn thua bất kỳ nguồn chạy được nào
         if (linkQ <= 1 || tier >= 6) {
@@ -1933,14 +1998,19 @@ function pickBestServerIndex(episodes, reqVariant, movie, requestedEpSlug) {
         // Điểm tốc độ CDN: r2=+84, vsmov/vicdn=+72, other=+60, kkphim=+48, oncdn=+36, clean embed=+24
         let score = (7 - tier) * 12 + linkQ;
 
-        if (reqVariant && reqVariant !== 'vietsub' && reqVariant !== 'song-ngu') {
-            if (type === reqVariant) score += 300;
-            else if (type === 'vietsub') score += 40;
+        if (reqVariant && reqVariant !== 'vietsub') {
+            // URL chủ đích rõ biến thể (-thuyet-minh / -long-tieng / -song-ngu)
+            if (type === reqVariant) score += 400;
+            else if (verifiedVietsub) score += 160;
+            else if (type === 'vietsub') score += 80;
+            else if (type === 'song-ngu') score += 50;
+            else score += 20;
         } else {
-            // Mặc định vào trang: ưu tiên nhóm Vietsub tốc độ cao nhất, vẫn giữ Song Ngữ > TM/LT nếu Vietsub không có
-            if (type === 'vietsub') score += 120;
-            else if (type === 'song-ngu') score += 25;
-            else score += 10;
+            // Mặc định vào phim: ưu tiên tuyệt đối Verified Vietsub (+300) > Unverified VSMov (+120) > Song Ngữ (+80) > TM/LT (+40)
+            if (verifiedVietsub) score += 300;
+            else if (type === 'vietsub') score += 120;
+            else if (type === 'song-ngu') score += 80;
+            else score += 40;
         }
 
         if (score > bestScore) {
@@ -1958,23 +2028,15 @@ function resolveServerIndex(episodes, requestedServer, reqVariant, movie, reques
     let targetIndex = -1;
 
     // ──────────────────────────────────────────────────────────────────────────
-    // 1. ƯU TIÊN 1 (CAO NHẤT): YÊU CẦU TRỰC TIẾP TỪ URL (Search Intent / Direct Link)
+    // 1. ƯU TIÊN 1 (CAO NHẤT): YÊU CẦU TRỰC TIẾP TỪ URL (Variant / ?server=)
     // ──────────────────────────────────────────────────────────────────────────
-    // 1A. URL Variant (/full-song-ngu, /tap-1-song-ngu, /tap-1-thuyet-minh, ?version=song-ngu)
-    // 🌟 Người dùng tìm kiếm hoặc mở link Song Ngữ/Thuyết Minh -> Bắt buộc nạp đúng biến thể đó!
-    // 1A. URL Variant (Thuyết minh / Lồng tiếng) -> Bắt buộc nạp đúng biến thể đó
-    // 🌟 Với Song Ngữ: Luôn luôn phát Vietsub trước, người dùng muốn xem Song Ngữ thì tự bấm chọn ở danh sách
-    if (reqVariant && reqVariant !== 'vietsub' && reqVariant !== 'song-ngu') {
-        const foundVariant = episodes.findIndex(s => {
-            const cat = getServerTypeTag(s, movie);
-            return cat === reqVariant;
-        });
-        if (foundVariant !== -1) {
-            targetIndex = foundVariant;
+    if (reqVariant && reqVariant !== 'vietsub') {
+        const hasRequestedVariant = episodes.some(s => getServerTypeTag(s, movie) === reqVariant && serverLinkQuality(s) > 1);
+        if (hasRequestedVariant) {
+            targetIndex = pickBestServerIndex(episodes, reqVariant, movie, requestedEpSlug);
         }
     }
 
-    // 1B. Tham số rõ ràng ?server=X trong URL (Chỉ áp dụng khi không có biến thể hoặc server đó khớp biến thể)
     if (targetIndex === -1 && requestedServer !== null && requestedServer !== undefined && requestedServer !== '' && !isNaN(requestedServer)) {
         const idx = parseInt(requestedServer, 10);
         if (idx >= 0 && idx < episodes.length) {
@@ -1983,64 +2045,62 @@ function resolveServerIndex(episodes, requestedServer, reqVariant, movie, reques
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-    // 2. ƯU TIÊN 2: LỰA CHỌN CỦA NGƯỜI DÙNG TỪ LOCALSTORAGE
-    // (CHỈ áp dụng khi URL là đường dẫn gốc không có biến thể đặc biệt hay ?server=)
-    // 🌟 TUYỆT ĐỐI KHÔNG TỰ ĐỘNG KHÔI PHỤC SONG NGỮ KHI VÀO TRANG ĐỂ LUÔN ƯU TIÊN VIETSUB API
+    // 2. ƯU TIÊN 2: LỰA CHỌN TỪ LOCALSTORAGE — CHỈ dùng nếu trùng Verified Vietsub
+    // hoặc user chủ động chọn trong phiên này (KHÔNG kéo về nguồn không có Vietsub / Song Ngữ)
     // ──────────────────────────────────────────────────────────────────────────
     if (targetIndex === -1) {
         const movieSlug = (movie && movie.slug) || (window.initialMovie && window.initialMovie.slug);
         const pref = readServerPreference(movieSlug);
+        const allowNonVietsubPref = Boolean(typeof _userPickedServer !== 'undefined' && _userPickedServer);
 
         if (pref && pref.type !== 'song-ngu') {
-            // Khớp 1: Khớp theo tên máy chủ gốc (BỎ QUA nếu là máy chủ Song Ngữ)
+            let candidateIdx = -1;
             if (pref.name && !pref.name.toLowerCase().includes('song ngữ') && !pref.name.toLowerCase().includes('song ngu') && !pref.name.toLowerCase().includes('bilingual')) {
-                const byName = episodes.findIndex(s => {
+                candidateIdx = episodes.findIndex(s => {
                     const sName = s.original_server_name || s.server_name || '';
                     return sName.trim().toLowerCase() === pref.name.trim().toLowerCase();
                 });
-                if (byName !== -1) targetIndex = byName;
             }
-
-            // Khớp 2: Khớp theo loại máy chủ (chọn CDN nhanh nhất trong nhóm ngôn ngữ đó)
-            if (targetIndex === -1 && pref.type && pref.type !== 'song-ngu') {
-                const hasType = episodes.some(s => getServerTypeTag(s, movie) === pref.type);
-                if (hasType) {
-                    targetIndex = pickBestServerIndex(episodes, pref.type, movie, requestedEpSlug);
+            if (candidateIdx === -1 && pref.type && pref.type !== 'song-ngu') {
+                if (episodes.some(s => getServerTypeTag(s, movie) === pref.type)) {
+                    candidateIdx = pickBestServerIndex(episodes, pref.type, movie, requestedEpSlug);
                 }
             }
-
-            // Khớp 3: Fallback theo index (chỉ khi index đó KHÔNG PHẢI là Song Ngữ và không hạ cấp từ Tier 0/1 xuống KKPhim)
-            if (targetIndex === -1 && typeof pref.index === 'number' && pref.index >= 0 && pref.index < episodes.length) {
+            if (candidateIdx === -1 && typeof pref.index === 'number' && pref.index >= 0 && pref.index < episodes.length) {
                 const sCandidate = episodes[pref.index];
                 const sType = getServerTypeTag(sCandidate, movie);
                 if (sType !== 'song-ngu') {
                     const bestByTier = pickBestServerIndex(episodes, sType, movie, requestedEpSlug);
                     const candTier = getServerSpeedTier(sCandidate, requestedEpSlug);
                     const bestTier = getServerSpeedTier(episodes[bestByTier], requestedEpSlug);
-                    targetIndex = (candTier >= 3 && bestTier <= 1) ? bestByTier : pref.index;
+                    candidateIdx = (candTier >= 3 && bestTier <= 1) ? bestByTier : pref.index;
+                }
+            }
+
+            if (candidateIdx >= 0 && candidateIdx < episodes.length) {
+                const candSrv = episodes[candidateIdx];
+                if (allowNonVietsubPref || isVerifiedVietsubServer(candSrv, movie, requestedEpSlug)) {
+                    targetIndex = candidateIdx;
                 }
             }
         }
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-    // 3. ƯU TIÊN 3: MẶC ĐỊNH HỆ THỐNG — chấm điểm chất lượng link (áp dụng MỌI phim)
+    // 3. ƯU TIÊN 3: MẶC ĐỊNH HỆ THỐNG — Verified Vietsub tốc độ cao nhất
     // ──────────────────────────────────────────────────────────────────────────
     if (targetIndex === -1) {
         targetIndex = pickBestServerIndex(episodes, reqVariant, movie, requestedEpSlug);
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-    // 4. KIỂM TRA BIÊN AN TOÀN & KIỂM TRA TẬP PHIM TỒN TẠI (CHỐNG LỖI OUT OF BOUNDS)
+    // 4. KIỂM TRA BIÊN AN TOÀN & KIỂM TRA TẬP PHIM TỒN TẠI
     // ──────────────────────────────────────────────────────────────────────────
     if (targetIndex < 0 || targetIndex >= episodes.length) {
         targetIndex = pickBestServerIndex(episodes, reqVariant, movie, requestedEpSlug);
     } else if (serverLinkQuality(episodes[targetIndex]) === 0) {
-        // Server được chọn (theo lịch sử/index cũ) KHÔNG có link phát nào → quay lại xếp hạng
         targetIndex = pickBestServerIndex(episodes, reqVariant, movie, requestedEpSlug);
     } else if (requestedEpSlug && !serverHasEpisode(episodes[targetIndex], requestedEpSlug)) {
-        // Máy chủ đã chọn (theo URL hoặc lịch sử) không có tập này
-        // → chỉ nhảy sang server KHÁC khi server đó thật sự có tập & tốt nhất trong số có tập.
         const better = pickBestServerIndex(episodes, reqVariant, movie, requestedEpSlug);
         targetIndex = serverHasEpisode(episodes[better], requestedEpSlug) ? better : 0;
     }
@@ -2105,22 +2165,31 @@ function updateWatchUrlState(movie, episode, serverIndex, isReplace = false) {
         document.title = `Xem Phim ${movie.name} ${epStr ? epStr + ' ' : ''}[${variantTag}] - APhim Super`;
     }
 
-    // 🛡️ Dùng replaceState khi tự động đổi server lỗi để không làm hỏng nút Back của trình duyệt
-    if (isReplace) {
-        window.history.replaceState({}, '', newUrl);
+    const historyState = {
+        aphimWatch: true,
+        slug: movie.slug,
+        episodeSlug: isSingle ? 'full' : (cleanEp === 'full' ? '1' : cleanEp),
+        serverIndex: typeof serverIndex === 'number' ? serverIndex : 0,
+        variant: typeof requestedVariant !== 'undefined' ? (requestedVariant || '') : ''
+    };
+
+    // 🛡️ Dùng replaceState khi tự động đổi server lỗi hoặc đang khôi phục từ popstate để bảo toàn lịch sử Back/Forward
+    const currentFullPath = window.location.pathname + window.location.search;
+    if (isReplace || currentFullPath === newUrl) {
+        window.history.replaceState(historyState, '', newUrl);
     } else {
-        window.history.pushState({}, '', newUrl);
+        window.history.pushState(historyState, '', newUrl);
     }
 
-    // Cập nhật breadcrumbs đồng bộ tức thì
+    // Cập nhật breadcrumbs đồng bộ tức thì (dùng route chuẩn không dính 301)
     const catBreadcrumb = document.getElementById('breadcrumb-category');
     if (catBreadcrumb) {
         if (isSingle) {
             catBreadcrumb.textContent = 'Phim Lẻ';
-            catBreadcrumb.href = '/danh-sach?list=phim-le';
+            catBreadcrumb.href = '/phim-le';
         } else {
             catBreadcrumb.textContent = 'Phim Bộ';
-            catBreadcrumb.href = '/danh-sach?list=phim-bo';
+            catBreadcrumb.href = '/phim-bo';
         }
     }
     const epNameEl = document.getElementById('watchBreadcrumbEpName');
@@ -2128,6 +2197,43 @@ function updateWatchUrlState(movie, episode, serverIndex, isReplace = false) {
         epNameEl.textContent = isSingle ? ' - Bản Full' : ` - Tập ${cleanEp === 'full' ? '1' : cleanEp}`;
         epNameEl.style.display = 'inline';
     }
+}
+
+// 🔙 Khôi phục đồng bộ nút Back / Forward trình duyệt sau history.pushState khi đổi tập
+if (typeof window !== 'undefined' && !window._aphimWatchPopstateBound) {
+    window._aphimWatchPopstateBound = true;
+    window.addEventListener('popstate', (ev) => {
+        try {
+            if (!currentMovie || !Array.isArray(currentMovie.episodes) || !currentMovie.episodes.length) return;
+            const st = ev && ev.state;
+            let targetEp = st && st.episodeSlug ? String(st.episodeSlug) : '';
+            if (!targetEp) {
+                const parts = (window.location.pathname || '').split('/').filter(Boolean);
+                if (parts.length >= 3 && (parts[0].toLowerCase() === 'xem-phim' || parts[0].toLowerCase() === 'watch')) {
+                    const seg = parts[2].replace(/-(thuyet-minh|long-tieng|song-ngu|vietsub)$/i, '');
+                    targetEp = seg || '1';
+                } else {
+                    const qp = new URLSearchParams(window.location.search);
+                    targetEp = qp.get('episode') || qp.get('tap') || '';
+                }
+            }
+            if (!targetEp) return;
+
+            if (st && typeof st.serverIndex === 'number' && st.serverIndex >= 0 && st.serverIndex < currentMovie.episodes.length && st.serverIndex !== currentServerIndex) {
+                currentServerIndex = st.serverIndex;
+                window.currentServerIndex = st.serverIndex;
+                window.requestedServerIndex = st.serverIndex;
+                if (st.variant) requestedVariant = st.variant;
+            }
+            const normNext = targetEp.replace(/^tap-/i, '').trim().toLowerCase();
+            const normCur = currentEpisode && currentEpisode.slug ? String(currentEpisode.slug).replace(/^tap-/i, '').trim().toLowerCase() : '';
+            if (normNext && normNext !== normCur && typeof window.changeEpisode === 'function') {
+                window.changeEpisode(targetEp, { skipPushState: true });
+            }
+        } catch (err) {
+            console.warn('[Watch] popstate sync error:', err);
+        }
+    });
 }
 
 // Load movie and play
@@ -2182,6 +2288,7 @@ async function loadMovieAndPlay(slug, episodeSlug) {
         if (!currentEpisode) currentEpisode = serverData[0];
 
         renderMovieInfo(currentMovie, currentEpisode);
+        renderServerList(currentMovie.episodes);
         renderEpisodeList(currentMovie.episodes);
         handleInitialPlayerMount(currentEpisode);
         setupActionButtons();
@@ -2229,6 +2336,7 @@ async function loadMovieAndPlay(slug, episodeSlug) {
             if (!currentEpisode) currentEpisode = serverData[0];
 
             renderMovieInfo(currentMovie, currentEpisode);
+            renderServerList(currentMovie.episodes);
             renderEpisodeList(currentMovie.episodes);
             handleInitialPlayerMount(currentEpisode);
             setupActionButtons();
@@ -2269,6 +2377,7 @@ async function loadMovieAndPlay(slug, episodeSlug) {
                 }
 
                 renderMovieInfo(currentMovie, currentEpisode);
+                renderServerList(currentMovie.episodes);
                 renderEpisodeList(currentMovie.episodes);
                 handleInitialPlayerMount(currentEpisode);
                 setupActionButtons();
@@ -2524,6 +2633,7 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
                 || serverData[0];
 
             renderMovieInfo(currentMovie, currentEpisode);
+            renderServerList(currentMovie.episodes);
             renderEpisodeList(currentMovie.episodes);
             renderPlayerPlaceholder(currentEpisode);
             setupActionButtons();
@@ -2579,17 +2689,44 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
             }
         }
 
+        let hydratedExistingSubs = false;
         if (data && data.episodes) {
             data.episodes.forEach((server) => {
                 if (server.server_data && server.server_data.length > 0) {
                     // Kiểm tra xem server này đã tồn tại chưa (tránh trùng lặp m3u8 giống hệt nhau)
                     const firstLink = server.server_data[0]?.link_m3u8 || server.server_data[0]?.link_embed;
-                    const isDup = currentMovie.episodes.some(existing => {
+                    const matchedExisting = currentMovie.episodes.find(existing => {
                         if (!existing || !existing.server_data || existing.server_data.length === 0) return false;
                         const existFirstLink = existing.server_data[0]?.link_m3u8 || existing.server_data[0]?.link_embed;
                         return firstLink && existFirstLink && firstLink === existFirstLink;
                     });
-                    if (isDup) return;
+                    if (matchedExisting) {
+                        // Đồng bộ phụ đề VTT & cờ has_vietsub / has_hardsub mới nhất từ /api/movie-merged vào server SSR hiện có
+                        if (server.subtitle_status) matchedExisting.subtitle_status = server.subtitle_status;
+                        if (typeof server.has_vietsub === 'boolean') matchedExisting.has_vietsub = server.has_vietsub;
+                        if (typeof server.has_hardsub === 'boolean') matchedExisting.has_hardsub = server.has_hardsub;
+                        const srcBySlug = new Map();
+                        server.server_data.forEach(ep => {
+                            if (ep && ep.slug) srcBySlug.set(String(ep.slug).replace(/^tap-/, ''), ep);
+                        });
+                        matchedExisting.server_data.forEach((ep, idx) => {
+                            const incoming = (ep && ep.slug && srcBySlug.get(String(ep.slug).replace(/^tap-/, ''))) || server.server_data[idx];
+                            if (!ep || !incoming) return;
+                            if (Array.isArray(incoming.subtitles) && incoming.subtitles.length > 0 && (!Array.isArray(ep.subtitles) || ep.subtitles.length === 0)) {
+                                ep.subtitles = incoming.subtitles;
+                                if (currentEpisode === ep || (currentEpisode && currentEpisode.slug === ep.slug)) {
+                                    hydratedExistingSubs = true;
+                                }
+                            }
+                            if (typeof incoming.has_hardsub === 'boolean') ep.has_hardsub = incoming.has_hardsub;
+                            if (typeof incoming.has_vietsub === 'boolean') ep.has_vietsub = incoming.has_vietsub;
+                            if (incoming.subtitle_status) ep.subtitle_status = incoming.subtitle_status;
+                            if (incoming.link_m3u8 && incoming.link_m3u8 !== ep.link_m3u8 && incoming.link_m3u8.includes('token=')) {
+                                ep.link_m3u8 = incoming.link_m3u8;
+                            }
+                        });
+                        return;
+                    }
 
                     const svrNum = currentMovie.episodes.length + 1;
                     const origName = server.original_server_name || server.server_name;
@@ -2601,6 +2738,9 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
                     added++;
                 }
             });
+        }
+        if (hydratedExistingSubs && _playbackStarted && currentEpisode && typeof window._aphimRefreshSubtitles === 'function') {
+            window._aphimRefreshSubtitles(currentEpisode);
         }
 
         if (added > 0) {
@@ -3811,6 +3951,7 @@ if (typeof window.openLightbox === 'undefined') {
 
 // 🛡️ PHASE 1: RENDER INTERACTIVE PLAYER PLACEHOLDER (Anti-DMCA Gate)
 function renderPlayerPlaceholder(episode) {
+    if (typeof unmountPlayerShell === 'function') unmountPlayerShell();
     const playerContainer = document.querySelector('.aspect-video');
     if (!playerContainer) return;
 
@@ -4073,6 +4214,70 @@ function renderPlayerPlaceholder(episode) {
     if (typeof initTvcPreload === 'function') {
         initTvcPreload();
     }
+
+    // ⚡ Mồi nóng master.m3u8 + 2 phân đoạn đầu ngay khi mở trang (giống SofaFlix/VSMov embed) → bấm Play là lên hình tức thì!
+    if (typeof prewarmInitialStreamOnLoad === 'function') {
+        prewarmInitialStreamOnLoad(episode);
+    }
+}
+
+function prewarmInitialStreamOnLoad(episode) {
+    try {
+        if (!episode || _playbackStarted || typeof fetch !== 'function') return;
+        const conn = navigator && (navigator.connection || navigator.mozConnection || navigator.webkitConnection);
+        if (conn && (conn.saveData === true || conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g')) return;
+
+        let rawM3u8 = String(episode.link_m3u8 || '').trim();
+        if (!rawM3u8 && episode.link_embed) {
+            const m = String(episode.link_embed).trim().match(/^https:\/\/(v\d+\.streamvsmov\.com)\/video\/([a-zA-Z0-9_-]+)/i);
+            if (m) rawM3u8 = `https://${m[1].toLowerCase()}/stream/${m[2]}/master.m3u8`;
+        }
+        if (!rawM3u8 || !/\.m3u8(\?|$)/i.test(rawM3u8)) return;
+
+        const isVsmov = /streamvsmov\.com\/stream\//i.test(rawM3u8);
+        const asiaProxy = getActiveAsiaHlsProxyOrigin();
+        let targetM3u8 = rawM3u8;
+
+        if (isVsmov && window.location.protocol !== 'https:') {
+            targetM3u8 = `/api/proxy/m3u8?url=${encodeURIComponent(rawM3u8)}&force_proxy=1`;
+        } else if (asiaProxy) {
+            try {
+                const h = new URL(rawM3u8).hostname;
+                if (APHIM_KKPHIM_HOST_RE.test(h)) {
+                    targetM3u8 = `${asiaProxy}/m3u8?url=${encodeURIComponent(rawM3u8)}`;
+                }
+            } catch (_) {}
+        } else if (!isVsmov) {
+            return;
+        }
+
+        if (window._aphimInitialPrewarmedUrl === targetM3u8) return;
+        window._aphimInitialPrewarmedUrl = targetM3u8;
+
+        const isSameOrigin = targetM3u8.startsWith('/');
+        const fetchOpts = isSameOrigin
+            ? { method: 'GET', credentials: 'same-origin', priority: 'low' }
+            : { method: 'GET', mode: 'cors', credentials: 'omit', priority: 'low' };
+
+        fetch(targetM3u8, fetchOpts)
+            .then(r => (r.ok ? r.text() : ''))
+            .then(txt => {
+                if (!txt || !txt.includes('#EXTM3U')) return;
+                const absBase = isSameOrigin ? new URL(targetM3u8, window.location.origin).href : targetM3u8;
+                const segs = parseAphimMediaPlaylistSegments(txt, absBase);
+                if (segs.length > 0) {
+                    segs.slice(0, 2).forEach(segUrl => {
+                        if (isEligibleAphimPrefetchUrl(segUrl)) {
+                            const segOpts = segUrl.startsWith(window.location.origin + '/')
+                                ? { method: 'GET', credentials: 'same-origin', priority: 'low' }
+                                : { method: 'GET', mode: 'cors', credentials: 'omit', priority: 'low' };
+                            fetch(segUrl, segOpts).catch(() => {});
+                        }
+                    });
+                }
+            })
+            .catch(() => {});
+    } catch (_) {}
 }
 
 // ⚡ Tự động nhận diện phiên xem / tải lại trang (Auto-Resume Bypass Ads & Instant Resume)
@@ -4927,11 +5132,22 @@ function getUnifiedEpisodesForDisplay(episodes, currentIdx) {
 }
 window.getUnifiedEpisodesForDisplay = getUnifiedEpisodesForDisplay;
 
-// Render episode list
+// Render episode list (fast in-place .active swap when server/filter unchanged — zero 100-button innerHTML thrash)
+function _applyEpisodeBtnStyle(btn, isActive) {
+    if (!btn) return;
+    if (isActive) {
+        btn.classList.add('active', 'hover:brightness-105');
+        btn.classList.remove('hover:bg-[#2a2e42]', 'hover:text-white');
+        btn.style.cssText = 'background-color: #fcd576; color: #000000; font-weight: 800; border: none; border-radius: 8px; padding: 8px 14px; font-size: 13.5px; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 4px 12px rgba(252, 211, 118, 0.3); text-decoration: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;';
+    } else {
+        btn.classList.remove('active', 'hover:brightness-105');
+        btn.classList.add('hover:bg-[#2a2e42]', 'hover:text-white');
+        btn.style.cssText = 'background-color: #202332; color: #e2e8f0; font-weight: 600; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 8px 14px; font-size: 13.5px; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; text-decoration: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;';
+    }
+}
+
 function renderEpisodeList(episodes) {
     if (!episodes || episodes.length === 0) return;
-
-    renderServerList(episodes); // Gọi kèm renderServerList để cập nhật UI Máy chủ
 
     const container = document.getElementById('episode-list') || document.querySelector('.grid.grid-cols-2');
     if (!container) return;
@@ -4940,18 +5156,15 @@ function renderEpisodeList(episodes) {
 
     // Update dynamic episode count indicator
     const episodeCountEl = document.getElementById('episode-count');
-    if (episodeCountEl) {
-        episodeCountEl.textContent = `(${unifiedEpisodes.length} TẬP)`;
+    const nextCountText = `(${unifiedEpisodes.length} TẬP)`;
+    if (episodeCountEl && episodeCountEl.textContent !== nextCountText) {
+        episodeCountEl.textContent = nextCountText;
     }
 
     // --- SEARCH & SORT LOGIC ---
     const searchContainer = document.getElementById('episode-search-container');
     if (searchContainer) {
-        if (unifiedEpisodes.length > 0) {
-            searchContainer.style.display = 'flex';
-        } else {
-            searchContainer.style.display = 'none';
-        }
+        searchContainer.style.display = unifiedEpisodes.length > 0 ? 'flex' : 'none';
     }
 
     let displayEpisodes = [...unifiedEpisodes];
@@ -4963,11 +5176,42 @@ function renderEpisodeList(episodes) {
         displayEpisodes.reverse();
     }
 
+    const firstSlug = displayEpisodes.length ? (displayEpisodes[0].slug || '') : '';
+    const lastSlug = displayEpisodes.length ? (displayEpisodes[displayEpisodes.length - 1].slug || '') : '';
+    const renderKey = `${currentServerIndex}|${displayEpisodes.length}|${window.episodeSearchTerm || ''}|${window.episodeSortOrder || 'asc'}|${firstSlug}|${lastSlug}`;
+    const curEpNum = currentEpisode ? parseInt(String(currentEpisode.name || currentEpisode.slug || '').replace(/[^0-9]/g, ''), 10) : null;
+    const curCleanSlug = currentEpisode && currentEpisode.slug ? currentEpisode.slug.replace(/^tap-/, '') : '';
+
+    // ⚡ Fast path: cùng danh sách tập (chỉ đổi tập đang phát) -> đổi class .active tại chỗ O(1) không rebuild innerHTML!
+    if (container._aphimEpRenderKey === renderKey && container.children.length === displayEpisodes.length && displayEpisodes.length > 0) {
+        const prevActive = container.querySelector('button.active');
+        let nextActive = null;
+        for (let i = 0; i < container.children.length; i++) {
+            const btn = container.children[i];
+            const bNum = btn.dataset.epNum ? parseInt(btn.dataset.epNum, 10) : NaN;
+            const bSlug = btn.dataset.epCleanSlug || '';
+            if ((!isNaN(curEpNum) && !isNaN(bNum) && bNum === curEpNum) || (curCleanSlug && bSlug === curCleanSlug)) {
+                nextActive = btn;
+                break;
+            }
+        }
+        if (prevActive && prevActive !== nextActive) _applyEpisodeBtnStyle(prevActive, false);
+        if (nextActive && nextActive !== prevActive) _applyEpisodeBtnStyle(nextActive, true);
+        if (typeof updateEpisodeNavButtons === 'function') updateEpisodeNavButtons();
+        if (nextActive) {
+            requestAnimationFrame(() => {
+                container.scrollTop = nextActive.offsetTop - container.offsetTop - (container.clientHeight / 2) + (nextActive.clientHeight / 2);
+            });
+        }
+        return;
+    }
+
+    container._aphimEpRenderKey = renderKey;
     container.innerHTML = displayEpisodes.map(ep => {
-        const curEpNum = currentEpisode ? parseInt(String(currentEpisode.name || currentEpisode.slug || '').replace(/[^0-9]/g, ''), 10) : null;
+        const epCleanSlug = (ep.slug || '').replace(/^tap-/, '');
         const isActive = currentEpisode && (
             (ep._epNumber && !isNaN(curEpNum) && ep._epNumber === curEpNum) ||
-            ep.slug.replace(/^tap-/, '') === currentEpisode.slug.replace(/^tap-/, '')
+            (curCleanSlug && epCleanSlug === curCleanSlug)
         );
 
         let epLabel = '';
@@ -4979,26 +5223,29 @@ function renderEpisodeList(episodes) {
             else epLabel = n.toLowerCase().startsWith('tập') ? n : `Tập ${n}`;
         }
 
+        const safeSlug = String(ep.slug || '').replace(/'/g, "\\'");
+        const epNumAttr = (ep._epNumber && ep._epNumber < 99999) ? ` data-ep-num="${ep._epNumber}"` : '';
+
         if (isActive) {
             return `
-                <button type="button" onclick="changeEpisode('${ep.slug}')"
+                <button type="button" onclick="changeEpisode('${safeSlug}')" data-ep-clean-slug="${epCleanSlug}"${epNumAttr}
                     style="background-color: #fcd576; color: #000000; font-weight: 800; border: none; border-radius: 8px; padding: 8px 14px; font-size: 13.5px; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 4px 12px rgba(252, 211, 118, 0.3); text-decoration: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;"
-                    class="active hover:brightness-105 transition-all w-full">
+                    class="ep-grid-btn active hover:brightness-105 transition-colors w-full">
                     <span>${epLabel}</span>
                 </button>
             `;
         } else {
             return `
-                <button type="button" onclick="changeEpisode('${ep.slug}')"
+                <button type="button" onclick="changeEpisode('${safeSlug}')" data-ep-clean-slug="${epCleanSlug}"${epNumAttr}
                     style="background-color: #202332; color: #e2e8f0; font-weight: 600; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 8px 14px; font-size: 13.5px; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; text-decoration: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;"
-                    class="hover:bg-[#2a2e42] hover:text-white transition-all w-full">
+                    class="ep-grid-btn hover:bg-[#2a2e42] hover:text-white transition-colors w-full">
                     <span>${epLabel}</span>
                 </button>
             `;
         }
     }).join('');
 
-    container.className = "grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3 w-full transition-all duration-300";
+    container.className = "grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3 w-full";
 
     // Dynamically update under-player control bar navigation buttons
     if (typeof updateEpisodeNavButtons === 'function') {
@@ -5041,16 +5288,175 @@ function renderEpisodeList(episodes) {
         }, true);
     }
 
-    // Automatically scroll the active episode into view ONLY inside its parent container (Without jumping the window)
-    setTimeout(() => {
+    // Automatically scroll the active episode into view inside its parent container on next frame (zero layout jump)
+    requestAnimationFrame(() => {
         const activeBtn = container.querySelector('button.active');
         if (activeBtn && container) {
             container.scrollTop = activeBtn.offsetTop - container.offsetTop - (container.clientHeight / 2) + (activeBtn.clientHeight / 2);
         }
-    }, 100);
+    });
 }
 
-// Initialize video player
+// ⚡ PRE-WARM NEXT EPISODE (N+1) AT >= 85% PLAYBACK OR COUNTDOWN — <200ms AUTO-NEXT TTFF
+window._aphimPrewarmedEpKeys = window._aphimPrewarmedEpKeys || new Set();
+async function prewarmNextEpisode(activeEp) {
+    try {
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        if (conn && (conn.saveData || conn.effectiveType === '2g' || conn.effectiveType === 'slow-2g')) return;
+        if (!currentMovie || !Array.isArray(currentMovie.episodes) || !currentMovie.episodes.length || !activeEp) return;
+
+        const srv = currentMovie.episodes[currentServerIndex] || currentMovie.episodes[0];
+        const serverData = (srv && Array.isArray(srv.server_data)) ? srv.server_data : [];
+        if (serverData.length < 2) return;
+
+        const curClean = String(activeEp.slug || '').replace(/^tap-/, '');
+        const idx = serverData.findIndex(e => e && String(e.slug || '').replace(/^tap-/, '') === curClean);
+        if (idx < 0 || idx >= serverData.length - 1) return;
+
+        const nextEp = serverData[idx + 1];
+        if (!nextEp) return;
+        const prewarmKey = `${currentMovie.slug || ''}|${currentServerIndex}|${nextEp.slug || idx + 1}`;
+        if (window._aphimPrewarmedEpKeys.has(prewarmKey)) return;
+        window._aphimPrewarmedEpKeys.add(prewarmKey);
+
+        enrichEpisodeLinks(nextEp);
+        let m3u8Url = nextEp.link_m3u8;
+        if (!m3u8Url || typeof m3u8Url !== 'string') return;
+        if (m3u8Url.startsWith('http://')) m3u8Url = m3u8Url.replace('http://', 'https://');
+        const isVsmov = /streamvsmov\.com\/stream\//i.test(m3u8Url);
+        if (isVsmov && window.location.protocol !== 'https:' && !m3u8Url.includes('/api/proxy/m3u8')) {
+            m3u8Url = `/api/proxy/m3u8?url=${encodeURIComponent(m3u8Url)}&force_proxy=1`;
+        }
+
+        const fetchOpts = { method: 'GET', credentials: 'omit', priority: 'low' };
+        const res = await fetch(m3u8Url, fetchOpts).catch(() => null);
+        if (!res || !res.ok) return;
+        let playlistUrl = res.url || m3u8Url;
+        let text = await res.text().catch(() => '');
+        if (!text) return;
+
+        // If master playlist -> fetch first media variant playlist
+        if (text.includes('#EXT-X-STREAM-INF')) {
+            const lines = text.split(/\r?\n/);
+            let variantRel = '';
+            for (let i = 0; i < lines.length; i++) {
+                if (lines[i].startsWith('#EXT-X-STREAM-INF')) {
+                    for (let j = i + 1; j < lines.length; j++) {
+                        const cand = lines[j].trim();
+                        if (cand && !cand.startsWith('#')) { variantRel = cand; break; }
+                    }
+                    if (variantRel) break;
+                }
+            }
+            if (variantRel) {
+                const variantAbs = new URL(variantRel, playlistUrl).href;
+                const vRes = await fetch(variantAbs, fetchOpts).catch(() => null);
+                if (vRes && vRes.ok) {
+                    playlistUrl = vRes.url || variantAbs;
+                    text = await vRes.text().catch(() => '');
+                }
+            }
+        }
+
+        // Warm first media segment (1 segment only -> instant first frame on auto-next without wasting bandwidth)
+        if (text && text.includes('#EXTINF')) {
+            const lines = text.split(/\r?\n/);
+            let segRel = '';
+            for (let i = 0; i < lines.length; i++) {
+                if (lines[i].startsWith('#EXTINF')) {
+                    for (let j = i + 1; j < lines.length; j++) {
+                        const cand = lines[j].trim();
+                        if (cand && !cand.startsWith('#')) { segRel = cand; break; }
+                    }
+                    if (segRel) break;
+                }
+            }
+            if (segRel) {
+                const segAbs = new URL(segRel, playlistUrl).href;
+                fetch(segAbs, fetchOpts).catch(() => {});
+            }
+        }
+
+        // Warm external VTT subtitles (prioritize Vietnamese VTT track for Vietsub soft-sub, or lazy-warm VSMov embed endpoint)
+        if (Array.isArray(nextEp.subtitles) && nextEp.subtitles.length > 0) {
+            const viTrack = nextEp.subtitles.find(isVietnameseSubTrack);
+            const warmList = viTrack
+                ? [viTrack, ...nextEp.subtitles.filter(s => s !== viTrack).slice(0, 1)]
+                : nextEp.subtitles.slice(0, 2);
+            warmList.forEach((sub) => {
+                const primaryUrl = sub && (sub.url || sub.src || sub.file);
+                const proxyUrl = sub && (sub.proxy_url || (primaryUrl && primaryUrl.startsWith('http') ? `/api/proxy/vtt?url=${encodeURIComponent(primaryUrl)}` : ''));
+                if (primaryUrl && typeof primaryUrl === 'string') {
+                    fetch(primaryUrl, fetchOpts)
+                        .then(r => { if (!r.ok && proxyUrl) return fetch(proxyUrl, fetchOpts); })
+                        .catch(() => { if (proxyUrl) fetch(proxyUrl, fetchOpts).catch(() => {}); });
+                }
+            });
+        } else if (nextEp.has_hardsub !== true && nextEp.link_embed && VSMOV_VIDEO_EMBED_RE.test(String(nextEp.link_embed).trim())) {
+            const embedTrim = String(nextEp.link_embed).trim();
+            fetch(`/api/vsmov-subtitles?embed=${encodeURIComponent(embedTrim)}`, fetchOpts)
+                .then(r => (r.ok ? r.json() : null))
+                .then(data => {
+                    if (!data || !data.ok) return;
+                    if (typeof data.has_hardsub === 'boolean') nextEp.has_hardsub = data.has_hardsub;
+                    if (typeof data.has_vietsub === 'boolean') nextEp.has_vietsub = data.has_vietsub;
+                    if (data.subtitle_status) nextEp.subtitle_status = data.subtitle_status;
+                    if (Array.isArray(data.subtitles) && data.subtitles.length > 0) {
+                        nextEp.subtitles = data.subtitles;
+                        const viT = data.subtitles.find(isVietnameseSubTrack) || data.subtitles[0];
+                        if (viT && viT.url) {
+                            fetch(viT.url, fetchOpts).catch(() => {
+                                if (viT.proxy_url) fetch(viT.proxy_url, fetchOpts).catch(() => {});
+                            });
+                        }
+                    }
+                })
+                .catch(() => {});
+        }
+    } catch (_) {}
+}
+window.prewarmNextEpisode = prewarmNextEpisode;
+
+// ♻️ Cleanly unmount persistent player shell (only when switching to Embed iframe or placeholder)
+function unmountPlayerShell() {
+    const shell = window._aphimPlayerShell;
+    if (!shell) return;
+    try {
+        if (shell.swapAbortController) shell.swapAbortController.abort();
+    } catch (_) {}
+    try {
+        if (shell.abortController) shell.abortController.abort();
+    } catch (_) {}
+    try {
+        if (shell.timelineRO) shell.timelineRO.disconnect();
+    } catch (_) {}
+    try {
+        if (shell.wrapper && shell.wrapper._subRO) {
+            shell.wrapper._subRO.disconnect();
+            shell.wrapper._subRO = null;
+        }
+    } catch (_) {}
+    try {
+        if (shell.video && typeof shell.video._stopSubLoop === 'function') shell.video._stopSubLoop();
+        if (shell.video && typeof shell.video._cleanupDualSubListeners === 'function') shell.video._cleanupDualSubListeners();
+        if (shell.video && shell.video._subResizeHandler) {
+            window.removeEventListener('resize', shell.video._subResizeHandler);
+            document.removeEventListener('fullscreenchange', shell.video._subResizeHandler);
+            document.removeEventListener('webkitfullscreenchange', shell.video._subResizeHandler);
+            shell.video._subResizeHandler = null;
+        }
+    } catch (_) {}
+    if (shell.mediaState) {
+        if (shell.mediaState.waitingStallTimer) clearTimeout(shell.mediaState.waitingStallTimer);
+        if (shell.mediaState.startupWatchdogTimer) clearTimeout(shell.mediaState.startupWatchdogTimer);
+        if (shell.mediaState.frag0ProgressTimer) clearTimeout(shell.mediaState.frag0ProgressTimer);
+    }
+    shell.mounted = false;
+    window._aphimPlayerShell = null;
+}
+window.unmountPlayerShell = unmountPlayerShell;
+
+// Initialize video player (Persistent Shell + 0ms In-Place Swap)
 function initializePlayer(episode) {
     // Guard ngắn (800ms) chống gọi đúp trong cùng 1 tick khởi tạo
     if (_isInitializingPlayer) {
@@ -5184,6 +5590,19 @@ function initializePlayer(episode) {
 
     const isEmbed = (!episode.link_m3u8 && episode.link_embed) || safariVsmovEmbedFallback;
 
+    // ⚡ Cloudflare Worker / Asia Edge Proxy cho KKPhim (a.kvp1202.com) khi cấu hình ASIA_HLS_PROXY hoặc ?cfproxy=...
+    const activeAsiaProxy = getActiveAsiaHlsProxyOrigin();
+    if (!isEmbed && canUseHlsJs && activeAsiaProxy && videoUrl && !videoUrl.startsWith(activeAsiaProxy) && !videoUrl.includes('/api/proxy/m3u8')) {
+        try {
+            const parsedHost = new URL(videoUrl).hostname;
+            if (APHIM_KKPHIM_HOST_RE.test(parsedHost)) {
+                episode._asiaProxyOriginalM3u8 = videoUrl;
+                videoUrl = `${activeAsiaProxy}/m3u8?url=${encodeURIComponent(videoUrl)}`;
+                console.log('🚀 [Asia Edge Proxy] Tăng tốc KKPhim qua:', activeAsiaProxy);
+            }
+        } catch (_) {}
+    }
+
     // 🛡️ VSMov CORS Guard: p25.streamvsmov.com/*.png chỉ trả ACAO cho https:// origins.
     // Giữ 100% DIRECT (0 proxy) trên https:// (aphim.store), và tự động dùng force_proxy=1 trên non-https:// (http://127.0.0.1 / local dev).
     if (!isEmbed && canUseHlsJs && isVsmovPngHls && window.location.protocol !== 'https:' && !videoUrl.includes('/api/proxy/m3u8')) {
@@ -5219,13 +5638,6 @@ function initializePlayer(episode) {
     }
     window._aphimFirstFrameRendered = false;
 
-    // ⚡ Xóa sạch placeholder ngay lập tức để không bao giờ bị hiện nút Play tròn màu vàng
-    const placeholder = document.getElementById('playerPlaceholder');
-    if (placeholder) {
-        placeholder.style.display = 'none';
-        try { placeholder.remove(); } catch(e) {}
-    }
-
     // Từ thời điểm này là ĐÃ nạp player thật (không còn placeholder) → merge sau 1.2s không được cắt luồng
     // trừ khi luồng đang phát là nguồn bị chặn hoặc đang hot-upgrade từ KKPhim chậm lên Tier 0/1.
     _playbackStarted = true;
@@ -5247,6 +5659,12 @@ function initializePlayer(episode) {
 
     // ── CASE 1: Nguồn phát Iframe (Embed) ──────────────────────────────────
     if (isEmbed) {
+        unmountPlayerShell();
+        const embPlaceholder = document.getElementById('playerPlaceholder');
+        if (embPlaceholder) {
+            embPlaceholder.style.display = 'none';
+            try { embPlaceholder.remove(); } catch (e) {}
+        }
         window._activeHlsStreamUrl = null;
         if (window.hlsInstance) {
             try { window.hlsInstance.destroy(); } catch (e) {}
@@ -5362,8 +5780,8 @@ function initializePlayer(episode) {
             }
             : {
                 default: {
-                    maxTimeToFirstByteMs: 8500,
-                    maxLoadTimeMs: 28000,
+                    maxTimeToFirstByteMs: 15000,
+                    maxLoadTimeMs: 38000,
                     timeoutRetry: {
                         maxNumRetry: 2,
                         retryDelayMs: 350,
@@ -5464,6 +5882,62 @@ function initializePlayer(episode) {
         ? movieAPI.getImageURL(currentMovie.thumb_url || currentMovie.poster_url, 1200, 90, true)
         : (currentMovie.thumb_url || currentMovie.poster_url || '');
 
+    // ♻️ PERSISTENT PLAYER SHELL: Reuse existing <video> + controls DOM across episode/server switches (0ms black flash, 0 leaked listeners)
+    const existingShell = window._aphimPlayerShell;
+    const canReuseShell = Boolean(
+        existingShell &&
+        existingShell.mounted &&
+        existingShell.video &&
+        existingShell.wrapper &&
+        document.getElementById('videoPlayer') === existingShell.video &&
+        playerContainer.contains(existingShell.wrapper)
+    );
+
+    const shell = canReuseShell
+        ? existingShell
+        : mountPlayerShellOnce(playerContainer, bgUrl);
+
+    shell.swapMedia({
+        episode,
+        videoUrl,
+        bgUrl,
+        earlyHls,
+        earlyHlsProgressState,
+        isDirectMp4,
+        resumeStartPosition,
+        isSwap: canReuseShell
+    });
+}
+
+// 🏗️ Mount Persistent Player Shell ONCE per Watch session (all global listeners bound to 1 AbortController)
+function mountPlayerShellOnce(playerContainer, initialBgUrl) {
+    unmountPlayerShell();
+
+    const shellAC = new AbortController();
+    const shellSig = shellAC.signal;
+
+    // Preserve SSR #playerPlaceholder backdrop image seamlessly (hide yellow play button immediately so zero play flash, fade backdrop out on loadeddata/playing)
+    let preservedPlaceholder = document.getElementById('playerPlaceholder');
+    if (preservedPlaceholder) {
+        const hasBackdropImg = Boolean(preservedPlaceholder.querySelector('img.poster, .bg-cover'));
+        if (hasBackdropImg) {
+            preservedPlaceholder.style.pointerEvents = 'none';
+            preservedPlaceholder.style.zIndex = '35';
+            preservedPlaceholder.style.transition = 'opacity 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+            preservedPlaceholder.onclick = null;
+            // Hide center play rings/button immediately so autoplay never flashes the play icon
+            preservedPlaceholder.querySelectorAll('.animate-spin, #play-btn, .player-overlay-meta').forEach(el => {
+                el.style.display = 'none';
+            });
+            const playCenter = preservedPlaceholder.querySelector('.z-20');
+            if (playCenter) playCenter.style.display = 'none';
+            if (preservedPlaceholder.parentNode) preservedPlaceholder.parentNode.removeChild(preservedPlaceholder);
+        } else {
+            try { preservedPlaceholder.remove(); } catch (_) {}
+            preservedPlaceholder = null;
+        }
+    }
+
     // Format time helper (00:00 or 00:00:00)
     function formatPlayerTime(seconds, forceHours) {
         if (isNaN(seconds) || seconds < 0) return forceHours ? '00:00:00' : '00:00';
@@ -5476,7 +5950,7 @@ function initializePlayer(episode) {
         return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
     }
 
-    // Render 100% Hardware-Accelerated Native Video with Original High-Contrast Pure White Toolset
+    // Render 100% Hardware-Accelerated Native Video with Persistent Controls Shell
     playerContainer.innerHTML = `
         <div id="aphim-player-wrapper" class="relative w-full h-full group/player select-none overflow-hidden bg-black flex items-center justify-center">
             <!-- 100% Direct GPU Hardware Decoded Native Video -->
@@ -5486,15 +5960,31 @@ function initializePlayer(episode) {
                 webkit-playsinline
                 disableRemotePlayback
                 preload="auto"
-                poster="${bgUrl}">
+                poster="${initialBgUrl}">
                 Trình duyệt của bạn không hỗ trợ video.
             </video>
+            <!-- Smooth Backdrop Crossfade Veil for Episode/Server Swaps (Zero Hard Black Flash) -->
+            <img id="aphim-poster-veil"
+                src="${initialBgUrl}"
+                alt=""
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-0 w-full h-full object-cover select-none"
+                style="z-index: 12; opacity: 0; transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1); will-change: opacity;"
+                onerror="this.style.opacity='0'" />
+            <!-- Static GPU Seek Overlay (Zero innerHTML Churn / Zero Layout Reflow) -->
+            <div id="aphim-seek-overlay" class="pointer-events-none aphim-seek-center" style="opacity: 0;" aria-hidden="true">
+                <div class="aphim-seek-badge" id="aphim-seek-badge-inner">
+                    <svg id="aphim-seek-svg-fwd" class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M4.2 6.7c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7zm9.2 0c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7z"/></svg>
+                    <svg id="aphim-seek-svg-back" class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M19.8 6.7c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7zm-9.2 0c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7z"/></svg>
+                    <span class="aphim-seek-text" id="aphim-seek-text-val"></span>
+                </div>
+            </div>
             <!-- Minimal Frameless Buffering Arc (ZERO dark circle backdrop — sleek Netflix/Apple TV+ style) -->
             <div id="aphim-buffering-spinner" class="pointer-events-none absolute inset-0 flex items-center justify-center" style="z-index: 15; opacity: 0; display: none; transition: opacity 180ms ease;">
                 <div style="width: 38px; height: 38px; border-radius: 9999px; border: 3px solid rgba(255, 255, 255, 0.16); border-top-color: #fcd576; border-right-color: rgba(252, 213, 118, 0.55); filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.65)); animation: aphimSpin 0.72s linear infinite;"></div>
             </div>
             <!-- Dual Subtitles Overlay (Vietnamese Top White + Korean Bottom Yellow) -->
-            <div id="aphim-dual-subtitles-overlay" class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col justify-end items-center px-4 ">
+            <div id="aphim-dual-subtitles-overlay" class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col justify-end items-center px-4 " style="contain: layout style;">
                 <div id="aphim-sub-top" class="text-center font-bold mb-1 leading-snug tracking-wide" style="display: none; color: #ffffff; font-size: clamp(17px, 2.3vw, 26px); -webkit-text-stroke: 2.2px #000000; paint-order: stroke fill; text-shadow: 0 0 2px #000000, 0 2px 4px rgba(0,0,0,0.95); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 90%; letter-spacing: 0.2px;"></div>
                 <div id="aphim-sub-bottom" class="text-center font-bold leading-snug tracking-wide" style="display: none; color: #ffd215; font-size: clamp(16px, 2.1vw, 24px); -webkit-text-stroke: 2px #000000; paint-order: stroke fill; text-shadow: 0 0 2px #000000, 0 2px 4px rgba(0,0,0,0.95); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 90%; letter-spacing: 0.2px;"></div>
             </div>
@@ -5670,19 +6160,19 @@ function initializePlayer(episode) {
             <!-- Bottom Floating Control Bar (Cinema Squircle Glass & Precision Timeline) -->
             <div id="aphim-controls" class="absolute bottom-0 left-0 right-0 z-20 flex flex-col justify-end px-3.5 sm:px-6 pb-4 sm:pb-6 pt-16 transition-opacity duration-300 opacity-100">
                 
-                <!-- Row 1: Full-Width Interactive Scrubbing Timeline -->
+                <!-- Row 1: Full-Width Interactive Scrubbing Timeline (GPU scaleX / translate3d) -->
                 <div id="aphim-timeline-container" class="relative w-full flex items-center cursor-pointer group/timeline select-none">
                     <!-- Background Rail -->
                     <div id="aphim-timeline-rail" class="relative w-full rounded-full overflow-hidden">
-                        <!-- Buffer Bar -->
-                        <div id="aphim-buffer-bar" class="absolute top-0 bottom-0 left-0 rounded-full w-0"></div>
-                        <!-- Played Progress Bar (Crisp Warm Gold Gradient) -->
-                        <div id="aphim-progress-bar" class="absolute top-0 bottom-0 left-0 rounded-full w-0"></div>
+                        <!-- Buffer Bar (GPU transform: scaleX) -->
+                        <div id="aphim-buffer-bar" class="absolute inset-0 rounded-full" style="width: 100%; transform-origin: left center; transform: scaleX(0);"></div>
+                        <!-- Played Progress Bar (Crisp Warm Gold Gradient, GPU transform: scaleX) -->
+                        <div id="aphim-progress-bar" class="absolute inset-0 rounded-full" style="width: 100%; transform-origin: left center; transform: scaleX(0);"></div>
                     </div>
-                    <!-- Precision Vertical Capsule Scrubber Indicator -->
-                    <div id="aphim-scrubber-dot" class="absolute top-1/2 pointer-events-none" style="left: 0%;"></div>
-                    <!-- Hover Time Tooltip (Frosted Obsidian Glass) -->
-                    <div id="aphim-hover-time" class="absolute pointer-events-none opacity-0">00:00</div>
+                    <!-- Precision Vertical Capsule Scrubber Indicator (GPU translate3d) -->
+                    <div id="aphim-scrubber-dot" class="absolute top-1/2 pointer-events-none" style="left: 0px;"></div>
+                    <!-- Hover Time Tooltip (Smoked Obsidian Glass, GPU translate3d) -->
+                    <div id="aphim-hover-time" class="absolute pointer-events-none opacity-0" style="left: 0px;">00:00</div>
                 </div>
 
                 <!-- Row 2: Bottom Control Buttons (Cinema Squircle Glass Layout) -->
@@ -6059,8 +6549,58 @@ function initializePlayer(episode) {
         player.volume = 0;
     }
     try { if (player) player.disableRemotePlayback = true; } catch (e) {}
-    if (earlyHls && player) {
-        earlyHls.attachMedia(player);
+
+    const wrapper = document.getElementById('aphim-player-wrapper');
+    const posterVeil = document.getElementById('aphim-poster-veil');
+    if (preservedPlaceholder && wrapper) {
+        wrapper.appendChild(preservedPlaceholder);
+    }
+
+    // Per-episode mutable media state shared across persistent shell listeners
+    const mediaState = {
+        swapToken: 0,
+        episode: null,
+        activeEpSlug: null,
+        activeEpName: null,
+        isTimeRestored: false,
+        resumeStartPosition: -1,
+        hlsTelemetryHooks: null,
+        waitingStallTimer: null,
+        startupWatchdogTimer: null,
+        frag0ProgressTimer: null,
+        lastSpinnerTimeUpdateCur: -1,
+        lastUserSeekAt: 0,
+        lastCurStr: '',
+        lastDurStr: '',
+        nextEpPrewarmTriggered: false
+    };
+
+    let placeholderFadeTimer = null;
+    function fadeOutBackdropOverlays() {
+        if (posterVeil && posterVeil.style.opacity !== '0') {
+            posterVeil.style.opacity = '0';
+        }
+        const ph = document.getElementById('playerPlaceholder');
+        if (ph && !ph.dataset.aphimFading) {
+            ph.dataset.aphimFading = '1';
+            ph.style.opacity = '0';
+            ph.style.pointerEvents = 'none';
+            if (placeholderFadeTimer) clearTimeout(placeholderFadeTimer);
+            placeholderFadeTimer = setTimeout(() => {
+                placeholderFadeTimer = null;
+                if (ph && ph.parentNode) {
+                    try { ph.remove(); } catch (_) {}
+                }
+            }, 240);
+        }
+    }
+
+    function showPosterVeil(url) {
+        if (!posterVeil || !url) return;
+        if (posterVeil.getAttribute('src') !== url) {
+            posterVeil.src = url;
+        }
+        posterVeil.style.opacity = '0.92';
     }
 
     const bufferingSpinner = document.getElementById('aphim-buffering-spinner');
@@ -6124,10 +6664,7 @@ function initializePlayer(episode) {
         }
     };
     window._aphimSetBufferingSpinner = setBufferingSpinner;
-    // Khởi động trễ 450ms cho lần nạp đầu (nếu lên hình dưới 0.45s thì không hiện luôn)
-    if (!window._isTvcActive) setBufferingSpinner(true);
 
-    const wrapper = document.getElementById('aphim-player-wrapper');
     const controls = document.getElementById('aphim-controls');
     const btnPlay = document.getElementById('aphim-btn-play');
     const iconPlay = document.getElementById('aphim-icon-play');
@@ -6161,77 +6698,39 @@ function initializePlayer(episode) {
     const clickzone = document.getElementById('aphim-clickzone');
     const centerIndicator = document.getElementById('aphim-center-indicator');
     const centerIcon = document.getElementById('aphim-center-icon');
+    const seekOverlayEl = document.getElementById('aphim-seek-overlay');
+    const seekBadgeInnerEl = document.getElementById('aphim-seek-badge-inner');
+    const seekSvgFwdEl = document.getElementById('aphim-seek-svg-fwd');
+    const seekSvgBackEl = document.getElementById('aphim-seek-svg-back');
+    const seekTextValEl = document.getElementById('aphim-seek-text-val');
 
-    // UI helper: Ripple Seek Overlay Feedback
+    // UI helper: Static GPU Seek Overlay Feedback (zero innerHTML rebuild, pure opacity/transform)
+    let seekOverlayTimer = null;
     function showSeekOverlay(text, isForward, isMobileTouchArc = false) {
-        let overlay = document.getElementById('aphim-seek-overlay');
-        if (!overlay) {
-            overlay = document.createElement('div');
-            overlay.id = 'aphim-seek-overlay';
-            overlay.className = 'pointer-events-none absolute z-30 flex items-center justify-center transition-all duration-300 opacity-0';
-            if (wrapper) wrapper.appendChild(overlay);
-        }
-        
-        // CHỈ khi là cử chỉ Double-tap trên Mobile thì mới vẽ cánh cung mờ ở mép màn hình
+        if (!seekOverlayEl) return;
+        seekOverlayEl.classList.remove('aphim-seek-center', 'aphim-seek-arc-left', 'aphim-seek-arc-right');
         if (isMobileTouchArc && isForward !== undefined) {
-            overlay.style.top = '0';
-            overlay.style.bottom = '0';
-            overlay.style.width = '42%';
-            overlay.style.transform = 'none';
-            if (isForward) {
-                overlay.style.right = '0';
-                overlay.style.left = 'auto';
-                overlay.style.borderTopLeftRadius = '140px';
-                overlay.style.borderBottomLeftRadius = '140px';
-                overlay.style.borderTopRightRadius = '0';
-                overlay.style.borderBottomRightRadius = '0';
-                overlay.style.background = 'radial-gradient(circle at 90% 50%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 50%, transparent 100%)';
-            } else {
-                overlay.style.left = '0';
-                overlay.style.right = 'auto';
-                overlay.style.borderTopRightRadius = '140px';
-                overlay.style.borderBottomRightRadius = '140px';
-                overlay.style.borderTopLeftRadius = '0';
-                overlay.style.borderBottomLeftRadius = '0';
-                overlay.style.background = 'radial-gradient(circle at 10% 50%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 50%, transparent 100%)';
-            }
-            const seekSvg = isForward
-                ? `<svg class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.2 6.7c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7zm9.2 0c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7z"/></svg>`
-                : `<svg class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.8 6.7c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7zm-9.2 0c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7z"/></svg>`;
-            overlay.innerHTML = `
-                <div class="aphim-seek-badge aphim-seek-animated">
-                    ${seekSvg}
-                    <span class="aphim-seek-text">${text}</span>
-                </div>
-            `;
+            seekOverlayEl.classList.add(isForward ? 'aphim-seek-arc-right' : 'aphim-seek-arc-left');
         } else {
-            // TRÊN DESKTOP HOẶC BẤM NÚT / BÀN PHÍM:
-            // Nền HOÀN TOÀN TRONG SUỐT (KHÔNG mờ nền cả một vùng màn hình)
-            overlay.style.top = '50%';
-            overlay.style.left = '50%';
-            overlay.style.bottom = 'auto';
-            overlay.style.right = 'auto';
-            overlay.style.width = 'auto';
-            overlay.style.transform = 'translate(-50%, -50%)';
-            overlay.style.borderRadius = '0';
-            overlay.style.background = 'transparent';
-            const seekSvg = isForward
-                ? `<svg class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.2 6.7c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7zm9.2 0c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7z"/></svg>`
-                : `<svg class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.8 6.7c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7zm-9.2 0c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7z"/></svg>`;
-            overlay.innerHTML = `
-                <div class="aphim-seek-badge aphim-seek-animated">
-                    ${isForward !== undefined ? seekSvg : ''}
-                    <span class="aphim-seek-text">${text}</span>
-                </div>
-            `;
+            seekOverlayEl.classList.add('aphim-seek-center');
         }
-
-        overlay.style.opacity = '1';
-        clearTimeout(overlay._timer);
-        overlay._timer = setTimeout(() => {
-            overlay.style.opacity = '0';
-        }, 600);
+        if (seekSvgFwdEl) seekSvgFwdEl.style.display = (isForward === true) ? '' : 'none';
+        if (seekSvgBackEl) seekSvgBackEl.style.display = (isForward === false) ? '' : 'none';
+        if (seekTextValEl) seekTextValEl.textContent = text || '';
+        if (seekBadgeInnerEl) {
+            seekBadgeInnerEl.classList.remove('aphim-seek-animated');
+            requestAnimationFrame(() => {
+                if (seekBadgeInnerEl) seekBadgeInnerEl.classList.add('aphim-seek-animated');
+            });
+        }
+        seekOverlayEl.style.opacity = '1';
+        if (seekOverlayTimer) clearTimeout(seekOverlayTimer);
+        seekOverlayTimer = setTimeout(() => {
+            seekOverlayTimer = null;
+            if (seekOverlayEl) seekOverlayEl.style.opacity = '0';
+        }, 620);
     }
+    window._aphimShowSeekOverlay = showSeekOverlay;
 
     // UI helper: zero-reflow Play/Pause icon state sync
     function setPlayIconState(isPlaying) {
@@ -6268,13 +6767,15 @@ function initializePlayer(episode) {
         }
     }
 
-    // Nhận diện màn hình di động, tablet, xoay ngang hoặc mở toàn màn hình (Fullscreen)
+    // Nhận diện thiết bị cảm ứng di động/tablet (KHÔNG bắt nhầm laptop Windows có màn hình cảm ứng!)
     function isMobileOrFullscreenMode() {
-        if ('ontouchstart' in window || navigator.maxTouchPoints > 0) return true;
-        if (window.innerWidth <= 1024 || window.innerHeight <= 600) return true;
-        if (wrapper && (wrapper.clientWidth <= 1024 || wrapper.clientHeight <= 600)) return true;
-        const isFullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement || (wrapper && wrapper.classList.contains('aphim-web-fullscreen')));
-        if (isFullscreen) return true;
+        const ua = navigator.userAgent || navigator.vendor || '';
+        if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) return true;
+        const isCoarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        const isHoverNone = Boolean(window.matchMedia && window.matchMedia('(hover: none)').matches);
+        if (isCoarse && isHoverNone) return true;
+        if (isCoarse && window.innerWidth <= 1024) return true;
+        if (window.innerWidth <= 768) return true;
         return false;
     }
 
@@ -6492,20 +6993,89 @@ function initializePlayer(episode) {
         document.removeEventListener('keydown', autoUnmuteOnUserInteraction);
         document.removeEventListener('touchstart', autoUnmuteOnUserInteraction);
     };
-    document.addEventListener('click', autoUnmuteOnUserInteraction, { once: true, passive: true });
-    document.addEventListener('keydown', autoUnmuteOnUserInteraction, { once: true, passive: true });
-    document.addEventListener('touchstart', autoUnmuteOnUserInteraction, { once: true, passive: true });
+    document.addEventListener('click', autoUnmuteOnUserInteraction, { once: true, passive: true, signal: shellSig });
+    document.addEventListener('keydown', autoUnmuteOnUserInteraction, { once: true, passive: true, signal: shellSig });
+    document.addEventListener('touchstart', autoUnmuteOnUserInteraction, { once: true, passive: true, signal: shellSig });
 
-    // Timeline Scrubbing & Hover Preview (Ultra-smooth 60/120fps hardware response)
+    // Timeline Scrubbing & Hover Preview (GPU scaleX + translate3d, cached timelineRect, 1 rAF batch, 0 idle global listeners)
     let isDraggingTimeline = false;
     let wasPlayingBeforeDrag = false;
-    let rafScrubId = null;
-    let throttledSeekTimer = null;
+    let timelineRectCache = null;
     let lastDragPct = 0;
+    let lastHoverPct = -1;
+    let lastHoverVisible = false;
+    let pendingTimelinePct = null;
+    let pendingBufPct = null;
+    let timelineRafId = 0;
+    let lastScrubEndAt = 0;
+
+    function refreshTimelineRect() {
+        if (!timelineContainer) return null;
+        const r = timelineContainer.getBoundingClientRect();
+        if (r && r.width > 0) timelineRectCache = r;
+        return timelineRectCache;
+    }
+
+    let timelineRO = null;
+    if (timelineContainer && typeof ResizeObserver !== 'undefined') {
+        timelineRO = new ResizeObserver(() => {
+            timelineRectCache = null;
+        });
+        timelineRO.observe(timelineContainer);
+    }
+
+    function applyTimelineGpuFrame() {
+        timelineRafId = 0;
+        const rect = timelineRectCache || refreshTimelineRect();
+        const railW = (rect && rect.width > 0) ? rect.width : 0;
+
+        if (pendingTimelinePct !== null) {
+            const p = Math.max(0, Math.min(1, pendingTimelinePct));
+            pendingTimelinePct = null;
+            if (progressBar) progressBar.style.transform = `scaleX(${p.toFixed(5)})`;
+            if (scrubberDot && railW > 0) {
+                const xPx = (p * railW).toFixed(2);
+                scrubberDot.style.setProperty('--scrub-x', `${xPx}px`);
+            }
+        }
+        if (pendingBufPct !== null) {
+            const b = Math.max(0, Math.min(1, pendingBufPct));
+            pendingBufPct = null;
+            if (bufferBar) bufferBar.style.transform = `scaleX(${b.toFixed(5)})`;
+        }
+        if (hoverTime && lastHoverVisible && lastHoverPct >= 0 && railW > 0 && player && player.duration) {
+            const clampedPct = Math.max(0.035, Math.min(0.965, lastHoverPct));
+            const hPx = (clampedPct * railW).toFixed(2);
+            hoverTime.style.setProperty('--hover-x', `${hPx}px`);
+            const targetTime = lastHoverPct * player.duration;
+            const hasHours = (player.duration >= 3600);
+            hoverTime.textContent = formatPlayerTime(targetTime, hasHours);
+            hoverTime.style.opacity = '1';
+        }
+    }
+
+    function scheduleTimelineRender(progressPct, bufPct) {
+        if (typeof progressPct === 'number') pendingTimelinePct = progressPct;
+        if (typeof bufPct === 'number') pendingBufPct = bufPct;
+        if (!timelineRafId) {
+            timelineRafId = requestAnimationFrame(applyTimelineGpuFrame);
+        }
+    }
+
+    function resetTimelineUI() {
+        lastDragPct = 0;
+        lastHoverVisible = false;
+        mediaState.lastCurStr = '';
+        mediaState.lastDurStr = '';
+        if (timeCurrent) timeCurrent.textContent = '00:00';
+        if (timeDuration) timeDuration.textContent = '00:00';
+        if (hoverTime) hoverTime.style.opacity = '0';
+        scheduleTimelineRender(0, 0);
+    }
 
     function getTimelinePercentage(e) {
         if (!timelineContainer) return lastDragPct || 0;
-        const rect = timelineContainer.getBoundingClientRect();
+        const rect = timelineRectCache || refreshTimelineRect();
         if (!rect || !rect.width) return lastDragPct || 0;
         let clientX = 0;
         if (e && e.touches && e.touches.length > 0) {
@@ -6517,42 +7087,58 @@ function initializePlayer(episode) {
         } else {
             return lastDragPct || 0;
         }
-        const pos = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-        return pos;
+        return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     }
 
     function renderScrubUI(pct) {
         if (!player || !player.duration) return;
         lastDragPct = pct;
+        lastHoverPct = pct;
+        lastHoverVisible = true;
         const targetTime = pct * player.duration;
-        const pctStr = `${(pct * 100).toFixed(2)}%`;
         const hasHours = (player.duration >= 3600);
-        
-        if (progressBar) progressBar.style.width = pctStr;
-        if (scrubberDot) scrubberDot.style.left = pctStr;
-        if (hoverTime) {
-            const clampLeft = Math.max(3.5, Math.min(96.5, pct * 100));
-            hoverTime.style.left = `${clampLeft.toFixed(2)}%`;
-            hoverTime.textContent = formatPlayerTime(targetTime, hasHours);
-            hoverTime.style.opacity = '1';
+        const curStr = formatPlayerTime(targetTime, hasHours);
+        if (timeCurrent && curStr !== mediaState.lastCurStr) {
+            mediaState.lastCurStr = curStr;
+            timeCurrent.textContent = curStr;
         }
-        if (timeCurrent) {
-            timeCurrent.textContent = formatPlayerTime(targetTime, hasHours);
-        }
+        scheduleTimelineRender(pct, null);
+    }
+
+    let scrubMoveListenerBound = false;
+    function detachWindowScrubListeners() {
+        if (!scrubMoveListenerBound) return;
+        scrubMoveListenerBound = false;
+        window.removeEventListener('pointermove', handleScrubMove);
+        window.removeEventListener('pointerup', handleScrubEnd);
+        window.removeEventListener('pointercancel', handleScrubEnd);
+        window.removeEventListener('touchmove', handleScrubMove);
+        window.removeEventListener('touchend', handleScrubEnd);
+        window.removeEventListener('touchcancel', handleScrubEnd);
     }
 
     function handleScrubStart(e) {
         if (!player || !player.duration || !timelineContainer) return;
-        if (e.cancelable && e.type === 'touchstart') e.preventDefault();
+        if (e.type === 'pointerdown' && e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+        if (e.cancelable && (e.type === 'touchstart' || e.pointerType === 'touch')) e.preventDefault();
         e.stopPropagation();
+        refreshTimelineRect();
         isDraggingTimeline = true;
         wasPlayingBeforeDrag = !player.paused;
-        
         timelineContainer.classList.add('is-scrubbing');
-        
+
+        if (!scrubMoveListenerBound) {
+            scrubMoveListenerBound = true;
+            window.addEventListener('pointermove', handleScrubMove, { passive: false, signal: shellSig });
+            window.addEventListener('pointerup', handleScrubEnd, { passive: true, signal: shellSig });
+            window.addEventListener('pointercancel', handleScrubEnd, { passive: true, signal: shellSig });
+            window.addEventListener('touchmove', handleScrubMove, { passive: false, signal: shellSig });
+            window.addEventListener('touchend', handleScrubEnd, { passive: true, signal: shellSig });
+            window.addEventListener('touchcancel', handleScrubEnd, { passive: true, signal: shellSig });
+        }
+
         const pct = getTimelinePercentage(e);
         renderScrubUI(pct);
-        
         showControls();
     }
 
@@ -6561,37 +7147,26 @@ function initializePlayer(episode) {
         if (e.cancelable) e.preventDefault();
         e.stopPropagation();
         const pct = getTimelinePercentage(e);
-        
-        // ⚡ Phản hồi giao diện tức thì 0ms (60/120fps) theo chuyển động ngón tay/chuột
-        // KHÔNG gọi seek video liên tục khi đang kéo để tránh tắc nghẽn decoder & nghẽn luồng HLS
         renderScrubUI(pct);
-
         showControls();
     }
-
-    let lastScrubEndAt = 0;
 
     function handleScrubEnd(e) {
         if (!isDraggingTimeline) return;
         isDraggingTimeline = false;
+        detachWindowScrubListeners();
         lastScrubEndAt = Date.now();
         if (timelineContainer) timelineContainer.classList.remove('is-scrubbing');
-        if (rafScrubId) cancelAnimationFrame(rafScrubId);
-        if (throttledSeekTimer) {
-            clearTimeout(throttledSeekTimer);
-            throttledSeekTimer = null;
-        }
 
         const pct = getTimelinePercentage(e);
         renderScrubUI(pct);
+        lastHoverVisible = false;
+        if (hoverTime) hoverTime.style.opacity = '0';
 
         if (player && player.duration) {
             const targetTime = pct * player.duration;
             // hls.js tự lắng nghe sự kiện seeking native — KHÔNG gọi hls.startLoad() thừa gây hủy gói đang tải!
             player.currentTime = targetTime;
-        }
-        if (hoverTime) {
-            hoverTime.style.opacity = '0';
         }
         if (wasPlayingBeforeDrag && player && player.paused) {
             player.play().catch(err => console.log('Resume playback error:', err));
@@ -6601,15 +7176,20 @@ function initializePlayer(episode) {
     }
 
     if (timelineContainer) {
-        timelineContainer.addEventListener('mousedown', handleScrubStart);
-        timelineContainer.addEventListener('touchstart', handleScrubStart, { passive: false });
+        timelineContainer.addEventListener('pointerdown', handleScrubStart, { passive: false });
+        timelineContainer.addEventListener('pointerenter', () => {
+            refreshTimelineRect();
+        }, { passive: true });
 
         timelineContainer.addEventListener('click', (e) => {
-            // Chặn double-seek: mousedown -> mouseup (handleScrubEnd) đã seek xong ngay trước click 1ms!
+            // Chặn double-seek: pointerdown -> pointerup (handleScrubEnd) đã seek xong ngay trước click 1ms!
             if (Date.now() - lastScrubEndAt < 300) return;
             if (!player || !player.duration) return;
+            refreshTimelineRect();
             const pct = getTimelinePercentage(e);
             renderScrubUI(pct);
+            lastHoverVisible = false;
+            if (hoverTime) hoverTime.style.opacity = '0';
             const targetTime = pct * player.duration;
             player.currentTime = targetTime;
             if (player.paused) {
@@ -6619,28 +7199,17 @@ function initializePlayer(episode) {
             doSaveProgress();
         });
 
-        timelineContainer.addEventListener('mousemove', (e) => {
-            if (isDraggingTimeline || !player || !player.duration) return;
-            const pct = getTimelinePercentage(e);
-            const targetTime = pct * player.duration;
-            const hasHours = (player.duration >= 3600);
-            if (hoverTime) {
-                const clampLeft = Math.max(3.5, Math.min(96.5, pct * 100));
-                hoverTime.style.left = `${clampLeft.toFixed(2)}%`;
-                hoverTime.textContent = formatPlayerTime(targetTime, hasHours);
-                hoverTime.style.opacity = '1';
-            }
-        });
+        timelineContainer.addEventListener('pointermove', (e) => {
+            if (isDraggingTimeline || !player || !player.duration || e.pointerType === 'touch') return;
+            lastHoverPct = getTimelinePercentage(e);
+            lastHoverVisible = true;
+            scheduleTimelineRender(null, null);
+        }, { passive: true });
 
-        timelineContainer.addEventListener('mouseleave', () => {
+        timelineContainer.addEventListener('pointerleave', () => {
+            lastHoverVisible = false;
             if (hoverTime && !isDraggingTimeline) hoverTime.style.opacity = '0';
-        });
-
-        window.addEventListener('mousemove', handleScrubMove);
-        window.addEventListener('touchmove', handleScrubMove, { passive: false });
-        window.addEventListener('mouseup', handleScrubEnd);
-        window.addEventListener('touchend', handleScrubEnd);
-        window.addEventListener('touchcancel', handleScrubEnd);
+        }, { passive: true });
     }
 
     // Playback Speed Menu
@@ -6984,7 +7553,7 @@ function initializePlayer(episode) {
                 settingsMenu.classList.add('hidden');
                 btnSettings.classList.remove('is-active');
                 if (wrapper) wrapper.classList.remove('aphim-menu-open');
-            }, { passive: true });
+            }, { passive: true, signal: shellSig });
         });
     }
 
@@ -7023,13 +7592,50 @@ function initializePlayer(episode) {
         return cues;
     }
 
+    // ⚡ Lazy VSMov VTT / Signed-URL cache (0ms on revisit, race-guarded by swapToken)
+    window._aphimLazyVsmovSubCache = window._aphimLazyVsmovSubCache || new Map();
+
+    function fetchVsmovSubtitleMetaLazy(embedUrl) {
+        const cleanEmbed = String(embedUrl || '').trim();
+        if (!cleanEmbed || !VSMOV_VIDEO_EMBED_RE.test(cleanEmbed)) return Promise.resolve(null);
+        const cached = window._aphimLazyVsmovSubCache.get(cleanEmbed);
+        if (cached) return Promise.resolve(cached);
+        return fetch(`/api/vsmov-subtitles?embed=${encodeURIComponent(cleanEmbed)}`)
+            .then(r => (r.ok ? r.json() : null))
+            .then(data => {
+                if (data && data.ok) {
+                    window._aphimLazyVsmovSubCache.set(cleanEmbed, data);
+                    return data;
+                }
+                return null;
+            })
+            .catch(() => null);
+    }
+
     function setupDualSubtitles(ep, videoEl) {
         const subTopEl = document.getElementById('aphim-sub-top');
         const subBottomEl = document.getElementById('aphim-sub-bottom');
         const overlayEl = document.getElementById('aphim-dual-subtitles-overlay');
         if (!subTopEl || !subBottomEl || !videoEl) return;
 
-        // 🛡️ Tự động tìm kiếm nguồn phụ đề song ngữ từ mọi máy chủ của phim (khắc phục triệt để khi đổi sang Server 2, 3...)
+        // Race-guard token per subtitle mount so slow async VTT/lazy fetches never overwrite a newer episode
+        const subRunId = (videoEl._aphimSubRunId || 0) + 1;
+        videoEl._aphimSubRunId = subRunId;
+        const reqSwapToken = mediaState.swapToken;
+        // Reset RAM subtitle config cache on every episode/server mount so Vietsub <-> Song Ngữ never leaks stale mode/activeTab
+        window._aphimSubConfigCache = null;
+
+        function clearAndHideSubOverlay() {
+            subTopEl.textContent = '';
+            subTopEl.style.display = 'none';
+            subBottomEl.textContent = '';
+            subBottomEl.style.display = 'none';
+            if (overlayEl) overlayEl.style.display = 'none';
+            if (videoEl._stopSubLoop) videoEl._stopSubLoop();
+            if (videoEl._cleanupDualSubListeners) videoEl._cleanupDualSubListeners();
+        }
+
+        // 🛡️ Phân loại chính xác máy chủ hiện tại (Song Ngữ vs Thuyết Minh/Lồng Tiếng vs Vietsub)
         let srvListForDual = [];
         if (currentMovie && Array.isArray(currentMovie.episodes) && currentMovie.episodes.length > 0) {
             srvListForDual = currentMovie.episodes;
@@ -7040,6 +7646,18 @@ function initializePlayer(episode) {
         const curSrv = (currentMovie && currentMovie.episodes && currentMovie.episodes[currentServerIndex]) || null;
         const curSrvName = curSrv ? (curSrv.original_server_name || curSrv.server_name || '').toLowerCase() : '';
         const isSongNguServer = curSrvName.includes('song ngữ') || curSrvName.includes('song ngu') || curSrvName.includes('bilingual');
+        const isDubbedServer = !isSongNguServer && (
+            curSrvName.includes('thuyết minh') ||
+            curSrvName.includes('thuyet minh') ||
+            curSrvName.includes('lồng tiếng') ||
+            curSrvName.includes('long tieng')
+        );
+
+        // Trường hợp C1: Thuyết Minh / Lồng Tiếng -> TUYỆT ĐỐI ẩn overlay, không mượn phụ đề Song Ngữ
+        if (isDubbedServer) {
+            clearAndHideSubOverlay();
+            return;
+        }
 
         // Lấy danh sách phụ đề của tập hiện tại
         let subtitles = (ep && Array.isArray(ep.subtitles) && ep.subtitles.length > 0) ? ep.subtitles : [];
@@ -7062,16 +7680,33 @@ function initializePlayer(episode) {
             }
         }
 
-        // Nếu máy chủ hiện tại hoàn toàn không có phụ đề rời nào từ API (ví dụ phim thuyết minh hoặc hardsub):
+        // Trường hợp C2: Tập đã xác nhận hardsub (hoặc không phải VSMov soft-sub) & không có phụ đề rời -> ẩn sạch overlay
         if (!subtitles || subtitles.length === 0) {
-            subTopEl.textContent = '';
-            subTopEl.style.display = 'none';
-            subBottomEl.textContent = '';
-            subBottomEl.style.display = 'none';
-            if (overlayEl) overlayEl.style.display = 'none';
-            if (videoEl._stopSubLoop) videoEl._stopSubLoop();
-            if (videoEl._dualSubHandler) {
-                videoEl.removeEventListener('timeupdate', videoEl._dualSubHandler);
+            clearAndHideSubOverlay();
+
+            // Trường hợp B: Tập VSMov Vietsub (tập 15+ chưa kịp warm) có link_embed hợp lệ và chưa xác nhận hardsub -> gọi lazy /api/vsmov-subtitles
+            const embedStr = (ep && typeof ep.link_embed === 'string') ? ep.link_embed.trim() : '';
+            if (!isSongNguServer && ep && ep.has_hardsub !== true && embedStr && VSMOV_VIDEO_EMBED_RE.test(embedStr) && !ep._vsmovLazyChecked) {
+                ep._vsmovLazyChecked = true;
+                fetchVsmovSubtitleMetaLazy(embedStr).then((meta) => {
+                    if (!meta) return;
+                    if (typeof meta.has_hardsub === 'boolean') ep.has_hardsub = meta.has_hardsub;
+                    if (typeof meta.has_vietsub === 'boolean') ep.has_vietsub = meta.has_vietsub;
+                    if (meta.subtitle_status) ep.subtitle_status = meta.subtitle_status;
+                    if (meta.link_m3u8 && meta.link_m3u8 !== ep.link_m3u8) {
+                        ep._signedLinkM3u8 = meta.link_m3u8;
+                        if (meta.link_m3u8.includes('token=')) ep.link_m3u8 = meta.link_m3u8;
+                    }
+                    if (Array.isArray(meta.subtitles) && meta.subtitles.length > 0) {
+                        ep.subtitles = meta.subtitles;
+                        // Chỉ gắn hiển thị nếu người dùng vẫn đang ở đúng tập & phiên phát này (chống race khi đổi tập nhanh)
+                        if (videoEl._aphimSubRunId === subRunId && mediaState.swapToken === reqSwapToken && mediaState.episode === ep) {
+                            if (typeof window._aphimUpdateAudioMenu === 'function') window._aphimUpdateAudioMenu();
+                            setupSubtitleCustomizer(ep, videoEl);
+                            setupDualSubtitles(ep, videoEl);
+                        }
+                    }
+                });
             }
             return;
         }
@@ -7184,10 +7819,10 @@ function initializePlayer(episode) {
                 overlay.style.setProperty('padding-bottom', (baselineOffset + uOffset) + 'px', 'important');
             }
 
-            // 🛡️ Tự động nhận diện và căn chỉnh Blur Mask (Gaussian Blur che Hardsub) thích ứng Desktop & Mobile
+            // 🛡️ Tự động nhận diện và căn chỉnh Blur Mask (chỉ bật trên Song Ngữ nếu user chọn, mặc định 'off' để VSMov trong trẻo 100%)
             const blurMask = document.getElementById('aphim-hardsub-blur-mask');
             if (blurMask) {
-                let blurMode = 'gaussian';
+                let blurMode = 'off';
                 try {
                     const saved = localStorage.getItem('aphim_sub_custom_config');
                     if (saved) {
@@ -7199,7 +7834,7 @@ function initializePlayer(episode) {
                     blurMode = window._aphimSubConfig.blurMask;
                 }
 
-                if (blurMode === 'off') {
+                if (!isSongNguServer || blurMode === 'off') {
                     blurMask.style.display = 'none';
                 } else {
                     blurMask.style.display = 'block';
@@ -7248,11 +7883,18 @@ function initializePlayer(episode) {
             document.removeEventListener('webkitfullscreenchange', videoEl._subResizeHandler);
         }
         videoEl._subResizeHandler = updateSubResponsiveMetrics;
-        window.addEventListener('resize', updateSubResponsiveMetrics, { passive: true });
-        document.addEventListener('fullscreenchange', updateSubResponsiveMetrics);
-        document.addEventListener('webkitfullscreenchange', updateSubResponsiveMetrics);
-        videoEl.addEventListener('loadedmetadata', updateSubResponsiveMetrics);
-        videoEl.addEventListener('resize', updateSubResponsiveMetrics);
+        window.addEventListener('resize', updateSubResponsiveMetrics, { passive: true, signal: shellSig });
+        document.addEventListener('fullscreenchange', updateSubResponsiveMetrics, { signal: shellSig });
+        document.addEventListener('webkitfullscreenchange', updateSubResponsiveMetrics, { signal: shellSig });
+        if (!videoEl._subMetaListenersBound) {
+            videoEl._subMetaListenersBound = true;
+            videoEl.addEventListener('loadedmetadata', () => {
+                if (typeof videoEl._subResizeHandler === 'function') videoEl._subResizeHandler();
+            });
+            videoEl.addEventListener('resize', () => {
+                if (typeof videoEl._subResizeHandler === 'function') videoEl._subResizeHandler();
+            });
+        }
 
         if (window.ResizeObserver) {
             const wrapper = document.getElementById('aphim-player-wrapper');
@@ -7433,16 +8075,16 @@ function initializePlayer(episode) {
                          subtitles[1] ||
                          subtitles[0];
         } else {
-            // 🌟 TRÌNH PHÁT RIÊNG: MÁY CHỦ VIETSUB (Lấy phụ đề chuẩn từ API, mặc định Vietsub đầu tiên)
+            // 🌟 TRÌNH PHÁT RIÊNG: MÁY CHỦ VIETSUB (Ưu tiên tuyệt đối track Tiếng Việt đơn dòng, tuyệt đối không bật dòng ngoại ngữ thứ 2)
             let curSavedVietsubLang = null;
             try {
                 curSavedVietsubLang = localStorage.getItem('aphim_vietsub_lang_' + (currentMovie?.slug || ''));
             } catch (e) {}
 
             vietSub = (curSavedVietsubLang && subtitles.find(s => s.language === curSavedVietsubLang)) ||
-                      subtitles.find(s => s.language === 'vi' || (s.label || '').toLowerCase().includes('việt')) ||
+                      subtitles.find(isVietnameseSubTrack) ||
                       subtitles[0];
-            foreignSub = null; // Máy chủ Vietsub tuyệt đối không có dòng phụ đề thứ 2
+            foreignSub = null;
         }
 
         // 🌟 Đồng bộ Native Subtitle Track vào thẻ <video> của thiết bị (cho iPhone AVPlayer / Android Fullscreen)
@@ -7512,66 +8154,64 @@ function initializePlayer(episode) {
         }
 
         function loadTrack(subItem, isTop) {
-            if (!subItem || !subItem.url) {
+            if (!subItem || (!subItem.url && !subItem.proxy_url && !subItem.direct_url)) {
                 if (isTop) { topCues = []; lastTopIdx.val = 0; } else { bottomCues = []; lastBottomIdx.val = 0; }
                 return;
             }
-            const sUrl = (subItem.url.startsWith('http') && !subItem.url.includes('r2.dev')) ? `/api/proxy/vtt?url=${encodeURIComponent(subItem.url)}` : subItem.url;
+            const rawUrl = subItem.url || subItem.direct_url || subItem.proxy_url;
+            const proxyFallback = subItem.proxy_url ||
+                (subItem.direct_url && subItem.direct_url !== rawUrl ? subItem.direct_url : null) ||
+                (rawUrl.startsWith('http') ? `/api/proxy/vtt?url=${encodeURIComponent(rawUrl)}` : null);
+            const cacheKey = rawUrl;
 
-            // ⚡ KIỂM TRA RAM CACHE TRƯỚC (Nạp ngay trong 0ms nếu đã từng xem hoặc vừa thoát ra vào lại)
-            if (window._aphimVttCueCache.has(sUrl)) {
-                const cachedCues = window._aphimVttCueCache.get(sUrl);
+            const applyLoadedCues = (cues) => {
+                if (videoEl._aphimSubRunId !== subRunId) return;
+                window._aphimVttCueCache.set(cacheKey, cues);
                 if (isTop) {
-                    topCues = cachedCues;
+                    topCues = cues;
                     lastTopIdx.val = 0;
                 } else {
-                    bottomCues = cachedCues;
+                    bottomCues = cues;
                     lastBottomIdx.val = 0;
                 }
                 if (videoEl._dualSubHandler) videoEl._dualSubHandler();
                 syncNativeDeviceSubtitleTracks();
+            };
+
+            // ⚡ KIỂM TRA RAM CACHE TRƯỚC (Nạp ngay trong 0ms nếu đã từng xem hoặc chuyển tập qua lại)
+            if (window._aphimVttCueCache.has(cacheKey)) {
+                applyLoadedCues(window._aphimVttCueCache.get(cacheKey));
                 return;
             }
 
-            fetch(sUrl)
+            // Ưu tiên tải trực tiếp (VSMov / R2 hỗ trợ ACAO -> 0ms proxy hop); tự động fallback proxy_url nếu lỗi CORS/HTTP
+            const tryProxyThenWarn = (primaryErr) => {
+                if (!proxyFallback || proxyFallback === rawUrl) {
+                    console.warn('[DualSub Fetch Error]:', primaryErr);
+                    return;
+                }
+                fetch(proxyFallback)
+                    .then(r => {
+                        if (!r.ok) throw new Error('Proxy HTTP ' + r.status);
+                        return r.text();
+                    })
+                    .then(t => applyLoadedCues(parseWebVTT(t)))
+                    .catch(e => console.warn('[DualSub Proxy Fallback Error]:', e));
+            };
+
+            fetch(rawUrl)
                 .then(r => {
                     if (!r.ok) throw new Error('HTTP ' + r.status);
                     return r.text();
                 })
                 .then(t => {
                     const cues = parseWebVTT(t);
-                    window._aphimVttCueCache.set(sUrl, cues);
-                    if (isTop) {
-                        topCues = cues;
-                        lastTopIdx.val = 0;
-                    } else {
-                        bottomCues = cues;
-                        lastBottomIdx.val = 0;
+                    if (!cues.length && proxyFallback && proxyFallback !== rawUrl) {
+                        throw new Error('Empty cues from direct VTT');
                     }
-                    if (videoEl._dualSubHandler) videoEl._dualSubHandler();
-                    syncNativeDeviceSubtitleTracks();
+                    applyLoadedCues(cues);
                 })
-                .catch(err => {
-                    if (subItem.direct_url && subItem.direct_url !== subItem.url) {
-                        fetch(subItem.direct_url)
-                            .then(r => r.text())
-                            .then(t => {
-                                const cues = parseWebVTT(t);
-                                window._aphimVttCueCache.set(sUrl, cues);
-                                if (isTop) {
-                                    topCues = cues;
-                                    lastTopIdx.val = 0;
-                                } else {
-                                    bottomCues = cues;
-                                    lastBottomIdx.val = 0;
-                                }
-                                if (videoEl._dualSubHandler) videoEl._dualSubHandler();
-                            })
-                            .catch(e => console.warn('[DualSub Direct Fallback Error]:', e));
-                    } else {
-                        console.warn('[DualSub Fetch Error]:', err);
-                    }
-                });
+                .catch(tryProxyThenWarn);
         }
 
         if (vietSub) loadTrack(vietSub, true);
@@ -7610,11 +8250,15 @@ function initializePlayer(episode) {
             // ⚡ Tối ưu 0ms: Đọc trực tiếp từ bộ nhớ RAM (0 I/O)
             let subCfg = window._aphimSubConfigCache;
             if (!subCfg) {
-                subCfg = { mode: isSongNguServer ? 'dual' : 'on', syncOffset: 0 };
+                subCfg = { mode: isSongNguServer ? 'dual' : 'on', activeTab: 'sub1', syncOffset: 0 };
                 try {
                     const saved = localStorage.getItem('aphim_sub_custom_config');
                     if (saved) subCfg = Object.assign({}, subCfg, JSON.parse(saved));
                 } catch (e) {}
+                // Nếu vừa chuyển từ máy chủ Vietsub (mode='on') sang Song Ngữ mà user chưa chủ động chọn Đơn ngữ trên Song Ngữ -> tự khôi phục 'dual' 2 dòng
+                if (isSongNguServer && subCfg.mode === 'on' && !subCfg.songNguSingleExplicit) {
+                    subCfg.mode = 'dual';
+                }
                 window._aphimSubConfigCache = subCfg;
             }
 
@@ -7626,26 +8270,31 @@ function initializePlayer(episode) {
 
             const syncOffset = Number(subCfg.syncOffset) || 0;
 
-            // 🌟 MÁY CHỦ VIETSUB: Luôn hiển thị chuẩn ĐƠN NGỮ 1 DÒNG DUY NHẤT LẤY TỪ API
+            // 🌟 MÁY CHỦ VIETSUB: Luôn hiển thị chuẩn ĐƠN NGỮ 1 DÒNG SẮC NÉT (sạch HTML/tag VTT)
             if (!isSongNguServer) {
                 if (topCues.length > 0) {
                     const cue = findActiveCue(topCues, t, syncOffset);
-                    const newTxt = (cue && cue.text) ? cue.text : '';
+                    const newTxt = cleanSubText((cue && cue.text) ? cue.text : '');
                     if (newTxt !== currentTopText) {
                         currentTopText = newTxt;
                         if (newTxt) { subTopEl.textContent = newTxt; subTopEl.style.display = 'block'; }
-                        else { subTopEl.style.display = 'none'; }
+                        else { subTopEl.textContent = ''; subTopEl.style.display = 'none'; }
                     }
                 } else if (currentTopText !== '') {
                     currentTopText = '';
+                    subTopEl.textContent = '';
                     subTopEl.style.display = 'none';
                 }
-                if (currentBottomText !== '') { currentBottomText = ''; subBottomEl.style.display = 'none'; }
+                if (currentBottomText !== '' || subBottomEl.style.display !== 'none') {
+                    currentBottomText = '';
+                    subBottomEl.textContent = '';
+                    subBottomEl.style.display = 'none';
+                }
                 return;
             }
 
-            if (subCfg.mode === 'on') { // Đơn ngữ trên máy chủ Song Ngữ: Chỉ hiện 1 phụ đề
-                if (subCfg.activeTab === 'sub1') {
+            if (subCfg.mode === 'on') { // Đơn ngữ trên máy chủ Song Ngữ: Chỉ hiện 1 phụ đề (activeTab !== 'sub2' để undefined không ẩn dòng Tiếng Việt)
+                if (subCfg.activeTab !== 'sub2') {
                     if (topCues.length > 0) {
                         const cue = findActiveCue(topCues, t, syncOffset);
                         const newTxt = (cue && cue.text) ? cue.text : '';
@@ -7718,36 +8367,56 @@ function initializePlayer(episode) {
             }
         };
 
-        // 🚀 CƠ CHẾ VÒNG LẶP REAL-TIME 60FPS SIÊU TỐC (0MS LATENCY - TỰ ĐỘNG KHÔI PHỤC KHI TUA ĐẾN BẤT CỨ ĐÂU)
+        // 🚀 FRAME-EXACT SUBTITLE SYNC: video.requestVideoFrameCallback (0 CPU when paused/static) + 80ms fallback timer
         let isSyncRunning = false;
-        let subRafId = null;
-        let lastSyncTime = 0;
+        let subVfcId = null;
+        let subFallbackTimer = null;
+        const hasRVFC = typeof videoEl.requestVideoFrameCallback === 'function';
 
-        function runSyncLoop(timestamp) {
-            if (!isSyncRunning) return;
-            const now = timestamp || performance.now();
-            // Tối ưu chu kỳ 20ms (~50fps) cực kỳ mượt mà, 0ms trễ phản hồi
-            if (now - lastSyncTime >= 50) {
-                lastSyncTime = now;
-                onTimeUpdate();
+        function onVideoFrame() {
+            subVfcId = null;
+            if (!isSyncRunning || !videoEl || videoEl.paused || videoEl.ended) {
+                isSyncRunning = false;
+                return;
             }
+            onTimeUpdate();
             if (isSyncRunning) {
-                subRafId = requestAnimationFrame(runSyncLoop);
+                subVfcId = videoEl.requestVideoFrameCallback(onVideoFrame);
+            }
+        }
+
+        function onFallbackTick() {
+            subFallbackTimer = null;
+            if (!isSyncRunning || !videoEl || videoEl.paused || videoEl.ended) {
+                isSyncRunning = false;
+                return;
+            }
+            onTimeUpdate();
+            if (isSyncRunning) {
+                subFallbackTimer = setTimeout(onFallbackTick, 80);
             }
         }
 
         function startSyncLoop() {
-            if (isSyncRunning) return;
+            if (isSyncRunning || !videoEl || videoEl.paused || videoEl.ended) return;
             isSyncRunning = true;
-            lastSyncTime = performance.now();
-            runSyncLoop();
+            onTimeUpdate();
+            if (hasRVFC) {
+                subVfcId = videoEl.requestVideoFrameCallback(onVideoFrame);
+            } else {
+                subFallbackTimer = setTimeout(onFallbackTick, 80);
+            }
         }
 
         function stopSyncLoop() {
             isSyncRunning = false;
-            if (subRafId) {
-                cancelAnimationFrame(subRafId);
-                subRafId = null;
+            if (subVfcId !== null && typeof videoEl.cancelVideoFrameCallback === 'function') {
+                try { videoEl.cancelVideoFrameCallback(subVfcId); } catch (_) {}
+                subVfcId = null;
+            }
+            if (subFallbackTimer !== null) {
+                clearTimeout(subFallbackTimer);
+                subFallbackTimer = null;
             }
         }
 
@@ -7828,12 +8497,13 @@ function initializePlayer(episode) {
         function updateAudioBadgeAndControls(servers) {
             const upServers = servers || getMovieServers();
             const curServer = upServers[currentServerIndex] || upServers[0];
-            const rawName = (curServer?.server_name || curServer?.original_server_name || '').toLowerCase();
+            const rawName = (curServer?.original_server_name || curServer?.server_name || '').toLowerCase();
             const isSongNgu = rawName.includes('song ngữ') || rawName.includes('song ngu') || rawName.includes('bilingual');
+            const isDubbed = !isSongNgu && (rawName.includes('thuyết minh') || rawName.includes('thuyet minh') || rawName.includes('lồng tiếng') || rawName.includes('long tieng'));
 
-            // Cập nhật hiển thị nút CC (CHỈ hiện khi có Song Ngữ)
+            // Cập nhật hiển thị nút CC (hiện khi là Song Ngữ hoặc máy chủ Vietsub có phụ đề rời; ẩn trên Thuyết Minh/Lồng Tiếng & hardsub)
             if (ccWrapper) {
-                if (isSongNgu || (currentEpisode && currentEpisode.subtitles && currentEpisode.subtitles.length > 0)) {
+                if (isSongNgu || (!isDubbed && currentEpisode && Array.isArray(currentEpisode.subtitles) && currentEpisode.subtitles.length > 0)) {
                     ccWrapper.style.setProperty('display', 'inline-flex', 'important');
                 } else {
                     ccWrapper.style.setProperty('display', 'none', 'important');
@@ -7955,18 +8625,23 @@ function initializePlayer(episode) {
                     if (btnAudio) btnAudio.classList.remove('is-active');
                     if (wrapper) wrapper.classList.remove('aphim-menu-open');
                     if (sIdx !== currentServerIndex) {
-                        currentServerIndex = sIdx;
-                        window.currentServerIndex = sIdx;
-                        const serverData = liveServers[sIdx].server_data || [];
-                        const currentEpSlug = currentEpisode ? currentEpisode.slug : 'tap-1';
-                        const targetEp = serverData.find(e => e.slug.replace(/^tap-/, '') === currentEpSlug.replace(/^tap-/, '')) || serverData[0];
-                        if (targetEp) {
-                            currentEpisode = targetEp;
-                            _isInitializingPlayer = false;
-                            initializePlayer(currentEpisode);
-                            renderServerList(liveServers);
-                            renderEpisodeList(liveServers);
-                            updateAudioBadgeAndControls(liveServers);
+                        if (typeof window.changeServer === 'function') {
+                            window.changeServer(sIdx);
+                            updateAudioBadgeAndControls(getMovieServers());
+                        } else {
+                            currentServerIndex = sIdx;
+                            window.currentServerIndex = sIdx;
+                            const serverData = liveServers[sIdx].server_data || [];
+                            const currentEpSlug = currentEpisode ? currentEpisode.slug : 'tap-1';
+                            const targetEp = serverData.find(e => e.slug.replace(/^tap-/, '') === currentEpSlug.replace(/^tap-/, '')) || serverData[0];
+                            if (targetEp) {
+                                currentEpisode = targetEp;
+                                _isInitializingPlayer = false;
+                                initializePlayer(currentEpisode);
+                                renderServerList(liveServers);
+                                renderEpisodeList(liveServers);
+                                updateAudioBadgeAndControls(liveServers);
+                            }
                         }
                     }
                 };
@@ -8032,7 +8707,7 @@ function initializePlayer(episode) {
                 audioMenu.classList.add('hidden');
                 if (btnAudio) btnAudio.classList.remove('is-active');
                 if (wrapper) wrapper.classList.remove('aphim-menu-open');
-            }, { passive: true });
+            }, { passive: true, signal: shellSig });
         });
     }
 
@@ -8050,7 +8725,7 @@ function initializePlayer(episode) {
         const ccWrapper = document.getElementById('aphim-cc-wrapper');
         if (!btnCc || !modal || !wrapper) return;
 
-        // 🛡️ Kiểm tra xem tập phim và server hiện tại có thực sự hỗ trợ Song Ngữ không
+        // 🛡️ Kiểm tra xem tập phim và server hiện tại có thực sự hỗ trợ Song Ngữ / phụ đề rời không
         function checkIsSongNgu() {
             let srvList = [];
             if (currentMovie && Array.isArray(currentMovie.episodes) && currentMovie.episodes.length > 0) {
@@ -8059,10 +8734,13 @@ function initializePlayer(episode) {
                 srvList = window.initialEpisodes;
             }
             const curServer = srvList[currentServerIndex] || srvList[0];
-            const sName = (curServer?.server_name || curServer?.original_server_name || '').toLowerCase();
+            const sName = (curServer?.original_server_name || curServer?.server_name || '').toLowerCase();
             const hasSnName = sName.includes('song ngữ') || sName.includes('song ngu') || sName.includes('bilingual');
-            const hasSub = (ep && Array.isArray(ep.subtitles) && ep.subtitles.length > 0) ||
-                           (ep && Array.isArray(ep.subTracks) && ep.subTracks.length > 0);
+            const isDubbed = !hasSnName && (sName.includes('thuyết minh') || sName.includes('thuyet minh') || sName.includes('lồng tiếng') || sName.includes('long tieng'));
+            const hasSub = !isDubbed && (
+                (ep && Array.isArray(ep.subtitles) && ep.subtitles.length > 0) ||
+                (ep && Array.isArray(ep.subTracks) && ep.subTracks.length > 0)
+            );
             return { isSongNguServer: hasSnName, hasSub: hasSub };
         }
 
@@ -8108,16 +8786,23 @@ function initializePlayer(episode) {
             }
         } catch (e) {}
 
+        // Chuyển sang máy chủ Song Ngữ: tự động mở lại chế độ 2 dòng ('dual') nếu mode='on' chỉ do phiên Vietsub trước đó lưu lại
+        if (isSongNguServer && cfg.mode === 'on' && !cfg.songNguSingleExplicit) {
+            cfg.mode = 'dual';
+        }
+        window._aphimSubConfigCache = cfg;
+
         // Áp dụng kiểu dáng đồng bộ tức thì cho cả 2 dòng phụ đề realtime
         function applySubStyles() {
             if (!wrapper) return;
             window._aphimSubConfig = cfg;
+            window._aphimSubConfigCache = cfg;
             wrapper.style.setProperty('--aphim-sub-font-family', cfg.font);
 
-            // Cập nhật trạng thái hiển thị của Hardsub Blur Mask
+            // Cập nhật trạng thái hiển thị của Hardsub Blur Mask (luôn ẩn trên máy chủ Vietsub soft-sub)
             const blurMaskEl = document.getElementById('aphim-hardsub-blur-mask');
             if (blurMaskEl) {
-                if (cfg.blurMask === 'off' || cfg.mode === 'off') {
+                if (!isSongNguServer || cfg.blurMask === 'off' || cfg.mode === 'off') {
                     blurMaskEl.style.display = 'none';
                 } else {
                     blurMaskEl.style.display = 'block';
@@ -8205,18 +8890,23 @@ function initializePlayer(episode) {
                 overlay.style.setProperty('padding-bottom', totalOffset + 'px', 'important');
             }
 
-            // Visibility according to mode (Song ngữ: Hiện cả Sub chính và Song ngữ trực tiếp)
+            // Visibility according to mode (Vietsub đơn dòng vs Song ngữ 2 dòng)
             if (cfg.mode === 'off') {
                 if (subTopEl) subTopEl.style.display = 'none';
                 if (subBottomEl) subBottomEl.style.display = 'none';
                 btnCc.style.color = 'rgba(255, 255, 255, 0.5)';
-            } else if (cfg.mode === 'on') { // Đơn ngữ: Chỉ hiện 1 dòng
+            } else if (!isSongNguServer) {
+                // Máy chủ Vietsub: LUÔN hiển thị dòng chính (Vietsub) & ẩn dòng song ngữ phụ, không bao giờ bị activeTab='sub2' từ phiên Song Ngữ cũ che mất!
+                if (subTopEl && subTopEl.textContent) subTopEl.style.display = 'block';
+                if (subBottomEl) subBottomEl.style.display = 'none';
+                btnCc.style.color = '#fcd576';
+            } else if (cfg.mode === 'on') { // Đơn ngữ trên máy chủ Song Ngữ: Chỉ hiện 1 dòng
                 if (cfg.activeTab === 'sub1') {
-                    if (subTopEl) subTopEl.style.display = 'block';
+                    if (subTopEl && subTopEl.textContent) subTopEl.style.display = 'block';
                     if (subBottomEl) subBottomEl.style.display = 'none';
                 } else {
                     if (subTopEl) subTopEl.style.display = 'none';
-                    if (subBottomEl) subBottomEl.style.display = 'block';
+                    if (subBottomEl && subBottomEl.textContent) subBottomEl.style.display = 'block';
                 }
                 btnCc.style.color = '#ffffff';
             } else { // 'dual': Song ngữ (Hiện cả phụ đề dịch và phụ đề ngoại ngữ)
@@ -8560,7 +9250,7 @@ function initializePlayer(episode) {
             if (!backdrop) {
                 backdrop = document.createElement('div');
                 backdrop.id = 'aphim-sub-modal-backdrop';
-                backdrop.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(0,0,0,0.48); backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px); z-index:99999980;';
+                backdrop.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(5,7,13,0.72); z-index:99999980;';
                 backdrop.onclick = function(ev) {
                     ev.stopPropagation();
                     window._closeAphimSubModal();
@@ -8615,14 +9305,23 @@ function initializePlayer(episode) {
             };
         }
 
-        // Đóng modal khi chạm/click bên ngoài (đặc biệt mượt trên mobile)
-        document.addEventListener('click', (e) => {
-            if (!modal.classList.contains('hidden')) {
-                if (!modal.contains(e.target) && !btnCc.contains(e.target) && !e.target.closest('#btnMobileSongNgu')) {
-                    window._closeAphimSubModal();
-                }
+        // Shortcut C: Toggle subtitles cleanly (Vietsub: on <-> off; Song Ngữ: dual/on <-> off)
+        window._aphimToggleSubtitles = function () {
+            const prevMode = cfg.mode || (isSongNguServer ? 'dual' : 'on');
+            if (prevMode === 'off') {
+                cfg.mode = isSongNguServer ? (window._aphimLastActiveSubMode || 'dual') : 'on';
+            } else {
+                window._aphimLastActiveSubMode = prevMode;
+                cfg.mode = 'off';
             }
-        });
+            if (!isSongNguServer) cfg.songNguSingleExplicit = false;
+            try { localStorage.setItem('aphim_sub_custom_config', JSON.stringify(cfg)); } catch (_) {}
+            window._aphimSubConfigCache = cfg;
+            syncModalUI();
+            applySubStyles();
+            if (player && typeof player._dualSubHandler === 'function') player._dualSubHandler();
+            return cfg.mode;
+        };
 
         const btnReset = document.getElementById('asmBtnReset');
         if (btnReset) {
@@ -8646,8 +9345,10 @@ function initializePlayer(episode) {
             b.onclick = (e) => {
                 e.stopPropagation();
                 cfg.mode = b.dataset.mode;
+                cfg.songNguSingleExplicit = Boolean(isSongNguServer && cfg.mode === 'on');
                 syncModalUI();
                 applySubStyles();
+                if (player && typeof player._dualSubHandler === 'function') player._dualSubHandler();
             };
         });
 
@@ -8868,19 +9569,19 @@ function initializePlayer(episode) {
         if (!modal.dataset.apSubDocBound) {
             modal.dataset.apSubDocBound = '1';
             // Bảo vệ modal khỏi bị auto-hide hoặc chớp cursor khi rê chuột
-            modal.addEventListener('mousemove', (e) => {
+            modal.addEventListener('pointermove', (e) => {
                 e.stopPropagation();
                 if (wrapper) {
                     wrapper.classList.remove('aphim-hide-cursor');
                     wrapper.style.cursor = 'default';
                 }
-            });
-            modal.addEventListener('mouseenter', () => {
+            }, { passive: true });
+            modal.addEventListener('pointerenter', () => {
                 if (wrapper) {
                     wrapper.classList.remove('aphim-hide-cursor');
                     wrapper.style.cursor = 'default';
                 }
-            });
+            }, { passive: true });
 
             // Prevent clicking inside modal from closing or pausing player
             modal.onclick = (e) => {
@@ -8891,20 +9592,18 @@ function initializePlayer(episode) {
                 }
             };
 
-            // Close on clicking outside player controls
+            // Close on clicking outside player controls (single AbortController-scoped listener — zero leak!)
             document.addEventListener('click', (e) => {
                 const liveModal = document.getElementById('aphim-sub-modal');
                 const liveBtnCc = document.getElementById('aphim-btn-cc');
-                const liveWrapper = document.getElementById('aphim-player-wrapper');
-                const liveDropdown = document.getElementById('asmFontDropdown');
-                const liveMenu = document.getElementById('asmFontMenu');
-                if (liveModal && !liveModal.classList.contains('hidden') && !liveModal.contains(e.target) && e.target !== liveBtnCc) {
-                    liveModal.classList.add('hidden');
-                    if (liveWrapper) liveWrapper.classList.remove('aphim-sub-open');
-                    if (liveDropdown) liveDropdown.classList.remove('open');
-                    if (liveMenu) liveMenu.classList.add('hidden');
+                if (liveModal && !liveModal.classList.contains('hidden') && !liveModal.contains(e.target) && (!liveBtnCc || !liveBtnCc.contains(e.target)) && !(e.target && e.target.closest && e.target.closest('#btnMobileSongNgu'))) {
+                    if (typeof window._closeAphimSubModal === 'function') {
+                        window._closeAphimSubModal();
+                    } else {
+                        liveModal.classList.add('hidden');
+                    }
                 }
-            });
+            }, { signal: shellSig });
         }
 
         // Initialize styles
@@ -8912,20 +9611,7 @@ function initializePlayer(episode) {
         applySubStyles();
     }
 
-
     setupAudioSourceMenu();
-    setupSubtitleCustomizer(episode, player);
-    // ⚡ Defer dual-subtitle VTT fetch by 250ms so HLS manifest + Segment 0 get 100% initial bandwidth & main-thread priority
-    {
-        const _subVideoRef = player;
-        const _subEpRef = episode;
-        window._aphimDualSubDeferTimer = setTimeout(() => {
-            window._aphimDualSubDeferTimer = null;
-            if (document.getElementById('videoPlayer') === _subVideoRef) {
-                try { setupDualSubtitles(_subEpRef, _subVideoRef); } catch (_) {}
-            }
-        }, 250);
-    }
     window._aphimRefreshSubtitles = (ep) => {
         const liveVideo = document.getElementById('videoPlayer');
         if (!liveVideo || !ep) return;
@@ -9189,26 +9875,21 @@ function initializePlayer(episode) {
             setTimeout(updateSubResponsiveMetrics, 100);
         }
     };
-    // Chỉ giữ 1 listener duy nhất (gỡ handler của lần khởi tạo trước để không tích lũy trùng lặp khi đổi tập)
-    if (window._aphimOrientationHandler) {
-        window.removeEventListener('orientationchange', window._aphimOrientationHandler);
-        window.removeEventListener('resize', window._aphimOrientationHandler);
-    }
-    window._aphimOrientationHandler = handleDeviceOrientationChange;
-    window.addEventListener('orientationchange', handleDeviceOrientationChange, { passive: true });
-    window.addEventListener('resize', handleDeviceOrientationChange, { passive: true });
+    // Chỉ giữ 1 listener duy nhất gắn theo shellSig (0 leak khi đổi tập/server)
+    window.addEventListener('orientationchange', handleDeviceOrientationChange, { passive: true, signal: shellSig });
+    window.addEventListener('resize', handleDeviceOrientationChange, { passive: true, signal: shellSig });
 
-    document.addEventListener('fullscreenchange', handleFsChange);
-    document.addEventListener('webkitfullscreenchange', handleFsChange);
-    document.addEventListener('mozfullscreenchange', handleFsChange);
-    document.addEventListener('MSFullscreenChange', handleFsChange);
+    document.addEventListener('fullscreenchange', handleFsChange, { signal: shellSig });
+    document.addEventListener('webkitfullscreenchange', handleFsChange, { signal: shellSig });
+    document.addEventListener('mozfullscreenchange', handleFsChange, { signal: shellSig });
+    document.addEventListener('MSFullscreenChange', handleFsChange, { signal: shellSig });
 
     // ESC key listener for Web Fullscreen on Desktop
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && wrapper && wrapper.classList.contains('aphim-web-fullscreen')) {
             exitFullscreen();
         }
-    });
+    }, { signal: shellSig });
 
     // iOS native video fullscreen change events (Direct Native Player - Image 1)
     if (player) {
@@ -9503,9 +10184,8 @@ function initializePlayer(episode) {
         });
     }
 
-    // ─── INSTANT 0MS CINEMA WAKE CONTROLLER (FULLSCREEN & WINDOWED — TOUCHSCREEN LAPTOP SAFE) ───
-    // Di chuột ở BẤT KỲ VỊ TRÍ NÀO trên khung phim (fullscreen hoặc windowed) đều đánh thức tức thì cả con trỏ lẫn thanh điều khiển.
-    // Không bao giờ bị khóa trên laptop Windows cảm ứng (navigator.maxTouchPoints > 0), đồng thời lọc sạch sự kiện mousemove giả khi DOM phụ đề cập nhật.
+    // ─── INSTANT 0MS CINEMA WAKE CONTROLLER (POINTERMOVE ONLY + >=100ms THROTTLE WHEN VISIBLE) ───
+    let lastPointerWakeAt = 0;
     function handleDesktopPointerMove(e) {
         if (!e || !wrapper) return;
         if (isTouchEventOrigin(e)) return;
@@ -9522,6 +10202,17 @@ function initializePlayer(episode) {
             lastMouseX = e.clientX;
             lastMouseY = e.clientY;
         }
+
+        const isHiddenNow = Boolean(
+            (controls && controls.classList.contains('aphim-controls-hidden')) ||
+            wrapper.classList.contains('aphim-hide-cursor')
+        );
+        const now = performance.now();
+        // Nếu thanh điều khiển & con trỏ đang hiện sẵn: throttle >= 100ms để không reset setTimeout 120-1000 lần/giây!
+        if (!isHiddenNow && (now - lastPointerWakeAt) < 110) {
+            return;
+        }
+        lastPointerWakeAt = now;
 
         if (isHoveringControls && controls && e.target && !controls.contains(e.target)) {
             isHoveringControls = false;
@@ -9540,21 +10231,22 @@ function initializePlayer(episode) {
             markTouchInput();
         }, { passive: true });
 
+        // Chỉ gắn pointermove duy nhất (bỏ mousemove trùng)
         wrapper.addEventListener('pointermove', handleDesktopPointerMove, { passive: true });
-        wrapper.addEventListener('mousemove', handleDesktopPointerMove, { passive: true });
 
-        wrapper.addEventListener('mouseenter', (e) => {
+        wrapper.addEventListener('pointerenter', (e) => {
             if (isTouchEventOrigin(e)) return;
             if (e && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
                 lastMouseX = e.clientX;
                 lastMouseY = e.clientY;
             }
+            lastPointerWakeAt = performance.now();
             const isFs = isCurrentlyFullscreen();
             showCursorNow();
             showControls(isFs ? 2600 : 2200);
-        });
+        }, { passive: true });
 
-        wrapper.addEventListener('mouseleave', (e) => {
+        wrapper.addEventListener('pointerleave', (e) => {
             if (isTouchEventOrigin(e) || isTouchOnlyMode()) return;
             // Trong Fullscreen: không tự ẩn sớm khi chuột chạm mép màn hình
             if (isCurrentlyFullscreen()) return;
@@ -9574,50 +10266,26 @@ function initializePlayer(episode) {
                     hideControls(false, true);
                 }, 200);
             }
-        });
+        }, { passive: true });
     }
 
-    // Global fullscreen pointer/mouse listeners (deduped cleanly so episode switches never leak listeners)
-    if (window._aphimDocTouchStart) {
-        document.removeEventListener('touchstart', window._aphimDocTouchStart);
-    }
-    if (window._aphimDocPointerDown) {
-        document.removeEventListener('pointerdown', window._aphimDocPointerDown);
-    }
-    if (window._aphimDocPointerMove) {
-        document.removeEventListener('pointermove', window._aphimDocPointerMove);
-    }
-    if (window._aphimDocMouseMove) {
-        document.removeEventListener('mousemove', window._aphimDocMouseMove);
-    }
-
-    window._aphimDocTouchStart = () => {
+    // Global fullscreen pointer listener (single AbortController-managed pointermove, zero duplicate mousemove)
+    document.addEventListener('touchstart', () => {
         markTouchInput();
-    };
-    window._aphimDocPointerDown = (e) => {
-        if (e && e.pointerType === 'touch') {
-            markTouchInput();
-        }
-    };
-    const handleDocFullscreenPointerMove = (e) => {
+    }, { passive: true, signal: shellSig });
+    document.addEventListener('pointerdown', (e) => {
+        if (e && e.pointerType === 'touch') markTouchInput();
+    }, { passive: true, signal: shellSig });
+    document.addEventListener('pointermove', (e) => {
         if (isCurrentlyFullscreen()) {
             handleDesktopPointerMove(e);
         }
-    };
-    window._aphimDocPointerMove = handleDocFullscreenPointerMove;
-    window._aphimDocMouseMove = handleDocFullscreenPointerMove;
+    }, { passive: true, signal: shellSig });
 
-    document.addEventListener('touchstart', window._aphimDocTouchStart, { passive: true });
-    document.addEventListener('pointerdown', window._aphimDocPointerDown, { passive: true });
-    document.addEventListener('pointermove', window._aphimDocPointerMove, { passive: true });
-    document.addEventListener('mousemove', window._aphimDocMouseMove, { passive: true });
-
-    let isTimeRestored = false;
-    const activeEpSlug = (episode && episode.slug) ? episode.slug : null;
-    const activeEpName = (episode && episode.name) ? episode.name : null;
-
-    // Helper lưu tiến độ xem (Gắn chặt theo episode hiện tại, chống ghi đè nhầm tập khác)
+    // Helper lưu tiến độ xem (Đọc trực tiếp từ mediaState để luôn khớp tập hiện tại khi swap in-place)
     function doSaveProgress() {
+        const activeEpSlug = mediaState.activeEpSlug;
+        const activeEpName = mediaState.activeEpName;
         if (player && player.currentTime > 5 && player.duration > 0 && currentMovie && activeEpSlug) {
             safeSaveWatchProgress(
                 currentMovie.slug,
@@ -9641,569 +10309,687 @@ function initializePlayer(episode) {
         }
     }
 
-    // Direct MP4 or HLS connection (earlyHls đã gọi hls.loadSource() & hls.attachMedia() ngay đầu initializePlayer!)
-    let waitingStallTimer = null;
-    let startupWatchdogTimer = null;
-    let frag0ProgressTimer = null;
-    let hlsTelemetryHooks = null;
+    // ♻️ SWAP MEDIA SOURCE IN-PLACE (Preserves exact same <video> element, Fullscreen, Cinema Mode & 0 listener growth)
+    let swapAC = null;
+    function swapMedia(params) {
+        const {
+            episode,
+            videoUrl,
+            bgUrl,
+            earlyHls,
+            earlyHlsProgressState,
+            isDirectMp4,
+            resumeStartPosition,
+            isSwap
+        } = params;
 
-    if (isDirectMp4) {
-        console.log('✅ [Direct MP4 Core] Khởi tạo phát MP4 tốc độ cao (Cloudflare Edge + iOS Native Ready)');
-        window._activeHlsStreamUrl = null;
-        if (window.hlsInstance) {
-            try { window.hlsInstance.destroy(); } catch (e) { }
-            window.hlsInstance = null;
+        window._aphimShellSwapCount = (window._aphimShellSwapCount || 0) + 1;
+
+        if (swapAC) {
+            try { swapAC.abort(); } catch (_) {}
         }
-        window.hls = null;
-        let nativeVideoUrl = videoUrl;
-        if (videoUrl.includes('/api/proxy/m3u8')) {
-            if (!videoUrl.includes('native=1')) nativeVideoUrl = `${videoUrl}&native=1`;
-        }
-        player.src = nativeVideoUrl;
-        _isInitializingPlayer = false;
-
-        // ⚡ Bắt buộc gọi player.load() để Safari iOS / AVPlayer khởi động pipeline tải moov & giải mã ngay
-        try { player.load(); } catch (e) { }
-
-        const attemptMp4Playback = () => {
-            const mp4PlayPromise = player.play();
-            if (mp4PlayPromise && mp4PlayPromise.catch) {
-                mp4PlayPromise.catch(() => {
-                    player.muted = true;
-                    if (typeof updateVolumeIcon === 'function') updateVolumeIcon(0, true);
-                    if (typeof updateUnmuteBanner === 'function') updateUnmuteBanner();
-                    player.play().catch(() => {});
-                });
-            }
-        };
-
-        // 🛡️ Nếu TVC Pre-roll đang phát thì chỉ đệm ngầm không bật tiếng; ngược lại phát ngay trong user-gesture (tránh iOS chặn autoplay & đen hình)
-        if (window._isTvcActive) {
-            player.muted = true;
-            player.volume = 0;
-        } else {
-            attemptMp4Playback();
+        swapAC = new AbortController();
+        const swapSig = swapAC.signal;
+        if (window._aphimPlayerShell) {
+            window._aphimPlayerShell.swapAbortController = swapAC;
         }
 
-        player.addEventListener('loadedmetadata', () => {
-            if (!isTimeRestored && resumeStartPosition > 1) {
-                isTimeRestored = true;
-                try { player.currentTime = resumeStartPosition; } catch (e) {}
-            }
-            if (!window._isTvcActive && player.paused) {
-                attemptMp4Playback();
-            }
-        }, { once: true });
-    } else if (earlyHls) {
-        const hls = earlyHls;
-        if (resumeStartPosition > 1) {
-            isTimeRestored = true;
+        // Clear any pending timers from previous episode/server
+        if (mediaState.startupWatchdogTimer) { clearTimeout(mediaState.startupWatchdogTimer); mediaState.startupWatchdogTimer = null; }
+        if (mediaState.frag0ProgressTimer) { clearTimeout(mediaState.frag0ProgressTimer); mediaState.frag0ProgressTimer = null; }
+        if (mediaState.waitingStallTimer) { clearTimeout(mediaState.waitingStallTimer); mediaState.waitingStallTimer = null; }
+
+        mediaState.swapToken = (mediaState.swapToken || 0) + 1;
+        mediaState.episode = episode;
+        mediaState.activeEpSlug = (episode && episode.slug) ? episode.slug : null;
+        mediaState.activeEpName = (episode && episode.name) ? episode.name : null;
+        mediaState.isTimeRestored = false;
+        mediaState.resumeStartPosition = resumeStartPosition;
+        mediaState.hlsTelemetryHooks = null;
+        mediaState.lastSpinnerTimeUpdateCur = -1;
+        mediaState.lastUserSeekAt = 0;
+        mediaState.nextEpPrewarmTriggered = false;
+
+        if (bgUrl) {
+            if (player) player.poster = bgUrl;
+            if (isSwap) showPosterVeil(bgUrl);
         }
 
-        // ── 📊 LIVE TELEMETRY + FAST STARTUP WATCHDOG + REBUFFER-RATIO AUTO-FAILOVER ──
-        let hasRenderedFirstFrame = false;
-        let hasBufferedInitialMedia = false;
-        let fragInFlightStartedAt = 0;
-        let fragInFlightSn = null;
-        let consecutiveSlowFrags = 0;
-        let stallWindowTimestamps = [];
-        let healthyPlaybackStartAt = 0;
-        let lastProgressVideoTime = -1;
-        let mediaRecoveryCount = 0;
-        let lastRecoveryTime = 0;
-        let networkRecoveryCount = 0;
-        let hlsFailoverTriggered = false;
+        if (isSwap) {
+            resetTimelineUI();
+            try {
+                if (player && typeof player._stopSubLoop === 'function') player._stopSubLoop();
+                const stEl = document.getElementById('aphim-sub-top');
+                const sbEl = document.getElementById('aphim-sub-bottom');
+                if (stEl) { stEl.textContent = ''; stEl.style.display = 'none'; }
+                if (sbEl) { sbEl.textContent = ''; sbEl.style.display = 'none'; }
+            } catch (_) {}
+        }
 
-        const hasAltCdnBackup = () => Boolean(findNextAltCdnCandidate(true, true));
+        // Restore user saved playback speed & aspect ratio cleanly
+        try {
+            const savedSpeed = parseFloat(localStorage.getItem('aphim_playback_speed') || '1');
+            if (!isNaN(savedSpeed) && savedSpeed >= 0.5 && savedSpeed <= 2.5 && player) {
+                player.playbackRate = savedSpeed;
+                if (valSpeed) valSpeed.textContent = (savedSpeed === 1.0) ? 'Bình thường' : `${savedSpeed}x`;
+            }
+            const savedRatio = localStorage.getItem('aphim_aspect_ratio') || 'default';
+            if (player && savedRatio !== 'default') {
+                if (savedRatio === '16/9') { player.style.objectFit = 'contain'; player.style.aspectRatio = '16 / 9'; if (valRatio) valRatio.textContent = '16:9'; }
+                else if (savedRatio === '4/3') { player.style.objectFit = 'contain'; player.style.aspectRatio = '4 / 3'; if (valRatio) valRatio.textContent = '4:3'; }
+                else if (savedRatio === 'cover') { player.style.objectFit = 'cover'; player.style.aspectRatio = ''; if (valRatio) valRatio.textContent = 'Tràn viền'; }
+                else if (savedRatio === 'stretch') { player.style.objectFit = 'fill'; player.style.aspectRatio = ''; if (valRatio) valRatio.textContent = 'Kéo giãn'; }
+            }
+        } catch (_) {}
 
-        const clearAllHlsTimers = () => {
-            if (startupWatchdogTimer) { clearTimeout(startupWatchdogTimer); startupWatchdogTimer = null; }
-            if (frag0ProgressTimer) { clearTimeout(frag0ProgressTimer); frag0ProgressTimer = null; }
-            if (waitingStallTimer) { clearTimeout(waitingStallTimer); waitingStallTimer = null; }
-            if (hls && hls._aphimPrefetcher && typeof hls._aphimPrefetcher.destroy === 'function') {
-                try { hls._aphimPrefetcher.destroy(); } catch (_) {}
-            }
-        };
-        window._aphimCleanupHlsMonitors = clearAllHlsTimers;
+        if (!window._isTvcActive) setBufferingSpinner(true);
 
-        const destroyHlsAndFailover = (errMeta = {}) => {
-            if (hlsFailoverTriggered) return;
-            hlsFailoverTriggered = true;
-            clearAllHlsTimers();
-            if (window.hlsInstance && window.hlsInstance !== hls) {
-                try { hls.destroy(); } catch (e) {}
-                return;
-            }
-            // Giữ lại vị trí đang xem để tiếp tục mượt mà trên CDN mới
-            if (player && typeof player.currentTime === 'number' && player.currentTime > 1) {
-                window._aphimSeamlessResumeSec = player.currentTime;
-                doSaveProgress();
-            }
-            _isInitializingPlayer = false;
+        // Bind audio menu & subtitle customizer & dual/vietsub subtitles for this episode
+        if (typeof window._aphimUpdateAudioMenu === 'function') {
+            window._aphimUpdateAudioMenu();
+        }
+        setupSubtitleCustomizer(episode, player);
+        {
+            const _subVideoRef = player;
+            const _subEpRef = episode;
+            const _hasFastViSub = Boolean(
+                _subEpRef && (
+                    (Array.isArray(_subEpRef.subtitles) && _subEpRef.subtitles.some(isVietnameseSubTrack)) ||
+                    (_subEpRef.has_hardsub !== true && _subEpRef.link_embed && VSMOV_VIDEO_EMBED_RE.test(String(_subEpRef.link_embed).trim()))
+                )
+            );
+            const _subDelayMs = _hasFastViSub ? 50 : 250;
+            window._aphimDualSubDeferTimer = setTimeout(() => {
+                window._aphimDualSubDeferTimer = null;
+                if (document.getElementById('videoPlayer') === _subVideoRef && mediaState.episode === _subEpRef) {
+                    try { setupDualSubtitles(_subEpRef, _subVideoRef); } catch (_) {}
+                }
+            }, _subDelayMs);
+        }
+
+        if (isDirectMp4) {
+            console.log('✅ [Direct MP4 Core] Khởi tạo phát MP4 tốc độ cao (Cloudflare Edge + iOS Native Ready)');
             window._activeHlsStreamUrl = null;
+            if (window.hlsInstance) {
+                try { window.hlsInstance.destroy(); } catch (e) { }
+                window.hlsInstance = null;
+            }
             window.hls = null;
-            window.hlsInstance = null;
-            try { hls.destroy(); } catch (e) {}
-            handleStreamError(errMeta);
-        };
-
-        const failoverToAlternateCdn = (toastMsg, reason) => {
-            if (hlsFailoverTriggered) return;
-            if (window.hlsInstance !== hls) return;
-            const altCand = findNextAltCdnCandidate(true, true);
-            if (!altCand) return;
-            destroyHlsAndFailover({
-                reason: reason || 'throttled-cdn',
-                toastMessage: toastMsg || 'Đường truyền chậm, tự động chuyển máy chủ mượt hơn...',
-                preferDistinctCdn: true,
-                skipProxyFallback: true
-            });
-        };
-
-        // ⏱️ 6s Fast-Fail Startup Watchdog: nếu có CDN dự phòng khác họ mà 6s chưa lên hình -> chuyển ngay!
-        startupWatchdogTimer = setTimeout(() => {
-            startupWatchdogTimer = null;
-            if (hlsFailoverTriggered || window.hlsInstance !== hls) return;
-            if (hasRenderedFirstFrame || (window._isTvcActive && hasBufferedInitialMedia)) return;
-            if (hasAltCdnBackup()) {
-                console.warn('⏱️ [Startup Watchdog] Quá 6s chưa lên khung hình đầu tiên -> Chuyển ngay sang CDN dự phòng khác!');
-                failoverToAlternateCdn('Máy chủ phản hồi chậm, đang chuyển nguồn nhanh hơn...', 'startup-6s-timeout');
+            let nativeVideoUrl = videoUrl;
+            if (videoUrl.includes('/api/proxy/m3u8')) {
+                if (!videoUrl.includes('native=1')) nativeVideoUrl = `${videoUrl}&native=1`;
             }
-        }, 6000);
+            player.src = nativeVideoUrl;
+            _isInitializingPlayer = false;
 
-        // ⚡ [Fast-Start Mobile]: Ngay khi phân đoạn đầu tiên tải xong, ép gọi play() tức thì để tránh chờ đợi (CHỈ khi không đang chiếu TVC)
-        hls.once(Hls.Events.FRAG_LOADED, () => {
-            if (player && player.paused && !window._isTvcActive) {
-                player.play().catch(() => {});
-            }
-        });
+            // ⚡ Bắt buộc gọi player.load() để Safari iOS / AVPlayer khởi động pipeline tải moov & giải mã ngay
+            try { player.load(); } catch (e) { }
 
-        // 🛡️ Chống ĐỨNG HÌNH trên mạng chậm: KHÔNG abort phân đoạn đang tải dở khi không có CDN thay thế.
-        hls._aphimFragInFlight = false;
-        let _lastStallRecover = 0;
-        player._aphimRecoverStalledLoad = () => {
-            if (hls._aphimFragInFlight) return;
-            const now = Date.now();
-            if (now - _lastStallRecover < 4000) return;
-            _lastStallRecover = now;
-            try { hls.startLoad(); } catch (e) {}
-        };
-
-        hls.on(Hls.Events.FRAG_LOADING, (_ev, data) => {
-            hls._aphimFragInFlight = true;
-            fragInFlightStartedAt = performance.now();
-            fragInFlightSn = (data && data.frag) ? data.frag.sn : null;
-            earlyHlsProgressState.loadedBytes = 0;
-            earlyHlsProgressState.lastProgressAt = fragInFlightStartedAt;
-
-            // ⚡ Segment 0 Fast-Fail: sau 3.5s tải mà tốc độ < 80 KB/s và có CDN khác họ -> abort & chuyển ngay!
-            if (frag0ProgressTimer) { clearTimeout(frag0ProgressTimer); frag0ProgressTimer = null; }
-            if (!hasRenderedFirstFrame && !hasBufferedInitialMedia) {
-                const watchedSn = fragInFlightSn;
-                frag0ProgressTimer = setTimeout(() => {
-                    frag0ProgressTimer = null;
-                    if (hlsFailoverTriggered || window.hlsInstance !== hls) return;
-                    if (hasRenderedFirstFrame || hasBufferedInitialMedia) return;
-                    if (!hls._aphimFragInFlight || fragInFlightSn !== watchedSn) return;
-                    const elapsedSec = Math.max(0.1, (performance.now() - fragInFlightStartedAt) / 1000);
-                    const kbPerSec = (earlyHlsProgressState.loadedBytes / 1024) / elapsedSec;
-                    if (kbPerSec < 80 && hasAltCdnBackup()) {
-                        console.warn(`🐢 [Segment 0 Fast-Fail] Đã 3.5s nhưng tốc độ chỉ ${Math.round(kbPerSec)} KB/s (< 80 KB/s) -> Chuyển CDN dự phòng ngay!`);
-                        failoverToAlternateCdn('Máy chủ đang chậm, chuyển sang nguồn tốc độ cao...', 'seg0-slow-80kbps');
-                    }
-                }, 3500);
-            }
-        });
-
-        // Forward-compatible FRAG_LOAD_PROGRESS hook (hls.js >= 1.6+, song song với AphimFragLoader.onProgress)
-        if (Hls.Events.FRAG_LOAD_PROGRESS) {
-            hls.on(Hls.Events.FRAG_LOAD_PROGRESS, (_ev, data) => {
-                const loaded = (data && data.stats && data.stats.loaded) || 0;
-                if (loaded > earlyHlsProgressState.loadedBytes) {
-                    earlyHlsProgressState.loadedBytes = loaded;
-                    earlyHlsProgressState.lastProgressAt = performance.now();
-                }
-            });
-        }
-
-        hls.on(Hls.Events.FRAG_LOADED, (_ev, data) => {
-            hls._aphimFragInFlight = false;
-            if (frag0ProgressTimer) { clearTimeout(frag0ProgressTimer); frag0ProgressTimer = null; }
-
-            const stats = data && data.stats;
-            const loadedBytes = (stats && (stats.loaded || stats.total)) || earlyHlsProgressState.loadedBytes || 0;
-            const loading = stats && stats.loading;
-            const elapsedMs = (loading && loading.end > loading.start)
-                ? (loading.end - loading.start)
-                : (fragInFlightStartedAt ? Math.max(1, performance.now() - fragInFlightStartedAt) : 0);
-
-            if (loadedBytes > 8192 && elapsedMs > 50) {
-                const kbPerSec = (loadedBytes / 1024) / (elapsedMs / 1000);
-                window._aphimLastThroughputKBps = Math.round(kbPerSec);
-                if (kbPerSec < 120) {
-                    consecutiveSlowFrags++;
-                } else {
-                    consecutiveSlowFrags = 0;
-                }
-                // 🐢 Throttled-CDN mid-playback detector: 2 phân đoạn liên tiếp < 120 KB/s -> chuyển sang CDN khác họ!
-                if (consecutiveSlowFrags >= 2 && hasAltCdnBackup()) {
-                    console.warn(`🐢 [CDN Throughput] 2 phân đoạn liên tiếp < 120 KB/s (${Math.round(kbPerSec)} KB/s) -> Tự động đổi CDN mượt hơn!`);
-                    failoverToAlternateCdn('Đường truyền chậm, tự động chuyển máy chủ mượt hơn...', 'throughput-slow-120kbps');
-                    return;
-                }
-            } else if (loadedBytes > 8192 && elapsedMs > 0) {
-                // Mảnh sẵn trong RAM prefetcher hoặc browser cache (<= 50ms) -> đặt lại bộ đếm chậm để không failover oan
-                consecutiveSlowFrags = 0;
-            }
-        });
-
-        hls.on(Hls.Events.FRAG_BUFFERED, () => {
-            if (!hasBufferedInitialMedia && player && player.buffered && player.buffered.length > 0) {
-                try {
-                    const bufStart = player.buffered.start(0);
-                    const bufEnd = player.buffered.end(player.buffered.length - 1);
-                    if (bufEnd - bufStart >= 1.5) {
-                        hasBufferedInitialMedia = true;
-                        if (window._isTvcActive && startupWatchdogTimer) {
-                            clearTimeout(startupWatchdogTimer);
-                            startupWatchdogTimer = null;
-                        }
-                    }
-                } catch (_) {}
-            }
-            // Chỉ reset networkRecoveryCount sau >= 15s phát khỏe mạnh liên tục (KHÔNG reset theo khoảng cách giữa các timeout!)
-            if (healthyPlaybackStartAt > 0 && (Date.now() - healthyPlaybackStartAt >= 15000)) {
-                networkRecoveryCount = 0;
-                mediaRecoveryCount = 0;
-            }
-        });
-
-        hlsTelemetryHooks = {
-            onFirstFrame: () => {
-                hasRenderedFirstFrame = true;
-                window._aphimFirstFrameRendered = true;
-                if (startupWatchdogTimer) { clearTimeout(startupWatchdogTimer); startupWatchdogTimer = null; }
-                if (frag0ProgressTimer) { clearTimeout(frag0ProgressTimer); frag0ProgressTimer = null; }
-                if (!healthyPlaybackStartAt) healthyPlaybackStartAt = Date.now();
-            },
-            onHealthyTimeProgress: (curTime) => {
-                if (lastProgressVideoTime >= 0 && curTime > lastProgressVideoTime + 0.1) {
-                    if (!healthyPlaybackStartAt) healthyPlaybackStartAt = Date.now();
-                    if (networkRecoveryCount > 0 && (Date.now() - healthyPlaybackStartAt >= 15000)) {
-                        networkRecoveryCount = 0;
-                    }
-                }
-                lastProgressVideoTime = curTime;
-            },
-            onRebufferStallOver2_2s: () => {
-                healthyPlaybackStartAt = 0;
-                const now = Date.now();
-                stallWindowTimestamps = stallWindowTimestamps.filter(ts => now - ts <= 30000);
-                stallWindowTimestamps.push(now);
-                if (stallWindowTimestamps.length >= 2 && hasAltCdnBackup()) {
-                    console.warn(`🔄 [Rebuffer Monitor] ${stallWindowTimestamps.length} lần đứng hình (>2.2s) trong 30s -> Chuyển sang CDN dự phòng khác họ!`);
-                    failoverToAlternateCdn('Đang tối ưu đường truyền, chuyển máy chủ mượt hơn...', 'rebuffer-ratio-2-stalls');
-                    return true;
-                }
-                return false;
-            }
-        };
-
-        _isInitializingPlayer = false;
-
-        hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
-            console.log('🚀 [HLS] Manifest parsed, sẵn sàng phát');
-
-            // 🎯 1. ABR TỰ ĐỘNG THÍCH ỨNG BĂNG THÔNG MẠNG
-            const allLevels = (data && data.levels && data.levels.length > 0) ? data.levels : (hls.levels || []);
-            if (allLevels && allLevels.length > 0) {
-                let savedQualityIdx = -1;
-                let savedQualityHeight = 0;
-                try {
-                    const saved = localStorage.getItem('aphim_preferred_quality');
-                    if (saved !== null && saved !== undefined && saved !== '-1') {
-                        savedQualityIdx = parseInt(saved, 10);
-                    }
-                    const savedH = parseInt(localStorage.getItem('aphim_preferred_quality_height') || '0', 10);
-                    if (savedH > 0) savedQualityHeight = savedH;
-                } catch(e) {}
-
-                if (savedQualityHeight > 0) {
-                    const byHeight = allLevels.findIndex(lvl => (lvl.height || 0) === savedQualityHeight);
-                    if (byHeight !== -1) savedQualityIdx = byHeight;
-                }
-
-                if (savedQualityIdx >= 0 && savedQualityIdx < allLevels.length) {
-                    hls.currentLevel = savedQualityIdx;
-                } else {
-                    hls.currentLevel = -1;
-                    hls.nextLevel = -1;
-
-                    let fastStartIdx = -1;
-                    for (let i = 0; i < allLevels.length; i++) {
-                        const h = allLevels[i].height || 0;
-                        if (h >= 480 && h <= 720) {
-                            fastStartIdx = i;
-                            break;
-                        }
-                    }
-                    if (fastStartIdx === -1 && allLevels.length > 0) {
-                        fastStartIdx = 0;
-                    }
-                    hls.startLevel = fastStartIdx;
-
-                    hls.once(Hls.Events.FRAG_BUFFERED, () => {
-                        if (savedQualityIdx === -1) {
-                            hls.nextLevel = -1;
-                        }
+            const attemptMp4Playback = () => {
+                const mp4PlayPromise = player.play();
+                if (mp4PlayPromise && mp4PlayPromise.catch) {
+                    mp4PlayPromise.catch(() => {
+                        player.muted = true;
+                        if (typeof updateVolumeIcon === 'function') updateVolumeIcon(0, true);
+                        if (typeof updateUnmuteBanner === 'function') updateUnmuteBanner();
+                        player.play().catch(() => {});
                     });
                 }
-            }
-            if (typeof refreshSettingsQuality === 'function') {
-                refreshSettingsQuality();
-            }
-
-            // ⚡ Tắt hoàn toàn native subtitle tracks mặc định để không đè lên custom overlay
-            setTimeout(() => {
-                try {
-                    const overlayEl = document.getElementById('aphim-dual-subtitles-overlay');
-                    if (overlayEl && overlayEl.style.display !== 'none' && player && player.textTracks) {
-                        for (let i = 0; i < player.textTracks.length; i++) player.textTracks[i].mode = 'hidden';
-                    }
-                } catch(e) {}
-            }, 300);
-            if (player && player.textTracks && !player._trackAddedListener) {
-                player._trackAddedListener = () => {
-                    const overlayEl = document.getElementById('aphim-dual-subtitles-overlay');
-                    if (overlayEl && overlayEl.style.display !== 'none') {
-                        for (let i = 0; i < player.textTracks.length; i++) player.textTracks[i].mode = 'hidden';
-                    }
-                };
-                player.textTracks.addEventListener('addtrack', player._trackAddedListener);
-            }
+            };
 
             if (window._isTvcActive) {
                 player.muted = true;
                 player.volume = 0;
-                return;
+            } else {
+                attemptMp4Playback();
             }
 
-            // ⚡ startPosition đã truyền native vào new Hls({ startPosition }) -> phát thẳng ngay lập tức, KHÔNG cần setTimeout seek 100ms!
-            const playPromise = player.play();
-            if (playPromise && playPromise.catch) {
-                playPromise.catch(err => {
-                    console.warn('⚠️ [Autoplay] Mobile unmuted blocked -> Chuyển tức thì sang Muted Autoplay:', err);
-                    player.muted = true;
-                    if (typeof updateVolumeIcon === 'function') updateVolumeIcon(0, true);
-                    if (typeof updateUnmuteBanner === 'function') updateUnmuteBanner();
-                    player.play().catch(e => console.warn('Muted autoplay error:', e));
+            player.addEventListener('loadedmetadata', () => {
+                if (!mediaState.isTimeRestored && resumeStartPosition > 1) {
+                    mediaState.isTimeRestored = true;
+                    try { player.currentTime = resumeStartPosition; } catch (e) {}
+                }
+                if (!window._isTvcActive && player.paused) {
+                    attemptMp4Playback();
+                }
+            }, { once: true, signal: swapSig });
+        } else if (earlyHls) {
+            // If coming from a direct MP4 src, clear it cleanly before attaching MSE
+            if (isSwap && player && player.getAttribute('src')) {
+                try {
+                    player.removeAttribute('src');
+                } catch (_) {}
+            }
+            if (player) {
+                earlyHls.attachMedia(player);
+            }
+            const hls = earlyHls;
+            if (resumeStartPosition > 1) {
+                mediaState.isTimeRestored = true;
+            }
+
+            // ── 📊 LIVE TELEMETRY + FAST STARTUP WATCHDOG + REBUFFER-RATIO AUTO-FAILOVER ──
+            let hasRenderedFirstFrame = false;
+            let hasBufferedInitialMedia = false;
+            let fragInFlightStartedAt = 0;
+            let fragInFlightSn = null;
+            let consecutiveSlowFrags = 0;
+            let stallWindowTimestamps = [];
+            let healthyPlaybackStartAt = 0;
+            let lastProgressVideoTime = -1;
+            let mediaRecoveryCount = 0;
+            let lastRecoveryTime = 0;
+            let networkRecoveryCount = 0;
+            let hlsFailoverTriggered = false;
+
+            const hasAltCdnBackup = () => Boolean(findNextAltCdnCandidate(true, true));
+
+            const clearAllHlsTimers = () => {
+                if (mediaState.startupWatchdogTimer) { clearTimeout(mediaState.startupWatchdogTimer); mediaState.startupWatchdogTimer = null; }
+                if (mediaState.frag0ProgressTimer) { clearTimeout(mediaState.frag0ProgressTimer); mediaState.frag0ProgressTimer = null; }
+                if (mediaState.waitingStallTimer) { clearTimeout(mediaState.waitingStallTimer); mediaState.waitingStallTimer = null; }
+                if (hls && hls._aphimPrefetcher && typeof hls._aphimPrefetcher.destroy === 'function') {
+                    try { hls._aphimPrefetcher.destroy(); } catch (_) {}
+                }
+            };
+            window._aphimCleanupHlsMonitors = clearAllHlsTimers;
+
+            const destroyHlsAndFailover = (errMeta = {}) => {
+                if (hlsFailoverTriggered) return;
+                hlsFailoverTriggered = true;
+                clearAllHlsTimers();
+                if (window.hlsInstance && window.hlsInstance !== hls) {
+                    try { hls.destroy(); } catch (e) {}
+                    return;
+                }
+                if (player && typeof player.currentTime === 'number' && player.currentTime > 1) {
+                    window._aphimSeamlessResumeSec = player.currentTime;
+                    doSaveProgress();
+                }
+                _isInitializingPlayer = false;
+                window._activeHlsStreamUrl = null;
+                window.hls = null;
+                window.hlsInstance = null;
+                try { hls.destroy(); } catch (e) {}
+                handleStreamError(errMeta);
+            };
+
+            const failoverToAlternateCdn = (toastMsg, reason) => {
+                if (hlsFailoverTriggered) return;
+                if (window.hlsInstance !== hls) return;
+                const altCand = findNextAltCdnCandidate(true, true);
+                if (!altCand) return;
+                destroyHlsAndFailover({
+                    reason: reason || 'throttled-cdn',
+                    toastMessage: toastMsg || 'Đường truyền chậm, tự động chuyển máy chủ mượt hơn...',
+                    preferDistinctCdn: true,
+                    skipProxyFallback: true
+                });
+            };
+
+            // ⏱️ 6s Fast-Fail Startup Watchdog
+            mediaState.startupWatchdogTimer = setTimeout(() => {
+                mediaState.startupWatchdogTimer = null;
+                if (hlsFailoverTriggered || window.hlsInstance !== hls) return;
+                if (hasRenderedFirstFrame || (window._isTvcActive && hasBufferedInitialMedia)) return;
+                if (hasAltCdnBackup()) {
+                    console.warn('⏱️ [Startup Watchdog] Quá 6s chưa lên khung hình đầu tiên -> Chuyển ngay sang CDN dự phòng khác!');
+                    failoverToAlternateCdn('Máy chủ phản hồi chậm, đang chuyển nguồn nhanh hơn...', 'startup-6s-timeout');
+                }
+            }, 6000);
+
+            // ⚡ [Fast-Start Mobile]: Ngay khi phân đoạn đầu tiên tải xong, ép gọi play() tức thì
+            hls.once(Hls.Events.FRAG_LOADED, () => {
+                if (player && player.paused && !window._isTvcActive) {
+                    player.play().catch(() => {});
+                }
+            });
+
+            hls._aphimFragInFlight = false;
+            let _lastStallRecover = 0;
+            player._aphimRecoverStalledLoad = () => {
+                if (hls._aphimFragInFlight) return;
+                const now = Date.now();
+                if (now - _lastStallRecover < 4000) return;
+                _lastStallRecover = now;
+                try { hls.startLoad(); } catch (e) {}
+            };
+
+            hls.on(Hls.Events.FRAG_LOADING, (_ev, data) => {
+                hls._aphimFragInFlight = true;
+                fragInFlightStartedAt = performance.now();
+                fragInFlightSn = (data && data.frag) ? data.frag.sn : null;
+                earlyHlsProgressState.loadedBytes = 0;
+                earlyHlsProgressState.lastProgressAt = fragInFlightStartedAt;
+
+                if (mediaState.frag0ProgressTimer) { clearTimeout(mediaState.frag0ProgressTimer); mediaState.frag0ProgressTimer = null; }
+                if (!hasRenderedFirstFrame && !hasBufferedInitialMedia) {
+                    const watchedSn = fragInFlightSn;
+                    mediaState.frag0ProgressTimer = setTimeout(() => {
+                        mediaState.frag0ProgressTimer = null;
+                        if (hlsFailoverTriggered || window.hlsInstance !== hls) return;
+                        if (hasRenderedFirstFrame || hasBufferedInitialMedia) return;
+                        if (!hls._aphimFragInFlight || fragInFlightSn !== watchedSn) return;
+                        const elapsedSec = Math.max(0.1, (performance.now() - fragInFlightStartedAt) / 1000);
+                        const kbPerSec = (earlyHlsProgressState.loadedBytes / 1024) / elapsedSec;
+                        if (kbPerSec < 80 && hasAltCdnBackup()) {
+                            console.warn(`🐢 [Segment 0 Fast-Fail] Đã 3.5s nhưng tốc độ chỉ ${Math.round(kbPerSec)} KB/s (< 80 KB/s) -> Chuyển CDN dự phòng ngay!`);
+                            failoverToAlternateCdn('Máy chủ đang chậm, chuyển sang nguồn tốc độ cao...', 'seg0-slow-80kbps');
+                        }
+                    }, 3500);
+                }
+            });
+
+            if (Hls.Events.FRAG_LOAD_PROGRESS) {
+                hls.on(Hls.Events.FRAG_LOAD_PROGRESS, (_ev, data) => {
+                    const loaded = (data && data.stats && data.stats.loaded) || 0;
+                    if (loaded > earlyHlsProgressState.loadedBytes) {
+                        earlyHlsProgressState.loadedBytes = loaded;
+                        earlyHlsProgressState.lastProgressAt = performance.now();
+                    }
                 });
             }
-        });
 
-        // 💬 2. TỰ ĐỘNG KÍCH HOẠT PHỤ ĐỀ TIẾNG VIỆT NGAY KHI VIDEO BẮT ĐẦU CHẠY
-        hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (event, data) => {
-            const tracks = data.subtitleTracks || hls.subtitleTracks || [];
-            if (tracks && tracks.length > 0) {
-                const vietIdx = tracks.findIndex(t => (
-                    t.lang === 'vi' ||
-                    t.lang === 'vie' ||
-                    (t.name && t.name.toLowerCase().includes('viet'))
-                ));
-                if (vietIdx !== -1) {
-                    const hasCustomCues = (typeof topCues !== 'undefined' && topCues.length > 0) || (typeof bottomCues !== 'undefined' && bottomCues.length > 0);
-                    if (!hasCustomCues) {
-                        hls.subtitleTrack = vietIdx;
-                        hls.subtitleDisplay = true;
-                    } else {
-                        hls.subtitleTrack = -1;
-                        hls.subtitleDisplay = false;
-                    }
-                }
-            }
-        });
-
-        // 🔊 3. NHẬN VÀ CẬP NHẬT CÁC LUỒNG ÂM THANH
-        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
-            if (typeof refreshSettingsAudio === 'function') {
-                refreshSettingsAudio();
-            }
-        });
-
-        // 🛡️ 4. XỬ LÝ LỖI & PHỤC HỒI (FIX TRIỆT ĐỂ P0 INFINITE TIMEOUT LOOP)
-        hls.on(Hls.Events.FRAG_PARSED, () => {
-            mediaRecoveryCount = 0;
-        });
-
-        hls.on(Hls.Events.ERROR, (event, data) => {
-            if (data.fatal || data.details === 'fragLoadError' || data.details === 'fragLoadTimeOut' ||
-                data.details === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_LOAD_ERROR) ||
-                data.details === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_LOAD_TIMEOUT)) {
+            hls.on(Hls.Events.FRAG_LOADED, (_ev, data) => {
                 hls._aphimFragInFlight = false;
-                if (frag0ProgressTimer) { clearTimeout(frag0ProgressTimer); frag0ProgressTimer = null; }
-            }
-            if (data.fatal) {
-                healthyPlaybackStartAt = 0;
-                const httpCode = Number(data && data.response && data.response.code ? data.response.code : 0);
-                const isFragParseErr = (data.details === 'fragParsingError' || data.details === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_PARSING_ERROR));
-                if (!isFragParseErr) {
-                    console.error('❌ HLS Fatal Error:', data.type, data.details, httpCode ? `(HTTP ${httpCode})` : '');
+                if (mediaState.frag0ProgressTimer) { clearTimeout(mediaState.frag0ProgressTimer); mediaState.frag0ProgressTimer = null; }
+
+                const stats = data && data.stats;
+                const loadedBytes = (stats && (stats.loaded || stats.total)) || earlyHlsProgressState.loadedBytes || 0;
+                const loading = stats && stats.loading;
+                const elapsedMs = (loading && loading.end > loading.start)
+                    ? (loading.end - loading.start)
+                    : (fragInFlightStartedAt ? Math.max(1, performance.now() - fragInFlightStartedAt) : 0);
+
+                if (loadedBytes > 8192 && elapsedMs > 50) {
+                    const kbPerSec = (loadedBytes / 1024) / (elapsedMs / 1000);
+                    window._aphimLastThroughputKBps = Math.round(kbPerSec);
+                    if (kbPerSec < 120) {
+                        consecutiveSlowFrags++;
+                    } else {
+                        consecutiveSlowFrags = 0;
+                    }
+                    if (consecutiveSlowFrags >= 2 && hasAltCdnBackup()) {
+                        console.warn(`🐢 [CDN Throughput] 2 phân đoạn liên tiếp < 120 KB/s (${Math.round(kbPerSec)} KB/s) -> Tự động đổi CDN mượt hơn!`);
+                        failoverToAlternateCdn('Đường truyền chậm, tự động chuyển máy chủ mượt hơn...', 'throughput-slow-120kbps');
+                        return;
+                    }
+                } else if (loadedBytes > 8192 && elapsedMs > 0) {
+                    consecutiveSlowFrags = 0;
+                }
+            });
+
+            hls.on(Hls.Events.FRAG_BUFFERED, () => {
+                if (!hasBufferedInitialMedia && player && player.buffered && player.buffered.length > 0) {
+                    try {
+                        const bufStart = player.buffered.start(0);
+                        const bufEnd = player.buffered.end(player.buffered.length - 1);
+                        if (bufEnd - bufStart >= 1.5) {
+                            hasBufferedInitialMedia = true;
+                            if (window._isTvcActive && mediaState.startupWatchdogTimer) {
+                                clearTimeout(mediaState.startupWatchdogTimer);
+                                mediaState.startupWatchdogTimer = null;
+                            }
+                        }
+                    } catch (_) {}
+                }
+                if (healthyPlaybackStartAt > 0 && (Date.now() - healthyPlaybackStartAt >= 15000)) {
+                    networkRecoveryCount = 0;
+                    mediaRecoveryCount = 0;
+                }
+            });
+
+            mediaState.hlsTelemetryHooks = {
+                onFirstFrame: () => {
+                    hasRenderedFirstFrame = true;
+                    window._aphimFirstFrameRendered = true;
+                    if (mediaState.startupWatchdogTimer) { clearTimeout(mediaState.startupWatchdogTimer); mediaState.startupWatchdogTimer = null; }
+                    if (mediaState.frag0ProgressTimer) { clearTimeout(mediaState.frag0ProgressTimer); mediaState.frag0ProgressTimer = null; }
+                    if (!healthyPlaybackStartAt) healthyPlaybackStartAt = Date.now();
+                },
+                onHealthyTimeProgress: (curTime) => {
+                    if (lastProgressVideoTime >= 0 && curTime > lastProgressVideoTime + 0.1) {
+                        if (!healthyPlaybackStartAt) healthyPlaybackStartAt = Date.now();
+                        if (networkRecoveryCount > 0 && (Date.now() - healthyPlaybackStartAt >= 15000)) {
+                            networkRecoveryCount = 0;
+                        }
+                    }
+                    lastProgressVideoTime = curTime;
+                },
+                onRebufferStallOver2_2s: () => {
+                    healthyPlaybackStartAt = 0;
+                    const now = Date.now();
+                    stallWindowTimestamps = stallWindowTimestamps.filter(ts => now - ts <= 30000);
+                    stallWindowTimestamps.push(now);
+                    if (stallWindowTimestamps.length >= 2 && hasAltCdnBackup()) {
+                        console.warn(`🔄 [Rebuffer Monitor] ${stallWindowTimestamps.length} lần đứng hình (>2.2s) trong 30s -> Chuyển sang CDN dự phòng khác họ!`);
+                        failoverToAlternateCdn('Đang tối ưu đường truyền, chuyển máy chủ mượt hơn...', 'rebuffer-ratio-2-stalls');
+                        return true;
+                    }
+                    return false;
+                }
+            };
+
+            _isInitializingPlayer = false;
+
+            hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
+                console.log('🚀 [HLS] Manifest parsed, sẵn sàng phát');
+
+                const allLevels = (data && data.levels && data.levels.length > 0) ? data.levels : (hls.levels || []);
+                if (allLevels && allLevels.length > 0) {
+                    let savedQualityIdx = -1;
+                    let savedQualityHeight = 0;
+                    try {
+                        const saved = localStorage.getItem('aphim_preferred_quality');
+                        if (saved !== null && saved !== undefined && saved !== '-1') {
+                            savedQualityIdx = parseInt(saved, 10);
+                        }
+                        const savedH = parseInt(localStorage.getItem('aphim_preferred_quality_height') || '0', 10);
+                        if (savedH > 0) savedQualityHeight = savedH;
+                    } catch(e) {}
+
+                    if (savedQualityHeight > 0) {
+                        const byHeight = allLevels.findIndex(lvl => (lvl.height || 0) === savedQualityHeight);
+                        if (byHeight !== -1) savedQualityIdx = byHeight;
+                    }
+
+                    if (savedQualityIdx >= 0 && savedQualityIdx < allLevels.length) {
+                        hls.currentLevel = savedQualityIdx;
+                    } else {
+                        hls.currentLevel = -1;
+                        hls.nextLevel = -1;
+
+                        let fastStartIdx = -1;
+                        for (let i = 0; i < allLevels.length; i++) {
+                            const h = allLevels[i].height || 0;
+                            if (h >= 480 && h <= 720) {
+                                fastStartIdx = i;
+                                break;
+                            }
+                        }
+                        if (fastStartIdx === -1 && allLevels.length > 0) {
+                            fastStartIdx = 0;
+                        }
+                        hls.startLevel = fastStartIdx;
+
+                        hls.once(Hls.Events.FRAG_BUFFERED, () => {
+                            if (savedQualityIdx === -1) {
+                                hls.nextLevel = -1;
+                            }
+                        });
+                    }
+                }
+                if (typeof refreshSettingsQuality === 'function') {
+                    refreshSettingsQuality();
                 }
 
-                switch (data.type) {
-                    case Hls.ErrorTypes.NETWORK_ERROR: {
-                        const errDetails = data.details;
-                        const isManifestFatal =
-                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.MANIFEST_LOAD_ERROR) ||
-                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT) ||
-                            errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.MANIFEST_PARSING_ERROR) ||
-                            errDetails === 'manifestLoadError' ||
-                            errDetails === 'manifestLoadTimeOut' ||
-                            errDetails === 'manifestParsingError';
-
-                        const isDeterministicHttp = (httpCode === 403 || httpCode === 404 || httpCode === 410);
-                        if (isManifestFatal || isDeterministicHttp) {
-                            console.warn(`❌ [HLS] Fatal network error (${errDetails}, HTTP ${httpCode || 0}) -> Hủy HLS & failover ngay`);
-                            destroyHlsAndFailover({ httpCode, reason: errDetails });
-                            break;
+                setTimeout(() => {
+                    try {
+                        const overlayEl = document.getElementById('aphim-dual-subtitles-overlay');
+                        if (overlayEl && overlayEl.style.display !== 'none' && player && player.textTracks) {
+                            for (let i = 0; i < player.textTracks.length; i++) player.textTracks[i].mode = 'hidden';
                         }
+                    } catch(e) {}
+                }, 300);
+                if (player && player.textTracks && !player._trackAddedListener) {
+                    player._trackAddedListener = () => {
+                        const overlayEl = document.getElementById('aphim-dual-subtitles-overlay');
+                        if (overlayEl && overlayEl.style.display !== 'none') {
+                            for (let i = 0; i < player.textTracks.length; i++) player.textTracks[i].mode = 'hidden';
+                        }
+                    };
+                    player.textTracks.addEventListener('addtrack', player._trackAddedListener);
+                }
 
-                        // 🛡️ FIX P0: TUYỆT ĐỐI KHÔNG reset networkRecoveryCount bằng (now - lastNetworkRecoveryTime > 15000)!
-                        // Chỉ reset sau 15s phát khỏe mạnh liên tục. Cap tối đa 1 lần (0 lần nếu có CDN dự phòng khác họ & chưa lên hình)!
-                        const maxNetworkRecovery = (hasAltCdnBackup() && !hasRenderedFirstFrame) ? 0 : 1;
-                        networkRecoveryCount++;
+                if (window._isTvcActive) {
+                    player.muted = true;
+                    player.volume = 0;
+                    return;
+                }
 
-                        if (networkRecoveryCount <= maxNetworkRecovery) {
-                            console.warn(`🔄 [HLS Recovery] NETWORK_ERROR attempt #${networkRecoveryCount}/${maxNetworkRecovery} (${errDetails})...`);
-                            if (hls.currentLevel !== -1) {
-                                hls.currentLevel = -1;
-                            }
-                            try { hls.startLoad(); } catch (e) {}
+                const playPromise = player.play();
+                if (playPromise && playPromise.catch) {
+                    playPromise.catch(err => {
+                        console.warn('⚠️ [Autoplay] Mobile unmuted blocked -> Chuyển tức thì sang Muted Autoplay:', err);
+                        player.muted = true;
+                        if (typeof updateVolumeIcon === 'function') updateVolumeIcon(0, true);
+                        if (typeof updateUnmuteBanner === 'function') updateUnmuteBanner();
+                        player.play().catch(e => console.warn('Muted autoplay error:', e));
+                    });
+                }
+            });
+
+            hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (event, data) => {
+                const tracks = data.subtitleTracks || hls.subtitleTracks || [];
+                if (tracks && tracks.length > 0) {
+                    const vietIdx = tracks.findIndex(t => (
+                        t.lang === 'vi' ||
+                        t.lang === 'vie' ||
+                        (t.name && t.name.toLowerCase().includes('viet'))
+                    ));
+                    if (vietIdx !== -1) {
+                        const hasCustomCues = (typeof topCues !== 'undefined' && topCues.length > 0) || (typeof bottomCues !== 'undefined' && bottomCues.length > 0);
+                        if (!hasCustomCues) {
+                            hls.subtitleTrack = vietIdx;
+                            hls.subtitleDisplay = true;
                         } else {
-                            console.error(`❌ [HLS] NETWORK_ERROR (${errDetails}) vượt giới hạn #${networkRecoveryCount}/${maxNetworkRecovery} -> Chuyển CDN dự phòng ngay`);
-                            destroyHlsAndFailover({ httpCode, reason: errDetails });
+                            hls.subtitleTrack = -1;
+                            hls.subtitleDisplay = false;
                         }
-                        break;
                     }
-                    case Hls.ErrorTypes.MEDIA_ERROR: {
-                        const now = Date.now();
-                        if (now - lastRecoveryTime > 15000) {
-                            mediaRecoveryCount = 0;
-                        }
-                        lastRecoveryTime = now;
-                        mediaRecoveryCount++;
+                }
+            });
 
-                        if (isFragParseErr) {
-                            if (player && typeof player.currentTime === 'number') {
-                                player.currentTime += 0.8;
+            hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+                if (typeof refreshSettingsAudio === 'function') {
+                    refreshSettingsAudio();
+                }
+            });
+
+            hls.on(Hls.Events.FRAG_PARSED, () => {
+                mediaRecoveryCount = 0;
+            });
+
+            hls.on(Hls.Events.ERROR, (event, data) => {
+                if (data.fatal || data.details === 'fragLoadError' || data.details === 'fragLoadTimeOut' ||
+                    data.details === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_LOAD_ERROR) ||
+                    data.details === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_LOAD_TIMEOUT)) {
+                    hls._aphimFragInFlight = false;
+                    if (mediaState.frag0ProgressTimer) { clearTimeout(mediaState.frag0ProgressTimer); mediaState.frag0ProgressTimer = null; }
+                }
+                if (data.fatal) {
+                    healthyPlaybackStartAt = 0;
+                    const httpCode = Number(data && data.response && data.response.code ? data.response.code : 0);
+                    const isFragParseErr = (data.details === 'fragParsingError' || data.details === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_PARSING_ERROR));
+                    if (!isFragParseErr) {
+                        console.error('❌ HLS Fatal Error:', data.type, data.details, httpCode ? `(HTTP ${httpCode})` : '');
+                    }
+
+                    switch (data.type) {
+                        case Hls.ErrorTypes.NETWORK_ERROR: {
+                            const errDetails = data.details;
+                            const isManifestFatal =
+                                errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.MANIFEST_LOAD_ERROR) ||
+                                errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.MANIFEST_LOAD_TIMEOUT) ||
+                                errDetails === (Hls.ErrorDetails && Hls.ErrorDetails.MANIFEST_PARSING_ERROR) ||
+                                errDetails === 'manifestLoadError' ||
+                                errDetails === 'manifestLoadTimeOut' ||
+                                errDetails === 'manifestParsingError';
+
+                            const isDeterministicHttp = (httpCode === 403 || httpCode === 404 || httpCode === 410);
+                            if (isManifestFatal || isDeterministicHttp) {
+                                // 🔄 VSMov Signed-URL Recovery (v1.streamvsmov.com trả 403 khi thiếu token): lấy signedMasterUrl mới 1 lần trước khi failover!
+                                const vsmovEmbed = (episode && typeof episode.link_embed === 'string') ? episode.link_embed.trim() : '';
+                                if ((httpCode === 403 || isManifestFatal) && vsmovEmbed && VSMOV_VIDEO_EMBED_RE.test(vsmovEmbed) && !episode._vsmovSignedRetried) {
+                                    episode._vsmovSignedRetried = true;
+                                    const failedSwapToken = mediaState.swapToken;
+                                    fetchVsmovSubtitleMetaLazy(vsmovEmbed).then((meta) => {
+                                        if (mediaState.swapToken !== failedSwapToken || mediaState.episode !== episode) return;
+                                        if (meta && meta.link_m3u8 && meta.link_m3u8 !== videoUrl) {
+                                            episode.link_m3u8 = meta.link_m3u8;
+                                            if (Array.isArray(meta.subtitles) && meta.subtitles.length > 0 && (!episode.subtitles || episode.subtitles.length === 0)) {
+                                                episode.subtitles = meta.subtitles;
+                                            }
+                                            console.log('🔑 [VSMov Signed-URL Recovery] Đã nạp signed master.m3u8 mới -> reload luồng mượt mà!');
+                                            hlsFailoverTriggered = true;
+                                            clearAllHlsTimers();
+                                            window._activeHlsStreamUrl = null;
+                                            window.hls = null;
+                                            window.hlsInstance = null;
+                                            try { hls.destroy(); } catch (_) {}
+                                            _isInitializingPlayer = false;
+                                            initializePlayer(episode);
+                                        } else {
+                                            destroyHlsAndFailover({ httpCode, reason: errDetails });
+                                        }
+                                    }).catch(() => {
+                                        if (mediaState.swapToken === failedSwapToken) {
+                                            destroyHlsAndFailover({ httpCode, reason: errDetails });
+                                        }
+                                    });
+                                    break;
+                                }
+                                console.warn(`❌ [HLS] Fatal network error (${errDetails}, HTTP ${httpCode || 0}) -> Hủy HLS & failover ngay`);
+                                destroyHlsAndFailover({ httpCode, reason: errDetails });
+                                break;
                             }
-                            if (mediaRecoveryCount <= 2) {
-                                hls.recoverMediaError();
+
+                            const maxNetworkRecovery = (hasAltCdnBackup() && !hasRenderedFirstFrame) ? 0 : 1;
+                            networkRecoveryCount++;
+
+                            if (networkRecoveryCount <= maxNetworkRecovery) {
+                                console.warn(`🔄 [HLS Recovery] NETWORK_ERROR attempt #${networkRecoveryCount}/${maxNetworkRecovery} (${errDetails})...`);
+                                if (hls.currentLevel !== -1) {
+                                    hls.currentLevel = -1;
+                                }
+                                try { hls.startLoad(); } catch (e) {}
                             } else {
-                                destroyHlsAndFailover({ reason: 'fragParsingError' });
+                                console.error(`❌ [HLS] NETWORK_ERROR (${errDetails}) vượt giới hạn #${networkRecoveryCount}/${maxNetworkRecovery} -> Chuyển CDN dự phòng ngay`);
+                                destroyHlsAndFailover({ httpCode, reason: errDetails });
                             }
                             break;
                         }
+                        case Hls.ErrorTypes.MEDIA_ERROR: {
+                            const now = Date.now();
+                            if (now - lastRecoveryTime > 15000) {
+                                mediaRecoveryCount = 0;
+                            }
+                            lastRecoveryTime = now;
+                            mediaRecoveryCount++;
 
-                        if (mediaRecoveryCount === 1) {
-                            hls.recoverMediaError();
-                        } else if (mediaRecoveryCount === 2) {
-                            try { hls.swapAudioCodec(); } catch (e) {}
-                            hls.recoverMediaError();
-                        } else if (mediaRecoveryCount === 3) {
-                            if (hls.currentLevel > 0) {
-                                hls.currentLevel = hls.currentLevel - 1;
+                            if (isFragParseErr) {
+                                if (player && typeof player.currentTime === 'number') {
+                                    player.currentTime += 0.8;
+                                }
+                                if (mediaRecoveryCount <= 2) {
+                                    hls.recoverMediaError();
+                                } else {
+                                    destroyHlsAndFailover({ reason: 'fragParsingError' });
+                                }
+                                break;
+                            }
+
+                            if (mediaRecoveryCount === 1) {
                                 hls.recoverMediaError();
-                            } else if (player && typeof player.currentTime === 'number') {
-                                player.currentTime += 0.8;
+                            } else if (mediaRecoveryCount === 2) {
+                                try { hls.swapAudioCodec(); } catch (e) {}
                                 hls.recoverMediaError();
+                            } else if (mediaRecoveryCount === 3) {
+                                if (hls.currentLevel > 0) {
+                                    hls.currentLevel = hls.currentLevel - 1;
+                                    hls.recoverMediaError();
+                                } else if (player && typeof player.currentTime === 'number') {
+                                    player.currentTime += 0.8;
+                                    hls.recoverMediaError();
+                                } else {
+                                    destroyHlsAndFailover({ reason: data.details });
+                                }
                             } else {
                                 destroyHlsAndFailover({ reason: data.details });
                             }
-                        } else {
-                            destroyHlsAndFailover({ reason: data.details });
+                            break;
                         }
-                        break;
+                        default:
+                            destroyHlsAndFailover({ httpCode, reason: data.details });
+                            break;
                     }
-                    default:
-                        destroyHlsAndFailover({ httpCode, reason: data.details });
-                        break;
+                } else if (
+                    data.details === 'fragLoadError' ||
+                    data.details === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_LOAD_ERROR) ||
+                    data.details === 'bufferStalledError' ||
+                    data.details === (Hls.ErrorDetails && Hls.ErrorDetails.BUFFER_STALLED_ERROR) ||
+                    data.details === 'bufferSeekOverHole' ||
+                    data.details === (Hls.ErrorDetails && Hls.ErrorDetails.BUFFER_SEEK_OVER_HOLE) ||
+                    data.details === 'bufferNudgeOnStall' ||
+                    data.details === (Hls.ErrorDetails && Hls.ErrorDetails.BUFFER_NUDGE_ON_STALL)
+                ) {
+                    if (typeof player._aphimRecoverStalledLoad === 'function') player._aphimRecoverStalledLoad();
                 }
-            } else if (
-                data.details === 'fragLoadError' ||
-                data.details === (Hls.ErrorDetails && Hls.ErrorDetails.FRAG_LOAD_ERROR) ||
-                data.details === 'bufferStalledError' ||
-                data.details === (Hls.ErrorDetails && Hls.ErrorDetails.BUFFER_STALLED_ERROR) ||
-                data.details === 'bufferSeekOverHole' ||
-                data.details === (Hls.ErrorDetails && Hls.ErrorDetails.BUFFER_SEEK_OVER_HOLE) ||
-                data.details === 'bufferNudgeOnStall' ||
-                data.details === (Hls.ErrorDetails && Hls.ErrorDetails.BUFFER_NUDGE_ON_STALL)
-            ) {
-                if (typeof player._aphimRecoverStalledLoad === 'function') player._aphimRecoverStalledLoad();
+            });
+        } else if (player.canPlayType('application/vnd.apple.mpegurl')) {
+            window._activeHlsStreamUrl = null;
+            if (window.hlsInstance) {
+                try { window.hlsInstance.destroy(); } catch (e) { }
+                window.hlsInstance = null;
+                window.hls = null;
             }
-        });
-    } else if (player.canPlayType('application/vnd.apple.mpegurl')) {
-        // Hủy hlsInstance cũ nếu có để giải phóng tài nguyên trên Safari
-        window._activeHlsStreamUrl = null;
-        if (window.hlsInstance) {
-            try { window.hlsInstance.destroy(); } catch (e) { }
-            window.hlsInstance = null;
-            window.hls = null;
-        }
 
-        // 🛡️ NEVER proxy kvp*/kkphimplayer* through /api/proxy/m3u8 (VPS bị chặn 503!)
-        let nativeVideoUrl = videoUrl;
-        if (videoUrl.includes('/api/proxy/m3u8')) {
-            if (!videoUrl.includes('native=1')) nativeVideoUrl = `${videoUrl}&native=1`;
-        }
-        player.src = nativeVideoUrl;
-        _isInitializingPlayer = false;
+            let nativeVideoUrl = videoUrl;
+            if (videoUrl.includes('/api/proxy/m3u8')) {
+                if (!videoUrl.includes('native=1')) nativeVideoUrl = `${videoUrl}&native=1`;
+            }
+            player.src = nativeVideoUrl;
+            _isInitializingPlayer = false;
 
-        // 🛡️ Vô hiệu hóa toàn bộ native text tracks trên Safari Mobile (chống sub đen đè lên web)
-        const disableSafariNativeTracks = () => {
-            try {
-                for (let i = 0; i < player.textTracks.length; i++) {
-                    player.textTracks[i].mode = 'disabled';
+            const disableSafariNativeTracks = () => {
+                try {
+                    for (let i = 0; i < player.textTracks.length; i++) {
+                        player.textTracks[i].mode = 'disabled';
+                    }
+                } catch(e) {}
+            };
+            player.addEventListener('loadedmetadata', disableSafariNativeTracks, { signal: swapSig });
+            if (player.textTracks && player.textTracks.addEventListener) {
+                player.textTracks.addEventListener('addtrack', disableSafariNativeTracks, { signal: swapSig });
+            }
+            disableSafariNativeTracks();
+
+            try { player.load(); } catch(e) {}
+
+            const attemptSafariPlayback = () => {
+                const playPromise = player.play();
+                if (playPromise && playPromise.catch) {
+                    playPromise.catch(err => {
+                        console.warn('⚠️ [Safari Autoplay] Blocked unmuted -> Chuyển sang Muted Autoplay chạy ngay:', err);
+                        player.muted = true;
+                        if (typeof updateVolumeIcon === 'function') updateVolumeIcon(0, true);
+                        if (typeof updateUnmuteBanner === 'function') updateUnmuteBanner();
+                        player.play().catch(() => {});
+                    });
                 }
-            } catch(e) {}
-        };
-        player.addEventListener('loadedmetadata', disableSafariNativeTracks);
-        if (player.textTracks && player.textTracks.addEventListener) {
-            player.textTracks.addEventListener('addtrack', disableSafariNativeTracks);
-        }
-        disableSafariNativeTracks();
+            };
 
-        try { player.load(); } catch(e) {}
-
-        const attemptSafariPlayback = () => {
-            const playPromise = player.play();
-            if (playPromise && playPromise.catch) {
-                playPromise.catch(err => {
-                    console.warn('⚠️ [Safari Autoplay] Blocked unmuted -> Chuyển sang Muted Autoplay chạy ngay:', err);
-                    player.muted = true;
-                    if (typeof updateVolumeIcon === 'function') updateVolumeIcon(0, true);
-                    if (typeof updateUnmuteBanner === 'function') updateUnmuteBanner();
-                    player.play().catch(() => {});
-                });
+            if (window._isTvcActive) {
+                player.muted = true;
+                player.volume = 0;
+            } else {
+                attemptSafariPlayback();
             }
-        };
 
-        if (window._isTvcActive) {
-            player.muted = true;
-            player.volume = 0;
-        } else {
-            attemptSafariPlayback();
+            player.addEventListener('loadedmetadata', () => {
+                if (!mediaState.isTimeRestored && resumeStartPosition > 1) {
+                    mediaState.isTimeRestored = true;
+                    try { player.currentTime = resumeStartPosition; } catch(e) {}
+                }
+            }, { once: true, signal: swapSig });
         }
 
-        player.addEventListener('loadedmetadata', () => {
-            if (!isTimeRestored && resumeStartPosition > 1) {
-                isTimeRestored = true;
-                try { player.currentTime = resumeStartPosition; } catch(e) {}
-            }
-        }, { once: true });
+        player.addEventListener('loadstart', () => {
+            _isInitializingPlayer = false;
+        }, { once: true, signal: swapSig });
     }
 
-    // Video State Synchronizations
+    // Persistent Video State Synchronizations (attached ONCE on persistent <video> element)
     player.addEventListener('play', () => {
         setPlayIconState(true);
         pulseCenterIndicator(true);
@@ -10230,61 +11016,104 @@ function initializePlayer(episode) {
     player.addEventListener('loadedmetadata', () => {
         if (player.duration) {
             const hasHours = (player.duration >= 3600);
-            if (timeDuration) timeDuration.textContent = formatPlayerTime(player.duration, hasHours);
-            if (timeCurrent) timeCurrent.textContent = formatPlayerTime(player.currentTime || 0, hasHours);
+            const durStr = formatPlayerTime(player.duration, hasHours);
+            const curStr = formatPlayerTime(player.currentTime || 0, hasHours);
+            if (timeDuration && durStr !== mediaState.lastDurStr) {
+                mediaState.lastDurStr = durStr;
+                timeDuration.textContent = durStr;
+            }
+            if (timeCurrent && curStr !== mediaState.lastCurStr) {
+                mediaState.lastCurStr = curStr;
+                timeCurrent.textContent = curStr;
+            }
         }
+    });
+
+    player.addEventListener('loadeddata', () => {
+        fadeOutBackdropOverlays();
     });
 
     player.addEventListener('durationchange', () => {
         if (player.duration) {
             const hasHours = (player.duration >= 3600);
-            if (timeDuration) timeDuration.textContent = formatPlayerTime(player.duration, hasHours);
+            const durStr = formatPlayerTime(player.duration, hasHours);
+            if (timeDuration && durStr !== mediaState.lastDurStr) {
+                mediaState.lastDurStr = durStr;
+                timeDuration.textContent = durStr;
+            }
         }
     });
 
     player.addEventListener('canplay', () => {
         setBufferingSpinner(false);
+        fadeOutBackdropOverlays();
     });
 
     player.addEventListener('canplaythrough', () => {
         setBufferingSpinner(false);
+        fadeOutBackdropOverlays();
     });
 
-    let lastSpinnerTimeUpdateCur = -1;
     player.addEventListener('timeupdate', () => {
         const cur = player.currentTime || 0;
-        const isAdvancing = cur > 0 && cur !== lastSpinnerTimeUpdateCur;
-        lastSpinnerTimeUpdateCur = cur;
+        const isAdvancing = cur > 0 && cur !== mediaState.lastSpinnerTimeUpdateCur;
+        mediaState.lastSpinnerTimeUpdateCur = cur;
         if (!player.paused && !window._isTvcActive && (isAdvancing || (player.readyState >= 3 && !player.seeking))) {
             setBufferingSpinner(false);
+            fadeOutBackdropOverlays();
         }
         if (!player.paused && !window._isTvcActive && cur > 0) {
             if (!window._aphimFirstFrameRendered) {
                 window._aphimFirstFrameRendered = true;
-                if (hlsTelemetryHooks) hlsTelemetryHooks.onFirstFrame();
+                if (mediaState.hlsTelemetryHooks) mediaState.hlsTelemetryHooks.onFirstFrame();
             }
-            if (hlsTelemetryHooks) {
-                hlsTelemetryHooks.onHealthyTimeProgress(cur);
+            if (mediaState.hlsTelemetryHooks) {
+                mediaState.hlsTelemetryHooks.onHealthyTimeProgress(cur);
             }
         }
 
         if (!player.duration || isDraggingTimeline) return;
         const dur = player.duration;
-        const pct = (cur / dur) * 100;
+        const ratio = Math.max(0, Math.min(1, cur / dur));
         const hasHours = (dur >= 3600);
 
-        if (timeCurrent) timeCurrent.textContent = formatPlayerTime(cur, hasHours);
-        if (timeDuration) timeDuration.textContent = formatPlayerTime(dur, hasHours);
-        if (progressBar) progressBar.style.width = `${pct}%`;
-        if (scrubberDot) scrubberDot.style.left = `${pct}%`;
+        // Only write DOM text when formatted string actually changes (0 wasted mutations)
+        const curStr = formatPlayerTime(cur, hasHours);
+        if (timeCurrent && curStr !== mediaState.lastCurStr) {
+            mediaState.lastCurStr = curStr;
+            timeCurrent.textContent = curStr;
+        }
+        const durStr = formatPlayerTime(dur, hasHours);
+        if (timeDuration && durStr !== mediaState.lastDurStr) {
+            mediaState.lastDurStr = durStr;
+            timeDuration.textContent = durStr;
+        }
 
-        // Update buffer progress
+        // Compute active buffered range containing currentTime (accurate even after seeking backward!)
+        let bufRatio = null;
         if (player.buffered && player.buffered.length > 0 && bufferBar) {
             try {
-                const bufEnd = player.buffered.end(player.buffered.length - 1);
-                const bufPct = (bufEnd / dur) * 100;
-                bufferBar.style.width = `${bufPct}%`;
+                let matchedEnd = -1;
+                for (let i = 0; i < player.buffered.length; i++) {
+                    const start = player.buffered.start(i);
+                    const end = player.buffered.end(i);
+                    if (start <= cur + 0.6 && end >= cur) {
+                        matchedEnd = end;
+                        break;
+                    }
+                }
+                if (matchedEnd < 0) matchedEnd = player.buffered.end(player.buffered.length - 1);
+                bufRatio = Math.max(0, Math.min(1, matchedEnd / dur));
             } catch (e) { }
+        }
+
+        // Batch GPU timeline bar + scrubber dot + buffer bar into 1 rAF
+        scheduleTimelineRender(ratio, bufRatio);
+
+        // ⚡ Pre-warm tập kế tiếp (N+1) tại >= 85% thời lượng phát (1 lần duy nhất mỗi tập)
+        if (!mediaState.nextEpPrewarmTriggered && dur > 30 && ratio >= 0.85 && mediaState.episode) {
+            mediaState.nextEpPrewarmTriggered = true;
+            prewarmNextEpisode(mediaState.episode);
         }
 
         // ⚡ Lưu tiến độ định kỳ mỗi 4 giây
@@ -10294,10 +11123,8 @@ function initializePlayer(episode) {
         }
     });
 
-    let lastUserSeekAt = 0;
-
     player.addEventListener('seeking', () => {
-        lastUserSeekAt = Date.now();
+        mediaState.lastUserSeekAt = Date.now();
         if (!window._isTvcActive && player.readyState < 3) {
             setBufferingSpinner(true);
         }
@@ -10308,27 +11135,20 @@ function initializePlayer(episode) {
         doSaveProgress();
     });
 
-    player.addEventListener('canplay', () => {
-        if (!window._isTvcActive && player.readyState >= 3) {
-            setBufferingSpinner(false);
-        }
-    });
-
     player.addEventListener('waiting', () => {
         if (!window._isTvcActive && !player.paused && (player.readyState < 3 || player.seeking)) {
             setBufferingSpinner(true);
         }
-        if (waitingStallTimer) clearTimeout(waitingStallTimer);
-        // Theo dõi rebuffer stall > 2.2s (KHÔNG tính nhầm lúc người dùng vừa chủ động tua & phân đoạn đang tải khỏe!)
-        waitingStallTimer = setTimeout(() => {
-            waitingStallTimer = null;
+        if (mediaState.waitingStallTimer) clearTimeout(mediaState.waitingStallTimer);
+        mediaState.waitingStallTimer = setTimeout(() => {
+            mediaState.waitingStallTimer = null;
             if (!player || player.paused || window._isTvcActive) return;
-            const recentlySeeked = player.seeking || (Date.now() - lastUserSeekAt < 12000);
+            const recentlySeeked = player.seeking || (Date.now() - mediaState.lastUserSeekAt < 12000);
             const fragDownloadingNow = Boolean(window.hlsInstance && window.hlsInstance._aphimFragInFlight);
             if (recentlySeeked && fragDownloadingNow) {
                 return;
             }
-            if (hlsTelemetryHooks && hlsTelemetryHooks.onRebufferStallOver2_2s()) {
+            if (mediaState.hlsTelemetryHooks && mediaState.hlsTelemetryHooks.onRebufferStallOver2_2s()) {
                 return;
             }
             if (typeof player._aphimRecoverStalledLoad === 'function') player._aphimRecoverStalledLoad();
@@ -10336,14 +11156,15 @@ function initializePlayer(episode) {
     });
 
     player.addEventListener('playing', () => {
-        lastUserSeekAt = 0;
+        mediaState.lastUserSeekAt = 0;
         setBufferingSpinner(false);
-        if (waitingStallTimer) {
-            clearTimeout(waitingStallTimer);
-            waitingStallTimer = null;
+        fadeOutBackdropOverlays();
+        if (mediaState.waitingStallTimer) {
+            clearTimeout(mediaState.waitingStallTimer);
+            mediaState.waitingStallTimer = null;
         }
-        if (hlsTelemetryHooks) {
-            hlsTelemetryHooks.onFirstFrame();
+        if (mediaState.hlsTelemetryHooks) {
+            mediaState.hlsTelemetryHooks.onFirstFrame();
         } else {
             window._aphimFirstFrameRendered = true;
         }
@@ -10592,10 +11413,64 @@ function initializePlayer(episode) {
         });
     }
 
-    // Keyboard Shortcuts: Space (Play/Pause), ArrowRight/Left (10s), ArrowUp/Down (Vol), M (Mute), F (FS)
-    if (window._watchKeydownHandler) {
-        document.removeEventListener('keydown', window._watchKeydownHandler, true);
+    // Keyboard Shortcuts: Space/K (Play), ArrowLeft/Right/J/L (coalesced ±10s), ArrowUp/Down (Vol), M (Mute), F (FS), N (Next), C (Subs), 0-9 (0%-90%), </> (Speed)
+    let kbdSeekDelta = 0;
+    let kbdSeekBaseTime = null;
+    let kbdSeekCommitTimer = null;
+    const SPEED_STEPS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
+    function scheduleCoalescedKeyboardSeek(stepSec) {
+        if (!player || !player.duration) return;
+        if (kbdSeekBaseTime === null) {
+            kbdSeekBaseTime = player.currentTime || 0;
+        }
+        kbdSeekDelta += stepSec;
+        const target = Math.max(0, Math.min(player.duration, kbdSeekBaseTime + kbdSeekDelta));
+        const actualDelta = Math.round(target - kbdSeekBaseTime);
+        const sign = actualDelta >= 0 ? '+' : '';
+        showSeekOverlay(`${sign}${actualDelta}s`, stepSec > 0);
+        scheduleTimelineRender(target / player.duration, null);
+        if (timeCurrent) {
+            const previewStr = formatPlayerTime(target, player.duration >= 3600);
+            mediaState.lastCurStr = previewStr;
+            timeCurrent.textContent = previewStr;
+        }
+        if (kbdSeekCommitTimer) clearTimeout(kbdSeekCommitTimer);
+        kbdSeekCommitTimer = setTimeout(() => {
+            kbdSeekCommitTimer = null;
+            if (player && player.duration && kbdSeekBaseTime !== null) {
+                const commitTarget = Math.max(0, Math.min(player.duration, kbdSeekBaseTime + kbdSeekDelta));
+                player.currentTime = commitTarget;
+                if (player._dualSubHandler) player._dualSubHandler();
+            }
+            kbdSeekDelta = 0;
+            kbdSeekBaseTime = null;
+        }, 160);
     }
+
+    function stepPlaybackSpeed(direction) {
+        if (!player) return;
+        const curRate = player.playbackRate || 1.0;
+        let closestIdx = 2;
+        let minDiff = 999;
+        for (let i = 0; i < SPEED_STEPS.length; i++) {
+            const d = Math.abs(SPEED_STEPS[i] - curRate);
+            if (d < minDiff) { minDiff = d; closestIdx = i; }
+        }
+        const nextIdx = Math.max(0, Math.min(SPEED_STEPS.length - 1, closestIdx + direction));
+        const nextRate = SPEED_STEPS[nextIdx];
+        player.playbackRate = nextRate;
+        if (valSpeed) valSpeed.textContent = (nextRate === 1.0) ? 'Bình thường' : `${nextRate}x`;
+        const speedPanel = document.getElementById('aphim-panel-speed');
+        if (speedPanel) {
+            speedPanel.querySelectorAll('.aphim-sub-opt').forEach(o => {
+                o.classList.toggle('active', Math.abs(parseFloat(o.dataset.speed) - nextRate) < 0.01);
+            });
+        }
+        try { localStorage.setItem('aphim_playback_speed', nextRate); } catch (_) {}
+        showSeekOverlay(`Tốc độ ${nextRate}x`);
+    }
+
     window._watchKeydownHandler = function (e) {
         if (e.isComposing) return;
         const active = document.activeElement;
@@ -10608,6 +11483,7 @@ function initializePlayer(episode) {
         )) {
             return;
         }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
 
         // ⏱️ Phím tắt canh thời gian video phụ đề: [ (lùi 0.5s/5s), ] (tiến 0.5s/5s), \ (reset)
         if (e.key === '[' || e.code === 'BracketLeft') {
@@ -10637,12 +11513,10 @@ function initializePlayer(episode) {
             togglePlayPause();
         } else if (e.code === 'ArrowRight' || e.key === 'l' || e.key === 'L') {
             e.preventDefault();
-            player.currentTime = Math.min(player.duration || 0, player.currentTime + 10);
-            showSeekOverlay('+10s', true);
+            scheduleCoalescedKeyboardSeek(10);
         } else if (e.code === 'ArrowLeft' || e.key === 'j' || e.key === 'J') {
             e.preventDefault();
-            player.currentTime = Math.max(0, player.currentTime - 10);
-            showSeekOverlay('-10s', false);
+            scheduleCoalescedKeyboardSeek(-10);
         } else if (e.code === 'ArrowUp') {
             e.preventDefault();
             player.volume = Math.min(1, player.volume + 0.1);
@@ -10659,13 +11533,33 @@ function initializePlayer(episode) {
         } else if (e.key === 'f' || e.key === 'F') {
             e.preventDefault();
             if (btnFs) btnFs.click();
+        } else if (e.key === 'n' || e.key === 'N') {
+            e.preventDefault();
+            if (typeof playNextEpisode === 'function') playNextEpisode();
+        } else if (e.key === 'c' || e.key === 'C') {
+            e.preventDefault();
+            if (typeof window._aphimToggleSubtitles === 'function') {
+                const mode = window._aphimToggleSubtitles();
+                showSeekOverlay(mode === 'off' ? 'Phụ đề: Tắt' : (mode === 'dual' ? 'Phụ đề: Song ngữ' : 'Phụ đề: Bật'));
+            }
+        } else if (e.key === '<' || (e.shiftKey && e.code === 'Comma')) {
+            e.preventDefault();
+            stepPlaybackSpeed(-1);
+        } else if (e.key === '>' || (e.shiftKey && e.code === 'Period')) {
+            e.preventDefault();
+            stepPlaybackSpeed(1);
+        } else if (/^[0-9]$/.test(e.key) && player && player.duration > 0) {
+            e.preventDefault();
+            const digit = parseInt(e.key, 10);
+            const pct = digit / 10;
+            player.currentTime = pct * player.duration;
+            scheduleTimelineRender(pct, null);
+            showSeekOverlay(`${digit * 10}%`);
         }
     };
-    document.addEventListener('keydown', window._watchKeydownHandler, true);
+    document.addEventListener('keydown', window._watchKeydownHandler, { capture: true, signal: shellSig });
 
     player.addEventListener('error', (e) => {
-        // Chỉ kích hoạt handleStreamError nếu lỗi thực sự và KHÔNG dùng Hls (vì Hls đã có bộ xử lý hls.on(Hls.Events.ERROR) riêng)
-        // Tránh video element bắn lỗi giả lúc vừa mount khi src đang chờ Hls attach
         if (!window.hls && player.src && player.src !== window.location.href) {
             console.error('❌ Video element error:', e);
             _isInitializingPlayer = false;
@@ -10673,9 +11567,20 @@ function initializePlayer(episode) {
         }
     });
 
-    player.addEventListener('loadstart', () => {
-        _isInitializingPlayer = false;
-    }, { once: true });
+    window._aphimShellMountCount = (window._aphimShellMountCount || 0) + 1;
+    const shell = {
+        mounted: true,
+        video: player,
+        wrapper,
+        controls,
+        abortController: shellAC,
+        swapAbortController: null,
+        timelineRO,
+        mediaState,
+        swapMedia
+    };
+    window._aphimPlayerShell = shell;
+    return shell;
 }
 
 // Server error handler
@@ -11603,64 +12508,32 @@ function updateFavoriteButton(button) {
 
 
 
-// Show YouTube/Netflix-style visual seek notification overlay
-function showSeekOverlay(text, isRight) {
-    const container = document.querySelector('.aspect-video');
-    if (!container) return;
-
-    // Remove existing seek indicators to avoid overlaps
-    const oldIndicator = container.querySelector('.seek-indicator');
-    if (oldIndicator) oldIndicator.remove();
-
-    const indicator = document.createElement('div');
-    indicator.className = `seek-indicator absolute z-30 top-1/2 -translate-y-1/2 pointer-events-none flex flex-col items-center justify-center bg-black/70 text-white rounded-full w-24 h-24 backdrop-blur-md transition-all duration-300 scale-75 opacity-0`;
-
-    // Explicitly enforce horizontal positioning on correct side of the parent player container
-    indicator.style.position = 'absolute';
-    indicator.style.top = '50%';
-    indicator.style.transform = 'translate(-50%, -50%)';
-    if (isRight) {
-        indicator.style.right = '20%';
-        indicator.style.left = 'auto';
-    } else {
-        indicator.style.left = '20%';
-        indicator.style.right = 'auto';
+// Global seek overlay delegator -> routes to static GPU overlay inside Persistent Player Shell
+function showSeekOverlay(text, isRight, isMobileTouchArc) {
+    if (typeof window._aphimShowSeekOverlay === 'function') {
+        window._aphimShowSeekOverlay(text, isRight, Boolean(isMobileTouchArc));
     }
-
-    const icon = isRight ? 'fast_forward' : 'fast_rewind';
-    indicator.innerHTML = `
-        <span class="material-icons-round text-4xl mb-1.5 animate-pulse">${icon}</span>
-        <span class="text-xs font-black tracking-wider">${text}</span>
-    `;
-
-    container.appendChild(indicator);
-
-    // Smooth fade & scale entrance
-    requestAnimationFrame(() => {
-        indicator.classList.remove('scale-75', 'opacity-0');
-        indicator.classList.add('scale-100', 'opacity-100');
-    });
-
-    // Fade out and self-destruct after 800ms
-    setTimeout(() => {
-        indicator.classList.add('scale-75', 'opacity-0');
-        setTimeout(() => indicator.remove(), 300);
-    }, 800);
 }
 
 // Global changeEpisode helper to update query string parameters and transition instantly
-window.changeEpisode = function (episodeSlug) {
+window.changeEpisode = function (episodeSlug, opts = {}) {
     if (!currentMovie || !currentMovie.episodes || currentMovie.episodes.length === 0) return;
 
-    // 0. Clean up any active countdown overlay and timer
+    // 0. Clean up any active countdown overlay, timer & leaked keydown listener
     if (window._autoNextInterval) {
         clearInterval(window._autoNextInterval);
         window._autoNextInterval = null;
+    }
+    if (window._autoNextKeyHandler) {
+        window.removeEventListener('keydown', window._autoNextKeyHandler);
+        window._autoNextKeyHandler = null;
     }
     const existingNextOverlay = document.getElementById('netflix-next-countdown');
     if (existingNextOverlay) {
         existingNextOverlay.remove();
     }
+
+    const prevServerIndex = currentServerIndex;
 
     // Pause old player to prevent background sound or ghost progress events
     if (player && typeof player.pause === 'function') {
@@ -11756,24 +12629,21 @@ window.changeEpisode = function (episodeSlug) {
     }
     window._aphimSeamlessResumeSec = 0;
 
-    // 2. Update URL query parameter cleanly without page reload
-    updateWatchUrlState(currentMovie, currentEpisode, currentServerIndex);
+    // 2. Update URL cleanly without page reload (replaceState on popstate to preserve Forward stack)
+    updateWatchUrlState(currentMovie, currentEpisode, currentServerIndex, Boolean(opts && opts.skipPushState));
 
-    // 4. Phát tập phim ngay lập tức (KHÔNG hiển thị lại nút Play màu vàng, phát luôn 0ms delay)
+    // 4. Phát tập phim ngay lập tức (swap in-place trên Persistent Player Shell — 0ms nháy đen)
     window._isTvcActive = false;
-    const placeholder = document.getElementById('playerPlaceholder');
-    if (placeholder) {
-        placeholder.style.display = 'none';
-        try { placeholder.remove(); } catch(e) {}
-    }
     _isInitializingPlayer = false;
     initializePlayer(currentEpisode);
 
     // 5. Update Watch History
     safeAddToHistory(currentMovie, currentEpisode.name);
 
-    // 6. Rerender Episode List to update highlights
-    renderServerList(currentMovie.episodes);
+    // 6. Update highlights in-place (skip rebuilding server list when server did not change!)
+    if (currentServerIndex !== prevServerIndex) {
+        renderServerList(currentMovie.episodes);
+    }
     renderEpisodeList(currentMovie.episodes);
 
     // 7. Update prev/next episode navigation buttons
@@ -11856,8 +12726,15 @@ function autoPlayNext() {
         clearInterval(window._autoNextInterval);
         window._autoNextInterval = null;
     }
+    if (window._autoNextKeyHandler) {
+        window.removeEventListener('keydown', window._autoNextKeyHandler);
+        window._autoNextKeyHandler = null;
+    }
     const oldOverlay = document.getElementById('netflix-next-countdown');
     if (oldOverlay) oldOverlay.remove();
+
+    // ⚡ Mồi ngay tập kế tiếp (N+1) nếu chưa được mồi tại mốc 85%
+    prewarmNextEpisode(currentEpisode);
 
     // Hide control bar so it doesn't clutter behind the countdown card
     const controls = document.getElementById('aphim-controls');
@@ -11901,9 +12778,6 @@ function autoPlayNext() {
                                 <stop offset="45%" stop-color="#fcd576" />
                                 <stop offset="100%" stop-color="#f59e0b" />
                             </linearGradient>
-                            <filter id="aphimGlow" x="-20%" y="-20%" width="140%" height="140%">
-                                <feDropShadow dx="0" dy="0" stdDeviation="2.5" flood-color="#fcd576" flood-opacity="0.8" />
-                            </filter>
                         </defs>
                         <circle cx="44" cy="44" r="38" stroke="rgba(255, 255, 255, 0.2)" stroke-width="4.5" fill="rgba(0, 0, 0, 0.45)" />
                         <circle id="countdown-progress-bar" cx="44" cy="44" r="38" 
@@ -11913,7 +12787,6 @@ function autoPlayNext() {
                                 fill="none" 
                                 stroke-dasharray="${circumference}" 
                                 stroke-dashoffset="0" 
-                                filter="url(#aphimGlow)" 
                                 style="transition: stroke-dashoffset 1s linear;"
                                 transform="rotate(-90 44 44)" />
                     </svg>
@@ -11997,6 +12870,7 @@ function autoPlayNext() {
             window._autoNextInterval = null;
         }
         window.removeEventListener('keydown', handleKeyDown);
+        if (window._autoNextKeyHandler === handleKeyDown) window._autoNextKeyHandler = null;
         overlay.classList.remove('is-active');
         setTimeout(() => {
             if (overlay.parentNode) overlay.remove();
@@ -12013,6 +12887,7 @@ function autoPlayNext() {
             window._autoNextInterval = null;
         }
         window.removeEventListener('keydown', handleKeyDown);
+        if (window._autoNextKeyHandler === handleKeyDown) window._autoNextKeyHandler = null;
         overlay.classList.remove('is-active');
         setTimeout(() => {
             if (overlay.parentNode) overlay.remove();
@@ -12020,7 +12895,7 @@ function autoPlayNext() {
         window.changeEpisode(nextEpisode.slug);
     }
 
-    // Keyboard navigation listener
+    // Keyboard navigation listener (tracked globally so manual changeEpisode cleans it up too)
     function handleKeyDown(e) {
         if (e.key === 'Escape') {
             e.preventDefault();
@@ -12030,6 +12905,7 @@ function autoPlayNext() {
             triggerPlayNext();
         }
     }
+    window._autoNextKeyHandler = handleKeyDown;
     window.addEventListener('keydown', handleKeyDown);
 
     // Button event listeners
@@ -12898,21 +13774,17 @@ window.changeServer = function (index) {
 };
 
 if (typeof document !== 'undefined') {
-    const initPingOrSongNguBtn = () => {
+    const syncSongNguAndPingButtons = () => {
         updatePingOrSongNguBtn();
         if (typeof updateMobileSongNguVisibility === 'function') updateMobileSongNguVisibility();
-        setTimeout(() => {
-            updatePingOrSongNguBtn();
-            if (typeof updateMobileSongNguVisibility === 'function') updateMobileSongNguVisibility();
-        }, 800);
-        setTimeout(() => {
-            updatePingOrSongNguBtn();
-            if (typeof updateMobileSongNguVisibility === 'function') updateMobileSongNguVisibility();
-        }, 2000);
-        setTimeout(() => {
-            updatePingOrSongNguBtn();
-            if (typeof updateMobileSongNguVisibility === 'function') updateMobileSongNguVisibility();
-        }, 4000);
+    };
+    const initPingOrSongNguBtn = () => {
+        syncSongNguAndPingButtons();
+        if (!window._aphimSongNguEventSyncBound) {
+            window._aphimSongNguEventSyncBound = true;
+            window.addEventListener('aphim:serversUpdated', syncSongNguAndPingButtons);
+            window.addEventListener('aphim:playerReady', syncSongNguAndPingButtons);
+        }
     };
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => {

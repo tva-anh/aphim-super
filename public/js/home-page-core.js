@@ -1,14 +1,5 @@
 /* Extracted core homepage runtime from views/index.ejs (SEO HTML Weight Diet) */
 (function () {
-                        try {
-                            for (let i = sessionStorage.length - 1; i >= 0; i--) {
-                                const k = sessionStorage.key(i);
-                                if (k && (k.startsWith('tmdb_card_poster_') || k.startsWith('aphim_sec_v2_') || k.startsWith('aphim_api_cache_'))) {
-                                    sessionStorage.removeItem(k);
-                                }
-                            }
-                        } catch (_) {}
-
                         const API_BASE = 'https://phimapi.com';
 
                         function unwrapDirectImgUrl(u) {
@@ -1522,12 +1513,6 @@
                             if (!sliderEl) return;
                             const cacheKey = 'aphim_de_cu_slider_trends_v44';
                             try {
-                                for (let i = localStorage.length - 1; i >= 0; i--) {
-                                    const k = localStorage.key(i);
-                                    if (k && k.startsWith('aphim_de_cu_slider_trends_') && k !== cacheKey) {
-                                        localStorage.removeItem(k);
-                                    }
-                                }
                                 const cached = localStorage.getItem(cacheKey);
                                 if (cached && !cached.includes('data:image/svg+xml') && (!sliderEl.children.length || sliderEl.querySelector('.de-cu-skeleton-card'))) {
                                     sliderEl.innerHTML = cached;
@@ -1925,12 +1910,6 @@
 
                             // ⚡ 1. SWR: Nạp tức thì 0ms từ bộ nhớ đệm để không bị trễ hay giật giao diện
                             try {
-                                for (let i = localStorage.length - 1; i >= 0; i--) {
-                                    const k = localStorage.key(i);
-                                    if (k && (k.startsWith('aphim_cinema_hot_html_') || k.startsWith('aphim_cinema_hot_momo_live_')) && k !== CINEMA_HOT_CACHE_KEY && k !== CINEMA_HOT_HTML_KEY) {
-                                        localStorage.removeItem(k);
-                                    }
-                                }
                                 const cachedHtml = localStorage.getItem(CINEMA_HOT_HTML_KEY);
                                 if (cachedHtml && (!sliderEl.children.length || sliderEl.querySelector('.cinema-hot-skeleton-card'))) {
                                     sliderEl.innerHTML = cachedHtml;
@@ -2072,11 +2051,8 @@
                             const showLimit = narrow ? 10 : (row.limit || 15);
                             const cacheKey = 'aphim_sn_row_cache_v5_' + row.key + (narrow ? '_mob' : '_desk');
 
-                            // ⚡ 0ms SWR Instant LocalStorage Cache: nạp tức thì trong 0ms, dọn cache bản cũ
+                            // ⚡ 0ms SWR Instant LocalStorage Cache (legacy v2/v3/v4 cleanup handled once in idle sweep)
                             try {
-                                localStorage.removeItem('aphim_sn_row_cache_v2_' + row.key + (narrow ? '_mob' : '_desk'));
-                                localStorage.removeItem('aphim_sn_row_cache_v3_' + row.key + (narrow ? '_mob' : '_desk'));
-                                localStorage.removeItem('aphim_sn_row_cache_v4_' + row.key + (narrow ? '_mob' : '_desk'));
                                 const cached = localStorage.getItem(cacheKey);
                                 if (cached && !cached.includes('/quangcao/no-cover.png') && !cached.includes('example.jpg') && track.querySelector('.landscape-poster-wrap')) {
                                     track.innerHTML = cached;
@@ -2820,18 +2796,7 @@
                         }
 
                         // Load the first row immediately after Splash; defer lower rows until the user is approaching them.
-                        document.addEventListener('DOMContentLoaded', function () {
-                            try {
-                                Object.keys(sessionStorage).forEach(k => {
-                                    if (k.startsWith('aphim_sec_')) sessionStorage.removeItem(k);
-                                });
-                                Object.keys(localStorage).forEach(k => {
-                                    if (k.startsWith('aphim_de_cu_slider_trends_v40') || k.startsWith('aphim_cinema_hot_html_v12')) {
-                                        localStorage.removeItem(k);
-                                    }
-                                });
-                            } catch (e) { }
-
+                        function bootHomePageCore() {
                             var scheduleInit = function (fn) {
                                 if (typeof window.__afterAphimSplash === 'function') {
                                     window.__afterAphimSplash(fn);
@@ -2854,5 +2819,11 @@
                                     loadWhenNearViewport('rapShowcase', loadRapShowcase);
                                 }, 260);
                             });
-                        });
+                        }
+
+                        if (document.readyState === 'loading') {
+                            document.addEventListener('DOMContentLoaded', bootHomePageCore, { once: true });
+                        } else {
+                            bootHomePageCore();
+                        }
                     })();

@@ -376,6 +376,7 @@
         const createModal = document.getElementById(CREATE_MODAL_ID);
         if (createModal) {
             createModal.style.display = 'flex';
+            if (window.APScrollLock) window.APScrollLock.lock('playlist-create');
             requestAnimationFrame(() => {
                 createModal.classList.add('active');
                 setTimeout(() => {
@@ -393,6 +394,7 @@
         const createModal = document.getElementById(CREATE_MODAL_ID);
         if (createModal && createModal.classList.contains('active')) {
             createModal.classList.remove('active');
+            if (window.APScrollLock) window.APScrollLock.unlock('playlist-create');
             setTimeout(() => {
                 createModal.style.display = 'none';
                 if (window._apCurrentMovie) {
@@ -406,6 +408,7 @@
         const modal = document.getElementById(MODAL_ID);
         if (modal && modal.classList.contains('active')) {
             modal.classList.remove('active');
+            if (window.APScrollLock) window.APScrollLock.unlock('playlist-main');
             setTimeout(() => {
                 modal.style.display = 'none';
                 if (!silent) window._apCurrentMovie = null;
@@ -442,6 +445,7 @@
         const editModal = document.getElementById(EDIT_MODAL_ID);
         if (editModal) {
             editModal.style.display = 'flex';
+            if (window.APScrollLock) window.APScrollLock.lock('playlist-edit');
             requestAnimationFrame(() => {
                 editModal.classList.add('active');
                 setTimeout(() => {
@@ -455,6 +459,7 @@
         const editModal = document.getElementById(EDIT_MODAL_ID);
         if (editModal && editModal.classList.contains('active')) {
             editModal.classList.remove('active');
+            if (window.APScrollLock) window.APScrollLock.unlock('playlist-edit');
             setTimeout(() => {
                 editModal.style.display = 'none';
             }, 250);
@@ -485,6 +490,7 @@
         const deleteModal = document.getElementById(DELETE_MODAL_ID);
         if (deleteModal) {
             deleteModal.style.display = 'flex';
+            if (window.APScrollLock) window.APScrollLock.lock('playlist-delete');
             requestAnimationFrame(() => {
                 deleteModal.classList.add('active');
             });
@@ -495,6 +501,7 @@
         const deleteModal = document.getElementById(DELETE_MODAL_ID);
         if (deleteModal && deleteModal.classList.contains('active')) {
             deleteModal.classList.remove('active');
+            if (window.APScrollLock) window.APScrollLock.unlock('playlist-delete');
             setTimeout(() => {
                 deleteModal.style.display = 'none';
             }, 250);
@@ -602,7 +609,7 @@
             } else if (typeof showAuthModal === 'function') {
                 showAuthModal('login');
             } else {
-                alert('Vui lòng đăng nhập để thêm phim vào danh sách phát!');
+                showToast('Vui lòng đăng nhập để thêm phim vào danh sách phát!', 'warning');
             }
             return;
         }
@@ -640,6 +647,7 @@
 
         const modal = document.getElementById(MODAL_ID);
         modal.style.display = 'flex';
+        if (window.APScrollLock) window.APScrollLock.lock('playlist-main');
         requestAnimationFrame(() => {
             modal.classList.add('active');
         });
@@ -655,7 +663,7 @@
             } else if (typeof showAuthModal === 'function') {
                 showAuthModal('login');
             } else {
-                alert('Vui lòng đăng nhập để tạo danh sách phát!');
+                showToast('Vui lòng đăng nhập để tạo danh sách phát!', 'warning');
             }
             return;
         }

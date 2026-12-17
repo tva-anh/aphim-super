@@ -25,6 +25,82 @@ html.user-logged-in #authContainer > #navNotificationWrapper {
     margin-right: 0 !important;
 }
 
+/* ── Merged Bell Trigger Base (formerly nav-desktop-v2.css — Smoked Glass GPU) ── */
+.nav-bell-trigger {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%), rgba(18, 22, 32, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    cursor: pointer;
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+    outline: none;
+    color: #ffffff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .nav-bell-trigger:hover {
+        background: rgba(255, 255, 255, 0.16);
+        border-color: rgba(252, 213, 118, 0.4);
+        transform: scale(1.05);
+        color: #fcd576;
+    }
+    html.light-mode .nav-bell-trigger:hover {
+        background: rgba(0, 0, 0, 0.1) !important;
+        border-color: rgba(245, 158, 11, 0.5) !important;
+        color: #d97706 !important;
+    }
+}
+
+.nav-bell-trigger:active {
+    transform: scale(0.94);
+    transition-duration: 80ms;
+}
+
+.nav-bell-icon {
+    width: 20px;
+    height: 20px;
+    display: block;
+    flex-shrink: 0;
+}
+
+.nav-bell-badge {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 9999px;
+    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    border: 2px solid #141724;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.55);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 850;
+    line-height: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+    pointer-events: none;
+    font-family: inherit;
+    letter-spacing: -0.2px;
+}
+
+html.light-mode .nav-bell-trigger {
+    background: rgba(0, 0, 0, 0.05) !important;
+    border: 1px solid rgba(0, 0, 0, 0.1) !important;
+    color: #1e293b !important;
+}
+
+html.light-mode .nav-bell-badge {
+    border-color: #ffffff !important;
+}
+
 /* ── CSS Custom Properties (Dark Mode Default — Deep Obsidian Glass) ─────── */
 #navNotifPanel.nav-notif-dropdown {
     --nb-bg: rgba(13, 17, 28, 0.94);
@@ -67,8 +143,8 @@ html.user-logged-in #authContainer > #navNotificationWrapper {
     border: 1px solid var(--nb-border) !important;
     border-radius: 18px !important;
     box-shadow: var(--nb-shadow) !important;
-    backdrop-filter: blur(28px) saturate(175%) !important;
-    -webkit-backdrop-filter: blur(28px) saturate(175%) !important;
+    backdrop-filter: blur(12px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(12px) saturate(140%) !important;
     overflow: hidden !important;
     display: flex !important;
     flex-direction: column !important;
@@ -1221,6 +1297,18 @@ html.light-mode #navNotifPanel .nav-notif-guest-empty-cta {
 
     #navNotifPanel .nav-notif-type-tag {
         max-width: 120px !important;
+    }
+}
+
+/* Mobile / Touch: zero backdrop-filter blur over scrolling content */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+    #navNotifPanel.nav-notif-dropdown {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: rgba(13, 17, 28, 0.97) !important;
+    }
+    html.light-mode #navNotifPanel.nav-notif-dropdown {
+        background: rgba(252, 249, 242, 0.98) !important;
     }
 }
 

@@ -420,22 +420,25 @@
         dock.addEventListener('touchend', clearPressState, { passive: true });
         dock.addEventListener('touchcancel', clearPressState, { passive: true });
 
-        // Optimistic active feedback & nav progress strictly on genuine tap/click
+        // Optimistic active feedback & nav progress strictly on genuine full-page navigation
         dock.addEventListener('click', function (e) {
             const tab = e.target.closest('.bn-tab, .bn-tab-center');
             if (!tab) return;
-            if (!dock.classList.contains('bn-phim-ngan-mode')) {
-                dock.querySelectorAll('.bn-tab, .bn-tab-center').forEach(t => t.classList.remove('active'));
-                tab.classList.add('active');
-                if (typeof window.triggerNavProgress === 'function') {
-                    window.triggerNavProgress();
-                }
+            if (dock.classList.contains('bn-phim-ngan-mode')) return;
+            const tabId = tab.id || '';
+            const onProfile = window.location.pathname.startsWith('/profile');
+            const isGuestAccountTap = tabId === 'bn-tab-account' && !getCurrentUser() && typeof window.showAuthModal === 'function';
+            if (isGuestAccountTap) return;
+            dock.querySelectorAll('.bn-tab, .bn-tab-center').forEach(t => t.classList.remove('active'));
+            tab.classList.add('active');
+            const isInPageProfileSwitch = onProfile && (tabId === 'bn-tab-account' || tabId === 'bn-tab-history' || tabId === 'bn-tab-favorites');
+            if (!isInPageProfileSwitch && !e.defaultPrevented && typeof window.triggerNavProgress === 'function') {
+                window.triggerNavProgress();
             }
         });
     }
 
     window.handleFavoritesTabClick = function (e) {
-        if (typeof window.triggerNavProgress === 'function') window.triggerNavProgress();
         if (window.location.pathname.startsWith('/profile')) {
             if (e) e.preventDefault();
             if (typeof switchTab === 'function') {
@@ -444,12 +447,12 @@
             return false;
         }
         if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof window.triggerNavProgress === 'function') window.triggerNavProgress();
         window.location.href = '/profile?tab=favorites';
         return false;
     };
 
     window.handleHistoryTabClick = function (e) {
-        if (typeof window.triggerNavProgress === 'function') window.triggerNavProgress();
         if (window.location.pathname.startsWith('/profile')) {
             if (e) e.preventDefault();
             if (typeof switchTab === 'function') {
@@ -458,12 +461,12 @@
             return false;
         }
         if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof window.triggerNavProgress === 'function') window.triggerNavProgress();
         window.location.href = '/profile?tab=history';
         return false;
     };
 
     window.handleAccountTabClick = function (e) {
-        if (typeof window.triggerNavProgress === 'function') window.triggerNavProgress();
         const user = getCurrentUser();
         if (!user && window.showAuthModal) {
             if (e) e.preventDefault();
@@ -478,6 +481,7 @@
             return false;
         }
         if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof window.triggerNavProgress === 'function') window.triggerNavProgress();
         window.location.href = '/profile?tab=account';
         return false;
     };

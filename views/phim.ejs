@@ -2,10 +2,9 @@
 <html class="dark" lang="vi">
 <head>
 <%- include('partials/head') %>
-<script id="dotlottie-script" defer src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
 <link rel="stylesheet" href="/css/phim-detail-extracted.css?v=20261217h1">
 </head>
-<body class="page-phim-detail bg-[#1f2331] text-gray-100 font-display min-h-screen w-full">
+<body class="page-phim-detail bg-[#1f2331] text-gray-100 font-display min-h-screen w-full <%= typeof bodyPageClass !== 'undefined' && bodyPageClass ? bodyPageClass : 'page-detail' %>">
 <!-- Full-Bleed Movie Backdrop Hero Image Behind Header (Top 0 Pinned to Viewport Top) -->
 <div class="movie-hero-backdrop-wrap absolute top-0 left-0 right-0 w-full h-[620px] sm:h-[680px] lg:h-[980px] xl:h-[1040px] 2xl:h-[1100px] z-0 overflow-hidden pointer-events-none">
 <div class="relative w-full h-full bg-transparent">
@@ -674,7 +673,6 @@ luận...</div>
 </main>
 <!-- Footer (cung cấp #aphim-guide-overlay duy nhất trên toàn trang) -->
 <%- include('partials/footer') %>
-<script src="/js/search-icon-enhance.js?v=99" defer></script>
 <script src="/js/image-optimization.js?v=200" defer></script>
 <script src="/js/seo-optimizer.js?v=100" defer></script>
 <script src="/js/api.js?v=108" defer></script>
@@ -700,16 +698,10 @@ const ssrDetailInBilingualCatalog = typeof bilingualSlugs !== 'undefined' && bil
 );
 %>
 window.__SSR_IS_BILINGUAL__ = <%- JSON.stringify(Boolean(ssrDetailHasBilingualServer || ssrDetailInBilingualCatalog)) %>;
+window.__WATCH_ASSETS__ = <%- JSON.stringify(typeof watchAssetVersions !== 'undefined' && watchAssetVersions ? watchAssetVersions : { watchCss: '20261217t1', watchJs: '20261217prewarm1', hlsJs: '1.5.20', earlyJs: '20261129a' }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
 </script>
 <script src="/js/phim-detail-ui.js?v=20261217t1" defer></script>
 <script src="/js/movie-detail.js?v=20261217t1" defer></script>
-<script src="/js/movie-slider.js?v=99" defer></script>
-<script src="/js/categories-dropdown.js?v=99" defer></script>
-<script src="/js/countries-dropdown.js?v=99" defer></script>
-<script src="/js/dropdown-hover-fix.js?v=99" defer></script>
-<script src="/js/sticky-nav.js?v=99" defer></script>
-<!-- ====== Sidebar & Comments (Deferred off critical path) ====== -->
-<script src="/js/nav-active-indicator.js?v=99" defer></script>
 <!-- ====== MOBILE SWIPE GUARD ====== -->
 </body>
 </html>

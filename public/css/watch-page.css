@@ -11,8 +11,8 @@
                 inset: 0 !important;
                 z-index: 99999 !important;
                 background: rgba(0, 0, 0, 0.6) !important;
-                backdrop-filter: blur(5px) !important;
-                -webkit-backdrop-filter: blur(5px) !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
                 display: flex !important;
                 align-items: center !important;
                 justify-content: center !important;
@@ -249,7 +249,7 @@
                 color: #e2e8f0;
                 font-size: 13px;
                 font-weight: 600;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                 cursor: pointer;
                 white-space: nowrap;
             }
@@ -291,7 +291,7 @@
                 background-color: rgba(255, 255, 255, 0.15);
                 border: 1px solid rgba(255, 255, 255, 0.2);
                 border-radius: 9999px;
-                transition: all 0.3s ease;
+                transition: transform 0.3s ease, opacity 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
             }
 
             .toggle-pill::after {
@@ -303,7 +303,7 @@
                 height: 14px;
                 background-color: #ffffff;
                 border-radius: 50%;
-                transition: all 0.3s ease;
+                transition: transform 0.3s ease, opacity 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
             }
 
             /* Player Control Bar Styling (Dính liền khung chiếu phim, Nền đen Khung Phim Hoàn Toàn, Không Nền Xám) */
@@ -325,7 +325,7 @@
                 color: #e2e8f0;
                 font-size: 14.5px;
                 font-weight: 600;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                 cursor: pointer;
                 white-space: nowrap;
                 background: transparent !important;
@@ -489,7 +489,7 @@
                 color: #cbd5e1;
                 font-size: 13px;
                 font-weight: 700;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                 cursor: pointer;
                 white-space: nowrap;
             }
@@ -514,7 +514,8 @@
                 font-weight: 700;
                 padding: 8px 12px;
                 border-radius: 8px;
-                transition: all 0.2s ease;
+                contain: layout style;
+                transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
                 text-align: center;
                 cursor: pointer;
                 white-space: nowrap;
@@ -545,7 +546,7 @@
                 font-size: 13px;
                 font-weight: 700;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                 border: 1px solid transparent;
             }
 
@@ -588,7 +589,7 @@
                 border: 1px solid rgba(255, 255, 255, 0.1);
                 border-radius: 12px;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             .emoji-rate-btn:hover {
@@ -620,26 +621,23 @@
                 font-weight: 900;
             }
 
-            /* Cinema Mode Overlay & Ambient Theater Spotlight */
+            /* Cinema Mode Overlay & Ambient Theater Spotlight (Pure GPU Opacity — Zero Full-Viewport Blur) */
             #cinemaOverlay {
                 position: fixed;
                 inset: 0;
-                background: rgba(0, 0, 0, 0.94);
+                background: radial-gradient(circle at 50% 42%, rgba(10, 14, 24, 0.88) 0%, rgba(4, 6, 11, 0.96) 72%, rgba(2, 4, 8, 0.98) 100%);
                 z-index: 9980;
                 opacity: 0;
                 pointer-events: none;
-                transition: opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1), backdrop-filter 0.45s ease;
+                transition: opacity 0.36s cubic-bezier(0.16, 1, 0.3, 1);
                 cursor: pointer;
-                backdrop-filter: blur(0px);
-                -webkit-backdrop-filter: blur(0px);
+                will-change: opacity;
             }
 
             body.cinema-active #cinemaOverlay {
                 opacity: 1 !important;
                 pointer-events: auto !important;
                 display: block !important;
-                backdrop-filter: blur(8px) !important;
-                -webkit-backdrop-filter: blur(8px) !important;
             }
 
             /* 🖥️ DESKTOP CINEMA MODE (>= 1024px): Sân khấu trung tâm 100vh 50/50 đối xứng */
@@ -679,7 +677,7 @@
                 }
 
                 #player-and-controls {
-                    transition: all 0.45s cubic-bezier(0.16, 1, 0.3, 1) !important;
+                    transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.32s ease !important;
                 }
 
                 body.cinema-active #player-and-controls {
@@ -745,12 +743,10 @@
                     pointer-events: none;
                     opacity: 0;
                     visibility: hidden;
-                    transition: all 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+                    transition: opacity 0.32s cubic-bezier(0.16, 1, 0.3, 1), transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.32s ease;
                     display: flex;
                     align-items: center;
                     gap: 8px;
-                    backdrop-filter: blur(12px);
-                    -webkit-backdrop-filter: blur(12px);
                     cursor: pointer;
                     user-select: none;
                 }
@@ -1406,7 +1402,7 @@
                 padding: 9px 20px !important;
                 box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35) !important;
                 cursor: pointer !important;
-                transition: all 0.2s ease !important;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
             }
 
             #btnSubmitReport:hover {
@@ -1423,7 +1419,7 @@
                 border-radius: 8px !important;
                 padding: 9px 16px !important;
                 cursor: pointer !important;
-                transition: all 0.2s ease !important;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
             }
 
             .report-btn-cancel:hover {
@@ -1626,8 +1622,8 @@
                 height: 76px !important;
                 border-radius: 50% !important;
                 background: rgba(14, 16, 22, 0.72) !important;
-                backdrop-filter: blur(14px) !important;
-                -webkit-backdrop-filter: blur(14px) !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
                 border: 1.5px solid rgba(255, 255, 255, 0.28) !important;
                 box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
                 display: flex !important;
@@ -1657,7 +1653,7 @@
                 filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65)) !important;
             }
 
-            /* ─── SEEK OVERLAY FEEDBACK (-10s / +10s NATURAL & SOFT) ─── */
+            /* ─── SEEK OVERLAY FEEDBACK (-10s / +10s — STATIC GPU DOM, ZERO REFLOW) ─── */
             #aphim-seek-overlay {
                 pointer-events: none !important;
                 position: absolute !important;
@@ -1665,7 +1661,38 @@
                 display: flex !important;
                 align-items: center !important;
                 justify-content: center !important;
-                transition: opacity 0.25s ease !important;
+                transition: opacity 0.22s ease !important;
+                will-change: opacity;
+            }
+            #aphim-seek-overlay.aphim-seek-center {
+                top: 50% !important;
+                left: 50% !important;
+                right: auto !important;
+                bottom: auto !important;
+                width: auto !important;
+                transform: translate3d(-50%, -50%, 0) !important;
+                border-radius: 0 !important;
+                background: transparent !important;
+            }
+            #aphim-seek-overlay.aphim-seek-arc-left {
+                top: 0 !important;
+                bottom: 0 !important;
+                left: 0 !important;
+                right: auto !important;
+                width: 42% !important;
+                transform: none !important;
+                border-radius: 0 140px 140px 0 !important;
+                background: radial-gradient(circle at 10% 50%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 50%, transparent 100%) !important;
+            }
+            #aphim-seek-overlay.aphim-seek-arc-right {
+                top: 0 !important;
+                bottom: 0 !important;
+                right: 0 !important;
+                left: auto !important;
+                width: 42% !important;
+                transform: none !important;
+                border-radius: 140px 0 0 140px !important;
+                background: radial-gradient(circle at 90% 50%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 50%, transparent 100%) !important;
             }
 
             .aphim-seek-badge {
@@ -1675,12 +1702,10 @@
                 justify-content: center !important;
                 gap: 4px !important;
                 padding: 10px 18px !important;
-                background: rgba(0, 0, 0, 0.45) !important;
+                background: rgba(10, 14, 22, 0.88) !important;
                 border-radius: 9999px !important;
-                border: 1px solid rgba(255, 255, 255, 0.15) !important;
-                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5) !important;
-                backdrop-filter: blur(8px) !important;
-                -webkit-backdrop-filter: blur(8px) !important;
+                border: 1px solid rgba(255, 255, 255, 0.16) !important;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55) !important;
                 pointer-events: none !important;
             }
 
@@ -1786,12 +1811,10 @@
                 align-items: center !important;
                 gap: 7px !important;
                 padding: 6px 15px !important;
-                background: rgba(14, 16, 22, 0.88) !important;
-                border: 1px solid rgba(255, 255, 255, 0.14) !important;
+                background: rgba(12, 16, 24, 0.94) !important;
+                border: 1px solid rgba(255, 255, 255, 0.16) !important;
                 border-radius: 9999px !important;
-                backdrop-filter: blur(14px) saturate(140%) !important;
-                -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
-                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 0.5px 0 rgba(255, 255, 255, 0.14) !important;
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.58), inset 0 0.5px 0 rgba(255, 255, 255, 0.16) !important;
                 color: #ffffff !important;
                 font-size: 12.5px !important;
                 font-weight: 700 !important;
@@ -1850,8 +1873,8 @@
                 background: rgba(255, 255, 255, 0.22) !important;
                 border-radius: 9999px !important;
                 overflow: hidden !important;
-                transition: height 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
-                will-change: height;
+                transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+                transform-origin: center center !important;
             }
 
             /* Hitbox mở rộng vô hình cho thanh tiến trình (Dễ chạm, không trượt tay) */
@@ -1866,7 +1889,7 @@
                 cursor: pointer;
             }
 
-            /* Khi đang kéo timeline: Tắt hoàn toàn transition trên left/width để bám sát 100% 60/120fps */
+            /* Khi đang kéo timeline: Tắt hoàn toàn transition để bám sát 100% 60/120fps GPU */
             #aphim-timeline-container.is-scrubbing,
             #aphim-timeline-container.is-scrubbing * {
                 user-select: none !important;
@@ -1883,11 +1906,11 @@
 
             @media (hover: hover) and (pointer: fine) {
                 #aphim-timeline-container:hover #aphim-timeline-rail {
-                    height: 5px !important;
+                    transform: scaleY(1.65) !important;
                 }
             }
             #aphim-timeline-container.is-scrubbing #aphim-timeline-rail {
-                height: 5px !important;
+                transform: scaleY(1.65) !important;
             }
 
             #aphim-buffer-bar {
@@ -1895,11 +1918,12 @@
                 top: 0 !important;
                 bottom: 0 !important;
                 left: 0 !important;
+                width: 100% !important;
                 background: rgba(255, 255, 255, 0.36) !important;
                 border-radius: 9999px !important;
-                width: 0%;
+                transform-origin: left center !important;
                 pointer-events: none !important;
-                transition: width 0.2s linear !important;
+                transition: transform 0.2s linear !important;
             }
 
             #aphim-progress-bar {
@@ -1907,42 +1931,41 @@
                 top: 0 !important;
                 bottom: 0 !important;
                 left: 0 !important;
+                width: 100% !important;
                 background: linear-gradient(90deg, #f59e0b 0%, #fcd576 100%) !important;
                 border-radius: 9999px !important;
-                width: 0%;
+                transform-origin: left center !important;
                 box-shadow: 0 0 6px rgba(252, 213, 118, 0.28) !important;
                 pointer-events: none !important;
                 transition: none !important;
-                will-change: width;
+                will-change: transform;
             }
 
-            /* Sleek Vertical Precision Capsule / Needle-Pill Scrubber (Zero heavy round ball or neon bloom) */
+            /* Sleek Vertical Precision Capsule / Needle-Pill Scrubber (100% GPU translate3d via --scrub-x) */
             #aphim-scrubber-dot {
                 position: absolute !important;
                 top: 50% !important;
+                left: 0 !important;
                 width: 4px !important;
                 height: 14px !important;
                 background: #ffffff !important;
                 border: none !important;
                 border-radius: 999px !important;
                 box-shadow: 0 1px 5px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.22) !important;
-                transform: translate(-50%, -50%) scale(1) !important;
+                transform: translate3d(var(--scrub-x, 0px), -50%, 0) translateX(-50%) scale(1) !important;
                 opacity: 1 !important;
                 pointer-events: none !important;
                 transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1),
-                            transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-                            width 140ms cubic-bezier(0.22, 1, 0.36, 1),
-                            height 140ms cubic-bezier(0.22, 1, 0.36, 1),
                             background-color 140ms ease,
                             box-shadow 140ms ease !important;
                 z-index: 5 !important;
-                will-change: transform, left, opacity;
+                will-change: transform, opacity;
             }
 
             @media (hover: hover) {
                 #aphim-scrubber-dot {
                     opacity: 0 !important;
-                    transform: translate(-50%, -50%) scaleY(0.55) !important;
+                    transform: translate3d(var(--scrub-x, 0px), -50%, 0) translateX(-50%) scaleY(0.55) !important;
                 }
                 #aphim-timeline-container:hover #aphim-scrubber-dot {
                     opacity: 1 !important;
@@ -1952,7 +1975,7 @@
                     background: #ffffff !important;
                     border: none !important;
                     box-shadow: 0 1px 5px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.22) !important;
-                    transform: translate(-50%, -50%) scale(1) !important;
+                    transform: translate3d(var(--scrub-x, 0px), -50%, 0) translateX(-50%) scale(1) !important;
                 }
             }
 
@@ -1965,31 +1988,30 @@
                     background: #ffffff !important;
                     border: none !important;
                     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.2) !important;
-                    transform: translate(-50%, -50%) scale(1) !important;
+                    transform: translate3d(var(--scrub-x, 0px), -50%, 0) translateX(-50%) scale(1) !important;
                 }
             }
 
             #aphim-timeline-container.is-scrubbing #aphim-scrubber-dot {
                 opacity: 1 !important;
-                width: 5px !important;
-                height: 17px !important;
+                width: 4px !important;
+                height: 14px !important;
                 border-radius: 999px !important;
                 background: #fffdf5 !important;
                 border: none !important;
                 box-shadow: 0 2px 8px rgba(0, 0, 0, 0.85), 0 0 0 1.5px rgba(252, 213, 118, 0.55) !important;
-                transform: translate(-50%, -50%) scale(1) !important;
+                transform: translate3d(var(--scrub-x, 0px), -50%, 0) translateX(-50%) scale(1.2) !important;
                 transition: none !important;
             }
 
             #aphim-hover-time {
                 position: absolute !important;
                 bottom: 24px !important;
-                transform: translateX(-50%) !important;
+                left: 0 !important;
+                transform: translate3d(var(--hover-x, 0px), 0, 0) translateX(-50%) !important;
                 padding: 4px 9px !important;
                 border-radius: 8px !important;
-                background: rgba(14, 16, 22, 0.88) !important;
-                backdrop-filter: blur(12px) saturate(140%) !important;
-                -webkit-backdrop-filter: blur(12px) saturate(140%) !important;
+                background: rgba(12, 16, 24, 0.95) !important;
                 color: rgba(255, 255, 255, 0.96) !important;
                 font-size: 11.5px !important;
                 font-family: 'Inter', ui-monospace, SFMono-Regular, Menlo, monospace !important;
@@ -1998,12 +2020,12 @@
                 letter-spacing: 0.02em !important;
                 line-height: 1.2 !important;
                 pointer-events: none !important;
-                border: 1px solid rgba(255, 255, 255, 0.12) !important;
-                box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), inset 0 0.5px 0 rgba(255, 255, 255, 0.12) !important;
+                border: 1px solid rgba(255, 255, 255, 0.14) !important;
+                box-shadow: 0 6px 20px rgba(0, 0, 0, 0.52), inset 0 0.5px 0 rgba(255, 255, 255, 0.14) !important;
                 z-index: 10 !important;
                 opacity: 0;
                 transition: opacity 140ms cubic-bezier(0.22, 1, 0.36, 1) !important;
-                will-change: left, opacity;
+                will-change: transform, opacity;
             }
 
             #aphim-hover-time::after {
@@ -2206,9 +2228,9 @@
                 right: 0 !important;
                 width: 275px !important;
                 max-width: 92vw !important;
-                background: linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.10) 100%), rgba(16, 21, 34, 0.88) !important;
-                backdrop-filter: blur(28px) saturate(190%) !important;
-                -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+                background: linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.10) 100%), rgba(14, 18, 30, 0.97) !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
                 border: 1px solid rgba(255, 255, 255, 0.28) !important;
                 border-radius: 14px !important;
                 box-shadow: 0 16px 45px rgba(0, 0, 0, 0.70) !important;
@@ -2754,7 +2776,7 @@
                 margin-bottom: 5px !important;
                 border: none !important;
                 box-shadow: none !important;
-                transition: all 0.12s ease !important;
+                transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease !important;
             }
 
             @media (max-width: 640px) {
@@ -2784,7 +2806,7 @@
                 padding: 0 !important;
                 border: none !important;
                 box-shadow: none !important;
-                transition: all 0.12s ease !important;
+                transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease !important;
             }
 
             @media (max-width: 640px) {
@@ -2933,12 +2955,12 @@
                     display: flex !important;
                     flex-direction: column !important;
                     font-size: 11.5px !important;
-                    background: linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.10) 100%), rgba(16, 21, 34, 0.88) !important;
+                    background: linear-gradient(135deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.10) 100%), rgba(14, 18, 30, 0.97) !important;
                     border: 1px solid rgba(255, 255, 255, 0.28) !important;
                     border-radius: 14px !important;
                     box-shadow: 0 16px 42px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.45) !important;
-                    backdrop-filter: blur(28px) saturate(190%) !important;
-                    -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+                    backdrop-filter: none !important;
+                    -webkit-backdrop-filter: none !important;
                     z-index: 99999 !important;
                 }
                 .aphim-settings-panel {
@@ -3248,7 +3270,7 @@
     align-items: center !important;
     justify-content: center !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
 }
 
 .guide-modal-close:hover {
@@ -3572,8 +3594,8 @@
     gap: 20px;
     background: linear-gradient(135deg, rgba(22, 28, 45, 0.88) 0%, rgba(11, 15, 25, 0.95) 100%);
     border: 1px solid rgba(252, 211, 118, 0.28);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     box-shadow: 0 25px 60px -10px rgba(0, 0, 0, 0.95), 0 0 40px rgba(252, 211, 118, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.15);
     border-radius: 20px;
     padding: 18px 22px;
@@ -3670,7 +3692,7 @@
     padding: 2px 7px;
     border-radius: 5px;
     background: rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(6px);
+    backdrop-filter: none;
     border: 1px solid rgba(255, 255, 255, 0.12);
     font-size: 10px;
     font-weight: 700;
@@ -3782,7 +3804,7 @@
     gap: 7px;
     cursor: pointer;
     box-shadow: 0 4px 18px rgba(252, 211, 118, 0.45);
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .aphim-next-btn-play:hover {
@@ -3809,7 +3831,7 @@
     justify-content: center;
     gap: 6px;
     cursor: pointer;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .aphim-next-btn-cancel:hover {
@@ -4452,7 +4474,7 @@ body.light-mode .ap-cmt-list {
     border-radius: 12px !important;
     padding: 10px 14px !important;
     min-height: 44px !important;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 #reportIssueDropdownBtn:hover {
@@ -4482,7 +4504,7 @@ body.light-mode .ap-cmt-list {
     padding: 9px 12px !important;
     border-radius: 10px !important;
     cursor: pointer !important;
-    transition: all 0.16s ease-in-out !important;
+    transition: transform 0.16s ease-in-out, opacity 0.16s ease-in-out, background-color 0.16s ease-in-out, border-color 0.16s ease-in-out, color 0.16s ease-in-out !important;
     color: #e2e8f0 !important;
     background: transparent !important;
     border-left: 3px solid transparent !important;
@@ -4526,9 +4548,9 @@ body.light-mode .ap-cmt-list {
    ═══════════════════════════════════════════════════════════════════ */
 #serverPingModalCard,
 html.light-mode #serverPingModalCard {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.12) 100%), rgba(22, 28, 42, 0.45) !important;
-    backdrop-filter: blur(28px) saturate(190%) !important;
-    -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.12) 100%), rgba(16, 20, 32, 0.96) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.30) !important;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.45) !important;
     color: #ffffff !important;
@@ -4614,8 +4636,8 @@ html.light-mode #serverPingModalCard button svg {
     flex-direction: column !important;
     border-radius: 16px !important;
     background: rgba(13, 17, 28, 0.72) !important;
-    backdrop-filter: blur(28px) saturate(190%) !important;
-    -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
     box-shadow: 0 28px 70px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
     color: #ffffff !important;
@@ -4716,7 +4738,7 @@ html.light-mode #serverPingModalCard button svg {
     line-height: 24px !important;
     border-radius: 999px !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
     white-space: nowrap !important;
     flex: 0 0 auto !important;
     display: inline-flex !important;
@@ -4752,7 +4774,7 @@ html.light-mode #serverPingModalCard button svg {
     border: 1px solid rgba(255, 255, 255, 0.1) !important;
     color: rgba(255, 255, 255, 0.8) !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
     flex-shrink: 0 !important;
 }
 .asm-icon-btn:hover {
@@ -4841,7 +4863,7 @@ html.light-mode #serverPingModalCard button svg {
     font-weight: 600 !important;
     color: rgba(255, 255, 255, 0.8) !important;
     cursor: pointer !important;
-    transition: all 0.12s ease !important;
+    transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease !important;
     border: 1px solid transparent !important;
 }
 .asm-lang-item:hover {
@@ -4894,7 +4916,7 @@ html.light-mode #serverPingModalCard button svg {
     font-weight: 700 !important;
     line-height: 1.4 !important;
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95) !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
     max-width: 100% !important;
     word-break: break-word !important;
     padding: 4px 10px !important;
@@ -4965,7 +4987,7 @@ html.light-mode #serverPingModalCard button svg {
     font-weight: 700 !important;
     line-height: 1.38 !important;
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95) !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
     max-width: 100% !important;
     word-break: break-word !important;
     padding: 3px 8px !important;
@@ -4975,7 +4997,7 @@ html.light-mode #serverPingModalCard button svg {
     font-weight: 700 !important;
     line-height: 1.38 !important;
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95) !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
     max-width: 100% !important;
     word-break: break-word !important;
     padding: 3px 8px !important;
@@ -5010,7 +5032,7 @@ html.light-mode #serverPingModalCard button svg {
     padding: 6px 10px !important;
     border-radius: 8px !important;
     cursor: pointer !important;
-    transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.15s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.15s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.15s cubic-bezier(0.16, 1, 0.3, 1), color 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
     text-align: center !important;
 }
 .asm-tab-btn:hover:not(.active) {
@@ -5101,7 +5123,7 @@ html.light-mode #serverPingModalCard button svg {
     font-size: 11.5px !important;
     font-weight: 500 !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
     outline: none !important;
 }
 .asm-select-trigger:hover {
@@ -5127,8 +5149,8 @@ html.light-mode #serverPingModalCard button svg {
     left: 0 !important;
     right: 0 !important;
     background: rgba(18, 24, 38, 0.96) !important;
-    backdrop-filter: blur(28px) saturate(190%) !important;
-    -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.18) !important;
     border-radius: 10px !important;
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
@@ -5162,7 +5184,7 @@ html.light-mode #serverPingModalCard button svg {
     font-weight: 500 !important;
     color: rgba(255, 255, 255, 0.82) !important;
     cursor: pointer !important;
-    transition: all 0.12s ease !important;
+    transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease !important;
 }
 .asm-select-opt:hover {
     background: rgba(255, 255, 255, 0.1) !important;
@@ -5227,7 +5249,7 @@ html.light-mode #serverPingModalCard button svg {
     padding: 5px 6px !important;
     border-radius: 7px !important;
     cursor: pointer !important;
-    transition: all 0.12s ease !important;
+    transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease !important;
     text-align: center !important;
 }
 .asm-seg-btn:hover:not(.active) {
@@ -5272,7 +5294,7 @@ html.light-mode #serverPingModalCard button svg {
     padding: 7px 10px !important;
     cursor: pointer !important;
     user-select: none !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
 }
 .asm-avoid-hardsub-row:hover {
     background: rgba(255, 255, 255, 0.05) !important;
@@ -5298,7 +5320,7 @@ html.light-mode #serverPingModalCard button svg {
     background: rgba(255, 255, 255, 0.2) !important;
     border-radius: 999px !important;
     position: relative !important;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
     flex-shrink: 0 !important;
 }
 .asm-mini-toggle.active {
@@ -5313,7 +5335,7 @@ html.light-mode #serverPingModalCard button svg {
     position: absolute !important;
     top: 2px !important;
     left: 2px !important;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4) !important;
 }
 .asm-mini-toggle.active .asm-mini-thumb {
@@ -5325,7 +5347,7 @@ html.light-mode #serverPingModalCard button svg {
    🎦 COLLAPSE SIDEBAR & EXPAND PLAYER FULL-WIDTH
    ========================================================================== */
 #watch-main-grid {
-    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s cubic-bezier(0.16, 1, 0.3, 1), color 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 #watch-main-grid.aphim-sidebar-collapsed #sidebar-col {
@@ -5344,7 +5366,7 @@ body.aphim-sidebar-is-collapsed #dismissibleNotice {
     width: 100% !important;
     max-width: 100% !important;
     margin-top: 0 !important;
-    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s cubic-bezier(0.16, 1, 0.3, 1), color 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 #watch-main-grid.aphim-sidebar-collapsed #main-player-box {
@@ -5355,7 +5377,7 @@ body.aphim-sidebar-is-collapsed #dismissibleNotice {
     max-width: calc((100dvh - 155px) * 1.7778) !important;
     margin-left: auto !important;
     margin-right: auto !important;
-    transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.35s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.35s cubic-bezier(0.16, 1, 0.3, 1), color 0.35s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
 #watch-main-grid.aphim-sidebar-collapsed #main-player-box > .aspect-video {
@@ -5518,7 +5540,7 @@ html.light-mode .ap-watch-status-pill {
     border: 1px solid rgba(255, 255, 255, 0.1);
     color: #cbd5e1;
     text-decoration: none;
-    transition: all 0.18s ease;
+    transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
     box-sizing: border-box;
     white-space: nowrap;
 }
@@ -5563,7 +5585,7 @@ html.light-mode .ap-watch-genre-tag:hover {
     color: rgba(255, 255, 255, 0.5) !important;
     border-radius: 999px !important;
     cursor: pointer !important;
-    transition: all 0.2s ease !important;
+    transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
     opacity: 1 !important;
     pointer-events: auto !important;
     z-index: 5 !important;
@@ -5608,7 +5630,7 @@ html.light-mode .aphim-collapse-card-btn:hover {
     background: rgba(255, 255, 255, 0.08) !important;
     border: 1px solid rgba(255, 255, 255, 0.15) !important;
     color: #ffffff !important;
-    transition: all 0.2s ease !important;
+    transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
 }
 .aphim-top-expand-btn:hover,
 .aphim-top-expand-btn.is-active {
@@ -5650,9 +5672,9 @@ html.light-mode .aphim-top-expand-btn.is-active {
     cursor: pointer !important;
     white-space: nowrap !important;
     box-shadow: -3px 0 14px rgba(0, 0, 0, 0.45) !important;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
     animation: slideInRightDock 0.3s ease !important;
-    backdrop-filter: blur(8px) !important;
+    backdrop-filter: none !important;
 }
 
 /* CHỈ HIỆN KHI SIDEBAR BỊ THU GỌN */
@@ -5753,7 +5775,7 @@ html.light-mode .aphim-restore-sidebar-dock {
     line-height: 1 !important;
     box-sizing: border-box !important;
     flex-shrink: 0 !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
 }
 
 @media (max-width: 767px) {
@@ -5950,9 +5972,9 @@ html.light-mode .aphim-restore-sidebar-dock {
     border-radius: 16px !important;
     overflow: hidden !important;
     z-index: 60 !important;
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%), rgba(16, 21, 34, 0.88) !important;
-    backdrop-filter: blur(28px) saturate(190%) !important;
-    -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%), rgba(14, 18, 30, 0.97) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     box-shadow: 0 16px 45px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
 }
 
@@ -6089,7 +6111,7 @@ html, body, button, a, input, select,
     font-weight: 600 !important;
     cursor: pointer !important;
     white-space: nowrap !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
 }
 
 .asm-lang-select-col .asm-select-trigger:hover {
@@ -6103,8 +6125,8 @@ html, body, button, a, input, select,
     left: 0 !important;
     right: 0 !important;
     background: rgba(16, 21, 34, 0.96) !important;
-    backdrop-filter: blur(24px) !important;
-    -webkit-backdrop-filter: blur(24px) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.22) !important;
     border-radius: 9px !important;
     box-shadow: 0 10px 25px rgba(0, 0, 0, 0.75) !important;
@@ -6208,7 +6230,7 @@ html, body, button, a, input, select,
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
 }
 
 .asm-swatch.active {
@@ -6261,7 +6283,7 @@ html, body, button, a, input, select,
     border: none !important;
     border-radius: 6px !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
 }
 
 .asm-tab-btn.active {
@@ -6290,7 +6312,7 @@ html, body, button, a, input, select,
     border-radius: 6px !important;
     cursor: pointer !important;
     text-align: center !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
 }
 
 .asm-seg-btn.active {
@@ -6309,7 +6331,7 @@ html, body, button, a, input, select,
     color: #ffffff !important;
     cursor: pointer !important;
     touch-action: manipulation !important;
-    transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.15s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.15s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.15s cubic-bezier(0.16, 1, 0.3, 1), color 0.15s cubic-bezier(0.16, 1, 0.3, 1) !important;
     user-select: none !important;
 }
 .asm-sync-btn:hover {
@@ -6381,8 +6403,8 @@ html, body, button, a, input, select,
     display: flex !important;
     flex-direction: column !important;
     background: rgba(20, 24, 33, 0.95) !important;
-    backdrop-filter: blur(28px) saturate(190%) !important;
-    -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.14) !important;
     border-radius: 16px !important;
     box-shadow: 0 18px 45px rgba(0, 0, 0, 0.75) !important;
@@ -6484,7 +6506,7 @@ html, body, button, a, input, select,
     border-radius: 5px !important;
     color: #ffffff !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
 }
 .asm-sync-preset-btn:hover {
     background: rgba(252, 213, 118, 0.22) !important;
@@ -6532,7 +6554,7 @@ html, body, button, a, input, select,
     align-items: center !important;
     justify-content: center !important;
     gap: 6px !important;
-    transition: all 0.15s ease !important;
+    transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
 }
 .asm-sync-auto-btn:hover {
     background: rgba(252, 213, 118, 0.3) !important;
@@ -6558,8 +6580,8 @@ html, body, button, a, input, select,
     background:
         linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%),
         rgba(15, 19, 28, 0.78) !important;
-    backdrop-filter: blur(24px) saturate(185%) brightness(1.06) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(185%) brightness(1.06) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.16) !important;
     box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.24),
@@ -6595,8 +6617,8 @@ html, body, button, a, input, select,
     align-items: center !important;
     gap: 8px !important;
     background: rgba(14, 16, 22, 0.88) !important;
-    backdrop-filter: blur(14px) saturate(140%) !important;
-    -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.14) !important;
     color: rgba(255, 255, 255, 0.96) !important;
     padding: 8px 15px !important;
@@ -6779,8 +6801,8 @@ html, body, button, a, input, select,
         background: rgba(15, 20, 30, 0.95) !important;
         border: 1px solid rgba(255, 255, 255, 0.20) !important;
         box-shadow: 0 12px 36px rgba(0, 0, 0, 0.75) !important;
-        backdrop-filter: blur(8px) !important;
-        -webkit-backdrop-filter: blur(8px) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         transform: translateZ(0) !important;
         -webkit-transform: translateZ(0) !important;
         will-change: transform, opacity !important;
@@ -6940,8 +6962,8 @@ video::cue {
 /* 1. Center Play/Pause Frosted Glass Orb (exact 76x76px, elevated cinema glass) */
 #aphim-center-indicator {
     background: radial-gradient(circle at 30% 24%, rgba(38, 42, 54, 0.54) 0%, rgba(12, 14, 22, 0.66) 100%) !important;
-    backdrop-filter: blur(18px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1.5px solid rgba(255, 255, 255, 0.44) !important;
     box-shadow:
         0 14px 36px rgba(0, 0, 0, 0.56),
@@ -7642,7 +7664,7 @@ html.light-mode .player-ctrl-bar .player-ctrl-item span.badge-status-on,
     background: linear-gradient(180deg, rgba(252, 213, 118, 0.22) 0%, rgba(245, 158, 11, 0.13) 100%) !important;
     border: 1px solid rgba(252, 213, 118, 0.52) !important;
     box-shadow: 0 0 8px rgba(252, 213, 118, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
-    transition: all 0.16s ease !important;
+    transition: transform 0.16s ease, opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease !important;
 }
 html.light-mode .player-ctrl-bar .player-ctrl-item span.badge-status-on::before,
 .player-ctrl-bar .badge-status-on::before {
@@ -7674,7 +7696,7 @@ html.light-mode .player-ctrl-bar .player-ctrl-item span.badge-status-off,
     background: rgba(255, 255, 255, 0.07) !important;
     border: 1px solid rgba(255, 255, 255, 0.14) !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
-    transition: all 0.16s ease !important;
+    transition: transform 0.16s ease, opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease !important;
 }
 html.light-mode .player-ctrl-bar-toggles-row button:hover span.badge-status-off,
 .player-ctrl-bar .player-ctrl-item:hover span.badge-status-off {
@@ -7703,7 +7725,7 @@ html.light-mode .player-ctrl-bar .player-ctrl-item span.server-count-badge,
     background: rgba(255, 255, 255, 0.10) !important;
     border: 1px solid rgba(255, 255, 255, 0.24) !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
-    transition: all 0.16s ease !important;
+    transition: transform 0.16s ease, opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease !important;
 }
 html.light-mode .player-ctrl-bar-toggles-row button:hover span.server-count-badge,
 .player-ctrl-bar .pctrl-server-btn:hover span.server-count-badge {
@@ -7813,7 +7835,7 @@ html.light-mode #aphim-controls #aphim-btn-cc.is-active {
     overflow: visible !important;
 }
 
-/* Unified Obsidian Frosted Cinema Glass Popover Shell */
+/* Unified Smoked Obsidian Glass Popover Shell (Zero GPU Blur — <16ms Open!) */
 html #aphim-audio-menu,
 html #aphim-settings-menu,
 html.light-mode #aphim-audio-menu,
@@ -7821,14 +7843,14 @@ html.light-mode #aphim-settings-menu {
     position: absolute !important;
     top: auto !important;
     bottom: calc(100% + 34px) !important;
-    background: linear-gradient(165deg, rgba(18, 22, 32, 0.92) 0%, rgba(10, 13, 21, 0.96) 100%) !important;
-    backdrop-filter: blur(24px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+    background: linear-gradient(165deg, rgba(20, 25, 38, 0.97) 0%, rgba(10, 13, 22, 0.98) 100%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.16) !important;
     border-radius: 15px !important;
     box-shadow:
-        0 22px 54px rgba(0, 0, 0, 0.74),
-        0 0 0 0.5px rgba(255, 255, 255, 0.06),
+        0 22px 54px rgba(0, 0, 0, 0.78),
+        0 0 0 0.5px rgba(255, 255, 255, 0.08),
         inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
     padding: 0 !important;
     overflow: hidden !important;
@@ -8318,8 +8340,8 @@ html.light-mode #aphim-settings-menu .aphim-settings-header.aphim-sub-header {
    ============================================================================ */
 #reportMovieModal {
     background: rgba(6, 9, 16, 0.72) !important;
-    backdrop-filter: blur(10px) saturate(140%) !important;
-    -webkit-backdrop-filter: blur(10px) saturate(140%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
 }
 html.light-mode #reportMovieModal {
     background: rgba(15, 18, 28, 0.52) !important;
@@ -8918,5 +8940,64 @@ html.light-mode #reportMovieModalCard .rm-btn-done.report-btn-close {
     }
     #reportMovieModalCard .rm-issue-card .issue-title {
         font-size: 11.5px !important;
+    }
+}
+
+/* ========================================================================== */
+/* 📱 ZERO-CLS MOBILE WATCH LAYOUT (< 1024px): PURE CSS ORDER (NO JS REPARENT) */
+/* Desktop >= 1024px remains 100% untouched 8/4 grid with sticky sidebar.      */
+/* ========================================================================== */
+@supports (display: contents) {
+    @media (max-width: 1023px) {
+        #watch-main-grid {
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 16px !important;
+        }
+        body:not(.cinema-active) #player-and-controls {
+            display: contents !important;
+        }
+        #sidebar-col {
+            display: contents !important;
+        }
+        #desktop-movie-info-slot {
+            display: contents !important;
+        }
+        #main-player-box {
+            order: 1;
+            width: 100%;
+        }
+        #watch-episodes-ad {
+            order: 2;
+            width: 100%;
+        }
+        #watch-episodes-section {
+            order: 3;
+            width: 100%;
+        }
+        #main-movie-info-card {
+            order: 4;
+            width: 100%;
+        }
+        #movie-gallery-container {
+            order: 5;
+            width: 100%;
+        }
+        #comments-section {
+            order: 6;
+            width: 100%;
+        }
+        #mobile-movie-info-slot:empty {
+            display: none !important;
+            margin: 0 !important;
+        }
+        #top-weekly-sidebar {
+            display: none !important;
+        }
+        body.cinema-active #main-movie-info-card {
+            opacity: 0.05 !important;
+            pointer-events: none !important;
+            transition: opacity 0.35s ease !important;
+        }
     }
 }

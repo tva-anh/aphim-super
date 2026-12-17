@@ -28,7 +28,6 @@
             max-height: min(68vh, 490px);
             box-sizing: border-box !important;
             font-family: 'Inter', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif !important;
-            will-change: opacity, transform;
             contain: layout style;
         }
         .ap-suggest-panel.visible {
@@ -676,49 +675,56 @@
             });
         }
 
-        function bindSaveHandlers(rootEl) {
-            if (!rootEl) return;
-            const navItems = Array.from(rootEl.querySelectorAll('.ap-suggest-row, .ap-suggest-footer'));
-            navItems.forEach((el, idx) => {
-                el.addEventListener('mouseenter', () => {
-                    if (activeIdx !== idx) setActiveIndex(idx, false);
-                }, { passive: true });
-                if (el.hasAttribute('data-save-kw')) {
-                    el.addEventListener('click', () => {
-                        const kw = el.getAttribute('data-save-kw') || '';
-                        if (typeof window.__saveRecentSearch === 'function') {
-                            window.__saveRecentSearch(kw);
-                        }
-                    }, { passive: true });
+        function ensureDelegatedHandlers(rootEl) {
+            if (!rootEl || rootEl._apDelegatedBound) return;
+            rootEl._apDelegatedBound = true;
+
+            rootEl.addEventListener('pointerover', (e) => {
+                const row = e.target && e.target.closest ? e.target.closest('.ap-suggest-row, .ap-suggest-footer') : null;
+                if (!row || !rootEl.contains(row)) return;
+                const items = getNavigableItems();
+                const idx = items.indexOf(row);
+                if (idx >= 0 && activeIdx !== idx) {
+                    setActiveIndex(idx, false);
                 }
-            });
+            }, { passive: true });
+
+            rootEl.addEventListener('click', (e) => {
+                const row = e.target && e.target.closest ? e.target.closest('[data-save-kw]') : null;
+                if (!row || !rootEl.contains(row)) return;
+                const kw = row.getAttribute('data-save-kw') || '';
+                if (typeof window.__saveRecentSearch === 'function') {
+                    window.__saveRecentSearch(kw);
+                }
+            }, { passive: true });
         }
 
         function openPanelShell(html) {
             activeIdx = -1;
             if (inlineHost) {
+                ensureDelegatedHandlers(inlineHost);
                 inlineHost.innerHTML = html;
                 if (mobileOverlay) {
                     mobileOverlay.classList.add('has-results');
                     mobileOverlay.classList.toggle('has-query', input.value.trim().length > 0);
                 }
                 hydrateCachedImages(inlineHost);
-                bindSaveHandlers(inlineHost);
                 document.addEventListener('keydown', handleEscape);
                 return;
             }
 
+            ensureDelegatedHandlers(panel);
             const alreadyVisible = panel.classList.contains('visible') && panel.style.display === 'flex';
+
+            // READ header search container geometry BEFORE mutating panel DOM (zero forced reflow)
+            positionPanel();
             panel.innerHTML = html;
             hydrateCachedImages(panel);
-            bindSaveHandlers(panel);
 
             if (alreadyVisible) {
-                positionPanel();
                 return;
             }
 
-            positionPanel();
             panel.style.display = 'flex';
             backdrop.style.display = 'block';
 
@@ -953,7 +959,6 @@
                 });
             };
             window.addEventListener('resize', scheduleReposition, { passive: true });
-            window.addEventListener('scroll', scheduleReposition, { passive: true });
             if (container) {
                 container.addEventListener('transitionend', (e) => {
                     if (e.propertyName === 'width' || e.propertyName === 'max-width') {

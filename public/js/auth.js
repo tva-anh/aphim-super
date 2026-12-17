@@ -1075,47 +1075,20 @@ class AuthService {
                 console.log('❌ Registration failed:', data.message);
                 return { success: false, message: data.message, code: data.code || '' };
             } catch (error) {
-                console.warn('⚠️ Backend not reachable, using local fallback mode for offline/demo register');
-                const fallbackUser = {
-                    id: 'user_' + Date.now(),
-                    name: name || (email ? email.split('@')[0] : 'mayman1'),
-                    email: email || 'demo@aphim.com',
-                    role: 'user',
-                    gender: gender,
-                    nameIcon: nameIcon,
-                    name_icon: nameIcon,
-                    xu: 20,
-                    coins: 20,
-                    avatar: '',
-                    equippedFrame: 'frame_none',
-                    equippedColor: 'color_default',
-                    equippedBanner: 'banner_default'
+                console.error('❌ Registration network error:', error);
+                return {
+                    success: false,
+                    code: 'NETWORK_ERROR',
+                    message: 'Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.'
                 };
-                this.saveUser(fallbackUser);
-                this.saveToken('demo_token_' + Date.now(), '30d');
-                this.saveRememberMe(rememberMe);
-                return { success: true, user: fallbackUser };
             }
         }
 
-        const fallbackUser = {
-            id: 'user_' + Date.now(),
-            name: name || (email ? email.split('@')[0] : 'mayman1'),
-            email: email || 'demo@aphim.com',
-            role: 'user',
-            gender: gender,
-            nameIcon: nameIcon,
-            name_icon: nameIcon,
-            xu: 20,
-            coins: 20,
-            avatar: '',
-            equippedFrame: 'frame_none',
-            equippedColor: 'color_default',
-            equippedBanner: 'banner_default'
+        return {
+            success: false,
+            code: 'BACKEND_DISABLED',
+            message: 'Hệ thống đăng ký tạm thời không khả dụng. Vui lòng thử lại sau.'
         };
-        this.saveUser(fallbackUser);
-        this.saveToken('demo_token_' + Date.now(), '30d');
-        return { success: true, user: fallbackUser };
     }
 
     // Login user
@@ -1208,37 +1181,20 @@ class AuthService {
                     deletedAt: deletedAt
                 };
             } catch (error) {
-                console.warn('⚠️ Backend not reachable, using local fallback mode for offline/demo login');
-                const fallbackUser = {
-                    id: 'user_' + Date.now(),
-                    name: (email ? email.split('@')[0] : 'mayman1'),
-                    email: email || 'demo@aphim.com',
-                    role: 'user',
-                    avatar: '',
-                    equippedFrame: 'frame_none',
-                    equippedColor: 'color_default',
-                    equippedBanner: 'banner_default'
+                console.error('❌ Login network error:', error);
+                return {
+                    success: false,
+                    code: 'NETWORK_ERROR',
+                    message: 'Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.'
                 };
-                this.saveUser(fallbackUser);
-                this.saveToken('demo_token_' + Date.now(), '30d');
-                this.saveRememberMe(rememberMe);
-                return { success: true, user: fallbackUser };
             }
         }
 
-        const fallbackUser = {
-            id: 'user_' + Date.now(),
-            name: (email ? email.split('@')[0] : 'mayman1'),
-            email: email || 'demo@aphim.com',
-            role: 'user',
-            avatar: '',
-            equippedFrame: 'frame_none',
-            equippedColor: 'color_default',
-            equippedBanner: 'banner_default'
+        return {
+            success: false,
+            code: 'BACKEND_DISABLED',
+            message: 'Hệ thống đăng nhập tạm thời không khả dụng. Vui lòng thử lại sau.'
         };
-        this.saveUser(fallbackUser);
-        this.saveToken('demo_token_' + Date.now(), '30d');
-        return { success: true, user: fallbackUser };
     }
 
     _clearAuthStorage() {
@@ -1342,11 +1298,22 @@ class AuthService {
         this._refreshPromise = null;
     }
 
-    // Logout
+    // Logout (Non-reload on public pages; clean redirect only on member-only routes)
     logout() {
         this.stopTokenRefresh();
         try { sessionStorage.setItem('ap_explicit_logout', '1'); } catch (e) { }
         this._clearAuthStorage();
+        if (document.documentElement) {
+            document.documentElement.classList.remove('user-logged-in');
+        }
+
+        // Close open dropdowns / notification panels immediately
+        try {
+            if (window.APHeaderBellNotif && typeof window.APHeaderBellNotif.setPanelOpen === 'function') {
+                window.APHeaderBellNotif.setPanelOpen(false);
+            }
+            document.querySelectorAll('.nav-profile-dropdown.is-open').forEach(d => d.classList.remove('is-open'));
+        } catch (e) { }
 
         // Reset profile banner aura
         if (typeof window.applyProfileBannerAura === 'function') {
@@ -1358,21 +1325,25 @@ class AuthService {
             window.dispatchEvent(new CustomEvent('auth:logout'));
         } catch (e) { }
 
-        // Update UI to unauthenticated Guest mode immediately
+        // Update UI to unauthenticated Guest mode immediately without destroying video/scroll state
         if (typeof window.updateUserUI === 'function') {
             try { window.updateUserUI(); } catch (e) { }
         }
         if (typeof window.updateMobileMenuUser === 'function') {
             try { window.updateMobileMenuUser(); } catch (e) { }
         }
+        if (typeof window.rebuildMobileMenu === 'function') {
+            try { window.rebuildMobileMenu(); } catch (e) { }
+        }
+        if (typeof window.rebuildBottomNav === 'function') {
+            try { window.rebuildBottomNav(); } catch (e) { }
+        }
 
-        // If on member-only pages (/profile, /tai-khoan, /admin), redirect to Home ('/')
-        // Otherwise reload current page to reflect clean unauthenticated guest UI
         const currentPath = (window.location.pathname || '').toLowerCase();
-        if (currentPath.startsWith('/profile') || currentPath.startsWith('/tai-khoan') || currentPath.startsWith('/admin')) {
+        if (currentPath.startsWith('/profile') || currentPath.startsWith('/tai-khoan') || currentPath.startsWith('/admin') || currentPath.startsWith('/tv-activate')) {
             window.location.href = '/';
-        } else {
-            window.location.reload();
+        } else if (typeof window.showToast === 'function') {
+            window.showToast('Đã đăng xuất tài khoản', 'info');
         }
     }
 
@@ -1595,28 +1566,39 @@ class AuthService {
         return { success: false, user: null, tokenExpired: false, savedLocalOnly: false, message: 'Không tìm thấy người dùng' };
     }
 
-    // Change password
+    // Change password (with 401 -> refreshToken -> retry-once safety)
     async changePassword(oldPassword, newPassword) {
         if (!this.currentUser) return { success: false, message: 'Chưa đăng nhập' };
 
         if (this.useBackend) {
-            try {
-                const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
-                const response = await fetch(`${this.backendURL}/auth/updatepassword`, {
+            const doUpdate = async (bearerToken) => {
+                return fetch(`${this.backendURL}/auth/updatepassword`, {
                     method: 'PUT',
                     headers: {
                         'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${token}`
+                        'Authorization': `Bearer ${bearerToken}`
                     },
                     body: JSON.stringify({ currentPassword: oldPassword, newPassword })
                 });
+            };
+            try {
+                let token = localStorage.getItem(STORAGE_KEYS.TOKEN);
+                let response = await doUpdate(token);
 
-                const data = await response.json();
-                if (data.success) {
+                if (response.status === 401 && typeof this.refreshToken === 'function') {
+                    const refreshed = await this.refreshToken();
+                    if (refreshed) {
+                        token = localStorage.getItem(STORAGE_KEYS.TOKEN);
+                        response = await doUpdate(token);
+                    }
+                }
+
+                const data = await response.json().catch(() => ({}));
+                if (response.ok && data.success) {
                     if (data.token) this.saveToken(data.token);
                     return { success: true };
                 }
-                return { success: false, message: data.message };
+                return { success: false, message: data.message || 'Không thể đổi mật khẩu. Vui lòng thử lại.' };
             } catch (error) {
                 return { success: false, message: 'Lỗi kết nối server' };
             }

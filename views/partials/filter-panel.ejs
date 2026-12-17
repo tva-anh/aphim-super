@@ -626,6 +626,22 @@
         background: #e2e8f0 !important;
         color: #0f172a !important;
     }
+    @keyframes apFilterReveal {
+        from { opacity: 0; transform: translate3d(0, -6px, 0); }
+        to   { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+    #filterPanel:not(.hidden) {
+        animation: apFilterReveal 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .custom-dropdown-menu:not(.hidden) {
+        animation: apFilterReveal 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        #filterPanel:not(.hidden),
+        .custom-dropdown-menu:not(.hidden) {
+            animation: none !important;
+        }
+    }
 </style>
 
 <script>
@@ -664,7 +680,7 @@ window.selectCustomOption = function(optionEl, val, labelText) {
     // Update label text
     const labelSpan = wrap.querySelector('[id^="label_"]');
     if (labelSpan) {
-        labelSpan.innerText = labelText;
+        labelSpan.textContent = labelText;
     }
     
     // Highlight active option
@@ -682,12 +698,20 @@ window.selectCustomOption = function(optionEl, val, labelText) {
     if (chevron) chevron.style.transform = 'rotate(0deg)';
 };
 
-// Close when clicking outside
+// Close when clicking outside or pressing Escape
 if (!window.dropdownOutsideListenerAdded) {
+    const closeAllFilterDropdowns = function() {
+        document.querySelectorAll('.custom-dropdown-menu').forEach(m => m.classList.add('hidden'));
+        document.querySelectorAll('.dropdown-chevron').forEach(c => c.style.transform = 'rotate(0deg)');
+    };
     document.addEventListener('click', function(e) {
         if (!e.target.closest('.custom-dropdown-wrap')) {
-            document.querySelectorAll('.custom-dropdown-menu').forEach(m => m.classList.add('hidden'));
-            document.querySelectorAll('.dropdown-chevron').forEach(c => c.style.transform = 'rotate(0deg)');
+            closeAllFilterDropdowns();
+        }
+    });
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            closeAllFilterDropdowns();
         }
     });
     window.dropdownOutsideListenerAdded = true;
@@ -697,7 +721,7 @@ window.updateFilterLabel = function(selectEl) {
     if (!selectEl) return;
     const lbl = document.getElementById('label_' + selectEl.id);
     if (lbl && selectEl.selectedIndex >= 0) {
-        lbl.innerText = selectEl.options[selectEl.selectedIndex].text;
+        lbl.textContent = selectEl.options[selectEl.selectedIndex].text;
     }
 };
 

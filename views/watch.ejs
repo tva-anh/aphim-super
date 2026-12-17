@@ -8,10 +8,10 @@
 <link rel="preconnect" href="https://p25.streamvsmov.com" crossorigin>
 <link rel="preconnect" href="https://vicdn.cc" crossorigin>
 <link rel="preconnect" href="https://phimapi.com" crossorigin>
-<link rel="stylesheet" href="/css/watch-page.css?v=20261217t1" />
-<link rel="stylesheet" href="/css/watch-inline-extracted.css?v=20261212seo" />
+<link rel="stylesheet" href="/css/watch-page.css?v=20261217gpu2" />
+<link rel="stylesheet" href="/css/watch-inline-extracted.css?v=20261217gpu2" />
 </head>
-<body class="page-watch bg-[#1f2331] text-gray-100 font-display min-h-screen overflow-x-clip w-full">
+<body class="<%= (typeof bodyPageClass !== 'undefined' && bodyPageClass) ? bodyPageClass : 'page-watch' %> bg-[#1f2331] text-gray-100 font-display min-h-screen overflow-x-clip w-full">
 <div id="cinemaOverlay" onclick="if (event.target === this) toggleCinemaMode(false)" title="Nhấn vào đây để bật lại đèn"></div>
 <div id="cinemaExitHint" onclick="toggleCinemaMode()" style="visibility: hidden; opacity: 0; cursor: pointer;"
 title="Bấm để bật lại đèn">
@@ -55,7 +55,7 @@ title="Xem thông tin chi tiết phim <%= typeof movie !== 'undefined' && movie 
 class="text-[#fcd576] font-extrabold flex-shrink-0 whitespace-nowrap"><%= (typeof isSingleMovie !== 'undefined' && isSingleMovie) ? '- Bản Full' : (typeof episodeParam !== 'undefined' && episodeParam ? `- Tập ${String(episodeParam).replace(/^tap-/, '')}` : '') %></span>
 </div>
 <button type="button" id="btnTopToggleSidebar" onclick="window.toggleSidebarCollapse()"
-class="aphim-top-expand-btn items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold select-none cursor-pointer transition-all flex-shrink-0 shadow-sm hidden sm:inline-flex"
+class="aphim-top-expand-btn items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold select-none cursor-pointer transition-colors flex-shrink-0 shadow-sm hidden sm:inline-flex"
 title="Thu gọn ô bên phải & mở rộng màn chiếu ngang dài">
 <svg class="w-3.5 h-3.5 aphim-expand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
 <polyline points="15 3 21 3 21 9"></polyline>
@@ -66,7 +66,7 @@ title="Thu gọn ô bên phải & mở rộng màn chiếu ngang dài">
 <span id="topExpandBtnText">Mở rộng màn chiếu</span>
 </button>
 <div id="watchToEarnPill"
-class="watch-to-earn-pill items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold select-none cursor-pointer transition-all flex-shrink-0 shadow-sm"
+class="watch-to-earn-pill items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold select-none cursor-pointer transition-colors flex-shrink-0 shadow-sm"
 style="display: none;"
 onclick="if(window.GamificationCore && typeof window.GamificationCore.handlePillClick === 'function') { window.GamificationCore.handlePillClick(event); }"
 title="Xem phim tích luỹ Xu & XP mỗi ngày">
@@ -81,13 +81,47 @@ style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#f
 <div class="lg:col-span-8 space-y-6" id="player-and-controls">
 <div id="main-player-box"
 class="relative w-full bg-black rounded-2xl overflow-hidden shadow-2xl border border-white/10 z-[9990] group">
+<%
+let ssrWatchBackdrop = '';
+if (typeof movie !== 'undefined' && movie) {
+    let rawBg = String(movie.thumb_url || movie.poster_url || '').trim();
+    if (rawBg) {
+        rawBg = rawBg.replace(/(?:https?:\/\/[^\/]+)?\/?(?:uploads\/movies\/)+(upload\/vod\/)/, '$1');
+        if (rawBg.startsWith('http://') || rawBg.startsWith('https://')) {
+            ssrWatchBackdrop = rawBg.includes('phimimg.com/uploads/movies/img/')
+                ? rawBg.replace('phimimg.com/uploads/movies/img/', 'oncdn.vip/img/')
+                : rawBg;
+        } else if (rawBg.startsWith('/')) {
+            ssrWatchBackdrop = rawBg;
+        } else {
+            const cleanBg = rawBg.replace(/^\/+/, '');
+            if (cleanBg.startsWith('img/')) ssrWatchBackdrop = 'https://oncdn.vip/' + cleanBg;
+            else if (cleanBg.startsWith('upload/') || cleanBg.startsWith('uploads/')) ssrWatchBackdrop = 'https://phimimg.com/' + cleanBg;
+            else ssrWatchBackdrop = 'https://phimimg.com/uploads/movies/' + cleanBg;
+        }
+    }
+}
+%>
 <div class="relative w-full aspect-video bg-black overflow-hidden">
 <div id="playerPlaceholder"
 class="absolute inset-0 w-full h-full flex flex-col items-center justify-center cursor-pointer overflow-hidden group/overlay"
+style="z-index: 35; transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);"
 onclick="window.startActualPlayback && window.startActualPlayback()">
+<% if (ssrWatchBackdrop) { %>
+<img id="playerPlaceholderBackdrop"
+class="poster absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
+src="<%= ssrWatchBackdrop %>"
+fetchpriority="high"
+decoding="async"
+alt="<%= (typeof movie !== 'undefined' && movie && movie.name) ? ('Xem phim ' + movie.name) : 'APhim Player' %>"
+onerror="this.style.display='none'" />
+<div class="absolute inset-0 pointer-events-none"
+style="background: radial-gradient(circle at 50% 45%, rgba(10,12,20,0.28) 0%, rgba(10,12,20,0.68) 68%, rgba(5,7,12,0.92) 100%);"></div>
+<% } else { %>
 <div
 class="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,_rgba(252,211,77,0.08)_0%,_rgba(18,20,29,0.95)_70%,_#0a0c10_100%)] pointer-events-none">
 </div>
+<% } %>
 <div class="relative z-20 flex flex-col items-center justify-center gap-4">
 <div class="relative w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center">
 <div
@@ -157,9 +191,7 @@ APHIM STUDIO
 display: inline-flex;
 align-items: center;
 gap: 4px;
-background: rgba(15, 20, 40, 0.75);
-backdrop-filter: blur(8px);
--webkit-backdrop-filter: blur(8px);
+background: rgba(12, 18, 36, 0.90);
 border: 1px solid rgba(99,179,237,0.5);
 color: #93c5fd;
 font-weight: 800;
@@ -183,9 +215,7 @@ FHD
 display: inline-flex;
 align-items: center;
 gap: 4px;
-background: rgba(40, 15, 65, 0.75);
-backdrop-filter: blur(8px);
--webkit-backdrop-filter: blur(8px);
+background: rgba(34, 14, 56, 0.90);
 border: 1px solid rgba(168,85,247,0.55);
 color: #d8b4fe;
 font-weight: 800;
@@ -206,8 +236,7 @@ VIETSUB
 display: inline-flex;
 align-items: center;
 gap: 6px;
-background: rgba(10, 20, 10, 0.65);
-backdrop-filter: blur(8px);
+background: rgba(10, 22, 14, 0.88);
 border: 1px solid rgba(52,211,153,0.45);
 padding: 4px 10px;
 border-radius: 4px;
@@ -393,7 +422,7 @@ stroke-linejoin="round" aria-hidden="true">
 </div>
 <!-- 📺 Under Player Ads: 3 Banner SC88, OK9, FLY88 (Desktop 3 ngang, Mobile gộp 3 vào 1 chuyển 1s) -->
 <div id="watch-episodes-ad" class="w-full my-3"></div>
-<div class="w-full space-y-3">
+<div id="watch-episodes-section" class="w-full space-y-3">
 <div style="border-bottom: 1px solid rgba(255, 255, 255, 0.08); padding-bottom: 9px;"
 class="flex items-center justify-between">
 <h2 id="episode-list-title" style="color: #ffffff; font-weight: 800; font-size: 14.5px; letter-spacing: 0.4px;"
@@ -431,7 +460,7 @@ style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 2
 </div>
 <button type="button" id="sort-episodes-btn"
 style="background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15); color: #e2e8f0; border-radius: 9999px; height: 31px; padding: 0 14px; font-size: 12px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box;"
-class="hover:bg-white/15 transition-all">
+class="hover:bg-white/15 transition-colors">
 <span>Đảo thứ tự</span>
 </button>
 </div>
@@ -478,7 +507,7 @@ Bình luận <span id="ap-cmt-count-span" class="ap-cmt-count text-slate-400 fon
 <div class="ap-cmt-input-container mb-4 sm:mb-5">
 <div class="text-xs sm:text-sm text-gray-400 mb-3 select-none">
 Vui lòng <span class="text-[#fcd576] font-bold cursor-pointer hover:underline"
-onclick="if(window.showAuthModal){window.showAuthModal('login');}else{alert('Vui lòng đăng nhập!');}">đăng
+onclick="if(window.showAuthModal){window.showAuthModal('login');}else if(window.showToast){window.showToast('Vui lòng đăng nhập!','warning');}">đăng
 nhập</span> để tham gia bình luận.
 </div>
 <div style="position: relative; width: 100%; background: #181a24; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 16px 18px 14px 18px; transition: border-color 0.2s;"
@@ -507,9 +536,9 @@ style="position: relative; width: 32px; height: 18px; display: inline-flex; alig
 style="opacity: 0; width: 0; height: 0; position: absolute;"
 onchange="const tr=this.nextElementSibling; const th=tr.nextElementSibling; const lb=this.parentElement.nextElementSibling; if(this.checked){tr.style.background='#fcd576';tr.style.borderColor='#fcd576';th.style.transform='translateX(14px)';th.style.background='#12141d';if(lb)lb.style.color='#fcd576';}else{tr.style.background='#282c3c';tr.style.borderColor='rgba(255,255,255,0.2)';th.style.transform='translateX(0)';th.style.background='#80889c';if(lb)lb.style.color='#94a3b8';}">
 <span class="ap-toggle-track"
-style="position: absolute; inset: 0; background: #282c3c; border: 1px solid rgba(255,255,255,0.2); border-radius: 20px; transition: all 0.2s; pointer-events: none;"></span>
+style="position: absolute; inset: 0; background: #282c3c; border: 1px solid rgba(255,255,255,0.2); border-radius: 20px; transition: background-color 0.2s, border-color 0.2s; pointer-events: none;"></span>
 <span class="ap-toggle-thumb"
-style="position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #80889c; transition: all 0.2s; pointer-events: none;"></span>
+style="position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #80889c; transition: transform 0.2s, background-color 0.2s; pointer-events: none;"></span>
 </span>
 <span class="ap-spoiler-label"
 style="font-size: 13px; color: #94a3b8;">Tiết lộ?</span>
@@ -517,7 +546,7 @@ style="font-size: 13px; color: #94a3b8;">Tiết lộ?</span>
 <div class="ap-emoji-select" id="ap-emoji-select-main"
 style="position: relative; display: inline-flex; align-items: center;">
 <button type="button" class="ap-btn-emoji-trigger"
-style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 20px; color: #fcd576; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.2s;"
+style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 20px; color: #fcd576; font-size: 13px; font-weight: 700; cursor: pointer; transition: background-color 0.2s, border-color 0.2s;"
 onclick="window.toggleEmojiPopover && window.toggleEmojiPopover('main', event)">
 <img src="https://cdn.jsdelivr.net/gh/AlanTran-IT/static-assets@emojis/1f929.webp" onerror="this.onerror=null;this.src='/images/emojis/smile.webp';" width="20" height="20" loading="lazy" decoding="async" alt="Biểu cảm" style="width:20px;height:20px;object-fit:contain;display:block;flex-shrink:0;">
 <span style="color: #fcd576;">Biểu cảm</span>
@@ -852,15 +881,6 @@ const fbWatchSchema = {
 <div style="height: 8px; width: 100%; clear: both; display: block;" class="w-full"></div>
 </main>
 <script>
-(function () {
-try {
-if (window.innerWidth < 1024) {
-var info = document.getElementById('main-movie-info-card');
-var slot = document.getElementById('mobile-movie-info-slot');
-if (info && slot) slot.appendChild(info);
-}
-} catch (e) { }
-})();
 window.initialMovie = <%- JSON.stringify(typeof movie !== 'undefined' && movie ? movie : null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
 window.initialEpisodes = <%- JSON.stringify(typeof episodes !== 'undefined' && episodes ? episodes : (typeof movie !== 'undefined' && movie && movie.episodes ? movie.episodes : [])).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
 window.activeVariant = <%- JSON.stringify(typeof activeVariant !== 'undefined' ? activeVariant : null).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
@@ -913,19 +933,19 @@ document.head.appendChild(link);
 Đặt watch-early-render, hls.min.js (?v=1.5.20 để SW trả 0ms Cache-First), api, user và watch.js
 TRƯỚC partials/footer để trình duyệt tải & thực thi trình phát ngay lập tức,
 không bị 13 script phụ ở footer (user-ui, gamification, telegram, catfish...) xếp hàng chặn. %>
-<script src="/js/watch-early-render.js?v=20261129a" defer></script>
+<script src="/js/watch-early-render.js?v=20261217p1" defer></script>
 <script src="/js/hls.min.js?v=1.5.20" defer></script>
 <script src="/js/api.js?v=108" defer></script>
 <script src="/js/user.js?v=101" defer></script>
-<script src="/js/watch.js?v=20261217prewarm1" defer></script>
+<script>window.__APHIM_ASIA_HLS_PROXY__ = <%- JSON.stringify(typeof asiaHlsProxy !== 'undefined' ? asiaHlsProxy : '') %>;</script>
+<script src="/js/watch.js?v=20261218edge1" defer></script>
 <%- include('partials/footer') %>
 <script src="/js/rating.js?v=100" defer></script>
 <script src="/js/tmdb-api.js?v=20261205" defer></script>
 <script src="/js/playlist-service.js?v=215" defer></script>
 <script src="/js/playlist-modal.js?v=20261217t1" defer></script>
-<script src="/js/watch-ui-init.js?v=20261217t1" defer></script>
+<script src="/js/watch-ui-init.js?v=20261217gpu2" defer></script>
 <script src="/js/watch-server-ping.js?v=20261217perf3" defer></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js" async></script>
 <script>
 (function () {
 var sidebarLoaded = false;
@@ -991,9 +1011,9 @@ scheduleSecondaryWidgets();
 style="display: none; position: fixed !important; inset: 0 !important; z-index: 999990 !important; background: rgba(0, 0, 0, 0.2) !important;"
 class="opacity-0 transition-opacity duration-150 select-none"
 onclick="if(event.target===this)closeServerPingModal()">
-<div class="fixed rounded-2xl p-3 space-y-2 transform scale-95 opacity-0 transition-all duration-150 flex flex-col"
+<div class="fixed rounded-2xl p-3 space-y-2 transform scale-95 opacity-0 transition-transform duration-150 flex flex-col"
 id="serverPingModalCard" onclick="event.stopPropagation()"
-style="background: linear-gradient(135deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.12) 100%), rgba(22, 28, 42, 0.45) !important; backdrop-filter: blur(28px) saturate(190%) !important; -webkit-backdrop-filter: blur(28px) saturate(190%) !important; border: 1px solid rgba(255, 255, 255, 0.30) !important; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.45) !important; width: 315px; max-width: calc(100vw - 20px); overflow: hidden;">
+style="background: linear-gradient(155deg, rgba(28, 34, 52, 0.96) 0%, rgba(14, 18, 28, 0.97) 100%) !important; border: 1px solid rgba(255, 255, 255, 0.16) !important; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important; width: 315px; max-width: calc(100vw - 20px); overflow: hidden; transition: transform 150ms cubic-bezier(0.16,1,0.3,1), opacity 150ms ease;">
 <!-- Header: Máy chủ • Ping HTTP & Nút Refresh + Đóng (Bỏ đường kẻ ngang & Tinh gọn kích thước) -->
 <div class="flex items-center justify-between pb-1 px-1 flex-shrink-0" style="border: none !important; border-bottom: none !important;">
 <div class="flex items-center gap-1.5">
@@ -1004,7 +1024,7 @@ Máy chủ • Ping HTTP
 </div>
 <div class="flex items-center gap-1">
 <button type="button" id="btnRefreshServerPing" onclick="refreshServerPings(event)"
-class="w-5 h-5 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all cursor-pointer"
+class="w-5 h-5 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
 style="border: none !important;"
 title="Đo lại tốc độ ping tất cả máy chủ">
 <svg id="serverPingRefreshSvg" class="transition-transform duration-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #ffffff !important; stroke: #ffffff !important; width: 11px; height: 11px;">
@@ -1012,7 +1032,7 @@ title="Đo lại tốc độ ping tất cả máy chủ">
 </svg>
 </button>
 <button type="button" onclick="closeServerPingModal()"
-class="w-5 h-5 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-all cursor-pointer"
+class="w-5 h-5 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
 style="border: none !important;"
 title="Đóng">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #ffffff !important; stroke: #ffffff !important; width: 11px; height: 11px;">
@@ -1029,9 +1049,9 @@ title="Đóng">
 </div>
 </div>
 <div id="reportMovieModal"
-style="display: none; position: fixed !important; inset: 0 !important; z-index: 999999 !important; background: rgba(0, 0, 0, 0.8) !important; backdrop-filter: blur(8px) !important; -webkit-backdrop-filter: blur(8px) !important; align-items: center !important; justify-content: center !important; padding: 16px !important;"
-class="opacity-0 transition-opacity duration-300" onclick="if(event.target===this)closeReportModal()">
-<div class="relative w-full max-w-[440px] rounded-[22px] transform scale-95 transition-all duration-200"
+style="display: none; position: fixed !important; inset: 0 !important; z-index: 999999 !important; background: rgba(5, 7, 13, 0.86) !important; align-items: center !important; justify-content: center !important; padding: 16px !important;"
+class="opacity-0 transition-opacity duration-200" onclick="if(event.target===this)closeReportModal()">
+<div class="relative w-full max-w-[440px] rounded-[22px] transform scale-95 transition-transform duration-200"
 id="reportMovieModalCard" onclick="event.stopPropagation()">
 <!-- Header -->
 <div class="rm-header" id="reportModalHeader">

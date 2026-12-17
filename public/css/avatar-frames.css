@@ -23,15 +23,8 @@
 }
 
 @keyframes af-spark {
-
-    0%,
-    100% {
-        filter: brightness(1);
-    }
-
-    50% {
-        filter: brightness(2);
-    }
+    0%, 100% { opacity: 0.72; transform: scale(1) translateZ(0); }
+    50% { opacity: 1; transform: scale(1.03) translateZ(0); }
 }
 
 @keyframes af-float {
@@ -71,13 +64,8 @@
 }
 
 @keyframes af-shimmer {
-    0% {
-        background-position: 200% center;
-    }
-
-    100% {
-        background-position: -200% center;
-    }
+    0%, 100% { opacity: 0.78; transform: translateZ(0); }
+    50% { opacity: 1; transform: translateZ(0); }
 }
 
 @keyframes card-in {
@@ -97,7 +85,6 @@
 
     /* Reduce animation complexity on mobile for better performance */
     .shop-frame-wrap::before {
-        will-change: transform, opacity;
         backface-visibility: hidden;
         -webkit-backface-visibility: hidden;
         transform: translateZ(0);
@@ -105,7 +92,6 @@
     }
 
     .shop-frame-wrap::after {
-        will-change: transform;
         backface-visibility: hidden;
         -webkit-backface-visibility: hidden;
     }
@@ -151,7 +137,6 @@
     .av-frame-cat_blue::before,
     .av-frame-purple_glow::before,
     .av-frame-storm::before {
-        will-change: opacity, filter;
     }
 
     /* Optimize floating icons */
@@ -164,7 +149,6 @@
     .av-frame-hologram-v2::after,
     .av-frame-oscar-v2::after,
     .av-frame-storm::after {
-        will-change: transform;
     }
 }
 
@@ -245,7 +229,7 @@
     border-radius: 50%;
     z-index: 0;
     pointer-events: none;
-    transition: all 0.3s ease;
+    transition: transform 0.3s ease, opacity 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
 }
 
 /* Avatar content */
@@ -1041,7 +1025,7 @@
     align-items: center;
     gap: 10px;
     cursor: pointer;
-    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
     position: relative;
     overflow: visible;
     animation: card-in 0.4s ease both;
@@ -1145,7 +1129,7 @@
     font-size: 13px;
     font-weight: 700;
     cursor: pointer;
-    transition: all .2s;
+    transition: transform .2s cubic-bezier(0.22, 1, 0.36, 1), opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease;
 }
 
 .price-tag:hover {
@@ -1171,7 +1155,7 @@
     align-items: center;
     justify-content: center;
     gap: 5px;
-    transition: all .2s;
+    transition: transform .2s cubic-bezier(0.22, 1, 0.36, 1), opacity .2s ease, background-color .2s ease, border-color .2s ease, color .2s ease;
 }
 
 .status-btn.using {
@@ -1201,7 +1185,7 @@
     align-items: center;
     gap: 8px;
     padding: 14px 6px 8px;
-    transition: all 0.25s ease;
+    transition: transform 0.25s ease, opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
     border: 2px solid transparent;
     overflow: visible;
 }
@@ -1225,7 +1209,7 @@
     left: 50%;
     transform: translateX(-50%);
     background: rgba(17, 17, 24, 0.85);
-    backdrop-filter: blur(4px);
+    backdrop-filter: none;
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 20px;
     padding: 2px 8px;
@@ -1252,4 +1236,23 @@
 
 .ep-frame-option.owned {
     background: rgba(168, 85, 247, 0.04);
+}
+/* ==========================================================================
+   APHIM AVATAR FRAMES GPU HYGIENE (Off-Screen / Hidden Tab Pause + Reduced Motion)
+   ========================================================================== */
+.is-offscreen [class*="av-frame-"],
+.is-offscreen [class*="av-frame-"]::before,
+.is-offscreen [class*="av-frame-"]::after,
+html.aphim-tab-hidden [class*="av-frame-"],
+html.aphim-tab-hidden [class*="av-frame-"]::before,
+html.aphim-tab-hidden [class*="av-frame-"]::after {
+    animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [class*="av-frame-"],
+    [class*="av-frame-"]::before,
+    [class*="av-frame-"]::after {
+        animation: none !important;
+    }
 }

@@ -3,7 +3,7 @@
 <head>
     <%- include('partials/head') %>
 </head>
-<body class="bg-[#1f2331] text-white antialiased">
+<body class="bg-[#1f2331] text-white antialiased <%= typeof bodyPageClass !== 'undefined' && bodyPageClass ? bodyPageClass : 'page-listing' %>">
     <%- include('partials/header') %>
 
     <!-- Main Container: Adjusted Top Padding to match homepage -->
@@ -352,15 +352,75 @@
         const ssrMeta = window.__SSR_LISTING_DATA__ || {};
         let totalPages = Number(ssrMeta.totalPages) > 0 ? Number(ssrMeta.totalPages) : 1;
 
+        const filterCategory = (urlParams.get('category') || '').trim().toLowerCase();
+        const filterCountry = (urlParams.get('country') || '').trim().toLowerCase();
+        const filterYear = (urlParams.get('year') || '').trim();
+        const filterLang = (urlParams.get('lang') || '').trim().toLowerCase();
+        const filterStatus = (urlParams.get('status') || '').trim().toLowerCase();
+        const filterSort = (urlParams.get('sort') || '').trim().toLowerCase();
+        const filterOrder = (urlParams.get('order') || '').trim().toLowerCase();
+        const hasCombinedFilters = Boolean(
+            filterCategory || filterCountry || filterYear || filterLang || filterStatus ||
+            (filterSort && filterSort !== 'year') || (filterOrder && filterOrder !== 'desc')
+        );
+
         const pageTitleEl = document.getElementById('pageTitle');
         if (pageTitleEl) {
             if (isSongNguPath || rawListParam) {
                 pageTitleEl.textContent = titleMap[listType] || (listType.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()));
             }
+            if (hasCombinedFilters) {
+                const parts = [];
+                if (rawListParam && titleMap[listType]) parts.push(titleMap[listType].replace(/\s*Mới Nhất.*$/i, '').replace(/\s*2026$/i, '').trim());
+                if (filterCategory) {
+                    const catOpt = document.querySelector('#filterTopic option[value="' + filterCategory + '"]');
+                    parts.push(catOpt ? catOpt.textContent : filterCategory.replace(/-/g, ' '));
+                }
+                if (filterCountry) {
+                    const ctyOpt = document.querySelector('#filterCountry option[value="' + filterCountry + '"]');
+                    parts.push(ctyOpt ? ctyOpt.textContent : filterCountry.replace(/-/g, ' '));
+                }
+                if (filterYear) parts.push(filterYear === 'truoc-2010' ? 'Trước 2010' : ('Năm ' + filterYear));
+                if (filterLang) {
+                    const langOpt = document.querySelector('#filterLang option[value="' + filterLang + '"]');
+                    parts.push(langOpt ? langOpt.textContent : filterLang);
+                }
+                if (parts.length > 0) pageTitleEl.textContent = 'Lọc Phim: ' + parts.join(' • ');
+            }
             if (listType === 'phim-song-ngu' || isSongNguPath || (pageTitleEl.textContent && pageTitleEl.textContent.includes('Song Ngữ'))) {
                 pageTitleEl.classList.add('sn-multicolor-title');
             } else {
                 pageTitleEl.classList.remove('sn-multicolor-title');
+            }
+        }
+
+        function syncFilterControlsFromUrl() {
+            const pairs = [
+                ['filterTopic', filterCategory],
+                ['filterCountry', filterCountry],
+                ['filterYear', filterYear],
+                ['filterLang', filterLang],
+                ['filterStatus', filterStatus],
+                ['filterSort', filterSort || 'year'],
+                ['filterOrder', filterOrder || 'desc'],
+                ['filterList', rawListParam && ['phim-bo', 'phim-le', 'hoat-hinh', 'tv-shows', 'short-drama'].includes(rawListParam) ? rawListParam : '']
+            ];
+            pairs.forEach(([id, val]) => {
+                if (!val) return;
+                const sel = document.getElementById(id);
+                if (sel) {
+                    sel.value = val;
+                    if (typeof window.updateFilterLabel === 'function') window.updateFilterLabel(sel);
+                }
+            });
+            if (filterCategory) {
+                window.selectedCategoryPill = filterCategory;
+                document.querySelectorAll('.filter-cat-btn').forEach(btn => {
+                    const oc = btn.getAttribute('onclick') || '';
+                    if (oc.includes("'" + filterCategory + "'") && typeof window.selectCategoryFilter === 'function') {
+                        window.selectCategoryFilter(btn, filterCategory);
+                    }
+                });
             }
         }
 
@@ -386,43 +446,111 @@
 
         window.applyFilterPanel = function() {
             const selectedList = (document.getElementById('filterList')?.value || '').trim().toLowerCase();
-            const selectedCat = (window.selectedCategoryPill || document.getElementById('filterCategory')?.value || '').trim().toLowerCase();
+            const selectedTopic = (document.getElementById('filterTopic')?.value || '').trim().toLowerCase();
+            const selectedCat = (window.selectedCategoryPill || document.getElementById('filterCategory')?.value || selectedTopic || '').trim().toLowerCase();
             const selectedCountry = (document.getElementById('filterCountry')?.value || '').trim().toLowerCase();
             const selectedYear = (document.getElementById('filterYear')?.value || '').trim();
+            const selectedLang = (document.getElementById('filterLang')?.value || '').trim().toLowerCase();
+            const selectedStatus = (document.getElementById('filterStatus')?.value || '').trim().toLowerCase();
+            const selectedSort = (document.getElementById('filterSort')?.value || '').trim().toLowerCase();
+            const selectedOrder = (document.getElementById('filterOrder')?.value || '').trim().toLowerCase();
             const selectedAZ = (window.selectedAZ || '').trim();
 
-            if (selectedCat) {
-                window.location.href = '/the-loai/' + encodeURIComponent(selectedCat);
-            } else if (selectedCountry) {
-                window.location.href = '/quoc-gia/' + encodeURIComponent(selectedCountry);
-            } else if (/^\d{4}$/.test(selectedYear)) {
-                window.location.href = '/nam-phat-hanh/' + selectedYear;
-            } else if (selectedAZ) {
-                window.location.href = '/az-list/' + (selectedAZ === '#' ? '0-9' : encodeURIComponent(selectedAZ.toLowerCase()));
-            } else if (selectedList) {
-                window.location.href = CLEAN_LIST_PATHS.has(selectedList) ? ('/' + selectedList) : ('/the-loai/' + encodeURIComponent(selectedList));
-            } else {
-                window.location.reload();
+            const hasSortOrOrder = (selectedSort && selectedSort !== 'year') || (selectedOrder && selectedOrder !== 'desc');
+            const activeCount = [selectedList, selectedCat, selectedCountry, selectedYear, selectedLang, selectedStatus, selectedAZ].filter(Boolean).length + (hasSortOrOrder ? 1 : 0);
+
+            if (activeCount === 0) {
+                window.location.href = '/danh-sach';
+                return;
             }
+
+            // Single clean SEO criterion -> keep canonical clean URL
+            if (activeCount === 1) {
+                if (selectedCat) {
+                    window.location.href = (selectedCat === 'hot' || selectedCat === 'dexuat') ? '/phim-hot' : ('/the-loai/' + encodeURIComponent(selectedCat));
+                    return;
+                }
+                if (selectedCountry) {
+                    window.location.href = '/quoc-gia/' + encodeURIComponent(selectedCountry);
+                    return;
+                }
+                if (/^\d{4}$/.test(selectedYear)) {
+                    window.location.href = '/nam-phat-hanh/' + selectedYear;
+                    return;
+                }
+                if (selectedAZ) {
+                    window.location.href = '/az-list/' + (selectedAZ === '#' ? '0-9' : encodeURIComponent(selectedAZ.toLowerCase()));
+                    return;
+                }
+                if (selectedList) {
+                    window.location.href = CLEAN_LIST_PATHS.has(selectedList) ? ('/' + selectedList) : ('/the-loai/' + encodeURIComponent(selectedList));
+                    return;
+                }
+                if (selectedLang) {
+                    const langRouteMap = { 'vietsub': '/phim-vietsub', 'thuyet-minh': '/phim-thuyet-minh', 'long-tieng': '/phim-long-tieng' };
+                    if (langRouteMap[selectedLang]) {
+                        window.location.href = langRouteMap[selectedLang];
+                        return;
+                    }
+                }
+                if (selectedStatus) {
+                    const statusRouteMap = { 'completed': '/phim-bo-da-xong', 'ongoing': '/phim-bo-dang-chieu', 'trailer': '/phim-sap-chieu' };
+                    if (statusRouteMap[selectedStatus]) {
+                        window.location.href = statusRouteMap[selectedStatus];
+                        return;
+                    }
+                }
+            }
+
+            // Combined multi-filter URL (HTTP 200 without 301 param stripping)
+            let basePath = '/danh-sach';
+            if (selectedList && CLEAN_LIST_PATHS.has(selectedList)) {
+                basePath = '/' + selectedList;
+            } else if (selectedStatus === 'trailer' && !selectedList) {
+                basePath = '/phim-sap-chieu';
+            }
+            const qs = new URLSearchParams();
+            if (selectedList && !CLEAN_LIST_PATHS.has(selectedList)) qs.set('category', selectedList);
+            if (selectedCat && selectedCat !== 'hot' && selectedCat !== 'dexuat') qs.set('category', selectedCat);
+            if (selectedCountry) qs.set('country', selectedCountry);
+            if (selectedYear) qs.set('year', selectedYear);
+            if (selectedLang) qs.set('lang', selectedLang);
+            if (selectedStatus && !(selectedStatus === 'trailer' && basePath === '/phim-sap-chieu')) qs.set('status', selectedStatus);
+            if (selectedSort && selectedSort !== 'year') qs.set('sort', selectedSort);
+            if (selectedOrder && selectedOrder !== 'desc') qs.set('order', selectedOrder);
+            if (selectedAZ) qs.set('az', selectedAZ);
+
+            const queryStr = qs.toString();
+            window.location.href = queryStr ? (basePath + '?' + queryStr) : basePath;
         };
 
-        // ⚡ Chờ APhimCore sẵn sàng trước khi fetch (tránh lỗi khi script chưa parse xong)
+        // ⚡ Chờ APhimCore sẵn sàng bằng event (0ms polling overhead)
         function waitForAPhimCore() {
             if (window.APhimCore && typeof window.APhimCore.fetchMovieGridData === 'function') {
                 return Promise.resolve(window.APhimCore);
             }
             return new Promise((resolve) => {
-                let attempts = 0;
-                const interval = setInterval(() => {
-                    attempts++;
+                let settled = false;
+                const finish = (core) => {
+                    if (settled) return;
+                    settled = true;
+                    window.removeEventListener('aphim:core-ready', onReady);
+                    document.removeEventListener('DOMContentLoaded', onReady);
+                    window.removeEventListener('load', onReady);
+                    clearTimeout(fallbackTimer);
+                    resolve(core);
+                };
+                const onReady = () => {
                     if (window.APhimCore && typeof window.APhimCore.fetchMovieGridData === 'function') {
-                        clearInterval(interval);
-                        resolve(window.APhimCore);
-                    } else if (attempts > 150) {
-                        clearInterval(interval);
-                        resolve(null);
+                        finish(window.APhimCore);
                     }
-                }, 40);
+                };
+                window.addEventListener('aphim:core-ready', onReady);
+                document.addEventListener('DOMContentLoaded', onReady, { once: true });
+                window.addEventListener('load', onReady, { once: true });
+                const fallbackTimer = setTimeout(() => {
+                    finish((window.APhimCore && typeof window.APhimCore.fetchMovieGridData === 'function') ? window.APhimCore : null);
+                }, 4000);
             });
         }
 
@@ -460,6 +588,39 @@
                 try {
                     if (listType === 'phim-song-ngu' || isSongNguPath) {
                         res = await core.fetchMovieGridData('/api/phim-song-ngu?page=' + page);
+                    } else if (hasCombinedFilters) {
+                        const apiListSlug = effectiveFetchList === 'phim-moi-cap-nhat' ? 'phim-moi-cap-nhat' : effectiveFetchList;
+                        const apiQs = new URLSearchParams();
+                        apiQs.set('page', String(page));
+                        apiQs.set('limit', '24');
+                        if (filterCategory) apiQs.set('category', filterCategory);
+                        if (filterCountry) apiQs.set('country', filterCountry);
+                        if (/^\d{4}$/.test(filterYear)) apiQs.set('year', filterYear);
+                        if (filterLang) apiQs.set('sort_lang', filterLang);
+                        const sortFieldMap = { year: 'year', modified: 'modified.time', view: '_id', name: '_id' };
+                        if (filterSort && sortFieldMap[filterSort]) apiQs.set('sort_field', sortFieldMap[filterSort]);
+                        if (filterOrder === 'asc' || filterOrder === 'desc') apiQs.set('sort_type', filterOrder);
+                        const baseEndpoint = (apiListSlug === 'phim-moi-cap-nhat' && (filterCategory || filterCountry || /^\d{4}$/.test(filterYear) || filterLang))
+                            ? '/v1/api/danh-sach/phim-bo'
+                            : ('/v1/api/danh-sach/' + apiListSlug);
+                        // Nếu không chọn loại phim cụ thể nhưng có category/country/year, dùng endpoint phù hợp nhất trên PhimAPI v1
+                        let combinedEndpoint = baseEndpoint + '?' + apiQs.toString();
+                        if (!rawListParam) {
+                            if (filterCategory) {
+                                const catQs = new URLSearchParams(apiQs);
+                                catQs.delete('category');
+                                combinedEndpoint = '/v1/api/the-loai/' + encodeURIComponent(filterCategory) + '?' + catQs.toString();
+                            } else if (filterCountry) {
+                                const ctyQs = new URLSearchParams(apiQs);
+                                ctyQs.delete('country');
+                                combinedEndpoint = '/v1/api/quoc-gia/' + encodeURIComponent(filterCountry) + '?' + ctyQs.toString();
+                            } else if (/^\d{4}$/.test(filterYear)) {
+                                const yrQs = new URLSearchParams(apiQs);
+                                yrQs.delete('year');
+                                combinedEndpoint = '/v1/api/nam/' + filterYear + '?' + yrQs.toString();
+                            }
+                        }
+                        res = await core.fetchMovieGridData(combinedEndpoint);
                     } else {
                         res = await core.fetchMovieGridData('list', effectiveFetchList, page);
                     }
@@ -473,19 +634,37 @@
                 gridEl.style.opacity = '';
                 if (!res) throw new Error('No response');
                 totalPages = res.totalPages || 50;
-                if (res.titlePage && pageTitleEl && !titleMap[listType]) {
+                if (res.titlePage && pageTitleEl && !titleMap[listType] && !hasCombinedFilters) {
                     pageTitleEl.textContent = res.titlePage;
                 }
 
-                if (!res.items || !res.items.length) {
+                let finalItems = Array.isArray(res.items) ? res.items : [];
+                if (hasCombinedFilters && finalItems.length > 0) {
+                    if (filterYear === 'truoc-2010') {
+                        finalItems = finalItems.filter(m => Number(m.year) > 0 && Number(m.year) < 2010);
+                    }
+                    if (filterStatus === 'completed') {
+                        finalItems = finalItems.filter(m => /full|hoàn tất|hoan tat/i.test(String(m.episode_current || '')));
+                    } else if (filterStatus === 'ongoing') {
+                        finalItems = finalItems.filter(m => !/full|hoàn tất|hoan tat|trailer/i.test(String(m.episode_current || '')));
+                    }
+                    if (filterSort === 'name') {
+                        finalItems = finalItems.slice().sort((a, b) => {
+                            const cmp = String(a.name || '').localeCompare(String(b.name || ''), 'vi');
+                            return filterOrder === 'asc' ? cmp : -cmp;
+                        });
+                    }
+                }
+
+                if (!finalItems.length) {
                     if (!preserveGrid) {
-                        gridEl.innerHTML = '<div class="col-span-full text-center py-16 text-gray-400 font-medium">Không tìm thấy phim trong danh mục này.</div>';
+                        gridEl.innerHTML = '<div class="col-span-full text-center py-16 text-gray-400 font-medium">Không tìm thấy phim phù hợp với tiêu chí lọc.</div>';
                     }
                     updatePaginationUI(page, totalPages);
                     return;
                 }
 
-                gridEl.innerHTML = res.items.map((movie, idx) => core.createGridCardHTML(movie, idx)).join('');
+                gridEl.innerHTML = finalItems.map((movie, idx) => core.createGridCardHTML(movie, idx)).join('');
                 gridEl.dataset.ssrHydrated = '0';
                 syncHiddenMoviesInPlace();
                 updatePaginationUI(page, totalPages);
@@ -569,6 +748,7 @@
         });
 
         function initListingGrid() {
+            syncFilterControlsFromUrl();
             const gridEl = document.getElementById('movieGrid');
             const ssrCardsCount = gridEl ? gridEl.querySelectorAll('.grid-movie-card').length : 0;
             const ssrHydrated = Boolean(gridEl && gridEl.dataset.ssrHydrated === '1' && ssrCardsCount > 0);
@@ -576,14 +756,14 @@
             const ssrPageNum = Number(ssrMeta.page) || 1;
             const matchesSsrPage = currentPage === ssrPageNum || (listType === 'phim-song-ngu' && currentPage > totalPages && ssrPageNum === totalPages);
 
-            if (matchesSsrPage && ssrHydrated && SSR_SUPPORTED_LISTS.has(listType) && ssrListMatches) {
+            if (!hasCombinedFilters && matchesSsrPage && ssrHydrated && SSR_SUPPORTED_LISTS.has(listType) && ssrListMatches) {
                 // Hydrate SSR cards in-place: zero spinner wipe, zero CLS, zero redundant refetch
                 currentPage = ssrPageNum;
                 updatePaginationUI(ssrPageNum, totalPages);
                 syncHiddenMoviesInPlace();
                 return;
             }
-            loadMovies(currentPage, { preserveGrid: currentPage === ssrPageNum && ssrHydrated });
+            loadMovies(currentPage, { preserveGrid: !hasCombinedFilters && currentPage === ssrPageNum && ssrHydrated });
         }
 
         if (document.readyState === 'loading') {

@@ -41,7 +41,7 @@
         -webkit-backdrop-filter: none !important;
         border-bottom: 1px solid transparent !important;
         box-shadow: none !important;
-        transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), border-bottom-color 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), backdrop-filter 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+        transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1), border-bottom-color 200ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
 
     /* Đảm bảo toàn bộ menu nav links luôn màu trắng sáng khi header trong suốt (cả Dark và Light mode) - trừ Reels và Phim Ngắn */
@@ -90,10 +90,10 @@
     html.light-mode #sofa-header:not(.scrolled) .sofa-desktop-search-form,
     body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-desktop-search-form,
     html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-desktop-search-form {
-        background: rgba(255, 255, 255, 0.16) !important;
-        border: 1px solid rgba(255, 255, 255, 0.26) !important;
-        backdrop-filter: blur(8px) !important;
-        -webkit-backdrop-filter: blur(8px) !important;
+        background: rgba(16, 20, 32, 0.62) !important;
+        border: 1px solid rgba(255, 255, 255, 0.24) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25) !important;
     }
 
@@ -547,12 +547,12 @@
         font-size: 12px !important;
         font-weight: 450 !important;
         background: rgba(0, 0, 0, 0.18) !important;
-        backdrop-filter: blur(4px) !important;
-        -webkit-backdrop-filter: blur(4px) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         border: 1px solid rgba(255, 255, 255, 0.16) !important;
         color: rgba(255, 255, 255, 0.92) !important;
         cursor: pointer !important;
-        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
         text-decoration: none !important;
         user-select: none !important;
         box-shadow: none !important;
@@ -595,7 +595,7 @@
         align-items: center !important;
         justify-content: center !important;
         cursor: pointer !important;
-        transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease !important;
         text-decoration: none !important;
         flex-shrink: 0 !important;
         border: none !important;
@@ -622,8 +622,8 @@
     .hero-actions-pill {
         height: 48px !important;
         background: rgba(255, 255, 255, 0.04) !important;
-        backdrop-filter: blur(4px) !important;
-        -webkit-backdrop-filter: blur(4px) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         border: 1px solid rgba(255, 255, 255, 0.18) !important;
         border-radius: 9999px !important;
         display: inline-flex !important;
@@ -726,8 +726,8 @@
         height: 38px !important;
         border-radius: 6px !important;
         background: rgba(15, 23, 42, 0.75) !important;
-        backdrop-filter: blur(8px) !important;
-        -webkit-backdrop-filter: blur(8px) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         border: 1px solid rgba(255, 255, 255, 0.15) !important;
         color: #ffffff !important;
         display: flex !important;
@@ -735,7 +735,7 @@
         justify-content: center !important;
         cursor: pointer !important;
         flex-shrink: 0 !important;
-        transition: all 0.2s ease !important;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
         z-index: 10;
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
     }
@@ -864,7 +864,7 @@
         padding: 11px 14px !important;
         border: 1px solid rgba(255, 255, 255, 0.12) !important;
         outline: none !important;
-        transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.28s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.28s ease !important;
+        transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease !important;
         box-sizing: border-box !important;
         background: #0f121d !important;
     }
@@ -906,7 +906,7 @@
         background-position: center 20% !important;
         -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.7) 18%, black 40%) !important;
         mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.7) 18%, black 40%) !important;
-        transition: transform 0.65s cubic-bezier(0.4, 0, 0.2, 1), filter 0.35s ease !important;
+        transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1) !important;
         z-index: 1 !important;
         opacity: 1 !important;
         filter: brightness(1.02) contrast(1.05) !important;
@@ -1124,5 +1124,27 @@
         border-top: none !important;
         border-bottom: none !important;
         outline: none !important;
+    }
+}
+/* APHIM HERO GPU POLISH */
+.hero-genre-pill:active,
+.hero-play-circle-btn:active,
+.hero-thumb-nav-btn:active,
+#desktopHeroShowcase .interest-card:active {
+    transform: scale(0.96) !important;
+    transition-duration: 80ms !important;
+}
+@media (hover: none), (pointer: coarse) {
+    .hero-play-circle-btn:hover,
+    .hero-thumb-item:hover,
+    #desktopHeroShowcase .interest-card:hover {
+        transform: none !important;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #desktopHeroShowcase .interest-card,
+    #desktopHeroShowcase .interest-bg-img,
+    .hero-play-circle-btn {
+        transition-duration: 0.01ms !important;
     }
 }

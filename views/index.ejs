@@ -76,9 +76,10 @@ if (_mob0Poster) { %>
 <style>@media (min-width: 769px){#mobile3DShowcaseSection{display:none!important}} @media (max-width: 1023px){#desktopHeroShowcase{display:none!important}}</style>
 <link rel="stylesheet" href="/css/mobile-3d-showcase.css?v=43" media="(max-width: 768px)">
 <link rel="stylesheet" href="/css/hero-banner.css?v=20261217h1" media="(min-width: 1024px)">
-<link rel="stylesheet" href="/css/interests-section.css?v=173">
+<link rel="stylesheet" href="/css/interests-section.css?v=173" media="(min-width: 1024px)">
 <link rel="stylesheet" href="/css/home-layout.css?v=20261217sn4">
-<link rel="stylesheet" href="/css/top-comments.css?v=20261209svg1">
+<link rel="stylesheet" href="/css/top-comments.css?v=20261209svg1" media="print" onload="this.media='all'" data-defer-css="1">
+<noscript><link rel="stylesheet" href="/css/top-comments.css?v=20261209svg1"></noscript>
 <style id="home-cls-perf-stabilizer">
 /* Prevent post-scroll CLS across lazy sections & Community Hub */
 #slider-de-cu { min-height: 298px; }
@@ -101,7 +102,7 @@ contain-intrinsic-size: auto !important;
 </style>
 <link rel="stylesheet" href="/css/home-inline-extracted.css?v=20261217sn1">
 </head>
-<body class="bg-[#1f2331] text-white antialiased has-desktop-hero">
+<body class="bg-[#1f2331] text-white antialiased <%= typeof bodyPageClass !== 'undefined' && bodyPageClass ? bodyPageClass : 'page-home has-desktop-hero' %>">
 <%- include('partials/header') %>
 <!-- Runtime Desktop Hero Transparent Header Initialization (No Forced Reflow at DCL) -->
 <script>
@@ -218,20 +219,37 @@ var logoImg = document.getElementById('heroTitleImg');
 if (logoImg && logoImg.dataset.desktopSrc && logoImg.getAttribute('src') !== logoImg.dataset.desktopSrc) {
 logoImg.src = logoImg.dataset.desktopSrc;
 }
+var hydrateThumbsAndInterests = function() {
+if (window.innerWidth < 1024) return;
 var thumbs = document.querySelectorAll('#heroThumbnails img[data-desktop-src]');
 for (var i = 0; i < thumbs.length; i++) {
 var tImg = thumbs[i];
 if (tImg.getAttribute('src') !== tImg.dataset.desktopSrc) {
+tImg.decoding = 'async';
 tImg.src = tImg.dataset.desktopSrc;
 }
 }
-var interestBgs = document.querySelectorAll('.interest-bg-img[data-desktop-bg]');
+var hydrateInterestBgs = function() {
+if (window.innerWidth < 1024) return;
+var interestBgs = document.querySelectorAll('[data-desktop-bg]');
 for (var j = 0; j < interestBgs.length; j++) {
 var bgEl = interestBgs[j];
-if (!bgEl.dataset.bgApplied) {
+if (!bgEl.dataset.bgApplied && bgEl.dataset.desktopBg) {
 bgEl.dataset.bgApplied = '1';
 bgEl.style.backgroundImage = "url('" + bgEl.dataset.desktopBg + "')";
 }
+}
+};
+if (typeof window.requestIdleCallback === 'function') {
+window.requestIdleCallback(hydrateInterestBgs, { timeout: 400 });
+} else {
+setTimeout(hydrateInterestBgs, 120);
+}
+};
+if (typeof window.requestAnimationFrame === 'function') {
+window.requestAnimationFrame(hydrateThumbsAndInterests);
+} else {
+setTimeout(hydrateThumbsAndInterests, 16);
 }
 }
 window.__applyDesktopHeroMedia = applyDesktopHero;
@@ -603,7 +621,7 @@ const cutoutBackdropOpt = (c.isCutout && c.cutoutBgImage) ? _optSmallThumbSsr(c.
 style="text-decoration: none; <%- rgbStyle %>">
 <% if (cutoutBackdropOpt) { %>
 <div class="interest-cutout-backdrop"
-style="background-image: url('<%= cutoutBackdropOpt %>');"></div>
+data-desktop-bg="<%= cutoutBackdropOpt %>"></div>
 <% } %>
 <div class="interest-bg-img"
 data-desktop-bg="<%= interestBgOpt %>"></div>
@@ -685,11 +703,33 @@ cardClass += ' is-hidden';
 (function hydrateMobile3DHero() {
 function applyMobile3D() {
 if (window.innerWidth > 768) return;
-var imgs = document.querySelectorAll('#showcase3DTrack img[data-mobile-src]');
-for (var i = 0; i < imgs.length; i++) {
-var img = imgs[i];
-if (img.getAttribute('src') !== img.dataset.mobileSrc) {
+var cards = document.querySelectorAll('#showcase3DTrack .showcase-3d-card');
+var deferredImgs = [];
+for (var i = 0; i < cards.length; i++) {
+var card = cards[i];
+var img = card.querySelector('img[data-mobile-src]');
+if (!img || img.getAttribute('src') === img.dataset.mobileSrc) continue;
+if (card.classList.contains('is-center') || card.classList.contains('is-left') || card.classList.contains('is-right')) {
 img.src = img.dataset.mobileSrc;
+} else {
+deferredImgs.push(img);
+}
+}
+if (deferredImgs.length > 0) {
+var hydrateHiddenMobile = function() {
+if (window.innerWidth > 768) return;
+for (var j = 0; j < deferredImgs.length; j++) {
+var dImg = deferredImgs[j];
+if (dImg && dImg.dataset.mobileSrc && dImg.getAttribute('src') !== dImg.dataset.mobileSrc) {
+dImg.decoding = 'async';
+dImg.src = dImg.dataset.mobileSrc;
+}
+}
+};
+if (typeof window.requestIdleCallback === 'function') {
+window.requestIdleCallback(hydrateHiddenMobile, { timeout: 1400 });
+} else {
+setTimeout(hydrateHiddenMobile, 700);
 }
 }
 }
@@ -1079,12 +1119,6 @@ title="Kế tiếp">
 <script>
 (function () {
 try {
-for (let i = localStorage.length - 1; i >= 0; i--) {
-const k = localStorage.key(i);
-if (k && k.startsWith('aphim_de_cu_slider_trends_') && k !== 'aphim_de_cu_slider_trends_v44') {
-localStorage.removeItem(k);
-}
-}
 var deCuEl = document.getElementById('slider-de-cu');
 var cachedDeCu = localStorage.getItem('aphim_de_cu_slider_trends_v44');
 if (deCuEl && cachedDeCu && !cachedDeCu.includes('data:image/svg+xml')) {
@@ -1645,8 +1679,8 @@ SECTION 7: CÂU HỎI THƯỜNG GẶP (FAQ)
 </div>
 </div>
 <!-- Dynamic PhimMoi Render Script -->
-<script src="/js/home-page-core.js?v=20261217m3d12"></script>
-<script src="/js/hero-banner.js?v=20261206c" defer></script>
-<script src="/js/top-comments.js?v=20261209svg1" defer></script>
+<script src="/js/home-page-core.js?v=20261217a" defer></script>
+<script src="/js/hero-banner.js?v=20261217a" defer></script>
+<script src="/js/top-comments.js?v=20261217a" defer></script>
 </body>
 </html>

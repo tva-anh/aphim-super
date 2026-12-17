@@ -168,15 +168,43 @@
         return full;
     };
 
-    // 🧹 Tự động xóa sạch các poster TMDB gán sai bị lưu trong sessionStorage
-    try {
-        for (let i = sessionStorage.length - 1; i >= 0; i--) {
-            const k = sessionStorage.key(i);
-            if (k && k.startsWith('tmdb_card_poster_')) {
-                sessionStorage.removeItem(k);
-            }
+    // 🧹 Consolidated, version-gated idle storage sweep (runs ONCE per cache version bump in idle time)
+    (function scheduleLegacyStorageSweep() {
+        const AP_CACHE_SWEEP_VER = '20261217a';
+        try {
+            if (localStorage.getItem('ap_cache_ver') === AP_CACHE_SWEEP_VER) return;
+        } catch (_) { return; }
+
+        const runSweep = () => {
+            try {
+                for (let i = sessionStorage.length - 1; i >= 0; i--) {
+                    const k = sessionStorage.key(i);
+                    if (k && (k.startsWith('tmdb_card_poster_') || k.startsWith('aphim_sec_') || k.startsWith('aphim_api_cache_'))) {
+                        sessionStorage.removeItem(k);
+                    }
+                }
+            } catch (_) {}
+            try {
+                for (let i = localStorage.length - 1; i >= 0; i--) {
+                    const k = localStorage.key(i);
+                    if (!k) continue;
+                    const isStaleDeCu = k.startsWith('aphim_de_cu_slider_trends_') && k !== 'aphim_de_cu_slider_trends_v44';
+                    const isStaleCinema = (k.startsWith('aphim_cinema_hot_html_') || k.startsWith('aphim_cinema_hot_momo_live_')) && k !== 'aphim_cinema_hot_html_v15' && k !== 'aphim_cinema_hot_momo_live_v15';
+                    const isStaleSn = k.startsWith('aphim_sn_row_cache_v2_') || k.startsWith('aphim_sn_row_cache_v3_') || k.startsWith('aphim_sn_row_cache_v4_');
+                    if (isStaleDeCu || isStaleCinema || isStaleSn) {
+                        localStorage.removeItem(k);
+                    }
+                }
+                localStorage.setItem('ap_cache_ver', AP_CACHE_SWEEP_VER);
+            } catch (_) {}
+        };
+
+        if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(runSweep, { timeout: 2500 });
+        } else {
+            setTimeout(runSweep, 1200);
         }
-    } catch (_) {}
+    })();
 
     // 🎯 2. AUTO-HEALING FAST CDN MIRROR IMAGE FALLBACK
     window.APhimCore.handleImgError = function(imgEl) {
@@ -636,62 +664,11 @@
         return requestPromise;
     };
 
-    // 🎯 8. HOVER INTENT TURBO PRELOAD ENGINE (DI CHUỘT VÀO MENU / LINK THÌ DỒN LỰC TẢI TRƯỚC)
-    const _hoverPreloadedUrls = new Set();
-    window.APhimCore.initHoverPreload = function() {
-        let hoverTimer = null;
+    // 🎯 8. HOVER PRELOAD NO-OP (Đã hợp nhất sang Speculation Rules API trong head.ejs để tránh trùng listener mouseover/touchstart toàn trang)
+    window.APhimCore.initHoverPreload = function() {};
 
-        function handleHover(e) {
-            const link = e.target.closest('a[href]');
-            if (!link) return;
-            const href = link.getAttribute('href');
-            if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
-
-            clearTimeout(hoverTimer);
-            hoverTimer = setTimeout(() => {
-                if (_hoverPreloadedUrls.has(href)) return;
-                _hoverPreloadedUrls.add(href);
-
-                try {
-                    const u = new URL(href, window.location.origin);
-                    const pathname = u.pathname;
-                    const searchParams = u.searchParams;
-
-                    let type = '', paramVal = '', page = searchParams.get('page') || 1;
-                    if (pathname === '/phim-theo-quoc-gia') {
-                        type = 'country';
-                        paramVal = searchParams.get('country') || 'viet-nam';
-                    } else if (pathname === '/categories') {
-                        type = 'category';
-                        paramVal = searchParams.get('category') || 'hanh-dong';
-                    } else if (pathname === '/danh-sach') {
-                        type = 'list';
-                        paramVal = searchParams.get('list') || 'phim-bo';
-                    } else if (pathname === '/phim-song-ngu' || pathname === '/phim-song-ngu/') {
-                        type = 'phim-song-ngu';
-                        paramVal = 'phim-song-ngu';
-                    }
-
-                    if (type && paramVal) {
-                        window.APhimCore.fetchMovieGridData(type, paramVal, page);
-                    }
-                } catch (_) {}
-            }, 60);
-        }
-
-        document.addEventListener('mouseover', handleHover, { passive: true });
-        document.addEventListener('touchstart', handleHover, { passive: true });
-        document.addEventListener('mouseout', function(e) {
-            if (e.target.closest('a[href]')) clearTimeout(hoverTimer);
-        }, { passive: true });
-    };
-
-    if (typeof document !== 'undefined') {
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', () => window.APhimCore.initHoverPreload());
-        } else {
-            window.APhimCore.initHoverPreload();
-        }
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        try { window.dispatchEvent(new Event('aphim:core-ready')); } catch (_) {}
     }
 })();
 

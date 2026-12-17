@@ -29,20 +29,41 @@
                     };
 
                     function fallbackShare(url) {
+                        const notifyShare = (msg, type) => {
+                            if (typeof window.showToast === 'function') window.showToast(msg, type || 'success');
+                            else if (typeof showCustomAlert === 'function') showCustomAlert(msg, type || 'success');
+                            else if (typeof window.showMessage === 'function') window.showMessage(msg, type || 'info');
+                        };
                         if (navigator.clipboard && navigator.clipboard.writeText) {
                             navigator.clipboard.writeText(url).then(() => {
-                                if (typeof showCustomAlert === 'function') {
-                                    showCustomAlert('🔗 Đã sao chép liên kết phim vào bộ nhớ tạm!', 'success');
-                                } else if (typeof showToast === 'function') {
-                                    showToast('🔗 Đã sao chép liên kết phim!', 'success');
-                                } else {
-                                    alert('🔗 Đã sao chép liên kết phim!');
-                                }
+                                notifyShare('🔗 Đã sao chép liên kết phim vào bộ nhớ tạm!', 'success');
                             }).catch(() => {
-                                prompt('Sao chép liên kết phim để chia sẻ:', url);
+                                try {
+                                    const ta = document.createElement('textarea');
+                                    ta.value = url;
+                                    ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+                                    document.body.appendChild(ta);
+                                    ta.select();
+                                    document.execCommand('copy');
+                                    ta.remove();
+                                    notifyShare('🔗 Đã sao chép liên kết phim!', 'success');
+                                } catch (_) {
+                                    notifyShare('Hãy sao chép liên kết trên thanh địa chỉ trình duyệt.', 'info');
+                                }
                             });
                         } else {
-                            prompt('Sao chép liên kết phim để chia sẻ:', url);
+                            try {
+                                const ta = document.createElement('textarea');
+                                ta.value = url;
+                                ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+                                document.body.appendChild(ta);
+                                ta.select();
+                                document.execCommand('copy');
+                                ta.remove();
+                                notifyShare('🔗 Đã sao chép liên kết phim!', 'success');
+                            } catch (_) {
+                                notifyShare('Hãy sao chép liên kết trên thanh địa chỉ trình duyệt.', 'info');
+                            }
                         }
                         if (window.GamificationCore) {
                             window.GamificationCore.progressDailyMission('share', 1);
@@ -152,7 +173,7 @@
                         if (!modal) {
                             modal = document.createElement('div');
                             modal.id = 'shortcutsGuideModal';
-                            modal.style.cssText = 'position: fixed; inset: 0; z-index: 999999; background: rgba(0, 0, 0, 0.82); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); display: flex; align-items: center; justify-content: center; padding: 14px; opacity: 0; transition: opacity 0.25s ease;';
+                            modal.style.cssText = 'position: fixed; inset: 0; z-index: var(--z-modal, 25000); background: rgba(5, 7, 13, 0.88); display: flex; align-items: center; justify-content: center; padding: 14px; opacity: 0; transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1);';
                             modal.onclick = (e) => { if (e.target === modal) window.closeShortcutsGuideModal(); };
                             modal.innerHTML = `
                                 <div class="guide-modal-card relative w-full max-w-sm sm:max-w-md overflow-hidden flex flex-col max-h-[92vh] transform scale-95 transition-transform duration-250" onclick="event.stopPropagation()">
@@ -306,6 +327,9 @@
                                                 <div class="pc-shortcut-row"><span class="pc-shortcut-name">Tua tới 10 giây</span><kbd class="pc-shortcut-key">→ / L</kbd></div>
                                                 <div class="pc-shortcut-row"><span class="pc-shortcut-name">Tăng / Giảm âm lượng</span><kbd class="pc-shortcut-key">↑ / ↓</kbd></div>
                                                 <div class="pc-shortcut-row"><span class="pc-shortcut-name">Tập tiếp theo</span><kbd class="pc-shortcut-key">N</kbd></div>
+                                                <div class="pc-shortcut-row"><span class="pc-shortcut-name">Bật / Tắt phụ đề</span><kbd class="pc-shortcut-key">C</kbd></div>
+                                                <div class="pc-shortcut-row"><span class="pc-shortcut-name">Nhảy 0% – 90%</span><kbd class="pc-shortcut-key">0 – 9</kbd></div>
+                                                <div class="pc-shortcut-row"><span class="pc-shortcut-name">Giảm / Tăng tốc độ</span><kbd class="pc-shortcut-key">&lt; / &gt;</kbd></div>
                                                 <div class="pc-shortcut-row"><span class="pc-shortcut-name">Chế độ Rạp phim</span><kbd class="pc-shortcut-key">T / ESC</kbd></div>
                                             </div>
                                         </div>
@@ -320,6 +344,18 @@
                         if (pcChevron) pcChevron.style.transform = 'rotate(0deg)';
 
                         modal.style.display = 'flex';
+                        if (window.APScrollLock && typeof window.APScrollLock.lock === 'function') {
+                            window.APScrollLock.lock('shortcuts-guide');
+                        }
+                        if (!window._aphimShortcutsEscBound) {
+                            window._aphimShortcutsEscBound = true;
+                            document.addEventListener('keydown', (ev) => {
+                                if (ev.key === 'Escape') {
+                                    const m = document.getElementById('shortcutsGuideModal');
+                                    if (m && m.style.display !== 'none') window.closeShortcutsGuideModal();
+                                }
+                            });
+                        }
                         requestAnimationFrame(() => {
                             modal.style.opacity = '1';
                             const card = modal.querySelector('div');
@@ -353,7 +389,12 @@
                         modal.style.opacity = '0';
                         const card = modal.querySelector('div');
                         if (card) card.classList.add('scale-95');
-                        setTimeout(() => { modal.style.display = 'none'; }, 250);
+                        setTimeout(() => {
+                            modal.style.display = 'none';
+                            if (window.APScrollLock && typeof window.APScrollLock.unlock === 'function') {
+                                window.APScrollLock.unlock('shortcuts-guide');
+                            }
+                        }, 210);
                     };
 
                     window.openWatchTogether = function () {
@@ -370,8 +411,10 @@
                         }
                     };
 
-                    // 📱 DYNAMIC MOBILE RELOCATION: Moves Movie Info Card (Hình 1) above Server Change Notice (Hình 2) on Mobile (< 1024px)
+                    // 📱 CSS ORDER + display:contents handles < 1024px layout with 0 CLS; fallback JS relocation ONLY for legacy browsers without display:contents
+                    const _supportsCssContents = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('display', 'contents');
                     function relocateMovieInfoCard() {
+                        if (_supportsCssContents) return;
                         const infoCard = document.getElementById('main-movie-info-card');
                         const mobileSlot = document.getElementById('mobile-movie-info-slot');
                         const desktopSlot = document.getElementById('desktop-movie-info-slot');
@@ -427,12 +470,8 @@
 
                     window.syncSidebarCardHeight = syncSidebarCardHeight;
                     window.addEventListener('resize', syncSidebarCardHeight, { passive: true });
-                    window.addEventListener('orientationchange', () => {
-                        setTimeout(syncSidebarCardHeight, 50);
-                    });
-                    window.addEventListener('load', syncSidebarCardHeight);
-                    setTimeout(syncSidebarCardHeight, 250);
-                    setTimeout(syncSidebarCardHeight, 1200);
+                    window.addEventListener('orientationchange', syncSidebarCardHeight, { passive: true });
+                    window.addEventListener('aphim:playerReady', syncSidebarCardHeight, { once: true });
 
                     if (typeof ResizeObserver !== 'undefined') {
                         const ro = new ResizeObserver(() => {
@@ -440,6 +479,8 @@
                         });
                         const pb = document.getElementById('main-player-box');
                         if (pb) ro.observe(pb);
+                    } else {
+                        window.addEventListener('load', syncSidebarCardHeight, { once: true });
                     }
 
                     // 🚀 Khởi chạy Watch-to-Earn theo dõi xem phim và cộng XP / Xu
@@ -497,13 +538,18 @@
             }
 
             modal.style.display = 'flex';
-            void modal.offsetWidth; // force reflow for smooth fade
-            modal.classList.remove('opacity-0');
-            if (card) {
-                card.classList.remove('scale-95');
-                card.classList.add('scale-100');
+            requestAnimationFrame(() => {
+                modal.classList.remove('opacity-0');
+                if (card) {
+                    card.classList.remove('scale-95');
+                    card.classList.add('scale-100');
+                }
+            });
+            if (window.APScrollLock && typeof window.APScrollLock.lock === 'function') {
+                window.APScrollLock.lock('report-modal');
+            } else {
+                document.body.style.overflow = 'hidden';
             }
-            document.body.style.overflow = 'hidden';
         };
 
         window.toggleReportIssueDropdown = function(e) {
@@ -583,7 +629,11 @@
             setTimeout(function() {
                 if (modal.classList.contains('opacity-0')) {
                     modal.style.display = 'none';
-                    document.body.style.overflow = '';
+                    if (window.APScrollLock && typeof window.APScrollLock.unlock === 'function') {
+                        window.APScrollLock.unlock('report-modal');
+                    } else {
+                        document.body.style.overflow = '';
+                    }
                 }
             }, 220);
         };

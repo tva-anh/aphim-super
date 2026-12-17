@@ -9,7 +9,7 @@
   metaDescription: (typeof metaDescription !== 'undefined' && metaDescription) ? metaDescription : 'Quản lý thông tin tài khoản, lịch sử xem phim, danh sách yêu thích và tiện ích cá nhân tại APhim.',
   canonicalUrl: (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/profile'
 }) %>
-<link rel="stylesheet" href="/css/profile-page.css?v=20261212tg1">
+<link rel="stylesheet" href="/css/profile-page.css?v=20261217w4b">
 <link rel="stylesheet" href="/css/profile-notif-center.css?v=20261217n3">
 </head>
 <body class="bg-[#1f2331] text-white antialiased page-profile">
@@ -182,7 +182,7 @@
                     <div class="sidebar-username" id="sidebarNameEl">Đang tải...</div>
                     <span id="sidebarFlairEl" style="display:inline-flex; align-items:center; flex-shrink:0;"></span>
                   </div>
-                  <div class="sidebar-email" id="sidebarEmailEl" style="display:none;"></div>
+                  <div class="sidebar-email" id="sidebarEmailEl">&nbsp;</div>
                   <div class="sidebar-badge-row" id="sidebarBadgeRow">
                     <div class="sidebar-badge" id="sidebarVipBadge">
                       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -202,7 +202,13 @@
                     </div>
                   </div>
                   <div class="sidebar-bio-wrap" id="sidebarBioWrap" onclick="openBioModal()" title="Chỉnh sửa tiểu sử"
-                    style="cursor: pointer; margin-top: 5px; max-width: 100%; width: fit-content;"></div>
+                    style="cursor: pointer; margin-top: 5px; max-width: 100%; width: fit-content;">
+                    <div class="sidebar-bio-pill">
+                      <span style="font-weight:800;font-size:11px;">+ Thêm tiểu sử</span>
+                      <span style="color:#64748b;font-size:10px;">·</span>
+                      <span style="font-weight:500;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Tôi quan tâm đến...</span>
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -432,8 +438,8 @@
             </div>
           </div>
 
-          <!-- Tab Panels -->
-          <div id="tabPanel"></div>
+          <!-- Tab Panels (SSR Skeleton Shell locks Desktop CLS < 0.01) -->
+          <div id="tabPanel"><div class="panel-card profile-panel-skeleton" aria-busy="true"></div></div>
         </main>
 
       </div>
@@ -442,9 +448,9 @@
     <script>window.__PROFILE_INITIAL_TAB__ = <%- JSON.stringify(typeof activeTab !== "undefined" && activeTab ? activeTab : "account") %>;</script>
     <script src="/js/user.js?v=206" defer></script>
     <script src="/js/playlist-service.js?v=215" defer></script>
-    <script src="/js/playlist-modal.js?v=20261217t1" defer></script>
+    <script src="/js/playlist-modal.js?v=20261217w4" defer></script>
 
     <%- include('partials/footer') %>
-    <script src="/js/profile-page.js?v=20261217n4" defer></script>
+    <script src="/js/profile-page.js?v=20261217w4b" defer></script>
 </body>
 </html>

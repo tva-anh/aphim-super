@@ -228,23 +228,33 @@ document.addEventListener('DOMContentLoaded', async function () {
 
     await loadMovieDetail(slug);
 
-    // 🎬 Initialize Lottie for Watch Now button
-    if (typeof lottie !== 'undefined' && document.getElementById('play-btn-lottie')) {
-        const playBtnAnim = lottie.loadAnimation({
-            container: document.getElementById('play-btn-lottie'),
-            renderer: 'svg',
-            loop: true,
-            autoplay: false,
-            path: '/icons/play-button.json?v=5'
-        });
-
-        const watchNowBtn = document.getElementById('watchNowBtn');
-        if (watchNowBtn) {
-            watchNowBtn.addEventListener('mouseenter', () => playBtnAnim.play());
-            watchNowBtn.addEventListener('mouseleave', () => playBtnAnim.stop());
+    // 🎬 Lightweight CSS/SVG hover micro-motion on Watch Now button (zero Lottie bundle cost)
+    const watchNowBtn = document.getElementById('watchNowBtn');
+    if (watchNowBtn) {
+        const playSvg = watchNowBtn.querySelector('svg');
+        if (playSvg) {
+            playSvg.style.transition = 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)';
+            watchNowBtn.addEventListener('pointerenter', () => { playSvg.style.transform = 'translateX(2px) scale(1.12)'; }, { passive: true });
+            watchNowBtn.addEventListener('pointerleave', () => { playSvg.style.transform = ''; }, { passive: true });
         }
     }
 });
+
+function _aphimDetailNotify(msg, type = 'info') {
+    if (typeof window.showToast === 'function') {
+        window.showToast(msg, type);
+        return;
+    }
+    if (typeof showMovieDetailToast === 'function') {
+        showMovieDetailToast(msg, type === 'success');
+        return;
+    }
+    if (typeof window.showMessage === 'function') {
+        window.showMessage(msg, type);
+        return;
+    }
+    console.info('[APhim Detail]', msg);
+}
 
 // 🎬 Helper: Tự động tra cứu phim từ TMDB nếu OPhim/NguonC chưa có (tự động 100% cho phim đang chiếu rạp mới)
 async function fetchDynamicMovieFromTMDB(slug) {
@@ -962,7 +972,7 @@ function renderMovieDetail(movie) {
         trailerBtn.classList.add('opacity-50', 'cursor-not-allowed');
         trailerBtn.addEventListener('click', (e) => {
             e.preventDefault();
-            alert('Phim chưa có trailer');
+            _aphimDetailNotify('Phim chưa có trailer', 'info');
         });
     }
 
@@ -1459,11 +1469,7 @@ window.changeVersion = function (domain) {
 
     // Nếu domain mục tiêu trùng với domain hiện tại (hoặc đang test ở localhost mà chọn bản mặc định)
     if (currentDomain.includes(domain) || (domain === 'aphim.top' && (currentDomain === 'localhost' || currentDomain === '127.0.0.1'))) {
-        if (typeof showToast === 'function') {
-            showToast('Bạn đang xem bản chiếu này rồi!', 'info');
-        } else {
-            alert('Bạn đang xem bản chiếu này rồi!');
-        }
+        _aphimDetailNotify('Bạn đang xem bản chiếu này rồi!', 'info');
         return; // Ngừng thực hiện load lại trang
     }
 
@@ -2210,7 +2216,7 @@ function setupFavoriteButton() {
                 } else if (typeof showAuthModal === 'function') {
                     showAuthModal('login');
                 } else {
-                    alert('Vui lòng đăng nhập để lưu phim vào danh sách yêu thích!');
+                    _aphimDetailNotify('Vui lòng đăng nhập để lưu phim vào danh sách yêu thích!', 'warning');
                 }
                 return;
             }
@@ -2298,7 +2304,7 @@ function setupFavoriteButton() {
                 } else if (typeof showAuthModal === 'function') {
                     showAuthModal('login');
                 } else {
-                    alert('Vui lòng đăng nhập để thêm vào danh sách phát!');
+                    _aphimDetailNotify('Vui lòng đăng nhập để thêm vào danh sách phát!', 'warning');
                 }
                 return;
             }
@@ -2330,7 +2336,7 @@ function setupFavoriteButton() {
             } else if (typeof showAuthModal === 'function') {
                 showAuthModal('login');
             } else {
-                alert('Vui lòng đăng nhập để lưu phim vào danh sách yêu thích!');
+                _aphimDetailNotify('Vui lòng đăng nhập để lưu phim vào danh sách yêu thích!', 'warning');
             }
             return;
         }
@@ -2470,13 +2476,13 @@ function setupRatingSubmit() {
         const comment = commentInput.value.trim();
 
         if (rating === 0) {
-            alert('Vui lòng chọn số sao đánh giá');
+            _aphimDetailNotify('Vui lòng chọn số sao đánh giá', 'warning');
             return;
         }
 
         const result = ratingService.addRating(currentMovie.slug, rating, comment);
         if (result.success) {
-            alert('Đánh giá của bạn đã được gửi!');
+            _aphimDetailNotify('Đánh giá của bạn đã được gửi!', 'success');
             loadRatingsAndComments(currentMovie.slug);
         }
     });
@@ -3108,7 +3114,7 @@ window.castReaction = function (reactionType) {
         tuyet: '😍 Cảm ơn bạn đã đánh giá Tuyệt vời!'
     };
     const msg = reactionNames[reactionType] || 'Cảm ơn bạn đã đánh giá!';
-    alert(msg);
+    _aphimDetailNotify(msg, 'success');
 };
 
 

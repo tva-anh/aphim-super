@@ -1,4 +1,248 @@
 /* APhim Header Shell — Auth Hydration, Mobile Drawer/Search, Scroll Sync & Nav Progress */
+                (function initAPCorePrimitives() {
+                    if (!window.APScrollLock) {
+                        var _lockIds = new Set();
+                        window.APScrollLock = {
+                            lock: function (id) {
+                                var key = String(id || 'default');
+                                if (_lockIds.size === 0 && document.body) {
+                                    var beforeW = document.documentElement.clientWidth;
+                                    document.documentElement.classList.add('ap-scroll-locked');
+                                    document.body.classList.add('ap-scroll-locked');
+                                    var sbw = Math.max(0, document.documentElement.clientWidth - beforeW);
+                                    document.documentElement.style.setProperty('--ap-sb-w', sbw + 'px');
+                                }
+                                _lockIds.add(key);
+                            },
+                            unlock: function (id) {
+                                var key = String(id || 'default');
+                                _lockIds.delete(key);
+                                if (_lockIds.size === 0 && document.body) {
+                                    document.documentElement.classList.remove('ap-scroll-locked');
+                                    document.body.classList.remove('ap-scroll-locked');
+                                    document.documentElement.style.setProperty('--ap-sb-w', '0px');
+                                }
+                            },
+                            unlockAll: function () {
+                                _lockIds.clear();
+                                if (document.body) {
+                                    document.documentElement.classList.remove('ap-scroll-locked');
+                                    document.body.classList.remove('ap-scroll-locked');
+                                    document.documentElement.style.setProperty('--ap-sb-w', '0px');
+                                }
+                            },
+                            isLocked: function () {
+                                return _lockIds.size > 0;
+                            }
+                        };
+                    }
+
+                    if (!window.APConfirm) {
+                        var _confirmState = null;
+                        function _escConfirm(s) {
+                            return String(s == null ? '' : s)
+                                .replace(/&/g, '&amp;')
+                                .replace(/</g, '&lt;')
+                                .replace(/>/g, '&gt;')
+                                .replace(/"/g, '&quot;')
+                                .replace(/'/g, '&#39;');
+                        }
+                        function _ensureConfirmEl() {
+                            var el = document.getElementById('ap-confirm-overlay');
+                            if (el) return el;
+                            el = document.createElement('div');
+                            el.id = 'ap-confirm-overlay';
+                            el.setAttribute('role', 'dialog');
+                            el.setAttribute('aria-modal', 'true');
+                            el.innerHTML =
+                                '<div class="ap-confirm-box">' +
+                                    '<div class="ap-confirm-icon" id="apConfirmIcon" aria-hidden="true"></div>' +
+                                    '<h3 class="ap-confirm-title" id="apConfirmTitle"></h3>' +
+                                    '<p class="ap-confirm-msg" id="apConfirmMsg"></p>' +
+                                    '<div class="ap-confirm-actions">' +
+                                        '<button type="button" class="ap-confirm-btn ap-confirm-btn-cancel" id="apConfirmCancelBtn">Hủy</button>' +
+                                        '<button type="button" class="ap-confirm-btn ap-confirm-btn-ok" id="apConfirmOkBtn">Xác nhận</button>' +
+                                    '</div>' +
+                                '</div>';
+                            document.body.appendChild(el);
+                            return el;
+                        }
+                        window.APConfirm = function (optsOrTitle, legacyMsg, legacyExtra) {
+                            var opts = {};
+                            if (optsOrTitle && typeof optsOrTitle === 'object') {
+                                opts = optsOrTitle;
+                            } else {
+                                opts = Object.assign({
+                                    title: String(optsOrTitle || 'Xác nhận'),
+                                    message: String(legacyMsg || '')
+                                }, (legacyExtra && typeof legacyExtra === 'object') ? legacyExtra : {});
+                            }
+                            if (_confirmState && typeof _confirmState.finish === 'function') {
+                                _confirmState.finish(false);
+                            }
+                            return new Promise(function (resolve) {
+                                if (!document.body) {
+                                    resolve(false);
+                                    return;
+                                }
+                                if (window.APHeaderBellNotif && typeof window.APHeaderBellNotif.setPanelOpen === 'function') {
+                                    window.APHeaderBellNotif.setPanelOpen(false);
+                                }
+                                var overlay = _ensureConfirmEl();
+                                var prevFocus = document.activeElement;
+                                var iconEl = document.getElementById('apConfirmIcon');
+                                var titleEl = document.getElementById('apConfirmTitle');
+                                var msgEl = document.getElementById('apConfirmMsg');
+                                var cancelBtn = document.getElementById('apConfirmCancelBtn');
+                                var okBtn = document.getElementById('apConfirmOkBtn');
+
+                                var isDanger = opts.danger === true || opts.type === 'danger';
+                                var isAlertOnly = opts.alertOnly === true || opts.cancelText === null;
+                                overlay.classList.toggle('is-danger', isDanger);
+
+                                var defaultSvg = isDanger
+                                    ? '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>'
+                                    : '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+                                if (iconEl) {
+                                    iconEl.innerHTML = opts.iconHtml ? opts.iconHtml : (opts.icon ? _escConfirm(opts.icon) : defaultSvg);
+                                }
+                                if (titleEl) titleEl.textContent = opts.title || 'Xác nhận thao tác';
+                                if (msgEl) {
+                                    if (opts.allowHtml) {
+                                        msgEl.innerHTML = String(opts.message || '');
+                                    } else {
+                                        msgEl.textContent = String(opts.message || '');
+                                    }
+                                    msgEl.style.display = opts.message ? '' : 'none';
+                                }
+                                if (cancelBtn) {
+                                    cancelBtn.textContent = opts.cancelText || 'Hủy bỏ';
+                                    cancelBtn.style.display = isAlertOnly ? 'none' : '';
+                                }
+                                if (okBtn) {
+                                    okBtn.textContent = opts.confirmText || (isAlertOnly ? 'Đã hiểu' : 'Xác nhận');
+                                }
+
+                                var settled = false;
+                                function onKeyDown(e) {
+                                    if (e.key === 'Escape') {
+                                        e.preventDefault();
+                                        finish(false);
+                                    } else if (e.key === 'Tab') {
+                                        var focusables = isAlertOnly ? [okBtn] : [cancelBtn, okBtn];
+                                        var idx = focusables.indexOf(document.activeElement);
+                                        if (e.shiftKey) {
+                                            if (idx <= 0) {
+                                                e.preventDefault();
+                                                focusables[focusables.length - 1].focus();
+                                            }
+                                        } else {
+                                            if (idx === focusables.length - 1) {
+                                                e.preventDefault();
+                                                focusables[0].focus();
+                                            }
+                                        }
+                                    }
+                                }
+                                function onBackdropClick(e) {
+                                    if (e.target === overlay) finish(false);
+                                }
+                                function onCancelClick() { finish(false); }
+                                function onOkClick() { finish(true); }
+
+                                function finish(confirmed) {
+                                    if (settled) return;
+                                    settled = true;
+                                    _confirmState = null;
+                                    document.removeEventListener('keydown', onKeyDown, true);
+                                    overlay.removeEventListener('click', onBackdropClick);
+                                    if (cancelBtn) cancelBtn.removeEventListener('click', onCancelClick);
+                                    if (okBtn) okBtn.removeEventListener('click', onOkClick);
+                                    overlay.classList.remove('is-open');
+                                    if (window.APScrollLock) window.APScrollLock.unlock('ap-confirm');
+                                    try {
+                                        if (prevFocus && typeof prevFocus.focus === 'function' && document.contains(prevFocus)) {
+                                            prevFocus.focus({ preventScroll: true });
+                                        }
+                                    } catch (err) {}
+                                    if (confirmed && typeof opts.onConfirm === 'function') {
+                                        try { opts.onConfirm(); } catch (err) {}
+                                    } else if (!confirmed && typeof opts.onCancel === 'function') {
+                                        try { opts.onCancel(); } catch (err) {}
+                                    }
+                                    resolve(Boolean(confirmed));
+                                }
+
+                                _confirmState = { finish: finish };
+                                document.addEventListener('keydown', onKeyDown, true);
+                                overlay.addEventListener('click', onBackdropClick);
+                                if (cancelBtn) cancelBtn.addEventListener('click', onCancelClick);
+                                if (okBtn) okBtn.addEventListener('click', onOkClick);
+                                if (window.APScrollLock) window.APScrollLock.lock('ap-confirm');
+                                requestAnimationFrame(function () {
+                                    overlay.classList.add('is-open');
+                                    try { (okBtn || cancelBtn).focus({ preventScroll: true }); } catch (err) {}
+                                });
+                            });
+                        };
+                        window.showConfirm = window.APConfirm;
+                        window.showCustomConfirm = window.APConfirm;
+                    }
+
+                    if (!window.triggerNavProgress) {
+                        var _navProgTimers = [];
+                        function _clearNavProgTimers() {
+                            while (_navProgTimers.length) {
+                                clearTimeout(_navProgTimers.pop());
+                            }
+                        }
+                        function _getNavProgBar() {
+                            var bar = document.getElementById('aphim-nav-progress');
+                            if (!bar && document.body) {
+                                bar = document.createElement('div');
+                                bar.id = 'aphim-nav-progress';
+                                document.body.appendChild(bar);
+                            }
+                            return bar;
+                        }
+                        window.triggerNavProgress = function () {
+                            var bar = _getNavProgBar();
+                            if (!bar) return;
+                            _clearNavProgTimers();
+                            bar.style.transition = 'none';
+                            bar.style.opacity = '1';
+                            bar.style.transform = 'scaleX(0.08)';
+                            requestAnimationFrame(function () {
+                                bar.style.transition = '';
+                                bar.style.transform = 'scaleX(0.42)';
+                                _navProgTimers.push(setTimeout(function () {
+                                    bar.style.transform = 'scaleX(0.76)';
+                                }, 180));
+                                _navProgTimers.push(setTimeout(function () {
+                                    bar.style.transform = 'scaleX(0.88)';
+                                }, 720));
+                                _navProgTimers.push(setTimeout(function () {
+                                    if (typeof window.completeNavProgress === 'function') window.completeNavProgress();
+                                }, 8000));
+                            });
+                        };
+                        window.completeNavProgress = function () {
+                            var bar = document.getElementById('aphim-nav-progress');
+                            if (!bar) return;
+                            _clearNavProgTimers();
+                            if (bar.style.opacity !== '1' && (!bar.style.transform || bar.style.transform === 'scaleX(0)')) return;
+                            bar.style.transition = '';
+                            bar.style.transform = 'scaleX(1)';
+                            _navProgTimers.push(setTimeout(function () {
+                                bar.style.opacity = '0';
+                                _navProgTimers.push(setTimeout(function () {
+                                    bar.style.transition = 'none';
+                                    bar.style.transform = 'scaleX(0)';
+                                }, 200));
+                            }, 110));
+                        };
+                    }
+                })();
                 (function initAPHeaderBellNotif() {
                     if (window.APHeaderBellNotif) return;
 
@@ -446,9 +690,14 @@
                         if (!wrap || !wrap.classList || !wrap.classList.contains('nav-notif-list-wrap')) return;
                         if (!el._apFadeScrollBound) {
                             el._apFadeScrollBound = true;
+                            var fadeRaf = 0;
                             el.addEventListener('scroll', function () {
-                                var remain = el.scrollHeight - el.clientHeight - el.scrollTop;
-                                wrap.classList.toggle('has-more-below', remain > 10);
+                                if (fadeRaf) return;
+                                fadeRaf = window.requestAnimationFrame(function () {
+                                    fadeRaf = 0;
+                                    var remain = el.scrollHeight - el.clientHeight - el.scrollTop;
+                                    wrap.classList.toggle('has-more-below', remain > 10);
+                                });
                             }, { passive: true });
                         }
                         var remaining = el.scrollHeight - el.clientHeight - el.scrollTop;
@@ -556,7 +805,6 @@
                             panel.classList.add('is-open', 'opacity-100', 'visible', 'scale-100');
                             if (trigger) trigger.setAttribute('aria-expanded', 'true');
                             window.requestAnimationFrame(function () {
-                                alignPanelPosition(panel);
                                 syncScrollFade(document.getElementById('notifListContainer'));
                             });
                         } else {
@@ -801,14 +1049,16 @@
                                         '<div class="relative group nav-profile-dropdown" style="padding: 0; overflow: visible !important;">' +
                                         '<div class="ap-user-bar-trigger flex items-center gap-2.5 px-2 py-1 rounded-full cursor-pointer transition-all duration-200" style="user-select: none;" title="' + safeDisplayName + '" onclick="window.toggleUserNavDropdown(event)">' +
                                         avatarHtml +
+                                        '<span class="ap-user-name-wrap" style="display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:126px;">' +
                                         '<span class="ap-user-name-text" title="' + safeDisplayName + '" style="font-size: 13.5px; font-weight: 800; font-family: \'Be Vietnam Pro\', system-ui, sans-serif; letter-spacing: -0.01em; white-space: nowrap; max-width: 126px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;">' +
                                         safeDisplayName +
+                                        '</span>' +
                                         '</span>' +
                                         '<svg class="ap-user-chevron-icon" style="width:14px; height:14px; flex-shrink:0; transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s ease; display:block;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">' +
                                         '<path d="m6 9 6 6 6-6"/>' +
                                         '</svg>' +
                                         '</div>' +
-                                        '<div class="ap-user-dropdown-menu" style="position:absolute; right:0; top:calc(100% + 12px); opacity:0; visibility:hidden; transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s; z-index:999999; transform: scale(0.95) translateY(-6px); transform-origin: top right; width:280px; background:#1e2235; border:1px solid rgba(255,255,255,0.12); border-radius:20px; box-shadow:0 20px 60px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.04); padding:20px 16px 16px 16px; backdrop-filter:blur(30px); -webkit-backdrop-filter:blur(30px);">' +
+                                        '<div class="ap-user-dropdown-menu" style="position:absolute; right:0; top:calc(100% + 12px); opacity:0; visibility:hidden; transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s; z-index:var(--z-dropdown, 10002); transform: scale(0.95) translateY(-6px); transform-origin: top right; width:280px; background:#1e2235; border:1px solid rgba(255,255,255,0.12); border-radius:20px; box-shadow:0 20px 60px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.04); padding:20px 16px 16px 16px; backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);">' +
                                         '<div style="display:flex; align-items:center; gap:8px; padding:0 4px; margin-bottom:16px;">' +
                                         '<span class="ap-dropdown-user-name" onclick="window.navigateToProfileTab(\'account\', event)" style="color:#ffffff; font-size:16.5px; font-weight:900; font-family:\'Montserrat\', \'Oswald\', \'Be Vietnam Pro\', system-ui, sans-serif !important; letter-spacing:0.03em !important; text-transform:none !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:180px; display:inline-block; cursor:pointer;" title="' + safeDisplayName + '">' + safeDisplayName + '</span>' +
                                         '<span class="ap-vip-modern-badge" title="Thành viên VIP" style="display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">' +
@@ -1142,8 +1392,20 @@
                             document.addEventListener('click', closeDropdownsOutside);
                             document.addEventListener('touchend', closeDropdownsOutside, { passive: true });
                             document.addEventListener('keydown', function (e) {
-                                if (e.key === 'Escape' && window.APHeaderBellNotif) {
+                                if (e.key !== 'Escape') return;
+                                if (window.APHeaderBellNotif) {
                                     window.APHeaderBellNotif.setPanelOpen(false);
+                                }
+                                document.querySelectorAll('.nav-profile-dropdown.is-open').forEach(function (dropdown) {
+                                    dropdown.classList.remove('is-open');
+                                });
+                                var drawer = document.getElementById('sofa-mobile-drawer');
+                                if (drawer && drawer.classList.contains('open')) {
+                                    toggleMobileHeaderMenu(false);
+                                }
+                                var searchOverlay = document.getElementById('sofa-mobile-search-overlay');
+                                if (searchOverlay && searchOverlay.classList.contains('open')) {
+                                    closeMobileSearchOverlay();
                                 }
                             });
                         }
@@ -1155,9 +1417,29 @@
                     } catch (e) { }
                 })();
 
-    function toggleMobileHeaderMenu() {
+    function toggleMobileHeaderMenu(forceState) {
         const drawer = document.getElementById('sofa-mobile-drawer');
-        if (drawer) drawer.classList.toggle('open');
+        if (!drawer) return;
+        const nextOpen = (typeof forceState === 'boolean') ? forceState : !drawer.classList.contains('open');
+        const content = drawer.querySelector('.mobile-drawer-content');
+        if (content) {
+            content.style.transform = '';
+            content.style.transition = '';
+        }
+        drawer.style.opacity = '';
+        drawer.classList.remove('is-swiping');
+        if (nextOpen) {
+            closeMobileSearchOverlay();
+            if (window.APHeaderBellNotif) window.APHeaderBellNotif.setPanelOpen(false);
+            document.querySelectorAll('.nav-profile-dropdown.is-open').forEach(function (d) {
+                d.classList.remove('is-open');
+            });
+            drawer.classList.add('open');
+            if (window.APScrollLock) window.APScrollLock.lock('mobile-drawer');
+        } else {
+            drawer.classList.remove('open');
+            if (window.APScrollLock) window.APScrollLock.unlock('mobile-drawer');
+        }
     }
 
     function getMobileRecentSearches() {
@@ -1268,9 +1550,13 @@
         if (overlay.classList.contains('open')) {
             closeMobileSearchOverlay();
         } else {
+            const drawer = document.getElementById('sofa-mobile-drawer');
+            if (drawer && drawer.classList.contains('open')) toggleMobileHeaderMenu(false);
+            if (window.APHeaderBellNotif) window.APHeaderBellNotif.setPanelOpen(false);
             renderMobileRecentSearches();
             overlay.classList.add('open');
             if (backdrop) backdrop.classList.add('open');
+            if (window.APScrollLock) window.APScrollLock.lock('mobile-search');
             const input = overlay.querySelector('.sofa-mobile-search-input-field');
             if (input) {
                 syncMobileSearchQueryState(input);
@@ -1294,6 +1580,7 @@
             if (input) input.blur();
         }
         if (backdrop) backdrop.classList.remove('open');
+        if (window.APScrollLock) window.APScrollLock.unlock('mobile-search');
         if (typeof window.__apHideAllSuggestPanels === 'function') {
             window.__apHideAllSuggestPanels();
         }
@@ -1324,10 +1611,6 @@
     }
 
     (function () {
-        if ('scrollRestoration' in history) {
-            history.scrollRestoration = 'manual';
-        }
-
         let ticking = false;
         let lastAppliedHeaderState = null;
 
@@ -1426,20 +1709,13 @@
                 link.href = '/reels';
                 link.as = 'document';
                 document.head.appendChild(link);
-                if (window.fetch) {
-                    fetch('/reels', { priority: 'low' }).catch(function () { });
-                }
             } catch (e) { }
         }
 
         function triggerNavProgress() {
-            var bar = document.getElementById('aphim-nav-progress');
-            if (!bar) return;
-            bar.style.display = 'block';
-            bar.style.width = '30%';
-            setTimeout(function () {
-                if (bar) bar.style.width = '88%';
-            }, 50);
+            if (typeof window.triggerNavProgress === 'function') {
+                window.triggerNavProgress();
+            }
         }
 
         function setupInstantReelsInteraction() {
@@ -1487,26 +1763,19 @@
                 var t = e.target;
                 var a = (t && t.closest) ? t.closest('a[href]') : null;
                 if (!a) return;
-                if (a.target === '_blank' || a.hasAttribute('download') || a.getAttribute('rel') === 'external') return;
+                if (a.target === '_blank' || a.hasAttribute('download') || a.getAttribute('rel') === 'external' || a.hasAttribute('data-no-progress')) return;
                 var href = a.getAttribute('href') || '';
                 if (!href || href.charAt(0) === '#' || /^(javascript:|mailto:|tel:)/i.test(href)) return;
                 if (/^https?:\/\//i.test(href) && href.indexOf(location.origin) !== 0) return;
+                if (href.indexOf('/profile') === 0 && location.pathname === '/profile') return;
                 triggerNavProgress();
             });
 
-            // Khi quay lại bằng bfcache (back/forward), thanh có thể kẹt ở 88% → hoàn tất + ẩn.
+            // Khi quay lại bằng bfcache (back/forward), hoàn tất + ẩn thanh progress GPU.
             window.addEventListener('pageshow', function () {
-                var bar = document.getElementById('aphim-nav-progress');
-                if (!bar || bar.style.display !== 'block') return;
-                bar.style.width = '100%';
-                setTimeout(function () {
-                    bar.style.opacity = '0';
-                    setTimeout(function () {
-                        bar.style.display = 'none';
-                        bar.style.width = '0%';
-                        bar.style.opacity = '';
-                    }, 240);
-                }, 90);
+                if (typeof window.completeNavProgress === 'function') {
+                    window.completeNavProgress();
+                }
             });
         }
         if (document.readyState === 'loading') {

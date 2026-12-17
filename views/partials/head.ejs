@@ -1,5 +1,5 @@
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <link rel="preload" as="image" href="/logo-aphim1.webp" type="image/webp" fetchpriority="high">
 
@@ -15,6 +15,7 @@
 <link rel="dns-prefetch" href="https://img.ophim.live">
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <link rel="dns-prefetch" href="https://wsrv.nl">
+<meta name="theme-color" id="aphim-theme-color" content="#f5f0e6">
 <script>
     (function () {
         try {
@@ -26,56 +27,92 @@
             // Mặc định cho người dùng mới lần đầu vào: Nền Kem Sáng (light-mode)
             // Nếu người dùng đã từng chuyển sang 'dark': Giữ nguyên Dark Mode
             // Nếu người dùng chọn 'light': Giữ nguyên Light Mode
+            var themeMeta = document.getElementById('aphim-theme-color') || document.querySelector('meta[name="theme-color"]');
             if (savedTheme === 'dark') {
                 document.documentElement.classList.remove('light-mode');
+                if (themeMeta) themeMeta.setAttribute('content', '#0b0c10');
             } else {
                 document.documentElement.classList.add('light-mode');
+                if (themeMeta) themeMeta.setAttribute('content', '#f5f0e6');
             }
 
             // ⚡ Chống chớp / giật nút Đăng nhập khi người dùng đã đăng nhập tài khoản
             var rawUser = localStorage.getItem('cinestream_user') || localStorage.getItem('A Phim_user') || localStorage.getItem('user');
-            var token = localStorage.getItem('cinestream_token');
+            var token = localStorage.getItem('cinestream_token') || localStorage.getItem('cinestream_refresh_token');
             if (rawUser && token) {
                 document.documentElement.classList.add('user-logged-in');
             } else {
                 document.documentElement.classList.add('user-guest');
             }
 
-            // ⚡ Chuyển động vào trang mượt (fade-in): thêm class TRƯỚC khi body paint
-            // để không chớp. Tắt JS → không có class → nội dung hiện bình thường (graceful).
-            document.documentElement.classList.add('aphim-enter');
-            // Gỡ class ngay khi fade xong: không giữ transform identity (fill:both) để
-            // tránh tạo containing block vĩnh viễn cho modal/player position:fixed bên trong main.
-            document.addEventListener('animationend', function (e) {
-                if (e.animationName === 'aphim-page-enter' || e.animationName === 'aphim-page-enter-fade') {
-                    document.documentElement.classList.remove('aphim-enter');
-                }
-            });
-
-            // ⚡ Chống phóng to / thu nhỏ toàn trang (pinch-zoom + multi-touch) trên iOS Safari & Mobile WebView
-            if (typeof document !== 'undefined') {
-                var blockZoomGesture = function (e) { e.preventDefault(); };
-                document.addEventListener('gesturestart', blockZoomGesture, { passive: false });
-                document.addEventListener('gesturechange', blockZoomGesture, { passive: false });
-                document.addEventListener('gestureend', blockZoomGesture, { passive: false });
-                document.addEventListener('touchstart', function (e) {
-                    if (e.touches && e.touches.length > 1) {
-                        var t = e.target;
-                        if (!t || !t.closest || !t.closest('video, .art-video-player, .plyr')) {
-                            e.preventDefault();
-                        }
+            // ⚡ Chuyển động vào trang mượt: dùng Native MPA View Transitions nếu trình duyệt hỗ trợ,
+            // ngược lại fallback sang CSS fade-in aphim-enter (không chạy trùng 2 animation).
+            var hasMpaViewTransition = (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('view-transition-name', 'none') && ('onpagereveal' in window));
+            if (!hasMpaViewTransition) {
+                document.documentElement.classList.add('aphim-enter');
+                document.addEventListener('animationend', function (e) {
+                    if (e.animationName === 'aphim-page-enter' || e.animationName === 'aphim-page-enter-fade') {
+                        document.documentElement.classList.remove('aphim-enter');
                     }
-                }, { passive: false });
+                });
             }
         } catch (e) { }
     })();
 </script>
 <style id="aphim-page-enter-css">
-    /* ── APhim Page Entry Transition ──
-       Vào trang mượt (fade + nâng nhẹ) thay vì nhảy cứng. Scope vào nội dung
-       chính (main + hero desktop trang chủ), KHÔNG đụng header fixed / modal /
-       progress bar. Kết thúc transform:none để không tạo containing block vĩnh
-       viễn. Chạy cho cả dark + cream (chỉ opacity/transform, không màu). */
+    /* ── Critical Light Mode Paint Guard (0ms no dark flash before light-mode.css) ── */
+    html.light-mode,
+    html.light-mode body {
+        background-color: #f5f0e6 !important;
+        background: #f5f0e6 !important;
+        color: #1c1917 !important;
+    }
+    /* ── Critical Header Bell & Dropdown CLS Lock (prevents FCP shift while header-bell-notif.css defers) ── */
+    html.user-logged-in #authContainer > #navNotificationWrapper {
+        display: none !important;
+    }
+    .nav-bell-trigger {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .nav-bell-icon {
+        width: 20px;
+        height: 20px;
+    }
+    #navNotifPanel.nav-notif-dropdown {
+        position: absolute;
+        top: calc(100% + 10px);
+        right: 0;
+        pointer-events: none;
+    }
+    /* ── Native Cross-Document View Transitions (MPA 60fps 160ms crossfade, header pinned) ── */
+    @view-transition {
+        navigation: auto;
+    }
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation-duration: 160ms;
+        animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    header#sofa-header {
+        view-transition-name: aphim-header;
+    }
+    ::view-transition-group(aphim-header) {
+        animation-duration: 0s;
+        z-index: 9999;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        ::view-transition-old(root),
+        ::view-transition-new(root) {
+            animation-duration: 0.01ms !important;
+        }
+    }
+    /* ── APhim Page Entry Transition (Fallback khi trình duyệt chưa hỗ trợ MPA View Transitions) ── */
     @keyframes aphim-page-enter {
         from { opacity: 0; transform: translateY(8px); }
         to   { opacity: 1; transform: none; }
@@ -88,12 +125,9 @@
     html.aphim-enter:not(.aphim-splash-active) body > section#desktopHeroShowcase {
         animation: aphim-page-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
-    /* Trang xem phim: chỉ fade opacity (không transform) để player/sticky ổn định tức thì */
     html.aphim-enter:not(.aphim-splash-active) body.page-watch > main {
         animation: aphim-page-enter-fade 0.22s ease both;
     }
-    /* Reduced-motion: bỏ chuyển động nâng (translateY) gây chóng mặt, nhưng vẫn
-       giữ fade opacity nhẹ nhàng (không phải motion tiền đình) để vào trang vẫn mượt. */
     @media (prefers-reduced-motion: reduce) {
         html.aphim-enter:not(.aphim-splash-active) body > main,
         html.aphim-enter:not(.aphim-splash-active) body.page-watch > main,
@@ -323,37 +357,34 @@
 
         <!-- Favicon & PWA Manifest -->
         <link rel="manifest" href="/manifest.json">
-        <meta name="theme-color" content="#0b0c10">
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
         <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
         <link rel="icon" href="/favicon.ico" sizes="any">
 
-        <!-- TailwindCSS + Material Icons + Custom Styles -->
+        <!-- TailwindCSS + Header Shell + Trimmed Google Fonts & Deferred Non-Critical CSS -->
         <link rel="stylesheet" href="/css/tailwind.min.css?v=25">
+        <link rel="stylesheet" href="/css/header-shell.css?v=20261217h1">
+        <link rel="stylesheet" href="/css/bottom-nav.css?v=20261129f" media="(max-width: 1023px)">
         <link rel="stylesheet"
-            href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Playfair+Display:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;600;700&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=Nunito:wght@700;800;900&family=Montserrat:wght@800;900&family=Oswald:wght@700&display=swap"
-            media="print" data-defer-css="1">
-        <noscript>
-            <link rel="stylesheet"
-                href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Playfair+Display:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;600;700&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=Nunito:wght@700;800;900&family=Montserrat:wght@800;900&family=Oswald:wght@700&display=swap">
-        </noscript>
+            href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=Nunito:wght@700;800;900&family=Montserrat:wght@800;900&family=Dancing+Script:wght@700&display=swap"
+            media="print" onload="this.media='all'" data-defer-css="1">
         <link rel="stylesheet"
             href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined|Material+Icons+Round|Material+Icons&display=swap"
-            media="print" data-defer-css="1">
+            media="print" onload="this.media='all'" data-defer-css="1">
+        <link rel="stylesheet" href="/css/noel-theme.css?v=20261217h1" media="print" onload="this.media='all'" data-defer-css="1">
+        <link rel="stylesheet" href="/css/header-bell-notif.css?v=20261217bell4" media="print" onload="this.media='all'" data-defer-css="1">
+        <link rel="stylesheet" href="/css/material-icons-fix.css?v=21" media="print" onload="this.media='all'" data-defer-css="1">
+        <link rel="stylesheet" href="/css/avatar-frames.css?v=100" media="print" onload="this.media='all'" data-defer-css="1">
         <noscript>
             <link rel="stylesheet"
+                href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=Nunito:wght@700;800;900&family=Montserrat:wght@800;900&family=Dancing+Script:wght@700&display=swap">
+            <link rel="stylesheet"
                 href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined|Material+Icons+Round|Material+Icons&display=swap">
-        </noscript>
-
-        <link rel="stylesheet" href="/css/navigation-modern.css?v=21">
-        <link rel="stylesheet" href="/css/navigation-pill-v2.css?v=21">
-        <link rel="stylesheet" href="/css/nav-desktop-v2.css?v=64">
-        <link rel="stylesheet" href="/css/bottom-nav.css?v=20261129f">
-        <link rel="stylesheet" href="/css/material-icons-fix.css?v=21" media="print" data-defer-css="1">
-        <link rel="stylesheet" href="/css/avatar-frames.css?v=100" media="print" data-defer-css="1">
-        <noscript>
+            <link rel="stylesheet" href="/css/noel-theme.css?v=20261217h1">
+            <link rel="stylesheet" href="/css/header-bell-notif.css?v=20261217bell4">
             <link rel="stylesheet" href="/css/material-icons-fix.css?v=21">
+            <link rel="stylesheet" href="/css/avatar-frames.css?v=100">
         </noscript>
 
         <style>
@@ -378,7 +409,6 @@
                 -webkit-font-smoothing: antialiased;
                 -moz-osx-font-smoothing: grayscale;
                 overflow-x: hidden !important;
-                overflow-x: clip !important;
                 width: 100% !important;
                 max-width: 100vw !important;
             }
@@ -393,10 +423,15 @@
             body {
                 padding-top: 64px !important;
                 overflow-x: hidden !important;
-                overflow-x: clip !important;
                 width: 100% !important;
                 max-width: 100vw !important;
                 position: relative !important;
+            }
+
+            @supports (overflow-x: clip) {
+                html, body {
+                    overflow-x: clip !important;
+                }
             }
 
             /* Only pages with full-bleed top banner have 0px body padding */
@@ -641,9 +676,6 @@
                     -webkit-text-size-adjust: 100% !important;
                     overscroll-behavior-x: none !important;
                 }
-                body *:not(input[type="range"]):not(video):not(.plyr__progress):not(.plyr__progress *):not(.art-video-player):not(.art-video-player *):not(.cinema-hot-stage-mobile):not(.cinema-hot-stage-mobile *) {
-                    touch-action: manipulation;
-                }
                 #comments-section,
                 #comments-section *,
                 #ap-emoji-portal-sheet,
@@ -675,16 +707,22 @@
         </style>
         <link rel="stylesheet" href="/css/movie-cards-v2.css?v=10038">
         <link rel="stylesheet" href="/css/light-mode.css?v=20261217h1">
-        <link rel="stylesheet" href="/css/toast-system.css?v=20261217t2">
-        <link rel="stylesheet" href="/css/profile-banner-aura.css?v=20261217t2">
-        <link rel="stylesheet" href="/css/playlist-modal.css?v=20261017" media="print" data-defer-css="1">
-        <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20261205" media="print" data-defer-css="1">
+        <link rel="stylesheet" href="/css/toast-system.css?v=20261217t2" media="print" onload="this.media='all'" data-defer-css="1">
+        <link rel="stylesheet" href="/css/profile-banner-aura.css?v=20261217t2" media="print" onload="this.media='all'" data-defer-css="1">
+        <link rel="stylesheet" href="/css/playlist-modal.css?v=20261017" media="print" onload="this.media='all'" data-defer-css="1">
+        <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20261205" media="print" onload="this.media='all'" data-defer-css="1">
+        <noscript>
+            <link rel="stylesheet" href="/css/toast-system.css?v=20261217t2">
+            <link rel="stylesheet" href="/css/profile-banner-aura.css?v=20261217t2">
+            <link rel="stylesheet" href="/css/playlist-modal.css?v=20261017">
+            <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20261205">
+        </noscript>
         <script src="/js/config.js?v=20261205" defer></script>
         <script src="/js/toast-system.js?v=20261217t1" defer></script>
         <script src="/js/bilingual-slugs.js?v=20261212seo" defer></script>
-        <script src="/js/aphim-core-api.js?v=20261205" defer></script>
-        <script src="/js/nav-instant-suggest.js?v=10009" defer></script>
-        <!-- ⚡ Next-Gen Speculation Rules API (Chrome / Android 0ms Instant Navigation) -->
+        <script src="/js/aphim-core-api.js?v=20261217a" defer></script>
+        <script src="/js/nav-instant-suggest.js?v=20261217a" defer></script>
+        <!-- ⚡ Next-Gen Speculation Rules API (Chrome / Android 0ms Instant Navigation: Prefetch + Prerender) -->
         <script type="speculationrules">
         {
           "prefetch": [
@@ -692,46 +730,61 @@
               "source": "document",
               "where": {
                 "and": [
-                  { "href_matches": "/phim/*" },
-                  { "not": { "href_matches": "/api/*" } }
+                  {
+                    "or": [
+                      { "href_matches": "/phim/*" },
+                      { "href_matches": "/xem-phim/*" },
+                      { "href_matches": "/phim-song-ngu*" },
+                      { "href_matches": "/phim-bo*" },
+                      { "href_matches": "/phim-le*" },
+                      { "href_matches": "/phim-chieu-rap*" },
+                      { "href_matches": "/phim-moi-cap-nhat*" },
+                      { "href_matches": "/hoat-hinh*" },
+                      { "href_matches": "/tv-shows*" },
+                      { "href_matches": "/the-loai*" },
+                      { "href_matches": "/quoc-gia*" },
+                      { "href_matches": "/chu-de*" },
+                      { "href_matches": "/nam-phat-hanh*" },
+                      { "href_matches": "/az-list*" },
+                      { "href_matches": "/danh-sach*" },
+                      { "href_matches": "/search*" },
+                      { "href_matches": "/profile*" },
+                      { "href_matches": "/phim-ngan*" },
+                      { "href_matches": "/reels*" },
+                      { "href_matches": "/lien-he*" },
+                      { "href_matches": "/tai-app*" }
+                    ]
+                  },
+                  { "not": { "href_matches": "/api/*" } },
+                  { "not": { "href_matches": "*logout*" } }
                 ]
               },
               "eagerness": "moderate"
-            },
+            }
+          ],
+          "prerender": [
             {
               "source": "document",
               "where": {
                 "and": [
-                  { "href_matches": "/xem-phim/*" },
-                  { "not": { "href_matches": "/api/*" } }
+                  {
+                    "or": [
+                      { "href_matches": "/phim/*" },
+                      { "href_matches": "/xem-phim/*" },
+                      { "href_matches": "/phim-bo*" },
+                      { "href_matches": "/phim-le*" },
+                      { "href_matches": "/phim-chieu-rap*" },
+                      { "href_matches": "/phim-song-ngu*" },
+                      { "href_matches": "/the-loai*" },
+                      { "href_matches": "/quoc-gia*" },
+                      { "href_matches": "/danh-sach*" }
+                    ]
+                  },
+                  { "not": { "href_matches": "/api/*" } },
+                  { "not": { "href_matches": "*logout*" } }
                 ]
               },
-              "eagerness": "moderate"
-            },
-            {
-              "source": "document",
-              "where": {
-                "href_matches": "/phim-song-ngu*"
-              },
-              "eagerness": "moderate"
-            },
-            {
-              "source": "document",
-              "where": {
-                "or": [
-                  { "href_matches": "/phim-bo*" },
-                  { "href_matches": "/phim-le*" },
-                  { "href_matches": "/phim-chieu-rap*" },
-                  { "href_matches": "/the-loai*" },
-                  { "href_matches": "/quoc-gia*" },
-                  { "href_matches": "/chu-de*" },
-                  { "href_matches": "/nam-phat-hanh*" },
-                  { "href_matches": "/az-list*" },
-                  { "href_matches": "/phim-ngan*" },
-                  { "href_matches": "/reels*" }
-                ]
-              },
-              "eagerness": "moderate"
+              "eagerness": "conservative"
             }
           ]
         }

@@ -1,7 +1,7 @@
 <style>
     footer.aphim-footer {
         position: relative !important;
-        background-image: url('https://beam-images.warnermediacdn.com/2024-03/leadimage_background_hotd_eng_0.jpg?host=wbd-dotcom-drupal-prd-us-east-1.s3.amazonaws.com&w=1920') !important;
+        background-color: #0b0d13 !important;
         background-size: cover !important;
         background-position: center center !important;
         background-repeat: no-repeat !important;
@@ -11,6 +11,10 @@
         overflow: hidden !important;
         padding-top: 2.75rem !important;
         padding-bottom: 2.5rem !important;
+    }
+
+    footer.aphim-footer.has-footer-bg {
+        background-image: var(--aphim-footer-bg) !important;
     }
 
     footer.aphim-footer::before {
@@ -686,7 +690,7 @@
     const _hideTvActivate = (typeof tvPausePairing !== 'undefined' && tvPausePairing) || (typeof tvMaintenanceMode !== 'undefined' && tvMaintenanceMode);
 %>
 
-<footer class="aphim-footer relative overflow-hidden text-gray-400">
+<footer id="sofaFooter" class="aphim-footer relative overflow-hidden text-gray-400" data-footer-bg="https://beam-images.warnermediacdn.com/2024-03/leadimage_background_hotd_eng_0.jpg?host=wbd-dotcom-drupal-prd-us-east-1.s3.amazonaws.com&w=1920">
     <div class="app-container relative z-10">
 
         <!-- TIER 1: Brand Logo + Social Icons -->
@@ -911,19 +915,19 @@
     </div>
 </footer>
 
-<div id="aphim-guide-overlay" onclick="if(event.target===this)aphimCloseGuide()"
-    style="display:none;position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,0.88);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;">
+<div id="aphim-guide-overlay" role="dialog" aria-modal="true" aria-label="Hướng dẫn cài đặt APhim" onclick="if(event.target===this)aphimCloseGuide()"
+    style="display:none;position:fixed;inset:0;z-index:var(--z-modal, 20000);background:rgba(5,7,14,0.82);align-items:center;justify-content:center;padding:16px;">
     <div
         style="position:relative;width:100%;max-width:460px;background:#0d0f1a;border:1px solid rgba(255,255,255,0.1);border-radius:16px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.8);">
         <div
-            style="display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid rgba(255,255,255,0.07);background:rgba(0,0,0,0.25);">
+            style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px 10px 18px;border-bottom:1px solid rgba(255,255,255,0.07);background:rgba(0,0,0,0.25);">
             <span
                 style="font-size:0.82rem;font-weight:800;color:#fff;text-transform:uppercase;letter-spacing:0.06em;">Hướng
                 dẫn cài đặt APhim</span>
             <button type="button" onclick="aphimCloseGuide()" aria-label="Đóng hướng dẫn cài đặt" title="Đóng"
-                style="width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,0.08);border:none;cursor:pointer;color:#aaa;font-size:1rem;display:flex;align-items:center;justify-content:center;">✕</button>
+                style="width:40px;height:40px;min-width:40px;min-height:40px;border-radius:50%;background:rgba(255,255,255,0.08);border:none;cursor:pointer;color:#cbd5e1;font-size:1rem;display:flex;align-items:center;justify-content:center;">✕</button>
         </div>
-        <div style="padding:14px;overflow-y:auto;max-height:78vh;">
+        <div style="padding:14px;overflow-y:auto;max-height:78dvh;overscroll-behavior:contain;">
             <picture>
                 <source srcset="/quangcao/HD_cai_app.webp" type="image/webp" />
                 <img src="/quangcao/HD_cai_app.png" alt="Hướng dẫn cài đặt ứng dụng APhim" width="920" height="1380" loading="lazy"
@@ -936,16 +940,49 @@
 <script>
     function aphimOpenGuide() {
         var e = document.getElementById('aphim-guide-overlay');
-        if (e) { e.style.display = 'flex'; document.body.style.overflow = 'hidden'; }
+        if (e) {
+            e.style.display = 'flex';
+            if (window.APScrollLock) { window.APScrollLock.lock('guide-overlay'); }
+            else { document.body.style.overflow = 'hidden'; }
+        }
     }
     function aphimCloseGuide() {
         var e = document.getElementById('aphim-guide-overlay');
-        if (e) { e.style.display = 'none'; document.body.style.overflow = ''; }
+        if (e && e.style.display !== 'none') {
+            e.style.display = 'none';
+            if (window.APScrollLock) { window.APScrollLock.unlock('guide-overlay'); }
+            else { document.body.style.overflow = ''; }
+        }
     }
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') aphimCloseGuide(); });
+    (function lazyHydrateFooterBg() {
+        var f = document.getElementById('sofaFooter');
+        if (!f) return;
+        var bg = f.getAttribute('data-footer-bg');
+        if (!bg) return;
+        var applyBg = function () {
+            if (f.classList.contains('has-footer-bg')) return;
+            f.style.setProperty('--aphim-footer-bg', 'url("' + bg + '")');
+            f.classList.add('has-footer-bg');
+        };
+        if ('IntersectionObserver' in window) {
+            var io = new IntersectionObserver(function (entries) {
+                for (var i = 0; i < entries.length; i++) {
+                    if (entries[i].isIntersecting) {
+                        applyBg();
+                        io.disconnect();
+                        break;
+                    }
+                }
+            }, { rootMargin: '500px 0px' });
+            io.observe(f);
+        } else {
+            applyBg();
+        }
+    })();
 </script>
 
-<link rel="stylesheet" href="/css/floating-dock.css?v=20261217h1" media="print" data-defer-css="1">
+<link rel="stylesheet" href="/css/floating-dock.css?v=20261217h1" media="print" onload="this.media='all'" data-defer-css="1">
 <noscript><link rel="stylesheet" href="/css/floating-dock.css?v=20261217h1"></noscript>
 
 <div class="floating-dock-container" id="floatingDockContainer">
@@ -974,19 +1011,18 @@
     </button>
 </div>
 
-<script src="/js/floating-dock.js?v=209" defer></script>
-<script src="/js/section-swipe.js?v=100020" defer></script>
-<script src="/js/bottom-nav.js?v=20261129f" defer></script>
-<script src="/js/auth.js?v=232" defer></script>
-<script src="/js/auth-modal.js?v=227" defer></script>
+<script src="/js/floating-dock.js?v=20261217a" defer></script>
+<script src="/js/section-swipe.js?v=20261217a" defer></script>
+<script src="/js/bottom-nav.js?v=20261217w4" defer></script>
+<script src="/js/auth.js?v=20261217w4" defer></script>
+<script src="/js/auth-modal.js?v=20261217w4" defer></script>
 <script src="/js/telegram-welcome.js?v=20261212tg1" defer></script>
-<script src="/js/user-ui.js?v=20261217bell5" defer></script>
+<script src="/js/user-ui.js?v=20261217w4" defer></script>
 <script src="/js/realtime-sync.js?v=20261217bell5" defer></script>
 <script src="/js/profile-banner-aura.js?v=20261207pro7" defer></script>
 <script src="/js/gamification-core.js?v=20261217t1" defer></script>
-<script src="/js/smooth-scroll.js?v=102" defer></script>
-<script src="/js/mobile-interaction-pro.js?v=20269" defer></script>
+<script src="/js/mobile-interaction-pro.js?v=20261217w4" defer></script>
 <% if (typeof activePage === 'undefined' || activePage !== 'tai-app') { %>
-<link rel="stylesheet" href="/css/catfish-banner.css?v=48" media="print" data-defer-css="1">
+<link rel="stylesheet" href="/css/catfish-banner.css?v=48" media="print" onload="this.media='all'" data-defer-css="1">
 <script src="/js/catfish-banner.js?v=20261209sc88" defer></script>
 <% } %>

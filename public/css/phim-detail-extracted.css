@@ -373,7 +373,7 @@
                 border: 1px solid rgba(255, 255, 255, 0.1) !important;
                 box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24) !important;
                 gap: 8px !important;
-                transition: transform 0.22s ease, box-shadow 0.22s ease !important;
+                transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease !important;
             }
             @media (min-width: 1024px) {
                 #versions-container .ap-version-card {
@@ -923,7 +923,7 @@
                     background-color: #facc15 !important;
                     background-image: linear-gradient(180deg, #fde047 0%, #facc15 56%, #f5b922 100%) !important;
                     box-shadow: 0 8px 20px -4px rgba(245, 158, 11, 0.48), 0 2px 6px rgba(0, 0, 0, 0.18), inset 0 -2px 4px rgba(180, 83, 9, 0.18) !important;
-                    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease, box-shadow 0.2s ease !important;
+                    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease !important;
                 }
                 body.page-phim-detail #watchNowBtn:hover,
                 html.light-mode body.page-phim-detail #watchNowBtn:hover,
@@ -1068,7 +1068,7 @@
                 user-select: none !important;
                 border-width: 1px !important;
                 border-style: solid !important;
-                transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+                transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
                 box-sizing: border-box !important;
                 white-space: nowrap !important;
             }
@@ -1491,18 +1491,18 @@
             /* Scrolled state */
             body.page-phim-detail #sofa-header.scrolled,
             body.page-phim-detail header#sofa-header.scrolled {
-                background: rgba(13, 18, 30, 0.9) !important;
-                backdrop-filter: blur(20px) saturate(180%) !important;
-                -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+                background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, transparent 55%), rgba(13, 18, 30, 0.96) !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
                 border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
                 box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55) !important;
             }
 
             html.light-mode body.page-phim-detail #sofa-header.scrolled,
             html.light-mode body.page-phim-detail header#sofa-header.scrolled {
-                background: rgba(245, 240, 230, 0.94) !important;
-                backdrop-filter: blur(20px) saturate(180%) !important;
-                -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+                background: rgba(248, 243, 234, 0.97) !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
                 border-bottom: 1px solid #e7e0d3 !important;
                 box-shadow: 0 4px 20px rgba(78, 64, 45, 0.08) !important;
             }
@@ -1723,7 +1723,7 @@
                 html.light-mode .custom-mobile-poster,
                 html:not(.light-mode) .custom-mobile-poster {
                     max-width: 196px !important;
-                    aspect-ratio: 10 / 13.8 !important;
+                    aspect-ratio: 2 / 3 !important;
                     margin: 80px auto 4px !important;
                     border-radius: 16px !important;
                     border: none !important;
@@ -2275,7 +2275,7 @@
                                 border: none !important;
                                 outline: none !important;
                                 text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6) !important;
-                                transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+                                transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease !important;
                             }
 
                             .cinematic-gold-btn * {
@@ -2571,3 +2571,34 @@
                                     min-height: 270px;
                                 }
                             }
+
+/* APHIM DETAIL GPU POLISH */
+.custom-mobile-poster,
+html.light-mode .custom-mobile-poster {
+    aspect-ratio: 2 / 3 !important;
+}
+#versions-container .ap-version-card,
+.ep-grid-btn,
+#episode-list button {
+    contain: layout style;
+}
+#versions-container .ap-version-card:active,
+.cinematic-gold-btn:active,
+body.page-phim-detail #watchNowBtn:active,
+.cinema-notice-btn:active {
+    transform: scale(0.96) !important;
+    transition-duration: 80ms !important;
+}
+@media (hover: none), (pointer: coarse) {
+    #versions-container .ap-version-card:hover,
+    body.page-phim-detail #watchNowBtn:hover,
+    .cinematic-gold-btn:hover {
+        transform: none !important;
+    }
+}
+@media (min-width: 1024px) {
+    .similar-movies-section {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 420px;
+    }
+}

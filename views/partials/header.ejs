@@ -1,7 +1,4 @@
 <%- include('splash-screen') %>
-<link rel="stylesheet" href="/css/noel-theme.css?v=20261217h1" />
-<link rel="stylesheet" href="/css/header-shell.css?v=20261217h1" />
-<link rel="stylesheet" href="/css/header-bell-notif.css?v=20261217bell4" />
 <style>
     #sofa-header .sofa-nav-item.tai-app-nav-link {
         display: inline-flex !important;
@@ -82,7 +79,7 @@
                 </button>
 
                 <div class="sofa-logo-box" id="sofaLogoBox">
-                    <a href="<%= (typeof activePage !== 'undefined' && activePage === 'phim-ngan') ? '/phim-ngan' : '/' %>" class="sofa-logo-link" id="sofaLogoLink" onclick="handleSofaLogoClick(event)" aria-label="<%= (typeof activePage !== 'undefined' && activePage === 'phim-ngan') ? 'APhim Phim Ngắn - Trang chủ' : 'APhim - Trang chủ xem phim online' %>">
+                    <a href="<%= (typeof activePage !== 'undefined' && activePage === 'phim-ngan') ? '/phim-ngan' : '/' %>" class="sofa-logo-link" id="sofaLogoLink" aria-label="<%= (typeof activePage !== 'undefined' && activePage === 'phim-ngan') ? 'APhim Phim Ngắn - Trang chủ' : 'APhim - Trang chủ xem phim online' %>">
                         <div class="sofa-logo-stack">
                             <picture class="sofa-logo-pic sofa-logo-main">
                                 <source srcset="/logo-aphim1.webp" type="image/webp" />
@@ -428,7 +425,7 @@
                         </div>
                     </div>
                 </div>
-                <a href="/profile" onclick="if(window.showAuthModal){ event.preventDefault(); showAuthModal('login'); }"
+                <a href="/profile" data-auth-required="login" data-no-progress="1" onclick="if(window.showAuthModal){ event.preventDefault(); showAuthModal('login'); }"
                     class="sofa-login-rect-btn">Đăng nhập</a>
             </div>
         </div>
@@ -686,7 +683,7 @@
 
 <div id="aphim-nav-progress"></div>
 
-<script src="/js/header-shell.js?v=20261217bell5" defer></script>
+<script src="/js/header-shell.js?v=20261217w4b" defer></script>
 
 <% if (typeof activePage === 'undefined' || (activePage !== 'phim-ngan' && activePage !== 'tai-app')) { %>
 <%- include('ads-cat') %>

@@ -71,49 +71,96 @@ window.switchMovieTab = switchMovieTab;
 /* === prewarmWatchAssets === */
 (function () {
                     var _prewarmed = false;
-                    function prewarmWatchAssets() {
+                    var _prefetchedDocs = {};
+                    function isSlowOrSaveData() {
+                        try {
+                            var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+                            if (!conn) return false;
+                            if (conn.saveData) return true;
+                            var eff = String(conn.effectiveType || '').toLowerCase();
+                            return eff === 'slow-2g' || eff === '2g';
+                        } catch (_) { return false; }
+                    }
+                    function appendHeadLink(rel, href, asType, crossOrigin) {
+                        if (!href) return;
+                        try {
+                            var link = document.createElement('link');
+                            link.rel = rel;
+                            link.href = href;
+                            if (asType) link.as = asType;
+                            if (crossOrigin) link.crossOrigin = crossOrigin;
+                            document.head.appendChild(link);
+                        } catch (_) { }
+                    }
+                    function prefetchWatchDocument(href) {
+                        if (!href || _prefetchedDocs[href] || isSlowOrSaveData()) return;
+                        _prefetchedDocs[href] = true;
+                        // Tránh duplicate fetch document nếu Speculation Rules đã lo trên Chromium
+                        var supportsSpec = false;
+                        try {
+                            supportsSpec = typeof HTMLScriptElement !== 'undefined' &&
+                                typeof HTMLScriptElement.supports === 'function' &&
+                                HTMLScriptElement.supports('speculationrules');
+                        } catch (_) {}
+                        if (!supportsSpec) {
+                            appendHeadLink('prefetch', href, 'document');
+                        }
+                    }
+                    function prewarmWatchAssets(e) {
+                        if (isSlowOrSaveData()) return;
+                        if (e && e.target) {
+                            var anchor = e.target.closest ? e.target.closest('a[href*="/xem-phim/"]') : null;
+                            if (anchor && anchor.href) prefetchWatchDocument(anchor.href);
+                        }
                         if (_prewarmed) return;
                         _prewarmed = true;
+                        var v = (window.__WATCH_ASSETS__ && typeof window.__WATCH_ASSETS__ === 'object') ? window.__WATCH_ASSETS__ : {};
+                        var watchCss = v.watchCss || '20261217gpu2';
+                        var watchJs = v.watchJs || '20261217shell1';
+                        var hlsJs = v.hlsJs || '1.5.20';
+                        var earlyJs = v.earlyJs || '20261217p1';
+                        // Preconnect stream origin sớm nhất có thể
+                        appendHeadLink('preconnect', 'https://p25.streamvsmov.com', null, 'anonymous');
                         var assets = [
-                            { href: '/css/watch-page.css?v=20261201a', as: 'style' },
-                            { href: '/js/watch.js?v=20261209', as: 'script' }
+                            { href: '/css/watch-page.css?v=' + encodeURIComponent(watchCss), as: 'style' },
+                            { href: '/js/watch-early-render.js?v=' + encodeURIComponent(earlyJs), as: 'script' },
+                            { href: '/js/hls.min.js?v=' + encodeURIComponent(hlsJs), as: 'script' },
+                            { href: '/js/watch.js?v=' + encodeURIComponent(watchJs), as: 'script' }
                         ];
                         assets.forEach(function (item) {
-                            try {
-                                var link = document.createElement('link');
-                                link.rel = 'prefetch';
-                                link.as = item.as;
-                                link.href = item.href;
-                                document.head.appendChild(link);
-                            } catch (e) { }
+                            appendHeadLink('prefetch', item.href, item.as);
                         });
+                        var watchBtn = document.getElementById('watchNowBtn');
+                        if (watchBtn && watchBtn.href) {
+                            prefetchWatchDocument(watchBtn.href);
+                        }
                     }
 
                     // Kích hoạt nạp trước tài nguyên xem phim KHI người dùng có ý định xem (Rê chuột hoặc chạm vào nút Xem Ngay hoặc Danh sách tập)
                     function attachIntentListeners() {
                         var watchBtn = document.getElementById('watchNowBtn');
                         if (watchBtn) {
-                            watchBtn.addEventListener('mouseenter', prewarmWatchAssets, { passive: true, once: true });
+                            watchBtn.addEventListener('pointerenter', prewarmWatchAssets, { passive: true, once: true });
                             watchBtn.addEventListener('touchstart', prewarmWatchAssets, { passive: true, once: true });
                         }
-                        var epDesktop = document.getElementById('episodes-desktop');
-                        if (epDesktop) {
-                            epDesktop.addEventListener('mouseenter', prewarmWatchAssets, { passive: true, once: true });
-                            epDesktop.addEventListener('touchstart', prewarmWatchAssets, { passive: true, once: true });
-                        }
+                        ['episodes-desktop', 'episodes-mobile', 'tab-panel-episodes'].forEach(function (id) {
+                            var container = document.getElementById(id);
+                            if (!container) return;
+                            container.addEventListener('pointerenter', prewarmWatchAssets, { passive: true, once: true });
+                            container.addEventListener('touchstart', prewarmWatchAssets, { passive: true, once: true });
+                            container.addEventListener('pointerover', function (ev) {
+                                var a = ev.target && ev.target.closest ? ev.target.closest('a[href*="/xem-phim/"]') : null;
+                                if (a && a.href) prefetchWatchDocument(a.href);
+                            }, { passive: true });
+                        });
                         var reviewBtn = document.getElementById('headerRatingBtn');
                         if (reviewBtn) {
                             var prefetchReview = function () {
-                                if (reviewBtn.dataset.prefetched) return;
+                                if (reviewBtn.dataset.prefetched || isSlowOrSaveData()) return;
                                 reviewBtn.dataset.prefetched = 'true';
-                                try {
-                                    var l = document.createElement('link');
-                                    l.rel = 'prefetch';
-                                    l.href = reviewBtn.href;
-                                    document.head.appendChild(l);
-                                } catch (_) {}
+                                appendHeadLink('prefetch', reviewBtn.href, 'document');
                             };
-                            reviewBtn.addEventListener('mouseenter', prefetchReview, { passive: true, once: true });
+                            reviewBtn.addEventListener('pointerenter', prefetchReview, { passive: true, once: true });
                             reviewBtn.addEventListener('touchstart', prefetchReview, { passive: true, once: true });
                         }
                     }

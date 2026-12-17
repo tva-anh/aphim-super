@@ -1137,11 +1137,15 @@ function attachSwipeHandler() {
     };
 
     // Touch Handlers (Mobile / Tablet)
+    let touchDragRaf = 0;
+    let pendingTouchDx = 0;
+
     heroEl.addEventListener('touchstart', (e) => {
         if (isInteractive(e.target)) return;
         startX = e.touches[0].clientX;
         startY = e.touches[0].clientY;
         swipeDir = null;
+        pendingTouchDx = 0;
         clearAutoReturnTimer();
     }, { passive: true });
 
@@ -1154,22 +1158,33 @@ function attachSwipeHandler() {
             swipeDir = Math.abs(dx) >= Math.abs(dy) ? 'h' : 'v';
         }
 
-        if (swipeDir === 'h') {
-            const currentImg = getActiveLayer();
-            const heroContent = document.getElementById('heroContent');
-            if (currentImg && Math.abs(dx) < 200) {
-                currentImg.style.transform = `translateZ(0) scale(1.02) translateX(${dx * 0.12}px)`;
-                currentImg.style.transition = 'none';
-            }
-            if (heroContent && Math.abs(dx) < 200) {
-                heroContent.style.transform = `translateZ(0) translateX(${dx * 0.16}px)`;
-                heroContent.style.transition = 'none';
+        if (swipeDir === 'h' && Math.abs(dx) < 200) {
+            pendingTouchDx = dx;
+            if (!touchDragRaf) {
+                touchDragRaf = requestAnimationFrame(() => {
+                    touchDragRaf = 0;
+                    if (swipeDir !== 'h') return;
+                    const currentImg = getActiveLayer();
+                    const heroContent = document.getElementById('heroContent');
+                    if (currentImg) {
+                        currentImg.style.transform = `translateZ(0) scale(1.02) translateX(${pendingTouchDx * 0.12}px)`;
+                        currentImg.style.transition = 'none';
+                    }
+                    if (heroContent) {
+                        heroContent.style.transform = `translateZ(0) translateX(${pendingTouchDx * 0.16}px)`;
+                        heroContent.style.transition = 'none';
+                    }
+                });
             }
         }
     }, { passive: true });
 
     heroEl.addEventListener('touchend', (e) => {
         if (isInteractive(e.target)) return;
+        if (touchDragRaf) {
+            cancelAnimationFrame(touchDragRaf);
+            touchDragRaf = 0;
+        }
         const dx = e.changedTouches[0].clientX - startX;
 
         const currentImg = getActiveLayer();
@@ -1184,6 +1199,7 @@ function attachSwipeHandler() {
         }
 
         if (swipeDir !== 'h' || Math.abs(dx) < 25) {
+            swipeDir = null;
             startAutoReturnTimer();
             return;
         }
@@ -1199,37 +1215,48 @@ function attachSwipeHandler() {
         swipeDir = null;
     }, { passive: true });
 
-    // Mouse & Pointer Drag Handlers (Desktop: Kéo chuột lướt phim siêu nhạy, nhận diện 100%)
-    heroEl.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0 && e.pointerType === 'mouse') return; // Chỉ nhận chuột trái hoặc touch/pen
-        if (isInteractive(e.target)) return;
-        
-        startX = e.clientX;
-        startY = e.clientY;
-        isDragging = true;
-        clearAutoReturnTimer();
-        heroEl.classList.add('is-dragging');
-        try { heroEl.setPointerCapture(e.pointerId); } catch(err) {}
-    });
+    // Mouse & Pointer Drag Handlers (Attach on pointerdown, detach on release + 1 rAF coalescing)
+    let ptrDragRaf = 0;
+    let pendingPtrDx = 0;
 
-    heroEl.addEventListener('pointermove', (e) => {
+    const handlePtrMove = (e) => {
         if (!isDragging) return;
         const dx = e.clientX - startX;
-        const currentImg = getActiveLayer();
-        const heroContent = document.getElementById('heroContent');
-        if (currentImg && Math.abs(dx) < 220) {
-            currentImg.style.transform = `translateZ(0) scale(1.02) translateX(${dx * 0.12}px)`;
-            currentImg.style.transition = 'none';
+        if (Math.abs(dx) >= 220) return;
+        pendingPtrDx = dx;
+        if (!ptrDragRaf) {
+            ptrDragRaf = requestAnimationFrame(() => {
+                ptrDragRaf = 0;
+                if (!isDragging) return;
+                const currentImg = getActiveLayer();
+                const heroContent = document.getElementById('heroContent');
+                if (currentImg) {
+                    currentImg.style.transform = `translateZ(0) scale(1.02) translateX(${pendingPtrDx * 0.12}px)`;
+                    currentImg.style.transition = 'none';
+                }
+                if (heroContent) {
+                    heroContent.style.transform = `translateZ(0) translateX(${pendingPtrDx * 0.16}px)`;
+                    heroContent.style.transition = 'none';
+                }
+            });
         }
-        if (heroContent && Math.abs(dx) < 220) {
-            heroContent.style.transform = `translateZ(0) translateX(${dx * 0.16}px)`;
-            heroContent.style.transition = 'none';
-        }
-    });
+    };
+
+    const detachPtrDragListeners = () => {
+        heroEl.removeEventListener('pointermove', handlePtrMove);
+        heroEl.removeEventListener('pointerup', handleDragRelease);
+        heroEl.removeEventListener('pointercancel', handleDragRelease);
+        window.removeEventListener('mouseup', handleDragRelease);
+    };
 
     const handleDragRelease = (e) => {
         if (!isDragging) return;
         isDragging = false;
+        if (ptrDragRaf) {
+            cancelAnimationFrame(ptrDragRaf);
+            ptrDragRaf = 0;
+        }
+        detachPtrDragListeners();
         heroEl.classList.remove('is-dragging');
         try { if (e.pointerId) heroEl.releasePointerCapture(e.pointerId); } catch(err) {}
 
@@ -1261,9 +1288,22 @@ function attachSwipeHandler() {
         }
     };
 
-    heroEl.addEventListener('pointerup', handleDragRelease);
-    heroEl.addEventListener('pointercancel', handleDragRelease);
-    window.addEventListener('mouseup', handleDragRelease);
+    heroEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return; // Chỉ nhận chuột trái hoặc touch/pen
+        if (isInteractive(e.target)) return;
+
+        startX = e.clientX;
+        startY = e.clientY;
+        pendingPtrDx = 0;
+        isDragging = true;
+        clearAutoReturnTimer();
+        heroEl.classList.add('is-dragging');
+        try { heroEl.setPointerCapture(e.pointerId); } catch(err) {}
+        heroEl.addEventListener('pointermove', handlePtrMove, { passive: true });
+        heroEl.addEventListener('pointerup', handleDragRelease, { passive: true });
+        heroEl.addEventListener('pointercancel', handleDragRelease, { passive: true });
+        window.addEventListener('mouseup', handleDragRelease, { passive: true });
+    });
 
     let scrollTimer = null;
     window.addEventListener('scroll', () => {
@@ -1437,29 +1477,49 @@ function renderThumbnails(movies) {
     if (!container._dragEventsBound) {
         container._dragEventsBound = true;
 
-        // ── Kéo chuột ngang để lướt xem tiếp thumbnail (Mouse Drag-to-Scroll) ──
+        // ── Kéo chuột ngang để lướt xem tiếp thumbnail (Dynamic attach/detach + 1 rAF coalescing) ──
+        let thumbContainerOffsetLeft = 0;
+        let thumbDragRaf = 0;
+        let pendingThumbScroll = 0;
+
+        const onThumbMouseMove = (e) => {
+            if (!isThumbDragging) return;
+            const x = e.pageX - thumbContainerOffsetLeft;
+            const walk = (x - thumbStartX) * 1.25;
+            if (Math.abs(walk) > 12) thumbHasMoved = true;
+            pendingThumbScroll = thumbScrollStart - walk;
+            if (!thumbDragRaf) {
+                thumbDragRaf = requestAnimationFrame(() => {
+                    thumbDragRaf = 0;
+                    container.scrollLeft = pendingThumbScroll;
+                });
+            }
+        };
+
+        const onThumbMouseUp = () => {
+            if (!isThumbDragging) return;
+            isThumbDragging = false;
+            if (thumbDragRaf) {
+                cancelAnimationFrame(thumbDragRaf);
+                thumbDragRaf = 0;
+            }
+            window.removeEventListener('mousemove', onThumbMouseMove);
+            window.removeEventListener('mouseup', onThumbMouseUp);
+            container.style.cursor = 'grab';
+            setTimeout(() => { thumbHasMoved = false; }, 60);
+        };
+
         container.addEventListener('mousedown', (e) => {
             if (e.button !== 0) return;
             isThumbDragging = true;
             thumbHasMoved = false;
-            thumbStartX = e.pageX - container.offsetLeft;
+            thumbContainerOffsetLeft = container.offsetLeft;
+            thumbStartX = e.pageX - thumbContainerOffsetLeft;
             thumbScrollStart = container.scrollLeft;
+            pendingThumbScroll = thumbScrollStart;
             container.style.cursor = 'grabbing';
-        });
-
-        window.addEventListener('mousemove', (e) => {
-            if (!isThumbDragging) return;
-            const x = e.pageX - container.offsetLeft;
-            const walk = (x - thumbStartX) * 1.25;
-            if (Math.abs(walk) > 12) thumbHasMoved = true;
-            container.scrollLeft = thumbScrollStart - walk;
-        });
-
-        window.addEventListener('mouseup', () => {
-            if (!isThumbDragging) return;
-            isThumbDragging = false;
-            container.style.cursor = 'grab';
-            setTimeout(() => { thumbHasMoved = false; }, 60);
+            window.addEventListener('mousemove', onThumbMouseMove, { passive: true });
+            window.addEventListener('mouseup', onThumbMouseUp, { passive: true });
         });
 
         // ── Vuốt chạm trên Mobile / Tablet ──
@@ -1486,40 +1546,57 @@ function renderThumbnails(movies) {
                 container.scrollLeft += e.deltaY * 0.85;
             }
         }, { passive: false });
-    }
 
-    let thumbScrollTimer = null;
-    container.addEventListener('scroll', () => {
-        if (currentSlideIndex !== 0) {
-            clearTimeout(thumbScrollTimer);
-            thumbScrollTimer = setTimeout(() => { resetAutoReturn(); }, 100);
-        }
-    }, { passive: true });
+        // ── Bound scroll listener ONCE inside guard (prevents duplicate listener leaks on re-render) ──
+        let thumbScrollTimer = null;
+        container.addEventListener('scroll', () => {
+            if (currentSlideIndex !== 0) {
+                clearTimeout(thumbScrollTimer);
+                thumbScrollTimer = setTimeout(() => { resetAutoReturn(); }, 100);
+            }
+        }, { passive: true });
+    }
 }
 
-// Cập nhật trạng thái active của Thumbnail (Tự động cuộn mượt thumbnail được chọn trong khung riêng, không cuộn window)
+// Cập nhật trạng thái active của Thumbnail (Read-before-write: zero layout thrashing)
 function updateThumbnailActive(index) {
     const container = document.getElementById('heroThumbnails');
     if (!container) return;
     const items = container.querySelectorAll('.hero-thumb-item');
-    items.forEach((item, i) => {
-        const slideIdx = parseInt(item.getAttribute('data-slide-index') ?? i);
+
+    // PHASE 1 — READ geometry BEFORE any class mutations
+    let targetItem = null;
+    for (let i = 0; i < items.length; i++) {
+        const slideIdx = parseInt(items[i].getAttribute('data-slide-index') ?? i, 10);
         if (slideIdx === index) {
-            item.classList.add('hero-thumb-active', 'active');
-            // Cuộn ngang NỘI BỘ trong container thumbnails mà TUYỆT ĐỐI KHÔNG làm nhảy cuộn trang window
-            try {
-                const itemLeft = item.offsetLeft;
-                const itemWidth = item.offsetWidth;
-                const containerWidth = container.clientWidth;
-                const targetScroll = itemLeft - (containerWidth / 2) + (itemWidth / 2);
-                container.scrollTo({ left: Math.max(0, targetScroll), behavior: 'smooth' });
-            } catch (e) {
-                container.scrollLeft = item.offsetLeft - 40;
-            }
-        } else {
-            item.classList.remove('hero-thumb-active', 'active');
+            targetItem = items[i];
+            break;
         }
-    });
+    }
+    let targetScroll = -1;
+    let fallbackLeft = 0;
+    if (targetItem) {
+        const itemLeft = targetItem.offsetLeft;
+        const itemWidth = targetItem.offsetWidth;
+        const containerWidth = container.clientWidth;
+        targetScroll = Math.max(0, itemLeft - (containerWidth / 2) + (itemWidth / 2));
+        fallbackLeft = Math.max(0, itemLeft - 40);
+    }
+
+    // PHASE 2 — WRITE classes & scroll
+    for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const isMatch = item === targetItem;
+        item.classList.toggle('hero-thumb-active', isMatch);
+        item.classList.toggle('active', isMatch);
+    }
+    if (targetScroll >= 0) {
+        try {
+            container.scrollTo({ left: targetScroll, behavior: 'smooth' });
+        } catch (e) {
+            container.scrollLeft = fallbackLeft;
+        }
+    }
 }
 window.updateThumbnailActive = updateThumbnailActive;
 window.selectHeroThumbnail = switchHeroSlide;
@@ -1546,24 +1623,8 @@ function attachSwipeHandler() {
         }
     }, true);
 
-    // Bắt sự kiện Pointer ở Hero Banner (Chỉ nhận diện swipe trên ảnh nền, KHÔNG bắt trên dải thumbnails)
-    hero.addEventListener('pointerdown', (e) => {
-        if (e.button !== 0 && e.pointerType === 'mouse') return; // Chỉ nhận chuột trái
-        
-        // 1. Khi user thao tác trên dải Thumbnails, Interests hoặc Nút: KHÔNG kích hoạt Hero swipe
-        if (e.target.closest('#heroThumbnails, .hero-thumbnails-right-col, .hero-thumb-item, .interests-section, .interests-wrapper, a, button, input')) {
-            return;
-        }
-
-        isDragging = true;
-        hasTriggered = false;
-        startX = e.clientX;
-        startY = e.clientY;
-        startTime = performance.now();
-        hero.classList.add('is-dragging');
-    });
-
-    window.addEventListener('pointermove', (e) => {
+    // Bắt sự kiện Pointer ở Hero Banner (Dynamic attach on pointerdown, detach on pointerup/cancel)
+    const onHeroSwipeMove = (e) => {
         if (!isDragging || hasTriggered) return;
         const deltaX = e.clientX - startX;
         const deltaY = e.clientY - startY;
@@ -1575,22 +1636,34 @@ function attachSwipeHandler() {
                 suppressClickUntil = performance.now() + 300; // Khóa click nhầm
 
                 if (deltaX < 0) {
-                    // Lướt sang trái -> Chuyển sang slide tiếp theo
                     const nextIndex = (currentSlideIndex + 1) % heroSlides.length;
                     switchHeroSlide(nextIndex, 1);
                 } else {
-                    // Lướt sang phải -> Chuyển về slide trước đó
                     const prevIndex = (currentSlideIndex - 1 + heroSlides.length) % heroSlides.length;
                     switchHeroSlide(prevIndex, -1);
                 }
             }
         }
-    });
+    };
 
-    window.addEventListener('pointerup', (e) => {
+    const detachHeroSwipe = () => {
+        window.removeEventListener('pointermove', onHeroSwipeMove);
+        window.removeEventListener('pointerup', onHeroSwipeUp);
+        window.removeEventListener('pointercancel', onHeroSwipeCancel);
+    };
+
+    const onHeroSwipeCancel = () => {
+        isDragging = false;
+        hasTriggered = false;
+        hero.classList.remove('is-dragging');
+        detachHeroSwipe();
+    };
+
+    const onHeroSwipeUp = (e) => {
         if (!isDragging) return;
         isDragging = false;
         hero.classList.remove('is-dragging');
+        detachHeroSwipe();
 
         if (!hasTriggered) {
             const deltaX = e.clientX - startX;
@@ -1612,12 +1685,25 @@ function attachSwipeHandler() {
                 }
             }
         }
-    });
+    };
 
-    hero.addEventListener('pointercancel', () => {
-        isDragging = false;
+    hero.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return; // Chỉ nhận chuột trái
+
+        // 1. Khi user thao tác trên dải Thumbnails, Interests hoặc Nút: KHÔNG kích hoạt Hero swipe
+        if (e.target.closest('#heroThumbnails, .hero-thumbnails-right-col, .hero-thumb-item, .interests-section, .interests-wrapper, a, button, input')) {
+            return;
+        }
+
+        isDragging = true;
         hasTriggered = false;
-        hero.classList.remove('is-dragging');
+        startX = e.clientX;
+        startY = e.clientY;
+        startTime = performance.now();
+        hero.classList.add('is-dragging');
+        window.addEventListener('pointermove', onHeroSwipeMove, { passive: true });
+        window.addEventListener('pointerup', onHeroSwipeUp, { passive: true });
+        window.addEventListener('pointercancel', onHeroSwipeCancel, { passive: true });
     });
 
     // ── Hỗ trợ thêm cuộn ngang Trackpad thuần túy trên Hero Banner ──

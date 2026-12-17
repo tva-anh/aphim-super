@@ -78,81 +78,64 @@
         '.reel-action-btn'
     ].join(', ');
 
-    // ── 2. TOP LOADING PROGRESS BAR (Phản hồi thị giác 0ms tức thì) ────────────
-    let navProgressBar = null;
-    let navProgressTimer = null;
+    // ── 2. TOP LOADING PROGRESS BAR (Delegates to GPU scaleX primitive in header-shell.js) ──
+    let fallbackProgTimers = [];
 
     function getOrCreateProgressBar() {
-        if (!navProgressBar) {
-            navProgressBar = document.getElementById('aphim-nav-progress');
-            if (!navProgressBar) {
-                navProgressBar = document.createElement('div');
-                navProgressBar.id = 'aphim-nav-progress';
-                document.body.appendChild(navProgressBar);
-            }
+        let bar = document.getElementById('aphim-nav-progress');
+        if (!bar && document.body) {
+            bar = document.createElement('div');
+            bar.id = 'aphim-nav-progress';
+            document.body.appendChild(bar);
         }
-        return navProgressBar;
+        return bar;
+    }
+
+    function fallbackTriggerNavProgress() {
+        const bar = getOrCreateProgressBar();
+        if (!bar) return;
+        while (fallbackProgTimers.length) clearTimeout(fallbackProgTimers.pop());
+        bar.style.transition = 'none';
+        bar.style.opacity = '1';
+        bar.style.transform = 'scaleX(0.1)';
+        requestAnimationFrame(() => {
+            bar.style.transition = '';
+            bar.style.transform = 'scaleX(0.45)';
+            fallbackProgTimers.push(setTimeout(() => { bar.style.transform = 'scaleX(0.82)'; }, 140));
+            fallbackProgTimers.push(setTimeout(() => { fallbackCompleteNavProgress(); }, 4500));
+        });
+    }
+
+    function fallbackCompleteNavProgress() {
+        const bar = document.getElementById('aphim-nav-progress');
+        if (!bar) return;
+        while (fallbackProgTimers.length) clearTimeout(fallbackProgTimers.pop());
+        if (bar.style.opacity !== '1') return;
+        bar.style.transition = '';
+        bar.style.transform = 'scaleX(1)';
+        fallbackProgTimers.push(setTimeout(() => {
+            bar.style.opacity = '0';
+            fallbackProgTimers.push(setTimeout(() => {
+                bar.style.transition = 'none';
+                bar.style.transform = 'scaleX(0)';
+            }, 200));
+        }, 100));
+    }
+
+    if (typeof window.triggerNavProgress !== 'function') {
+        window.triggerNavProgress = fallbackTriggerNavProgress;
+    }
+    if (typeof window.completeNavProgress !== 'function') {
+        window.completeNavProgress = fallbackCompleteNavProgress;
     }
 
     function triggerNavProgress() {
-        const bar = getOrCreateProgressBar();
-        if (!bar) return;
-
-        if (navProgressTimer) {
-            clearTimeout(navProgressTimer);
-            navProgressTimer = null;
-        }
-
-        bar.style.display = 'block';
-        bar.style.opacity = '1';
-        bar.style.width = '35%';
-
-        navProgressTimer = setTimeout(() => {
-            if (bar) bar.style.width = '82%';
-        }, 80);
-
-        // Tự động ẩn an toàn nếu là anchor nội bộ hoặc người dùng ở lại trang
-        setTimeout(() => {
-            if (bar && bar.style.width !== '100%') {
-                bar.style.opacity = '0';
-                setTimeout(() => {
-                    if (bar) {
-                        bar.style.display = 'none';
-                        bar.style.width = '0%';
-                    }
-                }, 300);
-            }
-        }, 3500);
+        if (typeof window.triggerNavProgress === 'function') window.triggerNavProgress();
     }
-    window.triggerNavProgress = triggerNavProgress;
 
     function completeNavProgress() {
-        const bar = document.getElementById('aphim-nav-progress');
-        if (!bar) return;
-        bar.style.width = '100%';
-        setTimeout(() => {
-            bar.style.opacity = '0';
-            setTimeout(() => {
-                bar.style.display = 'none';
-                bar.style.width = '0%';
-            }, 250);
-        }, 120);
+        if (typeof window.completeNavProgress === 'function') window.completeNavProgress();
     }
-    window.completeNavProgress = completeNavProgress;
-    // ── 5. DESKTOP HOVER PREWARM (35ms Hover Intent -> Tải trước 0ms) ──────────
-    let hoverPreheatTimer = null;
-    document.addEventListener('mouseover', function (e) {
-        const anchor = e.target.closest('a[href^="/phim/"], a[href^="/xem-phim/"], a[href^="/phim-song-ngu"], .sn-row-card a, .de-cu-card a, .normal-card-item a');
-        if (anchor) {
-            const href = anchor.getAttribute('href');
-            if (href && !href.includes('#') && !href.includes('javascript:')) {
-                if (hoverPreheatTimer) clearTimeout(hoverPreheatTimer);
-                hoverPreheatTimer = setTimeout(() => {
-                    preheatUrl(href);
-                }, 35);
-            }
-        }
-    }, { passive: true });
 
 
     // ── 3. MULTI-ENGINE SPECULATIVE PREHEATING (Tăng tốc chuyển trang 300%) ───
@@ -246,28 +229,12 @@
                 triggerHaptic(6);
             }
 
-            const navLink = e.target.closest('a[href^="/"], .bn-tab, .bn-tab-center, #showcase3DBtnWatch, #showcase3DBtnInfo, .drawer-pill-btn, .sofa-menu-btn, .de-cu-card a, .normal-card-item a, .featured-card-item a, .grid-movie-card a');
-            if (navLink) {
+            const navLink = e.target.closest('a[href^="/"], #showcase3DBtnWatch, #showcase3DBtnInfo, .drawer-pill-btn, .de-cu-card a, .normal-card-item a, .featured-card-item a, .grid-movie-card a');
+            if (navLink && !navLink.hasAttribute('data-no-progress') && !navLink.hasAttribute('data-auth-required')) {
                 const href = navLink.getAttribute('href');
-                if (href && !href.startsWith('#') && !href.includes('javascript:') && !href.includes('logout')) {
+                const sameProfile = href && href.startsWith('/profile') && window.location.pathname === '/profile';
+                if (href && !sameProfile && !href.startsWith('#') && !href.includes('javascript:') && !href.includes('logout')) {
                     triggerNavProgress();
-                }
-            }
-
-            // ⚡ ĐẢM BẢO 100% 1 CHẠM ĂN NGAY CHO MỌI THẺ PHIM (Đề Cử, Song Ngữ, Rạp, Top 10...)
-            // Triệt tiêu hoàn toàn tình trạng iOS Safari / WebKit nuốt click do Hover Trap
-            const movieCardLink = e.target.closest('.de-cu-card a, .sn-row-card a, .normal-card-item a, .featured-card-item a, .grid-movie-card a, .top10-card a, .cinema-hot-card a');
-            if (movieCardLink) {
-                const cardHref = movieCardLink.getAttribute('href');
-                if (cardHref && cardHref.startsWith('/') && !cardHref.startsWith('#')) {
-                    try { sessionStorage.setItem('aphim_nav_direction', 'forward'); } catch (_) {}
-                    // Chuyển trang tức thì nếu sau 45ms trình duyệt chưa kịp kích hoạt click mặc định
-                    setTimeout(function () {
-                        if (!window._aphimNavTriggered) {
-                            window._aphimNavTriggered = true;
-                            window.location.href = cardHref;
-                        }
-                    }, 45);
                 }
             }
         }
@@ -302,30 +269,38 @@
             const deltaY = e.touches[0].clientY - startY;
 
             if (deltaX < -10 && Math.abs(deltaX) > Math.abs(deltaY) * 1.3) {
-                isSwipingLeft = true;
-                currentTranslateX = deltaX;
-                drawerContent.style.transform = `translateX(${deltaX}px)`;
-            }
-        }, { passive: true });
-
-        drawer.addEventListener('touchend', () => {
-            if (isSwipingLeft) {
-                drawerContent.style.transform = '';
-
-                if (currentTranslateX < -65) {
-                    triggerHaptic(10);
-                    if (typeof window.toggleMobileHeaderMenu === 'function') {
-                        window.toggleMobileHeaderMenu();
-                    } else if (typeof window.closeMobileMenu === 'function') {
-                        window.closeMobileMenu();
-                    } else {
-                        drawer.classList.remove('open');
-                        document.body.style.overflow = '';
-                    }
+                if (!isSwipingLeft) {
+                    isSwipingLeft = true;
+                    drawer.classList.add('is-swiping');
                 }
-                isSwipingLeft = false;
+                currentTranslateX = deltaX;
+                drawerContent.style.transform = `translate3d(${deltaX}px, 0, 0)`;
             }
         }, { passive: true });
+
+        const finishSwipe = () => {
+            if (!isSwipingLeft) return;
+            drawer.classList.remove('is-swiping');
+            drawerContent.style.transform = '';
+
+            if (currentTranslateX < -65) {
+                triggerHaptic(10);
+                if (typeof window.toggleMobileHeaderMenu === 'function') {
+                    window.toggleMobileHeaderMenu(false);
+                } else if (typeof window.closeMobileMenu === 'function') {
+                    window.closeMobileMenu();
+                } else {
+                    drawer.classList.remove('open');
+                    if (window.APScrollLock) window.APScrollLock.unlock('mobile-drawer');
+                    else document.body.style.overflow = '';
+                }
+            }
+            isSwipingLeft = false;
+            currentTranslateX = 0;
+        };
+
+        drawer.addEventListener('touchend', finishSwipe, { passive: true });
+        drawer.addEventListener('touchcancel', finishSwipe, { passive: true });
     }
 
     // ── 6. KHỞI TẠO TỔNG THỂ ──────────────────────────────────────────────────

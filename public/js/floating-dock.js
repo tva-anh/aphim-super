@@ -23,6 +23,13 @@ document.addEventListener('DOMContentLoaded', () => {
         return t;
     };
 
+    const syncThemeColorMeta = (isLight) => {
+        try {
+            const meta = document.getElementById('aphim-theme-color') || document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', isLight ? '#f5f0e6' : '#0b0c10');
+        } catch (_) {}
+    };
+
     const savedTheme = getSavedTheme();
     const isLightMode = savedTheme !== 'dark';
     const hasLightClass = document.documentElement.classList.contains('light-mode');
@@ -31,6 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (!isLightMode && hasLightClass) {
         document.documentElement.classList.remove('light-mode');
     }
+    syncThemeColorMeta(isLightMode);
 
     const updateThemeIcon = (isLight) => {
         if (!btnTheme) return;
@@ -99,6 +107,7 @@ document.addEventListener('DOMContentLoaded', () => {
             localStorage.setItem('cinestream_theme', themeVal);
 
             updateThemeIcon(isLight);
+            syncThemeColorMeta(isLight);
 
             // ⚡ Đồng bộ tức thì header trên mọi trang (đặc biệt Phim Ngắn):
             // Dọn sạch inline style cũ để header chuyển sang Dark/Light Mode ngay lập tức không cần lướt chuột
@@ -113,11 +122,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
 
-            // Bắn event tức thì để các script điều hướng (StickyNav, PhimNgắn Header) cập nhật ngay
+            // Bắn event tức thì để các script điều hướng cập nhật ngay (không bắn synthetic scroll thừa)
             try {
                 window.dispatchEvent(new CustomEvent('aphim:theme-change', { detail: { isLight, theme: themeVal } }));
                 window.dispatchEvent(new CustomEvent('themeChanged', { detail: { isLight, theme: themeVal } }));
-                window.dispatchEvent(new Event('scroll'));
             } catch (e) { }
 
             // Defer non-critical updates to next frame
@@ -133,11 +141,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 } catch (err) { }
 
-                if (typeof updateUserUI === 'function') updateUserUI();
                 window.dispatchEvent(new CustomEvent('aphim:theme-changed', { detail: { theme: themeVal, isLight } }));
 
                 if (typeof showToast === 'function') {
-                    // Toast chỉ mang tính thông tin → tự ẩn nhanh (1.5s) cho đỡ vướng màn hình
                     showToast(
                         isLight ? '☀️ Đã chuyển sang Giao diện Sáng' : '🌙 Đã chuyển sang Giao diện Tối',
                         'info',
@@ -154,7 +160,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const isLight = e.newValue !== 'dark';
             document.documentElement.classList.toggle('light-mode', isLight);
             updateThemeIcon(isLight);
-            if (typeof updateUserUI === 'function') updateUserUI();
+            syncThemeColorMeta(isLight);
         }
     });
 
@@ -227,5 +233,62 @@ document.addEventListener('DOMContentLoaded', () => {
                 behavior: 'smooth'
             });
         });
+    }
+
+    // 4. Merged Smooth Anchor Scroll & Global Helper (replaces smooth-scroll.js)
+    const prefersReducedMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!window.location.pathname.startsWith('/reels')) {
+        document.addEventListener('click', (e) => {
+            const anchor = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
+            if (!anchor) return;
+            const hash = anchor.getAttribute('href');
+            if (!hash || hash === '#') return;
+            try {
+                const targetEl = document.querySelector(hash);
+                if (targetEl) {
+                    e.preventDefault();
+                    const topPos = targetEl.getBoundingClientRect().top + window.pageYOffset - 80;
+                    window.scrollTo({
+                        top: Math.max(0, topPos),
+                        behavior: prefersReducedMotion ? 'auto' : 'smooth'
+                    });
+                }
+            } catch (_) {}
+        });
+    }
+    window.aphimSmoothScrollTo = function (y) {
+        window.scrollTo({
+            top: y,
+            behavior: prefersReducedMotion ? 'auto' : 'smooth'
+        });
+    };
+
+    // 5. GPU Decorative Animation Pause Engine (syncs with CSS .is-offscreen & html.aphim-tab-hidden)
+    const syncTabVisibility = () => {
+        document.documentElement.classList.toggle('aphim-tab-hidden', Boolean(document.hidden));
+    };
+    document.addEventListener('visibilitychange', syncTabVisibility);
+    syncTabVisibility();
+
+    if ('IntersectionObserver' in window) {
+        const initOffscreenAnimGuard = () => {
+            const targets = document.querySelectorAll(
+                '.noel-header-lights, .noel-thumb-santa, .avatar-frame-wrap, .profile-banner-aura, #homeCommentsSection, .top10-section, #snCountrySection'
+            );
+            if (!targets.length) return;
+            const animIo = new IntersectionObserver((entries) => {
+                for (let i = 0; i < entries.length; i++) {
+                    entries[i].target.classList.toggle('is-offscreen', !entries[i].isIntersecting);
+                }
+            }, { rootMargin: '120px 0px' });
+            for (let i = 0; i < targets.length; i++) {
+                animIo.observe(targets[i]);
+            }
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(initOffscreenAnimGuard, { timeout: 1500 });
+        } else {
+            setTimeout(initOffscreenAnimGuard, 400);
+        }
     }
 });

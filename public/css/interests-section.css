@@ -42,7 +42,7 @@
     border-radius: 16px;
     overflow: hidden;
     cursor: pointer;
-    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease, background-color 0.4s ease, border-color 0.4s ease, color 0.4s ease;
     background: #0f121d !important;
     border: 1px solid rgba(255, 255, 255, 0.12);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
@@ -145,7 +145,7 @@
     width: 78% !important;
     background-size: cover !important;
     background-position: center 20% !important;
-    transition: transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.35s ease !important;
+    transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     z-index: 1 !important;
     opacity: 1 !important;
     filter: brightness(1.02) contrast(1.05) !important;
@@ -175,13 +175,12 @@
         linear-gradient(0deg, rgba(8, 10, 16, 0.85) 0%, rgba(8, 10, 16, 0.2) 50%, transparent 100%) !important;
     -webkit-mask-image: linear-gradient(to right, black 55%, transparent 100%) !important;
     mask-image: linear-gradient(to right, black 55%, transparent 100%) !important;
-    transition: opacity 0.35s ease, filter 0.35s ease !important;
+    transition: opacity 240ms ease !important;
     opacity: 0.95 !important;
 }
 
 .interest-card:hover::before {
     opacity: 1 !important;
-    filter: saturate(1.2) brightness(1.08) !important;
 }
 
 /* Tắt lớp kính phủ toàn màn để ảnh bên phải không bị mờ */
@@ -376,8 +375,8 @@
     width: 2rem;          /* 32px — khớp với icon cũ */
     height: 2rem;         /* 32px — khớp với icon cũ */
     background: rgba(0, 0, 0, 0.4);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     border: 1px solid rgba(255, 255, 255, 0.2);
     border-radius: 50%;
     z-index: 10;
@@ -494,3 +493,10 @@ html.light-mode .interest-card:hover {
     outline: none !important;
 }
 
+
+/* APHIM INTERESTS POLISH */
+.interest-card { contain: layout style; }
+.interest-card:active { transform: scale(0.97) !important; transition-duration: 80ms !important; }
+@media (hover: none), (pointer: coarse) {
+    .interest-card:hover { transform: none !important; }
+}

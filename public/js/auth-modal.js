@@ -12,17 +12,43 @@
     const _isAuthPage  = _currentPage === 'login.html' || _currentPage === 'register.html';
 
     let _cachedEmail = '';
-    let _cachedPass  = '';
     let currentAuthMode = 'login';
+    let _prevFocusEl = null;
 
     function loadSavedCredentials() {
         try {
             _cachedEmail = localStorage.getItem('ap_saved_login_email') || localStorage.getItem('cinestream_last_email') || '';
-            _cachedPass  = localStorage.getItem('ap_saved_login_pass') || '';
+            // Clear any legacy plaintext saved password for security
+            if (localStorage.getItem('ap_saved_login_pass')) {
+                localStorage.removeItem('ap_saved_login_pass');
+            }
         } catch (e) {
             _cachedEmail = '';
-            _cachedPass  = '';
         }
+    }
+
+    function focusFirstAuthField(backdrop, mode) {
+        if (!backdrop) return;
+        requestAnimationFrame(() => {
+            const nameInput = backdrop.querySelector('#ap-field-name');
+            const emailInput = backdrop.querySelector('#ap-field-email');
+            const passInput = backdrop.querySelector('#ap-field-password');
+            let target = null;
+            if (mode === 'register') {
+                target = nameInput;
+            } else if (mode === 'forgot') {
+                target = emailInput;
+            } else {
+                target = (emailInput && emailInput.value && passInput) ? passInput : emailInput;
+            }
+            if (target && typeof target.focus === 'function') {
+                try { target.focus({ preventScroll: true }); } catch (err) {}
+            }
+        });
+    }
+
+    function getSpinnerHtml(label) {
+        return `<span class="ap-btn-spinner-wrap"><svg class="ap-btn-spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 2a10 10 0 0 1 10 10"/></svg><span>${label}</span></span>`;
     }
 
     // Inject High-Performance Styles
@@ -31,31 +57,43 @@
         const s = document.createElement('style');
         s.id = 'ap-auth-modal-css';
         s.textContent = `
-        /* ── Backdrop (High Performance Solid Dim, Zero nested blur jank) ── */
+        /* ── Backdrop (High Performance Solid Dim, Unified Z-Index, Zero nested blur jank) ── */
         #ap-auth-backdrop {
-            position: fixed; inset: 0; z-index: 999999;
-            background: rgba(0, 0, 0, 0.65);
+            position: fixed; inset: 0; z-index: var(--z-modal, 20000);
+            background: rgba(5, 7, 14, 0.72);
             display: flex; align-items: center; justify-content: center;
             padding: 16px;
-            animation: ap-modal-fadein 0.15s ease-out;
+            animation: ap-modal-fadein 180ms cubic-bezier(0.16, 1, 0.3, 1);
+            transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
             box-sizing: border-box;
-            contain: strict;
+            overscroll-behavior: contain;
         }
         @keyframes ap-modal-fadein {
             from { opacity: 0; } to { opacity: 1; }
         }
+        @keyframes ap-btn-spin {
+            to { transform: rotate(360deg); }
+        }
+        .ap-btn-spinner-wrap {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        .ap-btn-spinner {
+            animation: ap-btn-spin 0.7s linear infinite;
+            flex-shrink: 0;
+        }
 
-        /* ── Modal Card (Ultra Sleek Dark Glass, 120fps GPU composited) ── */
+        /* ── Modal Card (Single Lightweight Desktop Blur / Solid Mobile — Pure GPU Transform) ── */
         #ap-auth-modal {
             width: 100%; max-width: 860px;
-            background: rgba(18, 22, 34, 0.92) !important;
-            backdrop-filter: blur(20px) saturate(180%) !important;
-            -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+            background: rgba(18, 22, 34, 0.96) !important;
+            backdrop-filter: blur(8px) saturate(140%) !important;
+            -webkit-backdrop-filter: blur(8px) saturate(140%) !important;
             border-radius: 24px;
             overflow: hidden;
             display: flex;
-            box-shadow: 0 25px 80px rgba(0, 0, 0, 0.7), 0 0 30px rgba(252, 213, 118, 0.1) !important;
-            animation: ap-modal-slidein 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 25px 80px rgba(0, 0, 0, 0.72), 0 0 30px rgba(252, 213, 118, 0.1) !important;
+            animation: ap-modal-slidein 200ms cubic-bezier(0.16, 1, 0.3, 1);
+            transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), opacity 160ms ease;
             position: relative;
             border: 1px solid rgba(255, 255, 255, 0.12) !important;
             box-sizing: border-box;
@@ -74,18 +112,17 @@
             z-index: 25;
         }
         @keyframes ap-modal-slidein {
-            from { transform: translate3d(0, 10px, 0) scale(0.97); opacity: 0; }
+            from { transform: translate3d(0, 14px, 0) scale(0.97); opacity: 0; }
             to   { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
         }
 
-        /* Fixed Dimensions for Stable Geometry */
+        /* Fixed Dimensions for Stable Geometry (No layout-height transition) */
         @media (min-width: 641px) {
             #ap-auth-modal {
                 width: 880px !important;
                 height: 520px !important;
                 max-width: 94vw !important;
-                max-height: 92vh !important;
-                transition: height 0.2s ease;
+                max-height: 92dvh !important;
             }
             #ap-auth-modal[data-mode="register"] {
                 height: 615px !important;
@@ -115,15 +152,34 @@
         }
         @media (max-width: 640px) {
             .ap-auth-left { display: none !important; }
+            #ap-auth-backdrop {
+                align-items: center;
+                padding: 12px;
+            }
+            #ap-auth-backdrop.ap-kb-open {
+                align-items: flex-start;
+                padding-top: max(12px, env(safe-area-inset-top, 0px));
+            }
             #ap-auth-modal {
                 width: min(420px, 94vw) !important;
-                min-height: 480px !important;
-                max-height: 92vh !important;
+                min-height: auto !important;
+                max-height: 92dvh !important;
+                background: #141826 !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
             }
             .ap-auth-right {
-                height: 100% !important;
-                padding: 54px 20px 24px 20px !important;
+                height: auto !important;
+                max-height: 92dvh !important;
+                padding: 48px 18px max(20px, env(safe-area-inset-bottom, 0px)) 18px !important;
                 justify-content: flex-start !important;
+                overscroll-behavior: contain;
+            }
+            .ap-auth-close::after,
+            .ap-pwd-toggle-btn::after {
+                content: '';
+                position: absolute;
+                inset: -8px;
             }
         }
 
@@ -984,7 +1040,7 @@
 
         if (mode === 'forgot') {
             if (passwordInput) passwordInput.removeAttribute('required');
-            if (emailInput) emailInput.placeholder = 'hungcao993@gmail.com';
+            if (emailInput) emailInput.placeholder = 'email@example.com';
         } else if (mode === 'register') {
             if (passwordInput) passwordInput.setAttribute('required', 'required');
             if (emailInput) emailInput.placeholder = 'Email';
@@ -995,27 +1051,21 @@
                 emailInput.placeholder = 'Nhập email của bạn';
                 if (!emailInput.value && _cachedEmail) emailInput.value = _cachedEmail;
             }
-            if (passwordInput && !passwordInput.value && _cachedPass) {
-                passwordInput.value = _cachedPass;
-            }
         }
+        focusFirstAuthField(document.getElementById('ap-auth-backdrop'), mode);
     }
     window.switchAuthTab = switchAuthTab;
 
-    // Pre-populate saved login credentials
+    // Pre-populate saved login email only (never store or hydrate plaintext password)
     function populateSavedLoginInfo(backdrop) {
         if (!backdrop) backdrop = document.getElementById('ap-auth-backdrop');
         if (!backdrop) return;
         loadSavedCredentials();
         const emailInput = backdrop.querySelector('#ap-field-email');
-        const passInput  = backdrop.querySelector('#ap-field-password');
         const remInput   = backdrop.querySelector('#ap-field-remember');
 
         if (_cachedEmail && emailInput && !emailInput.value) {
             emailInput.value = _cachedEmail;
-        }
-        if (_cachedPass && passInput && !passInput.value) {
-            passInput.value = _cachedPass;
         }
         if (remInput) {
             remInput.checked = true;
@@ -1030,6 +1080,16 @@
             return;
         }
 
+        if (window.APHeaderBellNotif && typeof window.APHeaderBellNotif.setPanelOpen === 'function') {
+            window.APHeaderBellNotif.setPanelOpen(false);
+        }
+        document.querySelectorAll('.nav-profile-dropdown.is-open').forEach(d => d.classList.remove('is-open'));
+        if (typeof window.toggleMobileHeaderMenu === 'function') {
+            const drawer = document.getElementById('sofa-mobile-drawer');
+            if (drawer && drawer.classList.contains('open')) window.toggleMobileHeaderMenu(false);
+        }
+
+        _prevFocusEl = document.activeElement;
         injectStyles();
         loadSavedCredentials();
         currentAuthMode = mode || 'login';
@@ -1038,6 +1098,9 @@
 
         backdrop = document.createElement('div');
         backdrop.id = 'ap-auth-backdrop';
+        backdrop.setAttribute('role', 'dialog');
+        backdrop.setAttribute('aria-modal', 'true');
+        backdrop.setAttribute('aria-label', 'Tài khoản APhim');
 
         backdrop.innerHTML = `
         <div id="ap-auth-modal" data-mode="${currentAuthMode}">
@@ -1140,7 +1203,7 @@
 
                     <!-- Email (Luôn hiện) -->
                     <div class="ap-auth-field" id="ap-field-email-wrap">
-                        <input class="ap-auth-input" type="email" id="ap-field-email" name="email" autocomplete="username email" placeholder="${currentAuthMode === 'forgot' ? 'hungcao993@gmail.com' : (currentAuthMode === 'login' ? 'Nhập email của bạn' : 'Email')}" spellcheck="false" autocorrect="off" autocapitalize="none" data-gramm="false" required>
+                        <input class="ap-auth-input" type="email" id="ap-field-email" name="email" autocomplete="username email" placeholder="${currentAuthMode === 'forgot' ? 'email@example.com' : (currentAuthMode === 'login' ? 'Nhập email của bạn' : 'Email')}" spellcheck="false" autocorrect="off" autocapitalize="none" data-gramm="false" required>
                     </div>
 
                     <!-- Mật khẩu (Hiện khi Login & Register) -->
@@ -1185,10 +1248,28 @@
         </div>`;
 
         document.body.appendChild(backdrop);
-        document.body.classList.add("ap-modal-open");
+        document.body.classList.add('ap-modal-open');
+        if (window.APScrollLock) window.APScrollLock.lock('auth-modal');
 
         if (currentAuthMode === 'login') {
             populateSavedLoginInfo(backdrop);
+        }
+        focusFirstAuthField(backdrop, currentAuthMode);
+
+        // Mobile Virtual Keyboard safety via visualViewport
+        if (window.visualViewport) {
+            const onVpResize = () => {
+                if (!document.body.contains(backdrop)) return;
+                const vv = window.visualViewport;
+                const kbOpen = vv.height < window.innerHeight * 0.78;
+                backdrop.classList.toggle('ap-kb-open', kbOpen);
+                backdrop.style.height = kbOpen ? (vv.height + 'px') : '';
+                backdrop.style.top = kbOpen ? (vv.offsetTop + 'px') : '';
+                backdrop.style.bottom = kbOpen ? 'auto' : '';
+            };
+            backdrop._apVpHandler = onVpResize;
+            window.visualViewport.addEventListener('resize', onVpResize);
+            window.visualViewport.addEventListener('scroll', onVpResize);
         }
 
         // Instant Touch / Pointer / Click Handling for 0ms tab transitions
@@ -1275,9 +1356,34 @@
             }
         });
 
-        // Keyboard ESC close
+        // Keyboard ESC close + Tab Focus Trap inside Modal
         document._apModalEsc = (e) => {
-            if (e.key === 'Escape') removeModal(backdrop);
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                removeModal(backdrop);
+                return;
+            }
+            if (e.key === 'Tab') {
+                const modalEl = backdrop.querySelector('#ap-auth-modal');
+                if (!modalEl) return;
+                const focusables = Array.from(modalEl.querySelectorAll(
+                    'button:not([disabled]), input:not([disabled]):not([type="hidden"]), a[href], [tabindex]:not([tabindex="-1"])'
+                )).filter(el => el.offsetParent !== null);
+                if (!focusables.length) return;
+                const first = focusables[0];
+                const last = focusables[focusables.length - 1];
+                if (e.shiftKey) {
+                    if (document.activeElement === first || !modalEl.contains(document.activeElement)) {
+                        e.preventDefault();
+                        last.focus();
+                    }
+                } else {
+                    if (document.activeElement === last || !modalEl.contains(document.activeElement)) {
+                        e.preventDefault();
+                        first.focus();
+                    }
+                }
+            }
         };
         document.addEventListener('keydown', document._apModalEsc);
 
@@ -1319,7 +1425,7 @@
             }
             btn.disabled = true;
             const originalText = btn.innerHTML;
-            btn.textContent = 'Đang gửi yêu cầu...';
+            btn.innerHTML = getSpinnerHtml('Đang gửi yêu cầu...');
             clearMsg(msgEl);
 
             try {
@@ -1360,7 +1466,7 @@
 
         btn.disabled = true;
         const originalText = btn.innerHTML;
-        btn.textContent = isLogin ? 'Đang xử lý đăng nhập...' : 'Đang xử lý đăng ký...';
+        btn.innerHTML = getSpinnerHtml(isLogin ? 'Đang xử lý đăng nhập...' : 'Đang xử lý đăng ký...');
         clearMsg(msgEl);
 
         try {
@@ -1396,8 +1502,8 @@
                     resetBtn(btn, originalText);
                     return;
                 }
-                if (password.length < 6) {
-                    showMsg(msgEl, 'Mật khẩu tối thiểu 6 ký tự', 'error');
+                if (!/^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(password)) {
+                    showMsg(msgEl, 'Mật khẩu tối thiểu 8 ký tự, bao gồm cả chữ cái và chữ số', 'error');
                     resetBtn(btn, originalText);
                     return;
                 }
@@ -1416,16 +1522,20 @@
             if (result.success) {
                 try {
                     localStorage.setItem('ap_saved_login_email', email);
-                    if (rememberMe && password) {
-                        localStorage.setItem('ap_saved_login_pass', password);
-                    } else {
-                        localStorage.removeItem('ap_saved_login_pass');
-                    }
+                    localStorage.removeItem('ap_saved_login_pass');
                     _cachedEmail = email;
-                    _cachedPass  = rememberMe ? password : '';
                 } catch (e) {}
 
                 showMsg(msgEl, isLogin ? 'Đăng nhập thành công!' : 'Đăng ký thành công!', 'success');
+                if (typeof window.showToast === 'function') {
+                    const welcomeName = (result && result.user && (result.user.displayName || result.user.name)) || registeredName || '';
+                    window.showToast(
+                        isLogin
+                            ? (welcomeName ? `Chào mừng ${welcomeName} quay trở lại!` : 'Đăng nhập thành công!')
+                            : 'Đăng ký thành công! Chào mừng đến với APhim!',
+                        'success'
+                    );
+                }
                 setTimeout(() => {
                     removeModal(backdrop);
                     if (typeof updateUserUI === 'function') updateUserUI();
@@ -1444,7 +1554,7 @@
                             }
                         }, 190);
                     }
-                }, isLogin ? 600 : 500);
+                }, 200);
             } else {
                 showMsg(msgEl, result.message || '', 'error', {
                     code: result.code || '',
@@ -1582,22 +1692,36 @@
         const el = specificBackdrop || document.getElementById('ap-auth-backdrop');
         if (!el) return;
 
+        if (el._apVpHandler && window.visualViewport) {
+            window.visualViewport.removeEventListener('resize', el._apVpHandler);
+            window.visualViewport.removeEventListener('scroll', el._apVpHandler);
+            delete el._apVpHandler;
+        }
+        if (document._apModalEsc) {
+            document.removeEventListener('keydown', document._apModalEsc);
+            delete document._apModalEsc;
+        }
+
         el.id = 'ap-auth-backdrop-removing';
         el.style.opacity = '0';
         const modal = el.querySelector('#ap-auth-modal');
         if (modal) {
-            modal.style.transform = 'translate3d(0, 10px, 0) scale(0.97)';
+            modal.style.transform = 'translate3d(0, 12px, 0) scale(0.97)';
+            modal.style.opacity = '0';
         }
 
         setTimeout(() => {
             el.remove();
             if (!document.getElementById('ap-auth-backdrop')) {
                 document.body.classList.remove('ap-modal-open');
+                if (window.APScrollLock) window.APScrollLock.unlock('auth-modal');
             }
-            if (document._apModalEsc) {
-                document.removeEventListener('keydown', document._apModalEsc);
-                delete document._apModalEsc;
-            }
+            try {
+                if (_prevFocusEl && typeof _prevFocusEl.focus === 'function' && document.contains(_prevFocusEl)) {
+                    _prevFocusEl.focus({ preventScroll: true });
+                }
+            } catch (err) {}
+            _prevFocusEl = null;
         }, 160);
     }
 
@@ -1613,32 +1737,36 @@
         createModal(mode || 'login');
     };
 
-    // Global Click Interceptor
+    // Narrowed Global Click Interceptor (Never hijacks guest /profile?tab=history|favorites|settings or unrelated links)
     if (!_isAuthPage) {
         document.addEventListener('click', function (e) {
             if (e.target.closest('#ap-auth-modal')) return;
 
-            const el = e.target.closest('a, button, [role="button"], .sofa-login-rect-btn, .nav-auth-btn, .mm-user-wrap, .bn-tab-item');
+            const el = e.target.closest('[data-auth-required], a, button, .sofa-login-rect-btn, .nav-auth-btn, .mm-user-wrap');
             if (!el) return;
 
             const token = localStorage.getItem('cinestream_token');
             const user  = (typeof authService !== 'undefined' && authService.getCurrentUser) ? authService.getCurrentUser() : null;
             if (token || user) return;
 
-            const text = (el.textContent || '').toLowerCase().trim();
+            const authAttr = el.getAttribute('data-auth-required');
             const href = (el.getAttribute('href') || el.getAttribute('data-href') || '').toLowerCase().trim();
             const cls  = (el.className || '').toString().toLowerCase();
 
-            const isLoginLink    = href === 'login' || href === '/login' || href.includes('login.html') || href.includes('profile');
+            // Allow guest local tabs on /profile without forcing login modal
+            if (/^\/profile\?tab=(history|favorites|settings|watchlist|cinema)\b/.test(href)) {
+                return;
+            }
+
+            const isLoginLink    = href === 'login' || href === '/login' || href.includes('login.html') || href === '/profile' || href === '/profile?tab=account';
             const isRegisterLink = href === 'register' || href === '/register' || href.includes('register.html');
             const isAuthClass    = cls.includes('sofa-login-rect-btn') || cls.includes('nav-auth-btn') || cls.includes('mm-user-wrap');
-            const isAuthText     = text.includes('đăng nhập') || text.includes('đăng ký');
 
-            if (isLoginLink || isRegisterLink || isAuthClass || isAuthText) {
+            if (authAttr || isLoginLink || isRegisterLink || isAuthClass) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
                 if (typeof window.closeMobileMenu === 'function') window.closeMobileMenu();
-                const mode = (isRegisterLink || text.includes('đăng ký')) ? 'register' : 'login';
+                const mode = (authAttr === 'register' || isRegisterLink) ? 'register' : 'login';
                 window.showAuthModal(mode);
             }
         }, { capture: true, passive: false });

@@ -1310,3 +1310,48 @@ html.light-mode body #episodes-mobile a[href*="/full"] svg path {
     30%      { transform: rotate(10deg); }
     62%      { transform: rotate(-6deg); }
 }
+
+/* ==========================================================================
+   GPU IDLE HYGIENE: Pause decorative Noel animations off-screen, on hidden
+   tabs, and for users preferring reduced motion (100% visual parity on-screen)
+   ========================================================================== */
+html.aphim-tab-hidden #noel-header-lights .noel-lights-odd,
+html.aphim-tab-hidden #noel-header-lights .noel-lights-even,
+html.aphim-tab-hidden #noel-section-divider .noel-charm,
+html.aphim-tab-hidden #desktopHeroShowcase #heroPlayBtn .noel-play-wave-back,
+html.aphim-tab-hidden #desktopHeroShowcase #heroPlayBtn .noel-play-wave-front,
+html.aphim-tab-hidden #showcase3DBtnWatch .noel-mob-shimmer,
+html.aphim-tab-hidden #versions-container .ap-version-card::before,
+html.aphim-tab-hidden #versions-container .ap-version-card::after,
+html.aphim-tab-hidden #desktopHeroShowcase .noel-santa-leg,
+.is-offscreen .noel-lights-odd,
+.is-offscreen .noel-lights-even,
+.is-offscreen .noel-charm,
+.is-offscreen .noel-play-wave-back,
+.is-offscreen .noel-play-wave-front,
+.is-offscreen .noel-mob-shimmer,
+.is-offscreen .ap-version-card::before,
+.is-offscreen .ap-version-card::after,
+.is-offscreen .noel-santa-leg,
+#noel-header-lights.is-offscreen .noel-lights-odd,
+#noel-header-lights.is-offscreen .noel-lights-even,
+#noel-section-divider.is-offscreen .noel-charm,
+#desktopHeroShowcase.is-offscreen .noel-play-wave-back,
+#desktopHeroShowcase.is-offscreen .noel-play-wave-front,
+#desktopHeroShowcase.is-offscreen .noel-santa-leg {
+    animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #noel-header-lights .noel-lights-odd,
+    #noel-header-lights .noel-lights-even,
+    #noel-section-divider .noel-charm,
+    #desktopHeroShowcase #heroPlayBtn .noel-play-wave-back,
+    #desktopHeroShowcase #heroPlayBtn .noel-play-wave-front,
+    #showcase3DBtnWatch .noel-mob-shimmer,
+    #versions-container .ap-version-card::before,
+    #versions-container .ap-version-card::after,
+    #desktopHeroShowcase .noel-santa-leg {
+        animation: none !important;
+    }
+}

@@ -7,7 +7,7 @@ const router = express.Router();
 const { supabase, supabaseAdmin, createStatelessSupabaseClient } = require('../lib/supabase');
 const { isBase64ImageDataUrl, uploadAvatarIfBase64, stripBase64FromMetadata } = require('../lib/avatarStorage');
 const { pickDefaultAnimeAvatar, isLegacyDicebearUrl, sanitizePresetAvatarUrl } = require('../lib/defaultAvatars');
-const { requireAuth } = require('../middleware/auth.middleware');
+const { requireAuth, invalidateAuthTokenCache } = require('../middleware/auth.middleware');
 const rateLimit = require('express-rate-limit');
 const logger = require('../lib/logger');
 const SecurityLog = require('../models/SecurityLog');
@@ -366,31 +366,63 @@ router.post('/register', registerLimiter, async (req, res) => {
             return res.status(400).json({ success: false, message: error.message });
         }
 
-        // Lưu avatar Anime mặc định trực tiếp vào bảng profiles ngay khi tạo tài khoản
-        let { data: profile } = await supabaseAdmin
-            .from('profiles')
-            .upsert({
-                id: data.user.id,
-                name: name.trim(),
-                email: email.trim().toLowerCase(),
-                avatar_url: defaultAvatar,
-                updated_at: new Date().toISOString()
-            }, { onConflict: 'id' })
-            .select('*')
-            .single();
+        const cleanRegEmail = email.trim().toLowerCase();
+        const Gamification = require('../models/Gamification');
 
-        if (!profile) {
-            const pRes = await supabaseAdmin
-                .from('profiles')
-                .select('*')
-                .eq('id', data.user.id)
-                .single();
-            profile = pRes.data || { id: data.user.id, name: name.trim(), avatar_url: defaultAvatar };
-        }
+        // Chạy SONG SONG: lưu profile Supabase + khởi tạo Gamification MongoDB + tạo session JWT
+        const [profileRes, mongoDoc, regSession] = await Promise.all([
+            (async () => {
+                let { data: prof } = await supabaseAdmin
+                    .from('profiles')
+                    .upsert({
+                        id: data.user.id,
+                        name: name.trim(),
+                        email: cleanRegEmail,
+                        avatar_url: defaultAvatar,
+                        updated_at: new Date().toISOString()
+                    }, { onConflict: 'id' })
+                    .select('*')
+                    .single();
+
+                if (!prof) {
+                    const pRes = await supabaseAdmin
+                        .from('profiles')
+                        .select('*')
+                        .eq('id', data.user.id)
+                        .single();
+                    prof = pRes.data || { id: data.user.id, name: name.trim(), avatar_url: defaultAvatar };
+                }
+                return prof;
+            })(),
+            Gamification.findOneAndUpdate(
+                { user_id: data.user.id },
+                { $set: { gender, name_icon: nameIcon, updated_at: new Date() } },
+                { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+            ).lean().catch((gerr) => {
+                console.warn('[Auth] Register MongoDB profile mirror warn:', gerr.message);
+                return null;
+            }),
+            (async () => {
+                if (data.session) return data.session;
+                try {
+                    const authClient = createStatelessSupabaseClient();
+                    const signInRes = await authClient.auth.signInWithPassword({
+                        email: cleanRegEmail,
+                        password
+                    });
+                    return signInRes?.data?.session || null;
+                } catch (siErr) {
+                    console.warn('[Auth] Post-register auto signIn warn:', siErr.message);
+                    return null;
+                }
+            })()
+        ]);
+        const profile = profileRes;
 
         logger.info(`New user registered: ${email}`, { ip: clientIp });
-        const cleanRegEmail = email.trim().toLowerCase();
-        await SecurityLog.create({
+
+        // Non-blocking fire-and-forget: SecurityLog + DeletedAccount tombstone + Anti-Spam analysis
+        SecurityLog.create({
             user_id: data.user.id,
             email: cleanRegEmail,
             action: 'register',
@@ -399,7 +431,6 @@ router.post('/register', registerLimiter, async (req, res) => {
             status: 'success'
         }).catch(err => console.error('[SecurityLog] Error:', err.message));
 
-        // Đánh dấu đã đăng ký lại trên các bản ghi tombstone DeletedAccount đang mở (non-blocking)
         const reRegNow = new Date();
         DeletedAccount.updateMany(
             { email: cleanRegEmail, re_registered_at: null },
@@ -426,20 +457,17 @@ router.post('/register', registerLimiter, async (req, res) => {
             }
         }).catch(err => console.warn('[Auth] DeletedAccount re-register update warn:', err.message));
 
-        // 🛡️ Ghi nhận sự kiện đăng ký & phân tích cụm IP/Thiết bị (bọc try/catch tuyệt đối không làm hỏng đăng ký)
-        try {
-            await regAntiSpam.recordAndAnalyzeRegistration({
-                userId: data.user.id,
-                email: email.trim().toLowerCase(),
-                name: name.trim(),
-                ip: clientIp,
-                deviceId,
-                deviceFp,
-                userAgent
-            });
-        } catch (regTrackErr) {
+        Promise.resolve().then(() => regAntiSpam.recordAndAnalyzeRegistration({
+            userId: data.user.id,
+            email: cleanRegEmail,
+            name: name.trim(),
+            ip: clientIp,
+            deviceId,
+            deviceFp,
+            userAgent
+        })).catch(regTrackErr => {
             console.warn('[RegAntiSpam] Post-register tracking warn:', regTrackErr.message);
-        }
+        });
 
         try {
             const adminRoutes = require('./admin.routes');
@@ -449,36 +477,6 @@ router.post('/register', registerLimiter, async (req, res) => {
                 adminRoutes.invalidateAdminCache('notifications');
             }
         } catch (e) {}
-
-        // Lưu bền vững gender & name_icon ban đầu sang MongoDB Gamification
-        let mongoDoc = null;
-        try {
-            const Gamification = require('../models/Gamification');
-            mongoDoc = await Gamification.findOneAndUpdate(
-                { user_id: data.user.id },
-                { $set: { gender, name_icon: nameIcon, updated_at: new Date() } },
-                { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
-            ).lean();
-        } catch (gerr) {
-            console.warn('[Auth] Register MongoDB profile mirror warn:', gerr.message);
-        }
-
-        // Tạo session JWT thực ngay sau khi admin.createUser (dùng stateless client tránh đụng session giữa các user)
-        let regSession = data.session || null;
-        if (!regSession) {
-            try {
-                const authClient = createStatelessSupabaseClient();
-                const signInRes = await authClient.auth.signInWithPassword({
-                    email: email.trim().toLowerCase(),
-                    password
-                });
-                if (signInRes?.data?.session) {
-                    regSession = signInRes.data.session;
-                }
-            } catch (siErr) {
-                console.warn('[Auth] Post-register auto signIn warn:', siErr.message);
-            }
-        }
 
         const { expiresIn, expiresAt } = buildSessionExpiryFields(regSession);
         return res.status(201).json({
@@ -517,8 +515,26 @@ router.post('/login', loginLimiter, async (req, res) => {
         });
 
         if (error) {
-            // 1) Kiểm tra xem tài khoản đã bị Quản Trị Viên xóa vĩnh viễn hay chưa
-            const deletedInfo = await findDeletedAccountByEmail(cleanEmail);
+            // Chạy song song kiểm tra tài khoản đã xóa và tài khoản bị khóa để phản hồi lỗi tức thì
+            const [deletedInfo, blockedProfile] = await Promise.all([
+                findDeletedAccountByEmail(cleanEmail),
+                (async () => {
+                    try {
+                        const { data: existingProfile, error: profErr } = await supabaseAdmin
+                            .from('profiles')
+                            .select('id, email, is_blocked')
+                            .eq('email', cleanEmail)
+                            .maybeSingle();
+                        if (!profErr && existingProfile && existingProfile.is_blocked === true) {
+                            return existingProfile;
+                        }
+                    } catch (profCheckErr) {
+                        console.warn('[Auth] Blocked profile check on login error warn:', profCheckErr.message);
+                    }
+                    return null;
+                })()
+            ]);
+
             if (deletedInfo) {
                 const deletedByText = deletedInfo.deleted_by_name
                     ? ` bởi ${deletedInfo.deleted_by_name}`
@@ -529,7 +545,7 @@ router.post('/login', loginLimiter, async (req, res) => {
                 const deletedNote = `Tài khoản đã bị Quản Trị Viên xóa vĩnh viễn${deletedByText}${reasonText}. Cố gắng đăng nhập lại bị từ chối.`;
 
                 logger.warn(`Deleted account login attempt for ${cleanEmail}`, { ip: clientIp });
-                await SecurityLog.create({
+                SecurityLog.create({
                     user_id: deletedInfo.user_id || '',
                     email: cleanEmail,
                     action: 'login_deleted_account',
@@ -537,8 +553,8 @@ router.post('/login', loginLimiter, async (req, res) => {
                     user_agent: userAgent,
                     status: 'blocked',
                     note: deletedNote
-                }).catch(err => console.error('[SecurityLog] Error:', err.message));
-                invalidateAdminSecurityLogsCache();
+                }).then(() => invalidateAdminSecurityLogsCache())
+                  .catch(err => console.error('[SecurityLog] Error:', err.message));
 
                 return res.status(403).json({
                     success: false,
@@ -548,24 +564,9 @@ router.post('/login', loginLimiter, async (req, res) => {
                 });
             }
 
-            // 2) Kiểm tra xem tài khoản có đang bị khóa (is_blocked) trên bảng profiles hay không
-            let blockedProfile = null;
-            try {
-                const { data: existingProfile, error: profErr } = await supabaseAdmin
-                    .from('profiles')
-                    .select('id, email, is_blocked')
-                    .eq('email', cleanEmail)
-                    .maybeSingle();
-                if (!profErr && existingProfile && existingProfile.is_blocked === true) {
-                    blockedProfile = existingProfile;
-                }
-            } catch (profCheckErr) {
-                console.warn('[Auth] Blocked profile check on login error warn:', profCheckErr.message);
-            }
-
             if (blockedProfile) {
                 logger.warn(`Blocked account login attempt for ${cleanEmail}`, { ip: clientIp });
-                await SecurityLog.create({
+                SecurityLog.create({
                     user_id: blockedProfile.id || '',
                     email: cleanEmail,
                     action: 'login_blocked',
@@ -573,8 +574,8 @@ router.post('/login', loginLimiter, async (req, res) => {
                     user_agent: userAgent,
                     status: 'blocked',
                     note: 'Tài khoản đang bị Quản Trị Viên khóa cố gắng đăng nhập'
-                }).catch(err => console.error('[SecurityLog] Error:', err.message));
-                invalidateAdminSecurityLogsCache();
+                }).then(() => invalidateAdminSecurityLogsCache())
+                  .catch(err => console.error('[SecurityLog] Error:', err.message));
 
                 return res.status(403).json({
                     success: false,
@@ -585,15 +586,15 @@ router.post('/login', loginLimiter, async (req, res) => {
 
             // 3) Sai email hoặc mật khẩu thông thường
             logger.warn(`Login failed for ${cleanEmail}: ${error.message}`, { ip: clientIp });
-            await SecurityLog.create({
+            SecurityLog.create({
                 email: cleanEmail,
                 action: 'login_failed',
                 ip_address: clientIp,
                 user_agent: userAgent,
                 status: 'failed',
                 note: error.message
-            }).catch(err => console.error('[SecurityLog] Error:', err.message));
-            invalidateAdminSecurityLogsCache();
+            }).then(() => invalidateAdminSecurityLogsCache())
+              .catch(err => console.error('[SecurityLog] Error:', err.message));
 
             return res.status(401).json({
                 success: false,
@@ -602,11 +603,31 @@ router.post('/login', loginLimiter, async (req, res) => {
             });
         }
 
-        let { data: profile } = await supabaseAdmin
-            .from('profiles')
-            .select('*')
-            .eq('id', data.user.id)
-            .single();
+        // Chạy SONG SONG profiles + vip_subscriptions + MongoDB Gamification (giảm 3x round-trip)
+        const Gamification = require('../models/Gamification');
+        const [profileQueryRes, subQueryRes, loginMongoDoc] = await Promise.all([
+            supabaseAdmin
+                .from('profiles')
+                .select('*')
+                .eq('id', data.user.id)
+                .single(),
+            supabaseAdmin
+                .from('vip_subscriptions')
+                .select('*')
+                .eq('user_id', data.user.id)
+                .eq('status', 'active')
+                .gt('expires_at', new Date().toISOString())
+                .order('expires_at', { ascending: false })
+                .limit(1)
+                .maybeSingle(),
+            Gamification.findOne({ user_id: data.user.id }).lean().catch((gerr) => {
+                console.warn('[Auth] Login MongoDB profile read warn:', gerr.message);
+                return null;
+            })
+        ]);
+
+        let profile = profileQueryRes?.data || null;
+        const subscription = subQueryRes?.data || null;
 
         if (!profile) {
             const meta = data.user.user_metadata || {};
@@ -627,8 +648,9 @@ router.post('/login', loginLimiter, async (req, res) => {
         }
 
         if (profile?.is_blocked) {
+            invalidateAuthTokenCache(data.user.id);
             logger.warn(`Blocked account login attempt for ${cleanEmail}`, { ip: clientIp });
-            await SecurityLog.create({
+            SecurityLog.create({
                 user_id: data.user.id,
                 email: cleanEmail,
                 action: 'login_blocked',
@@ -636,8 +658,8 @@ router.post('/login', loginLimiter, async (req, res) => {
                 user_agent: userAgent,
                 status: 'blocked',
                 note: 'Tài khoản đang bị Quản Trị Viên khóa cố gắng đăng nhập'
-            }).catch(err => console.error('[SecurityLog] Error:', err.message));
-            invalidateAdminSecurityLogsCache();
+            }).then(() => invalidateAdminSecurityLogsCache())
+              .catch(err => console.error('[SecurityLog] Error:', err.message));
 
             return res.status(403).json({
                 success: false,
@@ -646,43 +668,24 @@ router.post('/login', loginLimiter, async (req, res) => {
             });
         }
 
-        // Lấy gói VIP hiện tại
-        const { data: subscription } = await supabaseAdmin
-            .from('vip_subscriptions')
-            .select('*')
-            .eq('user_id', data.user.id)
-            .eq('status', 'active')
-            .gt('expires_at', new Date().toISOString())
-            .order('expires_at', { ascending: false })
-            .limit(1)
-            .single();
+        if (loginMongoDoc) {
+            if (loginMongoDoc.xu != null) profile.xu = loginMongoDoc.xu;
+            if (loginMongoDoc.xp != null) profile.xp = loginMongoDoc.xp;
+            if (loginMongoDoc.level != null) profile.level = loginMongoDoc.level;
+            profile.streak_current = loginMongoDoc.streak_current || 0;
+            profile.streak_last_claimed = loginMongoDoc.streak_last_claimed || '';
+        }
 
         logger.info(`Login successful for ${cleanEmail}`, { ip: clientIp });
-        await SecurityLog.create({
+        SecurityLog.create({
             user_id: data.user.id,
             email: cleanEmail,
             action: 'login_success',
             ip_address: clientIp,
             user_agent: userAgent,
             status: 'success'
-        }).catch(err => console.error('[SecurityLog] Error:', err.message));
-        invalidateAdminSecurityLogsCache();
-
-        // Đọc hồ sơ bền vững từ MongoDB (bio, birthday, gender, name_icon, equipped_color, equipped_badge, xu, xp...)
-        let loginMongoDoc = null;
-        try {
-            const Gamification = require('../models/Gamification');
-            loginMongoDoc = await Gamification.findOne({ user_id: data.user.id }).lean();
-            if (loginMongoDoc) {
-                if (loginMongoDoc.xu != null) profile.xu = loginMongoDoc.xu;
-                if (loginMongoDoc.xp != null) profile.xp = loginMongoDoc.xp;
-                if (loginMongoDoc.level != null) profile.level = loginMongoDoc.level;
-                profile.streak_current = loginMongoDoc.streak_current || 0;
-                profile.streak_last_claimed = loginMongoDoc.streak_last_claimed || '';
-            }
-        } catch (gerr) {
-            console.warn('[Auth] Login MongoDB profile read warn:', gerr.message);
-        }
+        }).then(() => invalidateAdminSecurityLogsCache())
+          .catch(err => console.error('[SecurityLog] Error:', err.message));
 
         const { expiresIn, expiresAt } = buildSessionExpiryFields(data.session);
         return res.json({
@@ -707,8 +710,9 @@ router.post('/logout', requireAuth, async (req, res) => {
         const userId = req.user.id;
         const email = req.user.email;
 
+        clearUserProfileCache(userId);
         const clientIp = getClientIp(req);
-        await SecurityLog.create({
+        SecurityLog.create({
             user_id: userId,
             email: email,
             action: 'logout',
@@ -731,11 +735,66 @@ const USER_PROFILE_CACHE_TTL = 5 * 1000;
 function clearUserProfileCache(userId) {
     if (userId) {
         userProfileMicroCache.delete(String(userId));
+        invalidateAuthTokenCache(userId);
     } else {
         userProfileMicroCache.clear();
+        invalidateAuthTokenCache();
     }
 }
 global.clearUserProfileCache = clearUserProfileCache;
+
+function buildCompactUserResponse(fullUser) {
+    if (!fullUser || typeof fullUser !== 'object') return fullUser;
+    const sub = fullUser.subscription || { plan: 'FREE', status: 'active' };
+    const planUpper = String(sub.plan || 'FREE').toUpperCase();
+    const isVip = Boolean(
+        ['admin', 'superadmin', 'moderator'].includes(String(fullUser.role || '').toLowerCase()) ||
+        (planUpper && planUpper !== 'FREE' && sub.status !== 'inactive' && sub.status !== 'cancelled' && sub.status !== 'blocked')
+    );
+    return {
+        id: fullUser.id,
+        _id: fullUser._id,
+        email: fullUser.email,
+        name: fullUser.name,
+        gender: fullUser.gender,
+        nameIcon: fullUser.nameIcon,
+        name_icon: fullUser.name_icon,
+        avatar: fullUser.avatar,
+        avatar_url: fullUser.avatar_url,
+        role: fullUser.role,
+        is_blocked: fullUser.is_blocked,
+        isVip,
+        xu: fullUser.xu,
+        coins: fullUser.coins,
+        xp: fullUser.xp,
+        level: fullUser.level,
+        streak_current: fullUser.streak_current,
+        streak_last_claimed: fullUser.streak_last_claimed,
+        equippedFrame: fullUser.equippedFrame,
+        equipped_frame: fullUser.equipped_frame,
+        equippedFrameUrl: fullUser.equippedFrameUrl,
+        equipped_frame_url: fullUser.equipped_frame_url,
+        equippedFrameClass: fullUser.equippedFrameClass,
+        equipped_frame_class: fullUser.equipped_frame_class,
+        equippedBanner: fullUser.equippedBanner,
+        equipped_banner: fullUser.equipped_banner,
+        bannerAura: fullUser.bannerAura,
+        banner_aura: fullUser.banner_aura,
+        profileAura: fullUser.profileAura,
+        profile_aura: fullUser.profile_aura,
+        equippedColor: fullUser.equippedColor,
+        equipped_color: fullUser.equipped_color,
+        equippedBadge: fullUser.equippedBadge,
+        equipped_badge: fullUser.equipped_badge,
+        profileCover: fullUser.profileCover,
+        profile_cover: fullUser.profile_cover,
+        subscription: sub,
+        updatedAt: fullUser.updatedAt,
+        updated_at: fullUser.updated_at,
+        profileVersion: fullUser.profileVersion,
+        profile_version: fullUser.profile_version
+    };
+}
 
 // ── GET /api/auth/me ─────────────────────────────────────────────────────────
 router.get('/me', requireAuth, async (req, res) => {
@@ -744,18 +803,43 @@ router.get('/me', requireAuth, async (req, res) => {
         const userId = req.user.id;
         const cacheKey = String(userId);
         const now = Date.now();
-        const bypassCache = req.query.fresh === '1' || req.query.fresh === 'true' || Boolean(req.query.t);
+        const isCompact = req.query.compact === '1' || req.query.compact === 'true';
+        const isExplicitFresh = req.query.fresh === '1' || req.query.fresh === 'true';
+        const bypassCache = isExplicitFresh || Boolean(req.query.t);
         const cached = !bypassCache ? userProfileMicroCache.get(cacheKey) : null;
         if (cached && (now - cached.time < USER_PROFILE_CACHE_TTL)) {
             res.setHeader('X-Profile-Cache', 'HIT');
-            return res.json({ success: true, data: cached.data });
+            return res.json({ success: true, data: isCompact ? buildCompactUserResponse(cached.data) : cached.data });
         }
 
-        let { data: profile } = await supabaseAdmin
-            .from('profiles')
-            .select('*')
-            .eq('id', userId)
-            .single();
+        // Tái sử dụng req.user.profile từ requireAuth (không query trùng profiles trừ khi chưa có hoặc yêu cầu fresh mới khi auth hit cache)
+        const hasAuthProfile = Boolean(req.user?.profile && req.user.profile.id);
+        const needFreshProfile = !hasAuthProfile || (isExplicitFresh && req._authCacheHit);
+        const Gamification = require('../models/Gamification');
+
+        const [profileRes, subRes, meMongoDoc] = await Promise.all([
+            needFreshProfile
+                ? supabaseAdmin.from('profiles').select('*').eq('id', userId).single().then(r => r?.data || null).catch(() => null)
+                : Promise.resolve({ ...req.user.profile }),
+            supabaseAdmin
+                .from('vip_subscriptions')
+                .select('*')
+                .eq('user_id', userId)
+                .eq('status', 'active')
+                .gt('expires_at', new Date().toISOString())
+                .order('expires_at', { ascending: false })
+                .limit(1)
+                .maybeSingle()
+                .then(r => r?.data || null)
+                .catch(() => null),
+            Gamification.findOne({ user_id: userId }).lean().catch((gerr) => {
+                console.warn('[Auth] MongoDB Gamification fetch error:', gerr.message);
+                return null;
+            })
+        ]);
+
+        let profile = profileRes;
+        const subscription = subRes;
 
         if (!profile) {
             const meta = req.user.user_metadata || {};
@@ -775,30 +859,12 @@ router.get('/me', requireAuth, async (req, res) => {
             profile = createdProfile || initialProfile;
         }
 
-        const { data: subscription } = await supabaseAdmin
-            .from('vip_subscriptions')
-            .select('*')
-            .eq('user_id', userId)
-            .eq('status', 'active')
-            .gt('expires_at', new Date().toISOString())
-            .order('expires_at', { ascending: false })
-            .limit(1)
-            .single();
-
-        let meMongoDoc = null;
-        try {
-            const Gamification = require('../models/Gamification');
-            const gamif = await Gamification.findOne({ user_id: userId }).lean();
-            if (gamif) {
-                meMongoDoc = gamif;
-                if (gamif.xu != null) profile.xu = gamif.xu;
-                if (gamif.xp != null) profile.xp = gamif.xp;
-                if (gamif.level != null) profile.level = gamif.level;
-                profile.streak_current = gamif.streak_current || 0;
-                profile.streak_last_claimed = gamif.streak_last_claimed || '';
-            }
-        } catch (gerr) {
-            console.warn('[Auth] MongoDB Gamification fetch error:', gerr.message);
+        if (meMongoDoc) {
+            if (meMongoDoc.xu != null) profile.xu = meMongoDoc.xu;
+            if (meMongoDoc.xp != null) profile.xp = meMongoDoc.xp;
+            if (meMongoDoc.level != null) profile.level = meMongoDoc.level;
+            profile.streak_current = meMongoDoc.streak_current || 0;
+            profile.streak_last_claimed = meMongoDoc.streak_last_claimed || '';
         }
 
         const responseData = buildUserResponse(req.user, profile, subscription, meMongoDoc);
@@ -806,7 +872,7 @@ router.get('/me', requireAuth, async (req, res) => {
         res.setHeader('X-Profile-Cache', bypassCache ? 'BYPASS' : 'MISS');
         return res.json({
             success: true,
-            data: responseData
+            data: isCompact ? buildCompactUserResponse(responseData) : responseData
         });
 
     } catch (err) {
@@ -1420,8 +1486,9 @@ router.put('/updatepassword', requireAuth, forgotLimiter, async (req, res) => {
         if (!currentPassword || !newPassword) {
             return res.status(400).json({ success: false, message: 'Vui lòng nhập đầy đủ mật khẩu hiện tại và mật khẩu mới.' });
         }
-        if (String(newPassword).length < 6) {
-            return res.status(400).json({ success: false, message: 'Mật khẩu mới phải có ít nhất 6 ký tự.' });
+        const passwordRegex = /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&]{8,}$/;
+        if (!passwordRegex.test(String(newPassword))) {
+            return res.status(400).json({ success: false, message: 'Mật khẩu mới phải ít nhất 8 ký tự, gồm ít nhất 1 chữ cái và 1 chữ số.' });
         }
         const email = req.user && req.user.email;
         if (!email) {
@@ -1436,6 +1503,7 @@ router.put('/updatepassword', requireAuth, forgotLimiter, async (req, res) => {
         if (updateErr) {
             return res.status(500).json({ success: false, message: 'Không thể cập nhật mật khẩu: ' + updateErr.message });
         }
+        clearUserProfileCache(req.user.id);
         return res.json({ success: true, message: 'Đổi mật khẩu thành công!' });
     } catch (err) {
         console.error('[Auth] Update password error:', err.message);

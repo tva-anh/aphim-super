@@ -113,7 +113,7 @@ main > section:first-child .section-header {
     font-weight: 700 !important;
     padding: 6px 14px !important;
     border-radius: 6px !important;
-    transition: all 0.2s ease !important;
+    transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
     text-decoration: none !important;
     display: inline-flex !important;
     align-items: center !important;
@@ -153,7 +153,7 @@ main > section:first-child .section-header {
     display: inline-flex !important;
     align-items: center !important;
     gap: 4px !important;
-    transition: all 0.2s ease !important;
+    transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
     white-space: nowrap !important;
 }
 
@@ -267,7 +267,7 @@ main > section:first-child .section-header {
     background: #181c26 !important;
     border: 1.5px solid rgba(255, 255, 255, 0.08) !important;
     transform-origin: center center !important;
-    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease !important;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease !important;
     backface-visibility: hidden !important;
     -webkit-backface-visibility: hidden !important;
 }
@@ -480,8 +480,9 @@ html.light-mode .de-cu-card .de-cu-poster-wrap {
 }
 
 .badge-star-score {
-    background: rgba(15, 23, 42, 0.88) !important;
-    backdrop-filter: blur(6px) !important;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, transparent 55%), rgba(12, 16, 28, 0.92) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(245, 158, 11, 0.45) !important;
     color: #f59e0b !important;
     padding: 0 5.5px !important;
@@ -586,7 +587,7 @@ html.light-mode .de-cu-card .de-cu-poster-wrap {
     overflow: hidden !important;
     background: #151821 !important;
     border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease !important;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease !important;
     backface-visibility: hidden !important;
     -webkit-backface-visibility: hidden !important;
     min-height: 180px !important;
@@ -615,7 +616,7 @@ html.light-mode .de-cu-card .de-cu-poster-wrap {
     overflow: hidden !important;
     background: #151821 !important;
     border: 1px solid rgba(255, 255, 255, 0.06) !important;
-    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease !important;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease !important;
     backface-visibility: hidden !important;
     -webkit-backface-visibility: hidden !important;
 }
@@ -682,7 +683,7 @@ html.light-mode .grid-poster-wrap {
     -webkit-backface-visibility: hidden !important;
     image-rendering: -webkit-optimize-contrast !important;
     filter: brightness(1.08) contrast(1.03) !important; /* Tone độ sáng tươi sáng, rõ nét trên cả Desktop và Mobile */
-    transition: transform 0.3s ease, filter 0.3s ease !important;
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease !important;
 }
 
 .normal-card-item:hover img,
@@ -1422,13 +1423,14 @@ input#pageInput::-webkit-inner-spin-button {
     display: inline-flex !important;
     align-items: center !important;
     gap: 2px !important;
-    background: rgba(0,0,0,0.65) !important;
+    background: rgba(11, 13, 19, 0.88) !important;
     color: #fbbf24 !important;
     font-size: 10px !important;
     font-weight: 800 !important;
     padding: 2px 6px !important;
     border-radius: 4px !important;
-    backdrop-filter: blur(4px) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     line-height: 1.3 !important;
     white-space: nowrap !important;
 }
@@ -1618,5 +1620,45 @@ input#pageInput::-webkit-inner-spin-button {
         padding: 0 6.5px !important;
         height: 19px !important;
         line-height: 19px !important;
+    }
+}
+
+/* ==========================================================================
+   APHIM GPU CARD POLISH (Containment, Tactile :active, Zero Sticky Touch Hover)
+   ========================================================================== */
+.grid-movie-card,
+.featured-card-item,
+.normal-card-item {
+    contain: layout style;
+}
+
+.featured-card-item:active,
+.normal-card-item:active,
+.grid-movie-card:active .grid-poster-wrap,
+.section-header-tab:active,
+.section-header-link:active {
+    transform: scale(0.97) !important;
+    transition-duration: 80ms !important;
+}
+
+@media (hover: none), (pointer: coarse) {
+    .de-cu-card:hover .de-cu-poster-wrap,
+    .featured-card-item:hover,
+    .normal-card-item:hover,
+    .grid-movie-card:hover .grid-poster-wrap {
+        transform: none !important;
+        box-shadow: none !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .de-cu-skeleton-card .de-cu-poster-wrap {
+        animation: none !important;
+    }
+    .de-cu-card .de-cu-poster-wrap,
+    .featured-card-item,
+    .normal-card-item,
+    .cinema-hot-card img {
+        transition-duration: 0.01ms !important;
     }
 }

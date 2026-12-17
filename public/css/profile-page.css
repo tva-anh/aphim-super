@@ -121,7 +121,7 @@
         border-radius: 20px;
         overflow: hidden;
         box-shadow: 0 16px 45px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-        backdrop-filter: blur(16px);
+        backdrop-filter: none !important;
         padding-bottom: 0;
         height: 100%;
         max-height: 100%;
@@ -296,7 +296,7 @@
         color: #a78bfa;
         flex-shrink: 0;
         cursor: default;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         animation: titleBadgePop 0.3s ease;
       }
 
@@ -343,7 +343,7 @@
         font-size: 11px;
         color: #94a3b8;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         white-space: nowrap;
         max-width: 200px;
         overflow: hidden;
@@ -726,7 +726,7 @@
         font-size: 12.5px;
         font-weight: 700;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         border: none;
         background: rgba(239, 68, 68, 0.08);
         width: 100%;
@@ -825,7 +825,7 @@
         font-size: 12px;
         font-weight: 800;
         cursor: pointer;
-        transition: all 0.2s;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -851,7 +851,7 @@
         border: 1px solid rgba(252, 213, 118, 0.35);
         border-radius: 20px;
         cursor: pointer;
-        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         user-select: none;
         box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
         white-space: nowrap;
@@ -935,7 +935,7 @@
         justify-content: center !important;
         cursor: pointer !important;
         box-shadow: -6px 8px 24px rgba(147, 51, 234, 0.35) !important;
-        transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+        transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease !important;
         z-index: 99999 !important;
         outline: none !important;
         padding-left: 3px !important;
@@ -1014,7 +1014,7 @@
         font-size: 13.5px;
         font-weight: 700;
         cursor: pointer;
-        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         white-space: nowrap;
         text-decoration: none;
       }
@@ -1090,7 +1090,7 @@
         font-size: 11.5px;
         font-weight: 700;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         background: rgba(255, 255, 255, 0.07);
         border: 1px solid rgba(255, 255, 255, 0.14);
         color: #cbd5e1;
@@ -1138,11 +1138,11 @@
         flex-direction: column !important;
         gap: 7px !important;
         position: relative !important;
-        transition: all 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+        transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.28s ease, background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease !important;
         overflow: visible !important;
         box-sizing: border-box !important;
         cursor: pointer !important;
-        backdrop-filter: blur(8px) !important;
+        backdrop-filter: none !important;
       }
 
       .shop-item-card:hover {
@@ -1185,7 +1185,7 @@
         justify-content: center !important;
         position: relative !important;
         overflow: visible !important;
-        transition: all 0.25s ease !important;
+        transition: transform 0.25s ease, opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease !important;
       }
 
       .shop-item-card:hover .shop-preview-box {
@@ -1211,7 +1211,7 @@
         border: 1px solid rgba(255, 255, 255, 0.08);
         border-radius: 20px;
         box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-        backdrop-filter: blur(14px);
+        backdrop-filter: none !important;
         flex: 1;
         min-height: 0;
         display: flex;
@@ -1247,7 +1247,7 @@
         border: 1px solid rgba(255, 255, 255, 0.08);
         border-radius: 20px;
         box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-        backdrop-filter: blur(14px);
+        backdrop-filter: none !important;
         flex: 1;
         min-height: 0;
         display: flex;
@@ -1272,7 +1272,7 @@
         background: rgba(255, 255, 255, 0.03);
         border: 1px solid rgba(255, 255, 255, 0.06);
         border-radius: 14px;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
       }
 
       .notif-kpi-item:hover {
@@ -1363,7 +1363,7 @@
         font-size: 12.5px;
         font-weight: 650;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         display: inline-flex;
         align-items: center;
         gap: 6px;
@@ -1420,7 +1420,7 @@
         border-radius: 9px;
         padding: 0 10px;
         color: #94a3b8;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
       }
 
       .notif-search-wrap:focus-within {
@@ -1465,7 +1465,7 @@
         font-size: 12px;
         font-weight: 700;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -1550,7 +1550,7 @@
         background: rgba(255, 255, 255, 0.03);
         border: 1px solid rgba(255, 255, 255, 0.08);
         border-radius: 14px;
-        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         position: relative;
       }
 
@@ -1740,7 +1740,7 @@
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         text-decoration: none;
       }
 
@@ -1792,7 +1792,7 @@
         font-size: 11px;
         font-weight: 600;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
       }
 
       .notif-btn-op:hover {
@@ -1856,7 +1856,7 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
       }
 
       .notif-page-btn:hover:not(:disabled) {
@@ -1884,8 +1884,8 @@
         position: fixed;
         inset: 0;
         background: rgba(5, 8, 16, 0.86);
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         z-index: 999999;
         display: flex;
         align-items: center;
@@ -2183,7 +2183,7 @@
         font-size: 11.5px;
         font-weight: 700;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         display: flex;
         align-items: center;
         gap: 6px;
@@ -2209,7 +2209,7 @@
         background: rgba(255, 255, 255, 0.025);
         border: 1px solid rgba(255, 255, 255, 0.06);
         border-radius: 14px;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         position: relative;
       }
 
@@ -2341,7 +2341,7 @@
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         position: relative;
       }
 
@@ -2414,7 +2414,7 @@
         font-size: 12px;
         font-weight: 800;
         cursor: pointer;
-        transition: all 0.2s;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
       }
 
       /* ─── ACCOUNT FORM & SECTIONS ─── */
@@ -2458,7 +2458,7 @@
         color: #e2e8f0;
         font-size: 13.5px;
         font-family: inherit;
-        transition: all 0.2s;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         box-sizing: border-box;
       }
 
@@ -2553,7 +2553,7 @@
         font-size: 13px;
         font-weight: 800;
         cursor: pointer;
-        transition: all 0.2s;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         box-shadow: 0 4px 14px rgba(252, 213, 118, 0.22);
       }
 
@@ -2571,7 +2571,7 @@
         font-size: 13px;
         font-weight: 600;
         cursor: pointer;
-        transition: all 0.2s;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
       }
 
       .btn-secondary:hover {
@@ -2604,7 +2604,7 @@
         align-items: center;
         justify-content: center;
         gap: 6px;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
       }
 
       .btn-avatar-compact:hover {
@@ -2628,7 +2628,7 @@
         justify-content: center;
         gap: 6px;
         box-shadow: 0 2px 8px rgba(34, 197, 94, 0.25);
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
       }
 
       .btn-avatar-vip:hover {
@@ -2702,7 +2702,7 @@
         font-size: 13px;
         font-weight: 700;
         color: #94a3b8;
-        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         user-select: none;
         box-sizing: border-box;
       }
@@ -2745,7 +2745,7 @@
         padding: 0 !important;
         position: relative !important;
         box-sizing: border-box !important;
-        transition: all 0.2s ease !important;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
       }
 
       .gender-option input[type="radio"]::before {
@@ -2795,7 +2795,7 @@
         border: none;
         border-radius: 12px;
         position: relative;
-        transition: all 0.25s ease;
+        transition: transform 0.25s ease, opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
         min-width: 0 !important;
         width: 100% !important;
         box-sizing: border-box;
@@ -2863,7 +2863,7 @@
         background: rgba(15, 23, 42, 0.88);
         color: #38bdf8;
         border: 1px solid rgba(56, 189, 248, 0.35);
-        backdrop-filter: blur(4px);
+        backdrop-filter: none !important;
       }
 
       .movie-card-badge.fav-badge {
@@ -2880,7 +2880,7 @@
         height: 24px;
         border-radius: 7px;
         background: rgba(0, 0, 0, 0.65);
-        backdrop-filter: blur(4px);
+        backdrop-filter: none !important;
         border: 1px solid rgba(255, 255, 255, 0.2);
         color: #ffffff;
         font-size: 11px;
@@ -2890,7 +2890,7 @@
         justify-content: center;
         z-index: 10;
         cursor: pointer;
-        transition: all 0.2s;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         line-height: 1;
         padding: 0;
       }
@@ -3000,7 +3000,7 @@
         cursor: pointer !important;
         white-space: nowrap !important;
         flex-shrink: 0 !important;
-        transition: all 0.2s ease !important;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
       }
 
       .panel-sub-clear-btn:hover {
@@ -3084,7 +3084,7 @@
         font-size: 11.5px !important;
         font-weight: 700 !important;
         cursor: pointer !important;
-        transition: all 0.2s ease !important;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
         flex-shrink: 0 !important;
         display: inline-flex !important;
         align-items: center !important;
@@ -3187,7 +3187,7 @@
         justify-content: space-between;
         gap: 16px;
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-        backdrop-filter: blur(12px);
+        backdrop-filter: none !important;
         box-sizing: border-box;
       }
 
@@ -3298,7 +3298,7 @@
         display: flex;
         align-items: center;
         gap: 12px;
-        transition: all 0.25s ease;
+        transition: transform 0.25s ease, opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
         box-sizing: border-box;
       }
 
@@ -3424,7 +3424,7 @@
         align-items: center;
         gap: 6px;
         box-shadow: 0 4px 12px rgba(245, 158, 11, 0.25);
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         white-space: nowrap;
         flex-shrink: 0;
       }
@@ -3456,7 +3456,7 @@
         border: 1px solid rgba(255, 255, 255, 0.09);
         color: #94a3b8;
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         -webkit-tap-highlight-color: transparent;
       }
 
@@ -3504,7 +3504,7 @@
         align-items: flex-start;
         gap: 14px;
         box-sizing: border-box;
-        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         background: #151824;
         border: 1px solid rgba(255, 255, 255, 0.08);
       }
@@ -3802,8 +3802,8 @@
         gap: 6px;
         margin-bottom: 20px;
         background: rgba(13, 17, 28, 0.75);
-        backdrop-filter: blur(18px);
-        -webkit-backdrop-filter: blur(18px);
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         padding: 5px;
         border-radius: 16px;
         border: 1px solid rgba(255, 255, 255, 0.08);
@@ -3830,7 +3830,7 @@
         letter-spacing: -0.2px;
         border: none;
         cursor: pointer;
-        transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
         text-align: center;
         width: 100%;
         box-sizing: border-box;
@@ -3940,7 +3940,7 @@
         padding: 4px;
         border-radius: 12px;
         border: 1px solid rgba(255, 255, 255, 0.08);
-        backdrop-filter: blur(12px);
+        backdrop-filter: none !important;
       }
 
       html.light-mode .lb-tf-group {
@@ -3957,7 +3957,7 @@
         background: transparent;
         color: #94a3b8;
         cursor: pointer;
-        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -4156,7 +4156,7 @@
         min-width: 0;
         min-height: 275px;
         transform: translateY(-8px);
-        transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease, background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease;
       }
 
       .lb-card-top1::before {
@@ -4195,7 +4195,7 @@
         box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5), 0 0 24px rgba(148, 163, 184, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.15);
         min-width: 0;
         min-height: 240px;
-        transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease, background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease;
       }
 
       .lb-card-top2:hover {
@@ -4224,7 +4224,7 @@
         box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5), 0 0 24px rgba(217, 119, 6, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.15);
         min-width: 0;
         min-height: 230px;
-        transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease, background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease;
       }
 
       .lb-card-top3:hover {
@@ -4364,7 +4364,7 @@
         align-items: center;
         gap: 5px;
         letter-spacing: 0.2px;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
       }
 
       .lb-rank-badge-top1 {
@@ -4519,10 +4519,10 @@
         padding: 13px 18px;
         border-radius: 18px;
         background: rgba(255, 255, 255, 0.03);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         border: 1px solid rgba(255, 255, 255, 0.08);
-        transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.28s ease, background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease;
         box-sizing: border-box;
       }
 
@@ -4619,8 +4619,8 @@
          ══════════════════════════════════════════════════════════════ */
       .lb-my-rank-bar {
         background: linear-gradient(135deg, rgba(245, 158, 11, 0.16) 0%, rgba(99, 102, 241, 0.16) 100%);
-        backdrop-filter: blur(18px);
-        -webkit-backdrop-filter: blur(18px);
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         border: 1.5px solid rgba(245, 158, 11, 0.5);
         border-radius: 20px;
         padding: 14px 20px;
@@ -5143,23 +5143,23 @@
           height: 36px !important;
           border-radius: 50% !important;
           background: rgba(0, 0, 0, 0.28) !important;
-          backdrop-filter: blur(12px) !important;
-          -webkit-backdrop-filter: blur(12px) !important;
+          backdrop-filter: none !important;
+          -webkit-backdrop-filter: none !important;
           border: 1px solid rgba(255, 255, 255, 0.22) !important;
           color: #ffffff !important;
           display: inline-flex !important;
           align-items: center !important;
           justify-content: center !important;
           cursor: pointer !important;
-          transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
           -webkit-tap-highlight-color: transparent !important;
           box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15) !important;
         }
 
         html.light-mode .mobile-topbar-btn {
           background: rgba(255, 255, 255, 0.8) !important;
-          backdrop-filter: blur(12px) !important;
-          -webkit-backdrop-filter: blur(12px) !important;
+          backdrop-filter: none !important;
+          -webkit-backdrop-filter: none !important;
           border: 1px solid rgba(0, 0, 0, 0.08) !important;
           color: #161823 !important;
           box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06) !important;
@@ -5332,7 +5332,7 @@
           font-size: 11px !important;
           color: #94a3b8 !important;
           cursor: pointer !important;
-          transition: all 0.2s ease !important;
+          transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
           white-space: nowrap !important;
           max-width: 220px !important;
           overflow: hidden !important;
@@ -5600,7 +5600,7 @@
           font-size: 11.5px !important;
           font-weight: 700 !important;
           cursor: pointer !important;
-          transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+          transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
           white-space: nowrap !important;
           -webkit-tap-highlight-color: transparent !important;
           box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2) !important;
@@ -5733,7 +5733,7 @@
           justify-content: center !important;
           position: relative !important;
           color: #94a3b8 !important;
-          transition: all 0.2s ease !important;
+          transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
           -webkit-tap-highlight-color: transparent !important;
           cursor: pointer !important;
           transform: none !important;
@@ -5991,7 +5991,7 @@
           padding: 6px 12px !important;
           border-radius: 999px !important;
           cursor: pointer !important;
-          transition: all 0.2s ease !important;
+          transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
           text-decoration: none !important;
         }
 
@@ -6038,7 +6038,7 @@
         }
 
         .movie-poster-wrap {
-          aspect-ratio: 3 / 4 !important;
+          aspect-ratio: 2 / 3 !important;
           position: relative !important;
           overflow: hidden !important;
         }
@@ -6095,7 +6095,7 @@
           bottom: 4px !important;
           left: 4px !important;
           background: rgba(0, 0, 0, 0.65) !important;
-          backdrop-filter: blur(4px) !important;
+          backdrop-filter: none !important;
           color: #f8fafc !important;
           font-size: 9px !important;
           font-weight: 800 !important;
@@ -6272,7 +6272,7 @@
           align-items: center !important;
           justify-content: center !important;
           border-radius: 10px !important;
-          transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+          transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
           box-sizing: border-box !important;
           white-space: nowrap !important;
         }
@@ -6742,7 +6742,7 @@
         pointer-events: none;
         opacity: 0.16;
         z-index: 0;
-        transition: all 0.3s ease;
+        transition: transform 0.3s ease, opacity 0.3s ease, background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease;
       }
 
       .profile-empty-glow.gold {
@@ -6784,7 +6784,7 @@
         justify-content: center;
         margin-bottom: 18px;
         position: relative;
-        transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+        transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease, background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease;
         box-shadow: 0 10px 26px rgba(0, 0, 0, 0.25);
       }
 
@@ -6906,7 +6906,7 @@
         cursor: pointer;
         text-decoration: none;
         box-shadow: 0 4px 16px rgba(252, 213, 118, 0.35);
-        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         white-space: nowrap;
       }
 
@@ -6934,7 +6934,7 @@
         border: 1px solid rgba(255, 255, 255, 0.12);
         cursor: pointer;
         text-decoration: none;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         white-space: nowrap;
       }
 
@@ -7196,8 +7196,8 @@
 
         html.light-mode .mobile-topbar-btn {
           background: rgba(255, 255, 255, 0.8) !important;
-          backdrop-filter: blur(12px) !important;
-          -webkit-backdrop-filter: blur(12px) !important;
+          backdrop-filter: none !important;
+          -webkit-backdrop-filter: none !important;
           border: 1px solid rgba(0, 0, 0, 0.08) !important;
           color: #161823 !important;
           box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06) !important;
@@ -7746,7 +7746,7 @@
         flex-direction: column;
         gap: 10px;
         cursor: pointer;
-        transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
         width: 100%;
         max-width: 260px;
         height: auto;
@@ -7830,8 +7830,8 @@
         top: 8px;
         right: 8px;
         background: rgba(15, 23, 42, 0.75);
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         border: 1px solid rgba(255, 255, 255, 0.15);
         border-radius: 8px;
         padding: 2px 8px;
@@ -7908,7 +7908,7 @@
         justify-content: center;
         color: #94a3b8;
         cursor: pointer;
-        transition: all 0.2s;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
       }
 
       .playlist-card-btn-edit:hover {
@@ -7927,7 +7927,7 @@
         justify-content: center;
         color: #ef4444;
         cursor: pointer;
-        transition: all 0.2s;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
       }
 
       .playlist-card-btn-delete:hover {
@@ -7955,7 +7955,7 @@
         gap: 6px;
         padding: 6px 14px;
         border-radius: 10px;
-        transition: all 0.2s;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
       }
 
       .playlist-back-btn:hover {
@@ -8670,7 +8670,7 @@
           background: rgba(255, 255, 255, 0.05) !important;
           color: #cbd5e1 !important;
           border: 1px solid rgba(255, 255, 255, 0.12) !important;
-          transition: all 0.2s ease !important;
+          transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
         }
         .quality-option-btn:hover {
           background: rgba(255, 255, 255, 0.1) !important;
@@ -8728,7 +8728,7 @@
           font-weight: 750;
           cursor: pointer;
           flex-shrink: 0;
-          transition: all 0.2s ease;
+          transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
         }
         .settings-logout-btn:hover {
           background: #ef4444;
@@ -11607,7 +11607,7 @@
           background: rgba(15, 23, 42, 0.72);
           color: #cbd5e1;
           border: 1px solid rgba(255, 255, 255, 0.1);
-          backdrop-filter: blur(4px);
+          backdrop-filter: none !important;
         }
         html.light-mode .av26-status-pill.is-tag {
           background: #f5efe4;
@@ -13030,8 +13030,8 @@
   justify-content: center;
   padding: 20px;
   background: rgba(5, 8, 16, 0.82);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   animation: apGamifyFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   box-sizing: border-box;
 }
@@ -13160,7 +13160,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: all 0.18s ease;
+  transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
 }
 #ap-gamify-modal .ap-gamify-close:hover {
   background: rgba(239, 68, 68, 0.16);
@@ -13286,7 +13286,7 @@
   gap: 6px;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.18s ease;
+  transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
 }
 #ap-gamify-modal .ap-gamify-tab-btn svg {
   flex-shrink: 0;
@@ -14068,4 +14068,103 @@ html.light-mode #ap-gamify-modal .ap-vip-cta.is-locked { background: #f2ece1; co
   #ap-gamify-modal .ap-gamify-tab-btn svg { width: 11px; height: 11px; }
   #ap-gamify-modal .ap-gamify-tab-pill { font-size: 8px; padding: 1px 3.5px; }
   #ap-gamify-modal .ap-vip-grid { grid-template-columns: 1fr; }
+}
+
+/* ==========================================================================
+   APHIM PROFILE GPU POLISH (CLS 2:3 Lock, Containment, Tactile :active)
+   ========================================================================== */
+.movie-poster-wrap,
+.ap-profile-movie-card .movie-poster-wrap {
+    aspect-ratio: 2 / 3 !important;
+}
+.shop-item-card,
+.ap-profile-movie-card,
+.movie-card {
+    contain: layout style;
+}
+.shop-item-card:active,
+.ap-profile-movie-card:active,
+.daily-bonus-btn:active,
+.shop-cat-tab:active,
+.shop-pill-btn:active {
+    transform: scale(0.97) !important;
+    transition-duration: 80ms !important;
+}
+@media (hover: none), (pointer: coarse) {
+    .shop-item-card:hover,
+    .ap-profile-movie-card:hover,
+    .movie-card:hover .movie-poster {
+        transform: none !important;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .shop-item-card,
+    .ap-profile-movie-card,
+    .movie-poster {
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* ==========================================================================
+   APHIM /PROFILE DESKTOP CLS LOCK (< 0.01 — Zero Sidebar & TabPanel Shift)
+   ========================================================================== */
+@media (min-width: 1024px) {
+    .sidebar-username-wrap {
+        min-height: 24px !important;
+        line-height: 1.25 !important;
+    }
+    .sidebar-email {
+        display: block !important;
+        height: 19px !important;
+        min-height: 19px !important;
+        line-height: 19px !important;
+        margin-bottom: 5px !important;
+    }
+    .sidebar-badge-row {
+        height: 26px !important;
+        min-height: 26px !important;
+        max-height: 26px !important;
+        overflow: hidden !important;
+    }
+    .sidebar-bio-wrap {
+        height: 26px !important;
+        min-height: 26px !important;
+        max-height: 26px !important;
+        overflow: hidden !important;
+        justify-content: center !important;
+    }
+    .sidebar-level-box {
+        flex-shrink: 0 !important;
+        min-height: 52px !important;
+        box-sizing: border-box !important;
+    }
+    .sidebar-stats {
+        flex-shrink: 0 !important;
+        min-height: 60px !important;
+        box-sizing: border-box !important;
+    }
+    .content-header {
+        height: 66px !important;
+        min-height: 66px !important;
+        max-height: 66px !important;
+        box-sizing: border-box !important;
+    }
+    .content-header-title {
+        line-height: 1.25 !important;
+    }
+    .content-header-sub {
+        line-height: 1.3 !important;
+    }
+    #tabPanel {
+        min-height: 520px !important;
+    }
+}
+
+.profile-panel-skeleton {
+    width: 100%;
+    height: 100%;
+    min-height: 460px;
+    border-radius: 20px;
+    box-sizing: border-box;
+    pointer-events: none;
 }

@@ -2140,7 +2140,7 @@ function updateUserUI() {
                     </div>
                     
                     <!-- Dropdown Menu Box -->
-                    <div class="ap-user-dropdown-menu" style="position:absolute; right:0; top:calc(100% + 12px); opacity:0; visibility:hidden; transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s; z-index:999999; transform: scale(0.95) translateY(-6px); transform-origin: top right; width:280px; background:#1e2235; border:1px solid rgba(255,255,255,0.12); border-radius:20px; box-shadow:0 20px 60px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.04); padding:18px 16px 16px 16px; backdrop-filter:blur(30px); -webkit-backdrop-filter:blur(30px);">
+                    <div class="ap-user-dropdown-menu" style="position:absolute; right:0; top:calc(100% + 12px); opacity:0; visibility:hidden; transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s; z-index:var(--z-dropdown, 10002); transform: scale(0.95) translateY(-6px); transform-origin: top right; width:280px; background:#1e2235; border:1px solid rgba(255,255,255,0.12); border-radius:20px; box-shadow:0 20px 60px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.04); padding:18px 16px 16px 16px; backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);">
                         
                         <!-- Top Header: Username + Flair + Equipped Title -->
                         <div style="display:flex; align-items:flex-start; gap:8px; padding:0 4px; margin-bottom:14px;">
@@ -2281,7 +2281,7 @@ function updateUserUI() {
 
         // 4. In-place DOM update across all userNavProfile instances if user is already rendered to avoid destroying hover/open states and eliminate flicker
         const existingNavs = document.querySelectorAll('#userNavProfile');
-        if (existingNavs.length > 0 && Array.from(existingNavs).every(nav => nav.dataset.userId === userId && nav.querySelector('.ap-dm-ico') && nav.querySelector('.nav-notif-tabs'))) {
+        if (existingNavs.length > 0 && Array.from(existingNavs).every(nav => String(nav.dataset.userId || '') === String(userId || '') && nav.querySelector('.ap-dm-ico') && nav.querySelector('.nav-notif-tabs'))) {
             const safeAttrTitle = displayName.replace(/"/g, '&quot;');
             const dropIdentityHtml = `
                 <span style="display:inline-flex; align-items:center; min-width:0; max-width:100%;">
@@ -2655,13 +2655,12 @@ function updateUserUI() {
     }
 }
 
-// Khởi chạy ngay lập tức nếu DOM đã sẵn sàng
+// Khởi chạy ngay lập tức nếu DOM đã sẵn sàng (zero redundant 100ms rebuild flash)
 if (document.readyState !== 'loading') {
     updateUserUI();
 } else {
-    document.addEventListener('DOMContentLoaded', updateUserUI);
+    document.addEventListener('DOMContentLoaded', updateUserUI, { once: true });
 }
-setTimeout(updateUserUI, 100);
 
 window.addEventListener('auth:logout', function () {
     window._notifAuthStopped = false;
@@ -2837,18 +2836,18 @@ window.updateUserUI = updateUserUI;
         .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
         .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
 
-        /* Confirm Modal Style */
+        /* Fallback Confirm Modal Style (Primary UI lives in header-shell.css #ap-confirm-overlay) */
         .ap-confirm-overlay {
-            position: fixed; inset: 0; z-index: 100001;
-            background: rgba(0,0,0,0.8); backdrop-filter: blur(8px);
+            position: fixed; inset: 0; z-index: var(--z-confirm, 25000);
+            background: rgba(5, 7, 14, 0.78);
             display: flex; align-items: center; justify-content: center; padding: 20px;
-            animation: fadeIn 0.3s ease;
+            animation: fadeIn 0.2s ease;
         }
         .ap-confirm-box {
             background: #16161e; border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 24px; width: 100%; max-width: 400px; padding: 32px;
-            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.5);
-            transform: scale(0.9); animation: modalIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+            border-radius: 20px; width: 100%; max-width: 400px; padding: 24px;
+            box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+            transform: scale(0.95); animation: modalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
         @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
         @keyframes modalIn { to { transform: scale(1); } }
@@ -2921,8 +2920,6 @@ window.updateUserUI = updateUserUI;
                 height: 14px !important;
                 margin-left: 1px !important;
                 margin-right: 2px !important;
-                color: #ffffff !important;
-                stroke: #ffffff !important;
                 flex-shrink: 0 !important;
             }
             .ap-user-bar-trigger {
@@ -2936,8 +2933,6 @@ window.updateUserUI = updateUserUI;
             }
         }
         .ap-user-chevron-icon {
-            color: #ffffff !important;
-            stroke: #ffffff !important;
             fill: none !important;
             transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s ease, stroke 0.2s ease !important;
         }
@@ -2978,10 +2973,15 @@ window.updateUserUI = updateUserUI;
         @media (max-width: 1024px) {
             .ap-user-dropdown-menu {
                 position: fixed !important;
-                top: 70px !important;
+                top: calc(70px + env(safe-area-inset-top, 0px)) !important;
                 right: 12px !important;
                 width: calc(100vw - 24px) !important;
                 max-width: 320px !important;
+                max-height: calc(100dvh - 88px - env(safe-area-inset-top, 0px)) !important;
+                overflow-y: auto !important;
+                overscroll-behavior: contain !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
             }
         }
 
@@ -3047,24 +3047,39 @@ if (typeof window.showCoinChange !== 'function') {
     };
 }
 
-window.showConfirm = function (title, message) {
+window.showConfirm = function (title, message, extra) {
+    if (typeof window.APConfirm === 'function') {
+        return window.APConfirm(title, message, extra);
+    }
     return new Promise((resolve) => {
         const overlay = document.createElement('div');
         overlay.className = 'ap-confirm-overlay';
-        overlay.innerHTML = `
-            <div class="ap-confirm-box">
-                <h3 style="font-size:20px; font-weight:800; color:#fff; margin-bottom:12px;">${title}</h3>
-                <p style="font-size:15px; color:rgba(255,255,255,0.6); line-height:1.6; margin-bottom:24px;">${message}</p>
-                <div style="display:flex; gap:12px;">
-                    <button id="confirm-cancel" style="flex:1; padding:12px; background:rgba(255,255,255,0.05); border:none; border-radius:12px; color:#fff; font-weight:700; cursor:pointer;">Hủy</button>
-                    <button id="confirm-ok" style="flex:1; padding:12px; background:#eab308; border:none; border-radius:12px; color:#000; font-weight:800; cursor:pointer;">Xác nhận</button>
-                </div>
-            </div>
-        `;
+        const box = document.createElement('div');
+        box.className = 'ap-confirm-box';
+        const h3 = document.createElement('h3');
+        h3.style.cssText = 'font-size:18px;font-weight:800;color:#fff;margin:0 0 10px;';
+        h3.textContent = String(title || 'Xác nhận');
+        const p = document.createElement('p');
+        p.style.cssText = 'font-size:14px;color:rgba(255,255,255,0.7);line-height:1.55;margin:0 0 20px;';
+        p.textContent = String(message || '');
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:flex;gap:10px;';
+        const btnCancel = document.createElement('button');
+        btnCancel.type = 'button';
+        btnCancel.textContent = 'Hủy';
+        btnCancel.style.cssText = 'flex:1;min-height:44px;padding:10px;background:rgba(255,255,255,0.08);border:none;border-radius:12px;color:#fff;font-weight:700;cursor:pointer;';
+        const btnOk = document.createElement('button');
+        btnOk.type = 'button';
+        btnOk.textContent = 'Xác nhận';
+        btnOk.style.cssText = 'flex:1;min-height:44px;padding:10px;background:#eab308;border:none;border-radius:12px;color:#000;font-weight:800;cursor:pointer;';
+        actions.append(btnCancel, btnOk);
+        box.append(h3, p, actions);
+        overlay.appendChild(box);
         document.body.appendChild(overlay);
-
-        overlay.querySelector('#confirm-cancel').onclick = () => { overlay.remove(); resolve(false); };
-        overlay.querySelector('#confirm-ok').onclick = () => { overlay.remove(); resolve(true); };
+        const done = (val) => { overlay.remove(); resolve(val); };
+        btnCancel.onclick = () => done(false);
+        btnOk.onclick = () => done(true);
+        overlay.onclick = (e) => { if (e.target === overlay) done(false); };
     });
 };
 
@@ -3430,9 +3445,14 @@ window.showConfirm = function (title, message) {
         if (!wrap || !wrap.classList || !wrap.classList.contains('nav-notif-list-wrap')) return;
         if (!el._apFadeScrollBound) {
             el._apFadeScrollBound = true;
+            let fadeRaf = 0;
             el.addEventListener('scroll', () => {
-                const remain = el.scrollHeight - el.clientHeight - el.scrollTop;
-                wrap.classList.toggle('has-more-below', remain > 10);
+                if (fadeRaf) return;
+                fadeRaf = window.requestAnimationFrame(() => {
+                    fadeRaf = 0;
+                    const remain = el.scrollHeight - el.clientHeight - el.scrollTop;
+                    wrap.classList.toggle('has-more-below', remain > 10);
+                });
             }, { passive: true });
         }
         const remaining = el.scrollHeight - el.clientHeight - el.scrollTop;
@@ -3506,7 +3526,6 @@ window.showConfirm = function (title, message) {
             panel.classList.add('is-open', 'opacity-100', 'visible', 'scale-100');
             if (trigger) trigger.setAttribute('aria-expanded', 'true');
             window.requestAnimationFrame(() => {
-                alignPanelPosition(panel);
                 syncScrollFade(document.getElementById('notifListContainer'));
             });
         } else {

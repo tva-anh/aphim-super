@@ -4,9 +4,11 @@
  * Features: Static Assets Cache + Ultra-Fast Movie Poster & Image Caching (Cache-First 0ms)
  */
 
-const STATIC_CACHE = 'aphim-static-v81';
+const STATIC_CACHE = 'aphim-static-v85';
 const IMAGE_CACHE = 'aphim-images-v2';
 const MAX_IMAGE_ENTRIES = 120;
+const IMAGE_TRIM_EVERY = 20;
+let _imageCacheWriteCount = 0;
 
 const STATIC_ASSETS = [
   '/favicon.ico',
@@ -22,10 +24,14 @@ const IMAGE_HOSTS = [
   'img.phimapi.com',
   'img.ophimimg.com',
   'image.tmdb.org',
-  'vsmov.com'
+  'vsmov.com',
+  'oncdn.vip',
+  'tophim.vip',
+  'image-fworker.momocdn.net',
+  'img.nartodrama-api.online'
 ];
 
-// Helper: Trim cache to prevent taking excess storage
+// Helper: Trim cache to prevent taking excess storage (batched every N writes to avoid scanning keys on every single poster)
 async function trimCache(cacheName, maxItems) {
   try {
     const cache = await caches.open(cacheName);
@@ -35,6 +41,12 @@ async function trimCache(cacheName, maxItems) {
       await Promise.all(itemsToDelete.map(k => cache.delete(k)));
     }
   } catch (_) {}
+}
+
+function maybeTrimImageCache() {
+  _imageCacheWriteCount++;
+  if (_imageCacheWriteCount % IMAGE_TRIM_EVERY !== 0) return Promise.resolve();
+  return trimCache(IMAGE_CACHE, MAX_IMAGE_ENTRIES);
 }
 
 // 1. Install Event
@@ -52,19 +64,24 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// 2. Activate Event - Clean old caches
+// 2. Activate Event - Clean old caches & enable Navigation Preload
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) => {
-      return Promise.all(
-        keys.map((key) => {
-          if (key !== STATIC_CACHE && key !== IMAGE_CACHE) {
-            return caches.delete(key);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    if (self.registration && self.registration.navigationPreload && typeof self.registration.navigationPreload.enable === 'function') {
+      try {
+        await self.registration.navigationPreload.enable();
+      } catch (_) {}
+    }
+    const keys = await caches.keys();
+    await Promise.all(
+      keys.map((key) => {
+        if (key !== STATIC_CACHE && key !== IMAGE_CACHE) {
+          return caches.delete(key);
+        }
+      })
+    );
+    await self.clients.claim();
+  })());
 });
 
 // 3. Message handler
@@ -79,7 +96,8 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
-  // Bỏ qua các scheme lạ và Range request (video streaming / audio chunks để trình duyệt tự xử lý)
+  // Bỏ qua các scheme lạ, HTML navigation (tránh đánh thức SW khi chuyển trang & không làm phình STATIC_CACHE), và Range request
+  if (req.mode === 'navigate') return;
   if (!req.url.startsWith('http://') && !req.url.startsWith('https://')) return;
   if (req.headers && req.headers.has('range')) return;
 
@@ -87,6 +105,22 @@ self.addEventListener('fetch', (event) => {
 
   // Bỏ qua các file media streaming
   if (/\.(?:m3u8|ts|mp4|m4s|webm|mp3|aac)(?:\?.*)?$/i.test(url.pathname)) {
+    return;
+  }
+
+  // 🚀 PIPELINE 0: GOOGLE FONTS (.woff2 / .woff / .ttf) -> Cache-First 0ms
+  if (url.hostname === 'fonts.gstatic.com' && /\.(?:woff2|woff|ttf)(?:\?.*)?$/i.test(url.pathname)) {
+    event.respondWith(
+      caches.open(STATIC_CACHE).then(async (cache) => {
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        const netRes = await fetch(req);
+        if (netRes && (netRes.status === 200 || netRes.type === 'opaque')) {
+          cache.put(req, netRes.clone()).catch(() => {});
+        }
+        return netRes;
+      }).catch(() => caches.match(req))
+    );
     return;
   }
 
@@ -107,7 +141,7 @@ self.addEventListener('fetch', (event) => {
           const networkResponse = await fetch(req);
           if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
             cache.put(req, networkResponse.clone())
-              .then(() => trimCache(IMAGE_CACHE, MAX_IMAGE_ENTRIES))
+              .then(() => maybeTrimImageCache())
               .catch(() => {})
               .finally(() => trimResolve());
           } else {
@@ -144,9 +178,9 @@ self.addEventListener('fetch', (event) => {
           const networkResponse = await fetch(req);
           // Opaque response (type === 'opaque') từ cross-origin CDN vẫn lưu cache hợp lệ
           if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
-            // Dọn bớt nếu vượt quá giới hạn (bọc trong event.waitUntil để SW không bị dừng giữa chừng)
+            // Dọn theo lô mỗi 20 ảnh để không quét cache.keys() trên mỗi poster
             cache.put(req, networkResponse.clone())
-              .then(() => trimCache(IMAGE_CACHE, MAX_IMAGE_ENTRIES))
+              .then(() => maybeTrimImageCache())
               .catch(() => {})
               .finally(() => trimResolve());
           } else {
@@ -203,13 +237,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 🚀 PIPELINE 2B: STATIC PAGES & UNVERSIONED LOCAL ASSETS (Network-First with Cache Fallback)
+  // 🚀 PIPELINE 2B: UNVERSIONED LOCAL STATIC ASSETS ONLY (KHÔNG ghi HTML động vào STATIC_CACHE)
+  const isLocalStaticAsset = /\.(?:css|js|woff2|woff|ttf|svg|ico|webp|png|jpg|jpeg|avif|json)(?:\?.*)?$/i.test(url.pathname);
+  if (!isLocalStaticAsset || url.pathname === '/service-worker.js' || url.pathname === '/sw.js') {
+    return;
+  }
+
   event.respondWith(
     fetch(req)
       .then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
           const cc = (networkResponse.headers.get('cache-control') || '').toLowerCase();
-          if (cc.includes('no-store')) {
+          const ct = (networkResponse.headers.get('content-type') || '').toLowerCase();
+          if (cc.includes('no-store') || ct.includes('text/html')) {
             return networkResponse;
           }
           const responseToCache = networkResponse.clone();

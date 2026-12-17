@@ -1,4 +1,30 @@
-@import "pwa-safe-area.css";
+/* ============================================================
+   INLINED PWA SAFE AREA INSETS (Eliminates render-blocking @import waterfall)
+   ============================================================ */
+:root {
+    --sat: env(safe-area-inset-top, 0px);
+    --sar: env(safe-area-inset-right, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px);
+}
+
+.pt-safe,
+nav.pt-safe,
+#mainNav.pt-safe {
+    padding-top: env(safe-area-inset-top, 0px) !important;
+}
+
+@media (display-mode: standalone) {
+    nav.pt-safe,
+    header.pt-safe,
+    #mainNav.pt-safe {
+        padding-top: calc(var(--sat) + 12px) !important;
+    }
+    .bottom-nav,
+    .tab-bar {
+        padding-bottom: calc(var(--sab) + 8px) !important;
+    }
+}
 
 /* ============================================================
    MOBILE VIEWPORT FIX - A Phim v4 (FINAL)
@@ -57,8 +83,6 @@ select,
     touch-action: auto !important;
     -webkit-tap-highlight-color: transparent !important;
     cursor: text !important;
-    transform: translateZ(0);
-    will-change: auto;
 }
 
 /* 3. FIX QUAN TRỌNG: ngăn iOS Safari tự zoom khi focus input/textarea

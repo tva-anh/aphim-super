@@ -751,9 +751,9 @@
                 border-radius: 999px;
                 border: 1.5px solid var(--as-scrim-strong);
                 cursor: pointer;
-                backdrop-filter: blur(12px);
-                -webkit-backdrop-filter: blur(12px);
-                transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
+                transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                 white-space: nowrap;
             }
 
@@ -785,7 +785,7 @@
                 border: none;
                 cursor: pointer;
                 box-shadow: 0 6px 22px rgba(163, 230, 53, 0.4);
-                transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+                transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
                 white-space: nowrap;
             }
 
@@ -811,9 +811,9 @@
                 align-items: center;
                 justify-content: center;
                 cursor: pointer;
-                backdrop-filter: blur(12px);
-                -webkit-backdrop-filter: blur(12px);
-                transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
+                transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                 flex-shrink: 0;
             }
 
@@ -875,7 +875,7 @@
                 flex-shrink: 0;
                 transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
                 background: #1e2330;
-                will-change: transform;
+                will-change: auto;
             }
 
             .as-thumb-item:hover {
@@ -1017,8 +1017,8 @@
                 z-index: 10001;
                 width: min(420px, calc(100% - 48px));
                 background: #20232a !important;
-                backdrop-filter: blur(30px) saturate(160%) !important;
-                -webkit-backdrop-filter: blur(30px) saturate(160%) !important;
+                backdrop-filter: blur(10px) saturate(160%) !important;
+                -webkit-backdrop-filter: blur(10px) saturate(160%) !important;
                 border: 1px solid rgba(255, 255, 255, 0.1) !important;
                 border-radius: 26px !important;
                 box-shadow: 0 24px 70px rgba(0, 0, 0, 0.88) !important;
@@ -1074,8 +1074,8 @@
                     border-right: none !important;
                     border-bottom: none !important;
                     background: #20232a !important;
-                    backdrop-filter: blur(28px) saturate(160%) !important;
-                    -webkit-backdrop-filter: blur(28px) saturate(160%) !important;
+                    backdrop-filter: blur(10px) saturate(160%) !important;
+                    -webkit-backdrop-filter: blur(10px) saturate(160%) !important;
                     box-shadow: 0 -24px 70px rgba(0, 0, 0, 0.88) !important;
                     z-index: 10001 !important;
                 }
@@ -1432,8 +1432,8 @@
            ======================================================= */
             .as-tool-pop {
                 background: #20232a !important;
-                backdrop-filter: blur(30px) saturate(160%) !important;
-                -webkit-backdrop-filter: blur(30px) saturate(160%) !important;
+                backdrop-filter: blur(10px) saturate(160%) !important;
+                -webkit-backdrop-filter: blur(10px) saturate(160%) !important;
                 border: 1px solid rgba(255, 255, 255, 0.1) !important;
                 border-radius: 26px !important;
                 padding: 22px 24px !important;
@@ -1539,7 +1539,7 @@
                 padding: 6px 14px !important;
                 border-radius: 999px !important;
                 cursor: pointer !important;
-                transition: all 0.18s ease !important;
+                transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
             }
 
             .as-tool-pop .as-tool-seg-btn:hover {
@@ -1659,7 +1659,7 @@
                 border-radius: 999px;
                 padding: 10px 16px;
                 font-weight: 700;
-                transition: all 0.18s ease;
+                transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
             }
 
             .as-tool-btn-ghost:hover {
@@ -1688,7 +1688,7 @@
                 font-size: 0.74rem;
                 font-weight: 700;
                 font-family: inherit;
-                transition: all 0.18s ease;
+                transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
             }
 
             .as-tool-social-btn:hover {
@@ -1722,7 +1722,7 @@
                 font-family: inherit;
                 text-align: left;
                 width: 100%;
-                transition: all 0.18s ease;
+                transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
             }
 
             .as-tool-list-row:hover {
@@ -1818,8 +1818,8 @@
                 background:
                     linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%),
                     rgba(15, 19, 28, 0.80);
-                backdrop-filter: blur(26px) saturate(185%) brightness(1.06);
-                -webkit-backdrop-filter: blur(26px) saturate(185%) brightness(1.06);
+                backdrop-filter: blur(10px) saturate(185%) brightness(1.06);
+                -webkit-backdrop-filter: blur(10px) saturate(185%) brightness(1.06);
                 border: 1px solid rgba(255, 255, 255, 0.16);
                 border-radius: 999px;
                 padding: 9px 16px;
@@ -1839,8 +1839,8 @@
 
             html.light-mode .as-tool-toast {
                 background: linear-gradient(160deg, rgba(255, 255, 255, 0.94) 0%, rgba(250, 248, 245, 0.88) 100%);
-                backdrop-filter: blur(24px) saturate(180%);
-                -webkit-backdrop-filter: blur(24px) saturate(180%);
+                backdrop-filter: blur(10px) saturate(180%);
+                -webkit-backdrop-filter: blur(10px) saturate(180%);
                 border: 1px solid rgba(15, 23, 42, 0.09);
                 color: #0F172A;
                 box-shadow:
@@ -1985,8 +1985,8 @@
                 display: none;
                 padding: 9px 12px 9px 9px;
                 background: linear-gradient(135deg, rgba(25, 30, 42, 0.94) 0%, rgba(13, 16, 24, 0.98) 100%) !important;
-                backdrop-filter: blur(24px) saturate(180%);
-                -webkit-backdrop-filter: blur(24px) saturate(180%);
+                backdrop-filter: blur(10px) saturate(180%);
+                -webkit-backdrop-filter: blur(10px) saturate(180%);
                 border: 1px solid rgba(255, 255, 255, 0.12) !important;
                 border-radius: 22px;
                 box-shadow: 0 18px 48px -8px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.18) !important;
@@ -1997,7 +1997,7 @@
                 touch-action: none !important;
                 cursor: grab;
                 transition: box-shadow 0.25s ease, border-color 0.25s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-                will-change: transform, left, top;
+                will-change: auto;
             }
 
             .as-miniplayer:hover {
@@ -2012,12 +2012,12 @@
                 transition: none !important;
                 transform: scale(1.035) !important;
                 box-shadow: 0 28px 70px -4px rgba(0, 0, 0, 0.95), 0 0 0 2px var(--as-lime, #a3e635), inset 0 1px 1px 0 rgba(255, 255, 255, 0.35) !important;
-                will-change: transform, left, top;
+                will-change: transform;
             }
 
             .as-miniplayer.as-mini-snapping {
                 transition: left 0.36s cubic-bezier(0.19, 1, 0.22, 1), top 0.36s cubic-bezier(0.19, 1, 0.22, 1), transform 0.36s cubic-bezier(0.19, 1, 0.22, 1) !important;
-                will-change: transform, left, top;
+                will-change: transform;
             }
 
             /* ── Hiệu ứng chuyển view mượt mà giữa các trang ── */
@@ -2162,8 +2162,8 @@
             /* ── Mini Player Theme: Giao diện Sáng (Light Mode) thẩm mỹ tinh tế ── */
             html.light-mode .as-miniplayer {
                 background: linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(246, 248, 252, 0.98) 100%) !important;
-                backdrop-filter: blur(24px) saturate(180%);
-                -webkit-backdrop-filter: blur(24px) saturate(180%);
+                backdrop-filter: blur(10px) saturate(180%);
+                -webkit-backdrop-filter: blur(10px) saturate(180%);
                 border: 1px solid rgba(15, 23, 42, 0.1) !important;
                 box-shadow: 0 18px 46px -8px rgba(15, 23, 42, 0.18), 0 4px 16px -2px rgba(15, 23, 42, 0.06), inset 0 1px 1px 0 rgba(255, 255, 255, 1) !important;
             }
@@ -2689,7 +2689,7 @@
                 color: var(--as-ink-muted);
                 border: 1px solid transparent;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             .as-detail-part-tab.active {
@@ -3166,7 +3166,7 @@
                 align-items: center;
                 justify-content: center;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             .as-arrow-btn:hover {
@@ -3276,8 +3276,8 @@
                 top: 8px;
                 left: 8px;
                 background: rgba(0, 0, 0, 0.65);
-                backdrop-filter: blur(4px);
-                -webkit-backdrop-filter: blur(4px);
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
                 color: #ffffff;
                 font-size: 0.68rem;
                 font-weight: 700;
@@ -3347,8 +3347,8 @@
                 width: fit-content;
                 max-width: calc(100% - 14px);
                 background: rgba(18, 20, 26, 0.88);
-                backdrop-filter: blur(4px);
-                -webkit-backdrop-filter: blur(4px);
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
                 border: 1px solid rgba(255, 255, 255, 0.1);
                 border-radius: 999px;
                 padding: 2.5px 8px;
@@ -3554,7 +3554,7 @@
                 border-radius: 99px;
                 background: rgba(255, 255, 255, 0.2);
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             .as-dot.active {
@@ -3856,7 +3856,7 @@
                 font-size: 0.88rem;
                 font-weight: 700;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                 box-sizing: border-box;
             }
 
@@ -4434,8 +4434,8 @@
                 top: 6px !important;
                 left: 6px !important;
                 background: rgba(15, 23, 42, 0.82) !important;
-                backdrop-filter: blur(6px) !important;
-                -webkit-backdrop-filter: blur(6px) !important;
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
                 color: #a3e635 !important;
                 font-size: 0.7rem !important;
                 font-weight: 700 !important;
@@ -4862,7 +4862,7 @@
                 font-weight: 700;
                 padding: 3px 8px;
                 border-radius: 6px;
-                backdrop-filter: blur(4px);
+                backdrop-filter: none;
                 display: inline-flex;
                 align-items: center;
                 gap: 4px;
@@ -4925,7 +4925,7 @@
                 gap: 4px;
                 font-size: 12px;
                 font-weight: 600;
-                transition: all 0.15s ease;
+                transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
             }
 
             .as-playlist-btn-sub:hover {
@@ -4995,7 +4995,7 @@
                 display: inline-flex;
                 align-items: center;
                 gap: 8px;
-                transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+                transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                 box-shadow: 0 4px 14px rgba(163, 230, 53, 0.28);
             }
 
@@ -5019,7 +5019,7 @@
                 align-items: center;
                 justify-content: center;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                 z-index: 3;
                 opacity: 0;
             }
@@ -5350,8 +5350,8 @@
             body.page-recommend-mode .navbar,
             body.page-recommend-mode .site-header {
                 background: rgba(17, 20, 26, 0.95) !important;
-                backdrop-filter: blur(12px) !important;
-                -webkit-backdrop-filter: blur(12px) !important;
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
                 border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
             }
 
@@ -5372,8 +5372,8 @@
             html.light-mode body.page-recommend-mode .navbar,
             html.light-mode body.page-recommend-mode .site-header {
                 background: rgba(243, 234, 214, 0.97) !important;
-                backdrop-filter: blur(14px) !important;
-                -webkit-backdrop-filter: blur(14px) !important;
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
                 border-bottom: 1px solid #d3c2a0 !important;
                 box-shadow: 0 4px 22px rgba(93, 76, 50, 0.17) !important;
             }
@@ -5472,8 +5472,8 @@
                 position: fixed;
                 inset: 0;
                 background: rgba(0, 0, 0, 0.65);
-                backdrop-filter: blur(4px);
-                -webkit-backdrop-filter: blur(4px);
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
                 z-index: 9998;
                 opacity: 0;
                 visibility: hidden;
@@ -5589,7 +5589,7 @@
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                transition: all 0.15s ease;
+                transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
             }
 
             html.light-mode .as-rec-sheet-ep-btn {
@@ -5936,8 +5936,8 @@
                     align-items: center !important;
                     gap: 6px !important;
                     background: rgba(15, 18, 26, 0.65) !important;
-                    backdrop-filter: blur(16px) saturate(160%) !important;
-                    -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     border: 1px solid rgba(255, 255, 255, 0.16) !important;
                     border-radius: 999px !important;
                     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28) !important;
@@ -5988,8 +5988,8 @@
                     height: 34px !important;
                     border-radius: 50% !important;
                     background: rgba(15, 18, 26, 0.65) !important;
-                    backdrop-filter: blur(16px) saturate(160%) !important;
-                    -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     border: 1px solid rgba(255, 255, 255, 0.16) !important;
                     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28) !important;
                     color: #ffffff !important;
@@ -6023,8 +6023,8 @@
                     align-items: center !important;
                     gap: 4px !important;
                     background: rgba(15, 18, 26, 0.65) !important;
-                    backdrop-filter: blur(16px) saturate(160%) !important;
-                    -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     border: 1px solid rgba(255, 255, 255, 0.16) !important;
                     border-radius: 999px !important;
                     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28) !important;
@@ -6158,8 +6158,8 @@
                     padding: 4px 12px !important;
                     border-radius: 999px !important;
                     background: rgba(0, 0, 0, 0.55) !important;
-                    backdrop-filter: blur(10px) saturate(140%) !important;
-                    -webkit-backdrop-filter: blur(10px) saturate(140%) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     border: 1px solid rgba(255, 255, 255, 0.22) !important;
                     color: #f8fafc !important;
                     font-weight: 600 !important;
@@ -6279,8 +6279,8 @@
                     white-space: nowrap !important;
                     border-radius: 999px !important;
                     background: rgba(0, 0, 0, 0.5) !important;
-                    backdrop-filter: blur(10px) saturate(140%) !important;
-                    -webkit-backdrop-filter: blur(10px) saturate(140%) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     color: #ffffff !important;
                     border: 1px solid rgba(255, 255, 255, 0.26) !important;
                     gap: 0 !important;
@@ -6338,8 +6338,8 @@
                     height: 38px !important;
                     border-radius: 50% !important;
                     background: rgba(255, 255, 255, 0.18) !important;
-                    backdrop-filter: blur(16px) saturate(160%) !important;
-                    -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     border: 1px solid rgba(255, 255, 255, 0.28) !important;
                     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
                     display: flex !important;
@@ -6445,8 +6445,8 @@
                     align-items: center !important;
                     justify-content: center !important;
                     cursor: pointer !important;
-                    backdrop-filter: blur(12px) !important;
-                    -webkit-backdrop-filter: blur(12px) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5) !important;
                 }
 
@@ -6859,7 +6859,7 @@
                     font-size: 0.8rem;
                     font-weight: 600;
                     color: #f1f5f9;
-                    backdrop-filter: blur(8px);
+                    backdrop-filter: none;
                     z-index: 6;
                     pointer-events: none;
                 }
@@ -6896,7 +6896,7 @@
                     display: inline-flex;
                     align-items: center;
                     justify-content: center;
-                    backdrop-filter: blur(8px);
+                    backdrop-filter: none;
                     z-index: 7;
                     transition: background 0.15s ease, transform 0.15s ease;
                 }
@@ -6915,7 +6915,7 @@
                     height: 72px;
                     border-radius: 50%;
                     background: rgba(0, 0, 0, 0.65);
-                    backdrop-filter: blur(8px);
+                    backdrop-filter: none;
                     border: 1px solid rgba(255, 255, 255, 0.2);
                     color: #ffffff;
                     display: flex;
@@ -7600,7 +7600,7 @@
                 border: none;
                 white-space: nowrap;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             .as-lb-pill:hover {
@@ -7629,7 +7629,7 @@
                 background: transparent;
                 border: none;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             .as-lb-subpill.active {
@@ -7720,7 +7720,7 @@
                 border-radius: 999px;
                 border: none;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             .as-btn-see-all:hover {
@@ -7739,7 +7739,7 @@
                 border-radius: 999px;
                 border: 1px solid rgba(255, 255, 255, 0.12);
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             .as-btn-save-playlist:hover {
@@ -7764,8 +7764,8 @@
                 line-height: 1;
                 z-index: 4;
                 box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
-                backdrop-filter: blur(8px);
-                -webkit-backdrop-filter: blur(8px);
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
             }
 
             .as-lb-rank.as-rank-1 {
@@ -8093,7 +8093,7 @@
                 border-radius: 6px;
                 cursor: pointer;
                 z-index: 15;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                 display: none;
             }
 
@@ -8244,7 +8244,7 @@
                 align-items: center;
                 justify-content: center;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             .as-btn-modal-close:hover {
@@ -8280,7 +8280,7 @@
                 align-items: center;
                 justify-content: center;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                 position: relative;
             }
 
@@ -8295,7 +8295,7 @@
                 border-radius: 50%;
                 background: #ef4444;
                 box-shadow: 0 0 6px rgba(239, 68, 68, 0.85);
-                transition: all 0.25s ease;
+                transition: transform 0.25s ease, opacity 0.25s ease, background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
             }
 
             /* ĐÃ CÓ DỊCH: Chấm chuyển sang màu xanh lá Vietsub */
@@ -8346,7 +8346,7 @@
                 font-weight: 600;
                 font-size: 0.88rem;
                 font-family: inherit;
-                transition: all 0.22s ease;
+                transition: transform 0.22s ease, opacity 0.22s ease, background-color 0.22s ease, border-color 0.22s ease, color 0.22s ease;
                 text-decoration: none;
                 -webkit-tap-highlight-color: transparent;
             }
@@ -8479,7 +8479,7 @@
                 border-radius: 99px;
                 border: none;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                 box-shadow: 0 4px 14px rgba(189, 225, 48, 0.35);
             }
 
@@ -8505,7 +8505,7 @@
                 border-radius: 99px;
                 border: 1px solid var(--as-scrim-strong);
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             .as-btn-choose-ep:hover {
@@ -8523,7 +8523,7 @@
                 align-items: center;
                 justify-content: center;
                 cursor: pointer;
-                transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+                transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
                 user-select: none;
                 -webkit-user-select: none;
                 touch-action: manipulation;
@@ -8668,7 +8668,7 @@
                 color: var(--as-ink-muted);
                 border: 1px solid transparent;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             .as-chunk-tab.active {
@@ -8974,7 +8974,7 @@
                 color: #facc15;
                 font-size: 0.74rem;
                 font-weight: 700;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             /* 🏷️ Quick Tags (Gợi ý cảm nhận nhanh) - Mini pills */
@@ -8996,7 +8996,7 @@
                 font-weight: 600;
                 color: var(--as-ink-soft, #cbd5e1);
                 cursor: pointer;
-                transition: all 0.16s ease;
+                transition: transform 0.16s ease, opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
                 user-select: none;
             }
 
@@ -9097,7 +9097,7 @@
                 border-radius: 999px;
                 border: none;
                 cursor: pointer;
-                transition: all 0.18s ease;
+                transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
                 box-shadow: 0 3px 12px rgba(189, 225, 48, 0.35);
             }
 
@@ -9168,7 +9168,7 @@
                 font-size: 0.78rem;
                 font-weight: 600;
                 cursor: pointer;
-                transition: all 0.15s ease;
+                transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
             }
 
             .as-review-filter-btn.active,
@@ -9402,8 +9402,8 @@
 
             .as-btn-cinema-back {
                 background: rgba(14, 16, 22, 0.56);
-                backdrop-filter: blur(12px);
-                -webkit-backdrop-filter: blur(12px);
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
                 border: 1px solid rgba(255, 255, 255, 0.10);
                 color: rgba(255, 255, 255, 0.90);
                 width: 40px;
@@ -9451,8 +9451,8 @@
 
             .as-top-icon-btn {
                 background: rgba(14, 16, 22, 0.56);
-                backdrop-filter: blur(12px);
-                -webkit-backdrop-filter: blur(12px);
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
                 border: 1px solid rgba(255, 255, 255, 0.10);
                 color: rgba(255, 255, 255, 0.90);
                 width: 40px;
@@ -9465,7 +9465,7 @@
                 transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
                 padding: 0;
                 flex-shrink: 0;
-                will-change: transform;
+                will-change: auto;
                 touch-action: manipulation !important;
                 -webkit-tap-highlight-color: transparent !important;
                 user-select: none !important;
@@ -9630,8 +9630,8 @@
                 padding: 4px 12px !important;
                 border-radius: 999px !important;
                 border: 1px solid rgba(255, 255, 255, 0.22) !important;
-                backdrop-filter: blur(8px) !important;
-                -webkit-backdrop-filter: blur(8px) !important;
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
             }
 
             /* Khi ẩn sidebar: Khung chiếu phim tràn hết toàn bộ bề ngang màn hình */
@@ -9750,8 +9750,8 @@
                 gap: 10px;
                 z-index: 35;
                 background: rgba(14, 16, 22, 0.80);
-                backdrop-filter: blur(18px) saturate(140%);
-                -webkit-backdrop-filter: blur(18px) saturate(140%);
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
                 border: 1px solid rgba(255, 255, 255, 0.10);
                 border-radius: 16px;
                 box-shadow: 0 10px 30px rgba(0, 0, 0, 0.50), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
@@ -10176,7 +10176,7 @@
                 color: #a8aeb9;
                 border: none;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             .as-sidebar-chunk-tab:hover {
@@ -10215,7 +10215,7 @@
                 position: relative;
                 transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
                 user-select: none;
-                will-change: transform;
+                will-change: auto;
             }
 
             .as-sidebar-ep-btn:hover {
@@ -10465,7 +10465,7 @@
                 color: #fff;
                 font-size: 0.85rem;
                 outline: none;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             .as-nav-search-input:focus {
@@ -10501,7 +10501,7 @@
                 border-radius: 99px;
                 border: none;
                 cursor: pointer;
-                transition: all 0.2s ease;
+                transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
             }
 
             .as-btn-install-app:hover {
@@ -10521,7 +10521,7 @@
                 justify-content: center;
                 cursor: pointer;
                 position: relative;
-                transition: all 0.15s ease;
+                transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
             }
 
             .as-nav-circle-btn:hover {
@@ -10840,8 +10840,8 @@
                     font-weight: 600 !important;
                     background: var(--as-scrim-strong) !important;
                     border: 1px solid var(--as-scrim-strong) !important;
-                    backdrop-filter: blur(12px) !important;
-                    -webkit-backdrop-filter: blur(12px) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     color: var(--as-ink) !important;
                     border-radius: 999px !important;
                 }
@@ -10863,8 +10863,8 @@
                     border-radius: 50% !important;
                     background: var(--as-scrim-strong) !important;
                     border: 1px solid var(--as-scrim-strong) !important;
-                    backdrop-filter: blur(12px) !important;
-                    -webkit-backdrop-filter: blur(12px) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     color: var(--as-ink) !important;
                 }
 
@@ -11175,8 +11175,8 @@
                 background-color: #11141a !important;
                 border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
                 box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35) !important;
-                backdrop-filter: blur(12px) !important;
-                -webkit-backdrop-filter: blur(12px) !important;
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
             }
 
             html.light-mode body.page-phim-ngan #sofa-header.scrolled,
@@ -11185,8 +11185,8 @@
                 background-color: #faf7f2 !important;
                 border-bottom: 1px solid #e7e0d3 !important;
                 box-shadow: 0 4px 18px rgba(22, 24, 29, 0.12) !important;
-                backdrop-filter: blur(12px) !important;
-                -webkit-backdrop-filter: blur(12px) !important;
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
             }
 
             /* =======================================================
@@ -11403,8 +11403,8 @@
                 align-items: center;
                 gap: 7px;
                 background: rgba(14, 16, 22, 0.62);
-                backdrop-filter: blur(12px);
-                -webkit-backdrop-filter: blur(12px);
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
                 border: 1px solid rgba(255, 255, 255, 0.12);
                 border-radius: 10px;
                 padding: 8px 14px;
@@ -11466,8 +11466,8 @@
                 height: 38px;
                 border-radius: 10px;
                 background: rgba(14, 16, 22, 0.62);
-                backdrop-filter: blur(12px);
-                -webkit-backdrop-filter: blur(12px);
+                backdrop-filter: none;
+                -webkit-backdrop-filter: none;
                 border: 1px solid rgba(255, 255, 255, 0.12);
                 color: rgba(255, 255, 255, 0.92);
                 display: inline-flex;
@@ -11581,8 +11581,8 @@
                     padding: 0 !important;
                     border-radius: 999px !important;
                     background: rgba(17, 20, 26, 0.78) !important;
-                    backdrop-filter: blur(16px) saturate(180%) !important;
-                    -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     border: 1px solid rgba(255, 255, 255, 0.22) !important;
                     color: #ffffff !important;
                     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5) !important;
@@ -11644,8 +11644,8 @@
 
                 html.light-mode #asDetailBackBtn {
                     background: rgba(255, 255, 255, 0.88) !important;
-                    backdrop-filter: blur(16px) !important;
-                    -webkit-backdrop-filter: blur(16px) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     border: 1px solid rgba(22, 24, 29, 0.15) !important;
                     color: #16181d !important;
                     box-shadow: 0 4px 14px rgba(78, 64, 45, 0.15) !important;
@@ -12211,8 +12211,8 @@
                     height: 40px !important;
                     border-radius: 10px !important;
                     background: rgba(14, 16, 22, 0.58) !important;
-                    backdrop-filter: blur(14px) !important;
-                    -webkit-backdrop-filter: blur(14px) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     border: 1px solid rgba(255, 255, 255, 0.14) !important;
                     color: #ffffff !important;
                     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36) !important;
@@ -12270,8 +12270,8 @@
                     border-radius: 50% !important;
                     /* Sáng hòa trộn thay vì khối tối đặc */
                     background: rgba(255, 255, 255, 0.18) !important;
-                    backdrop-filter: blur(16px) saturate(160%) !important;
-                    -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     border: 1px solid rgba(255, 255, 255, 0.28) !important;
                     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
                     display: flex !important;
@@ -12476,8 +12476,8 @@
                     position: fixed !important;
                     inset: 0 !important;
                     background: rgba(0, 0, 0, 0.72) !important;
-                    backdrop-filter: blur(6px) !important;
-                    -webkit-backdrop-filter: blur(6px) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     z-index: 90 !important;
                     opacity: 0 !important;
                     pointer-events: none !important;
@@ -12502,8 +12502,8 @@
                     min-height: 42vh !important;
                     border-radius: 26px 26px 0 0 !important;
                     background: rgba(18, 20, 26, 0.98) !important;
-                    backdrop-filter: blur(32px) !important;
-                    -webkit-backdrop-filter: blur(32px) !important;
+                    backdrop-filter: blur(10px) !important;
+                    -webkit-backdrop-filter: blur(10px) !important;
                     border: 1px solid rgba(255, 255, 255, 0.14) !important;
                     border-bottom: none !important;
                     box-shadow: 0 -24px 70px rgba(0, 0, 0, 0.92) !important;
@@ -12605,7 +12605,7 @@
                     background: rgba(255, 255, 255, 0.07) !important;
                     border: 1px solid rgba(255, 255, 255, 0.09) !important;
                     color: #94a3b8 !important;
-                    transition: all 0.18s ease !important;
+                    transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
                 }
 
                 .as-sidebar-chunk-tab.active {
@@ -12635,7 +12635,7 @@
                     border: 1px solid rgba(255, 255, 255, 0.09) !important;
                     color: #f8fafc !important;
                     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
-                    transition: all 0.16s ease !important;
+                    transition: transform 0.16s ease, opacity 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease !important;
                 }
 
                 .as-sidebar-ep-btn:hover {
@@ -12702,8 +12702,8 @@
                     padding: 0 12px 0 9px !important;
                     border-radius: 999px !important;
                     background: rgba(18, 20, 26, 0.8) !important;
-                    backdrop-filter: blur(16px) saturate(160%) !important;
-                    -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
+                    backdrop-filter: none;
+                    -webkit-backdrop-filter: none;
                     border: 1px solid rgba(255, 255, 255, 0.25) !important;
                     color: #ffffff !important;
                     font-size: 0.76rem !important;
@@ -12711,7 +12711,7 @@
                     letter-spacing: 0.6px !important;
                     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6) !important;
                     cursor: pointer !important;
-                    transition: all 0.18s ease !important;
+                    transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
                     user-select: none !important;
                 }
 
@@ -12772,8 +12772,8 @@
                 padding: 22px 24px;
                 gap: 0;
                 width: min(340px, calc(100vw - 24px));
-                backdrop-filter: blur(30px) saturate(160%);
-                -webkit-backdrop-filter: blur(30px) saturate(160%);
+                backdrop-filter: blur(10px) saturate(160%);
+                -webkit-backdrop-filter: blur(10px) saturate(160%);
             }
 
             .as-settings-sheet-pop .as-tool-pop-head,
@@ -12851,7 +12851,7 @@
                 font-weight: 500 !important;
                 padding: 6px 0 !important;
                 cursor: pointer !important;
-                transition: all 0.15s ease !important;
+                transition: transform 0.15s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
                 border-radius: 999px !important;
                 min-width: 0 !important;
                 width: 100% !important;
@@ -13005,7 +13005,7 @@
                 justify-content: center !important;
                 gap: 8px !important;
                 cursor: pointer !important;
-                transition: all 0.18s ease !important;
+                transition: transform 0.18s ease, opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease !important;
                 white-space: nowrap !important;
             }
 
@@ -13053,8 +13053,8 @@
                     z-index: 10001 !important;
                     max-height: 85vh !important;
                     overflow-y: auto !important;
-                    backdrop-filter: blur(30px) saturate(160%) !important;
-                    -webkit-backdrop-filter: blur(30px) saturate(160%) !important;
+                    backdrop-filter: blur(10px) saturate(160%) !important;
+                    -webkit-backdrop-filter: blur(10px) saturate(160%) !important;
                 }
             }
 
@@ -13579,3 +13579,46 @@
                 background: #111827 !important;
                 color: #ffffff !important;
             }
+
+/* ==========================================================================
+   APHIM PHIM-NGAN GPU POLISH (Containment, Mobile Zero-Blur, Tactile :active)
+   ========================================================================== */
+.as-sidebar-ep-btn,
+.as-thumb-item,
+.as-continue-card,
+.as-genre-card,
+.as-release-row {
+    contain: layout style;
+}
+
+.as-btn-info:active,
+.as-btn-play:active,
+.as-btn-add:active,
+.as-sidebar-ep-btn:active,
+.as-arrow-btn:active {
+    transform: scale(0.96) !important;
+    transition-duration: 80ms !important;
+}
+
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+    .as-tool-pop,
+    #asRecSettingsPop,
+    .as-tool-toast,
+    .as-miniplayer {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+    .as-continue-card:hover,
+    .as-genre-card:hover,
+    .as-release-row:hover {
+        transform: none !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .as-rec-spinner .as-spinner-ring,
+    .as-seek-left.active .as-seek-icons,
+    .as-seek-right.active .as-seek-icons {
+        animation: none !important;
+    }
+}

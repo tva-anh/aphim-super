@@ -2,9 +2,106 @@
  * middleware/auth.middleware.js
  * Xác thực JWT Supabase & APhim TV Session Token — bảo vệ các route cần đăng nhập
  */
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { supabaseAdmin } = require('../lib/supabase');
 const tvFleet = require('../lib/tvFleet.service');
+
+// Bounded LRU RAM micro-cache (12s, max 1000) cho Web Supabase JWT nhằm triệt tiêu 2 external round-trips mỗi API call
+const WEB_AUTH_CACHE_TTL_MS = 12 * 1000;
+const MAX_WEB_AUTH_CACHE_ENTRIES = 1000;
+const _webAuthCache = new Map(); // sha256(token) -> { user, profile, userId, ts, expMs }
+const _userTokenIndex = new Map(); // userId -> Set<tokenHash>
+
+function hashAuthToken(token) {
+    return crypto.createHash('sha256').update(String(token || '')).digest('hex');
+}
+
+function extractJwtExpMs(token) {
+    try {
+        const parts = String(token || '').split('.');
+        if (parts.length !== 3) return 0;
+        const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+        const expSec = Number(payload && payload.exp);
+        return Number.isFinite(expSec) && expSec > 0 ? expSec * 1000 : 0;
+    } catch (_) {
+        return 0;
+    }
+}
+
+function removeWebAuthHash(tokenHash) {
+    const existing = _webAuthCache.get(tokenHash);
+    if (!existing) return;
+    _webAuthCache.delete(tokenHash);
+    if (existing.userId) {
+        const set = _userTokenIndex.get(existing.userId);
+        if (set) {
+            set.delete(tokenHash);
+            if (set.size === 0) _userTokenIndex.delete(existing.userId);
+        }
+    }
+}
+
+function getCachedWebAuth(token) {
+    if (!token) return null;
+    const tokenHash = hashAuthToken(token);
+    const entry = _webAuthCache.get(tokenHash);
+    if (!entry) return null;
+    const now = Date.now();
+    if ((now - entry.ts >= WEB_AUTH_CACHE_TTL_MS) || (entry.expMs && now >= entry.expMs - 2000)) {
+        removeWebAuthHash(tokenHash);
+        return null;
+    }
+    // Touch LRU recency
+    _webAuthCache.delete(tokenHash);
+    _webAuthCache.set(tokenHash, entry);
+    return {
+        user: entry.user,
+        profile: entry.profile ? { ...entry.profile } : {}
+    };
+}
+
+function setCachedWebAuth(token, user, profile) {
+    if (!token || !user || !user.id) return;
+    const tokenHash = hashAuthToken(token);
+    const userId = String(user.id);
+    if (_webAuthCache.has(tokenHash)) {
+        removeWebAuthHash(tokenHash);
+    } else if (_webAuthCache.size >= MAX_WEB_AUTH_CACHE_ENTRIES) {
+        const oldestHash = _webAuthCache.keys().next().value;
+        if (oldestHash !== undefined) removeWebAuthHash(oldestHash);
+    }
+    const expMs = extractJwtExpMs(token);
+    _webAuthCache.set(tokenHash, {
+        user,
+        profile: profile ? { ...profile } : {},
+        userId,
+        ts: Date.now(),
+        expMs
+    });
+    let set = _userTokenIndex.get(userId);
+    if (!set) {
+        set = new Set();
+        _userTokenIndex.set(userId, set);
+    }
+    set.add(tokenHash);
+}
+
+function invalidateAuthTokenCache(userId) {
+    if (!userId) {
+        _webAuthCache.clear();
+        _userTokenIndex.clear();
+        return;
+    }
+    const cleanId = String(userId).trim();
+    const set = _userTokenIndex.get(cleanId);
+    if (!set) return;
+    for (const tokenHash of Array.from(set)) {
+        _webAuthCache.delete(tokenHash);
+    }
+    _userTokenIndex.delete(cleanId);
+}
+global.invalidateAuthTokenCache = invalidateAuthTokenCache;
 
 async function loadSupabaseProfile(userId) {
     const { data } = await supabaseAdmin
@@ -155,7 +252,20 @@ async function requireAuth(req, res, next) {
             return next();
         }
 
-        // 2. Xác thực token với Supabase (luồng web/mobile gốc)
+        // 2. Xác thực token với Supabase (luồng web/mobile + bounded 12s LRU RAM micro-cache)
+        const bypassAuthCache = Boolean(req.query && (req.query.fresh === '1' || req.query.fresh === 'true'));
+        if (!bypassAuthCache) {
+            const cachedWeb = getCachedWebAuth(token);
+            if (cachedWeb) {
+                if (cachedWeb.profile?.is_blocked) {
+                    return res.status(403).json({ success: false, message: 'Tài khoản của bạn đã bị khóa.' });
+                }
+                req.user = { ...cachedWeb.user, profile: cachedWeb.profile || {} };
+                req._authCacheHit = true;
+                return next();
+            }
+        }
+
         const { data: { user }, error } = await supabaseAdmin.auth.getUser(token);
 
         if (error || !user) {
@@ -170,8 +280,11 @@ async function requireAuth(req, res, next) {
             .single();
 
         if (profile?.is_blocked) {
+            invalidateAuthTokenCache(user.id);
             return res.status(403).json({ success: false, message: 'Tài khoản của bạn đã bị khóa.' });
         }
+
+        setCachedWebAuth(token, user, profile || {});
 
         // Gắn user vào request để các route dùng tiếp
         req.user = { ...user, profile: profile || {} };
@@ -237,4 +350,4 @@ async function optionalAuth(req, res, next) {
     }
 }
 
-module.exports = { requireAuth, optionalAuth, signTvSessionToken, verifyTvSessionToken };
+module.exports = { requireAuth, optionalAuth, signTvSessionToken, verifyTvSessionToken, invalidateAuthTokenCache };
