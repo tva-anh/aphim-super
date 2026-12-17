@@ -32,6 +32,7 @@ const { trustUpstreamHost, signProxyUrl } = require('../lib/securityShield');
 const upstreamBreaker = require('../lib/upstreamBreaker');
 const streamRanker = require('../lib/streamRanker');
 const movieRoutes = require('./movie.routes');
+const feedbackRoutes = require('./feedback.routes');
 
 let moviesControl = null;
 try {
@@ -1304,6 +1305,122 @@ function resolveTvImageRoles(rawPoster, rawThumb, rawBackdrop) {
     };
 }
 
+function sanitizeTvMovieTime(raw) {
+    const clean = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    const lower = clean.toLowerCase();
+    if (
+        lower === 'n/a' ||
+        lower === 'null' ||
+        lower === 'undefined' ||
+        lower === 'unknown' ||
+        lower === '?' ||
+        lower === '-' ||
+        lower.includes('đang cập nhật') ||
+        lower.includes('dang cap nhat') ||
+        lower.includes('updating') ||
+        lower.includes('undefined') ||
+        lower.includes('nan')
+    ) {
+        return '';
+    }
+    // Reject bare units / zero durations like "phút/tập", "0 phút/tập", "0 phút", "/tập"
+    const nums = clean.match(/\d+/g);
+    if (!nums || !nums.some((n) => parseInt(n, 10) > 0)) {
+        return '';
+    }
+    return clean.replace(/\s*\/\s*/g, '/');
+}
+
+function parseEpisodeCountFromLabel(raw) {
+    const str = String(raw || '').trim();
+    if (!str) return 0;
+    const slashMatch = str.match(/(\d+)\s*\/\s*(\d+)/);
+    if (slashMatch) return parseInt(slashMatch[1], 10) || 0;
+    const tapMatch = str.match(/(?:tập|tap|ep(?:isode)?)\s*(\d+)/i);
+    if (tapMatch) return parseInt(tapMatch[1], 10) || 0;
+    const numMatch = str.match(/^(\d+)$/);
+    if (numMatch) return parseInt(numMatch[1], 10) || 0;
+    return 0;
+}
+
+function parseEpisodeTotalCount(rawTotal, rawCurrent = '') {
+    const tStr = String(rawTotal || '').trim();
+    if (tStr) {
+        const m = tStr.match(/\d+/);
+        if (m) {
+            const val = parseInt(m[0], 10);
+            if (val > 0) return val;
+        }
+    }
+    const cStr = String(rawCurrent || '').trim();
+    const slashMatch = cStr.match(/\d+\s*\/\s*(\d+)/);
+    if (slashMatch) {
+        const val = parseInt(slashMatch[1], 10);
+        if (val > 0) return val;
+    }
+    return 0;
+}
+
+function syncTvMovieEpisodeMeta(mergedMeta, servers) {
+    const list = Array.isArray(servers) ? servers : [];
+    const primaryCount = list[0]?.server_data?.length || 0;
+    const maxCount = list.reduce((max, sv) => Math.max(max, sv?.server_data?.length || 0), 0);
+    const effectiveCount = primaryCount || maxCount;
+
+    let episodeCurrent = String(mergedMeta?.episode_current || '').replace(/\s+/g, ' ').trim();
+    let episodeTotal = String(mergedMeta?.episode_total || '').replace(/\s+/g, ' ').trim();
+    let status = String(mergedMeta?.status || '').trim().toLowerCase() || 'ongoing';
+
+    const parsedTotal = parseEpisodeTotalCount(episodeTotal, episodeCurrent);
+    const parsedCurrent = parseEpisodeCountFromLabel(episodeCurrent);
+
+    if (effectiveCount > 1) {
+        let finalTotal = parsedTotal;
+        if (finalTotal > 0 && effectiveCount > finalTotal) {
+            finalTotal = effectiveCount;
+            episodeTotal = String(finalTotal);
+        } else if (finalTotal > 0) {
+            episodeTotal = String(finalTotal);
+        } else {
+            episodeTotal = String(effectiveCount);
+        }
+
+        if (!episodeCurrent || effectiveCount > parsedCurrent) {
+            if (parsedTotal > 1 && effectiveCount === parsedTotal) {
+                episodeCurrent = `Hoàn Tất (${effectiveCount}/${parsedTotal})`;
+                status = 'completed';
+            } else {
+                episodeCurrent = `Tập ${effectiveCount}`;
+                if (parsedTotal > 1 && effectiveCount < parsedTotal) {
+                    status = 'ongoing';
+                }
+            }
+        } else if (parsedTotal > 1 && parsedCurrent >= parsedTotal) {
+            if (!/ho[àa]n\s*t[ấa]t/i.test(episodeCurrent)) {
+                episodeCurrent = `Hoàn Tất (${parsedCurrent}/${parsedTotal})`;
+            }
+            status = 'completed';
+        }
+    } else {
+        if (!episodeCurrent && effectiveCount === 1) {
+            episodeCurrent = 'Full';
+        }
+        if (!episodeTotal || !/\d/.test(episodeTotal)) {
+            episodeTotal = String(effectiveCount || 1);
+        }
+        if (/ho[àa]n\s*t[ấa]t/i.test(episodeCurrent)) {
+            status = 'completed';
+        }
+    }
+
+    return {
+        episode_current: episodeCurrent,
+        episode_total: episodeTotal,
+        status
+    };
+}
+
 function normalizeTvMovieItem(raw, opts = {}) {
     if (!raw || !raw.slug) return null;
     const rawSlug = String(raw.slug).toLowerCase().trim();
@@ -1346,7 +1463,7 @@ function normalizeTvMovieItem(raw, opts = {}) {
     const category = extractNamesList(raw.category);
     const country = extractNamesList(raw.country);
     const rating = extractTmdbRating(raw);
-    const time = String(raw.time || '').trim();
+    const time = sanitizeTvMovieTime(raw.time);
     const content = stripHtmlTags(raw.content || raw.synopsis || raw.description || '').slice(0, 280);
 
     return {
@@ -4034,35 +4151,53 @@ function parseOphimPayload(data, fallbackSlug = '') {
 
 async function fetchKkPhimDetail(slug, timeoutMs = 3400) {
     if (!slug) return null;
-    try {
-        const res = await withTvOutboundLimit(() => tvAxios.get(`https://phimapi.com/phim/${encodeURIComponent(slug)}`, {
-            timeout: timeoutMs,
-            headers: TV_HTTP_HEADERS
-        }));
-        if (!res.data?.status || !res.data.movie) return null;
-        const servers = [];
-        if (Array.isArray(res.data.episodes)) {
-            res.data.episodes.forEach((sv, idx) => {
-                if (sv && Array.isArray(sv.server_data) && sv.server_data.length > 0) {
-                    servers.push({
-                        server_name: sv.server_name || `Vietsub #${idx + 1}`,
-                        is_custom: false,
-                        is_bilingual: false,
-                        server_data: sv.server_data
-                    });
-                }
-            });
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            const res = await withTvOutboundLimit(() => tvAxios.get(`https://phimapi.com/phim/${encodeURIComponent(slug)}`, {
+                timeout: timeoutMs,
+                headers: TV_HTTP_HEADERS
+            }));
+            if (!res.data?.status || !res.data.movie) return null;
+            const servers = [];
+            if (Array.isArray(res.data.episodes)) {
+                res.data.episodes.forEach((sv, idx) => {
+                    if (sv && Array.isArray(sv.server_data) && sv.server_data.length > 0) {
+                        const rawName = String(sv.server_name || '').replace(/\s+/g, ' ').trim();
+                        const unwrappedLabel = rawName.replace(/^#[^()]*\(([^)]+)\)$/i, '$1').trim() || rawName;
+                        const label = unwrappedLabel
+                            ? (/\b(kkphim|kvp)\b/i.test(unwrappedLabel) ? unwrappedLabel : `${unwrappedLabel} (KKPhim)`)
+                            : `Vietsub #${idx + 1} (KKPhim)`;
+                        const isDub = isDubbedOrVoiceoverServer(label);
+                        servers.push({
+                            server_name: label,
+                            is_custom: false,
+                            is_bilingual: false,
+                            has_vietsub: !isDub,
+                            has_hardsub: !isDub,
+                            subtitle_status: isDub ? 'dubbed' : 'hardsub',
+                            server_data: sv.server_data
+                        });
+                    }
+                });
+            }
+            return {
+                source: 'kkphim',
+                slug: String(res.data.movie.slug || slug).toLowerCase().trim(),
+                movie: res.data.movie,
+                servers
+            };
+        } catch (err) {
+            if (err && err.code === 'TV_OUTBOUND_OVERLOADED') throw err;
+            const status = err?.response?.status;
+            const transient = status === 429 || status >= 500 || err?.code === 'ECONNRESET' || err?.code === 'ETIMEDOUT';
+            if (attempt === 0 && transient) {
+                await new Promise((r) => setTimeout(r, 280));
+                continue;
+            }
+            return null;
         }
-        return {
-            source: 'kkphim',
-            slug: String(res.data.movie.slug || slug).toLowerCase().trim(),
-            movie: res.data.movie,
-            servers
-        };
-    } catch (err) {
-        if (err && err.code === 'TV_OUTBOUND_OVERLOADED') throw err;
-        return null;
     }
+    return null;
 }
 
 function isHtmlDeadOrChallengePayload(data) {
@@ -4505,6 +4640,17 @@ async function searchUpstreamBestMatches(metaList, triedSlugsSet, timeoutMs = 26
     return Array.from(bestByCdn.values()).sort((a, b) => b.score - a.score);
 }
 
+function normalizeServerDedupUrl(rawUrl) {
+    const unwrapped = unwrapProxyTargetUrl(rawUrl).toLowerCase();
+    if (!unwrapped) return '';
+    // Strip transient signed query params on VSMov master.m3u8 so signed + unsigned copies deduplicate cleanly
+    if (unwrapped.includes('streamvsmov.com/stream/')) {
+        const qIdx = unwrapped.indexOf('?');
+        return qIdx !== -1 ? unwrapped.slice(0, qIdx) : unwrapped;
+    }
+    return unwrapped;
+}
+
 function dedupeUpstreamServers(servers) {
     const out = [];
     const seenByUrl = new Map();
@@ -4513,17 +4659,19 @@ function dedupeUpstreamServers(servers) {
         const firstEp = sv.server_data[0] || {};
         const primaryRaw = String(firstEp.link_m3u8 || firstEp.link_embed || '').trim();
         if (!primaryRaw) continue;
-        const primaryUrl = unwrapProxyTargetUrl(primaryRaw).toLowerCase();
+        const primaryUrl = normalizeServerDedupUrl(primaryRaw);
         const isBiFlag = Boolean(sv.is_bilingual) ? '1' : '0';
         const urlSig = `${isBiFlag}|${sv.server_data.length}|${primaryUrl}`;
         const hasSubs = sv.server_data.some(ep => Array.isArray(ep?.subtitles) && ep.subtitles.length > 0);
+        const currSigned = String(firstEp.link_m3u8 || '').includes('signature=');
         if (seenByUrl.has(urlSig)) {
             const prevIdx = seenByUrl.get(urlSig);
             const prev = out[prevIdx];
             const prevHasSubs = prev.server_data.some(ep => Array.isArray(ep?.subtitles) && ep.subtitles.length > 0);
             const prevHasM3u8 = Boolean(prev.server_data[0]?.link_m3u8);
             const currHasM3u8 = Boolean(firstEp.link_m3u8);
-            if ((!prevHasSubs && hasSubs) || (!prevHasM3u8 && currHasM3u8)) {
+            const prevSigned = String(prev.server_data[0]?.link_m3u8 || '').includes('signature=');
+            if ((!prevHasSubs && hasSubs) || (!prevSigned && currSigned) || (!prevHasM3u8 && currHasM3u8)) {
                 out[prevIdx] = sv;
             }
             continue;
@@ -4564,7 +4712,10 @@ function mergeRichMovieSources(sources) {
             bestOrigin = String(src.origin_name || src.original_name).trim();
         }
         if (!bestYear) bestYear = parseYear(src.year || src.release_date);
-        if (!bestTime && isMeaningfulText(src.time)) bestTime = String(src.time).trim();
+        if (!bestTime) {
+            const cleanTime = sanitizeTvMovieTime(src.time);
+            if (cleanTime) bestTime = cleanTime;
+        }
         if (!bestEpCurrent && isMeaningfulText(src.episode_current || src.current_episode)) {
             bestEpCurrent = String(src.episode_current || src.current_episode).trim();
         }
@@ -5310,7 +5461,7 @@ function normalizeSyncedDesktopHeroItem(raw, fallbackMetaMap) {
     const overview = stripHtmlTags(raw.content || raw.overview || raw.synopsis || raw.description || fallbackMeta?.content || '').slice(0, 320);
     const badge = String(raw.badge || '').trim() || (is4k ? '4K' : quality);
     const episodeCurrent = String(raw.episode_current || raw.episodeCurrent || fallbackMeta?.episode_current || 'Full').trim() || 'Full';
-    const time = String(raw.time || fallbackMeta?.time || '').trim();
+    const time = sanitizeTvMovieTime(raw.time) || sanitizeTvMovieTime(fallbackMeta?.time);
 
     return {
         hasAdminBackdrop,
@@ -5479,7 +5630,7 @@ async function enrichHeroItem(item, timeoutMs = 2500) {
         const nextContent = isMeaningfulText(item.content, 20)
             ? item.content
             : stripHtmlTags(src.content || src.description || src.synopsis || '').slice(0, 320);
-        const nextTime = isMeaningfulText(item.time) ? item.time : (isMeaningfulText(src.time) ? String(src.time).trim() : '');
+        const nextTime = sanitizeTvMovieTime(item.time) || sanitizeTvMovieTime(src.time);
         const nextCategory = (Array.isArray(item.category) && item.category.length > 0)
             ? item.category
             : cleanMetadataList(src.category);
@@ -5860,7 +6011,7 @@ async function buildTvHomePayload() {
             {
                 id: 'phim-4k',
                 title: 'Phim 4K Siêu Nét',
-                subtitle: 'Ultra HD & R2 VIP tốc độ cao',
+                subtitle: 'Ultra HD & VIP tốc độ cao',
                 kicker: 'ULTRA HD 4K',
                 category: 'phim-4k',
                 country: '',
@@ -6357,13 +6508,30 @@ function normalizeEpisodeServers(servers, apiOrigin) {
     const normalized = [];
     for (const sv of servers) {
         if (!sv || !Array.isArray(sv.server_data) || sv.server_data.length === 0) continue;
+        const isDub = isDubbedOrVoiceoverServer(sv.server_name);
         const serverData = sv.server_data
             .map((ep, idx) => {
                 if (!ep) return null;
                 const epName = String(ep.name || `Tập ${idx + 1}`).trim();
                 const epSlug = String(ep.slug || `tap-${idx + 1}`).trim().toLowerCase();
-                const linkM3u8 = ensureSignedTvProxyUrl(resolveTvMediaUrl(ep.link_m3u8 || '', apiOrigin));
+                let rawM3u8 = ep.link_m3u8 || '';
                 const linkEmbed = resolveTvMediaUrl(ep.link_embed || '', apiOrigin);
+                let rawSubs = Array.isArray(ep.subtitles) ? ep.subtitles : [];
+
+                // 0ms RAM overlay: pick up warm VSMov VTT & fresh signedMasterUrl even on tvMovieDetailCache HIT
+                if (linkEmbed && VSMOV_VIDEO_EMBED_RE.test(linkEmbed)) {
+                    const warmMeta = getLruEntry(vsmovEmbedMetaCache, linkEmbed);
+                    if (warmMeta && warmMeta.ok) {
+                        if (warmMeta.enableSignedUrl && warmMeta.signedMasterUrl) {
+                            rawM3u8 = warmMeta.signedMasterUrl;
+                        }
+                        if (!isDub && rawSubs.length === 0 && Array.isArray(warmMeta.viSubtitles) && warmMeta.viSubtitles.length > 0) {
+                            rawSubs = warmMeta.viSubtitles;
+                        }
+                    }
+                }
+
+                const linkM3u8 = ensureSignedTvProxyUrl(resolveTvMediaUrl(rawM3u8, apiOrigin));
                 if (!linkM3u8 && !linkEmbed) return null;
                 trustMediaUrlOrProxyTarget(linkM3u8);
                 return {
@@ -6371,16 +6539,25 @@ function normalizeEpisodeServers(servers, apiOrigin) {
                     slug: epSlug,
                     link_m3u8: linkM3u8,
                     link_embed: linkEmbed,
-                    subtitles: normalizeSubtitleTracks(ep.subtitles, apiOrigin, epSlug)
+                    subtitles: normalizeSubtitleTracks(rawSubs, apiOrigin, epSlug)
                 };
             })
             .filter(Boolean);
 
         if (serverData.length === 0) continue;
+        const hasVttSub = serverData.some(ep => Array.isArray(ep.subtitles) && ep.subtitles.length > 0);
+        const subtitleStatus = isDub
+            ? 'dubbed'
+            : (hasVttSub ? 'vtt' : (sv.subtitle_status || (sv.has_hardsub ? 'hardsub' : 'unverified')));
+        const hasHardsub = !isDub && !hasVttSub && Boolean(sv.has_hardsub || subtitleStatus === 'hardsub');
+        const hasVietsub = !isDub && (hasVttSub || hasHardsub || (typeof sv.has_vietsub === 'boolean' && sv.has_vietsub));
         normalized.push({
             server_name: String(sv.server_name || 'Server Chính').replace(/\s+/g, ' ').trim(),
             is_custom: Boolean(sv.is_custom),
             is_bilingual: Boolean(sv.is_bilingual),
+            has_vietsub: hasVietsub,
+            has_hardsub: hasHardsub,
+            subtitle_status: subtitleStatus,
             server_data: serverData
         });
     }
@@ -6512,6 +6689,377 @@ function classifyTvServerStreamTier(sv) {
     return Number.isFinite(tier) ? tier : 5;
 }
 
+const VSMOV_VIDEO_EMBED_RE = /^https:\/\/(v\d+\.streamvsmov\.com)\/video\/([a-zA-Z0-9_-]+)\/?$/i;
+const VSMOV_META_CACHE_MAX = 4000;
+const VSMOV_META_VTT_TTL_MS = 6 * 60 * 60 * 1000;   // 6h for static VTT URLs
+const VSMOV_META_SIGNED_TTL_MS = 20 * 60 * 1000;    // 20m when enableSignedUrl=true (1h upstream expiry)
+const VSMOV_META_HARDSUB_TTL_MS = 30 * 60 * 1000;   // 30m for confirmed hardsub (subtitles: [])
+const VSMOV_META_ERR_TTL_MS = 60 * 1000;            // 60s for transient embed fetch errors
+const vsmovEmbedMetaCache = new Map();
+const vsmovEmbedMetaInFlight = new Map();
+
+function isVietnameseSubtitleTrack(track) {
+    if (!track || typeof track !== 'object') return false;
+    const code = String(track.code || track.language || track.lang || track.srclang || '').toLowerCase().trim();
+    const name = String(track.name || track.label || '').toLowerCase().trim();
+    const url = String(track.url || track.direct_url || '').toLowerCase().trim();
+    if (code === 'vi' || code === 'vie' || code === 'vn' || code.startsWith('vi-') || code.startsWith('vi_')) return true;
+    if (/\b(vie|vietsub|vietnamese|ti[eế]ng\s*vi[eệ]t)\b/i.test(name) || /^vie[\s_-]/i.test(name)) return true;
+    if (/\/subtitle\/vie[_-]/i.test(url)) return true;
+    return false;
+}
+
+function parseVsmovEmbedHtml(html, embedUrl) {
+    const result = {
+        ok: true,
+        viSubtitles: [],
+        allSubtitleCount: 0,
+        enableSignedUrl: false,
+        signedMasterUrl: '',
+        hasHardsub: false
+    };
+    if (typeof html !== 'string' || !html) {
+        return { ...result, ok: false };
+    }
+
+    let parsedOrigin = '';
+    try {
+        parsedOrigin = new URL(embedUrl).origin;
+    } catch (_) {
+        return { ...result, ok: false };
+    }
+
+    const subMatch = html.match(/\bsubtitles\s*:\s*(\[[\s\S]*?\])\s*,/);
+    if (subMatch && subMatch[1]) {
+        try {
+            const rawSubs = JSON.parse(subMatch[1]);
+            if (Array.isArray(rawSubs)) {
+                result.allSubtitleCount = rawSubs.length;
+                const seenUrls = new Set();
+                for (const item of rawSubs) {
+                    if (!isVietnameseSubtitleTrack(item)) continue;
+                    const rawTrackUrl = String(item.url || '').trim();
+                    if (!rawTrackUrl) continue;
+                    const absUrl = /^https?:\/\//i.test(rawTrackUrl)
+                        ? rawTrackUrl
+                        : `${parsedOrigin}${rawTrackUrl.startsWith('/') ? rawTrackUrl : `/${rawTrackUrl}`}`;
+                    if (seenUrls.has(absUrl)) continue;
+                    seenUrls.add(absUrl);
+                    result.viSubtitles.push({
+                        label: 'Tiếng Việt',
+                        language: 'vi',
+                        url: absUrl,
+                        direct_url: `/api/proxy/vtt?url=${encodeURIComponent(absUrl)}`
+                    });
+                }
+            }
+        } catch (_) {}
+    }
+
+    result.enableSignedUrl = /\benableSignedUrl\s*:\s*true\b/i.test(html);
+    const signedMatch = html.match(/\bsignedMasterUrl\s*:\s*["'](https:\/\/[^"']+\.m3u8[^"']*)["']/i);
+    if (signedMatch && signedMatch[1]) {
+        result.signedMasterUrl = signedMatch[1].trim();
+    }
+
+    if (subMatch && result.allSubtitleCount === 0) {
+        result.hasHardsub = true;
+    }
+
+    return result;
+}
+
+async function fetchVsmovEmbedMetadata(embedUrl, timeoutMs = 1300) {
+    const clean = String(embedUrl || '').trim();
+    if (!VSMOV_VIDEO_EMBED_RE.test(clean)) return null;
+
+    const cached = getLruEntry(vsmovEmbedMetaCache, clean);
+    if (cached !== undefined) return cached;
+
+    if (vsmovEmbedMetaInFlight.has(clean)) {
+        return vsmovEmbedMetaInFlight.get(clean);
+    }
+
+    const task = (async () => {
+        try {
+            const res = await tvAxios.get(clean, {
+                timeout: timeoutMs,
+                responseType: 'text',
+                headers: {
+                    'Accept': 'text/html,application/xhtml+xml,*/*',
+                    'User-Agent': TV_HTTP_HEADERS['User-Agent']
+                }
+            });
+            const html = typeof res.data === 'string' ? res.data : '';
+            if (!html || isHtmlDeadOrChallengePayload(html) && !html.includes('playerOptions') && !html.includes('subtitles:')) {
+                const errVal = { ok: false, viSubtitles: [], allSubtitleCount: 0, enableSignedUrl: false, signedMasterUrl: '', hasHardsub: false };
+                setLruEntry(vsmovEmbedMetaCache, clean, errVal, VSMOV_META_CACHE_MAX, VSMOV_META_ERR_TTL_MS);
+                return errVal;
+            }
+            const parsed = parseVsmovEmbedHtml(html, clean);
+            const ttl = !parsed.ok
+                ? VSMOV_META_ERR_TTL_MS
+                : (parsed.enableSignedUrl
+                    ? VSMOV_META_SIGNED_TTL_MS
+                    : (parsed.viSubtitles.length > 0 ? VSMOV_META_VTT_TTL_MS : VSMOV_META_HARDSUB_TTL_MS));
+            setLruEntry(vsmovEmbedMetaCache, clean, parsed, VSMOV_META_CACHE_MAX, ttl);
+            return parsed;
+        } catch (_) {
+            const errVal = { ok: false, viSubtitles: [], allSubtitleCount: 0, enableSignedUrl: false, signedMasterUrl: '', hasHardsub: false };
+            setLruEntry(vsmovEmbedMetaCache, clean, errVal, VSMOV_META_CACHE_MAX, VSMOV_META_ERR_TTL_MS);
+            return errVal;
+        }
+    })().finally(() => {
+        if (vsmovEmbedMetaInFlight.get(clean) === task) {
+            vsmovEmbedMetaInFlight.delete(clean);
+        }
+    });
+
+    vsmovEmbedMetaInFlight.set(clean, task);
+    return task;
+}
+
+function isVsmovServerWithVideoEmbed(sv) {
+    if (!sv || !Array.isArray(sv.server_data) || sv.server_data.length === 0) return false;
+    return sv.server_data.some((ep) => ep && VSMOV_VIDEO_EMBED_RE.test(String(ep.link_embed || '').trim()));
+}
+
+function applyVsmovMetaToEpisode(ep, meta, attachViSubtitles = true) {
+    if (!ep || !meta || !meta.ok) return ep;
+    let nextM3u8 = ep.link_m3u8;
+    if (meta.enableSignedUrl && meta.signedMasterUrl) {
+        nextM3u8 = meta.signedMasterUrl;
+    }
+    let nextSubs = Array.isArray(ep.subtitles) ? ep.subtitles : [];
+    if (attachViSubtitles && nextSubs.length === 0 && Array.isArray(meta.viSubtitles) && meta.viSubtitles.length > 0) {
+        nextSubs = meta.viSubtitles.map((s) => ({ ...s }));
+    }
+    if (nextM3u8 === ep.link_m3u8 && nextSubs === ep.subtitles) return ep;
+    return {
+        ...ep,
+        link_m3u8: nextM3u8,
+        subtitles: nextSubs
+    };
+}
+
+async function hydrateVsmovServersForTv(servers, { syncEpisodeLimit = 12, budgetMs = 1300, onBackgroundDone = null } = {}) {
+    if (!Array.isArray(servers) || servers.length === 0) return [];
+
+    const vsmovEntries = [];
+    for (let i = 0; i < servers.length; i++) {
+        const sv = servers[i];
+        if (!isVsmovServerWithVideoEmbed(sv)) continue;
+        const isDub = isDubbedOrVoiceoverServer(sv.server_name);
+        vsmovEntries.push({ idx: i, sv, isDub });
+    }
+    if (vsmovEntries.length === 0) return servers;
+
+    const out = servers.slice();
+    const syncJobs = [];
+    const bgJobs = [];
+    const metaByEmbed = new Map();
+
+    // 1. Collect cached hits immediately (0ms) and queue uncached embed URLs
+    for (const entry of vsmovEntries) {
+        const eps = entry.sv.server_data || [];
+        const limit = entry.isDub ? 1 : Math.min(syncEpisodeLimit, eps.length);
+        for (let eIdx = 0; eIdx < eps.length; eIdx++) {
+            const emb = String(eps[eIdx]?.link_embed || '').trim();
+            if (!VSMOV_VIDEO_EMBED_RE.test(emb)) continue;
+            const cached = getLruEntry(vsmovEmbedMetaCache, emb);
+            if (cached !== undefined) {
+                metaByEmbed.set(emb, cached);
+                continue;
+            }
+            if (eIdx < limit) {
+                if (!syncJobs.includes(emb)) syncJobs.push(emb);
+            } else if (!entry.isDub) {
+                if (!bgJobs.includes(emb)) bgJobs.push(emb);
+            }
+        }
+    }
+
+    // 2. Fetch sync batch in parallel within strict budget (e.g., 8 eps ~450-600ms)
+    if (syncJobs.length > 0) {
+        const syncPromise = runBoundedPool(syncJobs, 8, async (emb) => {
+            const meta = await fetchVsmovEmbedMetadata(emb, Math.min(1250, budgetMs));
+            if (meta) metaByEmbed.set(emb, meta);
+            return { emb, meta };
+        });
+        const raced = await raceWithTimeout(syncPromise, budgetMs, (lateResults) => {
+            if (Array.isArray(lateResults) && lateResults.some(r => r && r.meta && r.meta.ok)) {
+                if (typeof onBackgroundDone === 'function') onBackgroundDone();
+            }
+        });
+        if (!raced.timedOut && Array.isArray(raced.value)) {
+            for (const r of raced.value) {
+                if (r && r.emb && r.meta) metaByEmbed.set(r.emb, r.meta);
+            }
+        }
+    }
+
+    // 3. If any dubbed VSMov server's ep0 required signedMasterUrl (e.g. v1.streamvsmov.com), hydrate its remaining episodes too
+    const signedDubJobs = [];
+    for (const entry of vsmovEntries) {
+        if (!entry.isDub) continue;
+        const eps = entry.sv.server_data || [];
+        const ep0Emb = String(eps[0]?.link_embed || '').trim();
+        const ep0Meta = metaByEmbed.get(ep0Emb) || getLruEntry(vsmovEmbedMetaCache, ep0Emb);
+        if (ep0Meta && ep0Meta.enableSignedUrl) {
+            for (let eIdx = 1; eIdx < eps.length; eIdx++) {
+                const emb = String(eps[eIdx]?.link_embed || '').trim();
+                if (!VSMOV_VIDEO_EMBED_RE.test(emb)) continue;
+                const cached = getLruEntry(vsmovEmbedMetaCache, emb);
+                if (cached !== undefined) {
+                    metaByEmbed.set(emb, cached);
+                } else if (eIdx < syncEpisodeLimit) {
+                    if (!signedDubJobs.includes(emb)) signedDubJobs.push(emb);
+                } else if (!bgJobs.includes(emb)) {
+                    bgJobs.push(emb);
+                }
+            }
+        }
+    }
+    if (signedDubJobs.length > 0) {
+        const dubSyncPromise = runBoundedPool(signedDubJobs, 8, async (emb) => {
+            const meta = await fetchVsmovEmbedMetadata(emb, 1000);
+            if (meta) metaByEmbed.set(emb, meta);
+            return { emb, meta };
+        });
+        await raceWithTimeout(dubSyncPromise, 900, () => {
+            if (typeof onBackgroundDone === 'function') onBackgroundDone();
+        });
+    }
+
+    // 4. Kick off non-blocking background warming for episodes beyond syncEpisodeLimit (e.g. ep 13+)
+    if (bgJobs.length > 0) {
+        runBoundedPool(bgJobs, 6, (emb) => fetchVsmovEmbedMetadata(emb, 2200))
+            .then(() => {
+                if (typeof onBackgroundDone === 'function') onBackgroundDone();
+            })
+            .catch(() => {});
+    }
+
+    // 5. Apply extracted metadata & annotate server-level Vietsub verification status
+    for (const entry of vsmovEntries) {
+        const sv = entry.sv;
+        const isDub = entry.isDub;
+        let vttCount = 0;
+        let hardsubCount = 0;
+        let nonViOnlyCount = 0;
+        let failedCount = 0;
+
+        const nextData = (sv.server_data || []).map((ep) => {
+            const emb = String(ep?.link_embed || '').trim();
+            const meta = metaByEmbed.get(emb) || getLruEntry(vsmovEmbedMetaCache, emb) || null;
+            const updated = applyVsmovMetaToEpisode(ep, meta, !isDub);
+            if (!isDub && meta) {
+                if (!meta.ok) {
+                    failedCount++;
+                } else if (meta.viSubtitles.length > 0) {
+                    vttCount++;
+                } else if (meta.hasHardsub) {
+                    hardsubCount++;
+                } else if (meta.allSubtitleCount > 0) {
+                    nonViOnlyCount++;
+                }
+            }
+            return updated;
+        });
+
+        let hasVietsub = false;
+        let hasHardsub = false;
+        let subtitleStatus = 'unverified';
+
+        if (isDub) {
+            hasVietsub = false;
+            hasHardsub = false;
+            subtitleStatus = 'dubbed';
+        } else if (vttCount > 0 || nextData.some((ep) => Array.isArray(ep.subtitles) && ep.subtitles.some(isVietnameseSubtitleTrack))) {
+            hasVietsub = true;
+            hasHardsub = false;
+            subtitleStatus = 'vtt';
+        } else if (hardsubCount > 0 && nonViOnlyCount === 0) {
+            hasVietsub = true;
+            hasHardsub = true;
+            subtitleStatus = 'hardsub';
+        } else {
+            hasVietsub = false;
+            hasHardsub = false;
+            subtitleStatus = 'unverified';
+        }
+
+        out[entry.idx] = {
+            ...sv,
+            has_vietsub: hasVietsub,
+            has_hardsub: hasHardsub,
+            subtitle_status: subtitleStatus,
+            server_data: nextData
+        };
+    }
+
+    return out;
+}
+
+function serverHasViSubtitles(sv) {
+    return Boolean(
+        sv &&
+        Array.isArray(sv.server_data) &&
+        sv.server_data.some((ep) => Array.isArray(ep?.subtitles) && ep.subtitles.some(isVietnameseSubtitleTrack))
+    );
+}
+
+function isUnsubtitledVicdnServer(sv) {
+    if (!sv || !Array.isArray(sv.server_data) || sv.server_data.length === 0) return false;
+    if (isDubbedOrVoiceoverServer(sv.server_name)) return false;
+    if (serverHasViSubtitles(sv)) return false;
+    const firstWithM3u8 = sv.server_data.find((ep) => ep && String(ep.link_m3u8 || '').trim());
+    if (!firstWithM3u8) return false;
+    const fam = streamRanker.getStreamCdnFamily(unwrapProxyTargetUrl(firstWithM3u8.link_m3u8));
+    return fam === 'vicdn';
+}
+
+function annotateTvServerSubtitleMeta(sv) {
+    if (!sv || typeof sv !== 'object') return sv;
+    const isDub = isDubbedOrVoiceoverServer(sv.server_name);
+    if (isDub) {
+        return { ...sv, has_vietsub: false, has_hardsub: false, subtitle_status: 'dubbed' };
+    }
+    if (sv.subtitle_status === 'vtt' || sv.subtitle_status === 'hardsub' || sv.subtitle_status === 'unverified') {
+        return {
+            ...sv,
+            has_vietsub: typeof sv.has_vietsub === 'boolean' ? sv.has_vietsub : (sv.subtitle_status === 'vtt' || sv.subtitle_status === 'hardsub'),
+            has_hardsub: typeof sv.has_hardsub === 'boolean' ? sv.has_hardsub : (sv.subtitle_status === 'hardsub')
+        };
+    }
+    if (serverHasViSubtitles(sv)) {
+        return { ...sv, has_vietsub: true, has_hardsub: false, subtitle_status: 'vtt' };
+    }
+    if (isUnsubtitledVicdnServer(sv) || sv.is_bilingual) {
+        return { ...sv, has_vietsub: false, has_hardsub: false, subtitle_status: 'unverified' };
+    }
+    // Standard Vietsub HLS / Custom R2 servers without external VTT carry burned-in Vietnamese subtitles
+    return { ...sv, has_vietsub: true, has_hardsub: true, subtitle_status: 'hardsub' };
+}
+
+function getTvServerPriorityGroup(sv, allowBilingualAsPrimaryFallback = false) {
+    if (!sv) return 4;
+    const tier = classifyTvServerStreamTier(sv);
+    const isDub = isDubbedOrVoiceoverServer(sv.server_name);
+
+    // Tier 5/6 embed-only servers sit below working native HLS streams
+    if (tier >= 5) {
+        return tier === 5 ? 2 : 4;
+    }
+
+    if (sv.is_bilingual) {
+        return (allowBilingualAsPrimaryFallback && sv.has_vietsub) ? 0 : 3;
+    }
+    if (isDub) return 1;
+    if (sv.has_vietsub) return 0;
+    return 2; // Unverified soft-sub stream (e.g. VSMov embed check failed or missing vi VTT)
+}
+
 function getTvServerSubOrder(sv) {
     const svName = String(sv?.server_name || '');
     const isDub = isDubbedOrVoiceoverServer(svName) ? 1 : 0;
@@ -6523,16 +7071,17 @@ function getTvServerSubOrder(sv) {
     return isDub * 10 + familyRank;
 }
 
-function sortTvServersByStreamHealth(servers) {
+function sortTvServersByStreamHealth(servers, { allowBilingualAsPrimaryFallback = false } = {}) {
     if (!Array.isArray(servers) || servers.length <= 1) return servers || [];
     return servers
         .map((sv, idx) => ({
             sv,
             idx,
+            group: getTvServerPriorityGroup(sv, allowBilingualAsPrimaryFallback),
             tier: classifyTvServerStreamTier(sv),
             sub: getTvServerSubOrder(sv)
         }))
-        .sort((a, b) => (a.tier - b.tier) || (a.sub - b.sub) || (a.idx - b.idx))
+        .sort((a, b) => (a.group - b.group) || (a.tier - b.tier) || (a.sub - b.sub) || (a.idx - b.idx))
         .map((entry) => entry.sv);
 }
 
@@ -6540,87 +7089,147 @@ function getPrimaryServerUnwrappedUrl(sv) {
     if (!sv || !Array.isArray(sv.server_data) || sv.server_data.length === 0) return '';
     const first = sv.server_data[0] || {};
     const raw = String(first.link_m3u8 || first.link_embed || '').trim();
-    return raw ? unwrapProxyTargetUrl(raw).toLowerCase() : '';
+    return raw ? normalizeServerDedupUrl(raw) : '';
 }
 
 function serverHasSubtitles(sv) {
     return Boolean(sv && Array.isArray(sv.server_data) && sv.server_data.some(ep => Array.isArray(ep?.subtitles) && ep.subtitles.length > 0));
 }
 
+function classifyWhiteLabelTvServerBucket(sv, idx) {
+    const rawName = String(sv?.server_name || '').trim();
+    if (/l[oồ]ng\s*ti[eế]ng|\blt\b/i.test(rawName)) return 'long_tieng';
+    if (/thuy[eế]t\s*minh|\btm\b|\bdub\b/i.test(rawName)) return 'thuyet_minh';
+    if (Boolean(sv?.is_bilingual) || /song\s*ng[uữ]|bilingual/i.test(rawName)) return 'song_ngu';
+    if (
+        Boolean(sv?.is_custom) &&
+        (
+            /aphim\s*vip|vip\s*server/i.test(rawName) ||
+            (idx === 0 && !/vietsub|link\s*ph[uụ]|d[uự]\s*ph[oò]ng/i.test(rawName))
+        )
+    ) {
+        return 'aphim_vip';
+    }
+    return 'vietsub';
+}
+
+function formatWhiteLabelTvServerNames(servers) {
+    if (!Array.isArray(servers) || servers.length === 0) return [];
+    const buckets = servers.map((sv, idx) => classifyWhiteLabelTvServerBucket(sv, idx));
+    const vipTotal = buckets.filter((b) => b === 'aphim_vip').length;
+
+    const counters = {
+        aphim_vip: 0,
+        // When primary own VIP server occupies slot #1, secondary Vietsub backup links start at Vietsub #2
+        vietsub: vipTotal > 0 ? vipTotal : 0,
+        thuyet_minh: 0,
+        long_tieng: 0,
+        song_ngu: 0
+    };
+
+    const usedNames = new Set();
+    return servers.map((sv, idx) => {
+        const bucket = buckets[idx];
+        counters[bucket] = (counters[bucket] || 0) + 1;
+        const n = counters[bucket];
+        let label = '';
+        if (bucket === 'aphim_vip') {
+            label = vipTotal === 1 ? 'APhim VIP' : `APhim VIP #${n}`;
+        } else if (bucket === 'thuyet_minh') {
+            label = `Thuyết minh #${n}`;
+        } else if (bucket === 'long_tieng') {
+            label = `Lồng tiếng #${n}`;
+        } else if (bucket === 'song_ngu') {
+            label = `Song ngữ #${n}`;
+        } else {
+            label = `Vietsub #${n}`;
+        }
+
+        let uniqueLabel = label;
+        let bump = n;
+        while (usedNames.has(uniqueLabel)) {
+            bump += 1;
+            uniqueLabel = label.replace(/#\d+$/, `#${bump}`);
+            if (uniqueLabel === label) uniqueLabel = `${label} #${bump}`;
+        }
+        usedNames.add(uniqueLabel);
+
+        return {
+            ...sv,
+            server_name: uniqueLabel
+        };
+    });
+}
+
 function assembleOrderedTvServers(customServers, upstreamServers, bilingualEntry) {
-    const allCustom = Array.isArray(customServers) ? customServers : [];
-    const sortedUpstreams = sortTvServersByStreamHealth(upstreamServers || []);
+    const annotatedCustom = (Array.isArray(customServers) ? customServers : []).map(annotateTvServerSubtitleMeta);
+    const annotatedUpstream = (Array.isArray(upstreamServers) ? upstreamServers : []).map(annotateTvServerSubtitleMeta);
+    const annotatedBi = bilingualEntry ? annotateTvServerSubtitleMeta(bilingualEntry) : null;
 
-    let activeBilingual = bilingualEntry || null;
-    const biUrl = activeBilingual ? getPrimaryServerUnwrappedUrl(activeBilingual) : '';
-    const biLen = activeBilingual?.server_data?.length || 0;
-    const biHasSubs = serverHasSubtitles(activeBilingual);
+    const regularCandidates = [...annotatedCustom, ...annotatedUpstream];
+    const hasVerifiedVietsubHls = regularCandidates.some(
+        (sv) => sv && !sv.is_bilingual && !isDubbedOrVoiceoverServer(sv.server_name) && sv.has_vietsub && classifyTvServerStreamTier(sv) <= 4
+    );
 
-    const tier0Upstreams = [];
-    const tier1FastHls = [];
-    const tier2OtherHls = [];
-    const tier3KkVietsub = [];
-    const tier3KkDubbed = [];
-    const tier4SlowOnCdn = [];
-    const tier5CleanEmbeds = [];
-    const tier6BlockedEmbeds = [];
+    const biUrl = annotatedBi ? getPrimaryServerUnwrappedUrl(annotatedBi) : '';
+    const biLen = annotatedBi?.server_data?.length || 0;
+    const biHasSubs = serverHasSubtitles(annotatedBi);
 
-    for (const sv of sortedUpstreams) {
-        if (activeBilingual && sv.is_bilingual && biUrl && sv.server_data?.length === biLen && getPrimaryServerUnwrappedUrl(sv) === biUrl) {
+    const workingPool = [];
+    const blockedEmbeds = [];
+    let includeBilingual = Boolean(annotatedBi && !hasVerifiedVietsubHls);
+
+    for (const sv of regularCandidates) {
+        if (!sv || !Array.isArray(sv.server_data) || sv.server_data.length === 0) continue;
+
+        // Drop unsubtitled clean ViCDN "Vietsub" streams whenever a real Vietsub HLS server exists
+        if (hasVerifiedVietsubHls && isUnsubtitledVicdnServer(sv)) {
+            continue;
+        }
+
+        // Drop redundant bilingual servers on TV when verified Vietsub HLS already exists
+        if (hasVerifiedVietsubHls && sv.is_bilingual) {
+            continue;
+        }
+
+        if (includeBilingual && sv.is_bilingual && biUrl && sv.server_data.length === biLen && getPrimaryServerUnwrappedUrl(sv) === biUrl) {
             if (serverHasSubtitles(sv) && !biHasSubs) {
-                activeBilingual = null;
+                includeBilingual = false;
             } else {
                 continue;
             }
         }
+
         const tier = classifyTvServerStreamTier(sv);
-        if (tier === 0) tier0Upstreams.push(sv);
-        else if (tier === 1) tier1FastHls.push(sv);
-        else if (tier === 2) tier2OtherHls.push(sv);
-        else if (tier === 3) {
-            if (isDubbedOrVoiceoverServer(sv.server_name)) tier3KkDubbed.push(sv);
-            else tier3KkVietsub.push(sv);
-        } else if (tier === 4) tier4SlowOnCdn.push(sv);
-        else if (tier === 5) tier5CleanEmbeds.push(sv);
-        else if (tier === 6) tier6BlockedEmbeds.push(sv);
+        if (tier >= 6) {
+            blockedEmbeds.push(sv);
+        } else {
+            workingPool.push(sv);
+        }
     }
 
-    const biTier = activeBilingual ? classifyTvServerStreamTier(activeBilingual) : 99;
-    const assembled = [];
-
-    // Tier 0: Custom R2 VIP
-    for (const sv of allCustom) assembled.push(sv);
-    for (const sv of tier0Upstreams) assembled.push(sv);
-
-    // Tier 1: Fast VSMov HLS (16.4 MB/s) & ViCDN CF Edge (2.1-7.6 MB/s)
-    const tier1Combined = [...tier1FastHls];
-    if (activeBilingual && biTier <= 1) tier1Combined.push(activeBilingual);
-    for (const sv of sortTvServersByStreamHealth(tier1Combined)) assembled.push(sv);
-
-    // Tier 2: Other non-KKPhim direct HLS
-    const tier2Combined = [...tier2OtherHls];
-    if (activeBilingual && biTier === 2) tier2Combined.push(activeBilingual);
-    for (const sv of sortTvServersByStreamHealth(tier2Combined)) assembled.push(sv);
-
-    // Tier 3: Direct KKPhim / KVP HLS (Vietsub -> KKPhim-patched Song Ngữ -> Thuyết Minh / Lồng Tiếng)
-    for (const sv of tier3KkVietsub) assembled.push(sv);
-    if (activeBilingual && biTier === 3) assembled.push(activeBilingual);
-    for (const sv of tier3KkDubbed) assembled.push(sv);
-
-    // Tier 4: Slow VPS-proxied oncdn.vip / tophim.vip (demoted below direct KKPhim/KVP!)
-    if (activeBilingual && biTier === 4) assembled.push(activeBilingual);
-    for (const sv of tier4SlowOnCdn) assembled.push(sv);
-
-    // Tier 5: Clean Embeds (VSMov / PlayEmbed)
-    for (const sv of tier5CleanEmbeds) assembled.push(sv);
-    if (activeBilingual && biTier >= 5) assembled.push(activeBilingual);
-
-    // Tier 6: Drop blocked streamc.xyz embeds whenever any working server exists
-    if (assembled.length === 0) {
-        for (const sv of tier6BlockedEmbeds) assembled.push(sv);
+    if (includeBilingual && annotatedBi) {
+        const biTier = classifyTvServerStreamTier(annotatedBi);
+        if (biTier >= 6) {
+            blockedEmbeds.push(annotatedBi);
+        } else {
+            workingPool.push(annotatedBi);
+        }
     }
 
-    return assembled;
+    if (workingPool.length === 0) {
+        return formatWhiteLabelTvServerNames(blockedEmbeds);
+    }
+
+    // Smart TV ordering:
+    // Group 0: Verified Vietsub (R2 -> Verified VSMov -> Other HLS -> KKPhim -> OnCDN)
+    // Group 1: Thuyết Minh / Lồng Tiếng (R2 -> VSMov -> KKPhim -> OnCDN)
+    // Group 2: Unverified / Embed-only fallback
+    // Group 3: Bilingual fallback (only when 0 verified Vietsub HLS servers exist)
+    const sorted = sortTvServersByStreamHealth(workingPool, {
+        allowBilingualAsPrimaryFallback: !hasVerifiedVietsubHls
+    });
+    return formatWhiteLabelTvServerNames(sorted);
 }
 
 function raceWithTimeout(promise, ms, onLateResolve) {
@@ -6729,13 +7338,13 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSetOrPromise, rem
     };
 
     const hasFastTier0Or1Server = () => {
-        if (customItem && Array.isArray(customItem.episodes) && customItem.episodes.some(sv => Array.isArray(sv?.server_data) && sv.server_data.length > 0)) {
+        if (customItem && Array.isArray(customItem.episodes) && customItem.episodes.some(sv => Array.isArray(sv?.server_data) && sv.server_data.length > 0 && !isDubbedOrVoiceoverServer(sv.server_name))) {
             return true;
         }
         for (const h of [...kkHits, ...opHits, ...ncHits, ...extraHits]) {
-            if (h?.isCustomSource && Array.isArray(h.servers) && h.servers.length > 0) return true;
+            if (h?.isCustomSource && Array.isArray(h.servers) && h.servers.some(sv => !isDubbedOrVoiceoverServer(sv?.server_name))) return true;
             for (const sv of (h?.servers || [])) {
-                if (classifyTvServerStreamTier(sv) <= 1) return true;
+                if (!isDubbedOrVoiceoverServer(sv?.server_name) && classifyTvServerStreamTier(sv) <= 1) return true;
             }
         }
         return false;
@@ -6881,12 +7490,20 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSetOrPromise, rem
 
     // Step e (Parallel Enrichment Wave — strict 1500ms budget + background cache warm on timeout):
     // Runs concurrently:
-    //  1) Alt-slug VSMov probe (when no Tier 0/1 server yet — fixes 'tantara' -> 'tantara-cham-ma-manh-liet' even when KKPhim returned episodes!)
-    //  2) SofaFlix fast Tier-1 servers probe (ViCDN / VSMov, when no Tier 0/1 server yet)
-    //  3) Bilingual dual-subtitle lookup (strict 1500ms cap + background cache warm)
+    //  1) Hydrate VSMov soft-sub Vietsub VTT tracks & signedMasterUrl for Wave 1-4 VSMov hits
+    //  2) Alt-slug VSMov probe (when no Tier 0/1 Vietsub server yet — fixes 'tantara' -> 'tantara-cham-ma-manh-liet')
+    //  3) SofaFlix fast Tier-1 servers probe (VSMov / dubbed ViCDN when no Tier 0/1 Vietsub server yet)
     //  4) TMDB native w1280 HD backdrop (0ms if cached, strict 1500ms cap + background cache warm)
+    // Note: Smart TV prioritizes fast, verified Vietsub servers FIRST and skips Song Ngữ lookup whenever
+    //       >= 1 verified Vietsub HLS server is already available (bilingual runs ONLY as a fallback!).
     const ENRICH_BUDGET_MS = 1500;
+    let detailCacheCommitted = false;
+    let lateWarmBeforeCommit = false;
     const invalidateDetailCacheOnLateWarm = () => {
+        if (!detailCacheCommitted) {
+            lateWarmBeforeCommit = true;
+            return;
+        }
         tvMovieDetailCache.delete(rawSlug);
         if (querySlug !== rawSlug) tvMovieDetailCache.delete(querySlug);
     };
@@ -6951,6 +7568,24 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSetOrPromise, rem
     };
     const cachedHdBackdrop = !remoteCfg?.pauseTvEnrichment ? getCachedTmdbBackdrop(tmdbProbeMovie) : null;
 
+    // Collect Wave 1-4 VSMov servers for immediate parallel VTT + signedMasterUrl hydration
+    const waveVsmovServers = [];
+    for (const h of [...kkHits, ...opHits, ...ncHits, ...extraHits]) {
+        if (Array.isArray(h?.servers)) {
+            for (const sv of h.servers) {
+                if (isVsmovServerWithVideoEmbed(sv)) waveVsmovServers.push(sv);
+            }
+        }
+    }
+
+    const waveVsmovHydrateTask = waveVsmovServers.length > 0
+        ? hydrateVsmovServersForTv(waveVsmovServers, {
+            syncEpisodeLimit: 12,
+            budgetMs: 1300,
+            onBackgroundDone: invalidateDetailCacheOnLateWarm
+        }).catch(() => waveVsmovServers)
+        : Promise.resolve([]);
+
     const vsmovAltTask = (needFastDiscovery && vsmovAltTargets.length > 0)
         ? (() => {
             vsmovAltTargets.forEach((sl) => triedVsmovSlugs.add(sl));
@@ -6987,8 +7622,93 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSetOrPromise, rem
         })()
         : Promise.resolve({ value: [], timedOut: false });
 
-    const bilingualTask = isBi
-        ? (() => {
+    const tmdbBackdropTask = (!remoteCfg?.pauseTvEnrichment && cachedHdBackdrop === undefined)
+        ? raceWithTimeout(
+            Promise.resolve(resolveTmdbHdBackdrop(tmdbProbeMovie, { timeoutMs: 2400 })).catch(() => null),
+            ENRICH_BUDGET_MS
+        )
+        : Promise.resolve({ value: cachedHdBackdrop || null, timedOut: false });
+
+    const [hydratedWaveVsmov, vsmovAltRes, sofaFastRes, tmdbBackdropRes] = await Promise.all([
+        waveVsmovHydrateTask,
+        vsmovAltTask,
+        sofaFastTask,
+        tmdbBackdropTask
+    ]);
+
+    const hydratedWaveMap = new Map();
+    waveVsmovServers.forEach((origSv, idx) => {
+        if (hydratedWaveVsmov[idx]) hydratedWaveMap.set(origSv, hydratedWaveVsmov[idx]);
+    });
+
+    const vsmovAltHits = Array.isArray(vsmovAltRes?.value) ? vsmovAltRes.value : [];
+    const newlyDiscoveredVsmov = [];
+    for (const vh of vsmovAltHits) {
+        extraHits.push(vh);
+        if (vh?.movie) allMetaSources.push(vh.movie);
+        if (Array.isArray(vh?.servers)) {
+            for (const sv of vh.servers) {
+                if (isVsmovServerWithVideoEmbed(sv)) newlyDiscoveredVsmov.push(sv);
+            }
+        }
+    }
+    if (vsmovAltHits.length > 0 && (!isMeaningfulText(mergedMeta.content, 30) || !mergedMeta.backdropUrl || !mergedMeta.time)) {
+        mergedMeta = mergeRichMovieSources(allMetaSources);
+    }
+
+    const sofaFastServers = Array.isArray(sofaFastRes?.value) ? sofaFastRes.value : [];
+    for (const sv of sofaFastServers) {
+        if (isVsmovServerWithVideoEmbed(sv)) newlyDiscoveredVsmov.push(sv);
+    }
+
+    const hydratedNewMap = new Map();
+    if (newlyDiscoveredVsmov.length > 0) {
+        const hydratedNew = await hydrateVsmovServersForTv(newlyDiscoveredVsmov, {
+            syncEpisodeLimit: 12,
+            budgetMs: 1200,
+            onBackgroundDone: invalidateDetailCacheOnLateWarm
+        }).catch(() => newlyDiscoveredVsmov);
+        newlyDiscoveredVsmov.forEach((origSv, idx) => {
+            if (hydratedNew[idx]) hydratedNewMap.set(origSv, hydratedNew[idx]);
+        });
+    }
+
+    // Collect all upstream servers, preserve VSMov VTT/signed hydration, deduplicate & annotate
+    const rawUpstreamServers = [];
+    for (const h of [...kkHits, ...opHits, ...ncHits, ...extraHits]) {
+        if (Array.isArray(h?.servers)) {
+            for (const sv of h.servers) {
+                rawUpstreamServers.push(hydratedWaveMap.get(sv) || hydratedNewMap.get(sv) || sv);
+            }
+        }
+    }
+    for (const sv of sofaFastServers) {
+        rawUpstreamServers.push(hydratedNewMap.get(sv) || sv);
+    }
+    const enrichedUpstreamServers = streamRanker.enrichVsmovEpisodes(rawUpstreamServers);
+    const upstreamServers = dedupeUpstreamServers(enrichedUpstreamServers).map(annotateTvServerSubtitleMeta);
+
+    const customServers = [];
+    if (customItem && Array.isArray(customItem.episodes) && customItem.episodes.length > 0) {
+        customItem.episodes.forEach((sv, idx) => {
+            customServers.push(annotateTvServerSubtitleMeta({
+                server_name: sv.server_name || (idx === 0 ? 'APhim VIP' : `Vietsub #${idx + 1}`),
+                is_custom: true,
+                is_bilingual: false,
+                server_data: sv.server_data || []
+            }));
+        });
+    }
+
+    const hasVerifiedVietsubHls = [...customServers, ...upstreamServers].some(
+        (sv) => sv && !sv.is_bilingual && !isDubbedOrVoiceoverServer(sv.server_name) && sv.has_vietsub && classifyTvServerStreamTier(sv) <= 4
+    );
+
+    // Smart TV Policy: Do NOT wait on or inject Song Ngữ when >= 1 verified Vietsub HLS server already exists!
+    // Only fetch bilingual as a fallback when a movie has NO regular Vietsub HLS stream.
+    let bilingualServer = null;
+    if (!hasVerifiedVietsubHls && isBi) {
+        const biRes = await (() => {
             const p = Promise.resolve(
                 bilingualService.getBilingualServer(
                     biLookupSlug,
@@ -7004,79 +7724,30 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSetOrPromise, rem
                     invalidateDetailCacheOnLateWarm();
                 }
             });
-        })()
-        : Promise.resolve({ value: null, timedOut: false });
-
-    const tmdbBackdropTask = (!remoteCfg?.pauseTvEnrichment && cachedHdBackdrop === undefined)
-        ? raceWithTimeout(
-            Promise.resolve(resolveTmdbHdBackdrop(tmdbProbeMovie, { timeoutMs: 2400 })).catch(() => null),
-            ENRICH_BUDGET_MS
-        )
-        : Promise.resolve({ value: cachedHdBackdrop || null, timedOut: false });
-
-    const [vsmovAltRes, sofaFastRes, bilingualRes, tmdbBackdropRes] = await Promise.all([
-        vsmovAltTask,
-        sofaFastTask,
-        bilingualTask,
-        tmdbBackdropTask
-    ]);
-
-    const vsmovAltHits = Array.isArray(vsmovAltRes?.value) ? vsmovAltRes.value : [];
-    for (const vh of vsmovAltHits) {
-        extraHits.push(vh);
-        if (vh?.movie) allMetaSources.push(vh.movie);
-    }
-    if (vsmovAltHits.length > 0 && (!isMeaningfulText(mergedMeta.content, 30) || !mergedMeta.backdropUrl)) {
-        mergedMeta = mergeRichMovieSources(allMetaSources);
-    }
-
-    const sofaFastServers = Array.isArray(sofaFastRes?.value) ? sofaFastRes.value : [];
-
-    // Collect all upstream servers, enrich VSMov link_embed -> native master.m3u8, deduplicate & sort by speed tier
-    const rawUpstreamServers = [];
-    for (const h of [...kkHits, ...opHits, ...ncHits, ...extraHits]) {
-        if (Array.isArray(h?.servers)) {
-            for (const sv of h.servers) rawUpstreamServers.push(sv);
-        }
-    }
-    for (const sv of sofaFastServers) {
-        rawUpstreamServers.push(sv);
-    }
-    const enrichedUpstreamServers = streamRanker.enrichVsmovEpisodes(rawUpstreamServers);
-    const upstreamServers = sortTvServersByStreamHealth(dedupeUpstreamServers(enrichedUpstreamServers));
-
-    let bilingualServer = bilingualRes?.value || null;
-    try {
-        if (bilingualServer && Array.isArray(bilingualServer.server_data) && bilingualServer.server_data.length > 0) {
-            const needsStreamPatch = bilingualServer.server_data.some(ep =>
-                !ep.link_m3u8 ||
-                ep.link_m3u8.includes('chophim') ||
-                ep.link_m3u8.includes('stringdeptrai') ||
-                ep.link_m3u8.includes('/api/playback/manifest')
-            );
-            if (needsStreamPatch && upstreamServers.length > 0) {
-                bilingualService.attachWorkingStreamsToBilingual(bilingualServer, upstreamServers, true);
+        })();
+        bilingualServer = biRes?.value || null;
+        try {
+            if (bilingualServer && Array.isArray(bilingualServer.server_data) && bilingualServer.server_data.length > 0) {
+                const needsStreamPatch = bilingualServer.server_data.some(ep =>
+                    !ep.link_m3u8 ||
+                    ep.link_m3u8.includes('chophim') ||
+                    ep.link_m3u8.includes('stringdeptrai') ||
+                    ep.link_m3u8.includes('/api/playback/manifest')
+                );
+                if (needsStreamPatch && upstreamServers.length > 0) {
+                    bilingualService.attachWorkingStreamsToBilingual(bilingualServer, upstreamServers, true);
+                }
             }
+        } catch (biErr) {
+            console.warn('[TV Detail] Bilingual stream patch warn:', biErr.message);
         }
-    } catch (biErr) {
-        console.warn('[TV Detail] Bilingual stream patch warn:', biErr.message);
     }
 
-    // Step e2: Assemble ordered servers matching unified CDN speed tiers:
-    // [Tier 0: Custom R2/VIP] -> [Tier 1: VSMov HLS (16.4 MB/s) & ViCDN CF Edge (2.1-7.6 MB/s)] -> [Tier 2: Other non-KKPhim HLS] -> [Tier 3: Direct KKPhim/KVP] -> [Tier 4: Slow oncdn.vip] -> [Tier 5: Clean Embeds]
-    // Filters blocked streamc.xyz embeds when working servers exist.
-    const customServers = [];
-    if (customItem && Array.isArray(customItem.episodes) && customItem.episodes.length > 0) {
-        customItem.episodes.forEach((sv, idx) => {
-            customServers.push({
-                server_name: sv.server_name || (idx === 0 ? 'APhim VIP Server (R2)' : `APhim VIP #${idx + 1}`),
-                is_custom: true,
-                is_bilingual: false,
-                server_data: sv.server_data || []
-            });
-        });
-    }
-
+    // Step e2: Assemble Smart TV Vietsub-first ordered servers:
+    // Group 0: Verified Vietsub (R2 -> Verified VSMov VTT/Hardsub -> Other HLS -> KKPhim -> OnCDN)
+    // Group 1: Thuyết Minh / Lồng Tiếng (R2 -> VSMov -> KKPhim -> OnCDN)
+    // Group 2: Unverified / Embed-only fallback
+    // Group 3: Bilingual fallback (only if 0 verified Vietsub HLS servers existed)
     const bilingualEntry = (bilingualServer && Array.isArray(bilingualServer.server_data) && bilingualServer.server_data.length > 0)
         ? {
             server_name: bilingualServer.server_name || 'Song Ngữ (Việt - Anh)',
@@ -7096,15 +7767,24 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSetOrPromise, rem
         fourKSet.has(resolvedUpstreamSlug) ||
         /\b4k\b/i.test(String(mergedMeta.quality || customItem?.quality || ''))
     );
-    const isBilingual = Boolean(
-        bilingualServer ||
-        biSet.has(rawSlug) ||
-        biSet.has(querySlug) ||
-        biSet.has(resolvedUpstreamSlug) ||
-        Boolean(matchedBiCatalogSlug) ||
-        /song\s*ng[uữ]/i.test(String(mergedMeta.lang || ''))
-    );
+    const hasBilingualServerInTv = rawMergedServers.some((sv) => Boolean(sv && sv.is_bilingual));
+    const hasVietsubServerInTv = rawMergedServers.some((sv) => Boolean(sv && sv.has_vietsub && !sv.is_bilingual));
+    const hasDubbedServerInTv = rawMergedServers.some((sv) => Boolean(sv && isDubbedOrVoiceoverServer(sv.server_name)));
+    const isBilingual = hasBilingualServerInTv;
 
+    let resolvedLang = String(mergedMeta.lang || '').replace(/\s+/g, ' ').trim();
+    if (!isBilingual && /song\s*ng[uữ]|bilingual/i.test(resolvedLang)) {
+        resolvedLang = hasVietsubServerInTv
+            ? (hasDubbedServerInTv ? 'Vietsub + Thuyết Minh' : 'Vietsub')
+            : 'Vietsub';
+    }
+    if (!resolvedLang) {
+        resolvedLang = isBilingual
+            ? 'Song Ngữ'
+            : (hasVietsubServerInTv && hasDubbedServerInTv ? 'Vietsub + Thuyết Minh' : 'Vietsub');
+    }
+
+    const syncedEpMeta = syncTvMovieEpisodeMeta(mergedMeta, rawMergedServers);
     const firstServerCount = rawMergedServers[0]?.server_data?.length || 0;
     const normalizedMovie = {
         slug: querySlug,
@@ -7116,11 +7796,11 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSetOrPromise, rem
         backdrop_url: mergedMeta.backdropUrl,
         year: mergedMeta.year,
         quality: is4k ? '4K' : (mergedMeta.quality || 'FHD'),
-        lang: mergedMeta.lang || (isBilingual ? 'Song Ngữ' : 'Vietsub'),
-        time: mergedMeta.time || '',
-        episode_current: mergedMeta.episode_current || (firstServerCount > 1 ? `Tập ${firstServerCount}` : (firstServerCount === 1 ? 'Full' : '')),
-        episode_total: mergedMeta.episode_total || String(firstServerCount || '1'),
-        status: mergedMeta.status || 'ongoing',
+        lang: resolvedLang,
+        time: sanitizeTvMovieTime(mergedMeta.time),
+        episode_current: syncedEpMeta.episode_current,
+        episode_total: syncedEpMeta.episode_total,
+        status: syncedEpMeta.status,
         type: mergedMeta.type || (firstServerCount > 1 ? 'series' : 'single'),
         content: mergedMeta.content || '',
         actor: mergedMeta.actor,
@@ -7141,13 +7821,44 @@ async function resolveTvMoviePayload(rawSlug, querySlug, hiddenSetOrPromise, rem
         normalizedMovie.backdrop_url = hdBackdropUrl;
     }
 
+    // Overlay any VSMov ep 13+ metadata that finished background warming before setTvMovieCache commits
+    const finalMergedServers = rawMergedServers.map((sv) => {
+        if (!isVsmovServerWithVideoEmbed(sv)) return sv;
+        const isDub = isDubbedOrVoiceoverServer(sv.server_name);
+        let changed = false;
+        const nextData = (sv.server_data || []).map((ep) => {
+            const emb = String(ep?.link_embed || '').trim();
+            if (!VSMOV_VIDEO_EMBED_RE.test(emb)) return ep;
+            const warmMeta = getLruEntry(vsmovEmbedMetaCache, emb);
+            if (!warmMeta || !warmMeta.ok) return ep;
+            const updated = applyVsmovMetaToEpisode(ep, warmMeta, !isDub);
+            if (updated !== ep) changed = true;
+            return updated;
+        });
+        return changed ? { ...sv, server_data: nextData } : sv;
+    });
+
     const related = pickRelatedMovies(querySlug, normalizedMovie.category, 12, [rawSlug, resolvedUpstreamSlug], hiddenSet);
-    const cacheTtl = rawMergedServers.length > 0 ? TV_MOVIE_CACHE_TTL_MS : TV_MOVIE_EMPTY_CACHE_TTL_MS;
-    const data = { movie: normalizedMovie, rawEpisodes: rawMergedServers, related };
+    const cacheTtl = finalMergedServers.length > 0 ? TV_MOVIE_CACHE_TTL_MS : TV_MOVIE_EMPTY_CACHE_TTL_MS;
+    const data = { movie: normalizedMovie, rawEpisodes: finalMergedServers, related };
 
     setTvMovieCache(rawSlug, data, cacheTtl);
     if (querySlug !== rawSlug) {
         setTvMovieCache(querySlug, data, cacheTtl);
+    }
+    detailCacheCommitted = true;
+    if (lateWarmBeforeCommit) {
+        // Invalidate if non-VSMov enrichment (e.g. alt-slug/sofaflix) resolved late before commit
+        const hasPendingUnwarmedVsmov = finalMergedServers.some((sv) =>
+            isVsmovServerWithVideoEmbed(sv) &&
+            !isDubbedOrVoiceoverServer(sv.server_name) &&
+            sv.subtitle_status === 'vtt' &&
+            (sv.server_data || []).some((ep) => !Array.isArray(ep.subtitles) || ep.subtitles.length === 0)
+        );
+        if (hasPendingUnwarmedVsmov) {
+            tvMovieDetailCache.delete(rawSlug);
+            if (querySlug !== rawSlug) tvMovieDetailCache.delete(querySlug);
+        }
     }
 
     return { status: 'ok', data };
@@ -7338,18 +8049,59 @@ router.get('/movie/:slug', tvCatalogLimiter, async (req, res) => {
     }
 });
 
+router.get('/vsmov-subtitles', tvCatalogLimiter, async (req, res) => {
+    try {
+        const embedUrl = String(req.query.embed || '').trim();
+        if (!VSMOV_VIDEO_EMBED_RE.test(embedUrl)) {
+            res.setHeader('Cache-Control', 'no-store');
+            return res.status(400).json({
+                success: false,
+                message: 'URL phụ đề không hợp lệ.'
+            });
+        }
+        const apiOrigin = getApiOrigin(req);
+        const meta = await fetchVsmovEmbedMetadata(embedUrl, 2500);
+        const subtitles = normalizeSubtitleTracks(meta?.viSubtitles || [], apiOrigin);
+        const signedM3u8 = (meta?.enableSignedUrl && meta?.signedMasterUrl) ? meta.signedMasterUrl : '';
+        if (signedM3u8) trustMediaUrlOrProxyTarget(signedM3u8);
+        res.setHeader(
+            'Cache-Control',
+            meta?.ok ? (meta.enableSignedUrl ? 'public, max-age=300' : 'public, max-age=3600') : 'no-store'
+        );
+        return res.json({
+            success: Boolean(meta?.ok),
+            subtitles,
+            link_m3u8: signedM3u8,
+            has_hardsub: Boolean(meta?.hasHardsub),
+            has_vietsub: Boolean(subtitles.length > 0 || meta?.hasHardsub)
+        });
+    } catch (err) {
+        console.error('[TV VSMov Subtitles]', err.message);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(500).json({
+            success: false,
+            subtitles: [],
+            link_m3u8: '',
+            has_hardsub: false,
+            has_vietsub: false
+        });
+    }
+});
+
 function collectTopLevelSubtitles(episodes) {
+    const firstServer = Array.isArray(episodes) && episodes.length > 0 ? episodes[0] : null;
+    if (!firstServer || firstServer.has_hardsub || isDubbedOrVoiceoverServer(firstServer.server_name)) {
+        return [];
+    }
     const tracks = [];
     const seen = new Set();
-    for (const sv of episodes || []) {
-        const firstWithSub = (sv.server_data || []).find(ep => Array.isArray(ep.subtitles) && ep.subtitles.length > 0);
-        if (!firstWithSub) continue;
-        for (const sub of firstWithSub.subtitles) {
-            const key = `${sub.language}|${sub.url}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            tracks.push(sub);
-        }
+    const firstWithSub = (firstServer.server_data || []).find(ep => Array.isArray(ep.subtitles) && ep.subtitles.length > 0);
+    if (!firstWithSub) return tracks;
+    for (const sub of firstWithSub.subtitles) {
+        const key = `${sub.language}|${sub.url}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        tracks.push(sub);
     }
     return tracks;
 }
@@ -9349,6 +10101,107 @@ router.get('/cast', tvCastLimiter, async (req, res) => {
         console.warn('[TV Cast]', err.message);
         res.setHeader('Cache-Control', 'no-store');
         return res.status(200).json({ success: true, cast: [] });
+    }
+});
+
+// ==========================================
+// 8.5 SMART TV BUG REPORT & FEEDBACK (Đẩy riêng vào Trang tính số 2 "Báo lỗi TV")
+// ==========================================
+const tvFeedbackLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 8,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        message: 'Bạn vừa gửi quá nhiều báo lỗi liên tiếp. Vui lòng chờ vài phút rồi thử lại.'
+    }
+});
+
+router.post('/feedback', tvFeedbackLimiter, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store');
+        const body = req.body && typeof req.body === 'object' ? req.body : {};
+        const issueType = String(body.issueType || '').trim().slice(0, 140);
+        if (!issueType) {
+            return res.status(400).json({
+                success: false,
+                message: 'Vui lòng chọn loại lỗi trên Smart TV trước khi gửi.'
+            });
+        }
+
+        // Optional TV Bearer JWT extraction (works for both Guest and Logged-In Smart TV users)
+        let authUser = null;
+        try {
+            const rawAuth = String(req.headers.authorization || '').trim();
+            if (/^Bearer\s+/i.test(rawAuth) && typeof verifyTvSessionToken === 'function') {
+                const decoded = verifyTvSessionToken(rawAuth.replace(/^Bearer\s+/i, '').trim());
+                if (decoded && typeof decoded === 'object') {
+                    authUser = decoded;
+                }
+            }
+        } catch (_) {}
+
+        const rawTvId = String(body.tvId || req.headers['x-tv-id'] || '').trim().slice(0, 64);
+        const ticketId = `TV-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+        const deviceMeta = body.device_meta && typeof body.device_meta === 'object' ? body.device_meta : {};
+
+        const safeTypeRaw = String(body.type || 'tv_report').trim().toLowerCase();
+        const normalizedType = ['tv_report', 'tv_movie_error', 'tv_feedback'].includes(safeTypeRaw)
+            ? safeTypeRaw
+            : (String(body.movieName || '').trim() ? 'tv_movie_error' : 'tv_report');
+
+        const record = {
+            ticketId,
+            platform: 'smart-tv',
+            sheetName: feedbackRoutes.TV_SHEET_TAB_NAME || 'Báo lỗi TV',
+            targetSheet: feedbackRoutes.TV_SHEET_TAB_NAME || 'Báo lỗi TV',
+            type: normalizedType,
+            issueType,
+            description: String(body.description || '').trim().slice(0, 1000),
+            movieName: String(body.movieName || '').trim().slice(0, 180),
+            movieSlug: String(body.movieSlug || '').trim().slice(0, 160),
+            episode: String(body.episode || '').trim().slice(0, 80),
+            server: String(body.server || '').trim().slice(0, 80),
+            userName: String(body.userName || authUser?.name || authUser?.displayName || '').trim().slice(0, 100) || 'Khách Smart TV',
+            userEmail: String(body.userEmail || authUser?.email || '').trim().slice(0, 160),
+            userId: String(authUser?.id || authUser?.sub || '').trim().slice(0, 80),
+            tvId: rawTvId,
+            deviceName: String(body.deviceName || deviceMeta.deviceName || 'Smart TV').trim().slice(0, 120),
+            appVersion: String(body.appVersion || deviceMeta.appVersion || '').trim().slice(0, 32),
+            appBuild: Number(body.appBuild || deviceMeta.appBuild || 0) || '',
+            webVersion: String(body.webVersion || '').trim().slice(0, 48),
+            resolution: String(body.resolution || deviceMeta.resolution || '').trim().slice(0, 32),
+            currentUrl: String(body.currentUrl || 'https://tv.aphim.store/#/support').trim().slice(0, 240),
+            createdAt: new Date().toISOString()
+        };
+
+        if (typeof feedbackRoutes.saveFeedback === 'function') {
+            feedbackRoutes.saveFeedback(record, true);
+        }
+
+        if (typeof feedbackRoutes.sendToGoogleSheet === 'function') {
+            feedbackRoutes.sendToGoogleSheet(record)
+                .then((result) => {
+                    console.log(`[TV Feedback] ${ticketId} -> Sheet "${record.sheetName}":`, result?.sent ? result.method : result?.reason);
+                })
+                .catch((err) => {
+                    console.warn(`[TV Feedback] ${ticketId} gửi Sheet lỗi:`, err.message);
+                });
+        }
+
+        return res.status(200).json({
+            success: true,
+            ticketId,
+            sheetName: record.sheetName,
+            message: `Đã gửi báo lỗi TV (${ticketId}) vào mục "${record.sheetName}" thành công!`
+        });
+    } catch (err) {
+        console.error('[TV Feedback]', err.message);
+        return res.status(500).json({
+            success: false,
+            message: 'Không thể gửi báo lỗi TV lúc này. Vui lòng thử lại sau.'
+        });
     }
 });
 
