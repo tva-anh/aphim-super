@@ -192,10 +192,39 @@ router.get('/payment-public', async (req, res) => {
     }
 });
 
+function isFreshSettingRequest(req) {
+    const q = req && req.query ? req.query : {};
+    return q.fresh === '1' || q.fresh === 'true' || q.nocache === '1' || q.nocache === 'true';
+}
+
+function setNoStoreHeaders(res) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('CDN-Cache-Control', 'no-store');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+}
+
+async function getSettingEntryForRequest(req, res, cacheKey, ttlMs, loaderFn, timeoutMs = 3500) {
+    if (isFreshSettingRequest(req)) {
+        const fresh = await withSettingsTimeout(loaderFn(), timeoutMs, null);
+        if (fresh !== null && fresh !== undefined) {
+            setSettingsCacheValue(cacheKey, fresh);
+            setNoStoreHeaders(res);
+            return { value: fresh, state: 'FRESH', freshBypass: true };
+        }
+        const cached = _settingsCache.get(cacheKey);
+        setNoStoreHeaders(res);
+        return { value: cached ? cached.value : null, state: 'FRESH_FALLBACK', freshBypass: true };
+    }
+    const result = await getCachedSettingEntry(cacheKey, ttlMs, loaderFn, timeoutMs);
+    return { ...result, freshBypass: false };
+}
+
 // ── GET /api/settings/mobile-3d-showcase — Public, phục vụ Mobile 3D Coverflow ────────
 router.get('/mobile-3d-showcase', async (req, res) => {
     try {
-        const result = await getCachedSettingEntry('mobile-3d-showcase', SETTINGS_SWR_TTL, async () => {
+        const result = await getSettingEntryForRequest(req, res, 'mobile-3d-showcase', SETTINGS_SWR_TTL, async () => {
             const { data: row, error } = await supabaseAdmin
                 .from('system_settings')
                 .select('value')
@@ -206,7 +235,9 @@ router.get('/mobile-3d-showcase', async (req, res) => {
         });
         if (Array.isArray(result.value) && result.value.length > 0) {
             res.setHeader('X-Settings-Cache', result.state);
-            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+            if (!result.freshBypass) {
+                res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+            }
             return res.json({ success: true, data: result.value });
         }
 
@@ -278,7 +309,7 @@ router.get('/mobile-3d-showcase', async (req, res) => {
 // ── GET /api/settings/desktop-hero-showcase — Public, 7 Phim Hero Desktop ────────
 router.get('/desktop-hero-showcase', async (req, res) => {
     try {
-        const result = await getCachedSettingEntry('desktop-hero-showcase', SETTINGS_SWR_TTL, async () => {
+        const result = await getSettingEntryForRequest(req, res, 'desktop-hero-showcase', SETTINGS_SWR_TTL, async () => {
             const { data: row, error } = await supabaseAdmin
                 .from('system_settings')
                 .select('value')
@@ -290,7 +321,9 @@ router.get('/desktop-hero-showcase', async (req, res) => {
 
         if (Array.isArray(result.value) && result.value.length > 0) {
             res.setHeader('X-Settings-Cache', result.state);
-            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+            if (!result.freshBypass) {
+                res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+            }
             return res.json({ success: true, data: result.value });
         }
 
@@ -500,12 +533,121 @@ function extractPrimitiveRating(it) {
     return '9.2';
 }
 
+const DEFAULT_DESKTOP_HERO_SYNC_CONFIG = Object.freeze({
+    autoSyncEnabled: true,
+    preserveMobileCustomPosters: true,
+    lastSyncedAt: null,
+    lastSyncMeta: null,
+    updatedAt: null,
+    updatedBy: null
+});
+
+function normalizeDesktopHeroSyncConfig(raw) {
+    const obj = raw && typeof raw === 'object' ? raw : {};
+    return {
+        autoSyncEnabled: parseOptionalSyncFlag(obj.autoSyncEnabled, DEFAULT_DESKTOP_HERO_SYNC_CONFIG.autoSyncEnabled),
+        preserveMobileCustomPosters: parseOptionalSyncFlag(
+            obj.preserveMobileCustomPosters,
+            DEFAULT_DESKTOP_HERO_SYNC_CONFIG.preserveMobileCustomPosters
+        ),
+        lastSyncedAt: obj.lastSyncedAt ? String(obj.lastSyncedAt) : null,
+        lastSyncMeta: obj.lastSyncMeta && typeof obj.lastSyncMeta === 'object' ? obj.lastSyncMeta : null,
+        updatedAt: obj.updatedAt ? String(obj.updatedAt) : null,
+        updatedBy: obj.updatedBy ? String(obj.updatedBy) : null
+    };
+}
+
+async function loadDesktopHeroSyncConfig(bypassCache = false) {
+    const loader = async () => {
+        const { data: row, error } = await supabaseAdmin
+            .from('system_settings')
+            .select('value, updated_at')
+            .eq('key', 'desktop_hero_sync_config')
+            .maybeSingle();
+        if (error) return null;
+        if (row && row.value && typeof row.value === 'object') {
+            return normalizeDesktopHeroSyncConfig({
+                ...row.value,
+                updatedAt: row.value.updatedAt || row.updated_at || null
+            });
+        }
+        return normalizeDesktopHeroSyncConfig(DEFAULT_DESKTOP_HERO_SYNC_CONFIG);
+    };
+
+    if (bypassCache) {
+        const fresh = await withSettingsTimeout(loader(), 3500, null);
+        if (fresh) {
+            setSettingsCacheValue('desktop-hero-sync-config', fresh);
+            return fresh;
+        }
+        const cached = _settingsCache.get('desktop-hero-sync-config');
+        return cached ? normalizeDesktopHeroSyncConfig(cached.value) : normalizeDesktopHeroSyncConfig(DEFAULT_DESKTOP_HERO_SYNC_CONFIG);
+    }
+
+    const res = await getCachedSettingEntry('desktop-hero-sync-config', ADMIN_SETTINGS_SWR_TTL, loader);
+    return normalizeDesktopHeroSyncConfig(res.value || DEFAULT_DESKTOP_HERO_SYNC_CONFIG);
+}
+
+async function saveDesktopHeroSyncConfig(patch, actorName = 'Admin') {
+    const current = await loadDesktopHeroSyncConfig(true);
+    const nowIso = new Date().toISOString();
+    const nextConfig = normalizeDesktopHeroSyncConfig({
+        ...current,
+        ...(patch && typeof patch === 'object' ? patch : {}),
+        updatedAt: nowIso,
+        updatedBy: actorName
+    });
+
+    const { error } = await supabaseAdmin
+        .from('system_settings')
+        .upsert({
+            key: 'desktop_hero_sync_config',
+            value: nextConfig,
+            category: 'content',
+            updated_at: nowIso
+        }, { onConflict: 'key' });
+    if (error) throw error;
+
+    setSettingsCacheValue('desktop-hero-sync-config', nextConfig);
+    invalidateSettingsCache('admin:all-settings');
+    return nextConfig;
+}
+
+async function loadExistingMobile3DShowcase() {
+    try {
+        const { data: row, error } = await supabaseAdmin
+            .from('system_settings')
+            .select('value')
+            .eq('key', 'mobile_3d_showcase')
+            .maybeSingle();
+        if (!error && row && Array.isArray(row.value)) {
+            return row.value;
+        }
+    } catch (e) {
+        console.warn('[Desktop Hero Sync] Load existing mobile_3d_showcase warning:', e.message);
+    }
+    return [];
+}
+
 /**
  * Chuyển đổi sạch danh sách Hero Banner Desktop -> Mobile 3D Showcase
- * Bảo toàn thứ tự mảng, chuẩn hóa toàn bộ trường và làm phẳng imdb/vote_average thành chuỗi nguyên thủy (chống [object Object]).
+ * - Bảo toàn thứ tự mảng, chuẩn hóa toàn bộ trường và làm phẳng imdb/vote_average thành chuỗi nguyên thủy (chống [object Object]).
+ * - TỰ ĐỘNG BẢO VỆ POSTER RIÊNG CỦA MOBILE (preserveCustomPosters=true): không ghi đè poster dọc mà Admin đã cài riêng cho Mobile.
  */
-function mapDesktopHeroToMobileShowcase(items) {
+function mapDesktopHeroToMobileShowcase(items, existingMobileItems = [], options = {}) {
     if (!Array.isArray(items)) return [];
+    const preserveCustomPosters = options.preserveCustomPosters !== false;
+    const existingBySlug = new Map();
+    if (Array.isArray(existingMobileItems)) {
+        for (const prev of existingMobileItems) {
+            if (!prev || typeof prev !== 'object') continue;
+            const prevSlug = String(prev.slug || prev.movieSlug || '').trim().toLowerCase();
+            if (prevSlug && !existingBySlug.has(prevSlug)) {
+                existingBySlug.set(prevSlug, prev);
+            }
+        }
+    }
+
     const seenSlugs = new Set();
     const mapped = [];
 
@@ -522,12 +664,32 @@ function mapDesktopHeroToMobileShowcase(items) {
         }
 
         const origin_name = String(it.origin_name || it.originName || '').trim();
-        const poster_url = String(
-            it.poster_url || it.posterUrl || it.thumb_url || it.thumbUrl || it.imageUrl || ''
+        const desktopImageUrl = String(it.imageUrl || '').trim();
+        const desktopPosterUrl = String(
+            it.poster_url || it.posterUrl || it.thumb_url || it.thumbUrl || desktopImageUrl || ''
         ).trim();
-        const thumb_url = String(
-            it.thumb_url || it.thumbUrl || it.imageUrl || it.poster_url || it.posterUrl || ''
+        const desktopThumbUrl = String(
+            it.thumb_url || it.thumbUrl || desktopImageUrl || it.poster_url || it.posterUrl || ''
         ).trim();
+
+        const prev = dedupeKey ? existingBySlug.get(dedupeKey) : null;
+        const prevPosterUrl = prev ? String(prev.poster_url || '').trim() : '';
+        const prevThumbUrl = prev ? String(prev.thumb_url || '').trim() : '';
+        const prevSyncedDesktopPoster = prev ? String(prev.syncedDesktopPoster || '').trim() : '';
+        const explicitlyCustom = Boolean(prev && (prev.customPoster === true || prev.mobile_custom_poster === true));
+        const implicitlyCustom = Boolean(
+            prev &&
+            prevPosterUrl &&
+            prev.customPoster !== false &&
+            prevPosterUrl !== desktopPosterUrl &&
+            prevPosterUrl !== desktopThumbUrl &&
+            prevPosterUrl !== desktopImageUrl &&
+            (!prevSyncedDesktopPoster || prevPosterUrl !== prevSyncedDesktopPoster)
+        );
+        const keepCustomPoster = Boolean(preserveCustomPosters && prevPosterUrl && (explicitlyCustom || implicitlyCustom));
+
+        const poster_url = keepCustomPoster ? prevPosterUrl : desktopPosterUrl;
+        const thumb_url = keepCustomPoster ? (prevThumbUrl || prevPosterUrl) : desktopThumbUrl;
         const quality = String(it.quality || 'FHD').trim() || 'FHD';
         const year = String(it.year || '2026').trim() || '2026';
         const lang = String(it.lang || 'Vietsub Full').trim() || 'Vietsub Full';
@@ -568,7 +730,10 @@ function mapDesktopHeroToMobileShowcase(items) {
             imdb,
             vote_average: imdb,
             content,
-            category
+            category,
+            customPoster: keepCustomPoster,
+            mobile_custom_poster: keepCustomPoster,
+            syncedDesktopPoster: desktopPosterUrl
         });
     }
 
@@ -609,8 +774,14 @@ async function loadExistingDesktopHeroShowcase() {
 async function handleSaveAndSyncDesktopHeroShowcase(req, res, { allowFallbackRead = false, auditAction = 'update_desktop_hero_showcase' } = {}) {
     try {
         const body = req.body && typeof req.body === 'object' ? req.body : {};
-        const syncMobile = parseOptionalSyncFlag(body.syncMobile, true);
-        const syncTv = parseOptionalSyncFlag(body.syncTv, true);
+        const persistedSyncConfig = await loadDesktopHeroSyncConfig(true);
+        const defaultSyncFlag = allowFallbackRead ? true : persistedSyncConfig.autoSyncEnabled;
+        const syncMobile = parseOptionalSyncFlag(body.syncMobile, defaultSyncFlag);
+        const syncTv = parseOptionalSyncFlag(body.syncTv, defaultSyncFlag);
+        const preserveMobileCustomPosters = parseOptionalSyncFlag(
+            body.preserveMobileCustomPosters,
+            persistedSyncConfig.preserveMobileCustomPosters
+        );
 
         let items = body.items;
         if (allowFallbackRead && (!Array.isArray(items) || items.length === 0)) {
@@ -649,8 +820,9 @@ async function handleSaveAndSyncDesktopHeroShowcase(req, res, { allowFallbackRea
             throw desktopUpsertErr;
         }
 
-        // 2. Await lưu bản mirror vào MongoDB Atlas SiteSetting TRƯỚC khi phát Redis Pub/Sub (chống race condition 2-VPS)
-        if (isMongoSiteSettingConnected()) {
+        // 2. Chỉ cập nhật bản mirror Smart TV trên MongoDB Atlas SiteSetting KHI syncTv = true
+        // (Nếu Admin đã tắt đồng bộ, giữ nguyên danh sách Hero Smart TV hiện có, không ghi đè/xóa nhầm)
+        if (syncTv && isMongoSiteSettingConnected()) {
             try {
                 await SiteSetting.findOneAndUpdate(
                     { key: 'desktop_hero_showcase' },
@@ -660,7 +832,7 @@ async function handleSaveAndSyncDesktopHeroShowcase(req, res, { allowFallbackRea
                             value: {
                                 items,
                                 syncMobile: Boolean(syncMobile),
-                                syncTv: Boolean(syncTv),
+                                syncTv: true,
                                 syncedAt,
                                 updatedBy: actorName
                             }
@@ -673,11 +845,19 @@ async function handleSaveAndSyncDesktopHeroShowcase(req, res, { allowFallbackRea
             }
         }
 
-        // 3. Đồng bộ sang Mobile 3D Showcase nếu bật syncMobile
+        // 3. Đồng bộ sang Mobile 3D Showcase nếu bật syncMobile (TỰ ĐỘNG BẢO VỆ POSTER RIÊNG MOBILE)
         let mobileItems = [];
         let mobileSynced = false;
+        let preservedMobilePostersCount = 0;
         if (syncMobile) {
-            mobileItems = mapDesktopHeroToMobileShowcase(items);
+            const existingMobileItems = preserveMobileCustomPosters
+                ? await loadExistingMobile3DShowcase()
+                : [];
+            mobileItems = mapDesktopHeroToMobileShowcase(items, existingMobileItems, {
+                preserveCustomPosters: preserveMobileCustomPosters
+            });
+            preservedMobilePostersCount = mobileItems.filter(it => it && it.customPoster === true).length;
+
             const { error: mobileUpsertErr } = await supabaseAdmin
                 .from('system_settings')
                 .upsert({
@@ -757,13 +937,34 @@ async function handleSaveAndSyncDesktopHeroShowcase(req, res, { allowFallbackRea
             } catch (tvBroadcastErr) {
                 console.warn('[Desktop Hero Sync] broadcastCatalogUpdated warning:', tvBroadcastErr.message);
             }
-        } else {
-            if (typeof global.invalidateTvCatalogCaches === 'function') {
-                global.invalidateTvCatalogCaches();
+        }
+
+        // 6. Ghi nhận metadata lần lưu/đồng bộ gần nhất mà KHÔNG bật ngược lại autoSyncEnabled nếu Admin đang tắt
+        const lastSyncMeta = {
+            desktopCount: items.length,
+            mobileSynced,
+            mobileCount: mobileSynced ? mobileItems.length : 0,
+            preservedMobilePostersCount,
+            tvSynced,
+            tvCount: tvSynced ? items.length : 0,
+            deliveredTvCount,
+            syncedAt
+        };
+        let savedSyncConfig = persistedSyncConfig;
+        try {
+            const configPatch = {
+                preserveMobileCustomPosters,
+                lastSyncMeta
+            };
+            if (mobileSynced || tvSynced) {
+                configPatch.lastSyncedAt = syncedAt;
             }
-            if (tvFleet && typeof tvFleet.publishCatalogCacheInvalidation === 'function') {
-                tvFleet.publishCatalogCacheInvalidation({ scope: 'hero' });
+            if (body.persistAutoSync === true && typeof body.autoSyncEnabled === 'boolean') {
+                configPatch.autoSyncEnabled = body.autoSyncEnabled;
             }
+            savedSyncConfig = await saveDesktopHeroSyncConfig(configPatch, actorName);
+        } catch (cfgErr) {
+            console.warn('[Desktop Hero Sync] Save sync metadata warning:', cfgErr.message);
         }
 
         try {
@@ -777,6 +978,7 @@ async function handleSaveAndSyncDesktopHeroShowcase(req, res, { allowFallbackRea
                         desktopCount: items.length,
                         mobileSynced,
                         mobileCount: mobileSynced ? mobileItems.length : 0,
+                        preservedMobilePostersCount,
                         tvSynced,
                         tvCount: tvSynced ? items.length : 0,
                         tvHeroMode,
@@ -788,15 +990,19 @@ async function handleSaveAndSyncDesktopHeroShowcase(req, res, { allowFallbackRea
             }
         } catch (logErr) {}
 
+        const preservedNote = preservedMobilePostersCount > 0
+            ? `, giữ nguyên ${preservedMobilePostersCount} poster riêng Mobile`
+            : '';
         let message = `Đã lưu Hero Desktop (${items.length} phim) thành công!`;
         if (mobileSynced && tvSynced) {
-            message = `Đã lưu Hero Desktop (${items.length} phim) & đồng bộ tức thì sang Mobile (${mobileItems.length} phim) + Smart TV (${items.length} phim)!`;
+            message = `Đã lưu Hero Desktop (${items.length} phim) & đồng bộ tức thì sang Mobile (${mobileItems.length} phim${preservedNote}) + Smart TV (${items.length} phim)!`;
         } else if (mobileSynced) {
-            message = `Đã lưu Hero Desktop (${items.length} phim) & đồng bộ sang Mobile (${mobileItems.length} phim)!`;
+            message = `Đã lưu Hero Desktop (${items.length} phim) & đồng bộ sang Mobile (${mobileItems.length} phim${preservedNote})!`;
         } else if (tvSynced) {
             message = `Đã lưu Hero Desktop (${items.length} phim) & đồng bộ sang Smart TV (${items.length} phim)!`;
         }
 
+        setNoStoreHeaders(res);
         return res.json({
             success: true,
             message,
@@ -804,11 +1010,14 @@ async function handleSaveAndSyncDesktopHeroShowcase(req, res, { allowFallbackRea
             desktopCount: items.length,
             mobileSynced,
             mobileCount: mobileSynced ? mobileItems.length : 0,
+            preservedMobilePostersCount,
             mobileItems: mobileSynced ? mobileItems : undefined,
             tvSynced,
             tvCount: tvSynced ? items.length : 0,
             tvHeroMode,
             deliveredTvCount,
+            autoSyncEnabled: savedSyncConfig.autoSyncEnabled,
+            preserveMobileCustomPosters: savedSyncConfig.preserveMobileCustomPosters,
             syncedAt
         });
     } catch (err) {
@@ -816,6 +1025,60 @@ async function handleSaveAndSyncDesktopHeroShowcase(req, res, { allowFallbackRea
         return res.status(500).json({ success: false, message: 'Lỗi server: ' + err.message });
     }
 }
+
+// ── GET /api/settings/desktop-hero-sync-config — Trạng thái bật/tắt đồng bộ bền vững (không cache) ──
+router.get('/desktop-hero-sync-config', async (req, res) => {
+    try {
+        const config = await loadDesktopHeroSyncConfig(true);
+        setNoStoreHeaders(res);
+        return res.json({ success: true, data: config });
+    } catch (err) {
+        setNoStoreHeaders(res);
+        return res.json({ success: true, data: normalizeDesktopHeroSyncConfig(DEFAULT_DESKTOP_HERO_SYNC_CONFIG) });
+    }
+});
+
+// ── PUT /api/settings/desktop-hero-sync-config — Lưu trạng thái bật/tắt đồng bộ Hero Desktop ↔ Mobile/TV ──
+router.put('/desktop-hero-sync-config', requireAdmin, async (req, res) => {
+    try {
+        const body = req.body && typeof req.body === 'object' ? req.body : {};
+        const actorName = String(req.admin?.profile?.name || req.admin?.email || 'Admin').trim();
+        const patch = {};
+        if (body.autoSyncEnabled !== undefined) {
+            patch.autoSyncEnabled = parseOptionalSyncFlag(body.autoSyncEnabled, true);
+        }
+        if (body.preserveMobileCustomPosters !== undefined) {
+            patch.preserveMobileCustomPosters = parseOptionalSyncFlag(body.preserveMobileCustomPosters, true);
+        }
+
+        const updated = await saveDesktopHeroSyncConfig(patch, actorName);
+
+        try {
+            if (AdminLog && req.admin) {
+                AdminLog.create({
+                    admin_id: req.admin.id,
+                    admin_name: actorName,
+                    action: 'update_desktop_hero_sync_config',
+                    target_type: 'showcase',
+                    after: updated,
+                    ip: req.ip
+                }).catch(() => {});
+            }
+        } catch (_) {}
+
+        setNoStoreHeaders(res);
+        return res.json({
+            success: true,
+            data: updated,
+            message: updated.autoSyncEnabled
+                ? 'Đã lưu: Bật tự động đồng bộ Hero Desktop sang Mobile & Smart TV.'
+                : 'Đã lưu: Tắt tự động đồng bộ. Desktop, Mobile & Smart TV hoạt động độc lập.'
+        });
+    } catch (err) {
+        console.error('[Desktop Hero Sync Config Save Error]', err);
+        return res.status(500).json({ success: false, message: 'Không thể lưu cấu hình đồng bộ: ' + err.message });
+    }
+});
 
 // ── PUT / POST /api/settings/desktop-hero-showcase — Admin lưu & tự động đồng bộ Hero sang Mobile + Smart TV ──
 router.put('/desktop-hero-showcase', requireAdmin, (req, res) =>
@@ -839,7 +1102,7 @@ router.get('/desktop-hero-autoslide', async (req, res) => {
             interval: 6, // Giới hạn tối đa 10s theo cấu hình Admin
             pauseOnHover: true
         };
-        const result = await getCachedSettingEntry('desktop-hero-autoslide', SETTINGS_SWR_TTL, async () => {
+        const result = await getSettingEntryForRequest(req, res, 'desktop-hero-autoslide', SETTINGS_SWR_TTL, async () => {
             const { data: row, error } = await supabaseAdmin
                 .from('system_settings')
                 .select('value')
@@ -859,7 +1122,7 @@ router.get('/desktop-hero-autoslide', async (req, res) => {
         });
 
         res.setHeader('X-Settings-Cache', result.state);
-        if (result.state !== 'FALLBACK') {
+        if (!result.freshBypass && result.state !== 'FALLBACK') {
             res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
         }
         return res.json({ success: true, data: result.value || defaultConfig });
@@ -908,7 +1171,7 @@ router.put('/desktop-hero-autoslide', requireAdmin, async (req, res) => {
 // ── GET /api/settings/desktop-interests — Public, Cụm "Bạn đang quan tâm gì?" ──
 router.get('/desktop-interests', async (req, res) => {
     try {
-        const result = await getCachedSettingEntry('desktop-interests', SETTINGS_SWR_TTL, async () => {
+        const result = await getSettingEntryForRequest(req, res, 'desktop-interests', SETTINGS_SWR_TTL, async () => {
             const { data: row, error } = await supabaseAdmin
                 .from('system_settings')
                 .select('value')
@@ -926,7 +1189,9 @@ router.get('/desktop-interests', async (req, res) => {
 
         if (Array.isArray(result.value) && result.value.length > 0) {
             res.setHeader('X-Settings-Cache', result.state);
-            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+            if (!result.freshBypass) {
+                res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+            }
             return res.json({ success: true, data: result.value });
         }
 
@@ -1604,17 +1869,59 @@ router.put('/mobile-3d-showcase', requireAdmin, async (req, res) => {
             return res.status(400).json({ success: false, message: 'Dữ liệu items phải là mảng danh sách phim.' });
         }
 
-        await supabaseAdmin.from('system_settings').upsert({
+        const existingDesktop = await loadExistingDesktopHeroShowcase();
+        const desktopBySlug = new Map();
+        for (const d of existingDesktop) {
+            const dSlug = String(d?.slug || d?.movieSlug || '').trim().toLowerCase();
+            if (dSlug && !desktopBySlug.has(dSlug)) {
+                desktopBySlug.set(dSlug, d);
+            }
+        }
+
+        const normalizedItems = items
+            .filter(it => it && typeof it === 'object')
+            .map(it => {
+                const slug = String(it.slug || '').trim();
+                const posterUrl = String(it.poster_url || it.thumb_url || '').trim();
+                const dMatch = slug ? desktopBySlug.get(slug.toLowerCase()) : null;
+                const dPoster = dMatch
+                    ? String(dMatch.poster_url || dMatch.posterUrl || dMatch.thumb_url || dMatch.thumbUrl || dMatch.imageUrl || '').trim()
+                    : '';
+                const dImg = dMatch ? String(dMatch.imageUrl || '').trim() : '';
+                const isExplicitCustom = it.customPoster === true || it.mobile_custom_poster === true;
+                const isExplicitReset = it.customPoster === false && it.mobile_custom_poster === false;
+                const differsFromDesktop = Boolean(dMatch && posterUrl && posterUrl !== dPoster && posterUrl !== dImg);
+                const customPoster = isExplicitReset ? false : Boolean(isExplicitCustom || differsFromDesktop);
+
+                return {
+                    ...it,
+                    slug,
+                    poster_url: posterUrl,
+                    thumb_url: String(it.thumb_url || posterUrl).trim(),
+                    customPoster,
+                    mobile_custom_poster: customPoster,
+                    syncedDesktopPoster: String(it.syncedDesktopPoster || dPoster || '').trim()
+                };
+            });
+
+        const nowIso = new Date().toISOString();
+        const { error: upsertErr } = await supabaseAdmin.from('system_settings').upsert({
             key: 'mobile_3d_showcase',
-            value: items,
+            value: normalizedItems,
             category: 'content',
-            updated_at: new Date().toISOString()
+            updated_at: nowIso
         }, { onConflict: 'key' });
+        if (upsertErr) {
+            throw upsertErr;
+        }
 
         invalidateSettingsCache('mobile-3d-showcase');
         invalidateSettingsCache('admin:all-settings');
         if (typeof global.invalidateMobile3DShowcaseCache === 'function') {
             global.invalidateMobile3DShowcaseCache();
+        }
+        if (typeof global.invalidateHomepageCache === 'function') {
+            global.invalidateHomepageCache();
         }
 
         try {
@@ -1624,13 +1931,18 @@ router.put('/mobile-3d-showcase', requireAdmin, async (req, res) => {
                     admin_name: req.admin.profile?.name || req.admin.email || 'Admin',
                     action: 'update_mobile_3d_showcase',
                     target_type: 'showcase',
-                    after: items,
+                    after: normalizedItems,
                     ip: req.ip
                 }).catch(e => console.warn('[AdminLog warning]', e.message));
             }
         } catch(logErr) {}
 
-        return res.json({ success: true, message: 'Đã lưu cấu hình Showcase 3D Mobile thành công!', data: items });
+        setNoStoreHeaders(res);
+        return res.json({
+            success: true,
+            message: 'Đã lưu cấu hình Showcase 3D Mobile thành công!',
+            data: normalizedItems
+        });
     } catch (err) {
         console.error('[Mobile 3D Showcase Save Error]', err);
         return res.status(500).json({ success: false, message: 'Lỗi server: ' + err.message });

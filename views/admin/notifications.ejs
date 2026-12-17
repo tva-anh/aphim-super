@@ -1,0 +1,2143 @@
+<%
+  const _adminPrefix = (typeof adminPrefix !== 'undefined' && adminPrefix) ? adminPrefix : '/aphim-quan-tri-2026';
+%>
+<%- include('partials/head', { title: typeof title !== 'undefined' ? title : 'Thông Báo Web & Broadcast Studio', activePage: 'notifications' }) %>
+
+<div class="admin-wrapper">
+  <!-- Sidebar Navigation -->
+  <%- include('partials/sidebar', { activePage: 'notifications' }) %>
+
+  <!-- Main Content Layout -->
+  <div class="admin-main" data-admin-page="notifications">
+    <!-- Header -->
+    <%- include('partials/header', { pageTitle: typeof pageTitle !== 'undefined' ? pageTitle : 'Thông Báo Web Studio' }) %>
+
+    <!-- Page Body -->
+    <main class="admin-content">
+      <style id="adminWebNotifStudioStyles">
+        /* =====================================================================
+           APhim Super Enterprise — Web Notification & Broadcast Studio (.wn-*)
+           Warm Cream Champagne Light Theme • Linear × Stripe × Apple Craft
+           ===================================================================== */
+        .wn-studio {
+          max-width: 1480px;
+          margin: 0 auto;
+          display: flex;
+          flex-direction: column;
+          gap: 18px;
+          padding-bottom: 36px;
+        }
+
+        /* ── 1. Header Bar ── */
+        .wn-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
+          flex-wrap: wrap;
+        }
+        .wn-header-left {
+          display: flex;
+          align-items: flex-start;
+          gap: 14px;
+          min-width: 0;
+          flex: 1;
+        }
+        .wn-emblem {
+          width: 44px;
+          height: 44px;
+          border-radius: 13px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+          color: #ffffff;
+          box-shadow: 0 8px 20px rgba(79, 70, 229, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+          flex-shrink: 0;
+        }
+        .wn-emblem svg { width: 21px; height: 21px; }
+        .wn-title-row {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+        .wn-title {
+          margin: 0;
+          font-family: 'Space Grotesk', 'Inter', sans-serif;
+          font-size: 21px;
+          font-weight: 800;
+          letter-spacing: -0.02em;
+          color: var(--text-primary, #1c1917);
+          line-height: 1.25;
+        }
+        .wn-live-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 3px 10px;
+          border-radius: 999px;
+          font-size: 11px;
+          font-weight: 700;
+          background: rgba(5, 150, 105, 0.1);
+          color: #047857;
+          border: 1px solid rgba(5, 150, 105, 0.24);
+          white-space: nowrap;
+        }
+        .wn-live-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: #10b981;
+          box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+        }
+        .wn-subtitle {
+          margin: 4px 0 0 0;
+          font-size: 13px;
+          color: var(--text-muted, #78716c);
+          line-height: 1.45;
+          max-width: 760px;
+        }
+        .wn-header-actions {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-shrink: 0;
+        }
+        .wn-btn {
+          height: 36px;
+          padding: 0 14px;
+          border-radius: 10px;
+          font-size: 13px;
+          font-weight: 600;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 7px;
+          cursor: pointer;
+          border: 1px solid transparent;
+          transition: transform 140ms var(--ease-spring), box-shadow 160ms ease, background-color 140ms ease, border-color 140ms ease;
+          white-space: nowrap;
+        }
+        .wn-btn svg { width: 15px; height: 15px; }
+        .wn-btn:active { transform: scale(0.97); }
+        .wn-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+        .wn-btn-secondary {
+          background: #ffffff;
+          border-color: var(--border-default, #e7e0d3);
+          color: var(--text-secondary, #44403c);
+          box-shadow: var(--shadow-sm);
+        }
+        .wn-btn-secondary:hover:not(:disabled) {
+          background: #faf7f2;
+          border-color: #d6cbb9;
+          color: var(--text-primary, #1c1917);
+        }
+        .wn-btn-primary {
+          background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
+          color: #ffffff;
+          border-color: #4338ca;
+          box-shadow: 0 4px 14px rgba(79, 70, 229, 0.26);
+        }
+        .wn-btn-primary:hover:not(:disabled) {
+          transform: translateY(-1px);
+          box-shadow: 0 7px 20px rgba(79, 70, 229, 0.34);
+        }
+        .wn-btn-amber {
+          background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+          color: #ffffff;
+          border-color: #d97706;
+          box-shadow: 0 4px 14px rgba(217, 119, 6, 0.26);
+        }
+        .wn-btn-amber:hover:not(:disabled) {
+          transform: translateY(-1px);
+          box-shadow: 0 7px 20px rgba(217, 119, 6, 0.35);
+        }
+
+        /* ── 2. 4 KPI Metric Cards ── */
+        .wn-kpi-grid {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 12px;
+        }
+        .wn-kpi-card {
+          background: #ffffff;
+          border: 1px solid var(--border-default, #e7e0d3);
+          border-radius: 14px;
+          padding: 14px 16px;
+          text-align: left;
+          cursor: pointer;
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          box-shadow: var(--shadow-sm);
+          transition: transform 160ms var(--ease-spring), border-color 160ms ease, box-shadow 160ms ease;
+        }
+        .wn-kpi-card:hover {
+          transform: translateY(-2px);
+          border-color: #d6cbb9;
+          box-shadow: var(--shadow-md);
+        }
+        .wn-kpi-card.is-selected {
+          border-color: rgba(79, 70, 229, 0.45);
+          box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.08), var(--shadow-sm);
+        }
+        .wn-kpi-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+        .wn-kpi-label {
+          font-size: 12px;
+          font-weight: 700;
+          color: var(--text-muted, #78716c);
+          text-transform: uppercase;
+          letter-spacing: 0.04em;
+        }
+        .wn-kpi-icon {
+          width: 32px;
+          height: 32px;
+          border-radius: 9px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .wn-kpi-icon svg { width: 16px; height: 16px; }
+        .wn-kpi-icon.emerald { background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; }
+        .wn-kpi-icon.amber { background: #fffbeb; color: #d97706; border: 1px solid #fde68a; }
+        .wn-kpi-icon.indigo { background: #eef2ff; color: #4f46e5; border: 1px solid #c7d2fe; }
+        .wn-kpi-icon.sky { background: #f0f9ff; color: #0284c7; border: 1px solid #bae6fd; }
+        .wn-kpi-value {
+          font-family: 'Space Grotesk', 'Inter', sans-serif;
+          font-size: 26px;
+          font-weight: 800;
+          line-height: 1.1;
+          letter-spacing: -0.02em;
+          font-variant-numeric: tabular-nums;
+          color: var(--text-primary, #1c1917);
+        }
+        .wn-kpi-value.emerald { color: #047857; }
+        .wn-kpi-value.amber { color: #b45309; }
+        .wn-kpi-value.indigo { color: #4338ca; }
+        .wn-kpi-sub {
+          font-size: 12px;
+          color: var(--text-muted, #78716c);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        /* ── 3. Surface Card Shell ── */
+        .wn-card {
+          background: #ffffff;
+          border: 1px solid var(--border-default, #e7e0d3);
+          border-radius: 16px;
+          box-shadow: var(--shadow-sm);
+          overflow: hidden;
+        }
+        .wn-card-head {
+          padding: 14px 18px;
+          border-bottom: 1px solid var(--border-subtle, #f0eae0);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          flex-wrap: wrap;
+          background: linear-gradient(180deg, #ffffff 0%, #fcfaf6 100%);
+        }
+        .wn-card-title-group {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          min-width: 0;
+        }
+        .wn-card-icon {
+          width: 34px;
+          height: 34px;
+          border-radius: 10px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          background: #eef2ff;
+          color: #4f46e5;
+          border: 1px solid #c7d2fe;
+          flex-shrink: 0;
+        }
+        .wn-card-icon svg { width: 17px; height: 17px; }
+        .wn-card-icon.amber { background: #fffbeb; color: #d97706; border-color: #fde68a; }
+        .wn-card-icon.emerald { background: #ecfdf5; color: #059669; border-color: #a7f3d0; }
+        .wn-card-title {
+          margin: 0;
+          font-size: 15px;
+          font-weight: 800;
+          color: var(--text-primary, #1c1917);
+          line-height: 1.25;
+        }
+        .wn-card-desc {
+          margin: 2px 0 0 0;
+          font-size: 12px;
+          color: var(--text-muted, #78716c);
+        }
+        .wn-card-body {
+          padding: 16px 18px;
+        }
+
+        /* ── 4. 1-Click Template Gallery ── */
+        .wn-tpl-status {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 4px 10px;
+          border-radius: 999px;
+          font-size: 11.5px;
+          font-weight: 700;
+          background: #eef2ff;
+          color: #4338ca;
+          border: 1px solid #c7d2fe;
+        }
+        .wn-tpl-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 10px;
+        }
+        .wn-tpl-chip {
+          position: relative;
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+          padding: 11px 12px;
+          border-radius: 12px;
+          background: #faf7f2;
+          border: 1px solid var(--border-default, #e7e0d3);
+          cursor: pointer;
+          text-align: left;
+          transition: transform 140ms var(--ease-spring), border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+          min-width: 0;
+        }
+        .wn-tpl-chip:hover {
+          background: #ffffff;
+          border-color: #c7d2fe;
+          transform: translateY(-1px);
+          box-shadow: 0 5px 14px rgba(79, 70, 229, 0.08);
+        }
+        .wn-tpl-chip.is-active {
+          background: #ffffff;
+          border-color: #4f46e5;
+          box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12), 0 6px 16px rgba(79, 70, 229, 0.1);
+        }
+        .wn-tpl-icon {
+          width: 34px;
+          height: 34px;
+          border-radius: 9px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          font-weight: 700;
+        }
+        .wn-tpl-icon svg { width: 16px; height: 16px; }
+        .wn-tpl-copy {
+          min-width: 0;
+          flex: 1;
+        }
+        .wn-tpl-top {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          margin-bottom: 3px;
+          flex-wrap: wrap;
+        }
+        .wn-tpl-name {
+          font-size: 12.5px;
+          font-weight: 700;
+          color: var(--text-primary, #1c1917);
+          line-height: 1.3;
+        }
+        .wn-tpl-desc {
+          font-size: 11.5px;
+          color: var(--text-muted, #78716c);
+          line-height: 1.35;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+        }
+        .wn-tpl-check {
+          position: absolute;
+          top: 8px;
+          right: 8px;
+          width: 18px;
+          height: 18px;
+          border-radius: 50%;
+          background: #4f46e5;
+          color: #ffffff;
+          display: none;
+          align-items: center;
+          justify-content: center;
+        }
+        .wn-tpl-check svg { width: 11px; height: 11px; stroke-width: 3px; }
+        .wn-tpl-chip.is-active .wn-tpl-check { display: inline-flex; }
+
+        /* ── 5. Two-Column Studio Workspace ── */
+        .wn-workspace {
+          display: grid;
+          grid-template-columns: minmax(0, 1.18fr) minmax(350px, 0.82fr);
+          gap: 18px;
+          align-items: start;
+        }
+
+        /* Editing Banner */
+        .wn-edit-banner {
+          display: none;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          padding: 10px 14px;
+          margin-bottom: 14px;
+          border-radius: 11px;
+          background: #fffbeb;
+          border: 1px solid #fcd34d;
+          color: #92400e;
+          font-size: 12.5px;
+          font-weight: 600;
+        }
+        .wn-edit-banner.is-visible { display: flex; }
+        .wn-edit-banner-left {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          min-width: 0;
+        }
+        .wn-edit-banner code {
+          background: rgba(217, 119, 6, 0.14);
+          padding: 1px 6px;
+          border-radius: 5px;
+          font-size: 11.5px;
+          font-weight: 700;
+        }
+
+        /* Composer Form Fields */
+        .wn-form {
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+        }
+        .wn-field-group {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+        }
+        .wn-field-row-2 {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+        }
+        .wn-label-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+        .wn-label {
+          font-size: 12px;
+          font-weight: 700;
+          color: var(--text-secondary, #44403c);
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+        }
+        .wn-label .req { color: #e11d48; }
+        .wn-counter {
+          font-size: 11px;
+          font-weight: 600;
+          color: var(--text-muted, #78716c);
+          font-variant-numeric: tabular-nums;
+        }
+        .wn-counter.is-warn { color: #d97706; }
+        .wn-counter.is-over { color: #e11d48; font-weight: 800; }
+        .wn-hint {
+          font-size: 11.5px;
+          color: var(--text-muted, #78716c);
+          line-height: 1.4;
+        }
+        .wn-hint.is-error {
+          color: #e11d48;
+          font-weight: 600;
+        }
+        .wn-input,
+        .wn-textarea,
+        .wn-select {
+          width: 100%;
+          border-radius: 10px;
+          border: 1px solid var(--border-default, #e7e0d3);
+          background: #ffffff;
+          color: var(--text-primary, #1c1917);
+          font-family: inherit;
+          font-size: 13.5px;
+          padding: 9px 12px;
+          transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+        }
+        .wn-input:focus,
+        .wn-textarea:focus,
+        .wn-select:focus {
+          outline: none;
+          border-color: #4f46e5;
+          box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+        }
+        .wn-textarea {
+          resize: vertical;
+          min-height: 70px;
+          line-height: 1.5;
+        }
+
+        /* Type Selector Pills */
+        .wn-type-grid {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 7px;
+        }
+        .wn-type-pill {
+          display: inline-flex;
+          align-items: center;
+          justify-content: flex-start;
+          gap: 7px;
+          padding: 8px 10px;
+          border-radius: 10px;
+          border: 1px solid var(--border-default, #e7e0d3);
+          background: #faf7f2;
+          color: var(--text-secondary, #44403c);
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: all 140ms ease;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .wn-type-pill svg { width: 14px; height: 14px; flex-shrink: 0; }
+        .wn-type-pill:hover {
+          background: #ffffff;
+          border-color: #cbd5e1;
+        }
+        .wn-type-pill.is-active {
+          background: #ffffff;
+          border-color: var(--pill-color, #4f46e5);
+          color: var(--pill-color, #4f46e5);
+          box-shadow: 0 0 0 2px var(--pill-ring, rgba(79, 70, 229, 0.15));
+        }
+
+        /* Quick Route Chips */
+        .wn-quick-routes {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+          margin-top: 2px;
+        }
+        .wn-route-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 3px 9px;
+          border-radius: 999px;
+          font-size: 11.5px;
+          font-weight: 600;
+          background: #faf7f2;
+          border: 1px solid var(--border-default, #e7e0d3);
+          color: var(--text-secondary, #44403c);
+          cursor: pointer;
+          transition: all 130ms ease;
+        }
+        .wn-route-chip:hover {
+          background: #eef2ff;
+          border-color: #c7d2fe;
+          color: #4338ca;
+        }
+
+        /* Audience Selector (6-tier Guest + Member grid) */
+        .wn-audience-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 7px;
+        }
+        .wn-audience-btn {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 3px;
+          padding: 9px 10px;
+          border-radius: 10px;
+          border: 1px solid var(--border-default, #e7e0d3);
+          background: #faf7f2;
+          cursor: pointer;
+          text-align: left;
+          transition: all 140ms ease;
+        }
+        .wn-audience-btn:hover { background: #ffffff; border-color: #c7d2fe; }
+        .wn-audience-btn.is-active {
+          background: #eef2ff;
+          border-color: #4f46e5;
+          box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.12);
+        }
+        .wn-audience-btn[data-audience="public"].is-active {
+          background: #ecfdf5;
+          border-color: #059669;
+          box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.14);
+        }
+        .wn-audience-btn[data-audience="guest"].is-active {
+          background: #f0f9ff;
+          border-color: #0284c7;
+          box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.14);
+        }
+        .wn-audience-btn[data-audience="vip"].is-active {
+          background: #fffbeb;
+          border-color: #d97706;
+          box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.15);
+        }
+        .wn-audience-btn[data-audience="specific_users"].is-active {
+          background: #fdf2f8;
+          border-color: #db2777;
+          box-shadow: 0 0 0 2px rgba(219, 39, 119, 0.14);
+        }
+        .wn-audience-title {
+          font-size: 12px;
+          font-weight: 700;
+          color: var(--text-primary, #1c1917);
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+        }
+        .wn-audience-title svg { width: 13px; height: 13px; color: #4f46e5; flex-shrink: 0; }
+        .wn-audience-btn[data-audience="public"] .wn-audience-title svg { color: #059669; }
+        .wn-audience-btn[data-audience="guest"] .wn-audience-title svg { color: #0284c7; }
+        .wn-audience-btn[data-audience="vip"] .wn-audience-title svg { color: #d97706; }
+        .wn-audience-btn[data-audience="specific_users"] .wn-audience-title svg { color: #db2777; }
+        .wn-audience-sub {
+          font-size: 11px;
+          color: var(--text-muted, #78716c);
+          line-height: 1.3;
+        }
+
+        .wn-specific-users-box {
+          display: none;
+          padding: 11px 12px;
+          border-radius: 11px;
+          background: #f8fafc;
+          border: 1px dashed #94a3b8;
+          margin-top: 6px;
+        }
+        .wn-specific-users-box.is-visible { display: block; }
+
+        /* Toggle Switches */
+        .wn-toggles-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 9px;
+        }
+        .wn-toggle-card {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 10px;
+          padding: 11px 12px;
+          border-radius: 11px;
+          border: 1px solid var(--border-default, #e7e0d3);
+          background: #faf7f2;
+          cursor: pointer;
+          transition: border-color 140ms ease, background-color 140ms ease;
+        }
+        .wn-toggle-card:hover { background: #ffffff; border-color: #c7d2fe; }
+        .wn-toggle-card.is-checked {
+          background: #ffffff;
+          border-color: rgba(79, 70, 229, 0.4);
+        }
+        .wn-toggle-copy { min-width: 0; }
+        .wn-toggle-title {
+          font-size: 12.5px;
+          font-weight: 700;
+          color: var(--text-primary, #1c1917);
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          line-height: 1.3;
+        }
+        .wn-toggle-title svg { width: 13px; height: 13px; }
+        .wn-toggle-desc {
+          margin-top: 2px;
+          font-size: 11px;
+          color: var(--text-muted, #78716c);
+          line-height: 1.35;
+        }
+        .wn-switch {
+          position: relative;
+          width: 36px;
+          height: 20px;
+          flex-shrink: 0;
+          margin-top: 1px;
+        }
+        .wn-switch input {
+          opacity: 0;
+          width: 0;
+          height: 0;
+          position: absolute;
+        }
+        .wn-switch-track {
+          position: absolute;
+          inset: 0;
+          border-radius: 999px;
+          background: #d6d3d1;
+          transition: background-color 160ms ease;
+        }
+        .wn-switch-track::after {
+          content: '';
+          position: absolute;
+          top: 2px;
+          left: 2px;
+          width: 16px;
+          height: 16px;
+          border-radius: 50%;
+          background: #ffffff;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+          transition: transform 160ms var(--ease-spring);
+        }
+        .wn-switch input:checked + .wn-switch-track {
+          background: #4f46e5;
+        }
+        .wn-switch input:checked + .wn-switch-track::after {
+          transform: translateX(16px);
+        }
+
+        /* Schedule Box */
+        .wn-schedule-box {
+          padding: 12px 14px;
+          border-radius: 12px;
+          background: #faf7f2;
+          border: 1px solid var(--border-default, #e7e0d3);
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .wn-schedule-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .wn-quick-dur-group {
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          flex-wrap: wrap;
+        }
+        .wn-dur-btn {
+          padding: 3px 8px;
+          border-radius: 7px;
+          border: 1px solid var(--border-default, #e7e0d3);
+          background: #ffffff;
+          font-size: 11px;
+          font-weight: 700;
+          color: var(--text-secondary, #44403c);
+          cursor: pointer;
+        }
+        .wn-dur-btn:hover { border-color: #4f46e5; color: #4f46e5; }
+
+        /* Composer Footer */
+        .wn-composer-footer {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          padding-top: 12px;
+          border-top: 1px solid var(--border-subtle, #f0eae0);
+          flex-wrap: wrap;
+        }
+        .wn-active-inline {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          font-size: 12.5px;
+          font-weight: 600;
+          color: var(--text-secondary, #44403c);
+          cursor: pointer;
+        }
+        .wn-submit-actions {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+
+        /* ── 6. Sticky Interactive Live Preview Column ── */
+        .wn-preview-col {
+          position: sticky;
+          top: 84px;
+        }
+        .wn-preview-controls {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          flex-wrap: wrap;
+          padding: 10px 14px;
+          border-bottom: 1px solid var(--border-subtle, #f0eae0);
+          background: #faf7f2;
+        }
+        .wn-seg-tabs {
+          display: inline-flex;
+          align-items: center;
+          padding: 3px;
+          border-radius: 10px;
+          background: #ede6d8;
+          gap: 2px;
+        }
+        .wn-seg-btn {
+          height: 30px;
+          padding: 0 10px;
+          border-radius: 8px;
+          border: none;
+          background: transparent;
+          color: var(--text-secondary, #44403c);
+          font-size: 12px;
+          font-weight: 700;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          cursor: pointer;
+          transition: all 140ms ease;
+          white-space: nowrap;
+        }
+        .wn-seg-btn svg { width: 13px; height: 13px; }
+        .wn-seg-btn.is-active {
+          background: #ffffff;
+          color: #4f46e5;
+          box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+        }
+        .wn-theme-toggle {
+          display: inline-flex;
+          align-items: center;
+          padding: 3px;
+          border-radius: 9px;
+          background: #ede6d8;
+          gap: 2px;
+        }
+        .wn-theme-btn {
+          height: 28px;
+          padding: 0 8px;
+          border-radius: 7px;
+          border: none;
+          background: transparent;
+          color: var(--text-secondary, #44403c);
+          font-size: 11.5px;
+          font-weight: 700;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          cursor: pointer;
+        }
+        .wn-theme-btn svg { width: 12px; height: 12px; }
+        .wn-theme-btn.is-active {
+          background: #ffffff;
+          color: var(--text-primary, #1c1917);
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Preview Stage Surface (Light & Dark accurate web preview!) */
+        .wn-preview-stage {
+          padding: 18px 16px;
+          min-height: 360px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: flex-start;
+          gap: 14px;
+          transition: background-color 200ms ease;
+          background:
+            radial-gradient(circle at top right, rgba(79, 70, 229, 0.08), transparent 55%),
+            linear-gradient(180deg, #f1f5f9 0%, #e2e8f0 100%);
+        }
+        .wn-preview-stage[data-preview-theme="dark"] {
+          background:
+            radial-gradient(circle at top right, rgba(99, 102, 241, 0.16), transparent 55%),
+            linear-gradient(180deg, #0b101b 0%, #111827 100%);
+        }
+        .wn-preview-stage.is-pulse .wn-pv-live-item {
+          animation: wnPreviewPop 280ms var(--ease-spring);
+        }
+        @keyframes wnPreviewPop {
+          0% { transform: scale(0.985); }
+          50% { transform: scale(1.012); }
+          100% { transform: scale(1); }
+        }
+
+        /* Bell Dropdown Mockup */
+        .wn-pv-bell-shell {
+          width: 100%;
+          max-width: 390px;
+          border-radius: 16px;
+          overflow: hidden;
+          border: 1px solid rgba(15, 23, 42, 0.1);
+          background: #ffffff;
+          color: #0f172a;
+          box-shadow: 0 18px 44px rgba(15, 23, 42, 0.16);
+        }
+        .wn-preview-stage[data-preview-theme="dark"] .wn-pv-bell-shell {
+          background: #131926;
+          color: #f8fafc;
+          border-color: rgba(255, 255, 255, 0.1);
+          box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+        }
+        .wn-pv-bell-head {
+          padding: 12px 14px;
+          border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+        .wn-preview-stage[data-preview-theme="dark"] .wn-pv-bell-head {
+          border-bottom-color: rgba(255, 255, 255, 0.08);
+        }
+        .wn-pv-bell-title {
+          font-size: 13.5px;
+          font-weight: 800;
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+        }
+        .wn-pv-unread-pill {
+          padding: 1px 7px;
+          border-radius: 999px;
+          font-size: 10.5px;
+          font-weight: 800;
+          background: #ef4444;
+          color: #ffffff;
+        }
+        .wn-pv-tabs {
+          padding: 8px 14px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+          font-size: 11.5px;
+        }
+        .wn-preview-stage[data-preview-theme="dark"] .wn-pv-tabs {
+          border-bottom-color: rgba(255, 255, 255, 0.06);
+        }
+        .wn-pv-tab-pills {
+          display: inline-flex;
+          gap: 4px;
+        }
+        .wn-pv-tab-pill {
+          padding: 3px 9px;
+          border-radius: 999px;
+          font-weight: 700;
+          font-size: 11px;
+        }
+        .wn-pv-tab-pill.active {
+          background: #4f46e5;
+          color: #ffffff;
+        }
+        .wn-pv-tab-pill.muted {
+          color: #64748b;
+        }
+        .wn-preview-stage[data-preview-theme="dark"] .wn-pv-tab-pill.muted {
+          color: #94a3b8;
+        }
+
+        .wn-pv-item {
+          padding: 12px 14px;
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+          border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+          position: relative;
+        }
+        .wn-preview-stage[data-preview-theme="dark"] .wn-pv-item {
+          border-bottom-color: rgba(255, 255, 255, 0.06);
+        }
+        .wn-pv-item.is-unread {
+          background: rgba(79, 70, 229, 0.045);
+        }
+        .wn-preview-stage[data-preview-theme="dark"] .wn-pv-item.is-unread {
+          background: rgba(99, 102, 241, 0.11);
+        }
+        .wn-pv-item-icon {
+          width: 34px;
+          height: 34px;
+          border-radius: 10px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          margin-top: 1px;
+        }
+        .wn-pv-item-icon svg { width: 16px; height: 16px; }
+        .wn-pv-item-body {
+          min-width: 0;
+          flex: 1;
+        }
+        .wn-pv-meta-row {
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          flex-wrap: wrap;
+          margin-bottom: 4px;
+        }
+        .wn-pv-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 7px;
+          border-radius: 6px;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 0.03em;
+          text-transform: uppercase;
+        }
+        .wn-pv-pin {
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          padding: 2px 6px;
+          border-radius: 6px;
+          font-size: 10px;
+          font-weight: 800;
+          background: #fef3c7;
+          color: #b45309;
+        }
+        .wn-preview-stage[data-preview-theme="dark"] .wn-pv-pin {
+          background: rgba(245, 158, 11, 0.2);
+          color: #fcd34d;
+        }
+        .wn-pv-time {
+          font-size: 10.5px;
+          color: #64748b;
+          margin-left: auto;
+        }
+        .wn-preview-stage[data-preview-theme="dark"] .wn-pv-time {
+          color: #94a3b8;
+        }
+        .wn-pv-item-title {
+          font-size: 13px;
+          font-weight: 700;
+          line-height: 1.35;
+          margin-bottom: 3px;
+          word-break: break-word;
+        }
+        .wn-pv-item-msg {
+          font-size: 12px;
+          line-height: 1.45;
+          color: #475569;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+          word-break: break-word;
+        }
+        .wn-preview-stage[data-preview-theme="dark"] .wn-pv-item-msg {
+          color: #cbd5e1;
+        }
+        .wn-pv-cta-row {
+          margin-top: 8px;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .wn-pv-cta-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 5px 10px;
+          border-radius: 8px;
+          font-size: 11.5px;
+          font-weight: 700;
+          background: #4f46e5;
+          color: #ffffff;
+          text-decoration: none;
+        }
+        .wn-pv-cta-btn svg { width: 12px; height: 12px; }
+        .wn-pv-unread-dot {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          background: #4f46e5;
+          flex-shrink: 0;
+          margin-top: 6px;
+        }
+
+        /* Profile Notification Center Mockup */
+        .wn-pv-profile-shell {
+          width: 100%;
+          border-radius: 15px;
+          border: 1px solid rgba(15, 23, 42, 0.1);
+          background: #ffffff;
+          color: #0f172a;
+          overflow: hidden;
+          box-shadow: 0 14px 36px rgba(15, 23, 42, 0.12);
+        }
+        .wn-preview-stage[data-preview-theme="dark"] .wn-pv-profile-shell {
+          background: #131926;
+          color: #f8fafc;
+          border-color: rgba(255, 255, 255, 0.1);
+        }
+        .wn-pv-detail-box {
+          margin-top: 9px;
+          padding: 10px 12px;
+          border-radius: 10px;
+          background: #f8fafc;
+          border: 1px solid #e2e8f0;
+          font-size: 12px;
+          line-height: 1.55;
+          color: #334155;
+          white-space: pre-line;
+          word-break: break-word;
+          max-height: 145px;
+          overflow-y: auto;
+        }
+        .wn-preview-stage[data-preview-theme="dark"] .wn-pv-detail-box {
+          background: rgba(255, 255, 255, 0.04);
+          border-color: rgba(255, 255, 255, 0.08);
+          color: #cbd5e1;
+        }
+
+        /* Mobile 390px Frame Mockup */
+        .wn-pv-phone {
+          width: 100%;
+          max-width: 344px;
+          border-radius: 26px;
+          border: 6px solid #1e293b;
+          background: #f8fafc;
+          color: #0f172a;
+          overflow: hidden;
+          box-shadow: 0 18px 42px rgba(15, 23, 42, 0.25);
+        }
+        .wn-preview-stage[data-preview-theme="dark"] .wn-pv-phone {
+          border-color: #334155;
+          background: #0d121d;
+          color: #f8fafc;
+        }
+        .wn-pv-phone-notch {
+          height: 22px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 0 16px;
+          font-size: 10px;
+          font-weight: 700;
+          opacity: 0.72;
+        }
+        .wn-pv-phone-bar {
+          padding: 8px 12px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+          font-size: 12px;
+          font-weight: 800;
+        }
+        .wn-preview-stage[data-preview-theme="dark"] .wn-pv-phone-bar {
+          border-bottom-color: rgba(255, 255, 255, 0.08);
+        }
+
+        /* Floating Realtime Toast Preview */
+        .wn-pv-toast {
+          width: 100%;
+          max-width: 390px;
+          padding: 10px 12px;
+          border-radius: 12px;
+          background: #111827;
+          color: #f8fafc;
+          border: 1px solid rgba(99, 102, 241, 0.45);
+          box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+          display: flex;
+          align-items: flex-start;
+          gap: 10px;
+        }
+        .wn-pv-toast-label {
+          font-size: 9.5px;
+          font-weight: 800;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+          color: #a5b4fc;
+          margin-bottom: 2px;
+        }
+
+        /* Preview Footer Meta Chips */
+        .wn-preview-meta {
+          padding: 11px 14px;
+          border-top: 1px solid var(--border-subtle, #f0eae0);
+          background: #faf7f2;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        .wn-meta-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 3px 8px;
+          border-radius: 7px;
+          font-size: 11px;
+          font-weight: 700;
+          background: #ffffff;
+          border: 1px solid var(--border-default, #e7e0d3);
+          color: var(--text-secondary, #44403c);
+        }
+        .wn-meta-chip svg { width: 12px; height: 12px; }
+        .wn-meta-chip.is-on {
+          background: #ecfdf5;
+          border-color: #a7f3d0;
+          color: #065f46;
+        }
+        .wn-meta-chip.is-tv {
+          background: #f0f9ff;
+          border-color: #bae6fd;
+          color: #0369a1;
+        }
+
+        /* ── 7. Management Table & Filter Toolbar ── */
+        .wn-mgmt-toolbar {
+          padding: 12px 18px;
+          border-bottom: 1px solid var(--border-subtle, #f0eae0);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+        .wn-filter-tabs {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          flex-wrap: wrap;
+        }
+        .wn-filter-tab {
+          height: 32px;
+          padding: 0 11px;
+          border-radius: 9px;
+          border: 1px solid transparent;
+          background: transparent;
+          color: var(--text-secondary, #44403c);
+          font-size: 12.5px;
+          font-weight: 700;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          cursor: pointer;
+          transition: all 140ms ease;
+        }
+        .wn-filter-tab:hover { background: #faf7f2; }
+        .wn-filter-tab.is-active {
+          background: #eef2ff;
+          border-color: #c7d2fe;
+          color: #4338ca;
+        }
+        .wn-tab-count {
+          padding: 1px 6px;
+          border-radius: 999px;
+          font-size: 10.5px;
+          font-weight: 800;
+          background: rgba(28, 25, 23, 0.08);
+          color: var(--text-secondary, #44403c);
+          font-variant-numeric: tabular-nums;
+        }
+        .wn-filter-tab.is-active .wn-tab-count {
+          background: #4f46e5;
+          color: #ffffff;
+        }
+
+        .wn-mgmt-search-group {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .wn-search-wrap {
+          position: relative;
+          min-width: 220px;
+        }
+        .wn-search-wrap svg {
+          position: absolute;
+          left: 10px;
+          top: 50%;
+          transform: translateY(-50%);
+          width: 15px;
+          height: 15px;
+          color: var(--text-muted, #78716c);
+          pointer-events: none;
+        }
+        .wn-search-input {
+          height: 34px;
+          padding: 0 12px 0 33px;
+          border-radius: 9px;
+          border: 1px solid var(--border-default, #e7e0d3);
+          background: #faf7f2;
+          font-size: 12.5px;
+          color: var(--text-primary, #1c1917);
+          width: 100%;
+        }
+        .wn-search-input:focus {
+          outline: none;
+          background: #ffffff;
+          border-color: #4f46e5;
+          box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+        }
+        .wn-type-filter-select {
+          height: 34px;
+          padding: 0 10px;
+          border-radius: 9px;
+          border: 1px solid var(--border-default, #e7e0d3);
+          background: #ffffff;
+          font-size: 12.5px;
+          font-weight: 600;
+          color: var(--text-secondary, #44403c);
+        }
+
+        /* Table Styles */
+        .wn-table-wrap {
+          width: 100%;
+          overflow-x: auto;
+        }
+        .wn-table {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 13px;
+        }
+        .wn-table th {
+          padding: 11px 14px;
+          text-align: left;
+          font-size: 11px;
+          font-weight: 800;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+          color: var(--text-muted, #78716c);
+          background: #faf7f2;
+          border-bottom: 1px solid var(--border-default, #e7e0d3);
+          white-space: nowrap;
+        }
+        .wn-table td {
+          padding: 13px 14px;
+          border-bottom: 1px solid var(--border-subtle, #f0eae0);
+          vertical-align: top;
+          color: var(--text-primary, #1c1917);
+        }
+        .wn-table tbody tr {
+          transition: background-color 140ms ease;
+        }
+        .wn-table tbody tr:hover {
+          background: #fcfaf6;
+        }
+        .wn-table tbody tr.is-editing-row {
+          background: #fffbeb;
+        }
+        .wn-table tbody tr.is-disabled-row {
+          opacity: 0.72;
+        }
+
+        .wn-status-stack {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 5px;
+        }
+        .wn-status-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 11px;
+          font-weight: 800;
+          white-space: nowrap;
+        }
+        .wn-status-pill .dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: currentColor;
+        }
+        .wn-status-pill.active { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+        .wn-status-pill.scheduled { background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; }
+        .wn-status-pill.expired { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+        .wn-status-pill.disabled { background: #f5f5f4; color: #57534e; border: 1px solid #e7e5e4; }
+
+        .wn-row-title-line {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+          margin-bottom: 3px;
+        }
+        .wn-row-title {
+          font-weight: 700;
+          font-size: 13.5px;
+          color: var(--text-primary, #1c1917);
+          word-break: break-word;
+        }
+        .wn-row-msg {
+          font-size: 12.5px;
+          color: var(--text-secondary, #44403c);
+          line-height: 1.45;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+          max-width: 520px;
+          word-break: break-word;
+        }
+        .wn-row-tags {
+          margin-top: 6px;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        .wn-mini-tag {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 7px;
+          border-radius: 6px;
+          font-size: 11px;
+          font-weight: 600;
+          background: #faf7f2;
+          border: 1px solid var(--border-default, #e7e0d3);
+          color: var(--text-secondary, #44403c);
+          max-width: 240px;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .wn-mini-tag svg { width: 11px; height: 11px; flex-shrink: 0; }
+        .wn-mini-tag.pin { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+        .wn-mini-tag.tv { background: #f0f9ff; border-color: #bae6fd; color: #0369a1; }
+        .wn-mini-tag.toast { background: #eef2ff; border-color: #c7d2fe; color: #4338ca; }
+
+        .wn-aud-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 4px 9px;
+          border-radius: 8px;
+          font-size: 11.5px;
+          font-weight: 700;
+          background: #faf7f2;
+          border: 1px solid var(--border-default, #e7e0d3);
+          color: var(--text-secondary, #44403c);
+          white-space: nowrap;
+        }
+        .wn-aud-chip svg { width: 13px; height: 13px; flex-shrink: 0; }
+        .wn-aud-chip.public { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+        .wn-aud-chip.guest { background: #f0f9ff; border-color: #7dd3fc; color: #0369a1; }
+        .wn-aud-chip.member { background: #eef2ff; border-color: #c7d2fe; color: #4338ca; }
+        .wn-aud-chip.vip { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+        .wn-aud-chip.free { background: #f5f5f4; border-color: #d6d3d1; color: #44403c; }
+        .wn-aud-chip.specific { background: #fdf2f8; border-color: #fbcfe8; color: #9d174d; }
+
+        .wn-pv-guest-footer {
+          padding: 9px 14px;
+          border-top: 1px solid rgba(15, 23, 42, 0.08);
+          background: rgba(79, 70, 229, 0.05);
+          color: #4338ca;
+          font-size: 11.5px;
+          font-weight: 700;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 6px;
+        }
+        .wn-preview-stage[data-preview-theme="dark"] .wn-pv-guest-footer {
+          border-top-color: rgba(255, 255, 255, 0.08);
+          background: rgba(99, 102, 241, 0.14);
+          color: #a5b4fc;
+        }
+
+        .wn-time-col {
+          font-size: 12px;
+          color: var(--text-secondary, #44403c);
+          line-height: 1.45;
+          white-space: nowrap;
+        }
+        .wn-time-sub {
+          font-size: 11px;
+          color: var(--text-muted, #78716c);
+        }
+
+        /* Action Icon Buttons */
+        .wn-actions {
+          display: inline-flex;
+          align-items: center;
+          justify-content: flex-end;
+          gap: 5px;
+        }
+        .wn-act-btn {
+          width: 31px;
+          height: 31px;
+          border-radius: 8px;
+          border: 1px solid var(--border-default, #e7e0d3);
+          background: #ffffff;
+          color: var(--text-secondary, #44403c);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: all 130ms ease;
+        }
+        .wn-act-btn svg { width: 14px; height: 14px; }
+        .wn-act-btn:hover:not(:disabled) {
+          transform: translateY(-1px);
+          border-color: #cbd5e1;
+          box-shadow: 0 3px 8px rgba(0, 0, 0, 0.06);
+        }
+        .wn-act-btn.is-on { background: #ecfdf5; border-color: #a7f3d0; color: #059669; }
+        .wn-act-btn.is-pinned { background: #fffbeb; border-color: #fcd34d; color: #b45309; }
+        .wn-act-btn.resend:hover { background: #eef2ff; border-color: #c7d2fe; color: #4f46e5; }
+        .wn-act-btn.edit:hover { background: #f0f9ff; border-color: #bae6fd; color: #0284c7; }
+        .wn-act-btn.delete:hover { background: #fff1f2; border-color: #fecdd3; color: #e11d48; }
+
+        /* Empty & Error States */
+        .wn-empty {
+          padding: 40px 20px;
+          text-align: center;
+          color: var(--text-muted, #78716c);
+        }
+        .wn-empty-icon {
+          width: 44px;
+          height: 44px;
+          margin: 0 auto 10px;
+          border-radius: 12px;
+          background: #faf7f2;
+          border: 1px solid var(--border-default, #e7e0d3);
+          color: var(--text-muted, #78716c);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .wn-empty-title {
+          font-size: 14.5px;
+          font-weight: 800;
+          color: var(--text-primary, #1c1917);
+          margin-bottom: 4px;
+        }
+        .wn-empty-sub {
+          font-size: 12.5px;
+          max-width: 420px;
+          margin: 0 auto 14px;
+        }
+
+        /* Mobile Card List (shown <= 768px) */
+        .wn-mobile-cards {
+          display: none;
+          padding: 12px;
+          gap: 10px;
+          flex-direction: column;
+        }
+        .wn-mcard {
+          border: 1px solid var(--border-default, #e7e0d3);
+          border-radius: 13px;
+          padding: 13px;
+          background: #ffffff;
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
+        .wn-mcard-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .wn-mcard-foot {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          padding-top: 8px;
+          border-top: 1px solid var(--border-subtle, #f0eae0);
+          flex-wrap: wrap;
+        }
+
+        /* ── Responsive Breakpoints ── */
+        @media (max-width: 1220px) {
+          .wn-workspace {
+            grid-template-columns: 1fr;
+          }
+          .wn-preview-col {
+            position: static;
+          }
+          .wn-tpl-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+          }
+        }
+        @media (max-width: 960px) {
+          .wn-kpi-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          .wn-tpl-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          .wn-type-grid,
+          .wn-audience-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+          .wn-toggles-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+        @media (max-width: 768px) {
+          .wn-table-wrap { display: none; }
+          .wn-mobile-cards { display: flex; }
+          .wn-field-row-2 { grid-template-columns: 1fr; }
+          .wn-search-wrap { min-width: 0; flex: 1; }
+          .wn-mgmt-search-group { width: 100%; }
+        }
+        @media (max-width: 520px) {
+          .wn-tpl-grid {
+            grid-template-columns: 1fr;
+          }
+          .wn-header-actions {
+            width: 100%;
+          }
+          .wn-header-actions .wn-btn {
+            flex: 1;
+          }
+          .wn-preview-controls {
+            flex-direction: column;
+            align-items: stretch;
+          }
+          .wn-seg-tabs {
+            width: 100%;
+            justify-content: space-between;
+          }
+          .wn-seg-btn {
+            flex: 1;
+            justify-content: center;
+            padding: 0 6px;
+            font-size: 11.5px;
+          }
+        }
+      </style>
+
+      <div class="wn-studio" id="webNotifStudioRoot" data-admin-prefix="<%= _adminPrefix %>">
+
+        <!-- 1. Studio Executive Header -->
+        <section class="wn-header">
+          <div class="wn-header-left">
+            <div class="wn-emblem" aria-hidden="true">
+              <i data-lucide="bell-ring"></i>
+            </div>
+            <div style="min-width:0;flex:1;">
+              <div class="wn-title-row">
+                <h1 class="wn-title">Thông Báo Web &amp; Broadcast Studio</h1>
+                <span class="wn-live-pill">
+                  <span class="wn-live-dot" aria-hidden="true"></span>
+                  <span>Socket.IO Realtime</span>
+                </span>
+              </div>
+              <p class="wn-subtitle">
+                Soạn thảo thông báo chuẩn thương hiệu với thư viện 9 mẫu 1 chạm, xem trước tức thì trên Chuông Header, Trang Hồ Sơ &amp; Mobile 390px và đẩy trực tiếp sang Chuông Smart TV.
+              </p>
+            </div>
+          </div>
+
+          <div class="wn-header-actions">
+            <button type="button" class="wn-btn wn-btn-secondary" id="wnBtnRefresh" onclick="window.WebNotificationsAdmin && window.WebNotificationsAdmin.refresh(true)">
+              <i data-lucide="refresh-cw"></i>
+              <span>Làm Mới</span>
+            </button>
+            <button type="button" class="wn-btn wn-btn-primary" id="wnBtnNewNotice" onclick="window.WebNotificationsAdmin && window.WebNotificationsAdmin.startNew()">
+              <i data-lucide="plus"></i>
+              <span>Soạn Thông Báo Mới</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 2. 4 Interactive KPI Metric Cards -->
+        <section class="wn-kpi-grid" aria-label="Thống kê thông báo web">
+          <button type="button" class="wn-kpi-card" data-kpi-filter="active" onclick="window.WebNotificationsAdmin && window.WebNotificationsAdmin.jumpFilter('active')">
+            <div class="wn-kpi-top">
+              <span class="wn-kpi-label">Đang hiển thị</span>
+              <span class="wn-kpi-icon emerald"><i data-lucide="radio"></i></span>
+            </div>
+            <div class="wn-kpi-value emerald" id="wnKpiActive">0</div>
+            <div class="wn-kpi-sub" id="wnKpiActiveSub">Đang chạy trực tiếp trên web</div>
+          </button>
+
+          <button type="button" class="wn-kpi-card" data-kpi-filter="pinned" onclick="window.WebNotificationsAdmin && window.WebNotificationsAdmin.jumpFilter('pinned')">
+            <div class="wn-kpi-top">
+              <span class="wn-kpi-label">Đang ghim</span>
+              <span class="wn-kpi-icon amber"><i data-lucide="pin"></i></span>
+            </div>
+            <div class="wn-kpi-value amber" id="wnKpiPinned">0</div>
+            <div class="wn-kpi-sub" id="wnKpiPinnedSub">Ưu tiên đầu Chuông &amp; Hồ sơ</div>
+          </button>
+
+          <button type="button" class="wn-kpi-card" data-kpi-filter="scheduled" onclick="window.WebNotificationsAdmin && window.WebNotificationsAdmin.jumpFilter('scheduled')">
+            <div class="wn-kpi-top">
+              <span class="wn-kpi-label">Hẹn giờ</span>
+              <span class="wn-kpi-icon indigo"><i data-lucide="clock"></i></span>
+            </div>
+            <div class="wn-kpi-value indigo" id="wnKpiScheduled">0</div>
+            <div class="wn-kpi-sub" id="wnKpiScheduledSub">Tự động phát khi đến giờ</div>
+          </button>
+
+          <button type="button" class="wn-kpi-card is-selected" data-kpi-filter="all" onclick="window.WebNotificationsAdmin && window.WebNotificationsAdmin.jumpFilter('all')">
+            <div class="wn-kpi-top">
+              <span class="wn-kpi-label">Tổng đã phát</span>
+              <span class="wn-kpi-icon sky"><i data-lucide="send"></i></span>
+            </div>
+            <div class="wn-kpi-value" id="wnKpiTotal">0</div>
+            <div class="wn-kpi-sub" id="wnKpiTotalSub">0 đã tắt · 0 hết hạn</div>
+          </button>
+        </section>
+
+        <!-- 3. 1-Click Template Gallery (9 Curated Vietnamese Templates) -->
+        <section class="wn-card" aria-label="Thư viện mẫu thông báo 1 chạm">
+          <div class="wn-card-head">
+            <div class="wn-card-title-group">
+              <div class="wn-card-icon amber">
+                <i data-lucide="sparkles"></i>
+              </div>
+              <div>
+                <h2 class="wn-card-title">Mẫu Thông Báo 1 Chạm (Template Gallery)</h2>
+                <p class="wn-card-desc">Chọn nhanh kịch bản phổ biến (Công khai, Khách chưa ĐN, Thành viên, App TV, VIP...) để điền sẵn nội dung &amp; xem trước ngay</p>
+              </div>
+            </div>
+            <span class="wn-tpl-status" id="wnActiveTemplatePill">
+              <i data-lucide="zap" style="width:13px;height:13px;"></i>
+              <span id="wnActiveTemplateText">10 mẫu sẵn sàng</span>
+            </span>
+          </div>
+          <div class="wn-card-body">
+            <div class="wn-tpl-grid" id="wnTemplateGallery">
+              <!-- Hydrated immediately by web-notifications-admin.js (backend templates + 9 local fallback) -->
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Two-Column Studio Workspace: Composer (Left) + Interactive Live Preview (Right) -->
+        <section class="wn-workspace" id="wnComposerWorkspace" aria-label="Không gian soạn thảo và xem trước thông báo">
+
+          <!-- LEFT: COMPOSER FORM -->
+          <div class="wn-card" id="wnComposerCard">
+            <div class="wn-card-head">
+              <div class="wn-card-title-group">
+                <div class="wn-card-icon">
+                  <i data-lucide="megaphone"></i>
+                </div>
+                <div>
+                  <h2 class="wn-card-title" id="wnComposerHeading">Soạn Thông Báo Mới</h2>
+                  <p class="wn-card-desc">Tùy biến phân loại, đối tượng hiển thị, nút CTA, lịch phát và đồng bộ đa nền tảng</p>
+                </div>
+              </div>
+              <button type="button" class="wn-btn wn-btn-secondary" id="wnBtnCancelEditTop" style="display:none;height:31px;padding:0 11px;font-size:12px;" onclick="window.WebNotificationsAdmin && window.WebNotificationsAdmin.cancelEdit()">
+                <i data-lucide="x"></i>
+                <span>Hủy sửa</span>
+              </button>
+            </div>
+
+            <div class="wn-card-body">
+              <div class="wn-edit-banner" id="wnEditModeBanner" role="status">
+                <div class="wn-edit-banner-left">
+                  <i data-lucide="pencil" style="width:15px;height:15px;flex-shrink:0;"></i>
+                  <span>Đang chỉnh sửa thông báo <code id="wnEditingIdLabel">ann_...</code></span>
+                </div>
+                <button type="button" class="wn-dur-btn" onclick="window.WebNotificationsAdmin && window.WebNotificationsAdmin.cancelEdit()">Tạo mới thay thế</button>
+              </div>
+
+              <form class="wn-form" id="wnComposerForm" onsubmit="event.preventDefault(); window.WebNotificationsAdmin && window.WebNotificationsAdmin.submitForm();">
+                <input type="hidden" id="wnFieldId" value="">
+                <input type="hidden" id="wnFieldTemplateKey" value="">
+                <input type="hidden" id="wnFieldType" value="system">
+                <input type="hidden" id="wnFieldAudience" value="public">
+
+                <!-- Category Type Pills -->
+                <div class="wn-field-group">
+                  <div class="wn-label-row">
+                    <label class="wn-label">Phân loại thông báo <span class="req">*</span></label>
+                    <span class="wn-hint">Tự động gán màu sắc &amp; biểu tượng trên Web</span>
+                  </div>
+                  <div class="wn-type-grid" id="wnTypePills" role="radiogroup" aria-label="Phân loại thông báo">
+                    <button type="button" class="wn-type-pill" data-type="tv_app" style="--pill-color:#0284c7;--pill-ring:rgba(2,132,199,0.18);">
+                      <i data-lucide="tv"></i><span>App Smart TV</span>
+                    </button>
+                    <button type="button" class="wn-type-pill" data-type="app_update" style="--pill-color:#7c3aed;--pill-ring:rgba(124,58,237,0.18);">
+                      <i data-lucide="download"></i><span>Bản Cập Nhật</span>
+                    </button>
+                    <button type="button" class="wn-type-pill" data-type="movie" style="--pill-color:#e11d48;--pill-ring:rgba(225,29,72,0.18);">
+                      <i data-lucide="film"></i><span>Phim Mới</span>
+                    </button>
+                    <button type="button" class="wn-type-pill" data-type="vip" style="--pill-color:#d97706;--pill-ring:rgba(217,119,6,0.2);">
+                      <i data-lucide="crown"></i><span>Ưu Đãi VIP</span>
+                    </button>
+                    <button type="button" class="wn-type-pill" data-type="shop" style="--pill-color:#db2777;--pill-ring:rgba(219,39,119,0.18);">
+                      <i data-lucide="shopping-bag"></i><span>Cửa Hàng</span>
+                    </button>
+                    <button type="button" class="wn-type-pill" data-type="community" style="--pill-color:#0ea5e9;--pill-ring:rgba(14,165,233,0.18);">
+                      <i data-lucide="message-circle"></i><span>Cộng Đồng</span>
+                    </button>
+                    <button type="button" class="wn-type-pill" data-type="coin" style="--pill-color:#ea580c;--pill-ring:rgba(234,88,12,0.18);">
+                      <i data-lucide="coins"></i><span>Xu &amp; Quà</span>
+                    </button>
+                    <button type="button" class="wn-type-pill is-active" data-type="system" style="--pill-color:#4f46e5;--pill-ring:rgba(79,70,229,0.18);">
+                      <i data-lucide="settings"></i><span>Hệ Thống</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Title + Custom Badge Label -->
+                <div class="wn-field-row-2">
+                  <div class="wn-field-group" style="grid-column: span 1;">
+                    <div class="wn-label-row">
+                      <label class="wn-label" for="wnInputTitle">Tiêu đề thông báo <span class="req">*</span></label>
+                      <span class="wn-counter" id="wnCounterTitle">0 / 140</span>
+                    </div>
+                    <input type="text" id="wnInputTitle" class="wn-input" maxlength="140" required placeholder="VD: Ra mắt APhim Smart TV 4K — Quét QR đăng nhập trong 3 giây!" autocomplete="off">
+                  </div>
+
+                  <div class="wn-field-group">
+                    <div class="wn-label-row">
+                      <label class="wn-label" for="wnInputBadge">Nhãn Badge tùy chỉnh</label>
+                      <span class="wn-counter" id="wnCounterBadge">0 / 24</span>
+                    </div>
+                    <input type="text" id="wnInputBadge" class="wn-input" maxlength="24" placeholder="VD: APP SMART TV (để trống lấy mặc định)" autocomplete="off">
+                  </div>
+                </div>
+
+                <!-- Short Message (Bell Dropdown) -->
+                <div class="wn-field-group">
+                  <div class="wn-label-row">
+                    <label class="wn-label" for="wnInputMessage">Nội dung ngắn (Chuông Header · xem trước 2 dòng) <span class="req">*</span></label>
+                    <span class="wn-counter" id="wnCounterMessage">0 / 320</span>
+                  </div>
+                  <textarea id="wnInputMessage" class="wn-textarea" rows="2" maxlength="320" required placeholder="Nhập tóm tắt súc tích, rõ ràng để hiển thị gọn đẹp ngay trong Chuông Header..."></textarea>
+                </div>
+
+                <!-- Detailed Content (/profile?tab=notifications) -->
+                <div class="wn-field-group">
+                  <div class="wn-label-row">
+                    <label class="wn-label" for="wnInputDetail">Nội dung chi tiết (Trang Thông Báo &amp; Hộp thoại xem đầy đủ)</label>
+                    <span class="wn-counter" id="wnCounterDetail">0 / 2500</span>
+                  </div>
+                  <textarea id="wnInputDetail" class="wn-textarea" rows="3" maxlength="2500" placeholder="Tùy chọn: Mô tả chi tiết tính năng mới, hướng dẫn cài đặt, điều kiện ưu đãi hoặc mốc thời gian bảo trì..."></textarea>
+                </div>
+
+                <!-- Link & CTA Label -->
+                <div class="wn-field-row-2">
+                  <div class="wn-field-group">
+                    <div class="wn-label-row">
+                      <label class="wn-label" for="wnInputLink"><i data-lucide="link-2" style="width:13px;height:13px;"></i> Liên kết đích</label>
+                      <span class="wn-hint">Chỉ cho phép <code>/...</code> hoặc <code>https://...</code></span>
+                    </div>
+                    <input type="text" id="wnInputLink" class="wn-input" maxlength="400" placeholder="/tai-app hoặc https://t.me/..." autocomplete="off">
+                    <div class="wn-hint is-error" id="wnLinkError" style="display:none;"></div>
+                    <div class="wn-quick-routes" aria-label="Gợi ý đường dẫn nhanh">
+                      <button type="button" class="wn-route-chip" data-quick-link="/tai-app" data-quick-cta="Tải App Ngay">/tai-app</button>
+                      <button type="button" class="wn-route-chip" data-quick-link="/mua-vip" data-quick-cta="Nâng Cấp VIP">/mua-vip</button>
+                      <button type="button" class="wn-route-chip" data-quick-link="/profile?tab=shop" data-quick-cta="Xem Cửa Hàng">/profile?tab=shop</button>
+                      <button type="button" class="wn-route-chip" data-quick-link="/profile?tab=quests" data-quick-cta="Nhận Quà Ngay">/profile?tab=quests</button>
+                      <button type="button" class="wn-route-chip" data-quick-link="https://t.me/+VsCfrulXuXw1NTE9" data-quick-cta="Vào Nhóm Telegram">Telegram</button>
+                      <button type="button" class="wn-route-chip" data-quick-link="/phim/" data-quick-cta="Xem Phim Ngay">/phim/</button>
+                    </div>
+                  </div>
+
+                  <div class="wn-field-group">
+                    <div class="wn-label-row">
+                      <label class="wn-label" for="wnInputCta">Nhãn nút hành động (CTA)</label>
+                      <span class="wn-counter" id="wnCounterCta">0 / 40</span>
+                    </div>
+                    <input type="text" id="wnInputCta" class="wn-input" maxlength="40" placeholder="VD: Tải App TV Ngay, Khám Phá Ngay..." autocomplete="off">
+                    <div class="wn-hint">Hiển thị làm nút bấm dẫn người xem tới trang đích khi có liên kết.</div>
+                  </div>
+                </div>
+
+                <!-- Target Audience (6-tier Guest + Member) -->
+                <div class="wn-field-group">
+                  <div class="wn-label-row">
+                    <label class="wn-label">Đối tượng nhận thông báo (6 cấp Khách &amp; Thành viên)</label>
+                    <span class="wn-hint">Tách biệt an toàn giữa Khách chưa ĐN và Thành viên</span>
+                  </div>
+                  <div class="wn-audience-grid" id="wnAudiencePills" role="radiogroup" aria-label="Đối tượng nhận thông báo">
+                    <button type="button" class="wn-audience-btn is-active" data-audience="public" aria-checked="true">
+                      <span class="wn-audience-title"><i data-lucide="globe"></i> Công khai</span>
+                      <span class="wn-audience-sub">Khách chưa ĐN + Thành viên</span>
+                    </button>
+                    <button type="button" class="wn-audience-btn" data-audience="guest" aria-checked="false">
+                      <span class="wn-audience-title"><i data-lucide="user-plus"></i> Chỉ Khách chưa ĐN</span>
+                      <span class="wn-audience-sub">Chỉ hiện cho khách vãng lai</span>
+                    </button>
+                    <button type="button" class="wn-audience-btn" data-audience="all" aria-checked="false">
+                      <span class="wn-audience-title"><i data-lucide="users"></i> Thành viên đã ĐN</span>
+                      <span class="wn-audience-sub">Mọi tài khoản đã đăng nhập</span>
+                    </button>
+                    <button type="button" class="wn-audience-btn" data-audience="vip" aria-checked="false">
+                      <span class="wn-audience-title"><i data-lucide="crown"></i> Chỉ Thành viên VIP</span>
+                      <span class="wn-audience-sub">Tài khoản đang có gói VIP</span>
+                    </button>
+                    <button type="button" class="wn-audience-btn" data-audience="free" aria-checked="false">
+                      <span class="wn-audience-title"><i data-lucide="user"></i> Tài khoản thường (Free)</span>
+                      <span class="wn-audience-sub">Thành viên chưa nâng cấp VIP</span>
+                    </button>
+                    <button type="button" class="wn-audience-btn" data-audience="specific_users" aria-checked="false">
+                      <span class="wn-audience-title"><i data-lucide="user-check"></i> Gửi riêng theo User ID</span>
+                      <span class="wn-audience-sub">Chỉ định danh sách ID</span>
+                    </button>
+                  </div>
+
+                  <div class="wn-specific-users-box" id="wnSpecificUsersBox">
+                    <div class="wn-label-row" style="margin-bottom:6px;">
+                      <label class="wn-label" for="wnInputTargetUserIds">Danh sách User ID nhận thông báo</label>
+                      <span class="wn-counter" id="wnTargetUsersCount">0 User ID</span>
+                    </div>
+                    <input type="text" id="wnInputTargetUserIds" class="wn-input" placeholder="Nhập User ID cách nhau bằng dấu phẩy hoặc khoảng trắng (VD: 8f9a1b..., 3c4d2e...)" autocomplete="off">
+                    <div class="wn-hint" style="margin-top:4px;">Hỗ trợ UUID Supabase hoặc User ID nội bộ; gửi sự kiện realtime trực tiếp tới từng tài khoản.</div>
+                  </div>
+                </div>
+
+                <!-- Delivery Toggles -->
+                <div class="wn-field-group">
+                  <label class="wn-label">Kênh đẩy &amp; Ưu tiên hiển thị</label>
+                  <div class="wn-toggles-grid">
+                    <label class="wn-toggle-card" id="wnToggleCardPin" for="wnChkPinned">
+                      <div class="wn-toggle-copy">
+                        <div class="wn-toggle-title"><i data-lucide="pin" style="color:#d97706;"></i> Ghim đầu danh sách</div>
+                        <div class="wn-toggle-desc">Luôn giữ ở vị trí trên cùng Chuông &amp; Hồ sơ</div>
+                      </div>
+                      <span class="wn-switch">
+                        <input type="checkbox" id="wnChkPinned">
+                        <span class="wn-switch-track"></span>
+                      </span>
+                    </label>
+
+                    <label class="wn-toggle-card is-checked" id="wnToggleCardToast" for="wnChkToast">
+                      <div class="wn-toggle-copy">
+                        <div class="wn-toggle-title"><i data-lucide="zap" style="color:#4f46e5;"></i> Hiện Toast realtime</div>
+                        <div class="wn-toggle-desc">Đẩy thông báo nổi ngay lập tức qua Socket.IO</div>
+                      </div>
+                      <span class="wn-switch">
+                        <input type="checkbox" id="wnChkToast" checked>
+                        <span class="wn-switch-track"></span>
+                      </span>
+                    </label>
+
+                    <label class="wn-toggle-card" id="wnToggleCardTv" for="wnChkSyncTv">
+                      <div class="wn-toggle-copy">
+                        <div class="wn-toggle-title"><i data-lucide="tv" style="color:#0284c7;"></i> Đồng bộ Chuông Smart TV</div>
+                        <div class="wn-toggle-desc">Đẩy song song sang ứng dụng APhim TV</div>
+                      </div>
+                      <span class="wn-switch">
+                        <input type="checkbox" id="wnChkSyncTv">
+                        <span class="wn-switch-track"></span>
+                      </span>
+                    </label>
+                  </div>
+                </div>
+
+                <!-- Optional Schedule -->
+                <div class="wn-schedule-box">
+                  <div class="wn-schedule-top">
+                    <label class="wn-label"><i data-lucide="calendar" style="width:14px;height:14px;color:#4f46e5;"></i> Hẹn giờ &amp; Tự động hết hạn (Tùy chọn)</label>
+                    <div class="wn-quick-dur-group">
+                      <button type="button" class="wn-dur-btn" onclick="window.WebNotificationsAdmin && window.WebNotificationsAdmin.setQuickExpiry(24)">+24 giờ</button>
+                      <button type="button" class="wn-dur-btn" onclick="window.WebNotificationsAdmin && window.WebNotificationsAdmin.setQuickExpiry(72)">+3 ngày</button>
+                      <button type="button" class="wn-dur-btn" onclick="window.WebNotificationsAdmin && window.WebNotificationsAdmin.setQuickExpiry(168)">+7 ngày</button>
+                      <button type="button" class="wn-dur-btn" onclick="window.WebNotificationsAdmin && window.WebNotificationsAdmin.setQuickExpiry(720)">+30 ngày</button>
+                      <button type="button" class="wn-dur-btn" onclick="window.WebNotificationsAdmin && window.WebNotificationsAdmin.clearSchedule()">Xóa lịch</button>
+                    </div>
+                  </div>
+                  <div class="wn-field-row-2">
+                    <div class="wn-field-group">
+                      <label class="wn-label" for="wnInputStartsAt" style="font-size:11.5px;">Bắt đầu hiển thị (để trống = phát ngay)</label>
+                      <input type="datetime-local" id="wnInputStartsAt" class="wn-input">
+                    </div>
+                    <div class="wn-field-group">
+                      <label class="wn-label" for="wnInputExpiresAt" style="font-size:11.5px;">Tự động hết hạn (để trống = không giới hạn)</label>
+                      <input type="datetime-local" id="wnInputExpiresAt" class="wn-input">
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Submit Footer -->
+                <div class="wn-composer-footer">
+                  <label class="wn-active-inline" for="wnChkActive">
+                    <span class="wn-switch">
+                      <input type="checkbox" id="wnChkActive" checked>
+                      <span class="wn-switch-track"></span>
+                    </span>
+                    <span id="wnActiveStateLabel">Kích hoạt hiển thị ngay sau khi lưu</span>
+                  </label>
+
+                  <div class="wn-submit-actions">
+                    <button type="button" class="wn-btn wn-btn-secondary" id="wnBtnResetComposer" onclick="window.WebNotificationsAdmin && window.WebNotificationsAdmin.resetComposer()">
+                      <i data-lucide="rotate-ccw"></i>
+                      <span id="wnResetBtnText">Làm mới form</span>
+                    </button>
+                    <button type="submit" class="wn-btn wn-btn-primary" id="wnBtnSubmit">
+                      <i data-lucide="send"></i>
+                      <span id="wnSubmitBtnText">Phát Thông Báo Ngay</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- RIGHT: STICKY INTERACTIVE LIVE PREVIEW -->
+          <aside class="wn-card wn-preview-col" aria-label="Xem trước thông báo trực tiếp">
+            <div class="wn-card-head">
+              <div class="wn-card-title-group">
+                <div class="wn-card-icon emerald">
+                  <i data-lucide="eye"></i>
+                </div>
+                <div>
+                  <h2 class="wn-card-title">Xem Trước Trực Tiếp (Live Preview)</h2>
+                  <p class="wn-card-desc">Mô phỏng chuẩn xác giao diện người xem trước khi phát sóng</p>
+                </div>
+              </div>
+              <span class="wn-aud-chip public" id="wnPreviewAudBadge"><i data-lucide="globe"></i> Công khai · Khách + TV</span>
+            </div>
+
+            <div class="wn-preview-controls">
+              <div class="wn-seg-tabs" id="wnPreviewModeTabs" role="tablist" aria-label="Chế độ xem trước">
+                <button type="button" class="wn-seg-btn is-active" role="tab" aria-selected="true" data-preview-mode="bell">
+                  <i data-lucide="bell"></i><span>Chuông Header</span>
+                </button>
+                <button type="button" class="wn-seg-btn" role="tab" aria-selected="false" data-preview-mode="profile">
+                  <i data-lucide="layout-list"></i><span>Trang Thông Báo</span>
+                </button>
+                <button type="button" class="wn-seg-btn" role="tab" aria-selected="false" data-preview-mode="mobile">
+                  <i data-lucide="smartphone"></i><span>Mobile 390px</span>
+                </button>
+              </div>
+
+              <div class="wn-theme-toggle" id="wnPreviewThemeToggle" role="group" aria-label="Giao diện Sáng hoặc Tối">
+                <button type="button" class="wn-theme-btn is-active" data-preview-theme="light" title="Xem trên nền Sáng">
+                  <i data-lucide="sun"></i><span>Sáng</span>
+                </button>
+                <button type="button" class="wn-theme-btn" data-preview-theme="dark" title="Xem trên nền Tối">
+                  <i data-lucide="moon"></i><span>Tối</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="wn-preview-stage" id="wnPreviewStage" data-preview-theme="light">
+              <!-- Rendered live by web-notifications-admin.js -->
+            </div>
+
+            <div class="wn-preview-meta" id="wnPreviewMeta">
+              <!-- Live summary chips rendered by web-notifications-admin.js -->
+            </div>
+          </aside>
+        </section>
+
+        <!-- 5. Bottom Management Table / Responsive Card List -->
+        <section class="wn-card" id="wnManagementSection" aria-label="Danh sách quản lý thông báo web">
+          <div class="wn-card-head">
+            <div class="wn-card-title-group">
+              <div class="wn-card-icon">
+                <i data-lucide="layout-list"></i>
+              </div>
+              <div>
+                <h2 class="wn-card-title">Quản Lý Thông Báo Đã Tạo</h2>
+                <p class="wn-card-desc">Bật/tắt tức thì, ghim lên đầu, phát lại realtime qua Socket.IO hoặc chỉnh sửa trực tiếp trên Studio</p>
+              </div>
+            </div>
+            <span class="wn-hint" id="wnListSummaryText">Đang tải dữ liệu...</span>
+          </div>
+
+          <div class="wn-mgmt-toolbar">
+            <div class="wn-filter-tabs" id="wnFilterTabs" role="tablist" aria-label="Lọc trạng thái thông báo">
+              <button type="button" class="wn-filter-tab is-active" data-filter="all">
+                <span>Tất cả</span> <span class="wn-tab-count" id="wnCountAll">0</span>
+              </button>
+              <button type="button" class="wn-filter-tab" data-filter="active">
+                <span>Đang chạy</span> <span class="wn-tab-count" id="wnCountActive">0</span>
+              </button>
+              <button type="button" class="wn-filter-tab" data-filter="pinned">
+                <span>Đang ghim</span> <span class="wn-tab-count" id="wnCountPinned">0</span>
+              </button>
+              <button type="button" class="wn-filter-tab" data-filter="scheduled">
+                <span>Hẹn giờ</span> <span class="wn-tab-count" id="wnCountScheduled">0</span>
+              </button>
+              <button type="button" class="wn-filter-tab" data-filter="inactive">
+                <span>Đã tắt / Hết hạn</span> <span class="wn-tab-count" id="wnCountInactive">0</span>
+              </button>
+            </div>
+
+            <div class="wn-mgmt-search-group">
+              <div class="wn-search-wrap">
+                <i data-lucide="search"></i>
+                <input type="text" id="wnSearchInput" class="wn-search-input" placeholder="Tìm tiêu đề, nội dung, nhãn, link..." autocomplete="off">
+              </div>
+              <select id="wnTypeFilterSelect" class="wn-type-filter-select" aria-label="Lọc theo phân loại">
+                <option value="all">Mọi phân loại</option>
+                <option value="tv_app">App Smart TV</option>
+                <option value="app_update">Bản Cập Nhật</option>
+                <option value="movie">Phim Mới</option>
+                <option value="vip">Ưu Đãi VIP</option>
+                <option value="shop">Cửa Hàng</option>
+                <option value="community">Cộng Đồng</option>
+                <option value="coin">Xu &amp; Quà</option>
+                <option value="system">Hệ Thống</option>
+              </select>
+              <select id="wnAudienceFilterSelect" class="wn-type-filter-select" aria-label="Lọc theo đối tượng nhận">
+                <option value="all_audiences">Mọi đối tượng</option>
+                <option value="public">Công khai (Khách + TV)</option>
+                <option value="guest">Chỉ Khách chưa ĐN</option>
+                <option value="all">Thành viên đã ĐN</option>
+                <option value="vip">Chỉ Thành viên VIP</option>
+                <option value="free">Tài khoản thường (Free)</option>
+                <option value="specific_users">Gửi riêng User ID</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Desktop Data Table -->
+          <div class="wn-table-wrap">
+            <table class="wn-table">
+              <thead>
+                <tr>
+                  <th style="width:15%;">TRẠNG THÁI &amp; LOẠI</th>
+                  <th style="width:41%;">NỘI DUNG THÔNG BÁO</th>
+                  <th style="width:13%;">ĐỐI TƯỢNG</th>
+                  <th style="width:15%;">LỊCH PHÁT &amp; TẠO LÚC</th>
+                  <th style="width:16%;text-align:right;">THAO TÁC</th>
+                </tr>
+              </thead>
+              <tbody id="wnTableBody">
+                <% for (let i = 0; i < 4; i++) { %>
+                <tr class="skeleton-row">
+                  <td><span class="skeleton-bar sm"></span></td>
+                  <td><span class="skeleton-bar lg"></span></td>
+                  <td><span class="skeleton-bar sm"></span></td>
+                  <td><span class="skeleton-bar md"></span></td>
+                  <td style="text-align:right;"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>
+                </tr>
+                <% } %>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Mobile Adaptive Card List -->
+          <div class="wn-mobile-cards" id="wnMobileCards"></div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Dedicated Web Notifications Studio Controller -->
+<script src="/js/admin/web-notifications-admin.js?v=20261217notif2" defer></script>
+
+<!-- Shared Admin Shell Partials -->
+<%- include('partials/drawer') %>
+<%- include('partials/cmd_palette') %>
+<%- include('partials/lock_modal') %>
+<%- include('partials/scripts') %>

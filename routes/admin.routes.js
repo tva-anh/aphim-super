@@ -1922,11 +1922,12 @@ router.put('/users/:id/grant-vip', requireAdmin, async (req, res) => {
             const UserNotification = require('../models/UserNotification');
             const newNotif = {
                 id: 'admin_vip_' + Date.now(),
-                title: 'Nâng Cấp VIP Thành Công',
-                message: `Bạn vừa được Ban Quản Trị kích hoạt gói VIP ${plan} (${days} ngày). Tận hưởng thế giới phim 4K UltraHD đỉnh cao!`,
-                detail: `Gói VIP: ${plan} - Thời hạn: ${days} ngày. Kích hoạt lúc: ${new Date().toLocaleString('vi-VN')}`,
+                title: `Kích Hoạt Gói VIP ${plan}`,
+                message: `Ban Quản Trị đã kích hoạt gói VIP ${plan} (${days} ngày) cho tài khoản của bạn.`,
+                detail: `Gói VIP: ${plan} • Thời hạn: ${days} ngày • Kích hoạt lúc: ${new Date().toLocaleString('vi-VN')}. Chúc bạn xem phim 4K UltraHD mượt mà!`,
                 type: 'vip',
-                link: '/profile?tab=notifications',
+                cta_label: 'Xem quyền lợi VIP',
+                link: '/mua-vip',
                 createdAt: new Date().toISOString(),
                 read: false,
                 isRead: false
@@ -2126,8 +2127,8 @@ router.put('/users/:id/full-profile', requireAdmin, async (req, res) => {
             const diff = parseInt(xu, 10) - profile.xu;
             try {
                 const UserNotification = require('../models/UserNotification');
-                const notifTitle = diff > 0 ? 'Cộng Xu Từ Quản Trị Viên' : 'Điều Chỉnh Số Dư Xu';
-                const notifMsg = `Tài khoản của bạn vừa được ${diff > 0 ? 'cộng +' : 'trừ -'}${Math.abs(diff).toLocaleString()} Xu bởi Ban Quản Trị. Số dư mới: ${parseInt(xu, 10).toLocaleString()} Xu.`;
+                const notifTitle = diff > 0 ? `Cộng +${Math.abs(diff).toLocaleString('vi-VN')} Xu` : `Điều Chỉnh Số Dư Xu`;
+                const notifMsg = `Ban Quản Trị đã ${diff > 0 ? 'cộng +' : 'trừ -'}${Math.abs(diff).toLocaleString('vi-VN')} Xu. Số dư hiện tại: ${parseInt(xu, 10).toLocaleString('vi-VN')} Xu.`;
                 const newNotif = {
                     id: 'admin_xu_' + Date.now(),
                     title: notifTitle,
@@ -2135,7 +2136,8 @@ router.put('/users/:id/full-profile', requireAdmin, async (req, res) => {
                     detail: notifMsg,
                     type: 'coin',
                     amount: diff,
-                    link: '/profile?tab=notifications',
+                    cta_label: 'Mở cửa hàng',
+                    link: '/profile?tab=shop',
                     createdAt: new Date().toISOString(),
                     read: false,
                     isRead: false
@@ -2229,8 +2231,8 @@ router.put('/users/:id/gamification', requireAdmin, async (req, res) => {
             const diff = parseInt(xu, 10) - profile.xu;
             try {
                 const UserNotification = require('../models/UserNotification');
-                const notifTitle = diff > 0 ? 'Cộng Xu Từ Quản Trị Viên' : 'Điều Chỉnh Số Dư Xu';
-                const notifMsg = `Tài khoản của bạn vừa được ${diff > 0 ? 'cộng +' : 'trừ -'}${Math.abs(diff).toLocaleString()} Xu bởi Ban Quản Trị. Số dư mới: ${parseInt(xu, 10).toLocaleString()} Xu.`;
+                const notifTitle = diff > 0 ? `Cộng +${Math.abs(diff).toLocaleString('vi-VN')} Xu` : `Điều Chỉnh Số Dư Xu`;
+                const notifMsg = `Ban Quản Trị đã ${diff > 0 ? 'cộng +' : 'trừ -'}${Math.abs(diff).toLocaleString('vi-VN')} Xu. Số dư hiện tại: ${parseInt(xu, 10).toLocaleString('vi-VN')} Xu.`;
                 const newNotif = {
                     id: 'admin_xu_' + Date.now(),
                     title: notifTitle,
@@ -2238,7 +2240,8 @@ router.put('/users/:id/gamification', requireAdmin, async (req, res) => {
                     detail: notifMsg,
                     type: 'coin',
                     amount: diff,
-                    link: '/profile?tab=notifications',
+                    cta_label: 'Mở cửa hàng',
+                    link: '/profile?tab=shop',
                     createdAt: new Date().toISOString(),
                     read: false,
                     isRead: false

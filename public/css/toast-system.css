@@ -1,0 +1,685 @@
+/* ==========================================================================
+   APhim Super — Flagship Liquid-Glass Toast & Floating Notification System
+   Inspired by Apple iOS 26 / Sonner / Linear
+   Supports Dark Mode (Smoked Crystal) & Light Mode (Frosted Pearl Porcelain)
+   ========================================================================== */
+
+/* ── 1. Primary Global Toast Stack (#ap-toast-container) ── */
+#ap-toast-container,
+.ap-toast-container {
+    position: fixed;
+    top: 80px;
+    right: 20px;
+    z-index: 999999;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    width: auto;
+    max-width: 356px;
+    pointer-events: none;
+    box-sizing: border-box;
+}
+
+/* ── 2. Flagship Liquid-Glass Toast Card (.ap-toast-card) ── */
+.ap-toast-card {
+    --ap-toast-accent: #38BDF8;
+    --ap-toast-icon-bg: rgba(56, 189, 248, 0.14);
+    --ap-toast-icon-border: rgba(56, 189, 248, 0.28);
+
+    pointer-events: auto;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: auto;
+    min-width: 260px;
+    max-width: 356px;
+    padding: 10px 12px 11px;
+    border-radius: 14px;
+    box-sizing: border-box;
+
+    /* Dark Mode: Translucent Smoked Crystal Mirror Glass */
+    background:
+        linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%),
+        rgba(15, 19, 28, 0.78);
+    backdrop-filter: blur(26px) saturate(185%) brightness(1.06);
+    -webkit-backdrop-filter: blur(26px) saturate(185%) brightness(1.06);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.24),
+        0 14px 36px rgba(0, 0, 0, 0.44);
+    color: #F8FAFC;
+    font-family: 'Be Vietnam Pro', 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+
+    /* Spring Entrance / Exit Motion */
+    opacity: 0;
+    transform: translate3d(18px, -4px, 0) scale(0.96);
+    transition:
+        opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+    will-change: transform, opacity;
+}
+
+/* Guarantee zero legacy left stripe pseudo-elements */
+.ap-toast-card::before,
+.ap-toast::before {
+    content: none !important;
+    display: none !important;
+}
+
+.ap-toast-card.is-visible,
+.ap-toast-card.show {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+}
+
+.ap-toast-card.is-leaving {
+    opacity: 0;
+    transform: translate3d(18px, -4px, 0) scale(0.95);
+    pointer-events: none;
+    transition:
+        opacity 0.22s cubic-bezier(0.4, 0, 1, 1),
+        transform 0.24s cubic-bezier(0.4, 0, 1, 1);
+}
+
+.ap-toast-card.is-clickable {
+    cursor: pointer;
+}
+
+.ap-toast-card.is-clickable:hover {
+    border-color: rgba(255, 255, 255, 0.26);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.30),
+        0 16px 40px rgba(0, 0, 0, 0.52);
+}
+
+/* ── 3. Semantic Accents — Dark Mode ── */
+.ap-toast-card.ap-toast--info,
+.ap-toast-card.ap-toast-info {
+    --ap-toast-accent: #38BDF8;
+    --ap-toast-icon-bg: rgba(56, 189, 248, 0.14);
+    --ap-toast-icon-border: rgba(56, 189, 248, 0.28);
+}
+
+.ap-toast-card.ap-toast--promo,
+.ap-toast-card.ap-toast-promo,
+.ap-toast-card.ap-toast--coin,
+.ap-toast-card.ap-toast-coin,
+.ap-toast-card.ap-toast--levelup,
+.ap-toast-card.ap-toast-levelup {
+    --ap-toast-accent: #F5C451;
+    --ap-toast-icon-bg: rgba(245, 196, 81, 0.15);
+    --ap-toast-icon-border: rgba(245, 196, 81, 0.30);
+}
+
+.ap-toast-card.ap-toast--success,
+.ap-toast-card.ap-toast-success,
+.ap-toast-card.ap-toast--reward,
+.ap-toast-card.ap-toast-reward {
+    --ap-toast-accent: #22C55E;
+    --ap-toast-icon-bg: rgba(34, 197, 94, 0.14);
+    --ap-toast-icon-border: rgba(34, 197, 94, 0.28);
+}
+
+.ap-toast-card.ap-toast--warning,
+.ap-toast-card.ap-toast-warning {
+    --ap-toast-accent: #F59E0B;
+    --ap-toast-icon-bg: rgba(245, 158, 11, 0.15);
+    --ap-toast-icon-border: rgba(245, 158, 11, 0.30);
+}
+
+.ap-toast-card.ap-toast--error,
+.ap-toast-card.ap-toast-error {
+    --ap-toast-accent: #F43F5E;
+    --ap-toast-icon-bg: rgba(244, 63, 94, 0.15);
+    --ap-toast-icon-border: rgba(244, 63, 94, 0.30);
+}
+
+/* ── 4. Light Mode (html.light-mode) — Frosted Pearl Porcelain Glass ── */
+html.light-mode .ap-toast-card {
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.94) 0%, rgba(250, 248, 245, 0.88) 100%);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid rgba(15, 23, 42, 0.09);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.98),
+        0 12px 32px rgba(15, 23, 42, 0.13),
+        0 2px 6px rgba(15, 23, 42, 0.05);
+    color: #0F172A;
+}
+
+html.light-mode .ap-toast-card.is-clickable:hover {
+    border-color: rgba(15, 23, 42, 0.16);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 1),
+        0 14px 36px rgba(15, 23, 42, 0.16),
+        0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+html.light-mode .ap-toast-card.ap-toast--info,
+html.light-mode .ap-toast-card.ap-toast-info {
+    --ap-toast-accent: #0284C7;
+    --ap-toast-icon-bg: rgba(2, 132, 199, 0.10);
+    --ap-toast-icon-border: rgba(2, 132, 199, 0.22);
+}
+
+html.light-mode .ap-toast-card.ap-toast--promo,
+html.light-mode .ap-toast-card.ap-toast-promo,
+html.light-mode .ap-toast-card.ap-toast--coin,
+html.light-mode .ap-toast-card.ap-toast-coin,
+html.light-mode .ap-toast-card.ap-toast--levelup,
+html.light-mode .ap-toast-card.ap-toast-levelup {
+    --ap-toast-accent: #D97706;
+    --ap-toast-icon-bg: rgba(217, 119, 6, 0.10);
+    --ap-toast-icon-border: rgba(217, 119, 6, 0.24);
+}
+
+html.light-mode .ap-toast-card.ap-toast--success,
+html.light-mode .ap-toast-card.ap-toast-success,
+html.light-mode .ap-toast-card.ap-toast--reward,
+html.light-mode .ap-toast-card.ap-toast-reward {
+    --ap-toast-accent: #16A34A;
+    --ap-toast-icon-bg: rgba(22, 163, 74, 0.10);
+    --ap-toast-icon-border: rgba(22, 163, 74, 0.22);
+}
+
+html.light-mode .ap-toast-card.ap-toast--warning,
+html.light-mode .ap-toast-card.ap-toast-warning {
+    --ap-toast-accent: #D97706;
+    --ap-toast-icon-bg: rgba(217, 119, 6, 0.11);
+    --ap-toast-icon-border: rgba(217, 119, 6, 0.24);
+}
+
+html.light-mode .ap-toast-card.ap-toast--error,
+html.light-mode .ap-toast-card.ap-toast-error {
+    --ap-toast-accent: #E11D48;
+    --ap-toast-icon-bg: rgba(225, 29, 72, 0.10);
+    --ap-toast-icon-border: rgba(225, 29, 72, 0.22);
+}
+
+/* ── 5. Compact Semantic Icon Orb (28x28px) ── */
+.ap-toast-card .ap-toast-icon,
+.ap-toast-card .ap-toast-icon-wrap {
+    position: relative;
+    z-index: 2;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: var(--ap-toast-icon-bg);
+    border: 1px solid var(--ap-toast-icon-border);
+    color: var(--ap-toast-accent);
+    box-sizing: border-box;
+}
+
+.ap-toast-card .ap-toast-icon svg,
+.ap-toast-card .ap-toast-icon-wrap svg {
+    width: 15px;
+    height: 15px;
+    display: block;
+    flex-shrink: 0;
+}
+
+/* ── 6. Clean Typography ── */
+.ap-toast-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    position: relative;
+    z-index: 2;
+}
+
+.ap-toast-kicker {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1.5;
+    padding-top: 2px;
+    margin-top: -2px;
+    text-transform: uppercase;
+    color: rgba(226, 232, 240, 0.68);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+html.light-mode .ap-toast-kicker {
+    color: #64748B;
+}
+
+.ap-toast-msg {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    padding-top: 1px;
+    margin-top: -1px;
+    color: rgba(248, 250, 252, 0.96);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+}
+
+html.light-mode .ap-toast-msg {
+    color: #0F172A;
+}
+
+.ap-toast-msg strong,
+.ap-toast-msg b {
+    font-weight: 700;
+    color: inherit;
+}
+
+/* ── 7. Coin Delta Badge (.ap-toast-coin) ── */
+.ap-toast-coin {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    position: relative;
+    z-index: 2;
+}
+
+.ap-toast-coin span {
+    font-size: 9.5px;
+    font-weight: 700;
+    opacity: 0.85;
+}
+
+.ap-toast-coin.is-plus {
+    background: rgba(34, 197, 94, 0.16);
+    border: 1px solid rgba(34, 197, 94, 0.30);
+    color: #4ADE80;
+}
+
+.ap-toast-coin.is-minus {
+    background: rgba(244, 63, 94, 0.16);
+    border: 1px solid rgba(244, 63, 94, 0.30);
+    color: #FB7185;
+}
+
+html.light-mode .ap-toast-coin.is-plus {
+    background: rgba(22, 163, 74, 0.10);
+    border-color: rgba(22, 163, 74, 0.24);
+    color: #15803D;
+}
+
+html.light-mode .ap-toast-coin.is-minus {
+    background: rgba(225, 29, 72, 0.10);
+    border-color: rgba(225, 29, 72, 0.24);
+    color: #BE123C;
+}
+
+/* ── 8. Subtle Close Button (22x22px) ── */
+.ap-toast-card .ap-toast-close {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    margin: 0 -2px 0 2px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: rgba(226, 232, 240, 0.52);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    z-index: 2;
+    transition: background 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.ap-toast-card .ap-toast-close svg {
+    width: 12px;
+    height: 12px;
+    display: block;
+}
+
+.ap-toast-card .ap-toast-close:hover {
+    background: rgba(255, 255, 255, 0.11);
+    color: #F8FAFC;
+}
+
+.ap-toast-card .ap-toast-close:active {
+    transform: scale(0.92);
+}
+
+html.light-mode .ap-toast-card .ap-toast-close {
+    color: rgba(15, 23, 42, 0.42);
+}
+
+html.light-mode .ap-toast-card .ap-toast-close:hover {
+    background: rgba(15, 23, 42, 0.07);
+    color: #0F172A;
+}
+
+/* ── 9. Whisper-Thin 2px Bottom Progress Bar ── */
+.ap-toast-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.06);
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 3;
+}
+
+html.light-mode .ap-toast-progress {
+    background: rgba(15, 23, 42, 0.05);
+}
+
+.ap-toast-progress-bar {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: var(--ap-toast-accent, #38BDF8);
+    opacity: 0.85;
+    transform-origin: left center;
+    animation: apToastProgressShrink var(--ap-toast-duration, 3600ms) linear forwards;
+}
+
+.ap-toast-card:hover .ap-toast-progress-bar {
+    animation-play-state: paused;
+}
+
+@keyframes apToastProgressShrink {
+    from {
+        transform: scaleX(1);
+    }
+    to {
+        transform: scaleX(0);
+    }
+}
+
+/* ── 10. Gamification Container (#ap-gamify-toast-container) ── */
+#ap-gamify-toast-container {
+    position: fixed;
+    bottom: 24px;
+    right: 20px;
+    z-index: 99999;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    width: auto;
+    max-width: 356px;
+    pointer-events: none;
+    box-sizing: border-box;
+}
+
+.ap-toast-card.ap-toast--gamify {
+    transform: translate3d(0, 14px, 0) scale(0.96);
+}
+
+.ap-toast-card.ap-toast--gamify.is-visible,
+.ap-toast-card.ap-toast--gamify.show {
+    transform: translate3d(0, 0, 0) scale(1);
+}
+
+.ap-toast-card.ap-toast--gamify.is-leaving {
+    transform: translate3d(0, 12px, 0) scale(0.95);
+}
+
+.ap-toast-card.ap-toast--gamify .ap-toast-msg {
+    -webkit-line-clamp: 3;
+}
+
+html.light-mode .ap-toast-card.ap-toast--gamify {
+    color: #0F172A;
+}
+
+/* ── 11. Service Worker Update Toast (#sw-update-toast) ── */
+#sw-update-toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translate3d(-50%, 16px, 0) scale(0.97);
+    z-index: 999999;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 260px;
+    max-width: min(calc(100vw - 24px), 392px);
+    padding: 10px 12px 10px 13px;
+    border-radius: 14px;
+    box-sizing: border-box;
+    font-family: 'Be Vietnam Pro', 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background:
+        linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%),
+        rgba(15, 19, 28, 0.80);
+    backdrop-filter: blur(26px) saturate(185%) brightness(1.06);
+    -webkit-backdrop-filter: blur(26px) saturate(185%) brightness(1.06);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.24),
+        0 14px 36px rgba(0, 0, 0, 0.44);
+    color: #F8FAFC;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+        opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#sw-update-toast.show,
+#sw-update-toast.is-visible {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+    pointer-events: auto;
+}
+
+#sw-update-toast.is-leaving {
+    opacity: 0;
+    transform: translate3d(-50%, 14px, 0) scale(0.96);
+    pointer-events: none;
+}
+
+#sw-update-toast .sw-icon {
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: rgba(245, 196, 81, 0.15);
+    border: 1px solid rgba(245, 196, 81, 0.30);
+    color: #F5C451;
+}
+
+#sw-update-toast .sw-icon svg {
+    width: 15px;
+    height: 15px;
+    display: block;
+}
+
+#sw-update-toast .sw-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    line-height: 1.32;
+}
+
+#sw-update-toast .sw-text strong {
+    display: block;
+    color: #F8FAFC;
+    font-weight: 700;
+    font-size: 12.5px;
+}
+
+#sw-update-toast .sw-text span {
+    display: block;
+    color: rgba(226, 232, 240, 0.72);
+    font-size: 11.5px;
+    font-weight: 500;
+}
+
+#sw-update-toast .sw-reload-btn {
+    background: linear-gradient(135deg, #F5C451, #EAB308);
+    color: #181305;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 9px;
+    font-weight: 700;
+    font-size: 12px;
+    line-height: 1.2;
+    cursor: pointer;
+    flex-shrink: 0;
+    font-family: inherit;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+#sw-update-toast .sw-reload-btn:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(245, 196, 81, 0.32);
+}
+
+#sw-update-toast .sw-dismiss-btn {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: rgba(226, 232, 240, 0.55);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    font-size: 12px;
+    font-family: inherit;
+    transition: background 0.16s ease, color 0.16s ease;
+}
+
+#sw-update-toast .sw-dismiss-btn:hover {
+    background: rgba(255, 255, 255, 0.11);
+    color: #F8FAFC;
+}
+
+html.light-mode #sw-update-toast {
+    background: linear-gradient(160deg, rgba(255, 255, 255, 0.94) 0%, rgba(250, 248, 245, 0.88) 100%);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid rgba(15, 23, 42, 0.09);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.98),
+        0 12px 32px rgba(15, 23, 42, 0.13),
+        0 2px 6px rgba(15, 23, 42, 0.05);
+    color: #0F172A;
+}
+
+html.light-mode #sw-update-toast .sw-icon {
+    background: rgba(217, 119, 6, 0.10);
+    border-color: rgba(217, 119, 6, 0.24);
+    color: #D97706;
+}
+
+html.light-mode #sw-update-toast .sw-text strong {
+    color: #0F172A;
+}
+
+html.light-mode #sw-update-toast .sw-text span {
+    color: #64748B;
+}
+
+html.light-mode #sw-update-toast .sw-dismiss-btn {
+    color: rgba(15, 23, 42, 0.45);
+}
+
+html.light-mode #sw-update-toast .sw-dismiss-btn:hover {
+    background: rgba(15, 23, 42, 0.07);
+    color: #0F172A;
+}
+
+/* ── 12. Mobile Responsive (<= 640px) ── */
+@media (max-width: 640px) {
+    #ap-toast-container,
+    .ap-toast-container {
+        top: 80px;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        width: calc(100vw - 24px);
+        max-width: 356px;
+        align-items: center;
+        gap: 7px;
+    }
+
+    .ap-toast-card {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        padding: 9px 11px 10px;
+        border-radius: 13px;
+        gap: 9px;
+        transform: translate3d(0, -12px, 0) scale(0.96);
+    }
+
+    .ap-toast-card.is-leaving {
+        transform: translate3d(0, -10px, 0) scale(0.95);
+    }
+
+    #ap-gamify-toast-container {
+        bottom: 78px;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        width: calc(100vw - 24px);
+        max-width: 356px;
+        align-items: center;
+    }
+
+    #sw-update-toast {
+        bottom: 78px;
+        width: calc(100vw - 24px);
+        min-width: 0;
+        padding: 9px 11px;
+        border-radius: 13px;
+    }
+}
+
+/* ── 13. Reduced Motion Accessibility ── */
+@media (prefers-reduced-motion: reduce) {
+    .ap-toast-card,
+    #sw-update-toast {
+        transition: opacity 0.18s ease;
+        transform: none;
+    }
+
+    .ap-toast-card.is-visible,
+    .ap-toast-card.show,
+    .ap-toast-card.is-leaving {
+        transform: none;
+    }
+
+    #sw-update-toast,
+    #sw-update-toast.show,
+    #sw-update-toast.is-visible,
+    #sw-update-toast.is-leaving {
+        transform: translateX(-50%);
+    }
+}

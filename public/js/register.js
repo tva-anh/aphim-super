@@ -135,6 +135,10 @@ function validatePassword(password) {
 
 // Show message
 function showMessage(message, type = 'info') {
+    if (typeof window.showToast === 'function') {
+        window.showToast(message, type, 3400);
+        return;
+    }
     // Remove existing message
     const existing = document.querySelector('.message-toast');
     if (existing) {
@@ -143,33 +147,16 @@ function showMessage(message, type = 'info') {
 
     // Create message element
     const toast = document.createElement('div');
-    toast.className = 'message-toast fixed top-24 right-4 z-50 px-6 py-4 rounded-lg shadow-lg backdrop-blur-md border transform transition-all duration-300';
+    toast.className = 'message-toast fixed top-20 right-5 z-50 px-4 py-3 rounded-xl shadow-lg backdrop-blur-md border transform transition-all duration-300 text-sm';
 
     if (type === 'success') {
-        toast.classList.add('bg-green-500/20', 'border-green-500/50', 'text-green-100');
-        toast.innerHTML = `
-            <div class="flex items-center gap-3">
-                <span class="material-icons-round text-green-400">check_circle</span>
-                <span class="font-medium">${message}</span>
-            </div>
-        `;
+        toast.classList.add('bg-emerald-500/20', 'border-emerald-500/50', 'text-emerald-100');
     } else if (type === 'error') {
-        toast.classList.add('bg-red-500/20', 'border-red-500/50', 'text-red-100');
-        toast.innerHTML = `
-            <div class="flex items-center gap-3">
-                <span class="material-icons-round text-red-400">error</span>
-                <span class="font-medium">${message}</span>
-            </div>
-        `;
+        toast.classList.add('bg-rose-500/20', 'border-rose-500/50', 'text-rose-100');
     } else {
-        toast.classList.add('bg-blue-500/20', 'border-blue-500/50', 'text-blue-100');
-        toast.innerHTML = `
-            <div class="flex items-center gap-3">
-                <span class="material-icons-round text-blue-400">info</span>
-                <span class="font-medium">${message}</span>
-            </div>
-        `;
+        toast.classList.add('bg-sky-500/20', 'border-sky-500/50', 'text-sky-100');
     }
+    toast.textContent = String(message || '');
 
     document.body.appendChild(toast);
 

@@ -1,0 +1,1773 @@
+/* ==========================================================================
+   APhim Profile Notification Center (/profile?tab=notifications)
+   Linear × Stripe × Apple Inbox Edition — Zero-Jitter, Ultra-Sleek Rows
+   Desktop & Mobile (375px–1440px+), Dark Mode & Warm-Cream / White Light Mode
+   Loaded AFTER /css/profile-page.css
+   ========================================================================== */
+
+/* ── 1. Hide Duplicate Top Header Badge (Keep Outer Banner Geometry Fixed = 0 CLS) ── */
+@media (min-width: 1024px) {
+  main.profile-content:has(.pnc-shell) #headerBadge,
+  main.profile-content:has(.pnc-shell) .content-header-badge {
+    display: none !important;
+  }
+}
+
+/* ── 2. Design Tokens (Dark Mode Default — Shared by Shell & Body-Appended Modal) ── */
+.pnc-shell,
+#apNotifDetailModal.pnc-modal-overlay {
+  --pnc-surface: linear-gradient(165deg, rgba(22, 26, 39, 0.97) 0%, rgba(15, 18, 29, 0.99) 100%);
+  --pnc-surface-subtle: rgba(255, 255, 255, 0.022);
+  --pnc-surface-elevated: rgba(255, 255, 255, 0.04);
+  --pnc-inbox-bg: rgba(12, 15, 24, 0.56);
+  --pnc-row-hover: rgba(255, 255, 255, 0.045);
+  --pnc-row-unread: rgba(99, 102, 241, 0.085);
+  --pnc-row-pinned: rgba(245, 158, 11, 0.07);
+  --pnc-border: rgba(255, 255, 255, 0.085);
+  --pnc-border-strong: rgba(255, 255, 255, 0.15);
+  --pnc-divider: rgba(255, 255, 255, 0.068);
+  --pnc-text: #f8fafc;
+  --pnc-text-secondary: #cbd5e1;
+  --pnc-text-muted: #94a3b8;
+  --pnc-text-dim: #64748b;
+  --pnc-accent: #a5b4fc;
+  --pnc-accent-solid: #6366f1;
+  --pnc-accent-bg: rgba(99, 102, 241, 0.16);
+  --pnc-accent-border: rgba(129, 140, 248, 0.36);
+  --pnc-input-bg: rgba(255, 255, 255, 0.045);
+  --pnc-btn-bg: rgba(255, 255, 255, 0.05);
+  --pnc-btn-hover: rgba(255, 255, 255, 0.105);
+  --pnc-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+
+  /* Badge & Icon Tones (Dark Mode) */
+  --pnc-t-system-fg: #a5b4fc;
+  --pnc-t-system-bg: rgba(99, 102, 241, 0.18);
+  --pnc-t-system-bd: rgba(129, 140, 248, 0.32);
+
+  --pnc-t-tv-fg: #5eead4;
+  --pnc-t-tv-bg: rgba(20, 184, 166, 0.18);
+  --pnc-t-tv-bd: rgba(45, 212, 191, 0.32);
+
+  --pnc-t-update-fg: #7dd3fc;
+  --pnc-t-update-bg: rgba(14, 165, 233, 0.18);
+  --pnc-t-update-bd: rgba(56, 189, 248, 0.32);
+
+  --pnc-t-vip-fg: #f9a8d4;
+  --pnc-t-vip-bg: rgba(236, 72, 153, 0.18);
+  --pnc-t-vip-bd: rgba(244, 114, 182, 0.32);
+
+  --pnc-t-movie-fg: #fda4af;
+  --pnc-t-movie-bg: rgba(244, 63, 94, 0.18);
+  --pnc-t-movie-bd: rgba(251, 113, 133, 0.32);
+
+  --pnc-t-community-fg: #38bdf8;
+  --pnc-t-community-bg: rgba(34, 158, 217, 0.18);
+  --pnc-t-community-bd: rgba(56, 189, 248, 0.32);
+
+  --pnc-t-shop-fg: #fde68a;
+  --pnc-t-shop-bg: rgba(245, 158, 11, 0.18);
+  --pnc-t-shop-bd: rgba(251, 191, 36, 0.32);
+
+  --pnc-t-coin-fg: #6ee7b7;
+  --pnc-t-coin-bg: rgba(16, 185, 129, 0.18);
+  --pnc-t-coin-bd: rgba(52, 211, 153, 0.32);
+}
+
+/* Light Mode Tokens — Warm Cream Studio (Desktop >= 1024px) & Clean White (Mobile <= 1023px) */
+html.light-mode .pnc-shell,
+html.light-mode #apNotifDetailModal.pnc-modal-overlay {
+  --pnc-surface: #fdfbf7;
+  --pnc-surface-subtle: #f7f3eb;
+  --pnc-surface-elevated: #ffffff;
+  --pnc-inbox-bg: #ffffff;
+  --pnc-row-hover: #faf7f0;
+  --pnc-row-unread: #f4f6ff;
+  --pnc-row-pinned: #fffcf0;
+  --pnc-border: #e7e0d3;
+  --pnc-border-strong: #d5cab7;
+  --pnc-divider: rgba(120, 104, 78, 0.13);
+  --pnc-text: #1c1917;
+  --pnc-text-secondary: #3f3a34;
+  --pnc-text-muted: #57534e;
+  --pnc-text-dim: #78716c;
+  --pnc-accent: #4338ca;
+  --pnc-accent-solid: #4f46e5;
+  --pnc-accent-bg: #eef2ff;
+  --pnc-accent-border: #c7d2fe;
+  --pnc-input-bg: #ffffff;
+  --pnc-btn-bg: #ffffff;
+  --pnc-btn-hover: #f5f0e6;
+  --pnc-shadow: 0 4px 18px rgba(78, 64, 45, 0.075);
+
+  /* High-Contrast WCAG AA+/AAA Badges (Light Mode) */
+  --pnc-t-system-fg: #3730a3;
+  --pnc-t-system-bg: #eef2ff;
+  --pnc-t-system-bd: #c7d2fe;
+
+  --pnc-t-tv-fg: #0f766e;
+  --pnc-t-tv-bg: #ccfbf1;
+  --pnc-t-tv-bd: #5eead4;
+
+  --pnc-t-update-fg: #0369a1;
+  --pnc-t-update-bg: #e0f2fe;
+  --pnc-t-update-bd: #7dd3fc;
+
+  --pnc-t-vip-fg: #9d174d;
+  --pnc-t-vip-bg: #fce7f3;
+  --pnc-t-vip-bd: #f9a8d4;
+
+  --pnc-t-movie-fg: #be123c;
+  --pnc-t-movie-bg: #ffe4e6;
+  --pnc-t-movie-bd: #fda4af;
+
+  --pnc-t-community-fg: #0369a1;
+  --pnc-t-community-bg: #e0f2fe;
+  --pnc-t-community-bd: #7dd3fc;
+
+  --pnc-t-shop-fg: #9a3412;
+  --pnc-t-shop-bg: #fef3c7;
+  --pnc-t-shop-bd: #f59e0b;
+
+  --pnc-t-coin-fg: #047857;
+  --pnc-t-coin-bg: #d1fae5;
+  --pnc-t-coin-bd: #6ee7b7;
+}
+
+/* ── 3. Main Panel Shell (Zero Entry Animation, Zero Bounce) ── */
+#tabPanel > .pnc-shell.notif-panel-card {
+  background: var(--pnc-surface) !important;
+  border: 1px solid var(--pnc-border) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--pnc-shadow) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  animation: none !important;
+  transition: none !important;
+}
+
+.pnc-shell *,
+.pnc-shell *::before,
+.pnc-shell *::after {
+  box-sizing: border-box;
+}
+
+.pnc-shell .pnc-top-strip,
+.pnc-shell .pnc-toolbar,
+.pnc-shell .pnc-list-stage,
+.pnc-shell .pnc-list,
+.pnc-shell .pnc-card,
+.pnc-shell .pnc-pagination {
+  animation: none !important;
+}
+
+/* ── 4. Compact Top Summary + Single Action Bar (~44px Desktop) ── */
+.pnc-top-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 16px;
+  background: var(--pnc-surface-subtle);
+  border-bottom: 1px solid var(--pnc-divider);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.pnc-kpi-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.pnc-kpi-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 5px;
+  border-radius: 8px;
+  background: var(--pnc-surface-elevated);
+  border: 1px solid var(--pnc-border);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.pnc-kpi-pill:hover {
+  border-color: var(--pnc-border-strong);
+  background: var(--pnc-btn-hover);
+}
+
+.pnc-kpi-pill.is-active {
+  border-color: var(--pnc-accent-border);
+  background: var(--pnc-accent-bg);
+}
+
+.pnc-kpi-dot-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pnc-kpi-dot-icon.is-total {
+  background: var(--pnc-t-system-bg);
+  color: var(--pnc-t-system-fg);
+}
+
+.pnc-kpi-dot-icon.is-unread {
+  background: var(--pnc-t-movie-bg);
+  color: var(--pnc-t-movie-fg);
+}
+
+.pnc-kpi-dot-icon.is-unread.is-zero {
+  background: var(--pnc-t-coin-bg);
+  color: var(--pnc-t-coin-fg);
+}
+
+.pnc-kpi-dot-icon.is-coin {
+  background: var(--pnc-t-shop-bg);
+  color: var(--pnc-t-shop-fg);
+}
+
+.pnc-kpi-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.pnc-kpi-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--pnc-text-muted);
+}
+
+.pnc-kpi-val {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--pnc-text);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.pnc-kpi-val.is-unread-hot {
+  color: #f43f5e;
+}
+
+html.light-mode .pnc-kpi-val.is-unread-hot {
+  color: #be123c;
+}
+
+.pnc-kpi-val.is-coin-val {
+  color: #fbbf24;
+}
+
+html.light-mode .pnc-kpi-val.is-coin-val {
+  color: #9a3412;
+}
+
+/* Single Global Action Bar */
+.pnc-global-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pnc-action-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--pnc-border);
+  background: var(--pnc-btn-bg);
+  color: var(--pnc-text-secondary);
+  font-size: 11.75px;
+  font-weight: 650;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.pnc-action-btn:hover:not(:disabled) {
+  background: var(--pnc-btn-hover);
+  border-color: var(--pnc-border-strong);
+  color: var(--pnc-text);
+}
+
+.pnc-action-btn.is-primary:not(:disabled) {
+  background: var(--pnc-accent-bg);
+  border-color: var(--pnc-accent-border);
+  color: var(--pnc-accent);
+}
+
+.pnc-action-btn.is-primary:hover:not(:disabled) {
+  background: var(--pnc-accent-solid);
+  border-color: var(--pnc-accent-solid);
+  color: #ffffff;
+}
+
+.pnc-action-btn.is-danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #f87171;
+}
+
+html.light-mode .pnc-action-btn.is-danger:hover:not(:disabled) {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.pnc-action-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ── 5. Slim Filter & Search Toolbar (~42px Desktop) ── */
+.pnc-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 16px;
+  background: transparent;
+  border-bottom: 1px solid var(--pnc-divider);
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
+.pnc-shell .pnc-filter-tabs.notif-filter-tabs {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+  -webkit-overflow-scrolling: touch !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  flex: 1 1 auto;
+}
+
+.pnc-shell .pnc-filter-tabs.notif-filter-tabs::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.pnc-filter-pill {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--pnc-text-muted);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.pnc-filter-pill:hover {
+  background: var(--pnc-btn-bg);
+  color: var(--pnc-text);
+}
+
+.pnc-filter-pill.is-active {
+  background: var(--pnc-accent-solid);
+  border-color: var(--pnc-accent-solid);
+  color: #ffffff;
+}
+
+.pnc-pill-count {
+  min-width: 17px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--pnc-text-secondary);
+  font-size: 10px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+html.light-mode .pnc-pill-count {
+  background: rgba(120, 104, 78, 0.12);
+  color: #57534e;
+}
+
+.pnc-pill-count.is-hot {
+  background: rgba(244, 63, 94, 0.2);
+  color: #fda4af;
+}
+
+html.light-mode .pnc-pill-count.is-hot {
+  background: #ffe4e6;
+  color: #be123c;
+}
+
+.pnc-filter-pill.is-active .pnc-pill-count,
+html.light-mode .pnc-filter-pill.is-active .pnc-pill-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+/* Search Input */
+.pnc-search-box {
+  height: 28px;
+  width: 204px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--pnc-input-bg);
+  border: 1px solid var(--pnc-border);
+  color: var(--pnc-text-dim);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+  flex-shrink: 0;
+}
+
+.pnc-search-box:focus-within {
+  border-color: var(--pnc-accent-solid);
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15);
+  color: var(--pnc-accent);
+}
+
+.pnc-search-box input#notifSearchInput {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: var(--pnc-text) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.pnc-search-box input#notifSearchInput::placeholder {
+  color: var(--pnc-text-dim);
+}
+
+.pnc-search-clear {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--pnc-text-dim);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.pnc-search-clear:hover {
+  background: var(--pnc-btn-hover);
+  color: var(--pnc-text);
+}
+
+/* ── 6. Unified Bordered Inbox List Stage (Linear / Stripe Inbox Style) ── */
+.pnc-list-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(99, 102, 241, 0.28) transparent;
+}
+
+.pnc-list-stage::-webkit-scrollbar {
+  width: 5px;
+}
+
+.pnc-list-stage::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.pnc-list-stage::-webkit-scrollbar-thumb {
+  background: rgba(99, 102, 241, 0.26);
+  border-radius: 999px;
+}
+
+.pnc-list {
+  display: flex;
+  flex-direction: column;
+  background: var(--pnc-inbox-bg);
+  border: 1px solid var(--pnc-border);
+  border-radius: 13px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+/* ── 7. Ultra-Sleek Compact Inbox Row (Desktop ~62-68px, 3-Column Horizontal) ── */
+.pnc-card {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 12px;
+  padding: 10px 14px;
+  background: transparent;
+  border-bottom: 1px solid var(--pnc-divider);
+  cursor: pointer;
+  transition: background-color 0.13s ease;
+  outline: none;
+}
+
+.pnc-card:last-child {
+  border-bottom: none;
+}
+
+.pnc-card:hover,
+.pnc-card:focus-visible {
+  background: var(--pnc-row-hover);
+}
+
+.pnc-card.is-unread {
+  background: var(--pnc-row-unread);
+}
+
+.pnc-card.is-unread::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2.5px;
+  border-radius: 0 3px 3px 0;
+  background: var(--pnc-accent-solid);
+}
+
+.pnc-card.is-pinned {
+  background: var(--pnc-row-pinned);
+}
+
+.pnc-card.is-pinned::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2.5px;
+  border-radius: 0 3px 3px 0;
+  background: #f59e0b;
+}
+
+.pnc-card.is-read:hover {
+  background: var(--pnc-row-hover);
+}
+
+/* Left: Refined 32px Squircle Icon */
+.pnc-icon-box {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+}
+
+.pnc-icon-box svg {
+  width: 15px;
+  height: 15px;
+}
+
+.pnc-icon-box.is-system    { background: var(--pnc-t-system-bg);    color: var(--pnc-t-system-fg);    border-color: var(--pnc-t-system-bd); }
+.pnc-icon-box.is-tv_app    { background: var(--pnc-t-tv-bg);        color: var(--pnc-t-tv-fg);        border-color: var(--pnc-t-tv-bd); }
+.pnc-icon-box.is-app_update{ background: var(--pnc-t-update-bg);    color: var(--pnc-t-update-fg);    border-color: var(--pnc-t-update-bd); }
+.pnc-icon-box.is-vip       { background: var(--pnc-t-vip-bg);       color: var(--pnc-t-vip-fg);       border-color: var(--pnc-t-vip-bd); }
+.pnc-icon-box.is-movie     { background: var(--pnc-t-movie-bg);     color: var(--pnc-t-movie-fg);     border-color: var(--pnc-t-movie-bd); }
+.pnc-icon-box.is-community { background: var(--pnc-t-community-bg); color: var(--pnc-t-community-fg); border-color: var(--pnc-t-community-bd); }
+.pnc-icon-box.is-shop      { background: var(--pnc-t-shop-bg);      color: var(--pnc-t-shop-fg);      border-color: var(--pnc-t-shop-bd); }
+.pnc-icon-box.is-coin      { background: var(--pnc-t-coin-bg);      color: var(--pnc-t-coin-fg);      border-color: var(--pnc-t-coin-bd); }
+
+.pnc-unread-dot {
+  position: absolute;
+  top: -2.5px;
+  right: -2.5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f43f5e;
+  border: 1.5px solid #161a27;
+}
+
+html.light-mode .pnc-unread-dot {
+  border-color: #ffffff;
+}
+
+/* Center: Strictly 2 Compact Lines (Line 1: Badge + Pin + Title | Line 2: 1-line Description) */
+.pnc-row-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+}
+
+.pnc-row-line1 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.pnc-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  font-size: 9.75px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 148px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1px solid transparent;
+}
+
+.pnc-badge.is-system    { background: var(--pnc-t-system-bg);    color: var(--pnc-t-system-fg);    border-color: var(--pnc-t-system-bd); }
+.pnc-badge.is-tv_app    { background: var(--pnc-t-tv-bg);        color: var(--pnc-t-tv-fg);        border-color: var(--pnc-t-tv-bd); }
+.pnc-badge.is-app_update{ background: var(--pnc-t-update-bg);    color: var(--pnc-t-update-fg);    border-color: var(--pnc-t-update-bd); }
+.pnc-badge.is-vip       { background: var(--pnc-t-vip-bg);       color: var(--pnc-t-vip-fg);       border-color: var(--pnc-t-vip-bd); }
+.pnc-badge.is-movie     { background: var(--pnc-t-movie-bg);     color: var(--pnc-t-movie-fg);     border-color: var(--pnc-t-movie-bd); }
+.pnc-badge.is-community { background: var(--pnc-t-community-bg); color: var(--pnc-t-community-fg); border-color: var(--pnc-t-community-bd); }
+.pnc-badge.is-shop      { background: var(--pnc-t-shop-bg);      color: var(--pnc-t-shop-fg);      border-color: var(--pnc-t-shop-bd); }
+.pnc-badge.is-coin      { background: var(--pnc-t-coin-bg);      color: var(--pnc-t-coin-fg);      border-color: var(--pnc-t-coin-bd); }
+
+.pnc-pin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  padding: 1.5px 5.5px;
+  border-radius: 5px;
+  font-size: 9.75px;
+  font-weight: 750;
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1.3;
+}
+
+html.light-mode .pnc-pin-badge {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #f59e0b;
+}
+
+.pnc-card-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--pnc-text);
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.pnc-card.is-read .pnc-card-title {
+  font-weight: 600;
+  color: var(--pnc-text-secondary);
+}
+
+.pnc-card-msg {
+  font-size: 12.25px;
+  line-height: 1.42;
+  color: var(--pnc-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.pnc-card.is-unread .pnc-card-msg {
+  color: var(--pnc-text-secondary);
+}
+
+/* Tabular-Nums Inline Value Chips (Xu / Level) */
+.pnc-num-chip {
+  display: inline-block;
+  padding: 0 4.5px;
+  border-radius: 4px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.93em;
+  line-height: 1.32;
+}
+
+.pnc-num-chip.is-pos {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+
+html.light-mode .pnc-num-chip.is-pos {
+  background: #d1fae5;
+  color: #047857;
+}
+
+.pnc-num-chip.is-neg {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+}
+
+html.light-mode .pnc-num-chip.is-neg {
+  background: #fef3c7;
+  color: #9a3412;
+}
+
+.pnc-num-chip.is-lvl {
+  background: rgba(99, 102, 241, 0.18);
+  color: #a5b4fc;
+}
+
+html.light-mode .pnc-num-chip.is-lvl {
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+/* Right: Horizontal Actionable CTA (only when actionable) + Compact Time + 28px Icon Controls */
+.pnc-row-right {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.pnc-cta-wrap {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 190px;
+  overflow: hidden;
+}
+
+.pnc-cta-wrap:empty {
+  display: none;
+}
+
+.pnc-cta-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4.5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 11.25px;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: none !important;
+  cursor: pointer;
+  border: 1px solid var(--pnc-border);
+  background: var(--pnc-btn-bg);
+  color: var(--pnc-text-secondary);
+  transition: filter 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.pnc-cta-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pnc-cta-link svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.pnc-cta-link.is-system,
+html.light-mode .pnc-shell a.pnc-cta-link.is-system    { background: var(--pnc-t-system-bg);    color: var(--pnc-t-system-fg) !important;    border-color: var(--pnc-t-system-bd); }
+.pnc-cta-link.is-tv_app,
+html.light-mode .pnc-shell a.pnc-cta-link.is-tv_app    { background: var(--pnc-t-tv-bg);        color: var(--pnc-t-tv-fg) !important;        border-color: var(--pnc-t-tv-bd); }
+.pnc-cta-link.is-app_update,
+html.light-mode .pnc-shell a.pnc-cta-link.is-app_update{ background: var(--pnc-t-update-bg);    color: var(--pnc-t-update-fg) !important;    border-color: var(--pnc-t-update-bd); }
+.pnc-cta-link.is-vip,
+html.light-mode .pnc-shell a.pnc-cta-link.is-vip       { background: var(--pnc-t-vip-bg);       color: var(--pnc-t-vip-fg) !important;       border-color: var(--pnc-t-vip-bd); }
+.pnc-cta-link.is-movie,
+html.light-mode .pnc-shell a.pnc-cta-link.is-movie     { background: var(--pnc-t-movie-bg);     color: var(--pnc-t-movie-fg) !important;     border-color: var(--pnc-t-movie-bd); }
+.pnc-cta-link.is-community,
+html.light-mode .pnc-shell a.pnc-cta-link.is-community { background: var(--pnc-t-community-bg); color: var(--pnc-t-community-fg) !important; border-color: var(--pnc-t-community-bd); }
+.pnc-cta-link.is-shop,
+html.light-mode .pnc-shell a.pnc-cta-link.is-shop      { background: var(--pnc-t-shop-bg);      color: var(--pnc-t-shop-fg) !important;      border-color: var(--pnc-t-shop-bd); }
+.pnc-cta-link.is-coin,
+html.light-mode .pnc-shell a.pnc-cta-link.is-coin      { background: var(--pnc-t-coin-bg);      color: var(--pnc-t-coin-fg) !important;      border-color: var(--pnc-t-coin-bd); }
+
+.pnc-cta-link:hover {
+  filter: brightness(1.07);
+}
+
+html.light-mode .pnc-cta-link:hover {
+  filter: brightness(0.95);
+}
+
+.pnc-time {
+  font-size: 11.25px;
+  font-weight: 600;
+  color: var(--pnc-text-dim);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.pnc-time-desktop {
+  min-width: 54px;
+  text-align: right;
+}
+
+.pnc-time-mobile {
+  display: none;
+}
+
+/* Compact 28px Icon Controls */
+.pnc-card-ops {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.pnc-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--pnc-border);
+  background: transparent;
+  color: var(--pnc-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  opacity: 0.65;
+  transition: background-color 0.13s ease, border-color 0.13s ease, color 0.13s ease, opacity 0.13s ease;
+  flex-shrink: 0;
+}
+
+.pnc-card:hover .pnc-icon-btn,
+.pnc-card:focus-within .pnc-icon-btn,
+.pnc-icon-btn:focus-visible {
+  opacity: 1;
+}
+
+.pnc-icon-btn:hover {
+  background: var(--pnc-btn-hover);
+  border-color: var(--pnc-border-strong);
+  color: var(--pnc-text);
+}
+
+.pnc-icon-btn.is-mark-read {
+  opacity: 0.92;
+  color: var(--pnc-accent);
+  border-color: var(--pnc-accent-border);
+  background: var(--pnc-accent-bg);
+}
+
+.pnc-icon-btn.is-mark-read:hover {
+  background: var(--pnc-accent-solid);
+  border-color: var(--pnc-accent-solid);
+  color: #ffffff;
+}
+
+.pnc-icon-btn.is-delete:hover {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #f87171;
+}
+
+html.light-mode .pnc-icon-btn.is-delete:hover {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+/* ── 8. Calm Empty & Initial Loading States (No Layout Jump) ── */
+.pnc-empty {
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 36px 20px;
+}
+
+.pnc-empty-icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+  background: var(--pnc-accent-bg);
+  border: 1px solid var(--pnc-accent-border);
+  color: var(--pnc-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.pnc-empty-title {
+  font-size: 14.5px;
+  font-weight: 750;
+  color: var(--pnc-text);
+  margin-bottom: 4px;
+}
+
+.pnc-empty-desc {
+  font-size: 12.5px;
+  color: var(--pnc-text-muted);
+  max-width: 300px;
+  line-height: 1.5;
+  margin-bottom: 14px;
+}
+
+.pnc-empty-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.pnc-loading-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.pnc-loading-row {
+  height: 62px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--pnc-divider);
+}
+
+.pnc-loading-row:last-child {
+  border-bottom: none;
+}
+
+.pnc-loading-sq {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--pnc-divider);
+  flex-shrink: 0;
+}
+
+.pnc-loading-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.pnc-loading-bar {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--pnc-divider);
+}
+
+/* ── 9. Compact Pagination Bar (~40px) ── */
+.pnc-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 16px;
+  background: var(--pnc-surface-subtle);
+  border-top: 1px solid var(--pnc-divider);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.pnc-page-info {
+  font-size: 11.75px;
+  font-weight: 600;
+  color: var(--pnc-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pnc-page-info strong {
+  color: var(--pnc-text);
+  font-weight: 750;
+}
+
+.pnc-page-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pnc-page-btn {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid var(--pnc-border);
+  background: var(--pnc-btn-bg);
+  color: var(--pnc-text-secondary);
+  font-size: 11.75px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.pnc-page-btn:hover:not(:disabled) {
+  background: var(--pnc-btn-hover);
+  border-color: var(--pnc-border-strong);
+  color: var(--pnc-text);
+}
+
+.pnc-page-btn.is-active {
+  background: var(--pnc-accent-solid);
+  border-color: var(--pnc-accent-solid);
+  color: #ffffff;
+}
+
+.pnc-page-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* ── 10. Detail Modal Overlay & Box (Dark + Light Parity, Crisp Single-Line CTA) ── */
+#apNotifDetailModal.pnc-modal-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  background: rgba(5, 8, 16, 0.78) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  z-index: 999999 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+html.light-mode #apNotifDetailModal.pnc-modal-overlay {
+  background: rgba(28, 25, 23, 0.48) !important;
+}
+
+.pnc-modal-box {
+  width: 100%;
+  max-width: 520px;
+  max-height: min(86vh, 680px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: #101524;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+  color: #f8fafc;
+  overflow: hidden;
+  animation: pncModalFade 0.14s ease-out;
+}
+
+@keyframes pncModalFade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+html.light-mode .pnc-modal-box {
+  background: #fffdf9 !important;
+  border: 1px solid #e7e0d3 !important;
+  box-shadow: 0 24px 60px rgba(28, 25, 23, 0.18) !important;
+  color: #1c1917 !important;
+}
+
+.pnc-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+  flex-shrink: 0;
+}
+
+html.light-mode .pnc-modal-head {
+  background: #faf6ee;
+  border-bottom-color: rgba(120, 104, 78, 0.15);
+}
+
+.pnc-modal-head-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pnc-modal-head-left .pnc-icon-box {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+}
+
+.pnc-modal-head-left .pnc-icon-box svg {
+  width: 18px;
+  height: 18px;
+}
+
+.pnc-modal-title-wrap {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pnc-card-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.pnc-modal-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: #ffffff;
+  word-break: break-word;
+}
+
+html.light-mode .pnc-modal-title {
+  color: #1c1917;
+}
+
+.pnc-modal-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.pnc-modal-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+html.light-mode .pnc-modal-close {
+  background: #ffffff;
+  border-color: #e7e0d3;
+  color: #57534e;
+}
+
+html.light-mode .pnc-modal-close:hover {
+  background: #f5f0e6;
+  color: #1c1917;
+}
+
+.pnc-modal-body {
+  padding: 16px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pnc-modal-lead {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #e2e8f0;
+  line-height: 1.55;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.1);
+}
+
+html.light-mode .pnc-modal-lead {
+  color: #292524;
+  border-bottom-color: rgba(120, 104, 78, 0.18);
+}
+
+.pnc-modal-detail-card {
+  padding: 14px 15px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html.light-mode .pnc-modal-detail-card {
+  background: #f9f6f0;
+  border-color: rgba(120, 104, 78, 0.15);
+}
+
+.pnc-modal-section-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+html.light-mode .pnc-modal-section-label {
+  color: #78716c;
+}
+
+.pnc-modal-detail-text {
+  font-size: 13.75px;
+  line-height: 1.65;
+  color: #f1f5f9;
+  word-break: break-word;
+}
+
+html.light-mode .pnc-modal-detail-text {
+  color: #1c1917;
+}
+
+.pnc-modal-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pnc-modal-meta-cell {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.028);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+html.light-mode .pnc-modal-meta-cell {
+  background: #ffffff;
+  border-color: rgba(120, 104, 78, 0.14);
+}
+
+.pnc-modal-meta-k {
+  font-size: 10px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+
+html.light-mode .pnc-modal-meta-k {
+  color: #78716c;
+}
+
+.pnc-modal-meta-v {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+html.light-mode .pnc-modal-meta-v {
+  color: #1c1917;
+}
+
+.pnc-modal-meta-v.is-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.75px;
+  color: #94a3b8;
+}
+
+html.light-mode .pnc-modal-meta-v.is-mono {
+  color: #57534e;
+}
+
+.pnc-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.22);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+html.light-mode .pnc-modal-foot {
+  background: #faf6ee;
+  border-top-color: rgba(120, 104, 78, 0.15);
+}
+
+.pnc-modal-foot-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.pnc-modal-cta,
+a.pnc-modal-cta,
+html.light-mode #apNotifDetailModal .pnc-modal-cta,
+html.light-mode #apNotifDetailModal a.pnc-modal-cta {
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%) !important;
+  color: #ffffff !important;
+  font-size: 12.5px;
+  font-weight: 750;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-decoration: none !important;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.35);
+  transition: filter 0.14s ease;
+}
+
+.pnc-modal-cta span,
+html.light-mode #apNotifDetailModal .pnc-modal-cta span {
+  color: #ffffff !important;
+  white-space: nowrap;
+}
+
+.pnc-modal-cta svg,
+html.light-mode #apNotifDetailModal .pnc-modal-cta svg {
+  width: 14px !important;
+  height: 14px !important;
+  flex-shrink: 0;
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+
+.pnc-modal-cta:hover,
+a.pnc-modal-cta:hover,
+html.light-mode #apNotifDetailModal .pnc-modal-cta:hover,
+html.light-mode #apNotifDetailModal a.pnc-modal-cta:hover {
+  color: #ffffff !important;
+  filter: brightness(1.07);
+}
+
+.pnc-modal-secondary {
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.pnc-modal-secondary:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+html.light-mode .pnc-modal-secondary {
+  background: #ffffff;
+  border-color: #d6cbb8;
+  color: #44403c;
+}
+
+html.light-mode .pnc-modal-secondary:hover {
+  background: #f5f0e6;
+  color: #1c1917;
+}
+
+/* ── 11. First-Class Mobile Responsiveness (<= 1023px, 414px, 390px, 375px) ── */
+@media (max-width: 1023px) {
+  html.light-mode .pnc-shell {
+    --pnc-surface: transparent;
+    --pnc-surface-subtle: transparent;
+    --pnc-surface-elevated: #f8fafc;
+    --pnc-inbox-bg: #ffffff;
+    --pnc-row-hover: #f8fafc;
+    --pnc-row-unread: #f4f6ff;
+    --pnc-row-pinned: #fffcf0;
+    --pnc-border: rgba(15, 23, 42, 0.09);
+    --pnc-border-strong: rgba(15, 23, 42, 0.16);
+    --pnc-divider: rgba(15, 23, 42, 0.075);
+    --pnc-text: #0f172a;
+    --pnc-text-secondary: #334155;
+    --pnc-text-muted: #475569;
+    --pnc-text-dim: #64748b;
+    --pnc-input-bg: #f8fafc;
+    --pnc-btn-bg: #f8fafc;
+    --pnc-btn-hover: #f1f5f9;
+  }
+
+  #tabPanel > .pnc-shell.notif-panel-card {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 4px 14px 18px !important;
+    overflow: visible !important;
+  }
+
+  /* Compact 3-Col Snug KPI Strip on Mobile */
+  .pnc-top-strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    padding: 0 0 8px;
+    background: transparent;
+    border-bottom: none;
+  }
+
+  .pnc-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
+  .pnc-kpi-pill {
+    height: auto;
+    padding: 6px 8px;
+    gap: 6px;
+    border-radius: 10px;
+    justify-content: flex-start;
+  }
+
+  .pnc-kpi-dot-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+  }
+
+  .pnc-kpi-text {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    overflow: hidden;
+  }
+
+  .pnc-kpi-label {
+    font-size: 10px;
+    line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .pnc-kpi-val {
+    font-size: 13.5px;
+    line-height: 1.15;
+  }
+
+  /* Balanced 2-Column Global Action Bar (>= 34px touch targets) */
+  .pnc-global-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
+  .pnc-action-btn {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+    width: 100%;
+  }
+
+  /* Toolbar: Horizontal Filter Pills + Full-Width Search */
+  .pnc-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    padding: 0 0 9px;
+    border-bottom: none;
+  }
+
+  .pnc-shell .pnc-filter-tabs.notif-filter-tabs {
+    width: 100% !important;
+    padding: 1px 0 2px !important;
+    gap: 5px !important;
+  }
+
+  .pnc-filter-pill {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+    background: var(--pnc-btn-bg);
+    border-color: var(--pnc-border);
+  }
+
+  .pnc-search-box {
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 9px;
+  }
+
+  /* Unified Hairline-Divided Inbox on Mobile */
+  .pnc-list-stage {
+    padding: 0;
+    overflow: visible;
+  }
+
+  .pnc-list {
+    border-radius: 12px;
+  }
+
+  .pnc-card {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+    column-gap: 10px;
+    row-gap: 4px;
+    align-items: start;
+    padding: 10px 12px;
+  }
+
+  .pnc-icon-box {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    margin-top: 2px;
+  }
+
+  .pnc-icon-box svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .pnc-row-content {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    gap: 3px;
+  }
+
+  .pnc-row-line1 {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    column-gap: 5px;
+  }
+
+  .pnc-time-mobile {
+    display: inline-block;
+    margin-left: auto;
+    font-size: 10.5px;
+  }
+
+  .pnc-time-desktop {
+    display: none;
+  }
+
+  .pnc-card-title {
+    flex: 1 0 100%;
+    order: 3;
+    font-size: 13.25px;
+    line-height: 1.35;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .pnc-card-msg {
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .pnc-row-right {
+    grid-column: 2;
+    grid-row: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 6px;
+    margin-top: 2px;
+  }
+
+  .pnc-cta-wrap {
+    max-width: calc(100% - 76px);
+  }
+
+  .pnc-cta-link {
+    height: 30px;
+    padding: 0 9px;
+    font-size: 11.25px;
+  }
+
+  .pnc-card-ops {
+    margin-left: auto;
+    gap: 5px;
+  }
+
+  .pnc-icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    opacity: 0.88;
+    background: var(--pnc-btn-bg);
+  }
+
+  /* Compact Centered Mobile Pagination */
+  .pnc-pagination {
+    padding: 10px 0 4px;
+    background: transparent;
+    border-top: 1px solid var(--pnc-divider);
+    margin-top: 10px;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .pnc-page-btn {
+    min-width: 34px;
+    height: 34px;
+  }
+
+  /* Mobile Modal Bottom Sheet */
+  #apNotifDetailModal.pnc-modal-overlay {
+    padding: 12px;
+    align-items: flex-end;
+  }
+
+  .pnc-modal-box {
+    max-height: 86dvh;
+    border-radius: 18px;
+  }
+
+  .pnc-modal-meta {
+    grid-template-columns: 1fr;
+  }
+
+  .pnc-modal-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pnc-modal-foot-right {
+    margin-left: 0;
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+
+  .pnc-modal-cta,
+  .pnc-modal-secondary {
+    height: 38px;
+    justify-content: center;
+  }
+}
+
+/* Extra-Narrow Screens (<= 390px: iPhone 12/13/14/15/SE) */
+@media (max-width: 390px) {
+  #tabPanel > .pnc-shell.notif-panel-card {
+    padding: 4px 12px 16px !important;
+  }
+
+  .pnc-kpi-strip {
+    gap: 5px;
+  }
+
+  .pnc-kpi-pill {
+    padding: 5px 6px;
+    gap: 5px;
+  }
+
+  .pnc-kpi-dot-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .pnc-kpi-label {
+    font-size: 9.5px;
+  }
+
+  .pnc-kpi-val {
+    font-size: 13px;
+  }
+
+  .pnc-badge {
+    font-size: 9.25px;
+    padding: 1.5px 5.5px;
+    max-width: 135px;
+  }
+}

@@ -228,8 +228,7 @@ html.light-mode body:has(#asDramaDetailView) #sofa-header:not(.scrolled),
 html.light-mode body:has(#asDramaDetailView) header#sofa-header:not(.scrolled) {
     background: transparent !important;
     background-color: transparent !important;
-    border: none !important;
-    border-bottom: none !important;
+    border-bottom: 1px solid transparent !important;
     box-shadow: none !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
@@ -243,15 +242,14 @@ html.light-mode body:has(#asDramaDetailView) header#sofa-header:not(.scrolled) {
     html.light-mode body:has(#desktopHeroShowcase) header#sofa-header:not(.scrolled) {
         background: transparent !important;
         background-color: transparent !important;
-        border: none !important;
-        border-bottom: none !important;
+        border-bottom: 1px solid transparent !important;
         box-shadow: none !important;
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
     }
 }
 
-html.light-mode header a:not(.reels-nav-pill):not(.reels-pill):not(.sofa-login-rect-btn):not(.as-pn-popover-cta-btn):not(.as-pn-popover-card-box),
+html.light-mode header a:not(.reels-nav-pill):not(.reels-pill):not(.sofa-login-rect-btn):not(.sofa-inner-filter-btn):not(.sofa-icon-circle-btn):not(.as-pn-popover-cta-btn):not(.as-pn-popover-card-box),
 html.light-mode nav a:not(.reels-nav-pill):not(.reels-pill):not(.as-pn-popover-cta-btn):not(.as-pn-popover-card-box),
 html.light-mode .nav-link-text,
 html.light-mode .sofa-nav-item:not(.reels-nav-pill),

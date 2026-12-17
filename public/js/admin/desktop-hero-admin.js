@@ -250,7 +250,7 @@
             if (interestsCards && interestsCards.length) this.renderInterestsList();
 
             this.bindEvents();
-            this.handleAutoSyncToggle(this.isAutoSyncEnabled(), true);
+            this.hydrateSyncConfigFromCache();
             await this.loadData();
 
             // Preload trending movies in background idle time
@@ -359,7 +359,11 @@
             } catch (e) {}
         },
 
+        SYNC_CFG_STORAGE_KEY: 'aphim_desktop_hero_sync_cfg_v1',
         autoSyncAllEnabled: true,
+        preserveMobileCustomPosters: true,
+        syncConfigLoaded: false,
+        isSavingSyncConfig: false,
 
         autoSlideState: {
             enabled: true,
@@ -367,12 +371,81 @@
             pauseOnHover: true
         },
 
-        isAutoSyncEnabled() {
-            const toggleEl = document.getElementById('heroAutoSyncAllToggle');
-            if (toggleEl) {
-                this.autoSyncAllEnabled = !!toggleEl.checked;
+        readCachedSyncConfig() {
+            try {
+                const raw = localStorage.getItem(this.SYNC_CFG_STORAGE_KEY);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') return parsed;
+            } catch (_) {}
+            return null;
+        },
+
+        writeCachedSyncConfig(cfg) {
+            try {
+                if (!cfg || typeof cfg !== 'object') return;
+                localStorage.setItem(this.SYNC_CFG_STORAGE_KEY, JSON.stringify({
+                    autoSyncEnabled: cfg.autoSyncEnabled !== false,
+                    preserveMobileCustomPosters: cfg.preserveMobileCustomPosters !== false
+                }));
+            } catch (_) {}
+        },
+
+        hydrateSyncConfigFromCache() {
+            const cached = this.readCachedSyncConfig();
+            if (cached) {
+                if (typeof cached.autoSyncEnabled === 'boolean') {
+                    this.autoSyncAllEnabled = cached.autoSyncEnabled;
+                }
+                if (typeof cached.preserveMobileCustomPosters === 'boolean') {
+                    this.preserveMobileCustomPosters = cached.preserveMobileCustomPosters;
+                }
             }
+            this.applySyncConfigUI({
+                autoSyncEnabled: this.autoSyncAllEnabled,
+                preserveMobileCustomPosters: this.preserveMobileCustomPosters
+            });
+        },
+
+        applySyncConfigUI(cfg = {}, meta = undefined) {
+            if (typeof cfg.autoSyncEnabled === 'boolean') {
+                this.autoSyncAllEnabled = cfg.autoSyncEnabled;
+            }
+            if (typeof cfg.preserveMobileCustomPosters === 'boolean') {
+                this.preserveMobileCustomPosters = cfg.preserveMobileCustomPosters;
+            }
+
+            const toggleEl = document.getElementById('heroAutoSyncAllToggle');
+            if (toggleEl && toggleEl.checked !== this.autoSyncAllEnabled) {
+                toggleEl.checked = this.autoSyncAllEnabled;
+            }
+
+            const protectEl = document.getElementById('heroPreserveMobilePosterToggle');
+            if (protectEl && protectEl.checked !== this.preserveMobileCustomPosters) {
+                protectEl.checked = this.preserveMobileCustomPosters;
+            }
+
+            const card = document.getElementById('heroCrossSyncCard');
+            if (card) {
+                card.classList.toggle('is-sync-off', !this.autoSyncAllEnabled);
+            }
+
+            const saveBtn = document.getElementById('btnSaveDesktopHero');
+            if (saveBtn && !isSavingHero) {
+                saveBtn.innerHTML = this.getSaveHeroButtonHtml();
+                renderIcons(saveBtn);
+            }
+
+            const nextMeta = meta !== undefined ? meta : (this.autoSyncAllEnabled ? lastCrossSyncMeta : null);
+            this.updateSyncStatusUI(nextMeta);
+        },
+
+        isAutoSyncEnabled() {
             return this.autoSyncAllEnabled !== false;
+        },
+
+        isPreserveMobilePosterEnabled() {
+            return this.preserveMobileCustomPosters !== false;
         },
 
         getSaveHeroButtonHtml() {
@@ -391,32 +464,110 @@
             return '';
         },
 
-        handleAutoSyncToggle(checked, silent = false) {
-            this.autoSyncAllEnabled = !!checked;
+        async saveSyncConfigToServer(patch, fallbackPrev = null, successToast = '') {
+            const token = getAdminToken();
             const toggleEl = document.getElementById('heroAutoSyncAllToggle');
-            if (toggleEl && toggleEl.checked !== this.autoSyncAllEnabled) {
-                toggleEl.checked = this.autoSyncAllEnabled;
-            }
+            const protectEl = document.getElementById('heroPreserveMobilePosterToggle');
+            try {
+                this.isSavingSyncConfig = true;
+                if (toggleEl) toggleEl.disabled = true;
+                if (protectEl) protectEl.disabled = true;
 
-            const card = document.getElementById('heroCrossSyncCard');
-            if (card) {
-                card.classList.toggle('is-sync-off', !this.autoSyncAllEnabled);
-            }
+                const headers = { 'Content-Type': 'application/json' };
+                if (token) headers['Authorization'] = 'Bearer ' + token;
 
-            const saveBtn = document.getElementById('btnSaveDesktopHero');
-            if (saveBtn && !isSavingHero) {
-                saveBtn.innerHTML = this.getSaveHeroButtonHtml();
-                renderIcons(saveBtn);
+                const res = await fetch('/api/settings/desktop-hero-sync-config', {
+                    method: 'PUT',
+                    credentials: 'same-origin',
+                    headers,
+                    body: JSON.stringify(patch)
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || 'Không thể lưu cấu hình đồng bộ');
+                }
+                const saved = data.data || patch;
+                this.syncConfigLoaded = true;
+                this.writeCachedSyncConfig(saved);
+                this.applySyncConfigUI(saved, saved.autoSyncEnabled ? lastCrossSyncMeta : null);
+                if (successToast) {
+                    AdminNotice.toast(successToast, 'success');
+                }
+                return true;
+            } catch (err) {
+                console.error('Lỗi lưu cấu hình đồng bộ Hero:', err);
+                if (fallbackPrev) {
+                    this.writeCachedSyncConfig(fallbackPrev);
+                    this.applySyncConfigUI(fallbackPrev, fallbackPrev.autoSyncEnabled ? lastCrossSyncMeta : null);
+                }
+                AdminNotice.toast('❌ Lỗi lưu trạng thái đồng bộ: ' + (err.message || 'Vui lòng thử lại'), 'error');
+                return false;
+            } finally {
+                this.isSavingSyncConfig = false;
+                if (toggleEl) toggleEl.disabled = false;
+                if (protectEl) protectEl.disabled = false;
             }
+        },
 
-            this.updateSyncStatusUI(silent ? lastCrossSyncMeta : null);
+        async handleAutoSyncToggle(checked, silent = false) {
+            const prevState = {
+                autoSyncEnabled: this.autoSyncAllEnabled,
+                preserveMobileCustomPosters: this.preserveMobileCustomPosters
+            };
+            const nextEnabled = !!checked;
+            this.autoSyncAllEnabled = nextEnabled;
+            this.writeCachedSyncConfig({
+                autoSyncEnabled: this.autoSyncAllEnabled,
+                preserveMobileCustomPosters: this.preserveMobileCustomPosters
+            });
+            this.applySyncConfigUI({
+                autoSyncEnabled: this.autoSyncAllEnabled,
+                preserveMobileCustomPosters: this.preserveMobileCustomPosters
+            }, nextEnabled ? lastCrossSyncMeta : null);
 
             if (!silent) {
-                if (this.autoSyncAllEnabled) {
-                    AdminNotice.toast('Đã bật tự động đồng bộ Hero Desktop sang Mobile & Smart TV khi lưu.', 'info');
-                } else {
-                    AdminNotice.toast('Đã tắt tự động đồng bộ. Bạn vẫn có thể bấm nút "Đồng Bộ Sang Mobile & TV" bất kỳ lúc nào.', 'info');
-                }
+                const msg = nextEnabled
+                    ? 'Đã lưu: Bật tự động đồng bộ Hero Desktop sang Mobile & Smart TV khi lưu.'
+                    : 'Đã lưu: Tắt tự động đồng bộ. Chỉnh sửa Desktop sẽ không tự ghi đè Mobile & Smart TV nữa.';
+                await this.saveSyncConfigToServer(
+                    {
+                        autoSyncEnabled: nextEnabled,
+                        preserveMobileCustomPosters: this.preserveMobileCustomPosters
+                    },
+                    prevState,
+                    msg
+                );
+            }
+        },
+
+        async handlePreserveMobilePosterToggle(checked, silent = false) {
+            const prevState = {
+                autoSyncEnabled: this.autoSyncAllEnabled,
+                preserveMobileCustomPosters: this.preserveMobileCustomPosters
+            };
+            const nextPreserve = !!checked;
+            this.preserveMobileCustomPosters = nextPreserve;
+            this.writeCachedSyncConfig({
+                autoSyncEnabled: this.autoSyncAllEnabled,
+                preserveMobileCustomPosters: this.preserveMobileCustomPosters
+            });
+            this.applySyncConfigUI({
+                autoSyncEnabled: this.autoSyncAllEnabled,
+                preserveMobileCustomPosters: this.preserveMobileCustomPosters
+            });
+
+            if (!silent) {
+                const msg = nextPreserve
+                    ? 'Đã bật bảo vệ: Poster dọc cài riêng cho Mobile sẽ được giữ nguyên khi đồng bộ từ Desktop.'
+                    : 'Đã tắt bảo vệ poster riêng Mobile: Đồng bộ từ Desktop sẽ ghi đè toàn bộ ảnh poster Mobile.';
+                await this.saveSyncConfigToServer(
+                    {
+                        autoSyncEnabled: this.autoSyncAllEnabled,
+                        preserveMobileCustomPosters: nextPreserve
+                    },
+                    prevState,
+                    msg
+                );
             }
         },
 
@@ -427,19 +578,35 @@
             const syncEnabled = this.isAutoSyncEnabled();
 
             if (card) {
-                card.classList.toggle('is-sync-off', !syncEnabled && !(meta && (meta.mobileSynced || meta.tvSynced)));
+                card.classList.toggle('is-sync-off', !syncEnabled);
             }
             if (!badge || !textEl) return;
 
             badge.classList.remove('is-off', 'is-desktop-only');
 
+            if (!syncEnabled) {
+                if (meta && !meta.mobileSynced && !meta.tvSynced) {
+                    const timeStr = this.formatSyncTime(meta.syncedAt);
+                    const timeSuffix = timeStr ? ` · ${timeStr}` : '';
+                    badge.classList.add('is-desktop-only');
+                    textEl.textContent = `Đã tắt tự động đồng bộ · Chỉ lưu Desktop (${meta.desktopCount} phim)${timeSuffix}`;
+                    return;
+                }
+                badge.classList.add('is-off');
+                textEl.textContent = 'Đang tắt tự động đồng bộ (Độc lập Desktop / Mobile / TV)';
+                return;
+            }
+
             if (meta) {
                 const timeStr = this.formatSyncTime(meta.syncedAt);
                 const timeSuffix = timeStr ? ` · ${timeStr}` : '';
+                const preservedNote = meta.preservedMobilePostersCount > 0
+                    ? ` · giữ ${meta.preservedMobilePostersCount} poster riêng`
+                    : '';
                 if (meta.mobileSynced && meta.tvSynced) {
-                    textEl.textContent = `Đã đồng bộ · Mobile (${meta.mobileCount}) + TV (${meta.tvCount})${timeSuffix}`;
+                    textEl.textContent = `Đã đồng bộ · Mobile (${meta.mobileCount}${preservedNote}) + TV (${meta.tvCount})${timeSuffix}`;
                 } else if (meta.mobileSynced) {
-                    textEl.textContent = `Đã đồng bộ · Mobile (${meta.mobileCount})${timeSuffix}`;
+                    textEl.textContent = `Đã đồng bộ · Mobile (${meta.mobileCount}${preservedNote})${timeSuffix}`;
                 } else if (meta.tvSynced) {
                     textEl.textContent = `Đã đồng bộ · Smart TV (${meta.tvCount})${timeSuffix}`;
                 } else {
@@ -450,21 +617,20 @@
             }
 
             const count = Array.isArray(heroSlides) ? heroSlides.length : 0;
-            if (syncEnabled) {
-                textEl.textContent = count > 0
-                    ? `Tự động bật · ${count} phim → Mobile + TV`
-                    : 'Tự động bật · Mobile + TV';
-            } else {
-                badge.classList.add('is-off');
-                textEl.textContent = 'Đang tắt đồng bộ tự động';
-            }
+            textEl.textContent = count > 0
+                ? `Tự động bật · ${count} phim → Mobile + TV`
+                : 'Tự động bật · Mobile + TV';
         },
 
-        refreshMobileShowcaseAfterSync(mobileItems, syncedAt) {
+        refreshMobileShowcaseAfterSync(mobileItems, syncedAt, preservedMobilePostersCount = 0) {
             try {
                 if (!window.MobileShowcaseAdmin) return;
                 if (Array.isArray(mobileItems) && typeof window.MobileShowcaseAdmin.applySyncedItems === 'function') {
-                    window.MobileShowcaseAdmin.applySyncedItems(mobileItems, { syncedAt, fromDesktopHero: true });
+                    window.MobileShowcaseAdmin.applySyncedItems(mobileItems, {
+                        syncedAt,
+                        fromDesktopHero: true,
+                        preservedMobilePostersCount
+                    });
                 } else if (typeof window.MobileShowcaseAdmin.loadData === 'function') {
                     window.MobileShowcaseAdmin.loadData(true);
                 }
@@ -475,16 +641,27 @@
 
         async loadData() {
             try {
-                const [heroRes, intRes, autoRes] = await Promise.all([
-                    fetch('/api/settings/desktop-hero-showcase', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({ success: false })),
-                    fetch('/api/settings/desktop-interests', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({ success: false })),
-                    fetch('/api/settings/desktop-hero-autoslide', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({ success: false }))
+                const ts = Date.now();
+                const [heroRes, intRes, autoRes, syncCfgRes] = await Promise.all([
+                    fetch(`/api/settings/desktop-hero-showcase?fresh=1&_t=${ts}`, { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({ success: false })),
+                    fetch(`/api/settings/desktop-interests?fresh=1&_t=${ts}`, { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({ success: false })),
+                    fetch(`/api/settings/desktop-hero-autoslide?fresh=1&_t=${ts}`, { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({ success: false })),
+                    fetch(`/api/settings/desktop-hero-sync-config?fresh=1&_t=${ts}`, { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).catch(() => ({ success: false }))
                 ]);
 
+                if (syncCfgRes && syncCfgRes.success && syncCfgRes.data && typeof syncCfgRes.data === 'object') {
+                    const cfg = syncCfgRes.data;
+                    this.syncConfigLoaded = true;
+                    if (cfg.lastSyncMeta && typeof cfg.lastSyncMeta === 'object') {
+                        lastCrossSyncMeta = cfg.lastSyncMeta;
+                    }
+                    this.writeCachedSyncConfig(cfg);
+                    this.applySyncConfigUI(cfg, cfg.autoSyncEnabled ? lastCrossSyncMeta : null);
+                }
                 if (heroRes && heroRes.success && Array.isArray(heroRes.data)) {
                     heroSlides = heroRes.data;
                     this.renderHeroList();
-                    this.updateSyncStatusUI(lastCrossSyncMeta);
+                    this.updateSyncStatusUI(this.isAutoSyncEnabled() ? lastCrossSyncMeta : null);
                 }
                 if (intRes && intRes.success && Array.isArray(intRes.data)) {
                     interestsCards = intRes.data;
@@ -1705,7 +1882,8 @@
                     body: JSON.stringify({
                         items: heroSlides,
                         syncMobile: syncEnabled,
-                        syncTv: syncEnabled
+                        syncTv: syncEnabled,
+                        preserveMobileCustomPosters: this.isPreserveMobilePosterEnabled()
                     })
                 });
 
@@ -1717,6 +1895,7 @@
                     const mobileCount = Number.isFinite(Number(data.mobileCount))
                         ? Number(data.mobileCount)
                         : (Array.isArray(data.mobileItems) ? data.mobileItems.length : (mobileSynced ? desktopCount : 0));
+                    const preservedMobilePostersCount = Number(data.preservedMobilePostersCount) || 0;
                     const tvCount = Number.isFinite(Number(data.tvCount))
                         ? Number(data.tvCount)
                         : (tvSynced ? desktopCount : 0);
@@ -1726,6 +1905,7 @@
                         desktopCount,
                         mobileSynced,
                         mobileCount,
+                        preservedMobilePostersCount,
                         tvSynced,
                         tvCount,
                         deliveredTvCount: Number(data.deliveredTvCount) || 0,
@@ -1734,18 +1914,21 @@
                     this.updateSyncStatusUI(lastCrossSyncMeta);
 
                     if (mobileSynced) {
-                        this.refreshMobileShowcaseAfterSync(data.mobileItems, syncedAt);
+                        this.refreshMobileShowcaseAfterSync(data.mobileItems, syncedAt, preservedMobilePostersCount);
                     }
 
+                    const preservedNote = preservedMobilePostersCount > 0
+                        ? `, giữ ${preservedMobilePostersCount} poster riêng Mobile`
+                        : '';
                     if (!isSilent) {
                         if (mobileSynced && tvSynced) {
                             AdminNotice.toast(
-                                `Đã lưu Hero Desktop (${desktopCount} phim) & đồng bộ tức thì sang Mobile (${mobileCount} phim) + Smart TV (${tvCount} phim)!`,
+                                `Đã lưu Hero Desktop (${desktopCount} phim) & đồng bộ tức thì sang Mobile (${mobileCount} phim${preservedNote}) + Smart TV (${tvCount} phim)!`,
                                 'success'
                             );
                         } else if (mobileSynced) {
                             AdminNotice.toast(
-                                `Đã lưu Hero Desktop (${desktopCount} phim) & đồng bộ sang Mobile (${mobileCount} phim)!`,
+                                `Đã lưu Hero Desktop (${desktopCount} phim) & đồng bộ sang Mobile (${mobileCount} phim${preservedNote})!`,
                                 'success'
                             );
                         } else if (tvSynced) {
@@ -1762,11 +1945,11 @@
                     } else {
                         if (mobileSynced && tvSynced) {
                             AdminNotice.toast(
-                                `Đã lưu & đồng bộ (${desktopCount} phim) sang Mobile (${mobileCount}) + Smart TV (${tvCount})`,
+                                `Đã lưu & đồng bộ (${desktopCount} phim) sang Mobile (${mobileCount}${preservedNote}) + Smart TV (${tvCount})`,
                                 'success'
                             );
                         } else {
-                            AdminNotice.toast('Đã lưu thay đổi vào hệ thống', 'success');
+                            AdminNotice.toast('Đã lưu Hero Desktop vào hệ thống (không ghi đè Mobile/TV)', 'success');
                         }
                     }
                     return true;
@@ -1820,7 +2003,8 @@
 
                 const payload = {
                     syncMobile: true,
-                    syncTv: true
+                    syncTv: true,
+                    preserveMobileCustomPosters: this.isPreserveMobilePosterEnabled()
                 };
                 if (Array.isArray(heroSlides) && heroSlides.length > 0) {
                     payload.items = heroSlides;
@@ -1844,6 +2028,7 @@
                     const mobileCount = Number.isFinite(Number(data.mobileCount))
                         ? Number(data.mobileCount)
                         : (Array.isArray(data.mobileItems) ? data.mobileItems.length : desktopCount);
+                    const preservedMobilePostersCount = Number(data.preservedMobilePostersCount) || 0;
                     const tvCount = Number.isFinite(Number(data.tvCount)) ? Number(data.tvCount) : desktopCount;
                     const syncedAt = data.syncedAt || new Date().toISOString();
 
@@ -1851,19 +2036,23 @@
                         desktopCount,
                         mobileSynced: data.mobileSynced !== false,
                         mobileCount,
+                        preservedMobilePostersCount,
                         tvSynced: data.tvSynced !== false,
                         tvCount,
                         deliveredTvCount: Number(data.deliveredTvCount) || 0,
                         syncedAt
                     };
-                    this.updateSyncStatusUI(lastCrossSyncMeta);
+                    this.updateSyncStatusUI(this.isAutoSyncEnabled() ? lastCrossSyncMeta : null);
 
                     if (data.mobileSynced !== false) {
-                        this.refreshMobileShowcaseAfterSync(data.mobileItems, syncedAt);
+                        this.refreshMobileShowcaseAfterSync(data.mobileItems, syncedAt, preservedMobilePostersCount);
                     }
 
+                    const preservedNote = preservedMobilePostersCount > 0
+                        ? `, giữ nguyên ${preservedMobilePostersCount} poster riêng Mobile`
+                        : '';
                     AdminNotice.toast(
-                        `Đã lưu Hero Desktop (${desktopCount} phim) & đồng bộ tức thì sang Mobile (${mobileCount} phim) + Smart TV (${tvCount} phim)!`,
+                        `Đã lưu Hero Desktop (${desktopCount} phim) & đồng bộ tức thì sang Mobile (${mobileCount} phim${preservedNote}) + Smart TV (${tvCount} phim)!`,
                         'success'
                     );
                     return true;

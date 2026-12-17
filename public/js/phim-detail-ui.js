@@ -143,7 +143,7 @@ window.switchMovieTab = switchMovieTab;
                     function loadComments() {
                         if (commentsLoaded) return;
                         commentsLoaded = true;
-                        injectScript('/js/firebase-comments.js?v=20261208sync2');
+                        injectScript('/js/firebase-comments.js?v=20261217t1');
                     }
                     function setupDeferredWidgets() {
                         var sidebarEl = document.getElementById('top-weekly-sidebar');

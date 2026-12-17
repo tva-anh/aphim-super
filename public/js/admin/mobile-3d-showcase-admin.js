@@ -16,6 +16,8 @@
     let pendingSaveAfterCurrent = false;
     let lastRenderSig = '';
     let lastRenderContainer = null;
+    let modalPosterDirty = false;
+    let modalOriginalPosterUrl = '';
 
     const FALLBACK_POSTER = 'https://phimimg.com/upload/vod/20240506-1/3ea3a7267104b2bfe6f481c4e72750db.jpg';
 
@@ -174,6 +176,12 @@
                 let previewTimer = null;
                 posterInput.oninput = (e) => {
                     const target = e.target;
+                    const curVal = (target.value || '').trim();
+                    if (curVal && curVal !== modalOriginalPosterUrl) {
+                        modalPosterDirty = true;
+                        const lockEl = document.getElementById('scCustomPosterLock');
+                        if (lockEl) lockEl.checked = true;
+                    }
                     clearTimeout(previewTimer);
                     previewTimer = setTimeout(() => {
                         const url = (target.value || '').trim();
@@ -195,7 +203,7 @@
             }
 
             try {
-                const res = await fetch('/api/settings/mobile-3d-showcase', { credentials: 'same-origin', cache: 'no-store' });
+                const res = await fetch(`/api/settings/mobile-3d-showcase?fresh=1&_t=${Date.now()}`, { credentials: 'same-origin', cache: 'no-store' });
                 const data = await res.json();
                 if (data.success && Array.isArray(data.data)) {
                     showcaseItems = data.data;
@@ -240,7 +248,9 @@
                         timeStr = dt.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
                     }
                 } catch (_) {}
-                pillText.textContent = `Đã đồng bộ từ Hero Desktop (${showcaseItems.length} phim)${timeStr ? ' · ' + timeStr : ''}`;
+                const preservedCount = Number(meta && meta.preservedMobilePostersCount) || 0;
+                const preservedText = preservedCount > 0 ? `, giữ ${preservedCount} poster riêng` : '';
+                pillText.textContent = `Đã đồng bộ từ Hero Desktop (${showcaseItems.length} phim${preservedText})${timeStr ? ' · ' + timeStr : ''}`;
                 pill.style.display = 'inline-flex';
                 renderIcons(pill);
             }
@@ -304,10 +314,11 @@
                             <div style="color: var(--text-muted, #6b6560); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 8px;">
                                 ${item.origin_name || item.slug || ''}
                             </div>
-                            <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                            <div style="display: flex; gap: 4px; flex-wrap: wrap; align-items: center;">
                                 <span class="banner-meta-chip quality">${item.quality || 'FHD'}</span>
                                 <span class="banner-meta-chip">${item.year || '2026'}</span>
                                 <span class="banner-meta-chip">${item.lang || 'Vietsub'}</span>
+                                ${(item.customPoster === true || item.mobile_custom_poster === true) ? `<span class="mobile-custom-poster-badge" title="Ảnh poster dọc cài riêng cho Mobile — được bảo vệ không bị ghi đè khi đồng bộ từ Desktop"><i data-lucide="lock"></i> Poster riêng</span>` : ''}
                             </div>
                         </div>
 
@@ -471,6 +482,18 @@
             if (document.getElementById('scContent')) document.getElementById('scContent').value = existingItem?.content || '';
 
             const posterUrl = existingItem?.poster_url || existingItem?.thumb_url || '';
+            modalPosterDirty = false;
+            modalOriginalPosterUrl = posterUrl;
+
+            const lockEl = document.getElementById('scCustomPosterLock');
+            if (lockEl) {
+                lockEl.checked = Boolean(
+                    editIndex < 0 ||
+                    existingItem?.customPoster === true ||
+                    existingItem?.mobile_custom_poster === true
+                );
+            }
+
             if (posterUrl) {
                 this.updatePosterPreview(posterUrl, existingItem?.name || '', existingItem?.year || '');
             } else {
@@ -581,6 +604,9 @@
             if (!url) return;
             const posterInput = document.getElementById('scPoster');
             if (posterInput) posterInput.value = url;
+            modalPosterDirty = true;
+            const lockEl = document.getElementById('scCustomPosterLock');
+            if (lockEl) lockEl.checked = true;
 
             const name = document.getElementById('scName')?.value || 'Phim mới';
             const year = document.getElementById('scYear')?.value || '';
@@ -953,11 +979,12 @@
                         document.getElementById('scLang').value = detail.lang;
                     }
 
-                    // High res poster fallback
+                    // High res poster fallback — KHÔNG ghi đè nếu Admin đã tự chọn/nhập poster riêng trong modal
                     const fullPoster = detail.poster_url || detail.thumb_url;
-                    if (fullPoster && document.getElementById('scPoster')) {
+                    const posterEl = document.getElementById('scPoster');
+                    if (fullPoster && posterEl && !modalPosterDirty) {
                         const resolvedPoster = fullPoster.startsWith('http') ? fullPoster : `https://phimimg.com/${fullPoster.replace(/^\//, '')}`;
-                        document.getElementById('scPoster').value = resolvedPoster;
+                        posterEl.value = resolvedPoster;
                         this.updatePosterPreview(resolvedPoster, detail.name, detail.year);
                     }
 
@@ -1011,7 +1038,15 @@
                 return;
             }
 
+            const existing = (editIndex >= 0 && editIndex < showcaseItems.length) ? showcaseItems[editIndex] : null;
+            const lockEl = document.getElementById('scCustomPosterLock');
+            const posterChanged = Boolean(poster_url && poster_url !== modalOriginalPosterUrl);
+            const isCustomPoster = lockEl
+                ? Boolean(lockEl.checked || posterChanged)
+                : Boolean(posterChanged || editIndex < 0 || existing?.customPoster === true || existing?.mobile_custom_poster === true);
+
             const item = {
+                ...(existing || {}),
                 name,
                 origin_name,
                 slug,
@@ -1020,7 +1055,10 @@
                 quality,
                 year,
                 lang,
-                content
+                content,
+                customPoster: isCustomPoster,
+                mobile_custom_poster: isCustomPoster,
+                syncedDesktopPoster: existing?.syncedDesktopPoster || ''
             };
 
             if (editIndex >= 0 && editIndex < showcaseItems.length) {
@@ -1035,10 +1073,13 @@
             // Auto-save immediately
             const ok = await this.saveConfig(false);
             if (ok) {
+                const msg = isCustomPoster
+                    ? `Đã lưu phim "${name}" kèm poster dọc riêng Mobile (được bảo vệ khi đồng bộ)!`
+                    : `Đã cập nhật phim "${name}" vào 3D Showcase Mobile thành công!`;
                 if (window.AdminNotice) {
-                    AdminNotice.toast(`🎉 Đã thêm/cập nhật phim "${name}" thành công!`, 'success');
+                    AdminNotice.toast(msg, 'success');
                 } else {
-                    showNotice(`🎉 Đã thêm/cập nhật phim "${name}" thành công!`, 'success');
+                    showNotice(msg, 'success');
                 }
             }
         },
@@ -1059,22 +1100,37 @@
                     renderIcons(btn);
                 }
 
+                const headers = { 'Content-Type': 'application/json' };
+                if (token) headers['Authorization'] = `Bearer ${token}`;
+
                 const res = await fetch('/api/settings/mobile-3d-showcase', {
                     method: 'PUT',
                     credentials: 'same-origin',
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Content-Type': 'application/json'
-                    },
+                    headers,
                     body: JSON.stringify({ items: showcaseItems })
                 });
 
                 const data = await res.json();
                 if (data.success) {
+                    if (Array.isArray(data.data)) {
+                        showcaseItems = data.data;
+                        this.renderList(true);
+                    }
+                    const pill = document.getElementById('mobileSyncStatusPill');
+                    const pillText = document.getElementById('mobileSyncStatusText');
+                    if (pill && pillText) {
+                        const nowStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                        const customCount = showcaseItems.filter(it => it && (it.customPoster === true || it.mobile_custom_poster === true)).length;
+                        pillText.textContent = customCount > 0
+                            ? `Đã lưu cấu hình Mobile (${customCount} poster riêng) · ${nowStr}`
+                            : `Đã lưu cấu hình Mobile · ${nowStr}`;
+                        pill.style.display = 'inline-flex';
+                        renderIcons(pill);
+                    }
                     if (window.AdminNotice) {
-                        AdminNotice.toast(isSilent ? 'Đã lưu thay đổi vào hệ thống' : '🎉 Đã lưu cấu hình Showcase 3D Mobile thành công!', 'success');
+                        AdminNotice.toast(isSilent ? 'Đã lưu thay đổi vào hệ thống' : 'Đã lưu cấu hình Showcase 3D Mobile thành công!', 'success');
                     } else {
-                        showNotice(isSilent ? 'Đã lưu thay đổi vào hệ thống' : '🎉 Đã lưu cấu hình Showcase 3D Mobile thành công!', 'success');
+                        showNotice(isSilent ? 'Đã lưu thay đổi vào hệ thống' : 'Đã lưu cấu hình Showcase 3D Mobile thành công!', 'success');
                     }
                     return true;
                 } else {

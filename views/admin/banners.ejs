@@ -160,6 +160,12 @@
         .hero-cross-sync-card.is-sync-off .hero-sync-controls {
           border-top-color: var(--border-default, #e7e0d3);
         }
+        .hero-sync-toggles-group {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
         .hero-sync-toggle-pill {
           height: 32px;
           padding: 0 11px;
@@ -168,8 +174,28 @@
           background: rgba(255, 255, 255, 0.94);
           box-shadow: 0 1px 3px rgba(78, 64, 45, 0.04);
         }
+        .hero-sync-toggle-pill.is-protect {
+          border-color: rgba(2, 132, 199, 0.28);
+        }
         .hero-cross-sync-card.is-sync-off .hero-sync-toggle-pill {
           border-color: var(--border-default, #e7e0d3);
+        }
+        .mobile-custom-poster-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          font-size: 9.5px;
+          font-weight: 800;
+          padding: 2px 6px;
+          border-radius: 999px;
+          background: rgba(2, 132, 199, 0.12);
+          color: #0369a1;
+          border: 1px solid rgba(2, 132, 199, 0.3);
+          white-space: nowrap;
+        }
+        .mobile-custom-poster-badge svg {
+          width: 10px;
+          height: 10px;
         }
         .btn-top-sync-emerald {
           height: 32px;
@@ -280,12 +306,22 @@
           </div>
 
           <div class="hero-sync-controls">
-            <div class="autoslide-switch-pill hero-sync-toggle-pill" title="Bật sẵn để mỗi lần lưu Hero Desktop tự động đồng bộ sang Mobile 3D Showcase và Smart TV">
-              <label class="toggle-switch">
-                <input type="checkbox" id="heroAutoSyncAllToggle" checked onchange="if(window.DesktopHeroAdmin)DesktopHeroAdmin.handleAutoSyncToggle(this.checked)">
-                <span class="toggle-slider"></span>
-              </label>
-              <label for="heroAutoSyncAllToggle" style="cursor:pointer;">Tự động đồng bộ sang Mobile &amp; Smart TV</label>
+            <div class="hero-sync-toggles-group">
+              <div class="autoslide-switch-pill hero-sync-toggle-pill" title="Trạng thái được lưu vĩnh viễn vào hệ thống. Khi tắt, lưu Hero Desktop sẽ KHÔNG tự động ghi đè Mobile &amp; Smart TV.">
+                <label class="toggle-switch">
+                  <input type="checkbox" id="heroAutoSyncAllToggle" checked onchange="if(window.DesktopHeroAdmin)DesktopHeroAdmin.handleAutoSyncToggle(this.checked)">
+                  <span class="toggle-slider"></span>
+                </label>
+                <label for="heroAutoSyncAllToggle" style="cursor:pointer;">Tự động đồng bộ sang Mobile &amp; Smart TV</label>
+              </div>
+
+              <div class="autoslide-switch-pill hero-sync-toggle-pill is-protect" title="Khi đồng bộ danh sách phim từ Desktop sang Mobile, tự động giữ nguyên các ảnh poster dọc bạn đã cài riêng cho Mobile.">
+                <label class="toggle-switch">
+                  <input type="checkbox" id="heroPreserveMobilePosterToggle" checked onchange="if(window.DesktopHeroAdmin)DesktopHeroAdmin.handlePreserveMobilePosterToggle(this.checked)">
+                  <span class="toggle-slider"></span>
+                </label>
+                <label for="heroPreserveMobilePosterToggle" style="cursor:pointer;">Giữ poster dọc riêng của Mobile</label>
+              </div>
             </div>
 
             <button type="button" class="btn-top-action btn-top-sync-emerald" id="btnSyncHeroMobileTv" onclick="if(window.DesktopHeroAdmin){DesktopHeroAdmin.syncAllPlatformsNow();}else if(window.AdminNotice){AdminNotice.toast('Đang tải công cụ, vui lòng thử lại sau 1 giây!','info');}" title="Đẩy ngay danh sách Hero Desktop hiện tại sang Mobile 3D Showcase &amp; Smart TV">
@@ -977,6 +1013,10 @@
         <div style="grid-column:1 / -1;">
           <label style="display:block;font-size:12px;font-weight:600;color:var(--text-secondary, #44403c);margin-bottom:4px;">Link Poster Ảnh (URL) <span style="color:#e11d48">*</span></label>
           <input type="url" id="scPoster" required class="form-control" placeholder="https://phimimg.com/upload/...">
+          <label for="scCustomPosterLock" style="display:inline-flex;align-items:center;gap:7px;margin-top:8px;font-size:11.5px;font-weight:700;color:#0369a1;cursor:pointer;background:rgba(2,132,199,0.08);border:1px solid rgba(2,132,199,0.24);padding:5px 10px;border-radius:8px;">
+            <input type="checkbox" id="scCustomPosterLock" style="accent-color:#0284c7;width:14px;height:14px;cursor:pointer;">
+            <span>Khóa poster dọc riêng cho Mobile (không bị ghi đè khi đồng bộ từ Desktop)</span>
+          </label>
         </div>
 
         <div>
@@ -1013,8 +1053,8 @@
 </div>
 
 <!-- Dedicated Banners & Hero Sync Scripts (Cache-Busted) -->
-<script src="/js/admin/desktop-hero-admin.js?v=20261216sync1" defer></script>
-<script src="/js/admin/mobile-3d-showcase-admin.js?v=20261216sync1" defer></script>
+<script src="/js/admin/desktop-hero-admin.js?v=20261217sync2" defer></script>
+<script src="/js/admin/mobile-3d-showcase-admin.js?v=20261217sync2" defer></script>
 
 <!-- Partials & Scripts -->
 <%- include('partials/drawer') %>

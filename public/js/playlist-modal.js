@@ -679,25 +679,35 @@
 
     // ── Toast Helper ──────────────────────────────────────
     function showToast(msg, type = 'success') {
-        if (typeof showMessage === 'function') {
-            showMessage(msg, type);
+        if (typeof window.showToast === 'function') {
+            window.showToast(msg, type, 3200);
             return;
         }
-        const colors = { success: '#f59e0b', info: '#3b82f6', error: '#ef4444' };
+        if (typeof window.showMessage === 'function') {
+            window.showMessage(msg, type, 3200);
+            return;
+        }
+        const container = document.getElementById('ap-toast-container') || (() => {
+            const c = document.createElement('div');
+            c.id = 'ap-toast-container';
+            c.className = 'ap-toast-container';
+            document.body.appendChild(c);
+            return c;
+        })();
         const t = document.createElement('div');
-        t.style.cssText = `
-            position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%);
-            background: #1e293b; border: 1.5px solid ${colors[type] || colors.success};
-            color: #ffffff; padding: 10px 18px; border-radius: 12px; font-size: 13px; font-weight: 700;
-            z-index: 999999; box-shadow: 0 8px 24px rgba(0,0,0,0.5); font-family: system-ui, sans-serif;
-            display: flex; align-items: center; gap: 8px; transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-        `;
-        t.innerHTML = `<span>${type === 'success' ? '✓' : 'ℹ'}</span> <span>${msg}</span>`;
-        document.body.appendChild(t);
+        t.className = `ap-toast-card ap-toast--${type} ap-toast-${type} is-visible`;
+        const body = document.createElement('div');
+        body.className = 'ap-toast-body';
+        const msgEl = document.createElement('div');
+        msgEl.className = 'ap-toast-msg';
+        msgEl.textContent = String(msg || '');
+        body.appendChild(msgEl);
+        t.appendChild(body);
+        container.appendChild(t);
         setTimeout(() => {
-            t.style.opacity = '0';
-            t.style.transform = 'translateX(-50%) translateY(8px)';
-            setTimeout(() => t.remove(), 250);
-        }, 2200);
+            t.classList.remove('is-visible');
+            t.classList.add('is-leaving');
+            setTimeout(() => t.remove(), 280);
+        }, 2600);
     }
 })();

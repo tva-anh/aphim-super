@@ -2046,6 +2046,7 @@ function updateUserUI() {
     if (!authContainer) return;
 
     if (user) {
+        window.__apNotifMode = 'auth';
         const userId = user._id || user.id || user.email;
         const avatarKey = userId ? `avatar_${userId}` : 'user_avatar';
         const userGender = getUserGender(user);
@@ -2071,48 +2072,47 @@ function updateUserUI() {
 
         const avatarHtml = renderAvatarWithFrame(innerAvatar, 38, frameInfo);
 
-        // 2. Render Notification Bell & Premium Dropdown Panel
+        // 2. Render Notification Bell & Unified Compact Dropdown Panel
+        const cachedNotifsForShell = (typeof window.getNotifications === 'function') ? window.getNotifications() : [];
+        const bellHelper = window.APHeaderBellNotif;
+        const notifPanelShell = bellHelper
+            ? bellHelper.renderPanelShellHtml(cachedNotifsForShell, window._navNotifFilter || 'all', { mode: 'auth' })
+            : `
+                <div id="navNotifPanel" class="nav-notif-dropdown invisible opacity-0 scale-95" data-mode="auth" onclick="event.stopPropagation()">
+                    <div class="nav-notif-header">
+                        <div class="nav-notif-header-top">
+                            <div class="nav-notif-title-row">
+                                <span class="nav-notif-title-text">Thông báo</span>
+                                <span id="notifCountBadge" class="nav-notif-count-pill hidden">0</span>
+                            </div>
+                            <button type="button" id="navNotifMarkAllBtn" onclick="event.stopPropagation(); if(window.markAllNotifsRead) window.markAllNotifsRead();" class="nav-notif-mark-read-btn" title="Đánh dấu tất cả là đã đọc">
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L7 17l-5-5"/><path d="M22 10l-7.5 7.5L13 16"/></svg>
+                                <span>Đã đọc</span>
+                            </button>
+                        </div>
+                        <div class="nav-notif-tabs" role="tablist" aria-label="Lọc thông báo">
+                            <button type="button" role="tab" data-filter="all" aria-selected="true" onclick="event.stopPropagation(); if(window.setNavNotifFilter) window.setNavNotifFilter('all', event);" class="nav-notif-tab-btn active"><span>Tất cả</span></button>
+                            <button type="button" role="tab" data-filter="unread" aria-selected="false" onclick="event.stopPropagation(); if(window.setNavNotifFilter) window.setNavNotifFilter('unread', event);" class="nav-notif-tab-btn"><span>Chưa đọc</span><span id="navNotifUnreadTabCount" class="nav-notif-tab-count is-zero">0</span></button>
+                        </div>
+                    </div>
+                    <div class="nav-notif-list-wrap"><div id="notifListContainer" class="nav-notif-list"></div></div>
+                    <div class="nav-notif-footer">
+                        <a href="/profile?tab=notifications" onclick="if(window.navigateToProfileTab){window.navigateToProfileTab('notifications', event);}" class="nav-notif-view-all-btn">
+                            <span>Xem tất cả thông báo</span>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                        </a>
+                    </div>
+                </div>
+            `;
         const notificationBell = `
-            <div class="relative flex items-center" id="navNotificationBtn" style="cursor:pointer; z-index: 60; margin-right: 0px; flex-shrink:0;">
-                <button type="button" class="nav-bell-trigger relative" aria-label="Thông báo" title="Thông báo">
+            <div class="relative flex items-center" id="navNotificationBtn" data-notif-mode="auth" style="cursor:pointer; z-index: 60; margin-right: 0px; flex-shrink:0;">
+                <button type="button" class="nav-bell-trigger relative" aria-label="Thông báo" aria-expanded="false" title="Thông báo">
                     <svg class="nav-bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"></path>
                     </svg>
                     <span id="navNotifBadge" class="nav-bell-badge hidden"></span>
                 </button>
-                
-                <!-- Notification Panel -->
-                <div id="navNotifPanel" class="nav-notif-dropdown invisible opacity-0 translate-y-3 scale-95 transition-all duration-200">
-                    <div id="notifArrow" class="nav-notif-arrow"></div>
-
-                    <!-- Header -->
-                    <div class="nav-notif-header">
-                        <div class="nav-notif-header-title">
-                            <div class="nav-notif-title-row">
-                                <span class="nav-notif-title-text">Thông Báo</span>
-                                <span id="notifCountBadge" class="nav-notif-count-pill hidden">0 Mới</span>
-                            </div>
-                            <span class="nav-notif-sub-text">Cập nhật tin tức & ưu đãi VIP</span>
-                        </div>
-                        <button type="button" onclick="event.stopPropagation(); markAllNotifsRead()" class="nav-notif-mark-read-btn" title="Đánh dấu tất cả là đã đọc">
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                            <span>Đã đọc</span>
-                        </button>
-                    </div>
-
-                    <!-- List Container -->
-                    <div id="notifListContainer" class="nav-notif-list custom-scrollbar"></div>
-
-                    <!-- Footer -->
-                    <div class="nav-notif-footer">
-                        <a href="/profile?tab=notifications" class="nav-notif-view-all-btn">
-                            <span>Xem tất cả thông báo</span>
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M5 12h14M12 5l7 7-7 7"/>
-                            </svg>
-                        </a>
-                    </div>
-                </div>
+                ${notifPanelShell}
             </div>
         `;
 
@@ -2280,7 +2280,7 @@ function updateUserUI() {
 
         // 4. In-place DOM update across all userNavProfile instances if user is already rendered to avoid destroying hover/open states and eliminate flicker
         const existingNavs = document.querySelectorAll('#userNavProfile');
-        if (existingNavs.length > 0 && Array.from(existingNavs).every(nav => nav.dataset.userId === userId && nav.querySelector('.ap-dm-ico'))) {
+        if (existingNavs.length > 0 && Array.from(existingNavs).every(nav => nav.dataset.userId === userId && nav.querySelector('.ap-dm-ico') && nav.querySelector('.nav-notif-tabs'))) {
             const safeAttrTitle = displayName.replace(/"/g, '&quot;');
             const dropIdentityHtml = `
                 <span style="display:inline-flex; align-items:center; min-width:0; max-width:100%;">
@@ -2343,10 +2343,14 @@ function updateUserUI() {
                 document._apUserClickGuard = true;
                 const handleOutside = function (e) {
                     if (!e.target.closest('#navNotificationBtn')) {
-                        const panel = document.getElementById('navNotifPanel');
-                        if (panel && panel.classList.contains('opacity-100')) {
-                            panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-4');
-                            panel.classList.remove('opacity-100', 'visible', 'scale-100', 'translate-y-0');
+                        if (window.APHeaderBellNotif) {
+                            window.APHeaderBellNotif.setPanelOpen(false);
+                        } else {
+                            const panel = document.getElementById('navNotifPanel');
+                            if (panel && (panel.classList.contains('is-open') || panel.classList.contains('opacity-100'))) {
+                                panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
+                                panel.classList.remove('is-open', 'opacity-100', 'visible', 'scale-100', 'translate-y-0', 'translate-y-4');
+                            }
                         }
                     }
                     if (!e.target.closest('.nav-profile-dropdown')) {
@@ -2444,10 +2448,14 @@ function updateUserUI() {
 
                     if (nextState) {
                         document.querySelectorAll('.sofa-logo-box.is-open').forEach(b => b.classList.remove('is-open'));
-                        const panel = document.getElementById('navNotifPanel');
-                        if (panel && panel.classList.contains('opacity-100')) {
-                            panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
-                            panel.classList.remove('opacity-100', 'visible', 'scale-100', 'translate-y-0');
+                        if (window.APHeaderBellNotif) {
+                            window.APHeaderBellNotif.setPanelOpen(false);
+                        } else {
+                            const panel = document.getElementById('navNotifPanel');
+                            if (panel && (panel.classList.contains('is-open') || panel.classList.contains('opacity-100'))) {
+                                panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
+                                panel.classList.remove('is-open', 'opacity-100', 'visible', 'scale-100', 'translate-y-0');
+                            }
                         }
                         dropdown.classList.remove('is-closing');
                         dropdown.classList.add('is-open');
@@ -2556,10 +2564,14 @@ function updateUserUI() {
             document._apUserClickGuard = true;
             const handleOutside = function (e) {
                 if (!e.target.closest('#navNotificationBtn')) {
-                    const panel = document.getElementById('navNotifPanel');
-                    if (panel && panel.classList.contains('opacity-100')) {
-                        panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-4');
-                        panel.classList.remove('opacity-100', 'visible', 'scale-100', 'translate-y-0');
+                    if (window.APHeaderBellNotif) {
+                        window.APHeaderBellNotif.setPanelOpen(false);
+                    } else {
+                        const panel = document.getElementById('navNotifPanel');
+                        if (panel && (panel.classList.contains('is-open') || panel.classList.contains('opacity-100'))) {
+                            panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
+                            panel.classList.remove('is-open', 'opacity-100', 'visible', 'scale-100', 'translate-y-0', 'translate-y-4');
+                        }
                     }
                 }
                 if (!e.target.closest('.nav-profile-dropdown')) {
@@ -2585,26 +2597,60 @@ function updateUserUI() {
             setTimeout(() => { try { syncNotifications(false); } catch(e) {} }, 250);
         }
     } else {
-        // CHƯA ĐĂNG NHẬP: Render Notification Bell + Login Button
-        const loginBtnHtml = `
-            <div class="flex items-center" style="gap: 10px;">
-                <div class="relative flex items-center" style="cursor:pointer; z-index: 60;" onclick="if(window.showAuthModal){event.preventDefault();event.stopImmediatePropagation();window.showAuthModal('login');}else{alert('Vui lòng đăng nhập để xem thông báo!');}">
-                    <div class="sofa-icon-circle-btn relative" style="width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); backdrop-filter: blur(8px);">
-                        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
+        // CHƯA ĐĂNG NHẬP (GUEST MODE): Render Interactive Guest Notification Bell + Login Button
+        window.__apNotifMode = 'guest';
+        const bellApi = window.APHeaderBellNotif;
+        const guestList = bellApi ? bellApi.buildGuestNotifications() : [];
+        const guestUnread = guestList.filter(n => !n.isRead && !n.read).length;
+        const guestBadgeHtml = guestUnread > 0
+            ? `<span id="navNotifBadge" class="nav-bell-badge" style="display:inline-flex;">${guestUnread > 99 ? '99+' : guestUnread}</span>`
+            : `<span id="navNotifBadge" class="nav-bell-badge hidden" style="display:none;"></span>`;
+        const guestPanelHtml = bellApi
+            ? bellApi.renderPanelShellHtml(guestList, window._navNotifFilter || 'all', { mode: 'guest', expandedMap: window._apGuestExpandedNotifIds })
+            : '';
+        const guestHeaderHtml = `
+            <div id="navNotificationWrapper" class="nav-notif-wrapper" style="display: inline-flex; align-items: center; flex-shrink: 0;">
+                <div class="relative flex items-center" id="navNotificationBtn" data-notif-mode="guest" onclick="if(window.toggleNavNotifPanel){window.toggleNavNotifPanel(event);}" style="cursor:pointer; z-index: 60; margin-right: 0px; flex-shrink:0;">
+                    <button type="button" class="nav-bell-trigger relative" aria-label="Thông báo" aria-expanded="false" title="Thông báo">
+                        <svg class="nav-bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"></path>
                         </svg>
-                    </div>
+                        ${guestBadgeHtml}
+                    </button>
+                    ${guestPanelHtml}
                 </div>
-                <a href="/profile"
-                   onclick="if(window.showAuthModal){event.preventDefault();event.stopImmediatePropagation();window.showAuthModal('login');return false;}"
-                   class="sofa-login-rect-btn">Đăng nhập</a>
             </div>
+            <a href="/profile"
+               onclick="if(window.showAuthModal){event.preventDefault();event.stopImmediatePropagation();window.showAuthModal('login');return false;}"
+               class="sofa-login-rect-btn">Đăng nhập</a>
         `;
         const containers = document.querySelectorAll('#authContainer');
         containers.forEach(container => {
             container.style.setProperty('overflow', 'visible', 'important');
-            container.innerHTML = loginBtnHtml;
+            const hasInteractiveGuestBell = Boolean(
+                container.querySelector('#navNotificationWrapper') &&
+                container.querySelector('#navNotificationBtn[data-notif-mode="guest"]') &&
+                container.querySelector('#navNotifPanel[data-mode="guest"]') &&
+                container.querySelector('.sofa-login-rect-btn')
+            );
+            if (!hasInteractiveGuestBell) {
+                container.innerHTML = guestHeaderHtml;
+            }
         });
+        const guestBellBtn = document.getElementById('navNotificationBtn');
+        if (guestBellBtn) {
+            guestBellBtn.onclick = function (e) {
+                if (typeof window.toggleNavNotifPanel === 'function') {
+                    window.toggleNavNotifPanel(e);
+                }
+            };
+        }
+        if (typeof window.renderGuestNotifications === 'function') {
+            try { window.renderGuestNotifications(); } catch (e) { }
+        }
+        if (typeof window.syncGuestNotifications === 'function') {
+            try { window.syncGuestNotifications(false); } catch (e) { }
+        }
     }
 }
 
@@ -2618,11 +2664,21 @@ setTimeout(updateUserUI, 100);
 
 window.addEventListener('auth:logout', function () {
     window._notifAuthStopped = false;
+    window.__apNotifMode = 'guest';
+    window._navNotifFilter = 'all';
     updateUserUI();
+    if (typeof window.syncGuestNotifications === 'function') {
+        try { window.syncGuestNotifications(true); } catch (e) { }
+    }
 });
 window.addEventListener('auth:login', function () {
     window._notifAuthStopped = false;
+    window.__apNotifMode = 'auth';
+    window._navNotifFilter = 'all';
     updateUserUI();
+    if (typeof window.syncNotifications === 'function') {
+        try { window.syncNotifications(true); } catch (e) { }
+    }
 });
 window.addEventListener('auth:tokenRefreshed', function () {
     window._notifAuthStopped = false;
@@ -2641,7 +2697,11 @@ window.addEventListener('storage', function (e) {
     if (e.key === 'cinestream_user' || e.key === 'user_avatar' || (e.key && e.key.startsWith('avatar_'))) {
         updateUserUI();
     }
-    if (e.key === 'cinestream_notifications' || (e.key && e.key.startsWith('ap_notifs_'))) {
+    if (window.__apNotifMode === 'guest' && (e.key === 'ap_guest_read_notifs' || e.key === 'ap_guest_deleted_notifs')) {
+        if (typeof window.renderGuestNotifications === 'function') window.renderGuestNotifications();
+        return;
+    }
+    if (window.__apNotifMode !== 'guest' && (e.key === 'cinestream_notifications' || (e.key && e.key.startsWith('ap_notifs_')))) {
         renderNotifications();
         updateNotifBadge();
     }
@@ -2655,122 +2715,12 @@ window.addEventListener('ap:notifications-updated', function () {
 // Export để các script khác gọi sau khi login/logout
 window.updateUserUI = updateUserUI;
 
-// ── PREMIUM NOTIFICATION SYSTEM (GLOBAL) ──────────────────────────
-var TOAST_ICONS = window.TOAST_ICONS || {
-    success: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
-    error: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`,
-    info: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><circle cx="12" cy="16" r="0.5" fill="currentColor"/></svg>`,
-    warning: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
-    coin: `<svg viewBox="0 0 24 24" fill="none" stroke="#facc15" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 7v10M15 9h-4.5a1.5 1.5 0 0 0 0 3h3a1.5 1.5 0 0 1 0 3H9"/></svg>`
-};
-
+// ── PREMIUM NOTIFICATION & HEADER UI CSS (Toast styles live in /css/toast-system.css) ──
 (function injectToastCSS() {
     if (document.getElementById('ap-global-toast-css')) return;
     const s = document.createElement('style');
     s.id = 'ap-global-toast-css';
     s.textContent = `
-        #ap-toast-stack {
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            z-index: 1000000;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-            pointer-events: none;
-            width: 330px;
-            max-width: 85vw;
-        }
-        .ap-toast {
-            pointer-events: all;
-            position: relative;
-            display: flex;
-            align-items: center;
-            gap: 14px;
-            padding: 14px 18px;
-            border-radius: 16px;
-            background: rgba(13, 13, 17, 0.75);
-            backdrop-filter: blur(20px) saturate(200%);
-            -webkit-backdrop-filter: blur(20px) saturate(200%);
-            border: 1px solid rgba(255, 255, 255, 0.06);
-            box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.5), 
-                        inset 0 1px 1px rgba(255, 255, 255, 0.05);
-            color: #ffffff;
-            font-family: 'Inter', system-ui, -apple-system, sans-serif;
-            transform: translateX(140%);
-            opacity: 0;
-            transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-            overflow: hidden;
-        }
-        .ap-toast::before {
-            content: '';
-            position: absolute;
-            top: 0; left: 0; width: 3px; height: 100%;
-            background: var(--accent-color, #fcd576);
-            border-radius: 0 3px 3px 0;
-        }
-        .ap-toast.show { transform: translateX(0); opacity: 1; }
-        
-        .ap-toast-icon-wrap {
-            width: 36px; height: 36px; flex-shrink: 0;
-            border-radius: 12px;
-            display: flex; align-items: center; justify-content: center;
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid rgba(255, 255, 255, 0.04);
-            color: var(--accent-color);
-        }
-        .ap-toast-icon-wrap svg { width: 20px; height: 20px; }
-        
-        .ap-toast-content { flex: 1; display: flex; flex-direction: column; gap: 2px; justify-content: center; min-width: 0; }
-        .ap-toast-title { font-size: 11px; color: rgba(255,255,255,0.4); text-transform: uppercase; font-weight: 800; letter-spacing: 0.8px; }
-        .ap-toast-body { 
-            font-size: 13.5px; 
-            color: rgba(255,255,255,0.95); 
-            font-weight: 600; 
-            line-height: 1.35; 
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden; 
-        }
-
-        .ap-toast-success { --accent-color: #10b981; }
-        .ap-toast-success .ap-toast-icon-wrap { background: rgba(16, 185, 129, 0.08); border-color: rgba(16, 185, 129, 0.1); }
-        
-        .ap-toast-error { --accent-color: #ef4444; }
-        .ap-toast-error .ap-toast-icon-wrap { background: rgba(239, 68, 68, 0.08); border-color: rgba(239, 68, 68, 0.1); }
-        
-        .ap-toast-warning { --accent-color: #f59e0b; }
-        .ap-toast-warning .ap-toast-icon-wrap { background: rgba(245, 158, 11, 0.08); border-color: rgba(245, 158, 11, 0.1); }
-        
-        .ap-toast-info { --accent-color: #3b82f6; }
-        .ap-toast-info .ap-toast-icon-wrap { background: rgba(59, 130, 246, 0.08); border-color: rgba(59, 130, 246, 0.1); }
-        
-        .ap-toast-coin-change {
-            --accent-color: #f59e0b;
-            background: linear-gradient(135deg, rgba(15, 15, 22, 0.8), rgba(25, 20, 15, 0.8));
-            border: 1px solid rgba(245, 158, 11, 0.15);
-        }
-        .coin-diff { 
-            font-family: 'Space Grotesk', sans-serif; 
-            font-weight: 800; 
-            font-size: 17px; 
-            margin-left: auto;
-            display: flex;
-            align-items: baseline;
-            gap: 2px;
-            flex-shrink: 0;
-        }
-        .coin-diff.plus { color: #10b981; text-shadow: 0 0 12px rgba(16, 185, 129, 0.3); }
-        .coin-diff.minus { color: #ef4444; text-shadow: 0 0 12px rgba(239, 68, 68, 0.3); }
-        
-        @keyframes toast-shake {
-            0%, 100% { transform: translateX(0); }
-            25% { transform: translateX(-4px); }
-            75% { transform: translateX(4px); }
-        }
-        .ap-toast-shake { animation: toast-shake 0.3s cubic-bezier(.36,.07,.19,.97) 2; }
-
         /* Notification Bell & Panel */
         .notif-bell-shake { animation: bell-shake 0.5s ease-in-out infinite; }
         @keyframes bell-shake {
@@ -2963,22 +2913,6 @@ var TOAST_ICONS = window.TOAST_ICONS || {
                 width: calc(100vw - 24px) !important;
                 max-width: 320px !important;
             }
-            #navNotifPanel {
-                position: fixed !important;
-                top: 75px !important;
-                left: 16px !important;
-                right: 16px !important;
-                width: auto !important;
-                max-width: none !important;
-                transform: translateY(16px) !important;
-                z-index: 1000000 !important;
-            }
-            #navNotifPanel.visible {
-                transform: translateY(0) !important;
-            }
-            #notifArrow {
-                display: none !important;
-            }
         }
 
         /* ── MOBILE: Ẩn chữ "Đăng Nhập", chỉ hiện icon → tiết kiệm diện tích ── */
@@ -3021,72 +2955,27 @@ var TOAST_ICONS = window.TOAST_ICONS || {
     document.head.appendChild(s);
 })();
 
-function getToastStack() {
-    let stack = document.getElementById('ap-toast-stack');
-    if (!stack) {
-        stack = document.createElement('div');
-        stack.id = 'ap-toast-stack';
-        document.body.appendChild(stack);
-    }
-    return stack;
+// Delegate global toast helpers to unified toast-system.js without overriding it
+if (typeof window.showMessage !== 'function') {
+    window.showMessage = function (message, type = 'info', duration = 4000) {
+        if (typeof window.showToast === 'function') {
+            return window.showToast(message, type, duration);
+        }
+    };
 }
 
-window.showMessage = function (message, type = 'info', duration = 4000) {
-    const stack = getToastStack();
-    const toast = document.createElement('div');
-    toast.className = `ap-toast ap-toast-${type}`;
-
-    const titleLabels = { success: 'Thành Công', error: 'Lỗi Hệ Thống', warning: 'Cảnh Báo', info: 'Thông Báo' };
-
-    toast.innerHTML = `
-        <div class="ap-toast-icon-wrap">${TOAST_ICONS[type] || TOAST_ICONS.info}</div>
-        <div class="ap-toast-content">
-            <div class="ap-toast-title">${titleLabels[type] || 'Thông Báo'}</div>
-            <div class="ap-toast-body">${message}</div>
-        </div>
-    `;
-    stack.appendChild(toast);
-    setTimeout(() => toast.classList.add('show'), 10);
-
-    const hide = () => {
-        toast.classList.remove('show');
-        toast.style.transform = 'translateX(150%) scale(0.9)';
-        setTimeout(() => toast.remove(), 600);
+if (typeof window.showCoinChange !== 'function') {
+    window.showCoinChange = function (amount, reason = 'Giao dịch thành công') {
+        if (typeof window.showToast === 'function') {
+            return window.showToast(reason, {
+                type: 'coin',
+                title: 'Biến động Xu',
+                duration: 5200,
+                coinDiff: Number(amount) || 0
+            });
+        }
     };
-    setTimeout(hide, duration);
-    toast.onclick = hide;
-};
-
-window.showCoinChange = function (amount, reason = 'Giao dịch thành công') {
-    const stack = getToastStack();
-    const isPlus = amount > 0;
-    const diffText = isPlus ? `+${amount.toLocaleString('vi-VN')}` : `${amount.toLocaleString('vi-VN')}`;
-
-    const toast = document.createElement('div');
-    toast.className = `ap-toast ap-toast-coin-change ${!isPlus ? 'ap-toast-shake' : ''}`;
-    toast.innerHTML = `
-        <div class="ap-toast-icon-wrap">${TOAST_ICONS.coin}</div>
-        <div class="ap-toast-content">
-            <div class="ap-toast-title">Biến Động Số Dư</div>
-            <div class="ap-toast-body" style="color: rgba(255,255,255,0.7); font-size:13px;">${reason}</div>
-        </div>
-        <div class="coin-diff ${isPlus ? 'plus' : 'minus'}">
-            ${diffText} 
-            <span style="font-size: 11px; opacity: 0.7; font-weight:700; letter-spacing:0.5px;">XU</span>
-        </div>
-    `;
-
-    stack.appendChild(toast);
-    setTimeout(() => toast.classList.add('show'), 10);
-
-    const hide = () => {
-        toast.classList.remove('show');
-        toast.style.transform = 'translateX(150%) scale(0.9)';
-        setTimeout(() => toast.remove(), 600);
-    };
-    setTimeout(hide, 6000); // slightly longer to read amounts
-    toast.onclick = hide;
-};
+}
 
 window.showConfirm = function (title, message) {
     return new Promise((resolve) => {
@@ -3110,7 +2999,646 @@ window.showConfirm = function (title, message) {
 };
 
 // ── NOTIFICATION SERVICE (PERSISTENT & CLOUD-SYNCED) ──────────────
+(function ensureAPHeaderBellNotif() {
+    if (window.APHeaderBellNotif) return;
+
+    function escHtml(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function normalizeType(rawType) {
+        const t = String(rawType || 'system').trim().toLowerCase();
+        if (t === 'tv_app') return 'tv_app';
+        if (t === 'app_update') return 'app_update';
+        if (t === 'vip' || t === 'promotion') return 'vip';
+        if (t === 'movie') return 'movie';
+        if (t === 'community' || t === 'telegram') return 'community';
+        if (t === 'shop' || t === 'purchase') return 'shop';
+        if (t === 'coin' || t === 'reward' || t === 'success') return 'coin';
+        return 'system';
+    }
+
+    const TYPE_META = {
+        system: {
+            badge: 'Hệ thống',
+            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9.5 12l1.8 1.8 3.5-3.6"/></svg>'
+        },
+        tv_app: {
+            badge: 'App Smart TV',
+            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13.5" rx="2.5"/><path d="M8 21h8M12 17.5V21"/></svg>'
+        },
+        app_update: {
+            badge: 'Bản cập nhật',
+            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/><path d="M19 3v3M20.5 4.5h-3"/></svg>'
+        },
+        vip: {
+            badge: 'Ưu đãi VIP',
+            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5l4.2 4.3L12 5.5l4.8 6.3L21 7.5l-1.6 9.8a1.5 1.5 0 0 1-1.48 1.2H6.08A1.5 1.5 0 0 1 4.6 17.3L3 7.5z"/></svg>'
+        },
+        movie: {
+            badge: 'Phim mới',
+            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9.5H7M2.5 14.5H7M17 9.5h4.5M17 14.5h4.5"/></svg>'
+        },
+        community: {
+            badge: 'Cộng đồng',
+            icon: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.665 3.717l-17.73 6.837c-1.21.486-1.203 1.161-.222 1.462l4.552 1.42 10.532-6.645c.498-.303.953-.14.579.192l-8.533 7.701h-.002l.002.001-.314 4.692c.46 0 .663-.211.921-.46l2.211-2.15 4.599 3.397c.848.467 1.457.227 1.668-.785l3.019-14.228c.309-1.239-.473-1.8-1.282-1.434z"/></svg>'
+        },
+        shop: {
+            badge: 'Cửa hàng',
+            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>'
+        },
+        coin: {
+            badge: 'Xu & Quà',
+            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M14.3 9.7c0-1-1-1.7-2.3-1.7s-2.3.7-2.3 1.7c0 1.1 1 1.5 2.3 1.8s2.3.7 2.3 1.8c0 1-1 1.7-2.3 1.7s-2.3-.7-2.3-1.7"/></svg>'
+        }
+    };
+
+    const NORMALIZED_BADGE_MAP = {
+        'HỆ THỐNG': 'Hệ thống',
+        'APP SMART TV': 'App Smart TV',
+        'BẢN CẬP NHẬT': 'Bản cập nhật',
+        'ƯU ĐÃI VIP': 'Ưu đãi VIP',
+        'PHIM MỚI': 'Phim mới',
+        'CỘNG ĐỒNG': 'Cộng đồng',
+        'CỬA HÀNG': 'Cửa hàng',
+        'XU & QUÀ': 'Xu & Quà'
+    };
+
+    const AUTO_TITLE_MAP = {
+        'Chúc Mừng Thăng Cấp Danh Hiệu': 'Thăng cấp danh hiệu',
+        'Mua Vật Phẩm Cửa Hàng Thành Công': 'Mua vật phẩm cửa hàng',
+        'Điểm Danh Hàng Ngày Thành Công': 'Điểm danh hàng ngày',
+        'Hoàn Thành Nhiệm Vụ Ngày': 'Hoàn thành nhiệm vụ ngày',
+        'Mở Khóa Rương Hoàn Hảo Ngày': 'Mở khóa rương ngày',
+        'Mua Sắm Thành Công': 'Mua sắm cửa hàng',
+        'Cộng Xu Thành Công': 'Nhận thưởng Xu',
+        'Chào Mừng Đến Với APhim Super!': 'Chào mừng đến với APhim'
+    };
+
+    function getTypeMeta(rawType, customBadge) {
+        const cls = normalizeType(rawType);
+        const base = TYPE_META[cls] || TYPE_META.system;
+        let label = base.badge;
+        if (typeof customBadge === 'string' && customBadge.trim()) {
+            const trimmed = customBadge.trim().slice(0, 24);
+            label = NORMALIZED_BADGE_MAP[trimmed.toUpperCase()] || trimmed;
+        }
+        return { cls, badge: label, iconSvg: base.icon };
+    }
+
+    function formatRelativeTime(dateVal) {
+        if (!dateVal) return 'Vừa xong';
+        const d = new Date(dateVal);
+        if (isNaN(d.getTime())) return String(dateVal);
+        const diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
+        if (diffSec < 60) return 'Vừa xong';
+        if (diffSec < 3600) return `${Math.floor(diffSec / 60)} phút`;
+        if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} giờ`;
+        if (diffSec < 172800) return 'Hôm qua';
+        if (diffSec < 604800) return `${Math.floor(diffSec / 86400)} ngày`;
+        const day = String(d.getDate()).padStart(2, '0');
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        return `${day}/${month}`;
+    }
+
+    function highlightTokensHtml(escapedText) {
+        if (!escapedText) return '';
+        return escapedText.replace(
+            /(\(\s*[+-][\d.,]+\s*Xu\s*\)|[+-][\d.,]+\s*(?:Xu|XP)\b|\b(?:Lv\.?\s*\d+|Cấp\s*\d+)\b)/gi,
+            (match) => {
+                const core = match.replace(/^\(|\)$/g, '').trim();
+                if (core.charAt(0) === '+') return `<span class="nav-notif-num is-pos">${match}</span>`;
+                if (core.charAt(0) === '-') return `<span class="nav-notif-num is-neg">${match}</span>`;
+                return `<span class="nav-notif-num is-lvl">${match}</span>`;
+            }
+        );
+    }
+
+    function isBroadcastItem(n) {
+        if (!n) return false;
+        return Boolean(n.is_broadcast || String(n.id || n._id || '').startsWith('ann_'));
+    }
+
+    function formatTitleHtml(n) {
+        let raw = String((n && n.title) || 'Thông báo').trim();
+        if (!isBroadcastItem(n) && AUTO_TITLE_MAP[raw]) raw = AUTO_TITLE_MAP[raw];
+        return highlightTokensHtml(escHtml(raw));
+    }
+
+    function formatMsgHtml(n) {
+        let raw = String((n && (n.message || n.content)) || '').trim();
+        if (!raw) return '';
+        raw = raw
+            .replace(/\r\n/g, '\n')
+            .replace(/\n+\s*Nội dung:\s*/gi, ' · ')
+            .replace(/\s*\n+\s*/g, ' ')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
+        if (!isBroadcastItem(n)) {
+            raw = raw
+                .replace(/^Tài khoản của bạn đã đạt Cấp độ\s+/i, 'Đạt ')
+                .replace(/(Lv\.?\s*\d+)\s*-\s*/i, '$1 · ');
+        }
+        return highlightTokensHtml(escHtml(raw));
+    }
+
+    function formatDetailHtml(rawDetail) {
+        let raw = String(rawDetail || '').trim();
+        if (!raw) return '';
+        raw = raw.replace(/\r\n/g, '\n');
+        return highlightTokensHtml(escHtml(raw)).replace(/\n/g, '<br>');
+    }
+
+    function getSafeLinkInfo(rawLink) {
+        const link = typeof rawLink === 'string' ? rawLink.trim() : '';
+        if (/^\/(?!\/)/.test(link)) return { kind: 'internal', url: link };
+        if (/^https:\/\//i.test(link)) return { kind: 'external', url: link };
+        return { kind: 'default', url: '/profile?tab=notifications' };
+    }
+
+    function isProfileInternalPath(url) {
+        return /^\/profile(?:\?|$|\/)/i.test(String(url || '').trim());
+    }
+
+    const GUEST_READ_KEY = 'ap_guest_read_notifs';
+    const GUEST_DELETED_KEY = 'ap_guest_deleted_notifs';
+    const GUEST_CACHE_KEY = 'ap_guest_public_cache';
+
+    function getGuestIdList(storageKey) {
+        try {
+            const raw = JSON.parse(localStorage.getItem(storageKey) || '[]');
+            if (Array.isArray(raw)) return raw.map(String).filter(Boolean);
+        } catch (e) { }
+        return [];
+    }
+
+    function saveGuestIdList(storageKey, arr) {
+        try {
+            const seen = new Set();
+            const dedup = [];
+            for (const item of arr) {
+                const v = String(item || '').trim();
+                if (v && !seen.has(v)) {
+                    seen.add(v);
+                    dedup.push(v);
+                }
+            }
+            localStorage.setItem(storageKey, JSON.stringify(dedup.slice(-100)));
+        } catch (e) { }
+    }
+
+    function readGuestPublicCache() {
+        if (window._apGuestPublicCache && Array.isArray(window._apGuestPublicCache.items)) {
+            return window._apGuestPublicCache;
+        }
+        try {
+            const raw = sessionStorage.getItem(GUEST_CACHE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && Array.isArray(parsed.items) && typeof parsed.ts === 'number') {
+                    window._apGuestPublicCache = parsed;
+                    return parsed;
+                }
+            }
+        } catch (e) { }
+        return null;
+    }
+
+    function writeGuestPublicCache(items) {
+        const entry = { ts: Date.now(), items: Array.isArray(items) ? items : [] };
+        window._apGuestPublicCache = entry;
+        try {
+            sessionStorage.setItem(GUEST_CACHE_KEY, JSON.stringify(entry));
+        } catch (e) { }
+        return entry;
+    }
+
+    function buildGuestNotifications(rawItems) {
+        const items = Array.isArray(rawItems) ? rawItems : ((readGuestPublicCache() || {}).items || []);
+        const readSet = new Set(getGuestIdList(GUEST_READ_KEY));
+        const delSet = new Set(getGuestIdList(GUEST_DELETED_KEY));
+        const result = [];
+        for (const n of items) {
+            if (!n || (!n.title && !n.message && !n.content && !n.detail)) continue;
+            const aud = n.target_audience ? String(n.target_audience).trim().toLowerCase() : 'public';
+            if (aud !== 'public' && aud !== 'guest') continue;
+            const id = String(n.id || n._id || '');
+            if (!id || delSet.has(id)) continue;
+            const isRead = readSet.has(id);
+            result.push({
+                id,
+                _id: id,
+                title: n.title || 'Thông báo',
+                message: n.message || n.content || '',
+                detail: n.detail || n.message || n.content || '',
+                type: n.type || 'system',
+                badge_label: n.badge_label || '',
+                link: n.link || '',
+                cta_label: n.cta_label || '',
+                target_audience: aud,
+                is_pinned: Boolean(n.is_pinned),
+                is_broadcast: true,
+                show_toast: Boolean(n.show_toast),
+                createdAt: n.createdAt || n.created_at || n.date || new Date().toISOString(),
+                read: isRead,
+                isRead
+            });
+        }
+        return sortNotifs(result);
+    }
+
+    function sortNotifs(list) {
+        if (!Array.isArray(list)) return [];
+        return list
+            .filter(n => n && (n.title || n.message || n.content || n.detail))
+            .slice()
+            .sort((a, b) => {
+                const pinDiff = (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0);
+                if (pinDiff !== 0) return pinDiff;
+                return new Date(b.createdAt || b.date || 0) - new Date(a.createdAt || a.date || 0);
+            });
+    }
+
+    function renderItemsHtml(notifList, filterMode, opts) {
+        const options = opts || {};
+        const isGuest = options.mode === 'guest';
+        const expandedMap = options.expandedMap || window._apGuestExpandedNotifIds || {};
+        const sorted = sortNotifs(notifList);
+        const mode = filterMode === 'unread' ? 'unread' : 'all';
+        const filtered = mode === 'unread' ? sorted.filter(n => !n.isRead && !n.read) : sorted;
+
+        if (!filtered.length) {
+            if (isGuest && mode === 'all') {
+                return '<div class="nav-notif-empty"><div class="nav-notif-empty-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg></div><div class="nav-notif-empty-title">Chưa có thông báo công khai mới</div><div class="nav-notif-empty-desc">Đăng nhập để nhận thông báo cá nhân, Xu &amp; VIP</div><button type="button" class="nav-notif-guest-empty-cta" onclick="event.stopPropagation(); if(window.APHeaderBellNotif){window.APHeaderBellNotif.setPanelOpen(false);} if(window.showAuthModal){window.showAuthModal(\'login\');}else{window.location.href=\'/profile\';}">Đăng nhập nhận thông báo cá nhân</button></div>';
+            }
+            const emptyTitle = mode === 'unread' ? 'Không có thông báo chưa đọc' : 'Hộp thư thông báo trống';
+            const emptyDesc = mode === 'unread'
+                ? (isGuest ? 'Bạn đã xem hết các thông báo công khai mới' : 'Bạn đã xem hết tất cả thông báo mới')
+                : 'Thông báo mới và ưu đãi sẽ hiển thị tại đây';
+            return `<div class="nav-notif-empty"><div class="nav-notif-empty-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg></div><div class="nav-notif-empty-title">${emptyTitle}</div><div class="nav-notif-empty-desc">${emptyDesc}</div></div>`;
+        }
+
+        const pinSvg = '<svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 2a1 1 0 0 1 .7.3l5 5a1 1 0 0 1-1.4 1.4l-.8-.8-4.4 4.4.7 3.6a1 1 0 0 1-1.7.9L10.3 13l-5.6 5.6-1.4-1.4 5.6-5.6-3.8-3.8a1 1 0 0 1 .9-1.7l3.6.7 4.4-4.4-.8-.8A1 1 0 0 1 16 2z"/></svg>';
+
+        return filtered.slice(0, 12).map(n => {
+            const isUnread = !n.isRead && !n.read;
+            const isPinned = Boolean(n.is_pinned);
+            const notifId = String(n._id || n.id || '');
+            const safeId = escHtml(notifId);
+            const meta = getTypeMeta(n.type, n.badge_label);
+            const safeBadge = escHtml(meta.badge);
+            const safeTime = escHtml(formatRelativeTime(n.createdAt || n.date));
+            const titleHtml = formatTitleHtml(n);
+            const msgHtml = formatMsgHtml(n);
+            const linkInfo = getSafeLinkInfo(n.link);
+            const isProfileLink = linkInfo.kind === 'internal' && isProfileInternalPath(linkInfo.url);
+            const isExpanded = isGuest && Boolean(expandedMap[notifId]);
+            const pinHtml = isPinned ? `<span class="nav-notif-pin-tag" title="Thông báo được ghim">${pinSvg}<span>Ghim</span></span>` : '';
+
+            let ctaHtml = '';
+            const rawCta = (typeof n.cta_label === 'string') ? n.cta_label.trim() : '';
+            if (rawCta && !isExpanded) {
+                const ctaArrow = linkInfo.kind === 'external'
+                    ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>'
+                    : ((isGuest && (linkInfo.kind === 'default' || isProfileLink))
+                        ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
+                        : '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>');
+                ctaHtml = `<div class="nav-notif-cta-row"><span>${escHtml(rawCta)}</span>${ctaArrow}</div>`;
+            }
+
+            let inlineDetailHtml = '';
+            if (isExpanded) {
+                const detailSrc = String(n.detail || n.message || n.content || '').trim();
+                const detailBody = formatDetailHtml(detailSrc);
+                const loginHintBtn = isProfileLink
+                    ? '<button type="button" class="nav-notif-inline-login-link" onclick="event.stopPropagation(); if(window.APHeaderBellNotif){window.APHeaderBellNotif.setPanelOpen(false);} if(window.showAuthModal){window.showAuthModal(\'login\');}else{window.location.href=\'/profile\';}"><span>Đăng nhập để mở</span><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>'
+                    : '';
+                inlineDetailHtml = `<div class="nav-notif-inline-detail" onclick="event.stopPropagation()">${detailBody ? `<div>${detailBody}</div>` : ''}<div class="nav-notif-inline-detail-foot"><button type="button" class="nav-notif-inline-collapse" data-collapse-id="${safeId}" onclick="event.stopPropagation(); if(window.toggleGuestNotifDetail) window.toggleGuestNotifDetail(this.getAttribute('data-collapse-id'), event);">Thu gọn</button>${loginHintBtn}</div></div>`;
+            }
+
+            return `<div class="nav-notif-item ${isUnread ? 'unread' : 'read'} type-${meta.cls}${isPinned ? ' is-pinned' : ''}${isExpanded ? ' is-expanded' : ''}" data-notif-id="${safeId}" onclick="event.stopPropagation(); if(window.handleNavNotifClick) window.handleNavNotifClick(this.getAttribute('data-notif-id'));"><div class="nav-notif-icon-box ${meta.cls}">${meta.iconSvg}</div><div class="nav-notif-content"><div class="nav-notif-head-row"><div class="nav-notif-item-title">${titleHtml}</div><div class="nav-notif-meta-right"><span class="nav-notif-item-time">${safeTime}</span>${isUnread ? '<span class="nav-notif-unread-dot" aria-label="Chưa đọc"></span>' : ''}<button type="button" class="nav-notif-dismiss-btn" data-dismiss-id="${safeId}" onclick="event.stopPropagation(); if(window.deleteNavNotif) window.deleteNavNotif(this.getAttribute('data-dismiss-id'), event);" title="Ẩn thông báo" aria-label="Ẩn thông báo"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div></div>${!isExpanded && msgHtml ? `<div class="nav-notif-item-msg">${msgHtml}</div>` : ''}<div class="nav-notif-sub-row"><div class="nav-notif-meta-left"><span class="nav-notif-type-tag ${meta.cls}">${safeBadge}</span>${pinHtml}</div>${ctaHtml}</div>${inlineDetailHtml}</div></div>`;
+        }).join('');
+    }
+
+    function computeRenderSig(notifList, filterMode, opts) {
+        const options = opts || {};
+        const isGuest = options.mode === 'guest';
+        const expandedMap = options.expandedMap || window._apGuestExpandedNotifIds || {};
+        const sorted = sortNotifs(notifList);
+        const mode = filterMode === 'unread' ? 'unread' : 'all';
+        const filtered = mode === 'unread' ? sorted.filter(n => !n.isRead && !n.read) : sorted;
+        const parts = [isGuest ? 'g' : 'a', mode, String(filtered.length)];
+        const slice = filtered.slice(0, 12);
+        for (let i = 0; i < slice.length; i++) {
+            const n = slice[i];
+            const id = String(n._id || n.id || '');
+            parts.push([
+                id,
+                (n.isRead || n.read) ? '1' : '0',
+                n.is_pinned ? '1' : '0',
+                String(n.type || ''),
+                String(n.badge_label || ''),
+                String(n.title || ''),
+                String(n.message || n.content || ''),
+                String(n.cta_label || ''),
+                String(n.link || ''),
+                (isGuest && expandedMap[id]) ? (`E:${String(n.detail || '')}`) : ''
+            ].join('\x1f'));
+        }
+        return parts.join('\x1e');
+    }
+
+    function syncScrollFade(listEl) {
+        const el = listEl || document.getElementById('notifListContainer');
+        if (!el) return;
+        const wrap = el.closest ? el.closest('.nav-notif-list-wrap') : el.parentElement;
+        if (!wrap || !wrap.classList || !wrap.classList.contains('nav-notif-list-wrap')) return;
+        if (!el._apFadeScrollBound) {
+            el._apFadeScrollBound = true;
+            el.addEventListener('scroll', () => {
+                const remain = el.scrollHeight - el.clientHeight - el.scrollTop;
+                wrap.classList.toggle('has-more-below', remain > 10);
+            }, { passive: true });
+        }
+        const remaining = el.scrollHeight - el.clientHeight - el.scrollTop;
+        wrap.classList.toggle('has-more-below', remaining > 10);
+    }
+
+    function alignPanelPosition(panel) {
+        const el = panel || document.getElementById('navNotifPanel');
+        if (!el) return;
+        if (window.innerWidth <= 640) {
+            el.style.removeProperty('--nb-right-offset');
+            return;
+        }
+        const btn = document.getElementById('navNotificationBtn');
+        if (!btn) return;
+        const anchor = document.getElementById('userNavProfile') || document.getElementById('authContainer');
+        const btnRect = btn.getBoundingClientRect();
+        const anchorRect = anchor ? anchor.getBoundingClientRect() : btnRect;
+        const panelW = el.offsetWidth || 388;
+        let targetRight = Math.min(anchorRect.right, window.innerWidth - 16);
+        if (targetRight - panelW < 12) {
+            targetRight = Math.min(window.innerWidth - 12, panelW + 12);
+        }
+        const rightOffset = Math.round(btnRect.right - targetRight);
+        el.style.setProperty('--nb-right-offset', `${rightOffset}px`);
+    }
+
+    function renderIntoContainer(container, notifList, filterMode, opts) {
+        if (!container) return false;
+        const sig = computeRenderSig(notifList, filterMode, opts);
+        const prevSig = container._apLastBellRenderSig || container.getAttribute('data-render-sig') || '';
+        if (prevSig === sig) {
+            window._lastBellRenderSig = sig;
+            syncScrollFade(container);
+            return false;
+        }
+        container.innerHTML = renderItemsHtml(notifList, filterMode, opts);
+        container._apLastBellRenderSig = sig;
+        container.setAttribute('data-render-sig', sig);
+        window._lastBellRenderSig = sig;
+        window.requestAnimationFrame(() => syncScrollFade(container));
+        return true;
+    }
+
+    function renderPanelShellHtml(notifList, filterMode, opts) {
+        const options = opts || {};
+        const isGuest = options.mode === 'guest';
+        const sorted = sortNotifs(notifList);
+        const unreadCount = sorted.filter(n => !n.isRead && !n.read).length;
+        const mode = filterMode === 'unread' ? 'unread' : 'all';
+        const badgeLabel = unreadCount > 99 ? '99+' : String(unreadCount);
+        const itemsHtml = renderItemsHtml(sorted, mode, options);
+        const sig = computeRenderSig(sorted, mode, options);
+        window._lastBellRenderSig = sig;
+        const footerHtml = isGuest
+            ? '<div class="nav-notif-footer is-guest"><button type="button" onclick="event.stopPropagation(); if(window.APHeaderBellNotif){window.APHeaderBellNotif.setPanelOpen(false);} if(window.showAuthModal){window.showAuthModal(\'login\');}else{window.location.href=\'/profile\';}" class="nav-notif-view-all-btn is-guest-login-cta"><span>Đăng nhập để xem thông báo Xu, VIP &amp; Phim</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button></div>'
+            : '<div class="nav-notif-footer"><a href="/profile?tab=notifications" onclick="if(window.navigateToProfileTab){window.navigateToProfileTab(\'notifications\', event);}" class="nav-notif-view-all-btn"><span>Xem tất cả thông báo</span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg></a></div>';
+        return `<div id="navNotifPanel" class="nav-notif-dropdown${isGuest ? ' is-guest-mode' : ''} invisible opacity-0 scale-95" data-mode="${isGuest ? 'guest' : 'auth'}" onclick="event.stopPropagation()"><div class="nav-notif-header"><div class="nav-notif-header-top"><div class="nav-notif-title-row"><span class="nav-notif-title-text">Thông báo</span><span id="notifCountBadge" class="nav-notif-count-pill${unreadCount > 0 ? '' : ' hidden'}">${badgeLabel}</span></div><button type="button" id="navNotifMarkAllBtn" onclick="event.stopPropagation(); if(window.markAllNotifsRead) window.markAllNotifsRead();" class="nav-notif-mark-read-btn${unreadCount > 0 ? '' : ' is-all-read'}" title="Đánh dấu tất cả là đã đọc"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L7 17l-5-5"/><path d="M22 10l-7.5 7.5L13 16"/></svg><span>Đã đọc</span></button></div><div class="nav-notif-tabs" role="tablist" aria-label="Lọc thông báo"><button type="button" role="tab" data-filter="all" aria-selected="${mode === 'all' ? 'true' : 'false'}" onclick="event.stopPropagation(); if(window.setNavNotifFilter) window.setNavNotifFilter('all', event);" class="nav-notif-tab-btn${mode === 'all' ? ' active' : ''}"><span>Tất cả</span></button><button type="button" role="tab" data-filter="unread" aria-selected="${mode === 'unread' ? 'true' : 'false'}" onclick="event.stopPropagation(); if(window.setNavNotifFilter) window.setNavNotifFilter('unread', event);" class="nav-notif-tab-btn${mode === 'unread' ? ' active' : ''}"><span>Chưa đọc</span><span id="navNotifUnreadTabCount" class="nav-notif-tab-count${unreadCount > 0 ? '' : ' is-zero'}">${badgeLabel}</span></button></div></div><div class="nav-notif-list-wrap"><div id="notifListContainer" class="nav-notif-list" data-render-sig="${escHtml(sig)}">${itemsHtml}</div></div>${footerHtml}</div>`;
+    }
+
+    function setPanelOpen(open) {
+        const panel = document.getElementById('navNotifPanel');
+        const trigger = document.querySelector('#navNotificationBtn .nav-bell-trigger');
+        if (!panel) return;
+        if (open) {
+            document.querySelectorAll('.nav-profile-dropdown.is-open').forEach(d => d.classList.remove('is-open'));
+            document.querySelectorAll('.sofa-logo-box.is-open').forEach(b => b.classList.remove('is-open'));
+            alignPanelPosition(panel);
+            document.documentElement.classList.add('ap-notif-panel-open');
+            panel.classList.remove('invisible', 'opacity-0', 'scale-95', 'translate-y-3', 'translate-y-4');
+            panel.classList.add('is-open', 'opacity-100', 'visible', 'scale-100');
+            if (trigger) trigger.setAttribute('aria-expanded', 'true');
+            window.requestAnimationFrame(() => {
+                alignPanelPosition(panel);
+                syncScrollFade(document.getElementById('notifListContainer'));
+            });
+        } else {
+            document.documentElement.classList.remove('ap-notif-panel-open');
+            panel.classList.add('invisible', 'opacity-0', 'scale-95');
+            panel.classList.remove('is-open', 'opacity-100', 'visible', 'scale-100', 'translate-y-0', 'translate-y-3', 'translate-y-4');
+            if (trigger) trigger.setAttribute('aria-expanded', 'false');
+        }
+    }
+
+    if (!window._apNotifResizeBound) {
+        window._apNotifResizeBound = true;
+        window.addEventListener('resize', () => {
+            const p = document.getElementById('navNotifPanel');
+            if (p && p.classList.contains('is-open')) alignPanelPosition(p);
+        }, { passive: true });
+    }
+
+    function syncTabUI(unreadCount, filterMode) {
+        const mode = filterMode === 'unread' ? 'unread' : 'all';
+        document.querySelectorAll('#navNotifPanel .nav-notif-tab-btn').forEach(btn => {
+            const isActive = btn.getAttribute('data-filter') === mode;
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        });
+        const tabCount = document.getElementById('navNotifUnreadTabCount');
+        if (tabCount) {
+            tabCount.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+            tabCount.classList.toggle('is-zero', unreadCount <= 0);
+        }
+        const markBtn = document.getElementById('navNotifMarkAllBtn');
+        if (markBtn) markBtn.classList.toggle('is-all-read', unreadCount <= 0);
+    }
+
+    function updateBellBadges(unreadCount, filterMode, includeSidebar) {
+        const badge = document.getElementById('navNotifBadge');
+        const panelBadge = document.getElementById('notifCountBadge');
+        const badgeText = unreadCount > 99 ? '99+' : String(unreadCount);
+        if (badge) {
+            if (unreadCount > 0) {
+                badge.textContent = badgeText;
+                badge.classList.remove('hidden');
+                badge.style.display = 'inline-flex';
+            } else {
+                badge.textContent = '';
+                badge.classList.add('hidden');
+                badge.style.display = 'none';
+            }
+        }
+        if (panelBadge) {
+            if (unreadCount > 0) {
+                panelBadge.textContent = badgeText;
+                panelBadge.classList.remove('hidden');
+                panelBadge.style.display = 'inline-flex';
+            } else {
+                panelBadge.classList.add('hidden');
+                panelBadge.style.display = 'none';
+            }
+        }
+        syncTabUI(unreadCount, filterMode);
+        if (includeSidebar) {
+            const sidebarBadge = document.getElementById('sidebarNotifBadge');
+            if (sidebarBadge) {
+                if (unreadCount > 0) {
+                    sidebarBadge.textContent = badgeText;
+                    sidebarBadge.style.display = 'inline-flex';
+                    sidebarBadge.style.alignItems = 'center';
+                    sidebarBadge.style.justifyContent = 'center';
+                } else {
+                    sidebarBadge.style.display = 'none';
+                }
+            }
+        }
+    }
+
+    window.APHeaderBellNotif = {
+        GUEST_READ_KEY,
+        GUEST_DELETED_KEY,
+        GUEST_CACHE_KEY,
+        escHtml,
+        normalizeType,
+        getTypeMeta,
+        formatRelativeTime,
+        formatDetailHtml,
+        sortNotifs,
+        getSafeLinkInfo,
+        isProfileInternalPath,
+        getGuestIdList,
+        saveGuestIdList,
+        readGuestPublicCache,
+        writeGuestPublicCache,
+        buildGuestNotifications,
+        computeRenderSig,
+        renderIntoContainer,
+        renderItemsHtml,
+        renderPanelShellHtml,
+        setPanelOpen,
+        syncTabUI,
+        updateBellBadges
+    };
+})();
+
+window._apRecentNotifReadOps = window._apRecentNotifReadOps || {};
+window._apGuestExpandedNotifIds = window._apGuestExpandedNotifIds || {};
+
+function _isCurrentClientLoggedIn() {
+    if (window.__apNotifMode === 'auth') return true;
+    try {
+        if (typeof authService !== 'undefined' && authService && typeof authService.getCurrentUser === 'function') {
+            const u = authService.getCurrentUser();
+            if (u && (u._id || u.id || u.email || u.name)) return true;
+        }
+    } catch (_) { }
+    try {
+        const rawUser = localStorage.getItem('cinestream_user') || localStorage.getItem('A Phim_user') || localStorage.getItem('user');
+        const tok = localStorage.getItem('cinestream_token') || localStorage.getItem('cinestream_refresh_token');
+        if (rawUser && tok) {
+            const u = JSON.parse(rawUser);
+            return Boolean(u && (u._id || u.id || u.email || u.name || u.displayName));
+        }
+    } catch (_) { }
+    return false;
+}
+
+window.getGuestNotifications = function () {
+    return window.APHeaderBellNotif ? window.APHeaderBellNotif.buildGuestNotifications() : [];
+};
+
+window.renderGuestNotifications = function () {
+    if (window.__apNotifMode === 'auth' || _isCurrentClientLoggedIn()) return;
+    const api = window.APHeaderBellNotif;
+    if (!api) return;
+    const list = api.buildGuestNotifications();
+    const filterMode = window._navNotifFilter === 'unread' ? 'unread' : 'all';
+    const unreadCount = list.filter(n => !n.isRead && !n.read).length;
+    const container = document.getElementById('notifListContainer');
+    if (container) {
+        if (typeof api.renderIntoContainer === 'function') {
+            api.renderIntoContainer(container, list, filterMode, { mode: 'guest', expandedMap: window._apGuestExpandedNotifIds });
+        } else {
+            container.innerHTML = api.renderItemsHtml(list, filterMode, { mode: 'guest', expandedMap: window._apGuestExpandedNotifIds });
+        }
+    }
+    api.updateBellBadges(unreadCount, filterMode, false);
+};
+
+window.syncGuestNotifications = async function (force = false) {
+    if (_isCurrentClientLoggedIn()) {
+        return [];
+    }
+    window.__apNotifMode = 'guest';
+    const api = window.APHeaderBellNotif;
+    if (!api) return [];
+
+    const cached = api.readGuestPublicCache();
+    if (!force && cached && (Date.now() - cached.ts < 30000)) {
+        window.renderGuestNotifications();
+        return api.buildGuestNotifications(cached.items);
+    }
+
+    if (window._apGuestNotifInFlight) {
+        return window._apGuestNotifInFlight;
+    }
+
+    const backendUrl = (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL) ? API_CONFIG.BACKEND_URL : '/api';
+    window._apGuestNotifInFlight = fetch(`${backendUrl}/notifications/public`, {
+        cache: force ? 'no-store' : 'default'
+    })
+        .then(res => (res && res.ok ? res.json() : null))
+        .then(payload => {
+            if (payload && payload.success && Array.isArray(payload.data)) {
+                api.writeGuestPublicCache(payload.data);
+                if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+                    window.renderGuestNotifications();
+                    return api.buildGuestNotifications(payload.data);
+                }
+            }
+            return [];
+        })
+        .catch(() => [])
+        .finally(() => {
+            window._apGuestNotifInFlight = null;
+        });
+
+    return window._apGuestNotifInFlight;
+};
+
+window.toggleGuestNotifDetail = function (id, e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const cleanId = String(id || '');
+    if (!cleanId) return;
+    window._apGuestExpandedNotifIds = window._apGuestExpandedNotifIds || {};
+    window._apGuestExpandedNotifIds[cleanId] = !window._apGuestExpandedNotifIds[cleanId];
+    if (window.__apNotifMode === 'guest') {
+        window.renderGuestNotifications();
+    }
+};
+
 window.syncNotifications = async function (force = false) {
+    if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+        return;
+    }
     if (window._notifAuthStopped && !force) {
         return;
     }
@@ -3202,7 +3730,7 @@ window.syncNotifications = async function (force = false) {
 
         const data = await response.json();
         if (data.success && Array.isArray(data.data)) {
-            // MERGE thông minh: tôn trọng trạng thái đã xóa và đã đọc của user
+            // MERGE thông minh: tôn trọng server truth cho broadcasts + bảo vệ thao tác vừa bấm local
             const localNotifs = getNotifications();
             const serverNotifs = data.data;
             const notifMap = new Map();
@@ -3213,98 +3741,133 @@ window.syncNotifications = async function (force = false) {
                 if (Array.isArray(rawDel)) deletedIds = new Set(rawDel.map(String));
             } catch (e) { }
 
-            const localReadSet = new Set();
-            localNotifs.forEach(n => {
-                const k = String(n.id || n._id || '');
-                if (k && (n.read || n.isRead)) localReadSet.add(k);
+            const recentOps = window._apRecentNotifReadOps || {};
+            const nowTs = Date.now();
+            Object.keys(recentOps).forEach(k => {
+                if (!recentOps[k] || (nowTs - recentOps[k].ts > 12000)) {
+                    delete recentOps[k];
+                }
             });
 
-            // 1. Đưa server notifs vào map (trừ những ID đã xóa, và giữ trạng thái đã đọc local nếu có)
+            // 1. Đưa server notifs vào map (trừ những ID user vừa xóa; tôn trọng optimistic read op vừa bấm trong 12s)
             serverNotifs.forEach(n => {
                 const k = String(n.id || n._id || '');
                 if (!k || deletedIds.has(k)) return;
-                if (localReadSet.has(k)) {
-                    n.read = true;
-                    n.isRead = true;
+                const copy = { ...n };
+                if (recentOps[k]) {
+                    copy.read = Boolean(recentOps[k].read);
+                    copy.isRead = Boolean(recentOps[k].read);
+                } else {
+                    const isReadVal = Boolean(copy.read || copy.isRead);
+                    copy.read = isReadVal;
+                    copy.isRead = isReadVal;
                 }
-                notifMap.set(k, n);
+                notifMap.set(k, copy);
             });
 
-            // 2. Gộp thêm các thông báo local (ví dụ điểm danh vừa tạo offline)
+            // 2. Chỉ giữ lại thông báo cá nhân vừa tạo offline (KHÔNG hồi sinh broadcast ann_* đã tắt/xóa trên Admin)
             localNotifs.forEach(n => {
                 const k = String(n.id || n._id || '');
-                if (k && !deletedIds.has(k) && !notifMap.has(k)) {
-                    notifMap.set(k, n);
+                if (!k || deletedIds.has(k) || notifMap.has(k)) return;
+                if (n.is_broadcast || k.startsWith('ann_')) return;
+                if (k.startsWith('notif_')) {
+                    const ageMs = nowTs - new Date(n.createdAt || 0).getTime();
+                    if (!isNaN(ageMs) && ageMs < 300000) {
+                        notifMap.set(k, n);
+                    }
                 }
             });
 
-            const merged = Array.from(notifMap.values())
-                .filter(n => n && (n.title || n.message || n.detail))
-                .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
-                .slice(0, 80);
+            const sortedAll = window.APHeaderBellNotif
+                ? window.APHeaderBellNotif.sortNotifs(Array.from(notifMap.values()))
+                : Array.from(notifMap.values())
+                    .filter(n => n && (n.title || n.message || n.detail))
+                    .sort((a, b) => ((b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0)) || (new Date(b.createdAt || 0) - new Date(a.createdAt || 0)));
+            const merged = sortedAll.slice(0, 80);
 
+            let dataChanged = true;
             try {
-                localStorage.setItem(`ap_notifs_${userId}`, JSON.stringify(merged));
-                localStorage.setItem('cinestream_notifications', JSON.stringify(merged));
-                window.dispatchEvent(new CustomEvent('ap:notifications-updated', { detail: merged }));
+                const serialized = JSON.stringify(merged);
+                const prevUserSerialized = localStorage.getItem(`ap_notifs_${userId}`);
+                const prevGlobalSerialized = localStorage.getItem('cinestream_notifications');
+                dataChanged = (prevUserSerialized !== serialized) || (prevGlobalSerialized !== serialized);
+                if (dataChanged) {
+                    localStorage.setItem(`ap_notifs_${userId}`, serialized);
+                    localStorage.setItem('cinestream_notifications', serialized);
+                    window.dispatchEvent(new CustomEvent('ap:notifications-updated', { detail: merged }));
+                }
             } catch (e) { }
 
-            renderNotifications();
-            updateNotifBadge();
-            if (typeof updateProfileNotifBadge === 'function') {
-                try { updateProfileNotifBadge(); } catch (e) { }
+            if (dataChanged) {
+                renderNotifications();
+                updateNotifBadge();
+                if (typeof updateProfileNotifBadge === 'function') {
+                    try { updateProfileNotifBadge(); } catch (e) { }
+                }
             }
 
             // 🚀 DELIVER PENDING UNREAD TOASTS (User returned to site)
-            // Filter unread, sort oldest-to-newest to queue properly
-            const unread = (data.data || []).filter(n => !n.isRead && !n.read).reverse();
+            const unread = merged.filter(n => !n.isRead && !n.read && n.show_toast !== false).reverse();
             let toastCount = 0;
 
             unread.forEach((n) => {
                 const notifId = n._id || n.id;
                 if (!notifId) return;
+                // Không spam toast hàng loạt cho các thông báo broadcast cũ không bật show_toast
+                if ((n.is_broadcast || String(notifId).startsWith('ann_')) && !n.show_toast) return;
 
                 const toastKey = `ap_toast_seen_${notifId}`;
-                // Check local delivery guard to prevent duplicate spamming on every F5 refresh
                 if (!localStorage.getItem(toastKey) && toastCount < 2) {
                     toastCount++;
 
                     setTimeout(() => {
-                        if (n.type === 'coin' || n.type === 'success') {
-                            let msg = n.message || '';
-                            let reason = 'Giao dịch thành công';
+                        const rawMsg = String(n.message || n.title || '').trim();
+                        if (!rawMsg) return;
+                        const rawType = String(n.type || 'info').toLowerCase();
+                        const notifTitle = String(n.badge_label || n.title || '').trim();
 
-                            // Attempt intelligent string extraction from backend format: 
-                            // "[+1.000 Xu] Bạn vừa nhận... \nNội dung: Admin nap"
-                            if (msg.includes('\nNội dung:')) {
-                                const parts = msg.split('\nNội dung:');
-                                // Reason is the second part, keep it clean
+                        if (rawType === 'coin' || rawType === 'success') {
+                            let reason = 'Giao dịch thành công';
+                            if (rawMsg.includes('\nNội dung:')) {
+                                const parts = rawMsg.split('\nNội dung:');
                                 reason = parts[1].trim() || 'Biến động tài khoản';
                             } else if (n.title) {
                                 reason = n.title;
                             }
 
-                            // Highly resilient REGEX search for numeric currency pattern (+/- then digit)
-                            const numMatch = msg.match(/([+-]?[\d\.,]+)\s*Xu/i);
-                            if (numMatch && typeof showCoinChange === 'function') {
-                                // Clean numeric separators (. or ,) to parse int
+                            const numMatch = rawMsg.match(/([+-]?[\d\.,]+)\s*Xu/i);
+                            if (numMatch && typeof window.showCoinChange === 'function') {
                                 const valStr = numMatch[1].replace(/\./g, '').replace(/,/g, '');
                                 const val = parseInt(valStr, 10);
                                 if (!isNaN(val)) {
-                                    showCoinChange(val, reason);
-                                } else {
-                                    showMessage(n.message, n.type);
+                                    window.showCoinChange(val, reason);
+                                } else if (typeof window.showToast === 'function') {
+                                    window.showToast(rawMsg, { type: rawType === 'coin' ? 'coin' : 'success', title: notifTitle || undefined, duration: 4800 });
                                 }
-                            } else {
-                                showMessage(n.message, n.type);
+                            } else if (typeof window.showToast === 'function') {
+                                window.showToast(rawMsg, { type: rawType === 'coin' ? 'coin' : 'success', title: notifTitle || undefined, duration: 4800 });
                             }
-                        } else {
-                            // Standard push for info / other types
-                            showMessage(n.message, n.type === 'promotion' ? 'success' : 'info');
+                        } else if (typeof window.showToast === 'function') {
+                            let toastType = 'info';
+                            if (rawType === 'tv_app' || rawType === 'app_update' || rawType === 'vip' || rawType === 'promotion') {
+                                toastType = 'promo';
+                            } else if (rawType === 'error') {
+                                toastType = 'error';
+                            } else if (rawType === 'warning') {
+                                toastType = 'warning';
+                            }
+                            const safeLink = (n.link && typeof n.link === 'string' && /^(\/|https?:\/\/)/i.test(n.link.trim())) ? n.link.trim() : '';
+                            window.showToast(rawMsg, {
+                                type: toastType,
+                                title: notifTitle || undefined,
+                                duration: 5500,
+                                onClick: safeLink ? () => { window.location.href = safeLink; } : null
+                            });
+                        } else if (typeof window.showMessage === 'function') {
+                            window.showMessage(rawMsg, rawType);
                         }
-                        // Lock the delivery so it never repeats
-                        localStorage.setItem(toastKey, 'true');
-                    }, 1500 + (toastCount * 2000)); // Delayed stagger to prevent collision lag
+                        try { localStorage.setItem(toastKey, 'true'); } catch (_) { }
+                    }, 1500 + (toastCount * 2000));
                 }
             });
         }
@@ -3427,46 +3990,126 @@ window.addNotification = function (title, message, type = 'system') {
     return window.createUserNotification({ title, message, detail: message, type });
 };
 
+window.setNavNotifFilter = function (filterMode, e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    window._navNotifFilter = (filterMode === 'unread') ? 'unread' : 'all';
+    if (window.__apNotifMode === 'guest') {
+        window.renderGuestNotifications();
+        return;
+    }
+    renderNotifications();
+    updateNotifBadge();
+};
+
 window.toggleNavNotifPanel = function (e) {
+    if (e && e.target && e.target.closest && e.target.closest('#navNotifPanel')) {
+        return;
+    }
     if (e && e.stopPropagation) e.stopPropagation();
     const panel = document.getElementById('navNotifPanel');
     if (!panel) return;
-    const isVisible = panel.classList.contains('opacity-100') && !panel.classList.contains('invisible');
-    if (isVisible) {
-        panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-4');
-        panel.classList.remove('opacity-100', 'visible', 'scale-100', 'translate-y-0');
+    const isVisible = (panel.classList.contains('is-open') || panel.classList.contains('opacity-100')) && !panel.classList.contains('invisible');
+    if (window.APHeaderBellNotif) {
+        window.APHeaderBellNotif.setPanelOpen(!isVisible);
+    } else if (isVisible) {
+        panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
+        panel.classList.remove('is-open', 'opacity-100', 'visible', 'scale-100', 'translate-y-0', 'translate-y-4');
     } else {
-        panel.classList.remove('invisible', 'opacity-0', 'scale-95', 'translate-y-4');
-        panel.classList.add('opacity-100', 'visible', 'scale-100', 'translate-y-0');
-        if (typeof window.renderNotifications === 'function') {
-            try { window.renderNotifications(); } catch (err) { }
-        }
-        if (typeof window.syncNotifications === 'function') {
-            try { window.syncNotifications(true); } catch (err) { }
+        panel.classList.remove('invisible', 'opacity-0', 'scale-95', 'translate-y-3', 'translate-y-4');
+        panel.classList.add('is-open', 'opacity-100', 'visible', 'scale-100', 'translate-y-0');
+    }
+    if (!isVisible) {
+        if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+            try { window.renderGuestNotifications(); } catch (err) { }
+            try { window.syncGuestNotifications(true); } catch (err) { }
+        } else {
+            if (typeof window.renderNotifications === 'function') {
+                try { window.renderNotifications(); } catch (err) { }
+            }
+            if (typeof window.syncNotifications === 'function') {
+                try { window.syncNotifications(true); } catch (err) { }
+            }
         }
     }
 };
 
 window.handleNavNotifClick = function (id) {
-    const clickedNotif = getNotifications().find(n => String(n._id || n.id || '') === String(id));
-    if (typeof markNotifRead === 'function') {
-        markNotifRead(id);
-    }
-    const panel = document.getElementById('navNotifPanel');
-    if (panel) {
-        panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
-        panel.classList.remove('opacity-100', 'visible', 'scale-100', 'translate-y-0');
+    const cleanId = String(id || '');
+
+    // Isolated Guest Mode flow: ap_guest_read_notifs only, zero auth API calls, safe internal/external/inline expand
+    if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+        const api = window.APHeaderBellNotif;
+        if (!cleanId || !api) return;
+        const guestList = api.buildGuestNotifications();
+        const clicked = guestList.find(n => String(n._id || n.id || '') === cleanId);
+        const readArr = api.getGuestIdList(api.GUEST_READ_KEY);
+        readArr.push(cleanId);
+        api.saveGuestIdList(api.GUEST_READ_KEY, readArr);
+
+        const linkInfo = api.getSafeLinkInfo(clicked && clicked.link);
+        if (linkInfo.kind === 'external') {
+            api.setPanelOpen(false);
+            window.renderGuestNotifications();
+            try {
+                if (typeof gtag === 'function' && /t\.me\//i.test(linkInfo.url)) {
+                    gtag('event', 'telegram_notif_join', { source: 'header_bell_guest' });
+                }
+            } catch (_) { }
+            window.open(linkInfo.url, '_blank', 'noopener,noreferrer');
+            return;
+        }
+        if (linkInfo.kind === 'internal' && !api.isProfileInternalPath(linkInfo.url)) {
+            api.setPanelOpen(false);
+            window.renderGuestNotifications();
+            window.location.href = linkInfo.url;
+            return;
+        }
+        // Empty, invalid, or /profile* link -> expand detail inline smoothly without bouncing guest to /profile
+        window._apGuestExpandedNotifIds = window._apGuestExpandedNotifIds || {};
+        window._apGuestExpandedNotifIds[cleanId] = !window._apGuestExpandedNotifIds[cleanId];
+        window.renderGuestNotifications();
+        return;
     }
 
-    const extLink = clickedNotif && typeof clickedNotif.link === 'string' ? clickedNotif.link.trim() : '';
-    if (extLink && /^https?:\/\//i.test(extLink)) {
+    const clickedNotif = getNotifications().find(n => String(n._id || n.id || '') === cleanId);
+    if (cleanId && typeof window.markNotifRead === 'function') {
+        window.markNotifRead(cleanId);
+    }
+    if (window.APHeaderBellNotif) {
+        window.APHeaderBellNotif.setPanelOpen(false);
+    } else {
+        const panel = document.getElementById('navNotifPanel');
+        if (panel) {
+            panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
+            panel.classList.remove('is-open', 'opacity-100', 'visible', 'scale-100', 'translate-y-0');
+        }
+    }
+
+    const linkInfo = window.APHeaderBellNotif
+        ? window.APHeaderBellNotif.getSafeLinkInfo(clickedNotif && clickedNotif.link)
+        : { kind: 'default', url: '/profile?tab=notifications' };
+
+    if (linkInfo.kind === 'external') {
         try {
-            if (typeof gtag === 'function') {
+            if (typeof gtag === 'function' && /t\.me\//i.test(linkInfo.url)) {
                 gtag('event', 'telegram_notif_join', { source: 'header_bell' });
             }
         } catch (_) {}
-        window.open(extLink, '_blank', 'noopener,noreferrer');
+        window.open(linkInfo.url, '_blank', 'noopener,noreferrer');
         return;
+    }
+
+    if (linkInfo.kind === 'internal') {
+        const isNotifTabLink = /^\/profile\?tab=notifications(?:&.*)?$/i.test(linkInfo.url);
+        if (!isNotifTabLink) {
+            const otherProfileTab = linkInfo.url.match(/^\/profile\?tab=([a-z0-9_-]+)$/i);
+            if (otherProfileTab && window.location.pathname.startsWith('/profile') && typeof window.navigateToProfileTab === 'function') {
+                window.navigateToProfileTab(otherProfileTab[1]);
+                return;
+            }
+            window.location.href = linkInfo.url;
+            return;
+        }
     }
 
     if (window.location.pathname.startsWith('/profile')) {
@@ -3475,132 +4118,130 @@ window.handleNavNotifClick = function (id) {
         } else if (typeof switchTab === 'function') {
             switchTab('notifications');
         }
-        if (typeof openNotifDetailModal === 'function') {
-            setTimeout(() => openNotifDetailModal(id), 100);
+        const openDetailFn = (typeof window.openProfileNotifDetail === 'function')
+            ? window.openProfileNotifDetail
+            : ((typeof openNotifDetailModal === 'function') ? openNotifDetailModal : null);
+        if (openDetailFn && cleanId) {
+            setTimeout(() => { try { openDetailFn(cleanId); } catch (_) { } }, 100);
         }
     } else {
-        window.location.href = `/profile?tab=notifications&notifId=${encodeURIComponent(id)}`;
+        window.location.href = cleanId
+            ? `/profile?tab=notifications&notifId=${encodeURIComponent(cleanId)}`
+            : '/profile?tab=notifications';
+    }
+};
+
+window.deleteNavNotif = function (id, e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const cleanId = String(id || '');
+    if (!cleanId) return;
+
+    // Isolated Guest Mode dismiss: ap_guest_deleted_notifs only, zero auth API call
+    if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+        const api = window.APHeaderBellNotif;
+        if (!api) return;
+        const delArr = api.getGuestIdList(api.GUEST_DELETED_KEY);
+        delArr.push(cleanId);
+        api.saveGuestIdList(api.GUEST_DELETED_KEY, delArr);
+        if (window._apGuestExpandedNotifIds) delete window._apGuestExpandedNotifIds[cleanId];
+        window.renderGuestNotifications();
+        return;
+    }
+
+    let user = (typeof authService !== 'undefined' && authService.getCurrentUser) ? authService.getCurrentUser() : null;
+    if (!user) {
+        try {
+            user = JSON.parse(localStorage.getItem('cinestream_user') || localStorage.getItem('A Phim_user') || localStorage.getItem('user') || 'null');
+        } catch (_) { }
+    }
+    const userId = user ? (user._id || user.id) : null;
+
+    try {
+        const rawDel = JSON.parse(localStorage.getItem('ap_deleted_notifs') || '[]');
+        const delSet = new Set(Array.isArray(rawDel) ? rawDel.map(String) : []);
+        delSet.add(cleanId);
+        localStorage.setItem('ap_deleted_notifs', JSON.stringify(Array.from(delSet).slice(-200)));
+    } catch (_) { }
+
+    const remaining = getNotifications().filter(n => String(n._id || n.id || '') !== cleanId);
+    try {
+        localStorage.setItem('cinestream_notifications', JSON.stringify(remaining));
+        if (userId) localStorage.setItem(`ap_notifs_${userId}`, JSON.stringify(remaining));
+        window.dispatchEvent(new CustomEvent('ap:notifications-updated', { detail: remaining }));
+    } catch (_) { }
+
+    renderNotifications();
+    updateNotifBadge();
+    if (typeof updateProfileNotifBadge === 'function') {
+        try { updateProfileNotifBadge(); } catch (_) { }
+    }
+
+    const token = (window.authService && typeof window.authService.getToken === 'function')
+        ? window.authService.getToken()
+        : localStorage.getItem('cinestream_token');
+    const backendUrl = (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL) ? API_CONFIG.BACKEND_URL : '/api';
+    if (token && backendUrl) {
+        fetch(`${backendUrl}/notifications/${encodeURIComponent(cleanId)}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${token}` }
+        }).catch(() => { });
     }
 };
 
 window.renderNotifications = function () {
+    if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+        window.renderGuestNotifications();
+        return;
+    }
     const container = document.getElementById('notifListContainer');
     if (!container) return;
 
     const notifs = getNotifications();
-    if (!notifs || notifs.length === 0) {
-        container.innerHTML = `
-            <div class="nav-notif-empty">
-                <div class="nav-notif-empty-icon">
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/>
-                        <line x1="2" y1="2" x2="22" y2="22"/>
-                    </svg>
-                </div>
-                <div class="nav-notif-empty-title">Hộp thư thông báo trống</div>
-                <div class="nav-notif-empty-desc">Bạn đã xem hết các thông báo mới</div>
-            </div>
-        `;
-        return;
-    }
+    const filterMode = window._navNotifFilter === 'unread' ? 'unread' : 'all';
+    const unreadCount = notifs.filter(n => !n.isRead && !n.read).length;
 
-    container.innerHTML = notifs.slice(0, 6).map(n => {
-        const isUnread = !n.isRead && !n.read;
-        const notifId = n._id || n.id || '';
-
-        let iconSvg = '';
-        let iconClass = 'system';
-        let badgeText = 'Hệ thống';
-
-        if (n.type === 'coin' || n.type === 'reward' || n.type === 'success') {
-            iconClass = 'coin';
-            badgeText = 'Xu & Quà';
-            iconSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 6.5v11"/></svg>`;
-        } else if (n.type === 'shop' || n.type === 'purchase') {
-            iconClass = 'coin';
-            badgeText = 'Cửa Hàng';
-            iconSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`;
-        } else if (n.type === 'vip' || n.type === 'promotion') {
-            iconClass = 'vip';
-            badgeText = 'Ưu đãi VIP';
-            iconSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>`;
-        } else if (n.type === 'telegram' || n.type === 'community') {
-            iconClass = 'telegram';
-            badgeText = 'Cộng đồng';
-            iconSvg = `<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.665 3.717l-17.73 6.837c-1.21.486-1.203 1.161-.222 1.462l4.552 1.42 10.532-6.645c.498-.303.953-.14.579.192l-8.533 7.701h-.002l.002.001-.314 4.692c.46 0 .663-.211.921-.46l2.211-2.15 4.599 3.397c.848.467 1.457.227 1.668-.785l3.019-14.228c.309-1.239-.473-1.8-1.282-1.434z"/></svg>`;
-        } else if (n.type === 'movie') {
-            iconClass = 'movie';
-            badgeText = 'Phim mới';
-            iconSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.5"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>`;
+    if (window.APHeaderBellNotif) {
+        if (typeof window.APHeaderBellNotif.renderIntoContainer === 'function') {
+            window.APHeaderBellNotif.renderIntoContainer(container, notifs, filterMode, { mode: 'auth' });
         } else {
-            iconClass = 'system';
-            badgeText = 'Hệ thống';
-            iconSvg = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
+            container.innerHTML = window.APHeaderBellNotif.renderItemsHtml(notifs, filterMode, { mode: 'auth' });
         }
-
-        const msgText = n.message || n.content || '';
-        const timeText = formatRelativeNotifTime(n.createdAt || n.date);
-
-        return `
-            <div class="nav-notif-item ${isUnread ? 'unread' : 'read'} type-${iconClass}" onclick="event.stopPropagation(); window.handleNavNotifClick('${notifId}')">
-                <div class="nav-notif-icon-box ${iconClass}">
-                    ${iconSvg}
-                    ${isUnread ? '<div class="nav-notif-pulse-dot"></div>' : ''}
-                </div>
-                <div class="nav-notif-content">
-                    <div class="nav-notif-item-header">
-                        <span class="nav-notif-type-tag ${iconClass}">${badgeText}</span>
-                        <span class="nav-notif-item-time">${timeText}</span>
-                    </div>
-                    <div class="nav-notif-item-title">${n.title || 'Thông báo'}</div>
-                    <div class="nav-notif-item-msg">${msgText}</div>
-                </div>
-            </div>
-        `;
-    }).join('');
+        window.APHeaderBellNotif.syncTabUI(unreadCount, filterMode);
+    }
 };
 
 function updateNotifBadge() {
-    const badge = document.getElementById('navNotifBadge');
-    const panelBadge = document.getElementById('notifCountBadge');
+    if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+        const api = window.APHeaderBellNotif;
+        if (!api) return;
+        const guestList = api.buildGuestNotifications();
+        const guestUnread = guestList.filter(n => !n.isRead && !n.read).length;
+        api.updateBellBadges(guestUnread, window._navNotifFilter || 'all', false);
+        return;
+    }
     const notifs = getNotifications();
     const unreadCount = notifs.filter(n => !n.isRead && !n.read).length;
-
-    if (badge) {
-        if (unreadCount > 0) {
-            badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
-            badge.classList.remove('hidden');
-            badge.style.display = 'inline-flex';
-        } else {
-            badge.textContent = '';
-            badge.classList.add('hidden');
-            badge.style.display = 'none';
-        }
-    }
-    if (panelBadge) {
-        if (unreadCount > 0) {
-            panelBadge.textContent = `${unreadCount} Mới`;
-            panelBadge.classList.remove('hidden');
-            panelBadge.style.display = 'inline-flex';
-        } else {
-            panelBadge.classList.add('hidden');
-            panelBadge.style.display = 'none';
-        }
-    }
-    const sidebarBadge = document.getElementById('sidebarNotifBadge');
-    if (sidebarBadge) {
-        if (unreadCount > 0) {
-            sidebarBadge.textContent = unreadCount > 99 ? '99+' : unreadCount;
-            sidebarBadge.style.display = 'inline-flex';
-            sidebarBadge.style.alignItems = 'center';
-            sidebarBadge.style.justifyContent = 'center';
-        } else {
-            sidebarBadge.style.display = 'none';
-        }
+    if (window.APHeaderBellNotif) {
+        window.APHeaderBellNotif.updateBellBadges(unreadCount, window._navNotifFilter || 'all', true);
     }
 }
 
 window.markAllNotifsRead = async function () {
+    // Isolated Guest Mode mark-all-read: ap_guest_read_notifs only, zero auth API calls
+    if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+        const api = window.APHeaderBellNotif;
+        if (!api) return;
+        const list = api.buildGuestNotifications();
+        const readArr = api.getGuestIdList(api.GUEST_READ_KEY);
+        list.forEach(n => {
+            const nid = String(n._id || n.id || '');
+            if (nid) readArr.push(nid);
+        });
+        api.saveGuestIdList(api.GUEST_READ_KEY, readArr);
+        window.renderGuestNotifications();
+        return;
+    }
+
     let user = (typeof authService !== 'undefined' && authService.getCurrentUser) ? authService.getCurrentUser() : null;
     if (!user) {
         try {
@@ -3609,17 +4250,21 @@ window.markAllNotifsRead = async function () {
     }
     const userId = user ? (user._id || user.id) : null;
     const notifs = getNotifications();
+    const nowTs = Date.now();
+    window._apRecentNotifReadOps = window._apRecentNotifReadOps || {};
     notifs.forEach(n => {
         n.read = true;
         n.isRead = true;
-        const nid = n._id || n.id;
+        const nid = String(n._id || n.id || '');
         if (nid) {
+            window._apRecentNotifReadOps[nid] = { read: true, ts: nowTs };
             try { localStorage.setItem(`ap_toast_seen_${nid}`, 'true'); } catch (e) { }
         }
     });
     try {
         localStorage.setItem('cinestream_notifications', JSON.stringify(notifs));
         if (userId) localStorage.setItem(`ap_notifs_${userId}`, JSON.stringify(notifs));
+        window.dispatchEvent(new CustomEvent('ap:notifications-updated', { detail: notifs }));
     } catch (e) { }
 
     renderNotifications();
@@ -3636,7 +4281,9 @@ window.markAllNotifsRead = async function () {
     }
 
     // Sync to backend
-    const token = localStorage.getItem('cinestream_token');
+    const token = (window.authService && typeof window.authService.getToken === 'function')
+        ? window.authService.getToken()
+        : localStorage.getItem('cinestream_token');
     const backendUrl = (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL) ? API_CONFIG.BACKEND_URL : '/api';
     if (token && backendUrl) {
         fetch(`${backendUrl}/notifications/read-all`, {
@@ -3647,32 +4294,45 @@ window.markAllNotifsRead = async function () {
 };
 
 window.markNotifRead = function (id) {
-    const user = (typeof authService !== 'undefined') ? authService.getCurrentUser() : null;
+    const cleanId = String(id || '');
+    if (!cleanId) return;
+    let user = (typeof authService !== 'undefined' && authService.getCurrentUser) ? authService.getCurrentUser() : null;
+    if (!user) {
+        try {
+            user = JSON.parse(localStorage.getItem('cinestream_user') || localStorage.getItem('A Phim_user') || localStorage.getItem('user') || 'null');
+        } catch (e) { }
+    }
     const userId = user ? (user._id || user.id) : null;
     const notifs = getNotifications();
-    const idx = notifs.findIndex(n => (String(n.id) === String(id) || String(n._id) === String(id)));
+    const idx = notifs.findIndex(n => (String(n.id) === cleanId || String(n._id) === cleanId));
+    window._apRecentNotifReadOps = window._apRecentNotifReadOps || {};
+    window._apRecentNotifReadOps[cleanId] = { read: true, ts: Date.now() };
+
     if (idx !== -1) {
         notifs[idx].read = true;
         notifs[idx].isRead = true;
         try {
-            localStorage.setItem(`ap_toast_seen_${id}`, 'true');
+            localStorage.setItem(`ap_toast_seen_${cleanId}`, 'true');
             localStorage.setItem('cinestream_notifications', JSON.stringify(notifs));
             if (userId) localStorage.setItem(`ap_notifs_${userId}`, JSON.stringify(notifs));
+            window.dispatchEvent(new CustomEvent('ap:notifications-updated', { detail: notifs }));
         } catch (e) { }
         renderNotifications();
         updateNotifBadge();
         if (typeof updateProfileNotifBadge === 'function') {
             try { updateProfileNotifBadge(); } catch (e) { }
         }
+    }
 
-        const token = localStorage.getItem('cinestream_token');
-        const backendUrl = (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL) ? API_CONFIG.BACKEND_URL : '/api';
-        if (token && backendUrl) {
-            fetch(`${backendUrl}/notifications/${encodeURIComponent(id)}/read`, {
-                method: 'PUT',
-                headers: { 'Authorization': `Bearer ${token}` }
-            }).catch(() => { });
-        }
+    const token = (window.authService && typeof window.authService.getToken === 'function')
+        ? window.authService.getToken()
+        : localStorage.getItem('cinestream_token');
+    const backendUrl = (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL) ? API_CONFIG.BACKEND_URL : '/api';
+    if (token && backendUrl) {
+        fetch(`${backendUrl}/notifications/${encodeURIComponent(cleanId)}/read`, {
+            method: 'PUT',
+            headers: { 'Authorization': `Bearer ${token}` }
+        }).catch(() => { });
     }
 };
 
@@ -3741,22 +4401,40 @@ document.addEventListener('click', (e) => {
         return;
     }
     if (!panel.contains(e.target)) {
-        panel.classList.add('invisible', 'opacity-0', 'translate-y-4', 'scale-95');
-        panel.classList.remove('opacity-100', 'visible', 'translate-y-0', 'scale-100');
+        if (window.APHeaderBellNotif) {
+            window.APHeaderBellNotif.setPanelOpen(false);
+        } else {
+            panel.classList.add('invisible', 'opacity-0', 'translate-y-3', 'scale-95');
+            panel.classList.remove('is-open', 'opacity-100', 'visible', 'translate-y-0', 'scale-100');
+        }
+    }
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && window.APHeaderBellNotif) {
+        window.APHeaderBellNotif.setPanelOpen(false);
     }
 });
 
 // Initial notifications render from local cache immediately; defer network sync to avoid 0ms token race
 try {
-    if (typeof window.renderNotifications === 'function') window.renderNotifications();
-    if (typeof updateNotifBadge === 'function') updateNotifBadge();
+    if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+        if (typeof window.renderGuestNotifications === 'function') window.renderGuestNotifications();
+    } else {
+        if (typeof window.renderNotifications === 'function') window.renderNotifications();
+        if (typeof updateNotifBadge === 'function') updateNotifBadge();
+    }
 } catch (e) { }
 
 setTimeout(() => {
     try {
-        if (typeof window.renderNotifications === 'function') window.renderNotifications();
-        if (typeof updateNotifBadge === 'function') updateNotifBadge();
-        if (typeof syncNotifications === 'function') syncNotifications(false);
+        if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
+            if (typeof window.syncGuestNotifications === 'function') window.syncGuestNotifications(false);
+        } else {
+            if (typeof window.renderNotifications === 'function') window.renderNotifications();
+            if (typeof updateNotifBadge === 'function') updateNotifBadge();
+            if (typeof syncNotifications === 'function') syncNotifications(false);
+        }
     } catch (e) { }
 }, 800);
 

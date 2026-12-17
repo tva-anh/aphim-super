@@ -2125,22 +2125,37 @@ window.changeServerDetail = function (index) {
 
 // Helper toast for favorite actions
 function showMovieDetailToast(msg, isSuccess = true) {
-    if (typeof showToast === 'function') {
-        showToast(msg, isSuccess ? 'success' : 'info');
+    const toastType = isSuccess ? 'success' : 'info';
+    if (typeof window.showToast === 'function') {
+        window.showToast(msg, toastType, 3000);
         return;
     }
-    const old = document.getElementById('md-floating-toast');
-    if (old) old.remove();
+    if (typeof window.showMessage === 'function') {
+        window.showMessage(msg, toastType, 3000);
+        return;
+    }
+    const container = document.getElementById('ap-toast-container') || (() => {
+        const c = document.createElement('div');
+        c.id = 'ap-toast-container';
+        c.className = 'ap-toast-container';
+        document.body.appendChild(c);
+        return c;
+    })();
     const t = document.createElement('div');
-    t.id = 'md-floating-toast';
-    t.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);z-index:999999;background:rgba(15,23,42,0.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,0.18);color:#fff;padding:10px 22px;border-radius:999px;font-size:13.5px;font-weight:700;box-shadow:0 12px 32px rgba(0,0,0,0.5);display:flex;align-items:center;gap:8px;pointer-events:none;transition:all 0.3s cubic-bezier(0.16,1,0.3,1);';
-    t.innerHTML = msg;
-    document.body.appendChild(t);
+    t.className = `ap-toast-card ap-toast--${toastType} ap-toast-${toastType} is-visible`;
+    const body = document.createElement('div');
+    body.className = 'ap-toast-body';
+    const msgEl = document.createElement('div');
+    msgEl.className = 'ap-toast-msg';
+    msgEl.textContent = String(msg || '');
+    body.appendChild(msgEl);
+    t.appendChild(body);
+    container.appendChild(t);
     setTimeout(() => {
-        t.style.opacity = '0';
-        t.style.transform = 'translateX(-50%) translateY(12px)';
-        setTimeout(() => t.remove(), 320);
-    }, 2200);
+        t.classList.remove('is-visible');
+        t.classList.add('is-leaving');
+        setTimeout(() => t.remove(), 280);
+    }, 2400);
 }
 
 // Setup favorite button

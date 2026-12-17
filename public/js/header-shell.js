@@ -1,4 +1,638 @@
 /* APhim Header Shell — Auth Hydration, Mobile Drawer/Search, Scroll Sync & Nav Progress */
+                (function initAPHeaderBellNotif() {
+                    if (window.APHeaderBellNotif) return;
+
+                    function escHtml(str) {
+                        return String(str == null ? '' : str)
+                            .replace(/&/g, '&amp;')
+                            .replace(/</g, '&lt;')
+                            .replace(/>/g, '&gt;')
+                            .replace(/"/g, '&quot;')
+                            .replace(/'/g, '&#39;');
+                    }
+
+                    function normalizeType(rawType) {
+                        var t = String(rawType || 'system').trim().toLowerCase();
+                        if (t === 'tv_app') return 'tv_app';
+                        if (t === 'app_update') return 'app_update';
+                        if (t === 'vip' || t === 'promotion') return 'vip';
+                        if (t === 'movie') return 'movie';
+                        if (t === 'community' || t === 'telegram') return 'community';
+                        if (t === 'shop' || t === 'purchase') return 'shop';
+                        if (t === 'coin' || t === 'reward' || t === 'success') return 'coin';
+                        return 'system';
+                    }
+
+                    var TYPE_META = {
+                        system: {
+                            badge: 'Hệ thống',
+                            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9.5 12l1.8 1.8 3.5-3.6"/></svg>'
+                        },
+                        tv_app: {
+                            badge: 'App Smart TV',
+                            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13.5" rx="2.5"/><path d="M8 21h8M12 17.5V21"/></svg>'
+                        },
+                        app_update: {
+                            badge: 'Bản cập nhật',
+                            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/><path d="M19 3v3M20.5 4.5h-3"/></svg>'
+                        },
+                        vip: {
+                            badge: 'Ưu đãi VIP',
+                            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5l4.2 4.3L12 5.5l4.8 6.3L21 7.5l-1.6 9.8a1.5 1.5 0 0 1-1.48 1.2H6.08A1.5 1.5 0 0 1 4.6 17.3L3 7.5z"/></svg>'
+                        },
+                        movie: {
+                            badge: 'Phim mới',
+                            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9.5H7M2.5 14.5H7M17 9.5h4.5M17 14.5h4.5"/></svg>'
+                        },
+                        community: {
+                            badge: 'Cộng đồng',
+                            icon: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.665 3.717l-17.73 6.837c-1.21.486-1.203 1.161-.222 1.462l4.552 1.42 10.532-6.645c.498-.303.953-.14.579.192l-8.533 7.701h-.002l.002.001-.314 4.692c.46 0 .663-.211.921-.46l2.211-2.15 4.599 3.397c.848.467 1.457.227 1.668-.785l3.019-14.228c.309-1.239-.473-1.8-1.282-1.434z"/></svg>'
+                        },
+                        shop: {
+                            badge: 'Cửa hàng',
+                            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>'
+                        },
+                        coin: {
+                            badge: 'Xu & Quà',
+                            icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M14.3 9.7c0-1-1-1.7-2.3-1.7s-2.3.7-2.3 1.7c0 1.1 1 1.5 2.3 1.8s2.3.7 2.3 1.8c0 1-1 1.7-2.3 1.7s-2.3-.7-2.3-1.7"/></svg>'
+                        }
+                    };
+
+                    var NORMALIZED_BADGE_MAP = {
+                        'HỆ THỐNG': 'Hệ thống',
+                        'APP SMART TV': 'App Smart TV',
+                        'BẢN CẬP NHẬT': 'Bản cập nhật',
+                        'ƯU ĐÃI VIP': 'Ưu đãi VIP',
+                        'PHIM MỚI': 'Phim mới',
+                        'CỘNG ĐỒNG': 'Cộng đồng',
+                        'CỬA HÀNG': 'Cửa hàng',
+                        'XU & QUÀ': 'Xu & Quà'
+                    };
+
+                    var AUTO_TITLE_MAP = {
+                        'Chúc Mừng Thăng Cấp Danh Hiệu': 'Thăng cấp danh hiệu',
+                        'Mua Vật Phẩm Cửa Hàng Thành Công': 'Mua vật phẩm cửa hàng',
+                        'Điểm Danh Hàng Ngày Thành Công': 'Điểm danh hàng ngày',
+                        'Hoàn Thành Nhiệm Vụ Ngày': 'Hoàn thành nhiệm vụ ngày',
+                        'Mở Khóa Rương Hoàn Hảo Ngày': 'Mở khóa rương ngày',
+                        'Mua Sắm Thành Công': 'Mua sắm cửa hàng',
+                        'Cộng Xu Thành Công': 'Nhận thưởng Xu',
+                        'Chào Mừng Đến Với APhim Super!': 'Chào mừng đến với APhim'
+                    };
+
+                    function getTypeMeta(rawType, customBadge) {
+                        var cls = normalizeType(rawType);
+                        var base = TYPE_META[cls] || TYPE_META.system;
+                        var label = base.badge;
+                        if (typeof customBadge === 'string' && customBadge.trim()) {
+                            var trimmed = customBadge.trim().slice(0, 24);
+                            label = NORMALIZED_BADGE_MAP[trimmed.toUpperCase()] || trimmed;
+                        }
+                        return { cls: cls, badge: label, iconSvg: base.icon };
+                    }
+
+                    function formatRelativeTime(dateVal) {
+                        if (!dateVal) return 'Vừa xong';
+                        var d = new Date(dateVal);
+                        if (isNaN(d.getTime())) return String(dateVal);
+                        var diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
+                        if (diffSec < 60) return 'Vừa xong';
+                        if (diffSec < 3600) return Math.floor(diffSec / 60) + ' phút';
+                        if (diffSec < 86400) return Math.floor(diffSec / 3600) + ' giờ';
+                        if (diffSec < 172800) return 'Hôm qua';
+                        if (diffSec < 604800) return Math.floor(diffSec / 86400) + ' ngày';
+                        var day = String(d.getDate()).padStart(2, '0');
+                        var month = String(d.getMonth() + 1).padStart(2, '0');
+                        return day + '/' + month;
+                    }
+
+                    function highlightTokensHtml(escapedText) {
+                        if (!escapedText) return '';
+                        return escapedText.replace(
+                            /(\(\s*[+-][\d.,]+\s*Xu\s*\)|[+-][\d.,]+\s*(?:Xu|XP)\b|\b(?:Lv\.?\s*\d+|Cấp\s*\d+)\b)/gi,
+                            function (match) {
+                                var core = match.replace(/^\(|\)$/g, '').trim();
+                                if (core.charAt(0) === '+') return '<span class="nav-notif-num is-pos">' + match + '</span>';
+                                if (core.charAt(0) === '-') return '<span class="nav-notif-num is-neg">' + match + '</span>';
+                                return '<span class="nav-notif-num is-lvl">' + match + '</span>';
+                            }
+                        );
+                    }
+
+                    function isBroadcastItem(n) {
+                        if (!n) return false;
+                        return Boolean(n.is_broadcast || String(n.id || n._id || '').indexOf('ann_') === 0);
+                    }
+
+                    function formatTitleHtml(n) {
+                        var raw = String((n && n.title) || 'Thông báo').trim();
+                        if (!isBroadcastItem(n) && AUTO_TITLE_MAP[raw]) {
+                            raw = AUTO_TITLE_MAP[raw];
+                        }
+                        return highlightTokensHtml(escHtml(raw));
+                    }
+
+                    function formatMsgHtml(n) {
+                        var raw = String((n && (n.message || n.content)) || '').trim();
+                        if (!raw) return '';
+                        raw = raw
+                            .replace(/\r\n/g, '\n')
+                            .replace(/\n+\s*Nội dung:\s*/gi, ' · ')
+                            .replace(/\s*\n+\s*/g, ' ')
+                            .replace(/\s{2,}/g, ' ')
+                            .trim();
+                        if (!isBroadcastItem(n)) {
+                            raw = raw
+                                .replace(/^Tài khoản của bạn đã đạt Cấp độ\s+/i, 'Đạt ')
+                                .replace(/(Lv\.?\s*\d+)\s*-\s*/i, '$1 · ');
+                        }
+                        return highlightTokensHtml(escHtml(raw));
+                    }
+
+                    function formatDetailHtml(rawDetail) {
+                        var raw = String(rawDetail || '').trim();
+                        if (!raw) return '';
+                        raw = raw.replace(/\r\n/g, '\n');
+                        return highlightTokensHtml(escHtml(raw)).replace(/\n/g, '<br>');
+                    }
+
+                    function getSafeLinkInfo(rawLink) {
+                        var link = typeof rawLink === 'string' ? rawLink.trim() : '';
+                        if (/^\/(?!\/)/.test(link)) return { kind: 'internal', url: link };
+                        if (/^https:\/\//i.test(link)) return { kind: 'external', url: link };
+                        return { kind: 'default', url: '/profile?tab=notifications' };
+                    }
+
+                    function isProfileInternalPath(url) {
+                        return /^\/profile(?:\?|$|\/)/i.test(String(url || '').trim());
+                    }
+
+                    var GUEST_READ_KEY = 'ap_guest_read_notifs';
+                    var GUEST_DELETED_KEY = 'ap_guest_deleted_notifs';
+                    var GUEST_CACHE_KEY = 'ap_guest_public_cache';
+
+                    function getGuestIdList(storageKey) {
+                        try {
+                            var raw = JSON.parse(localStorage.getItem(storageKey) || '[]');
+                            if (Array.isArray(raw)) return raw.map(String).filter(Boolean);
+                        } catch (e) { }
+                        return [];
+                    }
+
+                    function saveGuestIdList(storageKey, arr) {
+                        try {
+                            var dedup = [];
+                            var seen = {};
+                            for (var i = 0; i < arr.length; i++) {
+                                var v = String(arr[i] || '').trim();
+                                if (v && !seen[v]) {
+                                    seen[v] = true;
+                                    dedup.push(v);
+                                }
+                            }
+                            localStorage.setItem(storageKey, JSON.stringify(dedup.slice(-100)));
+                        } catch (e) { }
+                    }
+
+                    function readGuestPublicCache() {
+                        if (window._apGuestPublicCache && Array.isArray(window._apGuestPublicCache.items)) {
+                            return window._apGuestPublicCache;
+                        }
+                        try {
+                            var raw = sessionStorage.getItem(GUEST_CACHE_KEY);
+                            if (raw) {
+                                var parsed = JSON.parse(raw);
+                                if (parsed && Array.isArray(parsed.items) && typeof parsed.ts === 'number') {
+                                    window._apGuestPublicCache = parsed;
+                                    return parsed;
+                                }
+                            }
+                        } catch (e) { }
+                        return null;
+                    }
+
+                    function writeGuestPublicCache(items) {
+                        var entry = { ts: Date.now(), items: Array.isArray(items) ? items : [] };
+                        window._apGuestPublicCache = entry;
+                        try {
+                            sessionStorage.setItem(GUEST_CACHE_KEY, JSON.stringify(entry));
+                        } catch (e) { }
+                        return entry;
+                    }
+
+                    function buildGuestNotifications(rawItems) {
+                        var items = Array.isArray(rawItems) ? rawItems : ((readGuestPublicCache() || {}).items || []);
+                        var readArr = getGuestIdList(GUEST_READ_KEY);
+                        var delArr = getGuestIdList(GUEST_DELETED_KEY);
+                        var readMap = {};
+                        var delMap = {};
+                        for (var i = 0; i < readArr.length; i++) readMap[readArr[i]] = true;
+                        for (var j = 0; j < delArr.length; j++) delMap[delArr[j]] = true;
+
+                        var result = [];
+                        for (var k = 0; k < items.length; k++) {
+                            var n = items[k];
+                            if (!n || (!n.title && !n.message && !n.content && !n.detail)) continue;
+                            var aud = n.target_audience ? String(n.target_audience).trim().toLowerCase() : 'public';
+                            if (aud !== 'public' && aud !== 'guest') continue;
+                            var id = String(n.id || n._id || '');
+                            if (!id || delMap[id]) continue;
+                            var isRead = Boolean(readMap[id]);
+                            result.push({
+                                id: id,
+                                _id: id,
+                                title: n.title || 'Thông báo',
+                                message: n.message || n.content || '',
+                                detail: n.detail || n.message || n.content || '',
+                                type: n.type || 'system',
+                                badge_label: n.badge_label || '',
+                                link: n.link || '',
+                                cta_label: n.cta_label || '',
+                                target_audience: aud,
+                                is_pinned: Boolean(n.is_pinned),
+                                is_broadcast: true,
+                                show_toast: Boolean(n.show_toast),
+                                createdAt: n.createdAt || n.created_at || n.date || new Date().toISOString(),
+                                read: isRead,
+                                isRead: isRead
+                            });
+                        }
+                        return sortNotifs(result);
+                    }
+
+                    function sortNotifs(list) {
+                        if (!Array.isArray(list)) return [];
+                        return list
+                            .filter(function (n) { return n && (n.title || n.message || n.content || n.detail); })
+                            .slice()
+                            .sort(function (a, b) {
+                                var pinDiff = (b.is_pinned ? 1 : 0) - (a.is_pinned ? 1 : 0);
+                                if (pinDiff !== 0) return pinDiff;
+                                return new Date(b.createdAt || b.date || 0) - new Date(a.createdAt || a.date || 0);
+                            });
+                    }
+
+                    function renderItemsHtml(notifList, filterMode, opts) {
+                        var options = opts || {};
+                        var isGuest = options.mode === 'guest';
+                        var expandedMap = options.expandedMap || window._apGuestExpandedNotifIds || {};
+                        var sorted = sortNotifs(notifList);
+                        var mode = filterMode === 'unread' ? 'unread' : 'all';
+                        var filtered = mode === 'unread'
+                            ? sorted.filter(function (n) { return !n.isRead && !n.read; })
+                            : sorted;
+
+                        if (!filtered.length) {
+                            if (isGuest && mode === 'all') {
+                                return '<div class="nav-notif-empty">' +
+                                    '<div class="nav-notif-empty-icon">' +
+                                    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg>' +
+                                    '</div>' +
+                                    '<div class="nav-notif-empty-title">Chưa có thông báo công khai mới</div>' +
+                                    '<div class="nav-notif-empty-desc">Đăng nhập để nhận thông báo cá nhân, Xu &amp; VIP</div>' +
+                                    '<button type="button" class="nav-notif-guest-empty-cta" onclick="event.stopPropagation(); if(window.APHeaderBellNotif){window.APHeaderBellNotif.setPanelOpen(false);} if(window.showAuthModal){window.showAuthModal(\'login\');}else{window.location.href=\'/profile\';}">Đăng nhập nhận thông báo cá nhân</button>' +
+                                    '</div>';
+                            }
+                            var emptyTitle = mode === 'unread' ? 'Không có thông báo chưa đọc' : 'Hộp thư thông báo trống';
+                            var emptyDesc = mode === 'unread'
+                                ? (isGuest ? 'Bạn đã xem hết các thông báo công khai mới' : 'Bạn đã xem hết tất cả thông báo mới')
+                                : 'Thông báo mới và ưu đãi sẽ hiển thị tại đây';
+                            return '<div class="nav-notif-empty">' +
+                                '<div class="nav-notif-empty-icon">' +
+                                '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/></svg>' +
+                                '</div>' +
+                                '<div class="nav-notif-empty-title">' + emptyTitle + '</div>' +
+                                '<div class="nav-notif-empty-desc">' + emptyDesc + '</div>' +
+                                '</div>';
+                        }
+
+                        var pinSvg = '<svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 2a1 1 0 0 1 .7.3l5 5a1 1 0 0 1-1.4 1.4l-.8-.8-4.4 4.4.7 3.6a1 1 0 0 1-1.7.9L10.3 13l-5.6 5.6-1.4-1.4 5.6-5.6-3.8-3.8a1 1 0 0 1 .9-1.7l3.6.7 4.4-4.4-.8-.8A1 1 0 0 1 16 2z"/></svg>';
+
+                        return filtered.slice(0, 12).map(function (n) {
+                            var isUnread = !n.isRead && !n.read;
+                            var isPinned = Boolean(n.is_pinned);
+                            var notifId = String(n._id || n.id || '');
+                            var safeId = escHtml(notifId);
+                            var meta = getTypeMeta(n.type, n.badge_label);
+                            var safeBadge = escHtml(meta.badge);
+                            var safeTime = escHtml(formatRelativeTime(n.createdAt || n.date));
+                            var titleHtml = formatTitleHtml(n);
+                            var msgHtml = formatMsgHtml(n);
+                            var linkInfo = getSafeLinkInfo(n.link);
+                            var isProfileLink = linkInfo.kind === 'internal' && isProfileInternalPath(linkInfo.url);
+                            var isExpanded = isGuest && Boolean(expandedMap[notifId]);
+
+                            var pinHtml = isPinned
+                                ? '<span class="nav-notif-pin-tag" title="Thông báo được ghim">' + pinSvg + '<span>Ghim</span></span>'
+                                : '';
+
+                            var ctaHtml = '';
+                            var rawCta = (typeof n.cta_label === 'string') ? n.cta_label.trim() : '';
+                            if (rawCta && !isExpanded) {
+                                var ctaArrow = linkInfo.kind === 'external'
+                                    ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>'
+                                    : ((isGuest && (linkInfo.kind === 'default' || isProfileLink))
+                                        ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
+                                        : '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>');
+                                ctaHtml = '<div class="nav-notif-cta-row"><span>' + escHtml(rawCta) + '</span>' + ctaArrow + '</div>';
+                            }
+
+                            var inlineDetailHtml = '';
+                            if (isExpanded) {
+                                var detailSrc = String(n.detail || n.message || n.content || '').trim();
+                                var detailBody = formatDetailHtml(detailSrc);
+                                var loginHintBtn = isProfileLink
+                                    ? '<button type="button" class="nav-notif-inline-login-link" onclick="event.stopPropagation(); if(window.APHeaderBellNotif){window.APHeaderBellNotif.setPanelOpen(false);} if(window.showAuthModal){window.showAuthModal(\'login\');}else{window.location.href=\'/profile\';}"><span>Đăng nhập để mở</span><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>'
+                                    : '';
+                                inlineDetailHtml = '<div class="nav-notif-inline-detail" onclick="event.stopPropagation()">' +
+                                    (detailBody ? '<div>' + detailBody + '</div>' : '') +
+                                    '<div class="nav-notif-inline-detail-foot">' +
+                                    '<button type="button" class="nav-notif-inline-collapse" data-collapse-id="' + safeId + '" onclick="event.stopPropagation(); if(window.toggleGuestNotifDetail) window.toggleGuestNotifDetail(this.getAttribute(\'data-collapse-id\'), event);">Thu gọn</button>' +
+                                    loginHintBtn +
+                                    '</div>' +
+                                    '</div>';
+                            }
+
+                            return '<div class="nav-notif-item ' + (isUnread ? 'unread' : 'read') + ' type-' + meta.cls + (isPinned ? ' is-pinned' : '') + (isExpanded ? ' is-expanded' : '') + '" data-notif-id="' + safeId + '" onclick="event.stopPropagation(); if(window.handleNavNotifClick) window.handleNavNotifClick(this.getAttribute(\'data-notif-id\'));">' +
+                                '<div class="nav-notif-icon-box ' + meta.cls + '">' + meta.iconSvg + '</div>' +
+                                '<div class="nav-notif-content">' +
+                                '<div class="nav-notif-head-row">' +
+                                '<div class="nav-notif-item-title">' + titleHtml + '</div>' +
+                                '<div class="nav-notif-meta-right">' +
+                                '<span class="nav-notif-item-time">' + safeTime + '</span>' +
+                                (isUnread ? '<span class="nav-notif-unread-dot" aria-label="Chưa đọc"></span>' : '') +
+                                '<button type="button" class="nav-notif-dismiss-btn" data-dismiss-id="' + safeId + '" onclick="event.stopPropagation(); if(window.deleteNavNotif) window.deleteNavNotif(this.getAttribute(\'data-dismiss-id\'), event);" title="Ẩn thông báo" aria-label="Ẩn thông báo">' +
+                                '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
+                                '</button>' +
+                                '</div>' +
+                                '</div>' +
+                                (!isExpanded && msgHtml ? '<div class="nav-notif-item-msg">' + msgHtml + '</div>' : '') +
+                                '<div class="nav-notif-sub-row">' +
+                                '<div class="nav-notif-meta-left">' +
+                                '<span class="nav-notif-type-tag ' + meta.cls + '">' + safeBadge + '</span>' +
+                                pinHtml +
+                                '</div>' +
+                                ctaHtml +
+                                '</div>' +
+                                inlineDetailHtml +
+                                '</div>' +
+                                '</div>';
+                        }).join('');
+                    }
+
+                    function computeRenderSig(notifList, filterMode, opts) {
+                        var options = opts || {};
+                        var isGuest = options.mode === 'guest';
+                        var expandedMap = options.expandedMap || window._apGuestExpandedNotifIds || {};
+                        var sorted = sortNotifs(notifList);
+                        var mode = filterMode === 'unread' ? 'unread' : 'all';
+                        var filtered = mode === 'unread'
+                            ? sorted.filter(function (n) { return !n.isRead && !n.read; })
+                            : sorted;
+                        var parts = [isGuest ? 'g' : 'a', mode, String(filtered.length)];
+                        var slice = filtered.slice(0, 12);
+                        for (var i = 0; i < slice.length; i++) {
+                            var n = slice[i];
+                            var id = String(n._id || n.id || '');
+                            parts.push([
+                                id,
+                                (n.isRead || n.read) ? '1' : '0',
+                                n.is_pinned ? '1' : '0',
+                                String(n.type || ''),
+                                String(n.badge_label || ''),
+                                String(n.title || ''),
+                                String(n.message || n.content || ''),
+                                String(n.cta_label || ''),
+                                String(n.link || ''),
+                                (isGuest && expandedMap[id]) ? ('E:' + String(n.detail || '')) : ''
+                            ].join('\x1f'));
+                        }
+                        return parts.join('\x1e');
+                    }
+
+                    function syncScrollFade(listEl) {
+                        var el = listEl || document.getElementById('notifListContainer');
+                        if (!el) return;
+                        var wrap = el.closest ? el.closest('.nav-notif-list-wrap') : el.parentElement;
+                        if (!wrap || !wrap.classList || !wrap.classList.contains('nav-notif-list-wrap')) return;
+                        if (!el._apFadeScrollBound) {
+                            el._apFadeScrollBound = true;
+                            el.addEventListener('scroll', function () {
+                                var remain = el.scrollHeight - el.clientHeight - el.scrollTop;
+                                wrap.classList.toggle('has-more-below', remain > 10);
+                            }, { passive: true });
+                        }
+                        var remaining = el.scrollHeight - el.clientHeight - el.scrollTop;
+                        wrap.classList.toggle('has-more-below', remaining > 10);
+                    }
+
+                    function alignPanelPosition(panel) {
+                        var el = panel || document.getElementById('navNotifPanel');
+                        if (!el) return;
+                        if (window.innerWidth <= 640) {
+                            el.style.removeProperty('--nb-right-offset');
+                            return;
+                        }
+                        var btn = document.getElementById('navNotificationBtn');
+                        if (!btn) return;
+                        var anchor = document.getElementById('userNavProfile') || document.getElementById('authContainer');
+                        var btnRect = btn.getBoundingClientRect();
+                        var anchorRect = anchor ? anchor.getBoundingClientRect() : btnRect;
+                        var panelW = el.offsetWidth || 388;
+                        var targetRight = Math.min(anchorRect.right, window.innerWidth - 16);
+                        if (targetRight - panelW < 12) {
+                            targetRight = Math.min(window.innerWidth - 12, panelW + 12);
+                        }
+                        var rightOffset = Math.round(btnRect.right - targetRight);
+                        el.style.setProperty('--nb-right-offset', rightOffset + 'px');
+                    }
+
+                    function renderIntoContainer(container, notifList, filterMode, opts) {
+                        if (!container) return false;
+                        var sig = computeRenderSig(notifList, filterMode, opts);
+                        var prevSig = container._apLastBellRenderSig || container.getAttribute('data-render-sig') || '';
+                        if (prevSig === sig) {
+                            window._lastBellRenderSig = sig;
+                            syncScrollFade(container);
+                            return false;
+                        }
+                        container.innerHTML = renderItemsHtml(notifList, filterMode, opts);
+                        container._apLastBellRenderSig = sig;
+                        container.setAttribute('data-render-sig', sig);
+                        window._lastBellRenderSig = sig;
+                        window.requestAnimationFrame(function () { syncScrollFade(container); });
+                        return true;
+                    }
+
+                    function renderPanelShellHtml(notifList, filterMode, opts) {
+                        var options = opts || {};
+                        var isGuest = options.mode === 'guest';
+                        var sorted = sortNotifs(notifList);
+                        var unreadCount = sorted.filter(function (n) { return !n.isRead && !n.read; }).length;
+                        var mode = filterMode === 'unread' ? 'unread' : 'all';
+                        var badgeLabel = unreadCount > 99 ? '99+' : String(unreadCount);
+                        var itemsHtml = renderItemsHtml(sorted, mode, options);
+                        var sig = computeRenderSig(sorted, mode, options);
+                        window._lastBellRenderSig = sig;
+                        var footerHtml = isGuest
+                            ? '<div class="nav-notif-footer is-guest">' +
+                                '<button type="button" onclick="event.stopPropagation(); if(window.APHeaderBellNotif){window.APHeaderBellNotif.setPanelOpen(false);} if(window.showAuthModal){window.showAuthModal(\'login\');}else{window.location.href=\'/profile\';}" class="nav-notif-view-all-btn is-guest-login-cta">' +
+                                '<span>Đăng nhập để xem thông báo Xu, VIP &amp; Phim</span>' +
+                                '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>' +
+                                '</button>' +
+                                '</div>'
+                            : '<div class="nav-notif-footer">' +
+                                '<a href="/profile?tab=notifications" onclick="if(window.navigateToProfileTab){window.navigateToProfileTab(\'notifications\', event);}" class="nav-notif-view-all-btn">' +
+                                '<span>Xem tất cả thông báo</span>' +
+                                '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>' +
+                                '</a>' +
+                                '</div>';
+
+                        return '<div id="navNotifPanel" class="nav-notif-dropdown' + (isGuest ? ' is-guest-mode' : '') + ' invisible opacity-0 scale-95" data-mode="' + (isGuest ? 'guest' : 'auth') + '" onclick="event.stopPropagation()">' +
+                            '<div class="nav-notif-header">' +
+                            '<div class="nav-notif-header-top">' +
+                            '<div class="nav-notif-title-row">' +
+                            '<span class="nav-notif-title-text">Thông báo</span>' +
+                            '<span id="notifCountBadge" class="nav-notif-count-pill' + (unreadCount > 0 ? '' : ' hidden') + '">' + badgeLabel + '</span>' +
+                            '</div>' +
+                            '<button type="button" id="navNotifMarkAllBtn" onclick="event.stopPropagation(); if(window.markAllNotifsRead) window.markAllNotifsRead();" class="nav-notif-mark-read-btn' + (unreadCount > 0 ? '' : ' is-all-read') + '" title="Đánh dấu tất cả là đã đọc">' +
+                            '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L7 17l-5-5"/><path d="M22 10l-7.5 7.5L13 16"/></svg>' +
+                            '<span>Đã đọc</span>' +
+                            '</button>' +
+                            '</div>' +
+                            '<div class="nav-notif-tabs" role="tablist" aria-label="Lọc thông báo">' +
+                            '<button type="button" role="tab" data-filter="all" aria-selected="' + (mode === 'all' ? 'true' : 'false') + '" onclick="event.stopPropagation(); if(window.setNavNotifFilter) window.setNavNotifFilter(\'all\', event);" class="nav-notif-tab-btn' + (mode === 'all' ? ' active' : '') + '"><span>Tất cả</span></button>' +
+                            '<button type="button" role="tab" data-filter="unread" aria-selected="' + (mode === 'unread' ? 'true' : 'false') + '" onclick="event.stopPropagation(); if(window.setNavNotifFilter) window.setNavNotifFilter(\'unread\', event);" class="nav-notif-tab-btn' + (mode === 'unread' ? ' active' : '') + '"><span>Chưa đọc</span><span id="navNotifUnreadTabCount" class="nav-notif-tab-count' + (unreadCount > 0 ? '' : ' is-zero') + '">' + badgeLabel + '</span></button>' +
+                            '</div>' +
+                            '</div>' +
+                            '<div class="nav-notif-list-wrap"><div id="notifListContainer" class="nav-notif-list" data-render-sig="' + escHtml(sig) + '">' + itemsHtml + '</div></div>' +
+                            footerHtml +
+                            '</div>';
+                    }
+
+                    function setPanelOpen(open) {
+                        var panel = document.getElementById('navNotifPanel');
+                        var trigger = document.querySelector('#navNotificationBtn .nav-bell-trigger');
+                        if (!panel) return;
+                        if (open) {
+                            document.querySelectorAll('.nav-profile-dropdown.is-open').forEach(function (d) {
+                                d.classList.remove('is-open');
+                            });
+                            document.querySelectorAll('.sofa-logo-box.is-open').forEach(function (b) {
+                                b.classList.remove('is-open');
+                            });
+                            alignPanelPosition(panel);
+                            document.documentElement.classList.add('ap-notif-panel-open');
+                            panel.classList.remove('invisible', 'opacity-0', 'scale-95', 'translate-y-3', 'translate-y-4');
+                            panel.classList.add('is-open', 'opacity-100', 'visible', 'scale-100');
+                            if (trigger) trigger.setAttribute('aria-expanded', 'true');
+                            window.requestAnimationFrame(function () {
+                                alignPanelPosition(panel);
+                                syncScrollFade(document.getElementById('notifListContainer'));
+                            });
+                        } else {
+                            document.documentElement.classList.remove('ap-notif-panel-open');
+                            panel.classList.add('invisible', 'opacity-0', 'scale-95');
+                            panel.classList.remove('is-open', 'opacity-100', 'visible', 'scale-100', 'translate-y-0', 'translate-y-3', 'translate-y-4');
+                            if (trigger) trigger.setAttribute('aria-expanded', 'false');
+                        }
+                    }
+
+                    if (!window._apNotifResizeBound) {
+                        window._apNotifResizeBound = true;
+                        window.addEventListener('resize', function () {
+                            var p = document.getElementById('navNotifPanel');
+                            if (p && p.classList.contains('is-open')) alignPanelPosition(p);
+                        }, { passive: true });
+                    }
+
+                    function syncTabUI(unreadCount, filterMode) {
+                        var mode = filterMode === 'unread' ? 'unread' : 'all';
+                        var tabBtns = document.querySelectorAll('#navNotifPanel .nav-notif-tab-btn');
+                        tabBtns.forEach(function (btn) {
+                            var isActive = btn.getAttribute('data-filter') === mode;
+                            btn.classList.toggle('active', isActive);
+                            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+                        });
+                        var tabCount = document.getElementById('navNotifUnreadTabCount');
+                        if (tabCount) {
+                            tabCount.textContent = unreadCount > 99 ? '99+' : String(unreadCount);
+                            tabCount.classList.toggle('is-zero', unreadCount <= 0);
+                        }
+                        var markBtn = document.getElementById('navNotifMarkAllBtn');
+                        if (markBtn) {
+                            markBtn.classList.toggle('is-all-read', unreadCount <= 0);
+                        }
+                    }
+
+                    function updateBellBadges(unreadCount, filterMode, includeSidebar) {
+                        var badge = document.getElementById('navNotifBadge');
+                        var panelBadge = document.getElementById('notifCountBadge');
+                        var badgeText = unreadCount > 99 ? '99+' : String(unreadCount);
+                        if (badge) {
+                            if (unreadCount > 0) {
+                                badge.textContent = badgeText;
+                                badge.classList.remove('hidden');
+                                badge.style.display = 'inline-flex';
+                            } else {
+                                badge.textContent = '';
+                                badge.classList.add('hidden');
+                                badge.style.display = 'none';
+                            }
+                        }
+                        if (panelBadge) {
+                            if (unreadCount > 0) {
+                                panelBadge.textContent = badgeText;
+                                panelBadge.classList.remove('hidden');
+                                panelBadge.style.display = 'inline-flex';
+                            } else {
+                                panelBadge.classList.add('hidden');
+                                panelBadge.style.display = 'none';
+                            }
+                        }
+                        syncTabUI(unreadCount, filterMode);
+                        if (includeSidebar) {
+                            var sidebarBadge = document.getElementById('sidebarNotifBadge');
+                            if (sidebarBadge) {
+                                if (unreadCount > 0) {
+                                    sidebarBadge.textContent = badgeText;
+                                    sidebarBadge.style.display = 'inline-flex';
+                                    sidebarBadge.style.alignItems = 'center';
+                                    sidebarBadge.style.justifyContent = 'center';
+                                } else {
+                                    sidebarBadge.style.display = 'none';
+                                }
+                            }
+                        }
+                    }
+
+                    window.APHeaderBellNotif = {
+                        GUEST_READ_KEY: GUEST_READ_KEY,
+                        GUEST_DELETED_KEY: GUEST_DELETED_KEY,
+                        GUEST_CACHE_KEY: GUEST_CACHE_KEY,
+                        escHtml: escHtml,
+                        normalizeType: normalizeType,
+                        getTypeMeta: getTypeMeta,
+                        formatRelativeTime: formatRelativeTime,
+                        formatDetailHtml: formatDetailHtml,
+                        sortNotifs: sortNotifs,
+                        getSafeLinkInfo: getSafeLinkInfo,
+                        isProfileInternalPath: isProfileInternalPath,
+                        getGuestIdList: getGuestIdList,
+                        saveGuestIdList: saveGuestIdList,
+                        readGuestPublicCache: readGuestPublicCache,
+                        writeGuestPublicCache: writeGuestPublicCache,
+                        buildGuestNotifications: buildGuestNotifications,
+                        computeRenderSig: computeRenderSig,
+                        renderIntoContainer: renderIntoContainer,
+                        renderItemsHtml: renderItemsHtml,
+                        renderPanelShellHtml: renderPanelShellHtml,
+                        setPanelOpen: setPanelOpen,
+                        syncTabUI: syncTabUI,
+                        updateBellBadges: updateBellBadges
+                    };
+                })();
+
                 // ⚡ ZERO-FLICKER INSTANT AUTH HYDRATION
                 // Runs synchronously before the browser paints this section of the DOM
                 (function () {
@@ -8,6 +642,7 @@
                         if (rawUser && token) {
                             var u = JSON.parse(rawUser);
                             if (u && (u._id || u.id || u.name || u.displayName || u.email)) {
+                                window.__apNotifMode = 'auth';
                                 document.documentElement.classList.add('user-logged-in');
                                 document.documentElement.classList.remove('user-guest');
                                 var container = document.getElementById('authContainer');
@@ -115,91 +750,19 @@
                                         ? '<span id="navNotifBadge" class="nav-bell-badge" style="display:inline-flex;">' + (unreadCount > 99 ? '99+' : unreadCount) + '</span>'
                                         : '<span id="navNotifBadge" class="nav-bell-badge hidden" style="display:none;"></span>';
 
-                                    var notifItemsHtml = '';
-                                    if (Array.isArray(notifList) && notifList.length > 0) {
-                                        notifItemsHtml = notifList.slice(0, 6).map(function(n) {
-                                            if (!n || (!n.title && !n.message && !n.content)) return '';
-                                            var isUnread = !n.isRead && !n.read;
-                                            var notifId = n._id || n.id || '';
-                                            var iconClass = 'system';
-                                            var badgeText = 'Hệ thống';
-                                            var iconSvg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>';
-                                            
-                                            if (n.type === 'coin' || n.type === 'reward' || n.type === 'success') {
-                                                iconClass = 'coin';
-                                                badgeText = 'Xu & Quà';
-                                                iconSvg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 6.5v11"/></svg>';
-                                            } else if (n.type === 'shop' || n.type === 'purchase') {
-                                                iconClass = 'coin';
-                                                badgeText = 'Cửa Hàng';
-                                                iconSvg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>';
-                                            } else if (n.type === 'vip' || n.type === 'promotion') {
-                                                iconClass = 'vip';
-                                                badgeText = 'Ưu đãi VIP';
-                                                iconSvg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>';
-                                            } else if (n.type === 'telegram' || n.type === 'community') {
-                                                iconClass = 'telegram';
-                                                badgeText = 'Cộng đồng';
-                                                iconSvg = '<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.665 3.717l-17.73 6.837c-1.21.486-1.203 1.161-.222 1.462l4.552 1.42 10.532-6.645c.498-.303.953-.14.579.192l-8.533 7.701h-.002l.002.001-.314 4.692c.46 0 .663-.211.921-.46l2.211-2.15 4.599 3.397c.848.467 1.457.227 1.668-.785l3.019-14.228c.309-1.239-.473-1.8-1.282-1.434z"/></svg>';
-                                            } else if (n.type === 'movie') {
-                                                iconClass = 'movie';
-                                                badgeText = 'Phim mới';
-                                                iconSvg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.5"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>';
-                                            }
-                                            var msgText = n.message || n.content || '';
-                                            return '<div class="nav-notif-item ' + (isUnread ? 'unread' : 'read') + ' type-' + iconClass + '" onclick="event.stopPropagation(); if(window.handleNavNotifClick) window.handleNavNotifClick(\'' + notifId + '\');">' +
-                                                '<div class="nav-notif-item-icon">' + iconSvg + '</div>' +
-                                                '<div class="nav-notif-item-content">' +
-                                                '<div class="nav-notif-item-top">' +
-                                                '<span class="nav-notif-item-badge badge-' + iconClass + '">' + badgeText + '</span>' +
-                                                '</div>' +
-                                                '<div class="nav-notif-item-title">' + (n.title || 'Thông báo') + '</div>' +
-                                                '<div class="nav-notif-item-msg">' + msgText + '</div>' +
-                                                '</div>' +
-                                                '</div>';
-                                        }).join('');
-                                    } else {
-                                        notifItemsHtml = '<div class="nav-notif-empty">' +
-                                            '<div class="nav-notif-empty-icon">' +
-                                            '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/><line x1="2" y1="2" x2="22" y2="22"/></svg>' +
-                                            '</div>' +
-                                            '<div class="nav-notif-empty-title">Hộp thư thông báo trống</div>' +
-                                            '<div class="nav-notif-empty-desc">Bạn đã xem hết các thông báo mới</div>' +
-                                            '</div>';
-                                    }
+                                    var bellApi = window.APHeaderBellNotif;
+                                    var notifPanelHtml = bellApi
+                                        ? bellApi.renderPanelShellHtml(notifList, window._navNotifFilter || 'all', { mode: 'auth' })
+                                        : '';
 
-                                    var notifBell = '<div class="relative flex items-center" id="navNotificationBtn" onclick="if(window.toggleNavNotifPanel){window.toggleNavNotifPanel(event);}" style="cursor:pointer; z-index: 60; margin-right: 0px; flex-shrink:0;">' +
-                                        '<button type="button" class="nav-bell-trigger relative" aria-label="Thông báo" title="Thông báo">' +
+                                    var notifBell = '<div class="relative flex items-center" id="navNotificationBtn" data-notif-mode="auth" onclick="if(window.toggleNavNotifPanel){window.toggleNavNotifPanel(event);}" style="cursor:pointer; z-index: 60; margin-right: 0px; flex-shrink:0;">' +
+                                        '<button type="button" class="nav-bell-trigger relative" aria-label="Thông báo" aria-expanded="false" title="Thông báo">' +
                                         '<svg class="nav-bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
                                         '<path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"></path>' +
                                         '</svg>' +
                                         notifBadgeHtml +
                                         '</button>' +
-                                        '<div id="navNotifPanel" class="nav-notif-dropdown invisible opacity-0 translate-y-3 scale-95 transition-all duration-200">' +
-                                        '<div id="notifArrow" class="nav-notif-arrow"></div>' +
-                                        '<div class="nav-notif-header">' +
-                                        '<div class="nav-notif-header-title">' +
-                                        '<div class="nav-notif-title-row">' +
-                                        '<span class="nav-notif-title-text">Thông Báo</span>' +
-                                        '<span id="notifCountBadge" class="nav-notif-count-pill ' + (unreadCount > 0 ? '' : 'hidden') + '">' + unreadCount + ' Mới</span>' +
-                                        '</div>' +
-                                        '<span class="nav-notif-sub-text">Cập nhật tin tức &amp; ưu đãi VIP</span>' +
-                                        '</div>' +
-                                        '<button type="button" onclick="event.stopPropagation(); if(window.markAllNotifsRead) markAllNotifsRead();" class="nav-notif-mark-read-btn" title="Đánh dấu tất cả là đã đọc">' +
-                                        '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>' +
-                                        '<span>Đã đọc</span>' +
-                                        '</button>' +
-                                        '</div>' +
-                                        '<div id="notifListContainer" class="nav-notif-list custom-scrollbar">' + notifItemsHtml + '</div>' +
-                                        '<div class="nav-notif-footer">' +
-                                        '<a href="/profile?tab=notifications" class="nav-notif-view-all-btn">' +
-                                        '<span>Xem tất cả thông báo</span>' +
-                                        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
-                                        '<path d="M5 12h14M12 5l7 7-7 7"/>' +
-                                        '</svg>' +
-                                        '</a>' +
-                                        '</div>' +
-                                        '</div>' +
+                                        notifPanelHtml +
                                         '</div>';
 
                                     var profileLink = '<div id="userNavProfile" class="flex items-center" style="position: relative; z-index: 50; gap: 8px;" data-user-id="' + userId + '">' +
@@ -261,10 +824,14 @@
                                                 document.querySelectorAll('.sofa-logo-box.is-open').forEach(function(b) {
                                                     b.classList.remove('is-open');
                                                 });
-                                                var panel = document.getElementById('navNotifPanel');
-                                                if (panel && panel.classList.contains('opacity-100')) {
-                                                    panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
-                                                    panel.classList.remove('opacity-100', 'visible', 'scale-100', 'translate-y-0');
+                                                if (window.APHeaderBellNotif) {
+                                                    window.APHeaderBellNotif.setPanelOpen(false);
+                                                } else {
+                                                    var panel = document.getElementById('navNotifPanel');
+                                                    if (panel && panel.classList.contains('opacity-100')) {
+                                                        panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
+                                                        panel.classList.remove('is-open', 'opacity-100', 'visible', 'scale-100', 'translate-y-0');
+                                                    }
                                                 }
                                                 dropdown.classList.remove('is-closing');
                                                 dropdown.classList.add('is-open');
@@ -278,50 +845,247 @@
                                         });
                                     };
 
-                                    // Global dropdown toggle cho Notification Panel
-                                    window.toggleNavNotifPanel = function(e) {
-                                        if (e && e.stopPropagation) e.stopPropagation();
-                                        var panel = document.getElementById('navNotifPanel');
-                                        if (!panel) return;
-                                        var isVisible = panel.classList.contains('opacity-100') && !panel.classList.contains('invisible');
-                                        if (isVisible) {
-                                            panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
-                                            panel.classList.remove('opacity-100', 'visible', 'scale-100', 'translate-y-0');
-                                        } else {
-                                            panel.classList.remove('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
-                                            panel.classList.add('opacity-100', 'visible', 'scale-100', 'translate-y-0');
-                                            if (typeof window.renderNotifications === 'function') {
-                                                try { window.renderNotifications(); } catch (err) { }
-                                            }
-                                            if (typeof window.syncNotifications === 'function') {
-                                                try { window.syncNotifications(true); } catch (err) { }
-                                            }
-                                        }
-                                    };
+                                }
+                            }
+                        } else {
+                            window.__apNotifMode = 'guest';
+                        }
+                    } catch (e) { }
 
-                                    if (!document._apDropdownClickGuard) {
-                                        document._apDropdownClickGuard = true;
-                                        var closeDropdownsOutside = function(e) {
-                                            if (!e.target.closest('#navNotificationBtn')) {
-                                                var panel = document.getElementById('navNotifPanel');
-                                                if (panel && panel.classList.contains('opacity-100')) {
-                                                    panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
-                                                    panel.classList.remove('opacity-100', 'visible', 'scale-100', 'translate-y-0');
-                                                }
-                                            }
-                                            if (!e.target.closest('.nav-profile-dropdown')) {
-                                                document.querySelectorAll('.nav-profile-dropdown.is-open').forEach(function(dropdown) {
-                                                    dropdown.classList.remove('is-open');
-                                                    dropdown.classList.add('is-closing');
-                                                    setTimeout(function() { dropdown.classList.remove('is-closing'); }, 300);
-                                                });
-                                            }
-                                        };
-                                        document.addEventListener('click', closeDropdownsOutside);
-                                        document.addEventListener('touchend', closeDropdownsOutside, { passive: true });
+                    // Universal Guest + Member Bell Controls (active immediately for BOTH Guests and Logged-in users)
+                    try {
+                        var _hasStoredAuthSession = function () {
+                            try {
+                                var rUser = localStorage.getItem('cinestream_user') || localStorage.getItem('A Phim_user') || localStorage.getItem('user');
+                                var rTok = localStorage.getItem('cinestream_token') || localStorage.getItem('cinestream_refresh_token');
+                                if (!rUser || !rTok) return false;
+                                var parsed = JSON.parse(rUser);
+                                return Boolean(parsed && (parsed._id || parsed.id || parsed.name || parsed.displayName || parsed.email));
+                            } catch (e) { return false; }
+                        };
+
+                        if (!window.__apNotifMode) {
+                            window.__apNotifMode = _hasStoredAuthSession() ? 'auth' : 'guest';
+                        }
+                        window._apGuestExpandedNotifIds = window._apGuestExpandedNotifIds || {};
+
+                        window.getGuestNotifications = function () {
+                            return window.APHeaderBellNotif ? window.APHeaderBellNotif.buildGuestNotifications() : [];
+                        };
+
+                        window.renderGuestNotifications = function () {
+                            if (window.__apNotifMode === 'auth') return;
+                            var api = window.APHeaderBellNotif;
+                            if (!api) return;
+                            var list = api.buildGuestNotifications();
+                            var mode = window._navNotifFilter === 'unread' ? 'unread' : 'all';
+                            var unread = list.filter(function (n) { return !n.isRead && !n.read; }).length;
+                            var container = document.getElementById('notifListContainer');
+                            if (container) {
+                                api.renderIntoContainer(container, list, mode, { mode: 'guest', expandedMap: window._apGuestExpandedNotifIds });
+                            }
+                            api.updateBellBadges(unread, mode, false);
+                        };
+
+                        window.syncGuestNotifications = function (force) {
+                            if (window.__apNotifMode === 'auth' || _hasStoredAuthSession()) {
+                                return Promise.resolve([]);
+                            }
+                            window.__apNotifMode = 'guest';
+                            var api = window.APHeaderBellNotif;
+                            if (!api) return Promise.resolve([]);
+
+                            var cached = api.readGuestPublicCache();
+                            if (!force && cached && (Date.now() - cached.ts < 30000)) {
+                                window.renderGuestNotifications();
+                                return Promise.resolve(api.buildGuestNotifications(cached.items));
+                            }
+                            if (window._apGuestNotifInFlight) {
+                                return window._apGuestNotifInFlight;
+                            }
+
+                            var backendUrl = (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL) ? API_CONFIG.BACKEND_URL : '/api';
+                            window._apGuestNotifInFlight = fetch(backendUrl + '/notifications/public', {
+                                cache: force ? 'no-store' : 'default'
+                            })
+                                .then(function (res) { return res && res.ok ? res.json() : null; })
+                                .then(function (payload) {
+                                    if (payload && payload.success && Array.isArray(payload.data)) {
+                                        api.writeGuestPublicCache(payload.data);
+                                        if (window.__apNotifMode === 'guest' && !_hasStoredAuthSession()) {
+                                            window.renderGuestNotifications();
+                                            return api.buildGuestNotifications(payload.data);
+                                        }
+                                    }
+                                    return [];
+                                })
+                                .catch(function () { return []; })
+                                .finally(function () { window._apGuestNotifInFlight = null; });
+
+                            return window._apGuestNotifInFlight;
+                        };
+
+                        window.toggleGuestNotifDetail = function (id, e) {
+                            if (e && e.stopPropagation) e.stopPropagation();
+                            var cleanId = String(id || '');
+                            if (!cleanId) return;
+                            window._apGuestExpandedNotifIds = window._apGuestExpandedNotifIds || {};
+                            window._apGuestExpandedNotifIds[cleanId] = !window._apGuestExpandedNotifIds[cleanId];
+                            if (window.__apNotifMode === 'guest') {
+                                window.renderGuestNotifications();
+                            }
+                        };
+
+                        if (typeof window.setNavNotifFilter !== 'function') {
+                            window.setNavNotifFilter = function (filterMode, e) {
+                                if (e && e.stopPropagation) e.stopPropagation();
+                                window._navNotifFilter = (filterMode === 'unread') ? 'unread' : 'all';
+                                if (window.__apNotifMode === 'guest') {
+                                    window.renderGuestNotifications();
+                                    return;
+                                }
+                                if (typeof window.renderNotifications === 'function') {
+                                    try { window.renderNotifications(); return; } catch (err) { }
+                                }
+                                var listEl = document.getElementById('notifListContainer');
+                                if (listEl && window.APHeaderBellNotif) {
+                                    var cached = [];
+                                    try {
+                                        cached = JSON.parse(localStorage.getItem('cinestream_notifications') || '[]');
+                                    } catch (err) { cached = []; }
+                                    var sorted = window.APHeaderBellNotif.sortNotifs(cached);
+                                    var unread = sorted.filter(function (n) { return !n.isRead && !n.read; }).length;
+                                    listEl.innerHTML = window.APHeaderBellNotif.renderItemsHtml(sorted, window._navNotifFilter, { mode: 'auth' });
+                                    window.APHeaderBellNotif.syncTabUI(unread, window._navNotifFilter);
+                                }
+                            };
+                        }
+
+                        if (typeof window.markAllNotifsRead !== 'function') {
+                            window.markAllNotifsRead = function () {
+                                if (window.__apNotifMode !== 'guest' || !window.APHeaderBellNotif) return;
+                                var api = window.APHeaderBellNotif;
+                                var list = api.buildGuestNotifications();
+                                var readArr = api.getGuestIdList(api.GUEST_READ_KEY);
+                                list.forEach(function (n) {
+                                    var nid = String(n.id || n._id || '');
+                                    if (nid) readArr.push(nid);
+                                });
+                                api.saveGuestIdList(api.GUEST_READ_KEY, readArr);
+                                window.renderGuestNotifications();
+                            };
+                        }
+
+                        if (typeof window.deleteNavNotif !== 'function') {
+                            window.deleteNavNotif = function (id, e) {
+                                if (e && e.stopPropagation) e.stopPropagation();
+                                var cleanId = String(id || '');
+                                if (!cleanId || window.__apNotifMode !== 'guest' || !window.APHeaderBellNotif) return;
+                                var api = window.APHeaderBellNotif;
+                                var delArr = api.getGuestIdList(api.GUEST_DELETED_KEY);
+                                delArr.push(cleanId);
+                                api.saveGuestIdList(api.GUEST_DELETED_KEY, delArr);
+                                if (window._apGuestExpandedNotifIds) delete window._apGuestExpandedNotifIds[cleanId];
+                                window.renderGuestNotifications();
+                            };
+                        }
+
+                        if (typeof window.handleNavNotifClick !== 'function') {
+                            window.handleNavNotifClick = function (id) {
+                                var cleanId = String(id || '');
+                                if (!cleanId || window.__apNotifMode !== 'guest' || !window.APHeaderBellNotif) return;
+                                var api = window.APHeaderBellNotif;
+                                var list = api.buildGuestNotifications();
+                                var clicked = list.find(function (n) { return String(n.id || n._id || '') === cleanId; });
+                                var readArr = api.getGuestIdList(api.GUEST_READ_KEY);
+                                readArr.push(cleanId);
+                                api.saveGuestIdList(api.GUEST_READ_KEY, readArr);
+
+                                var linkInfo = api.getSafeLinkInfo(clicked && clicked.link);
+                                if (linkInfo.kind === 'external') {
+                                    api.setPanelOpen(false);
+                                    window.renderGuestNotifications();
+                                    window.open(linkInfo.url, '_blank', 'noopener,noreferrer');
+                                    return;
+                                }
+                                if (linkInfo.kind === 'internal' && !api.isProfileInternalPath(linkInfo.url)) {
+                                    api.setPanelOpen(false);
+                                    window.renderGuestNotifications();
+                                    window.location.href = linkInfo.url;
+                                    return;
+                                }
+                                window._apGuestExpandedNotifIds = window._apGuestExpandedNotifIds || {};
+                                window._apGuestExpandedNotifIds[cleanId] = !window._apGuestExpandedNotifIds[cleanId];
+                                window.renderGuestNotifications();
+                            };
+                        }
+
+                        window.toggleNavNotifPanel = function (e) {
+                            if (e && e.target && e.target.closest && e.target.closest('#navNotifPanel')) {
+                                return;
+                            }
+                            if (e && e.stopPropagation) e.stopPropagation();
+                            var panel = document.getElementById('navNotifPanel');
+                            if (!panel) return;
+                            var isVisible = (panel.classList.contains('is-open') || panel.classList.contains('opacity-100')) && !panel.classList.contains('invisible');
+                            if (window.APHeaderBellNotif) {
+                                window.APHeaderBellNotif.setPanelOpen(!isVisible);
+                            } else if (isVisible) {
+                                panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
+                                panel.classList.remove('is-open', 'opacity-100', 'visible', 'scale-100', 'translate-y-0');
+                            } else {
+                                panel.classList.remove('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
+                                panel.classList.add('is-open', 'opacity-100', 'visible', 'scale-100', 'translate-y-0');
+                            }
+                            if (!isVisible) {
+                                if (window.__apNotifMode === 'guest') {
+                                    window.renderGuestNotifications();
+                                    window.syncGuestNotifications(true);
+                                } else {
+                                    if (typeof window.renderNotifications === 'function') {
+                                        try { window.renderNotifications(); } catch (err) { }
+                                    }
+                                    if (typeof window.syncNotifications === 'function') {
+                                        try { window.syncNotifications(true); } catch (err) { }
                                     }
                                 }
                             }
+                        };
+
+                        if (!document._apDropdownClickGuard) {
+                            document._apDropdownClickGuard = true;
+                            var closeDropdownsOutside = function (e) {
+                                if (!e.target.closest('#navNotificationBtn')) {
+                                    if (window.APHeaderBellNotif) {
+                                        window.APHeaderBellNotif.setPanelOpen(false);
+                                    } else {
+                                        var panel = document.getElementById('navNotifPanel');
+                                        if (panel && panel.classList.contains('opacity-100')) {
+                                            panel.classList.add('invisible', 'opacity-0', 'scale-95', 'translate-y-3');
+                                            panel.classList.remove('is-open', 'opacity-100', 'visible', 'scale-100', 'translate-y-0');
+                                        }
+                                    }
+                                }
+                                if (!e.target.closest('.nav-profile-dropdown')) {
+                                    document.querySelectorAll('.nav-profile-dropdown.is-open').forEach(function (dropdown) {
+                                        dropdown.classList.remove('is-open');
+                                        dropdown.classList.add('is-closing');
+                                        setTimeout(function () { dropdown.classList.remove('is-closing'); }, 300);
+                                    });
+                                }
+                            };
+                            document.addEventListener('click', closeDropdownsOutside);
+                            document.addEventListener('touchend', closeDropdownsOutside, { passive: true });
+                            document.addEventListener('keydown', function (e) {
+                                if (e.key === 'Escape' && window.APHeaderBellNotif) {
+                                    window.APHeaderBellNotif.setPanelOpen(false);
+                                }
+                            });
+                        }
+
+                        if (window.__apNotifMode === 'guest') {
+                            window.renderGuestNotifications();
+                            window.syncGuestNotifications(false);
                         }
                     } catch (e) { }
                 })();

@@ -645,11 +645,15 @@ function showResetPasswordModal(email, otp) {
 
 // Show message
 function showMessage(message, type = 'info') {
+    if (typeof window.showToast === 'function') {
+        window.showToast(message, type, 3400);
+        return;
+    }
     const toast = document.createElement('div');
-    toast.className = `fixed top-4 right-4 z-[200] px-6 py-4 rounded-lg shadow-lg ${type === 'success' ? 'bg-green-600' :
-        type === 'error' ? 'bg-red-600' :
-            'bg-blue-600'
-        } text-white font-medium animate-fade-in`;
+    toast.className = `fixed top-20 right-5 z-[200] px-4 py-2.5 rounded-xl shadow-lg text-sm ${type === 'success' ? 'bg-emerald-600' :
+        type === 'error' ? 'bg-rose-600' :
+            'bg-sky-600'
+        } text-white font-medium`;
     toast.textContent = message;
 
     document.body.appendChild(toast);

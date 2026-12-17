@@ -191,9 +191,9 @@ html.light-mode .sofa-header-container {
     box-shadow: none !important;
 }
 
-/* FIX: Eliminate White Box Block Effect Behind Nav Pills & Header Links (Exclude Login Button, Reels Pill & Popover CTA) */
-html.light-mode header a:not(.sofa-login-rect-btn):not(.reels-nav-pill):not(.reels-pill):not(.as-pn-popover-cta-btn):not(.as-pn-popover-card-box),
-html.light-mode #sofa-header a:not(.sofa-login-rect-btn):not(.reels-nav-pill):not(.reels-pill):not(.as-pn-popover-cta-btn):not(.as-pn-popover-card-box),
+/* FIX: Eliminate White Box Block Effect Behind Nav Pills & Header Links (Exclude Login Button, Reels Pill, Inner Filter Pill, Circle Icon Buttons & Popover CTA) */
+html.light-mode header a:not(.sofa-login-rect-btn):not(.reels-nav-pill):not(.reels-pill):not(.sofa-inner-filter-btn):not(.sofa-icon-circle-btn):not(.as-pn-popover-cta-btn):not(.as-pn-popover-card-box),
+html.light-mode #sofa-header a:not(.sofa-login-rect-btn):not(.reels-nav-pill):not(.reels-pill):not(.sofa-inner-filter-btn):not(.sofa-icon-circle-btn):not(.as-pn-popover-cta-btn):not(.as-pn-popover-card-box),
 html.light-mode .sofa-nav-links a:not(.reels-nav-pill),
 html.light-mode .sofa-nav-item:not(.reels-nav-pill),
 html.light-mode .nav-pill:not(.reels-nav-pill),
@@ -267,7 +267,7 @@ html.light-mode .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text,
 .light-mode .sofa-nav-item.phim-ngan-nav-pill,
 .light-mode .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text {
     color: #4d7c0f !important;
-    font-weight: 700 !important;
+    font-weight: 600 !important;
 }
 
 /* Khi có hero banner hoặc trang chi tiết phim có poster backdrop trong light mode -> Chữ và icon xanh lime nổi bật rực rỡ */
@@ -327,7 +327,7 @@ html.light-mode .sofa-login-rect-btn {
     height: 40px !important;
     padding: 0 20px !important;
     border-radius: 8px !important;
-    transition: all 0.2s ease !important;
+    transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s ease !important;
 }
 
 html.light-mode #sofa-header .sofa-login-rect-btn:hover,
@@ -537,7 +537,7 @@ html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-inner-fi
 html.light-mode body:has(#movieHeroBackdrop) #sofa-header:not(.scrolled) .sofa-inner-filter-btn,
 html.light-mode body:has(.movie-hero-backdrop-wrap) #sofa-header:not(.scrolled) .sofa-inner-filter-btn {
     background: rgba(255, 255, 255, 0.15) !important;
-    border-color: rgba(255, 255, 255, 0.25) !important;
+    border: 1px solid rgba(255, 255, 255, 0.25) !important;
     color: #ffffff !important;
 }
 

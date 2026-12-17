@@ -871,6 +871,7 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/admin/social-studio', require('./routes/socialStudio.routes'));
 app.use('/api/admin/tv', require('./routes/adminTv.routes'));
+app.use('/api/admin/web-notifications', require('./routes/adminNotification.routes'));
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/reels', reelsRoutes);
@@ -9554,10 +9555,24 @@ app.get(`${ADMIN_SECRET_PATH}/subscriptions`, (req, res) => {
 
 // 5. Admin Banners & Hero Slider
 app.get(`${ADMIN_SECRET_PATH}/banners`, (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    clearPublicEdgeCache(res);
     res.render('admin/banners', {
         title: 'Quản Lý Banners & Slider',
         activePage: 'banners',
         pageTitle: 'Banners & Slider',
+        adminPrefix: ADMIN_SECRET_PATH
+    });
+});
+
+// 5B. Admin Web Notifications Studio
+app.get(`${ADMIN_SECRET_PATH}/notifications`, (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    clearPublicEdgeCache(res);
+    res.render('admin/notifications', {
+        title: 'Trung Tâm Thông Báo Web — APhim Admin',
+        activePage: 'notifications',
+        pageTitle: 'Thông Báo Web',
         adminPrefix: ADMIN_SECRET_PATH
     });
 });

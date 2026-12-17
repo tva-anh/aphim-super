@@ -59,7 +59,7 @@
     <link rel="dns-prefetch" href="https://www.youtube.com">
     <link rel="dns-prefetch" href="https://i.ytimg.com">
     <link rel="dns-prefetch" href="https://googlevideo.com">
-    <link rel="stylesheet" href="/css/reels.css?v=447" />
+    <link rel="stylesheet" href="/css/reels.css?v=20261217t1" />
     <style>
         /* 🚀 CLIPPED IFRAME GEOMETRY: Đẩy tiêu đề (top -65px) & logo YouTube/Shorts (bottom clip 90px) ra ngoài cho dọc 9:16 */
         .reels-global-player-host iframe,
@@ -1391,49 +1391,53 @@
             opacity: 1 !important;
         }
 
-        /* 🌟 DYNAMIC ISLAND STATUS TOAST — FIXED TO VIEWPORT, ALWAYS CENTERED */
+        /* 🌟 DYNAMIC ISLAND LIQUID-GLASS STATUS TOAST — FIXED TO VIEWPORT, ALWAYS CENTERED */
         .reels-toast {
             position: fixed !important;          /* ← fixed = luôn căn theo viewport, không bị ảnh hưởng bởi parent */
             top: auto !important;
             bottom: 80px !important;
             left: 50% !important;
             right: auto !important;
-            transform: translateX(-50%) translateY(10px) !important;
+            transform: translate3d(-50%, 10px, 0) scale(0.96) !important;
             transform-origin: center bottom !important;
             width: max-content !important;
-            max-width: min(88vw, 420px) !important;
-            /* Glassmorphism pill */
-            background: rgba(10, 13, 24, 0.92) !important;
-            backdrop-filter: blur(28px) saturate(200%) !important;
-            -webkit-backdrop-filter: blur(28px) saturate(200%) !important;
-            border: 1px solid rgba(255, 255, 255, 0.14) !important;
+            max-width: min(88vw, 356px) !important;
+            /* Liquid-Glass specular capsule */
+            background:
+                linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%),
+                rgba(15, 19, 28, 0.80) !important;
+            backdrop-filter: blur(26px) saturate(185%) brightness(1.06) !important;
+            -webkit-backdrop-filter: blur(26px) saturate(185%) brightness(1.06) !important;
+            border: 1px solid rgba(255, 255, 255, 0.16) !important;
             border-radius: 9999px !important;
-            padding: 7px 18px 7px 10px !important;
+            padding: 6px 15px 6px 8px !important;
             box-shadow:
-                0 8px 32px rgba(0, 0, 0, 0.65),
-                0 2px 8px rgba(0, 0, 0, 0.45),
-                0 0 18px rgba(255, 43, 84, 0.12),
-                inset 0 1px 1px rgba(255, 255, 255, 0.18) !important;
+                inset 0 1px 0 rgba(255, 255, 255, 0.24),
+                0 14px 36px rgba(0, 0, 0, 0.48) !important;
             z-index: 9999 !important;
             opacity: 0 !important;
             pointer-events: none !important;
             display: flex !important;
             align-items: center !important;
             gap: 8px !important;
-            transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+            transition:
+                opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.26s cubic-bezier(0.22, 1, 0.36, 1) !important;
             white-space: nowrap !important;
         }
         .reels-toast.show {
             opacity: 1 !important;
-            transform: translateX(-50%) translateY(0) !important;
+            transform: translate3d(-50%, 0, 0) scale(1) !important;
         }
         .reels-toast.toast-detecting {
-            border-color: rgba(255, 43, 84, 0.4) !important;
+            border-color: rgba(244, 63, 94, 0.36) !important;
             box-shadow:
-                0 8px 32px rgba(0, 0, 0, 0.7),
-                0 0 24px rgba(255, 43, 84, 0.22),
-                inset 0 1px 1px rgba(255, 255, 255, 0.2) !important;
-            background: linear-gradient(135deg, rgba(28, 10, 22, 0.95) 0%, rgba(10, 13, 24, 0.93) 100%) !important;
+                inset 0 1px 0 rgba(255, 255, 255, 0.24),
+                0 14px 36px rgba(0, 0, 0, 0.54),
+                0 0 22px rgba(244, 63, 94, 0.22) !important;
+            background:
+                linear-gradient(155deg, rgba(244, 63, 94, 0.16) 0%, rgba(255, 255, 255, 0.04) 100%),
+                rgba(15, 19, 28, 0.84) !important;
         }
 
         /* 🚫 XÓA HOÀN TOÀN THANH CUỘN / ĐIỀU HƯỚNG BÊN TRÁI (LEFT SIDEBAR SCROLLBAR) */

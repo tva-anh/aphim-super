@@ -258,20 +258,87 @@ class RealtimeSync {
             this._enqueueUserUpdate(data || {});
         });
 
-        // 4. Listen to private NEW_NOTIFICATION events
-        this.socket.on('NEW_NOTIFICATION', () => {
+        const mapNotifToastType = (rawType) => {
+            const t = String(rawType || 'info').trim().toLowerCase();
+            if (t === 'tv_app' || t === 'app_update' || t === 'vip' || t === 'promotion') return 'promo';
+            if (t === 'success' || t === 'error' || t === 'warning' || t === 'coin') return t;
+            return 'info';
+        };
+
+        const dispatchRealtimeToast = (payload) => {
+            if (!payload || payload.show_toast !== true) return;
+            const body = String(payload.message || payload.title || '').trim();
+            if (!body) return;
+            const title = String(payload.badge_label || payload.title || '').trim();
+            const type = mapNotifToastType(payload.type);
+            const safeLink = (payload.link && typeof payload.link === 'string' && /^(\/|https?:\/\/)/i.test(payload.link.trim()))
+                ? payload.link.trim()
+                : '';
+            try {
+                if (typeof window.showToast === 'function') {
+                    window.showToast(body, {
+                        type,
+                        title: title && title !== body ? title : undefined,
+                        duration: 5500,
+                        onClick: safeLink ? () => { window.location.href = safeLink; } : null
+                    });
+                } else if (typeof showMessage === 'function') {
+                    showMessage(body, type, 5500);
+                }
+            } catch (_) {}
+        };
+
+        const isClientAuthenticated = () => {
+            if (window.__apNotifMode === 'auth') return true;
+            if (window.__apNotifMode === 'guest') return false;
+            try {
+                const tok = (window.authService && typeof window.authService.getToken === 'function')
+                    ? window.authService.getToken()
+                    : localStorage.getItem('cinestream_token');
+                const usr = this._getCurrentUserSafe();
+                return Boolean(tok && usr);
+            } catch (_) {
+                return false;
+            }
+        };
+
+        // 4. Listen to private NEW_NOTIFICATION events (force bypass 15s cooldown)
+        this.socket.on('NEW_NOTIFICATION', (data) => {
             if (typeof window.syncNotifications === 'function') {
-                try { window.syncNotifications(); } catch (_) {}
+                try { window.syncNotifications(true); } catch (_) {}
+            }
+            if (data && (data.title || data.message)) {
+                dispatchRealtimeToast(data);
             }
         });
 
-        // 5. Listen to system-wide broadcasts
+        // 5. Listen to system-wide broadcasts (strict Guest vs Member isolation)
         this.socket.on('SYSTEM_NOTIFICATION', (data) => {
-            if (typeof window.syncNotifications === 'function') {
-                try { window.syncNotifications(); } catch (_) {}
+            const payload = (data && typeof data === 'object') ? data : {};
+            const audience = String(payload.target_audience || payload.audience || '').toLowerCase();
+            const loggedIn = isClientAuthenticated();
+
+            if (loggedIn) {
+                // Guest-only announcements never target logged-in members
+                if (audience === 'guest') return;
+                if (typeof window.syncNotifications === 'function') {
+                    try { window.syncNotifications(true); } catch (_) {}
+                }
+                if (payload.title || payload.message) {
+                    dispatchRealtimeToast(payload);
+                }
+                return;
             }
-            if (data && data.message && typeof showMessage === 'function') {
-                try { showMessage(data.message, 'info', 6000); } catch (_) {}
+
+            // Guest mode: ONLY react when explicitly marked public_visible === true (public or guest audience)
+            if (payload.public_visible !== true) return;
+            if (audience && audience !== 'public' && audience !== 'guest') return;
+
+            if (typeof window.syncGuestNotifications === 'function') {
+                try { window.syncGuestNotifications(true); } catch (_) {}
+            }
+            if (payload.title || payload.message) {
+                dispatchRealtimeToast(payload);
             }
         });
     }

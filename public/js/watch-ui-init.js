@@ -357,15 +357,17 @@
                     };
 
                     window.openWatchTogether = function () {
-                        let toast = document.getElementById('watch-together-toast');
-                        if (toast) toast.remove();
-                        toast = document.createElement('div');
-                        toast.id = 'watch-together-toast';
-                        toast.className = 'fixed top-24 left-1/2 -translate-x-1/2 z-[10005] flex items-center gap-3 px-6 py-4 bg-[#1a1a1a]/95 backdrop-blur-md border border-purple-500/30 text-white rounded-2xl shadow-2xl transition-all duration-300 opacity-0 -translate-y-4 select-none pointer-events-none';
-                        toast.innerHTML = `<span class="material-icons-round text-purple-400 text-xl animate-pulse">sensors</span><span class="text-sm font-bold text-gray-200">Tính năng Xem Chung đang tạo phòng xem...</span>`;
-                        document.body.appendChild(toast);
-                        requestAnimationFrame(() => { toast.classList.remove('opacity-0', '-translate-y-4'); toast.classList.add('opacity-100', 'translate-y-0'); });
-                        setTimeout(() => { toast.classList.remove('opacity-100', 'translate-y-0'); toast.classList.add('opacity-0', '-translate-y-4'); setTimeout(() => toast.remove(), 300); }, 3000);
+                        if (typeof window.showToast === 'function') {
+                            window.showToast('Tính năng Xem Chung đang tạo phòng xem...', {
+                                type: 'promo',
+                                title: 'Xem Chung',
+                                duration: 3200
+                            });
+                            return;
+                        }
+                        if (typeof window.showMessage === 'function') {
+                            window.showMessage('Tính năng Xem Chung đang tạo phòng xem...', 'info', 3200);
+                        }
                     };
 
                     // 📱 DYNAMIC MOBILE RELOCATION: Moves Movie Info Card (Hình 1) above Server Change Notice (Hình 2) on Mobile (< 1024px)

@@ -63,7 +63,11 @@
     var activeRecognition = null;
     var activeBtn = null;
 
-    function showToast(msg) {
+    function showToast(msg, type) {
+        if (typeof window.showToast === 'function') {
+            window.showToast(msg, type || 'warning', 2800);
+            return;
+        }
         var t = document.getElementById('asFavToast') || document.getElementById('globalToast');
         if (t) {
             t.textContent = msg;

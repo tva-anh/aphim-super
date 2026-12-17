@@ -6549,22 +6549,26 @@ html, body, button, a, input, select,
     color: #fcd576 !important;
 }
 
-/* ⏱️ TOAST PILL NỔI TRÊN MÀN HÌNH PLAYER */
+/* ⏱️ TOAST PILL NỔI TRÊN MÀN HÌNH PLAYER (Liquid-Glass HUD) */
 #aphim-sync-toast {
     position: absolute !important;
-    top: 24px !important;
+    top: 20px !important;
     left: 50% !important;
-    transform: translateX(-50%) translateY(-12px) !important;
-    background: rgba(18, 18, 24, 0.94) !important;
-    backdrop-filter: blur(10px) !important;
-    -webkit-backdrop-filter: blur(10px) !important;
-    border: 1px solid rgba(252, 213, 118, 0.4) !important;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.7), 0 0 15px rgba(252, 213, 118, 0.15) !important;
-    color: #ffffff !important;
-    font-size: 13px !important;
-    font-weight: 700 !important;
-    padding: 6px 16px !important;
-    border-radius: 20px !important;
+    transform: translate3d(-50%, -10px, 0) scale(0.96) !important;
+    background:
+        linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%),
+        rgba(15, 19, 28, 0.78) !important;
+    backdrop-filter: blur(24px) saturate(185%) brightness(1.06) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(185%) brightness(1.06) !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.24),
+        0 12px 32px rgba(0, 0, 0, 0.48) !important;
+    color: #F8FAFC !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    padding: 7px 15px !important;
+    border-radius: 999px !important;
     display: inline-flex !important;
     align-items: center !important;
     gap: 8px !important;
@@ -6572,11 +6576,13 @@ html, body, button, a, input, select,
     pointer-events: none !important;
     user-select: none !important;
     opacity: 0 !important;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    transition:
+        opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.26s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 #aphim-sync-toast.show {
     opacity: 1 !important;
-    transform: translateX(-50%) translateY(0) !important;
+    transform: translate3d(-50%, 0, 0) scale(1) !important;
 }
 
 /* 🔇 Unmute Pill / Banner (Autoplay Audio Recovery — Obsidian Glass) */

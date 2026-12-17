@@ -39,10 +39,9 @@
         background-color: transparent !important;
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
-        border: none !important;
-        border-bottom: none !important;
+        border-bottom: 1px solid transparent !important;
         box-shadow: none !important;
-        transition: background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-bottom-color 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+        transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), border-bottom-color 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), backdrop-filter 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
 
     /* Đảm bảo toàn bộ menu nav links luôn màu trắng sáng khi header trong suốt (cả Dark và Light mode) - trừ Reels và Phim Ngắn */
@@ -124,7 +123,7 @@
     body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-inner-filter-btn,
     html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-inner-filter-btn {
         background: rgba(255, 255, 255, 0.2) !important;
-        border-color: rgba(255, 255, 255, 0.3) !important;
+        border: 1px solid rgba(255, 255, 255, 0.3) !important;
         color: #ffffff !important;
     }
 
@@ -153,7 +152,7 @@
     /* Khi cuộn trang xuống (> 24px): Header nền mờ đặc nhẹ GPU (không chạy blur 20px gây khựng & chớp khi chạm đỉnh) */
     #sofa-header.scrolled,
     header#sofa-header.scrolled {
-        background: rgba(20, 24, 36, 0.96) !important;
+        background-color: rgba(20, 24, 36, 0.96) !important;
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
         border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
@@ -162,7 +161,7 @@
 
     html.light-mode #sofa-header.scrolled,
     html.light-mode header#sofa-header.scrolled {
-        background: rgba(250, 247, 242, 0.97) !important;
+        background-color: rgba(250, 247, 242, 0.97) !important;
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
         border-bottom: 1px solid #e7e0d3 !important;

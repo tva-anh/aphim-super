@@ -251,16 +251,21 @@
       } catch (e) { }
     }
 
-    let toastMsg = `🎁 <strong>Nhận thưởng:</strong>`;
-    if (xpAmount > 0) toastMsg += ` <span style="color:#38bdf8;font-weight:800;">+${xpAmount} XP</span>`;
-    if (xuAmount > 0) toastMsg += ` <span style="color:#fcd576;font-weight:800;">+${xuAmount} Xu</span>`;
-    if (reason) toastMsg += `<div style="font-size:11px;color:#94a3b8;margin-top:2px;">${reason}</div>`;
+    const rewardParts = [];
+    if (xpAmount > 0) rewardParts.push(`+${xpAmount} XP`);
+    if (xuAmount > 0) rewardParts.push(`+${xuAmount} Xu`);
+    const rewardSummary = rewardParts.length ? rewardParts.join(' · ') : 'Phần thưởng mới';
+    const toastMsg = reason ? `${rewardSummary} — ${reason}` : rewardSummary;
 
-    showGamificationToast(toastMsg, 'reward');
+    showGamificationToast(toastMsg, 'reward', 'Nhận thưởng');
 
     // Kiểm tra Level up
     if (newLevelInfo.level > oldLevel) {
-      showGamificationToast(`🎉 <strong>CHÚC MỪNG LÊN CẤP ${newLevelInfo.level}!</strong><div style="font-size:11.5px;color:#fcd576;margin-top:2px;">Danh hiệu: ${newLevelInfo.rankIcon} ${newLevelInfo.rankTitle}</div>`, 'levelup');
+      showGamificationToast(
+        `Chúc mừng lên Cấp ${newLevelInfo.level}! Danh hiệu: ${newLevelInfo.rankTitle}`,
+        'levelup',
+        'Thăng cấp'
+      );
       if (typeof window.createUserNotification === 'function') {
         window.createUserNotification({
           title: 'Chúc Mừng Thăng Cấp Danh Hiệu',
@@ -905,7 +910,11 @@
       }
     } catch (e) { }
 
-    showGamificationToast(`👑 <strong>ĐỔI VIP THÀNH CÔNG!</strong><div style="font-size:12px;color:#fcd576;margin-top:3px;">+${days} Ngày VIP kích hoạt. Hạn dùng: ${curExpires.toLocaleDateString('vi-VN')}</div>`, 'reward');
+    showGamificationToast(
+      `+${days} Ngày VIP kích hoạt. Hạn dùng: ${curExpires.toLocaleDateString('vi-VN')}`,
+      'reward',
+      'Đổi VIP thành công'
+    );
 
     if (typeof window.createUserNotification === 'function') {
       window.createUserNotification({
@@ -923,47 +932,74 @@
   }
 
   // ─── 9. TOAST NOTIFICATION GAMIFIED UI ───
-  function showGamificationToast(htmlContent, type = 'reward') {
+  function showGamificationToast(htmlContent, type = 'reward', customTitle) {
+    if (!htmlContent) return;
+    const rawStr = String(htmlContent);
+    const hasHtml = /<[a-z][\s\S]*>/i.test(rawStr);
+    const mappedType = type === 'error'
+      ? 'error'
+      : (type === 'info' ? 'info' : (type === 'levelup' ? 'promo' : 'success'));
+    const defaultTitle = type === 'levelup'
+      ? 'Thăng cấp'
+      : (type === 'reward' ? 'Phần thưởng' : (type === 'error' ? 'Lưu ý' : 'Thông báo'));
+    const title = customTitle || defaultTitle;
+
+    if (typeof window.showToast === 'function') {
+      let cleanText = rawStr;
+      if (hasHtml) {
+        const tmp = document.createElement('div');
+        tmp.innerHTML = rawStr;
+        cleanText = (tmp.textContent || tmp.innerText || '').replace(/\s+/g, ' ').trim();
+      }
+      window.showToast(cleanText || rawStr, {
+        type: mappedType,
+        title: title,
+        duration: 4200
+      });
+      return;
+    }
+
     let container = document.getElementById('ap-gamify-toast-container');
     if (!container) {
       container = document.createElement('div');
       container.id = 'ap-gamify-toast-container';
-      container.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:99999;display:flex;flex-direction:column;gap:10px;pointer-events:none;max-width:340px;';
+      container.className = 'ap-gamify-toast-container';
       document.body.appendChild(container);
     }
 
     const toast = document.createElement('div');
-    const borderColor = type === 'levelup' ? '#f59e0b' : (type === 'error' ? '#ef4444' : '#22c55e');
-    const bgGrad = type === 'levelup' ? 'linear-gradient(135deg, rgba(30,27,75,0.95), rgba(88,28,135,0.95))' : 'rgba(15, 23, 42, 0.96)';
+    toast.className = `ap-toast-card ap-toast--${mappedType} ap-toast--gamify ap-toast--gamify-${type}`;
+    toast.setAttribute('role', mappedType === 'error' ? 'alert' : 'status');
+    toast.style.setProperty('--ap-toast-duration', '4200ms');
 
-    toast.style.cssText = `
-      background: ${bgGrad};
-      border: 1px solid ${borderColor};
-      border-radius: 14px;
-      padding: 12px 16px;
-      color: #ffffff;
-      font-size: 13px;
-      line-height: 1.4;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.5), 0 0 15px rgba(245,158,11,0.2);
-      transform: translateY(20px);
-      opacity: 0;
-      transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-      pointer-events: auto;
-      backdrop-filter: blur(12px);
-    `;
-    toast.innerHTML = htmlContent;
+    const body = document.createElement('div');
+    body.className = 'ap-toast-body';
+    const kicker = document.createElement('div');
+    kicker.className = 'ap-toast-kicker';
+    kicker.textContent = title;
+    const msgEl = document.createElement('div');
+    msgEl.className = 'ap-toast-msg';
+    if (hasHtml) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = rawStr;
+      msgEl.textContent = (tmp.textContent || tmp.innerText || '').replace(/\s+/g, ' ').trim();
+    } else {
+      msgEl.textContent = rawStr;
+    }
+    body.appendChild(kicker);
+    body.appendChild(msgEl);
+    toast.appendChild(body);
     container.appendChild(toast);
 
     requestAnimationFrame(() => {
-      toast.style.transform = 'translateY(0)';
-      toast.style.opacity = '1';
+      requestAnimationFrame(() => toast.classList.add('is-visible'));
     });
 
     setTimeout(() => {
-      toast.style.transform = 'translateY(20px)';
-      toast.style.opacity = '0';
-      setTimeout(() => toast.remove(), 300);
-    }, 4000);
+      toast.classList.remove('is-visible');
+      toast.classList.add('is-leaving');
+      setTimeout(() => toast.remove(), 280);
+    }, 4200);
   }
 
   // ─── 9.5 BẢNG XẾP HẠNG CAO THỦ (LEADERBOARD) TỪ DATA THỰC TẾ ───

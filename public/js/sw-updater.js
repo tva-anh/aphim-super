@@ -36,120 +36,58 @@
         }
     });
 
-    // ── Hiện toast thông báo cập nhật ─────────────────
+    // ── Hiện toast thông báo cập nhật (styled by /css/toast-system.css) ──
     function showUpdateToast(newWorker) {
         // Không tạo 2 lần
         if (document.getElementById('sw-update-toast')) return;
 
+        const updateIconSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/></svg>';
+        const closeIconSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+
         const toast = document.createElement('div');
         toast.id = 'sw-update-toast';
+        toast.className = 'sw-update-toast';
+        toast.setAttribute('role', 'status');
         toast.innerHTML = `
-            <style>
-                #sw-update-toast {
-                    position: fixed;
-                    bottom: 80px;
-                    left: 50%;
-                    transform: translateX(-50%) translateY(20px);
-                    background: linear-gradient(135deg, #1e293b, #0f172a);
-                    color: #f1f5f9;
-                    padding: 14px 20px;
-                    border-radius: 14px;
-                    display: flex;
-                    align-items: center;
-                    gap: 12px;
-                    box-shadow: 0 8px 32px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.08);
-                    z-index: 999999;
-                    font-family: 'Be Vietnam Pro', 'Manrope', sans-serif;
-                    font-size: 13.5px;
-                    opacity: 0;
-                    transition: all 0.35s cubic-bezier(0.34,1.56,0.64,1);
-                    min-width: 280px;
-                    max-width: 90vw;
-                    white-space: nowrap;
-                }
-                #sw-update-toast.show {
-                    opacity: 1;
-                    transform: translateX(-50%) translateY(0);
-                }
-                #sw-update-toast .sw-icon {
-                    font-size: 22px;
-                    flex-shrink: 0;
-                }
-                #sw-update-toast .sw-text {
-                    flex: 1;
-                    line-height: 1.4;
-                }
-                #sw-update-toast .sw-text strong {
-                    display: block;
-                    color: #ffd709;
-                    font-weight: 700;
-                    font-size: 13px;
-                }
-                #sw-update-toast .sw-text span {
-                    color: #94a3b8;
-                    font-size: 12px;
-                }
-                #sw-update-toast .sw-reload-btn {
-                    background: linear-gradient(135deg, #ffd709, #f59e0b);
-                    color: #1a1200;
-                    border: none;
-                    padding: 7px 16px;
-                    border-radius: 8px;
-                    font-weight: 700;
-                    font-size: 12.5px;
-                    cursor: pointer;
-                    transition: all 0.2s;
-                    flex-shrink: 0;
-                    font-family: inherit;
-                }
-                #sw-update-toast .sw-reload-btn:hover {
-                    transform: scale(1.05);
-                    box-shadow: 0 4px 12px rgba(255,215,9,0.4);
-                }
-                #sw-update-toast .sw-dismiss-btn {
-                    background: transparent;
-                    border: 1px solid rgba(255,255,255,0.15);
-                    color: #64748b;
-                    padding: 6px 10px;
-                    border-radius: 7px;
-                    font-size: 12px;
-                    cursor: pointer;
-                    transition: all 0.2s;
-                    flex-shrink: 0;
-                    font-family: inherit;
-                }
-                #sw-update-toast .sw-dismiss-btn:hover { background: rgba(255,255,255,0.05); }
-            </style>
-            <span class="sw-icon">🚀</span>
+            <span class="sw-icon" aria-hidden="true">${updateIconSvg}</span>
             <div class="sw-text">
-                <strong>Phiên bản mới đã có!</strong>
+                <strong>Phiên bản mới đã có</strong>
                 <span>Giao diện vừa được cập nhật</span>
             </div>
-            <button class="sw-reload-btn" id="sw-reload">Tải lại</button>
-            <button class="sw-dismiss-btn" id="sw-dismiss">✕</button>
+            <button type="button" class="sw-reload-btn" id="sw-reload">Tải lại</button>
+            <button type="button" class="sw-dismiss-btn" id="sw-dismiss" aria-label="Đóng thông báo">${closeIconSvg}</button>
         `;
         document.body.appendChild(toast);
 
+        const dismiss = () => {
+            if (!toast.parentElement) return;
+            toast.classList.remove('show');
+            toast.classList.add('is-leaving');
+            setTimeout(() => {
+                if (toast.parentElement) toast.remove();
+            }, 300);
+        };
+
         // Animate vào
-        requestAnimationFrame(() => toast.classList.add('show'));
+        requestAnimationFrame(() => requestAnimationFrame(() => toast.classList.add('show')));
 
         // Nút tải lại
-        document.getElementById('sw-reload').addEventListener('click', () => {
-            newWorker.postMessage({ type: 'SKIP_WAITING' });
-        });
+        const reloadBtn = document.getElementById('sw-reload');
+        if (reloadBtn) {
+            reloadBtn.addEventListener('click', () => {
+                newWorker.postMessage({ type: 'SKIP_WAITING' });
+            });
+        }
 
         // Nút bỏ qua
-        document.getElementById('sw-dismiss').addEventListener('click', () => {
-            toast.style.opacity = '0';
-            toast.style.transform = 'translateX(-50%) translateY(20px)';
-            setTimeout(() => toast.remove(), 350);
-        });
+        const dismissBtn = document.getElementById('sw-dismiss');
+        if (dismissBtn) {
+            dismissBtn.addEventListener('click', dismiss);
+        }
 
         // Tự ẩn sau 15 giây nếu không thao tác
         setTimeout(() => {
-            if (document.getElementById('sw-update-toast')) {
-                document.getElementById('sw-dismiss')?.click();
-            }
+            if (document.getElementById('sw-update-toast')) dismiss();
         }, 15000);
     }
 })();

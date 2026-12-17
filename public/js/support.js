@@ -262,6 +262,10 @@ function getTimeAgo(date) {
 
 // Show notification
 function showNotification(message, type = 'info') {
+    if (typeof window.showToast === 'function') {
+        window.showToast(message, type, 3400);
+        return;
+    }
     const colors = {
         success: 'bg-green-500',
         error: 'bg-red-500',
@@ -269,7 +273,7 @@ function showNotification(message, type = 'info') {
     };
 
     const notification = document.createElement('div');
-    notification.className = `fixed top-4 right-4 ${colors[type]} text-white px-6 py-3 rounded-lg shadow-lg z-50 animate-fade-in`;
+    notification.className = `fixed top-20 right-5 ${colors[type] || colors.info} text-white px-4 py-2.5 rounded-xl shadow-lg z-50 text-sm font-medium`;
     notification.textContent = message;
 
     document.body.appendChild(notification);

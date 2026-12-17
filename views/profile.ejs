@@ -10,6 +10,7 @@
   canonicalUrl: (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/profile'
 }) %>
 <link rel="stylesheet" href="/css/profile-page.css?v=20261212tg1">
+<link rel="stylesheet" href="/css/profile-notif-center.css?v=20261217n3">
 </head>
 <body class="bg-[#1f2331] text-white antialiased page-profile">
   <%- include('partials/header') %>
@@ -441,9 +442,9 @@
     <script>window.__PROFILE_INITIAL_TAB__ = <%- JSON.stringify(typeof activeTab !== "undefined" && activeTab ? activeTab : "account") %>;</script>
     <script src="/js/user.js?v=206" defer></script>
     <script src="/js/playlist-service.js?v=215" defer></script>
-    <script src="/js/playlist-modal.js?v=215" defer></script>
+    <script src="/js/playlist-modal.js?v=20261217t1" defer></script>
 
     <%- include('partials/footer') %>
-    <script src="/js/profile-page.js?v=20261212tg1" defer></script>
+    <script src="/js/profile-page.js?v=20261217n3" defer></script>
 </body>
 </html>

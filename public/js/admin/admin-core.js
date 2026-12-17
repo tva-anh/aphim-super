@@ -34,7 +34,7 @@
   }
 
   function getAdminAssetVersion() {
-    return window.__ADMIN_ASSET_V__ || '20261216tv14';
+    return window.__ADMIN_ASSET_V__ || '20261217sync2';
   }
 
   // Active page AbortController & cleanup registry (aborted on PJAX swap)
@@ -433,6 +433,8 @@
       tasks.push(ensureStylesheet(`/css/admin-smart-tv.css?v=${v}`));
       tasks.push(ensureScript('https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js', () => typeof window.Chart !== 'undefined'));
       tasks.push(ensureScript(`/js/admin/smart-tv-admin.js?v=${v}`, () => !!window.SmartTvAdmin));
+    } else if (routeKey === 'notifications') {
+      tasks.push(ensureScript(`/js/admin/web-notifications-admin.js?v=20261217notif2`, () => !!window.WebNotificationsAdmin));
     } else if (routeKey === 'settings') {
       tasks.push(
         ensureScript(`/js/admin/frames-catalog.js?v=${v}`, () => !!window.ADMIN_FRAMES_MAP)
@@ -10549,11 +10551,116 @@
     showToast('🧹 Đã xóa sạch toàn bộ Cache CDN Edge & SWR bộ nhớ đệm!', 'success');
   };
 
+  const QUICK_BROADCAST_TEMPLATES = {
+    smart_tv_launch: {
+      template_key: 'smart_tv_launch',
+      type: 'tv_app',
+      badge_label: 'APP SMART TV',
+      target_audience: 'public',
+      title: 'APhim TV đã có mặt trên Smart TV & Android TV!',
+      message: 'Xem phim 4K mượt mà trên màn hình lớn, đăng nhập 1 chạm bằng mã QR và ưu tiên Vietsub siêu nhanh.',
+      link: '/tai-app',
+      cta_label: 'Tải App TV Ngay',
+      is_pinned: true,
+      show_toast: true,
+      sync_to_tv: true
+    },
+    app_version_update: {
+      template_key: 'app_version_update',
+      type: 'app_update',
+      badge_label: 'BẢN CẬP NHẬT',
+      target_audience: 'public',
+      title: 'Nâng cấp phiên bản mới — Tải phim nhanh gấp đôi!',
+      message: 'Tối ưu trình phát HLS, giao diện mới sắc nét trên Mobile & Smart TV cùng hàng loạt cải tiến mượt mà.',
+      link: '/tai-app',
+      cta_label: 'Khám Phá Ngay',
+      is_pinned: false,
+      show_toast: true,
+      sync_to_tv: true
+    },
+    vip_promo: {
+      template_key: 'vip_promo',
+      type: 'vip',
+      badge_label: 'ƯU ĐÃI VIP',
+      target_audience: 'public',
+      title: 'Ưu đãi nâng cấp gói VIP 4K — Tặng thêm ngày xem!',
+      message: 'Mở khóa kho phim 4K UltraHD, máy chủ VIP riêng không giật lag và khung avatar độc quyền với giá siêu tốt.',
+      link: '/mua-vip',
+      cta_label: 'Nâng Cấp VIP',
+      is_pinned: true,
+      show_toast: true,
+      sync_to_tv: false
+    },
+    system_maintenance: {
+      template_key: 'system_maintenance',
+      type: 'system',
+      badge_label: 'HỆ THỐNG',
+      target_audience: 'public',
+      title: 'Thông báo nâng cấp hạ tầng máy chủ APhim',
+      message: 'Hệ thống sẽ bảo trì nhanh trong ít phút để tăng tốc độ truyền tải video. Rất mong bạn thông cảm!',
+      link: '/',
+      cta_label: 'Xem Chi Tiết',
+      is_pinned: true,
+      show_toast: true,
+      sync_to_tv: true
+    },
+    guest_welcome_signup: {
+      template_key: 'guest_welcome_signup',
+      type: 'vip',
+      badge_label: 'QUÀ TÂN THỦ',
+      target_audience: 'guest',
+      title: 'Đăng ký tài khoản miễn phí nhận quà tân thủ & lưu lịch sử phim!',
+      message: 'Tạo tài khoản APhim trong 10 giây để đồng bộ lịch sử xem trên Smart TV, điểm danh nhận Xu & mở khung Avatar.',
+      link: '/tai-app',
+      cta_label: 'Khám Phá Quyền Lợi',
+      is_pinned: true,
+      show_toast: false,
+      sync_to_tv: false
+    }
+  };
+
+  window.AdminCore.onQuickBroadcastAudienceChange = function(val) {
+    const wrap = document.getElementById('quickBroadcastUserIdsWrap');
+    if (wrap) {
+      wrap.style.display = val === 'specific_users' ? 'block' : 'none';
+    }
+  };
+
+  window.AdminCore.applyQuickBroadcastTemplate = function(key, triggerBtn) {
+    const tpl = QUICK_BROADCAST_TEMPLATES[key];
+    if (!tpl) return;
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
+    const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
+
+    setVal('inputNoticeTemplateKey', tpl.template_key);
+    setVal('selectNoticeType', tpl.type);
+    setVal('selectNoticeAudience', tpl.target_audience || 'public');
+    AdminCore.onQuickBroadcastAudienceChange(tpl.target_audience || 'public');
+    setVal('inputNoticeTitle', tpl.title);
+    setVal('textareaNoticeContent', tpl.message);
+    setVal('inputNoticeLink', tpl.link);
+    setVal('inputNoticeCta', tpl.cta_label);
+    setChk('chkNoticePinned', tpl.is_pinned);
+    setChk('chkNoticeToast', tpl.show_toast);
+    setChk('chkNoticeSyncTv', tpl.sync_to_tv);
+
+    const wrap = document.getElementById('quickBroadcastTemplateChips');
+    if (wrap) {
+      wrap.querySelectorAll('[data-qb-tpl]').forEach((btn) => {
+        const active = btn === triggerBtn || btn.getAttribute('data-qb-tpl') === key;
+        btn.style.boxShadow = active ? '0 0 0 2px rgba(79, 70, 229, 0.35)' : 'none';
+      });
+    }
+    showToast(`Đã điền mẫu nhanh "${tpl.badge_label}"!`, 'info');
+  };
+
   window.AdminCore.openBroadcastModal = function() {
     const m = document.getElementById('modalBroadcastNotice');
     if (m) {
       m.classList.add('open');
       m.style.display = 'flex';
+      const audEl = document.getElementById('selectNoticeAudience');
+      if (audEl) AdminCore.onQuickBroadcastAudienceChange(audEl.value);
       renderScopedIcons(m);
     }
   };
@@ -10566,17 +10673,127 @@
     }
   };
 
-  window.AdminCore.sendBroadcastNotice = function() {
-    const title = document.getElementById('inputNoticeTitle')?.value.trim();
-    const content = document.getElementById('textareaNoticeContent')?.value.trim();
-    if (!title || !content) {
+  window.AdminCore.sendBroadcastNotice = async function() {
+    const title = (document.getElementById('inputNoticeTitle')?.value || '').trim();
+    const message = (document.getElementById('textareaNoticeContent')?.value || '').trim();
+    const rawType = (document.getElementById('selectNoticeType')?.value || 'system').trim();
+    const targetAudience = (document.getElementById('selectNoticeAudience')?.value || 'public').trim();
+    const rawTargetIds = (document.getElementById('inputNoticeTargetUserIds')?.value || '').trim();
+    const link = (document.getElementById('inputNoticeLink')?.value || '').trim();
+    const ctaLabel = (document.getElementById('inputNoticeCta')?.value || '').trim();
+    const templateKey = (document.getElementById('inputNoticeTemplateKey')?.value || '').trim();
+    const isPinned = !!document.getElementById('chkNoticePinned')?.checked;
+    const showToastFlag = document.getElementById('chkNoticeToast') ? !!document.getElementById('chkNoticeToast').checked : true;
+    const syncToTv = !!document.getElementById('chkNoticeSyncTv')?.checked;
+
+    if (!title || !message) {
       showToast('Vui lòng nhập đầy đủ tiêu đề và nội dung thông báo!', 'warning');
       return;
     }
-    showToast(`📢 Đã phát sóng thông báo: "${title}" lên website!`, 'success');
-    AdminCore.closeBroadcastModal();
-    if (document.getElementById('inputNoticeTitle')) document.getElementById('inputNoticeTitle').value = '';
-    if (document.getElementById('textareaNoticeContent')) document.getElementById('textareaNoticeContent').value = '';
+
+    const allowedAudiences = ['public', 'guest', 'all', 'vip', 'free', 'specific_users'];
+    const safeAudience = allowedAudiences.includes(targetAudience) ? targetAudience : 'public';
+    const targetUserIds = safeAudience === 'specific_users'
+      ? Array.from(new Set(rawTargetIds.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean)))
+      : [];
+
+    if (safeAudience === 'specific_users' && targetUserIds.length === 0) {
+      showToast('Vui lòng nhập ít nhất 1 User ID khi chọn "Gửi riêng theo User ID"!', 'warning');
+      document.getElementById('inputNoticeTargetUserIds')?.focus();
+      return;
+    }
+
+    if (link) {
+      if (/^(javascript|data|vbscript|file):/i.test(link) || link.startsWith('//') || (!link.startsWith('/') && !/^https:\/\/[^\s]+$/i.test(link))) {
+        showToast('Liên kết đích không hợp lệ! Chỉ chấp nhận đường dẫn nội bộ "/..." hoặc "https://...".', 'error');
+        return;
+      }
+    }
+
+    const legacyTypeMap = { event: 'coin', maintenance: 'system', hot: 'movie', general: 'system' };
+    const allowedTypes = ['system', 'tv_app', 'app_update', 'vip', 'movie', 'community', 'shop', 'coin'];
+    const mappedType = allowedTypes.includes(rawType) ? rawType : (legacyTypeMap[rawType] || 'system');
+
+    const submitBtn = document.getElementById('btnSendQuickBroadcast');
+    const origBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Đang phát sóng...';
+    }
+
+    try {
+      const token = getAdminToken();
+      const headers = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      };
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+
+      const payload = {
+        title,
+        message,
+        type: mappedType,
+        link,
+        cta_label: ctaLabel,
+        target_audience: safeAudience,
+        target_user_ids: targetUserIds,
+        is_active: true,
+        is_pinned: isPinned,
+        show_toast: showToastFlag,
+        sync_to_tv: syncToTv
+      };
+      if (templateKey) payload.template_key = templateKey;
+
+      const res = await fetch('/api/admin/web-notifications', {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin',
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (res.status === 401) {
+        handleAdminAuthExpired();
+        return;
+      }
+      if (!res.ok || !data || data.success === false) {
+        throw new Error(data?.message || `Không thể phát thông báo (HTTP ${res.status})`);
+      }
+
+      const tvSuffix = data.tvSynced ? ' · Đã đồng bộ Smart TV!' : '';
+      playUiSound('success');
+      showToast(`Đã phát sóng thông báo "${title}" thành công!${tvSuffix}`, 'success');
+      AdminCore.closeBroadcastModal();
+
+      // Clear modal fields cleanly
+      ['inputNoticeTitle', 'textareaNoticeContent', 'inputNoticeLink', 'inputNoticeCta', 'inputNoticeTemplateKey', 'inputNoticeTargetUserIds'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      const audEl = document.getElementById('selectNoticeAudience');
+      if (audEl) audEl.value = 'public';
+      AdminCore.onQuickBroadcastAudienceChange('public');
+      const pinEl = document.getElementById('chkNoticePinned');
+      if (pinEl) pinEl.checked = false;
+      const tvEl = document.getElementById('chkNoticeSyncTv');
+      if (tvEl) tvEl.checked = false;
+      const toastEl = document.getElementById('chkNoticeToast');
+      if (toastEl) toastEl.checked = true;
+      const chipWrap = document.getElementById('quickBroadcastTemplateChips');
+      if (chipWrap) chipWrap.querySelectorAll('[data-qb-tpl]').forEach((b) => { b.style.boxShadow = 'none'; });
+
+      if (window.WebNotificationsAdmin && typeof window.WebNotificationsAdmin.refresh === 'function' && document.getElementById('webNotifStudioRoot')) {
+        window.WebNotificationsAdmin.refresh(false);
+      }
+    } catch (err) {
+      showToast(err?.message || 'Lỗi khi phát sóng thông báo lên máy chủ.', 'error');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = origBtnHtml;
+        renderScopedIcons(submitBtn);
+      }
+    }
   };
 
   // ─── MOVIE MANAGEMENT (100% REAL DATA FROM API WITH RAM SWR CACHE & LAZY GRID) ───
@@ -12609,6 +12826,9 @@
     if (window.SmartTvAdmin && typeof window.SmartTvAdmin.destroy === 'function') {
       try { window.SmartTvAdmin.destroy(); } catch (_) {}
     }
+    if (window.WebNotificationsAdmin && typeof window.WebNotificationsAdmin.destroy === 'function') {
+      try { window.WebNotificationsAdmin.destroy(); } catch (_) {}
+    }
     const banTvModal = document.getElementById('adminBanTvPinBackdrop');
     if (banTvModal) banTvModal.remove();
     const secTvModal = document.getElementById('adminTvSecPinBackdrop');
@@ -12961,6 +13181,20 @@
     // 11. Settings Page (ensure frames catalog if needed)
     if (activePage === 'settings') {
       ensureScript(`/js/admin/frames-catalog.js?v=${v}`, () => !!window.ADMIN_FRAMES_MAP).then(mergeDynamicFramesMap);
+    }
+
+    // 12. Web Notification & Broadcast Studio Page
+    if (activePage === 'notifications' || document.getElementById('webNotifStudioRoot')) {
+      const bootWebNotifs = () => {
+        if (window.WebNotificationsAdmin && typeof window.WebNotificationsAdmin.init === 'function') {
+          window.WebNotificationsAdmin.init(isPjax);
+        }
+      };
+      if (window.WebNotificationsAdmin) {
+        bootWebNotifs();
+      } else {
+        ensureScript(`/js/admin/web-notifications-admin.js?v=20261217notif2`, () => !!window.WebNotificationsAdmin).then(bootWebNotifs);
+      }
     }
   }
 

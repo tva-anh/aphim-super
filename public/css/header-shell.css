@@ -20,6 +20,9 @@
         left: 0 !important;
         right: 0 !important;
         height: 64px !important;
+        min-height: 64px !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
         z-index: 9999 !important;
         font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
         background-color: #1f2331 !important;
@@ -32,8 +35,10 @@
         -webkit-transform: translateZ(0);
         backface-visibility: hidden;
         -webkit-backface-visibility: hidden;
-        transition: background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-                    border-bottom-color 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+        transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                    border-bottom-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                    backdrop-filter 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
 
     /* Transparent Header on Movie Detail Page & Short Drama Home Hero (with full-bleed backdrop) */
@@ -499,6 +504,25 @@
             opacity: 0.95 !important;
         }
 
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .ap-user-bar-trigger,
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .ap-user-bar-trigger,
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .ap-user-bar-trigger {
+            background: rgba(255, 255, 255, 0.16) !important;
+            border: 1px solid rgba(255, 255, 255, 0.32) !important;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22) !important;
+        }
+
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .ap-user-name-text:not(.has-custom-name-color),
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .ap-user-name-text.ap-nc-color_default:not(.ap-nc-dark-surface),
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .ap-user-name-text:not(.has-custom-name-color),
+        html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .ap-user-name-text.ap-nc-color_default:not(.ap-nc-dark-surface),
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .ap-user-name-text:not(.has-custom-name-color),
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .ap-user-name-text.ap-nc-color_default:not(.ap-nc-dark-surface) {
+            color: #ffffff !important;
+            -webkit-text-fill-color: #ffffff !important;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65) !important;
+        }
+
         /* 🖥️ Riêng Desktop: Dấu 3 gạch của /phim-ngan (trang chủ) và /phim-ngan/thong-tin luôn là MÀU ĐEN #1c1917 trên nền kem */
         html.light-mode body.page-phim-ngan #sofa-header .sofa-menu-btn,
         html.light-mode body.page-phim-ngan #sofa-header:not(.scrolled) .sofa-menu-btn,
@@ -712,7 +736,7 @@
         align-items: center !important;
         justify-content: center !important;
         padding: 4px !important;
-        transition: opacity 0.2s ease, transform 0.2s ease !important;
+        transition: color 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, transform 0.2s ease !important;
     }
 
     .sofa-menu-btn svg {
@@ -1068,7 +1092,8 @@
         color: #ffffff !important;
         font-family: 'Inter', system-ui, sans-serif !important;
         font-size: 13.5px !important;
-        font-weight: 500 !important;
+        font-weight: 600 !important;
+        letter-spacing: 0 !important;
         text-decoration: none !important;
         display: flex !important;
         align-items: center !important;
@@ -1077,7 +1102,7 @@
         white-space: nowrap !important;
         height: 64px !important;
         line-height: 64px !important;
-        transition: none !important;
+        transition: color 220ms cubic-bezier(0.22, 1, 0.36, 1), text-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4) !important;
     }
 
@@ -1183,7 +1208,7 @@
         align-items: center !important;
         justify-content: center !important;
         cursor: pointer !important;
-        transition: transform 0.15s ease !important;
+        transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s ease !important;
         text-decoration: none !important;
         padding: 0 !important;
         flex-shrink: 0 !important;
@@ -1209,7 +1234,7 @@
         max-width: 300px !important;
         min-width: 180px !important;
         flex-shrink: 1 !important;
-        transition: width 0.22s ease, border-color 0.15s ease !important;
+        transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), backdrop-filter 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
         box-sizing: border-box !important;
         position: relative !important;
         overflow: hidden !important;
@@ -1287,7 +1312,7 @@
         flex-shrink: 0 !important;
         margin-left: 4px !important;
         margin-right: 2px !important;
-        transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.18s ease !important;
+        transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s ease !important;
         box-sizing: border-box !important;
     }
 
@@ -1380,9 +1405,17 @@
         box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25) !important;
         flex-shrink: 0 !important;
         white-space: nowrap !important;
-        transition: background-color 0.18s ease, border-color 0.18s ease !important;
+        transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
         user-select: none !important;
         cursor: pointer !important;
+    }
+
+    #sofa-header .ap-user-bar-trigger {
+        transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+    }
+
+    #sofa-header .nav-bell-trigger {
+        transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 0.15s ease !important;
     }
 
     html.light-mode .ap-user-bar-trigger {
@@ -2200,7 +2233,7 @@
         line-height: 1 !important;
         padding: 0 5px !important;
         border-radius: 9999px !important;
-        border: 1.5px solid transparent !important;
+        border: 1px solid transparent !important;
         background: transparent !important;
         background-color: transparent !important;
         box-shadow: none !important;
@@ -2212,8 +2245,8 @@
         cursor: pointer !important;
         box-sizing: border-box !important;
         transform: translateZ(0) !important;
-        will-change: transform, background, border-color, box-shadow !important;
-        transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, padding 0.25s ease !important;
+        will-change: transform, background-color, border-color, box-shadow !important;
+        transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
 
     /* Khi ở đầu trang (chưa cuộn): Bỏ bọc nền và viền, hiển thị chữ + icon tự nhiên */
@@ -2233,19 +2266,19 @@
     html.light-mode body:has(#desktopHeroShowcase) #sofa-header:not(.scrolled) .sofa-nav-item.reels-nav-pill {
         background: transparent !important;
         background-color: transparent !important;
-        border: 1.5px solid transparent !important;
+        border: 1px solid transparent !important;
         border-color: transparent !important;
         box-shadow: none !important;
         padding: 0 5px !important;
     }
 
-    /* Khi cuộn xuống: KHÔNG bọc viền và nền ô Reels (Dark mode) */
+    /* Khi cuộn xuống: KHÔNG bọc viền và nền ô Reels (Dark mode) — giữ nguyên 1px border transparent để 0px shift */
     #sofa-header.scrolled .sofa-nav-item.reels-nav-pill,
     #sofa-header.scrolled .reels-nav-pill,
     header#sofa-header.scrolled .sofa-nav-item.reels-nav-pill,
     header.scrolled .sofa-nav-item.reels-nav-pill,
     header.scrolled .reels-nav-pill {
-        border: none !important;
+        border: 1px solid transparent !important;
         border-color: transparent !important;
         background: transparent !important;
         background-color: transparent !important;
@@ -2260,10 +2293,10 @@
     header:not(.scrolled) .sofa-nav-item.reels-nav-pill:hover,
     header:not(.scrolled) .reels-nav-pill:hover {
         background: rgba(255, 43, 84, 0.15) !important;
-        border: 1.5px solid rgba(255, 43, 84, 0.35) !important;
+        border: 1px solid rgba(255, 43, 84, 0.35) !important;
         box-shadow: 0 2px 8px rgba(255, 43, 84, 0.25) !important;
         border-radius: 9999px !important;
-        padding: 0 9px !important;
+        padding: 0 5px !important;
     }
 
     html.light-mode #sofa-header:not(.scrolled) .sofa-nav-item.reels-nav-pill:hover,
@@ -2271,10 +2304,10 @@
     .light-mode #sofa-header:not(.scrolled) .sofa-nav-item.reels-nav-pill:hover,
     .light-mode #sofa-header:not(.scrolled) .reels-nav-pill:hover {
         background: rgba(245, 158, 11, 0.14) !important;
-        border: 1.5px solid rgba(245, 158, 11, 0.35) !important;
+        border: 1px solid rgba(245, 158, 11, 0.35) !important;
         box-shadow: 0 2px 8px rgba(245, 158, 11, 0.2) !important;
         border-radius: 9999px !important;
-        padding: 0 9px !important;
+        padding: 0 5px !important;
     }
 
     #sofa-header.scrolled .sofa-nav-item.reels-nav-pill:hover,
@@ -2282,7 +2315,7 @@
     .sofa-nav-item.reels-nav-pill:hover,
     .reels-nav-pill:hover {
         background: transparent !important;
-        border: none !important;
+        border: 1px solid transparent !important;
         border-color: transparent !important;
         box-shadow: none !important;
         transform: translateY(-1px) scale(1.04) translateZ(0) !important;
@@ -2371,7 +2404,7 @@
         transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease, border-color 0.2s ease !important;
     }
 
-    /* ☀️ LIGHT / CREAM MODE ADAPTATION: KHÔNG bọc viền khi cuộn xuống */
+    /* ☀️ LIGHT / CREAM MODE ADAPTATION: KHÔNG bọc viền khi cuộn xuống — giữ nguyên 1px border transparent để 0px shift */
     html.light-mode #sofa-header.scrolled .sofa-nav-item.reels-nav-pill,
     html.light-mode header.scrolled .sofa-nav-item.reels-nav-pill,
     html.light-mode #sofa-header.scrolled .reels-nav-pill,
@@ -2384,7 +2417,7 @@
         justify-content: center !important;
         background: transparent !important;
         background-color: transparent !important;
-        border: none !important;
+        border: 1px solid transparent !important;
         border-color: transparent !important;
         box-shadow: none !important;
         height: 30px !important;
@@ -2418,7 +2451,7 @@
     .light-mode #sofa-header.scrolled .reels-nav-pill:hover,
     .light-mode header.scrolled .reels-nav-pill:hover {
         background: transparent !important;
-        border: none !important;
+        border: 1px solid transparent !important;
         box-shadow: none !important;
         transform: translateY(-1px) scale(1.04) !important;
     }
@@ -2519,7 +2552,7 @@
     html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text {
         color: #a3e635 !important;
         font-weight: 600 !important;
-        transition: color 0.18s ease, transform 0.18s ease, text-shadow 0.18s ease !important;
+        transition: color 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s ease, text-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1) !important;
         display: inline-flex !important;
         align-items: center !important;
         gap: 5px !important;
@@ -2554,7 +2587,7 @@
     .light-mode #sofa-header.scrolled .sofa-nav-item.phim-ngan-nav-pill,
     .light-mode #sofa-header.scrolled .sofa-nav-item.phim-ngan-nav-pill .pn-nav-text {
         color: #4d7c0f !important;
-        font-weight: 700 !important;
+        font-weight: 600 !important;
     }
 
     html.light-mode body:not(.has-desktop-hero):not(.page-phim-detail) #sofa-header .sofa-nav-item.phim-ngan-nav-pill .pn-nav-icon,
@@ -2750,7 +2783,7 @@
     .as-pn-nav-link {
         font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
         font-size: 13.5px !important;
-        font-weight: 500 !important;
+        font-weight: 600 !important;
         color: #ffffff !important;
         position: relative !important;
         padding: 0 2px !important;

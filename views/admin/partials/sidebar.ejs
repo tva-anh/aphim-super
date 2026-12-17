@@ -54,6 +54,12 @@
 
     <div class="nav-section-title">NỘI DUNG & TƯƠNG TÁC</div>
 
+    <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/notifications" class="nav-item <%= activePage === 'notifications' ? 'active' : '' %>" data-tooltip="Thông Báo Web">
+      <div class="nav-item-icon" style="color: #4f46e5;"><i data-lucide="bell-ring"></i></div>
+      <span class="nav-item-label">Thông Báo Web</span>
+      <span class="badge badge-primary" id="sidebarWebNotifBadge">STUDIO</span>
+    </a>
+
     <a href="<%= typeof adminPrefix !== 'undefined' ? adminPrefix : '/aphim-quan-tri-2026' %>/banners" class="nav-item <%= activePage === 'banners' ? 'active' : '' %>" data-tooltip="Banners & Slider">
       <div class="nav-item-icon"><i data-lucide="image"></i></div>
       <span class="nav-item-label">Banners & Slider</span>

@@ -125,7 +125,7 @@ class APFilmChat {
             const link = document.createElement('link');
             link.id = 'aphim-chat-css';
             link.rel = 'stylesheet';
-            link.href = 'css/chat-room.css?v=45';
+            link.href = 'css/chat-room.css?v=46';
             document.head.appendChild(link);
         }
 
@@ -879,12 +879,21 @@ class APFilmChat {
     _showNotification(message, type = 'info', options = {}) {
         // Create toast notification element
         const toast = document.createElement('div');
-        toast.className = `chat-toast chat-toast-${type}`;
+        const safeType = ['success', 'error', 'warning', 'info'].includes(type) ? type : 'info';
+        toast.className = `chat-toast chat-toast-${safeType}`;
+        toast.setAttribute('role', safeType === 'error' ? 'alert' : 'status');
 
-        const icon = type === 'warning' ? '⚠️' : type === 'error' ? '❌' : type === 'success' ? '✅' : 'ℹ️';
+        const svgIcons = (window.APToast && window.APToast.icons) || {
+            info: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
+            success: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
+            warning: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
+            error: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>'
+        };
+        const closeSvg = (window.APToast && window.APToast.closeIcon) || '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+        const icon = svgIcons[safeType] || svgIcons.info;
 
         let html = `
-            <div class="chat-toast-icon">${icon}</div>
+            <div class="chat-toast-icon" aria-hidden="true">${icon}</div>
             <div class="chat-toast-content">
                 <div class="chat-toast-message">${message}</div>
         `;
@@ -892,7 +901,7 @@ class APFilmChat {
         // Add action button if provided
         if (options.action) {
             html += `
-                <button class="chat-toast-action" onclick="${options.action.onClick}">
+                <button type="button" class="chat-toast-action" onclick="${options.action.onClick}">
                     ${options.action.text}
                 </button>
             `;
@@ -901,24 +910,50 @@ class APFilmChat {
         html += `</div>`;
 
         if (!options.persistent) {
-            html += `<button class="chat-toast-close" onclick="this.parentElement.remove()">×</button>`;
+            html += `<button type="button" class="chat-toast-close" aria-label="Đóng thông báo">${closeSvg}</button>`;
         }
 
         toast.innerHTML = html;
+
+        let timerId = null;
+        let dismissed = false;
+        const dismiss = () => {
+            if (dismissed) return;
+            dismissed = true;
+            if (timerId) clearTimeout(timerId);
+            toast.classList.remove('show');
+            setTimeout(() => { if (toast.parentElement) toast.remove(); }, 280);
+        };
+
+        const closeBtn = toast.querySelector('.chat-toast-close');
+        if (closeBtn) closeBtn.addEventListener('click', dismiss);
 
         // Add to body
         document.body.appendChild(toast);
 
         // Trigger animation
-        setTimeout(() => toast.classList.add('show'), 10);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            if (!dismissed) toast.classList.add('show');
+        }));
 
-        // Auto remove after duration (default 3s, or never if persistent)
+        // Auto remove after duration (default 3.2s, hover-paused, or never if persistent)
         if (!options.persistent) {
-            const duration = options.duration || 3000;
-            setTimeout(() => {
-                toast.classList.remove('show');
-                setTimeout(() => toast.remove(), 300);
-            }, duration);
+            let remaining = options.duration || 3200;
+            let startedAt = Date.now();
+            const startTimer = () => {
+                if (dismissed || remaining <= 0) return;
+                startedAt = Date.now();
+                timerId = setTimeout(dismiss, remaining);
+            };
+            const pauseTimer = () => {
+                if (!timerId) return;
+                clearTimeout(timerId);
+                timerId = null;
+                remaining = Math.max(400, remaining - (Date.now() - startedAt));
+            };
+            toast.addEventListener('mouseenter', pauseTimer);
+            toast.addEventListener('mouseleave', startTimer);
+            startTimer();
         }
 
         return toast;

@@ -2159,13 +2159,7 @@
 
         @keyframes ap-in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
 
-        /* Toast */
-        #ap-cmt-toast {
-            position:fixed; bottom:80px; left:50%; transform:translateX(-50%) translateY(20px);
-            padding:10px 20px; border-radius:24px; font-size:13px; font-weight:600;
-            z-index:9999; opacity:0; transition:all 0.3s; white-space:nowrap;
-            box-shadow:0 4px 20px rgba(0,0,0,0.3); color:#fff; pointer-events:none;
-        }
+        /* Toast delegated to global Liquid-Glass toast-system.js */
 
         /* =================================================================
            MOBILE FIX — chỉ khóa scroll ngang, không phá layout chữ
@@ -2428,13 +2422,15 @@
     }
 
     function showToast(msg, type = 'info') {
-        let t = document.getElementById('ap-cmt-toast');
-        if (!t) { t = document.createElement('div'); t.id = 'ap-cmt-toast'; document.body.appendChild(t); }
-        t.textContent = msg;
-        t.style.background = type === 'error' ? '#ef4444' : type === 'success' ? '#10b981' : '#3b82f6';
-        requestAnimationFrame(() => { t.style.opacity='1'; t.style.transform='translateX(-50%) translateY(0)'; });
-        clearTimeout(t._t);
-        t._t = setTimeout(() => { t.style.opacity='0'; t.style.transform='translateX(-50%) translateY(20px)'; }, 3000);
+        if (typeof window.showToast === 'function') {
+            window.showToast(msg, type, 3200);
+            return;
+        }
+        if (typeof window.showMessage === 'function') {
+            window.showMessage(msg, type, 3200);
+            return;
+        }
+        console.info('[Comments]', msg);
     }
 
 

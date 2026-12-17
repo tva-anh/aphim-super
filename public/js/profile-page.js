@@ -1313,9 +1313,13 @@
             panel.innerHTML = returnBarHtml + renderSettings();
             initToggles();
           } else if (tab === 'notifications') {
-            panel.innerHTML = renderProfileNotifications();
+            if (typeof mountProfileNotificationsPanel === 'function') {
+              mountProfileNotificationsPanel(panel);
+            } else {
+              panel.innerHTML = renderProfileNotifications();
+            }
             if (typeof fetchProfileNotificationsFromServer === 'function') {
-              fetchProfileNotificationsFromServer();
+              fetchProfileNotificationsFromServer(false);
             }
           }
         } catch (err) {
@@ -4851,18 +4855,52 @@
     `;
       }
 
-      // ─── NOTIFICATIONS SUITE (ENTERPRISE DESIGN & PAGINATION) ───
+      // ─── NOTIFICATIONS SUITE (LINEAR × STRIPE UNIFIED INBOX — ZERO-JITTER) ───
       let activeProfileNotifFilter = 'all';
       let profileNotifSearchQuery = '';
       let profileNotifCurrentPage = 1;
       const PROFILE_NOTIFS_PER_PAGE = 8;
+      const _pncPendingReadOps = new Map();
+      let _pncSelfDispatch = false;
+      let _pncLastRenderSig = '';
+      let _pncLastFetchTs = 0;
+      let _pncInitialFetchDone = false;
+
+      function _sortProfileNotifs(list) {
+        if (!Array.isArray(list)) return [];
+        return list.slice().sort((a, b) => {
+          const pinDiff = (b && b.is_pinned ? 1 : 0) - (a && a.is_pinned ? 1 : 0);
+          if (pinDiff !== 0) return pinDiff;
+          const ta = new Date((a && (a.createdAt || a.created_at || a.date)) || 0).getTime() || 0;
+          const tb = new Date((b && (b.createdAt || b.created_at || b.date)) || 0).getTime() || 0;
+          return tb - ta;
+        });
+      }
+
+      function _pncComputeRenderSig(notifs, filter, search, page, isMobile, isInitialLoading) {
+        const parts = [
+          String(filter || 'all'),
+          String(search || ''),
+          String(page || 1),
+          isMobile ? 'm' : 'd',
+          isInitialLoading ? 'L' : 'R',
+          String(notifs.length)
+        ];
+        for (let i = 0; i < notifs.length; i++) {
+          const n = notifs[i];
+          if (!n) continue;
+          parts.push(
+            `${n.id || n._id || ''}|${(n.read || n.isRead) ? 1 : 0}|${n.is_pinned ? 1 : 0}|${n.type || ''}|${n.title || ''}|${n.content || n.message || ''}|${n.badge_label || ''}|${n.cta_label || ''}|${n.link || ''}|${n.createdAt || n.created_at || n.date || ''}`
+          );
+        }
+        return parts.join('\x1f');
+      }
 
       function getStoredProfileNotifications() {
         let notifs = [];
         const u = currentUser || getUser() || {};
         const uid = u._id || u.id;
 
-        // Load real notifications from storage or user object
         try {
           if (uid) notifs = JSON.parse(localStorage.getItem(`ap_notifs_${uid}`) || '[]');
           if (!notifs || !notifs.length) {
@@ -4873,7 +4911,6 @@
           }
         } catch (e) { }
 
-        // Clean & validate notifications
         if (Array.isArray(notifs)) {
           const cleanNotifs = notifs.filter(n => {
             if (!n) return false;
@@ -4888,22 +4925,25 @@
               localStorage.setItem('cinestream_notifications', JSON.stringify(cleanNotifs));
               if (uid) localStorage.setItem(`ap_notifs_${uid}`, JSON.stringify(cleanNotifs));
             } catch (e) { }
-            return cleanNotifs;
+            return _sortProfileNotifs(cleanNotifs);
           }
-          return notifs;
+          return _sortProfileNotifs(notifs);
         }
         return [];
       }
 
       let _profileNotifFetching = false;
       async function fetchProfileNotificationsFromServer(force = false) {
-        if (_profileNotifFetching && !force) return;
+        const nowReq = Date.now();
+        if (!force && (_profileNotifFetching || (nowReq - _pncLastFetchTs) < 4000)) return;
         _profileNotifFetching = true;
+        _pncLastFetchTs = nowReq;
 
         const u = currentUser || getUser() || {};
         const uid = u._id || u.id;
         const token = localStorage.getItem('cinestream_token');
         if (!token) {
+          _pncInitialFetchDone = true;
           _profileNotifFetching = false;
           return;
         }
@@ -4925,48 +4965,51 @@
                 if (Array.isArray(rawDel)) deletedIds = new Set(rawDel.map(String));
               } catch (e) { }
 
-              const localNotifs = getStoredProfileNotifications();
-              const localReadSet = new Set();
-              localNotifs.forEach(n => {
-                const k = String(n.id || n._id || '');
-                if (k && (n.read || n.isRead)) localReadSet.add(k);
-              });
+              const nowTs = Date.now();
+              const serverNotifs = _sortProfileNotifs(
+                data.data
+                  .filter(n => {
+                    const k = String((n && (n.id || n._id)) || '');
+                    return k && !deletedIds.has(k);
+                  })
+                  .map(n => {
+                    const k = String(n.id || n._id || '');
+                    const pending = _pncPendingReadOps.get(k);
+                    if (pending && (nowTs - pending.ts) < 5000) {
+                      n.read = pending.read;
+                      n.isRead = pending.read;
+                    } else {
+                      if (pending) _pncPendingReadOps.delete(k);
+                      const isReadBool = Boolean(n.read || n.isRead);
+                      n.read = isReadBool;
+                      n.isRead = isReadBool;
+                    }
+                    return n;
+                  })
+              );
 
-              const serverNotifs = data.data
-                .filter(n => {
-                  const k = String(n.id || n._id || '');
-                  return k && !deletedIds.has(k);
-                })
-                .map(n => {
-                  const k = String(n.id || n._id || '');
-                  if (localReadSet.has(k)) {
-                    n.read = true;
-                    n.isRead = true;
-                  }
-                  return n;
-                });
-
-              if (uid) {
-                localStorage.setItem(`ap_notifs_${uid}`, JSON.stringify(serverNotifs));
+              const nextJson = JSON.stringify(serverNotifs);
+              const prevJson = localStorage.getItem('cinestream_notifications') || '';
+              if (nextJson !== prevJson) {
+                if (uid) localStorage.setItem(`ap_notifs_${uid}`, nextJson);
+                localStorage.setItem('cinestream_notifications', nextJson);
               }
-              localStorage.setItem('cinestream_notifications', JSON.stringify(serverNotifs));
 
+              _pncInitialFetchDone = true;
               updateProfileNotifBadge();
               if (typeof currentTab !== 'undefined' && currentTab === 'notifications') {
-                const panel = document.getElementById('tabPanel');
-                if (panel) {
-                  panel.innerHTML = renderProfileNotifications(activeProfileNotifFilter, profileNotifSearchQuery);
-                }
-              }
-              if (typeof renderNotifications === 'function') {
-                try { renderNotifications(); } catch (e) { }
+                syncProfileNotifPanelIfNeeded();
               }
             }
           }
         } catch (err) {
           console.warn('[Profile] Fetch notifications from server failed:', err);
         } finally {
+          _pncInitialFetchDone = true;
           _profileNotifFetching = false;
+          if (typeof currentTab !== 'undefined' && currentTab === 'notifications') {
+            syncProfileNotifPanelIfNeeded();
+          }
         }
       }
       window.fetchProfileNotificationsFromServer = fetchProfileNotificationsFromServer;
@@ -4975,22 +5018,47 @@
         const u = currentUser || getUser() || {};
         const uid = u._id || u.id;
         try {
-          localStorage.setItem('cinestream_notifications', JSON.stringify(notifs));
-          if (uid) localStorage.setItem(`ap_notifs_${uid}`, JSON.stringify(notifs));
+          const serialized = JSON.stringify(notifs);
+          localStorage.setItem('cinestream_notifications', serialized);
+          if (uid) localStorage.setItem(`ap_notifs_${uid}`, serialized);
         } catch (e) { }
         updateProfileNotifBadge();
         try {
+          _pncSelfDispatch = true;
           window.dispatchEvent(new CustomEvent('ap:notifications-updated', { detail: notifs }));
-        } catch (e) { }
+        } catch (e) { } finally {
+          _pncSelfDispatch = false;
+        }
+      }
+
+      function syncProfileNotifPanelIfNeeded(forceRender = false) {
+        if (typeof currentTab === 'undefined' || currentTab !== 'notifications') return false;
+        const panel = document.getElementById('tabPanel');
+        if (!panel) return false;
+        const activeEl = document.activeElement;
+        if (!forceRender && activeEl && activeEl.id === 'notifSearchInput') return false;
+        return mountProfileNotificationsPanel(panel, forceRender);
+      }
+
+      // Live re-render ONLY when underlying notification signature actually changes (0 jitter!)
+      if (!window._pncListenerAttached) {
+        window._pncListenerAttached = true;
+        window.addEventListener('ap:notifications-updated', function () {
+          if (_pncSelfDispatch) return;
+          _pncInitialFetchDone = true;
+          syncProfileNotifPanelIfNeeded(false);
+        });
       }
 
       function updateProfileNotifBadge() {
         const notifs = getStoredProfileNotifications();
+        const totalCount = notifs.length;
         const unreadCount = notifs.filter(n => !n.read && !n.isRead).length;
         const badge = document.getElementById('sidebarNotifBadge');
         if (badge) {
           if (unreadCount > 0) {
-            badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
+            const nextTxt = unreadCount > 99 ? '99+' : String(unreadCount);
+            if (badge.textContent !== nextTxt) badge.textContent = nextTxt;
             badge.style.display = 'inline-flex';
             badge.style.alignItems = 'center';
             badge.style.justifyContent = 'center';
@@ -5000,7 +5068,8 @@
         }
         const headerBadge = document.getElementById('headerBadge');
         if (headerBadge && typeof currentTab !== 'undefined' && currentTab === 'notifications') {
-          headerBadge.textContent = unreadCount > 0 ? `${unreadCount} thông báo mới` : 'Đã đọc tất cả';
+          const nextHeaderTxt = unreadCount > 0 ? `${unreadCount} chưa đọc` : `${totalCount} thông báo`;
+          if (headerBadge.textContent !== nextHeaderTxt) headerBadge.textContent = nextHeaderTxt;
         }
         if (typeof updateNotifBadge === 'function') {
           updateNotifBadge();
@@ -5012,190 +5081,313 @@
 
       function formatNotifTime(dateVal) {
         if (!dateVal) return 'Vừa xong';
-        let d = new Date(dateVal);
-        if (isNaN(d.getTime())) return dateVal;
-        const diffSec = Math.floor((Date.now() - d.getTime()) / 1000);
+        const d = new Date(dateVal);
+        if (isNaN(d.getTime())) return String(dateVal);
+        const now = new Date();
+        const diffSec = Math.floor((now.getTime() - d.getTime()) / 1000);
         if (diffSec < 60) return 'Vừa xong';
-        if (diffSec < 3600) return `${Math.floor(diffSec / 60)} phút trước`;
-        if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} giờ trước`;
+        if (diffSec < 3600) return `${Math.floor(diffSec / 60)} phút`;
+        if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} giờ`;
         if (diffSec < 172800) return 'Hôm qua';
         const day = String(d.getDate()).padStart(2, '0');
         const month = String(d.getMonth() + 1).padStart(2, '0');
-        const year = d.getFullYear();
-        const hours = String(d.getHours()).padStart(2, '0');
-        const mins = String(d.getMinutes()).padStart(2, '0');
-        return `${hours}:${mins} ${day}/${month}/${year}`;
+        if (d.getFullYear() === now.getFullYear()) return `${day}/${month}`;
+        return `${day}/${month}/${String(d.getFullYear()).slice(-2)}`;
       }
 
       function formatNotifFullTime(dateVal) {
         if (!dateVal) return 'Vừa xong';
-        let d = new Date(dateVal);
-        if (isNaN(d.getTime())) return dateVal;
+        const d = new Date(dateVal);
+        if (isNaN(d.getTime())) return String(dateVal);
         const day = String(d.getDate()).padStart(2, '0');
         const month = String(d.getMonth() + 1).padStart(2, '0');
         const year = d.getFullYear();
         const hours = String(d.getHours()).padStart(2, '0');
         const mins = String(d.getMinutes()).padStart(2, '0');
         const secs = String(d.getSeconds()).padStart(2, '0');
-        return `${hours}:${mins}:${secs} - Ngày ${day}/${month}/${year}`;
+        return `${hours}:${mins}:${secs} · ${day}/${month}/${year}`;
       }
 
-      function getNotifMeta(type) {
-        switch (type) {
+      function _sanitizeNotifLink(rawLink) {
+        if (!rawLink || typeof rawLink !== 'string') return '';
+        const t = rawLink.trim();
+        if (!t || t.length > 500) return '';
+        if (/^\/(?!\/)/.test(t)) return t;
+        if (/^https:\/\//i.test(t)) return t;
+        return '';
+      }
+
+      function _formatNotifTextWithChips(rawText, preserveNewlines) {
+        let escaped = _escHtml(rawText || '');
+        // Highlight Xu & Level figures with crisp tabular-nums chips (post-escape = 100% XSS safe)
+        escaped = escaped
+          .replace(/(\(\s*\+[\d.,]+\s*Xu\s*\)|\+[\d.,]+\s*Xu)/gi, '<span class="pnc-num-chip is-pos">$1</span>')
+          .replace(/(\(\s*-[\d.,]+\s*Xu\s*\)|-[\d.,]+\s*Xu)/gi, '<span class="pnc-num-chip is-neg">$1</span>')
+          .replace(/\b((?:VIP\s+)?Level\s+\d+|Lv\.\s*\d+)\b/gi, '<span class="pnc-num-chip is-lvl">$1</span>');
+        if (preserveNewlines) {
+          escaped = escaped.replace(/\r?\n/g, '<br>');
+        }
+        return escaped;
+      }
+
+      function _getNotifBucket(n) {
+        const t = String((n && n.type) || 'system').toLowerCase();
+        if (t === 'coin' || t === 'reward' || t === 'success' || t === 'shop' || t === 'purchase') return 'coin';
+        if (t === 'movie' || t === 'vip' || t === 'promotion') return 'movie';
+        return 'system';
+      }
+
+      function getNotifMeta(type, customBadgeLabel) {
+        const normType = String(type || 'system').toLowerCase();
+        const customTag = (typeof customBadgeLabel === 'string' && customBadgeLabel.trim())
+          ? customBadgeLabel.trim().slice(0, 24).toUpperCase()
+          : '';
+
+        let base;
+        switch (normType) {
+          case 'tv_app':
+            base = {
+              tone: 'tv_app',
+              tag: 'APP SMART TV',
+              defaultCta: 'Tải App TV Ngay',
+              iconSvg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2.5"/><path d="M8 21h8"/><path d="M12 18v3"/></svg>`
+            };
+            break;
+          case 'app_update':
+            base = {
+              tone: 'app_update',
+              tag: 'BẢN CẬP NHẬT',
+              defaultCta: 'Khám phá ngay',
+              iconSvg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>`
+            };
+            break;
           case 'coin':
           case 'reward':
           case 'success':
-            return {
-              tag: 'PHẦN THƯỞNG XU',
-              tagClass: 'coin',
-              cardClass: 'type-coin',
-              iconBg: 'rgba(245, 158, 11, 0.15)',
-              iconBorder: 'rgba(245, 158, 11, 0.35)',
-              iconColor: '#f59e0b',
-              iconSvg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 7v10"/><path d="M9.5 9.5h5"/></svg>`
+            base = {
+              tone: 'coin',
+              tag: 'XU & QUÀ',
+              defaultCta: 'Đến cửa hàng',
+              iconSvg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M9.5 9.5h5"/></svg>`
             };
+            break;
           case 'shop':
           case 'purchase':
-            return {
-              tag: 'MUA SẮM VẬT PHẨM',
-              tagClass: 'coin',
-              cardClass: 'type-coin',
-              iconBg: 'rgba(251, 191, 36, 0.15)',
-              iconBorder: 'rgba(251, 191, 36, 0.35)',
-              iconColor: '#fbbf24',
-              iconSvg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>`
+            base = {
+              tone: 'shop',
+              tag: 'CỬA HÀNG',
+              defaultCta: 'Xem tủ đồ',
+              iconSvg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`
             };
+            break;
           case 'vip':
           case 'promotion':
-            return {
-              tag: 'ĐẶC QUYỀN VIP',
-              tagClass: 'vip',
-              cardClass: 'type-vip',
-              iconBg: 'rgba(236, 72, 153, 0.15)',
-              iconBorder: 'rgba(236, 72, 153, 0.35)',
-              iconColor: '#ec4899',
-              iconSvg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>`
+            base = {
+              tone: 'vip',
+              tag: 'ƯU ĐÃI VIP',
+              defaultCta: 'Xem đặc quyền VIP',
+              iconSvg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg>`
             };
+            break;
           case 'movie':
-            return {
-              tag: 'PHIM MỚI 4K',
-              tagClass: 'movie',
-              cardClass: 'type-movie',
-              iconBg: 'rgba(56, 189, 248, 0.15)',
-              iconBorder: 'rgba(56, 189, 248, 0.35)',
-              iconColor: '#38bdf8',
-              iconSvg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg>`
+            base = {
+              tone: 'movie',
+              tag: 'PHIM MỚI',
+              defaultCta: 'Xem phim ngay',
+              iconSvg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="18" rx="2.5"/><path d="M7 3v18M17 3v18M2 12h20M2 7.5h5M2 16.5h5M17 7.5h5M17 16.5h5"/></svg>`
             };
+            break;
           case 'telegram':
           case 'community':
-            return {
+            base = {
+              tone: 'community',
               tag: 'CỘNG ĐỒNG',
-              tagClass: 'telegram',
-              cardClass: 'type-telegram',
-              iconBg: 'rgba(34, 158, 217, 0.16)',
-              iconBorder: 'rgba(34, 158, 217, 0.38)',
-              iconColor: '#229ed9',
-              iconSvg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.665 3.717l-17.73 6.837c-1.21.486-1.203 1.161-.222 1.462l4.552 1.42 10.532-6.645c.498-.303.953-.14.579.192l-8.533 7.701h-.002l.002.001-.314 4.692c.46 0 .663-.211.921-.46l2.211-2.15 4.599 3.397c.848.467 1.457.227 1.668-.785l3.019-14.228c.309-1.239-.473-1.8-1.282-1.434z"/></svg>`
+              defaultCta: 'Vào nhóm Telegram',
+              iconSvg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.665 3.717l-17.73 6.837c-1.21.486-1.203 1.161-.222 1.462l4.552 1.42 10.532-6.645c.498-.303.953-.14.579.192l-8.533 7.701h-.002l.002.001-.314 4.692c.46 0 .663-.211.921-.46l2.211-2.15 4.599 3.397c.848.467 1.457.227 1.668-.785l3.019-14.228c.309-1.239-.473-1.8-1.282-1.434z"/></svg>`
             };
+            break;
           default:
-            return {
+            base = {
+              tone: 'system',
               tag: 'HỆ THỐNG',
-              tagClass: 'system',
-              cardClass: 'type-system',
-              iconBg: 'rgba(99, 102, 241, 0.15)',
-              iconBorder: 'rgba(99, 102, 241, 0.35)',
-              iconColor: '#818cf8',
-              iconSvg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`
+              defaultCta: 'Xem chi tiết',
+              iconSvg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>`
             };
+            break;
         }
+        return {
+          ...base,
+          tag: customTag || base.tag
+        };
+      }
+
+      function _markNotifReadSilent(id) {
+        if (!id) return;
+        const sid = String(id);
+        const notifs = getStoredProfileNotifications();
+        const item = notifs.find(n => String(n.id || n._id || '') === sid);
+        if (item && !item.read && !item.isRead) {
+          item.read = true;
+          item.isRead = true;
+          _pncPendingReadOps.set(sid, { read: true, ts: Date.now() });
+          try { localStorage.setItem(`ap_toast_seen_${sid}`, 'true'); } catch (e) { }
+          saveStoredProfileNotifications(notifs);
+          const token = localStorage.getItem('cinestream_token');
+          if (token) {
+            fetch(`/api/notifications/${encodeURIComponent(sid)}/read`, {
+              method: 'PUT',
+              headers: {
+                'Authorization': 'Bearer ' + token,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ read: true })
+            }).catch(() => { });
+          }
+        }
+      }
+      window._markNotifReadSilent = _markNotifReadSilent;
+
+      function _buildNotifCta(n, meta, safeIdJs, isModal) {
+        const cls = isModal ? 'pnc-modal-cta' : `pnc-cta-link is-${meta.tone}`;
+        const arrowRight = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>`;
+        const arrowExt = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><polyline points="8 7 17 7 17 16"/></svg>`;
+        const customLabel = (typeof n.cta_label === 'string' && n.cta_label.trim()) ? n.cta_label.trim().slice(0, 40) : '';
+        const safeLink = _sanitizeNotifLink(n.link);
+        const closePrefix = isModal ? 'closeProfileNotifDetail(); ' : `event.stopPropagation(); _markNotifReadSilent('${safeIdJs}'); `;
+        const normType = String(n.type || 'system').toLowerCase();
+        const isGenericSelfLink = !safeLink || safeLink === '/profile?tab=notifications' || (safeLink === '/' && normType !== 'movie');
+
+        // 1. Explicit actionable destination link (external or real feature route)
+        if (safeLink && !isGenericSelfLink) {
+          const label = _escHtml(customLabel || meta.defaultCta || 'Xem ngay');
+          const tabMatch = safeLink.match(/^\/profile\?tab=(shop|achievements|favorites|history|watchlist|account|settings)$/i);
+          if (tabMatch) {
+            const targetTab = tabMatch[1].toLowerCase();
+            return `<button type="button" onclick="${closePrefix}switchTab('${targetTab}');" class="${cls}"><span>${label}</span>${arrowRight}</button>`;
+          }
+          if (/^\/profile\?tab=quests$/i.test(safeLink)) {
+            return `<button type="button" onclick="${closePrefix}openGamificationModal('streak');" class="${cls}"><span>${label}</span>${arrowRight}</button>`;
+          }
+          if (/^https:\/\//i.test(safeLink)) {
+            const isTg = safeLink.includes('t.me/');
+            const tgTrack = isTg
+              ? `try { if (typeof gtag === 'function') gtag('event', 'telegram_notif_join', { source: '${isModal ? 'profile_modal' : 'profile_list'}' }); } catch (_) {} `
+              : '';
+            return `<a href="${_escHtml(safeLink)}" target="_blank" rel="noopener noreferrer" onclick="${closePrefix}${tgTrack}" class="${cls}"><span>${label}</span>${arrowExt}</a>`;
+          }
+          return `<a href="${_escHtml(safeLink)}" onclick="${closePrefix}" class="${cls}"><span>${label}</span>${arrowRight}</a>`;
+        }
+
+        // 2. Smart actionable fallbacks (NO redundant "Xem chi tiết" button on plain system/level rows!)
+        const fallbackLabel = _escHtml(customLabel || meta.defaultCta);
+        if (normType === 'coin' || normType === 'reward' || normType === 'shop' || normType === 'purchase') {
+          return `<button type="button" onclick="${closePrefix}switchTab('shop');" class="${cls}"><span>${fallbackLabel}</span>${arrowRight}</button>`;
+        }
+        if (normType === 'movie') {
+          return `<a href="/" onclick="${closePrefix}" class="${cls}"><span>${fallbackLabel}</span>${arrowRight}</a>`;
+        }
+        if (normType === 'tv_app' || normType === 'app_update') {
+          return `<a href="/tai-app" onclick="${closePrefix}" class="${cls}"><span>${fallbackLabel}</span>${arrowRight}</a>`;
+        }
+        if (normType === 'telegram' || normType === 'community') {
+          return `<a href="https://t.me/+VsCfrulXuXw1NTE9" target="_blank" rel="noopener noreferrer" onclick="${closePrefix}try { if (typeof gtag === 'function') gtag('event', 'telegram_notif_join', { source: '${isModal ? 'profile_modal' : 'profile_list'}' }); } catch (_) {}" class="${cls}"><span>${fallbackLabel}</span>${arrowExt}</a>`;
+        }
+        if (normType === 'vip' || normType === 'promotion') {
+          return `<button type="button" onclick="${closePrefix}openGamificationModal('streak');" class="${cls}"><span>${fallbackLabel}</span>${arrowRight}</button>`;
+        }
+        return '';
       }
 
       function renderNotifCard(n) {
         const isUnread = !n.read && !n.isRead;
-        const meta = getNotifMeta(n.type);
-        const timeFormatted = formatNotifTime(n.createdAt || n.date);
+        const isPinned = Boolean(n.is_pinned);
+        const meta = getNotifMeta(n.type, n.badge_label);
+        const rawDate = n.createdAt || n.created_at || n.date;
+        const timeCompact = formatNotifTime(rawDate);
+        const timeFull = formatNotifFullTime(rawDate);
         const rawNotifId = String(n.id || n._id || '');
         const safeNotifIdHtml = _escHtml(rawNotifId);
         const safeNotifIdJs = rawNotifId.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const ctaButton = _buildNotifCta(n, meta, safeNotifIdJs, false);
+        const bodyRaw = n.content || n.message || n.detail || '';
+        const bodyHtml = _formatNotifTextWithChips(bodyRaw, false);
 
-        let ctaButton = '';
-        if (n.type === 'coin' || n.type === 'reward') {
-          ctaButton = `<button onclick="event.stopPropagation(); switchTab('shop');" class="notif-btn-cta coin">Đến Cửa Hàng VIP</button>`;
-        } else if (n.type === 'shop' || n.type === 'purchase') {
-          ctaButton = `<button onclick="event.stopPropagation(); switchTab('shop');" class="notif-btn-cta coin">Xem Tủ Đồ</button>`;
-        } else if (n.type === 'movie') {
-          ctaButton = `<a href="/" onclick="event.stopPropagation();" class="notif-btn-cta movie">Khám Phá Phim Ngay</a>`;
-        } else if (n.type === 'telegram' || n.type === 'community') {
-          const tgHref = (typeof n.link === 'string' && /^https?:\/\//i.test(n.link.trim())) ? n.link.trim() : 'https://t.me/+VsCfrulXuXw1NTE9';
-          ctaButton = `<a href="${_escHtml(tgHref)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation(); try { if (typeof gtag === 'function') gtag('event', 'telegram_notif_join', { source: 'profile_list' }); } catch (_) {}" class="notif-btn-cta telegram">Tham Gia Nhóm Telegram ↗</a>`;
-        } else if (n.type === 'vip') {
-          ctaButton = `<button onclick="event.stopPropagation(); openGamificationModal('streak');" class="notif-btn-cta vip">Nhận Đặc Quyền</button>`;
-        }
+        const pinHtml = isPinned
+          ? `<span class="pnc-pin-badge" title="Thông báo được ghim"><svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 3l5 5-3.5 3.5 1.5 5.5-2 2-4.5-4.5L7 20l-1-1 5.5-5.5L7 9l2-2 5.5 1.5L16 3z"/></svg>Ghim</span>`
+          : '';
+
+        const readToggleTitle = isUnread ? 'Đánh dấu đã đọc' : 'Đánh dấu chưa đọc';
+        const readToggleIcon = isUnread
+          ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`
+          : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><polyline points="3 7 12 13 21 7"/></svg>`;
 
         return `
-          <div class="notif-card ${meta.cardClass} ${isUnread ? 'unread' : 'read'}" id="notif-card-${safeNotifIdHtml}" onclick="openProfileNotifDetail('${safeNotifIdJs}')" style="cursor: pointer;" title="Bấm vào để xem chi tiết thông báo">
-            <div class="notif-card-icon" style="background:${meta.iconBg}; border:1px solid ${meta.iconBorder}; color:${meta.iconColor};">
+          <article class="pnc-card ${isUnread ? 'is-unread' : 'is-read'} ${isPinned ? 'is-pinned' : ''}" id="notif-card-${safeNotifIdHtml}" onclick="openProfileNotifDetail('${safeNotifIdJs}')" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProfileNotifDetail('${safeNotifIdJs}');}">
+            <div class="pnc-icon-box is-${meta.tone}" aria-hidden="true">
               ${meta.iconSvg}
-              ${isUnread ? '<div class="notif-card-pulse"></div>' : ''}
+              ${isUnread ? '<span class="pnc-unread-dot"></span>' : ''}
             </div>
-            <div class="notif-card-body">
-              <div class="notif-card-header">
-                <div class="notif-card-title">
-                  <span class="notif-tag ${meta.tagClass}">${meta.tag}</span>
-                  <span class="notif-title-text">${_escHtml(n.title || 'Thông báo hệ thống')}</span>
-                </div>
-                <span class="notif-time">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                  ${_escHtml(timeFormatted)}
-                </span>
+            <div class="pnc-row-content">
+              <div class="pnc-row-line1">
+                <span class="pnc-badge is-${meta.tone}">${_escHtml(meta.tag)}</span>
+                ${pinHtml}
+                <h4 class="pnc-card-title">${_escHtml(n.title || 'Thông báo hệ thống')}</h4>
+                <time class="pnc-time pnc-time-mobile" title="${_escHtml(timeFull)}">${_escHtml(timeCompact)}</time>
               </div>
-              <div class="notif-card-msg">${_escHtml(n.content || n.message || '')}</div>
-              <div class="notif-card-footer">
-                <div>${ctaButton}</div>
-                <div class="notif-card-ops">
-                  <button onclick="event.stopPropagation(); toggleProfileNotifRead('${safeNotifIdJs}');" class="notif-btn-op" title="${isUnread ? 'Đánh dấu đã đọc' : 'Đánh dấu chưa đọc'}">
-                    ${isUnread ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" style="vertical-align:-1px;margin-right:3px;"><polyline points="20 6 9 17 4 12"/></svg>Đã đọc' : 'Chưa đọc'}
-                  </button>
-                  <button onclick="event.stopPropagation(); deleteProfileNotif('${safeNotifIdJs}');" class="notif-btn-op delete" title="Xóa thông báo" aria-label="Xóa thông báo">
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                  </button>
-                </div>
+              ${bodyHtml ? `<div class="pnc-card-msg">${bodyHtml}</div>` : ''}
+            </div>
+            <div class="pnc-row-right">
+              <div class="pnc-cta-wrap">${ctaButton}</div>
+              <time class="pnc-time pnc-time-desktop" title="${_escHtml(timeFull)}">${_escHtml(timeCompact)}</time>
+              <div class="pnc-card-ops">
+                <button type="button" onclick="event.stopPropagation(); toggleProfileNotifRead('${safeNotifIdJs}');" class="pnc-icon-btn ${isUnread ? 'is-mark-read' : ''}" title="${readToggleTitle}" aria-label="${readToggleTitle}">
+                  ${readToggleIcon}
+                </button>
+                <button type="button" onclick="event.stopPropagation(); deleteProfileNotif('${safeNotifIdJs}');" class="pnc-icon-btn is-delete" title="Xóa thông báo" aria-label="Xóa thông báo">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
               </div>
             </div>
-          </div>
+          </article>
         `;
       }
 
-      function renderProfileNotifications(filter = activeProfileNotifFilter, search = profileNotifSearchQuery) {
+      function _renderProfileNotificationsInner(filter = activeProfileNotifFilter, search = profileNotifSearchQuery) {
         activeProfileNotifFilter = filter;
         profileNotifSearchQuery = search;
 
         const allNotifs = getStoredProfileNotifications();
+        const hasToken = Boolean(localStorage.getItem('cinestream_token'));
+        const isInitialLoading = allNotifs.length === 0 && hasToken && !_pncInitialFetchDone;
         const total = allNotifs.length;
         const unreadCount = allNotifs.filter(n => !n.read && !n.isRead).length;
-        const coinCount = allNotifs.filter(n => n.type === 'coin' || n.type === 'reward' || n.type === 'success' || n.type === 'shop' || n.type === 'purchase').length;
-        const movieCount = allNotifs.filter(n => n.type === 'movie').length;
-        const systemCount = allNotifs.filter(n => n.type === 'vip' || n.type === 'system' || n.type === 'admin' || n.type === 'telegram' || n.type === 'community').length;
+        const readCount = total - unreadCount;
+        const systemCount = allNotifs.filter(n => _getNotifBucket(n) === 'system').length;
+        const movieCount = allNotifs.filter(n => _getNotifBucket(n) === 'movie').length;
+        const coinCount = allNotifs.filter(n => _getNotifBucket(n) === 'coin').length;
 
-        // Filter list
-        let filtered = allNotifs.filter(n => {
+        const headerBadge = document.getElementById('headerBadge');
+        if (headerBadge && typeof currentTab !== 'undefined' && currentTab === 'notifications') {
+          const nextHeaderTxt = unreadCount > 0 ? `${unreadCount} chưa đọc` : `${total} thông báo`;
+          if (headerBadge.textContent !== nextHeaderTxt) headerBadge.textContent = nextHeaderTxt;
+        }
+
+        const filtered = allNotifs.filter(n => {
           const isUnread = !n.read && !n.isRead;
           if (filter === 'unread' && !isUnread) return false;
-          if (filter === 'coin' && !(n.type === 'coin' || n.type === 'reward' || n.type === 'success' || n.type === 'shop' || n.type === 'purchase')) return false;
-          if (filter === 'movie' && n.type !== 'movie') return false;
-          if (filter === 'system' && !(n.type === 'vip' || n.type === 'system' || n.type === 'admin' || n.type === 'telegram' || n.type === 'community')) return false;
+          if (filter === 'system' && _getNotifBucket(n) !== 'system') return false;
+          if (filter === 'movie' && _getNotifBucket(n) !== 'movie') return false;
+          if (filter === 'coin' && _getNotifBucket(n) !== 'coin') return false;
 
           if (search) {
             const q = search.toLowerCase();
-            const titleMatch = (n.title || '').toLowerCase().includes(q);
-            const contentMatch = (n.content || n.message || n.detail || '').toLowerCase().includes(q);
-            return titleMatch || contentMatch;
+            const haystack = `${n.title || ''} ${n.content || ''} ${n.message || ''} ${n.detail || ''} ${n.badge_label || ''}`.toLowerCase();
+            return haystack.includes(q);
           }
           return true;
         });
 
-        // Calculate pagination (Mobile: 4/page to match fixed compact tab height)
-        const notifsPerPage = _isMobileProfileView() ? 4 : PROFILE_NOTIFS_PER_PAGE;
+        const notifsPerPage = _isMobileProfileView() ? 6 : PROFILE_NOTIFS_PER_PAGE;
         const totalPages = Math.max(1, Math.ceil(filtered.length / notifsPerPage));
         if (profileNotifCurrentPage > totalPages) profileNotifCurrentPage = totalPages;
         if (profileNotifCurrentPage < 1) profileNotifCurrentPage = 1;
@@ -5204,33 +5396,44 @@
         const endIndex = Math.min(startIndex + notifsPerPage, filtered.length);
         const pagedNotifs = filtered.slice(startIndex, endIndex);
 
-        const listHtml = pagedNotifs.length > 0
-          ? pagedNotifs.map(n => renderNotifCard(n)).join('')
-          : `
-            <div class="empty-state" style="min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px;text-align:center;">
-              <div style="width:68px;height:68px;border-radius:20px;background:rgba(99,102,241,0.1);border:1px solid rgba(99,102,241,0.25);display:flex;align-items:center;justify-content:center;margin-bottom:14px;color:#818cf8;">
-                <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/>
-                  <line x1="2" y1="2" x2="22" y2="22"/>
+        let listBodyHtml = '';
+        if (isInitialLoading) {
+          listBodyHtml = `
+            <div class="pnc-loading-rows" aria-busy="true">
+              <div class="pnc-loading-row"><div class="pnc-loading-sq"></div><div class="pnc-loading-lines"><div class="pnc-loading-bar" style="width:42%;"></div><div class="pnc-loading-bar" style="width:68%;"></div></div></div>
+              <div class="pnc-loading-row"><div class="pnc-loading-sq"></div><div class="pnc-loading-lines"><div class="pnc-loading-bar" style="width:36%;"></div><div class="pnc-loading-bar" style="width:60%;"></div></div></div>
+              <div class="pnc-loading-row"><div class="pnc-loading-sq"></div><div class="pnc-loading-lines"><div class="pnc-loading-bar" style="width:48%;"></div><div class="pnc-loading-bar" style="width:55%;"></div></div></div>
+              <div class="pnc-loading-row"><div class="pnc-loading-sq"></div><div class="pnc-loading-lines"><div class="pnc-loading-bar" style="width:40%;"></div><div class="pnc-loading-bar" style="width:64%;"></div></div></div>
+            </div>
+          `;
+        } else if (pagedNotifs.length > 0) {
+          listBodyHtml = pagedNotifs.map(n => renderNotifCard(n)).join('');
+        } else {
+          listBodyHtml = `
+            <div class="pnc-empty">
+              <div class="pnc-empty-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+                  <path d="M13.73 21a2 2 0 01-3.46 0"/>
                 </svg>
               </div>
-              <div class="empty-notif-title" style="font-size:16px;font-weight:750;margin-bottom:6px;">Không có thông báo nào</div>
-              <div style="font-size:13px;color:#64748b;max-width:320px;margin-bottom:20px;">
-                ${search ? `Không tìm thấy thông báo phù hợp với từ khóa "${_escHtml(search)}".` : 'Bạn đã xem hết thông báo mới trong mục này.'}
+              <div class="pnc-empty-title">${search ? 'Không tìm thấy kết quả' : 'Hộp thư đang gọn gàng'}</div>
+              <div class="pnc-empty-desc">
+                ${search ? `Không có thông báo nào khớp với từ khóa "${_escHtml(search)}".` : 'Bạn đã cập nhật hết tất cả thông báo trong danh mục này.'}
               </div>
-              <div style="display:flex;gap:10px;">
-                <button onclick="filterProfileNotifs('all')" class="notif-btn-action">Xem tất cả</button>
-                <button onclick="switchTab('shop')" class="notif-btn-action notif-btn-action-gold">Đến Cửa Hàng</button>
+              <div class="pnc-empty-actions">
+                ${(filter !== 'all' || search) ? `<button type="button" onclick="profileNotifSearchQuery=''; filterProfileNotifs('all')" class="pnc-action-btn is-primary">Xem tất cả</button>` : ''}
+                <button type="button" onclick="switchTab('shop')" class="pnc-action-btn">Đến Cửa hàng VIP</button>
               </div>
             </div>
           `;
+        }
 
-        // Generate pagination buttons
         let pageBtnsHtml = '';
         if (totalPages > 1) {
           pageBtnsHtml += `
-            <button class="notif-page-btn" onclick="changeProfileNotifPage(1)" ${profileNotifCurrentPage === 1 ? 'disabled' : ''} title="Trang đầu">«</button>
-            <button class="notif-page-btn" onclick="changeProfileNotifPage(${profileNotifCurrentPage - 1})" ${profileNotifCurrentPage === 1 ? 'disabled' : ''} title="Trang trước">‹</button>
+            <button type="button" class="pnc-page-btn" onclick="changeProfileNotifPage(1)" ${profileNotifCurrentPage === 1 ? 'disabled' : ''} title="Trang đầu" aria-label="Trang đầu">«</button>
+            <button type="button" class="pnc-page-btn" onclick="changeProfileNotifPage(${profileNotifCurrentPage - 1})" ${profileNotifCurrentPage === 1 ? 'disabled' : ''} title="Trang trước" aria-label="Trang trước">‹</button>
           `;
 
           let startP = Math.max(1, profileNotifCurrentPage - 2);
@@ -5242,143 +5445,179 @@
 
           for (let p = startP; p <= endP; p++) {
             pageBtnsHtml += `
-              <button class="notif-page-btn ${p === profileNotifCurrentPage ? 'active' : ''}" onclick="changeProfileNotifPage(${p})">
+              <button type="button" class="pnc-page-btn ${p === profileNotifCurrentPage ? 'is-active' : ''}" onclick="changeProfileNotifPage(${p})">
                 ${p}
               </button>
             `;
           }
 
           pageBtnsHtml += `
-            <button class="notif-page-btn" onclick="changeProfileNotifPage(${profileNotifCurrentPage + 1})" ${profileNotifCurrentPage === totalPages ? 'disabled' : ''} title="Trang sau">›</button>
-            <button class="notif-page-btn" onclick="changeProfileNotifPage(${totalPages})" ${profileNotifCurrentPage === totalPages ? 'disabled' : ''} title="Trang cuối">»</button>
+            <button type="button" class="pnc-page-btn" onclick="changeProfileNotifPage(${profileNotifCurrentPage + 1})" ${profileNotifCurrentPage === totalPages ? 'disabled' : ''} title="Trang sau" aria-label="Trang sau">›</button>
+            <button type="button" class="pnc-page-btn" onclick="changeProfileNotifPage(${totalPages})" ${profileNotifCurrentPage === totalPages ? 'disabled' : ''} title="Trang cuối" aria-label="Trang cuối">»</button>
           `;
         }
 
         const paginationBarHtml = filtered.length > 0 ? `
-          <div class="notif-pagination-bar">
-            <div class="notif-page-info">
-              Hiển thị <strong>${filtered.length > 0 ? startIndex + 1 : 0}</strong> - <strong>${endIndex}</strong> trên <strong>${filtered.length}</strong> thông báo
+          <div class="pnc-pagination">
+            <div class="pnc-page-info">
+              Hiển thị <strong>${startIndex + 1}–${endIndex}</strong> / <strong>${filtered.length}</strong> thông báo
             </div>
-            ${totalPages > 1 ? `<div class="notif-page-btns">${pageBtnsHtml}</div>` : ''}
+            ${totalPages > 1 ? `<div class="pnc-page-btns">${pageBtnsHtml}</div>` : ''}
           </div>
         ` : '';
 
         return `
-          <div class="panel-card notif-panel-card" style="display:flex; flex-direction:column; min-height:520px;">
-            <!-- KPI Summary Header -->
-            <div class="notif-kpi-bar">
-              <div class="notif-kpi-item">
-                <div class="notif-kpi-icon total">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/>
-                    <path d="M5.45 5.11L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.45-6.89A2 2 0 0016.76 4H7.24a2 2 0 00-1.79 1.11z"/>
-                  </svg>
-                </div>
-                <div class="notif-kpi-info">
-                  <span class="notif-kpi-label">Tổng thông báo</span>
-                  <div class="notif-kpi-val" id="kpiTotalNotifs">${total}</div>
-                </div>
-              </div>
+          <!-- Slim Inline KPI Strip + Single Action Bar -->
+          <div class="pnc-top-strip">
+            <div class="pnc-kpi-strip">
+              <button type="button" class="pnc-kpi-pill ${filter === 'all' ? 'is-active' : ''}" onclick="filterProfileNotifs('all')" title="Xem tất cả thông báo">
+                <span class="pnc-kpi-dot-icon is-total" aria-hidden="true">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.45-6.89A2 2 0 0016.76 4H7.24a2 2 0 00-1.79 1.11z"/></svg>
+                </span>
+                <span class="pnc-kpi-text">
+                  <span class="pnc-kpi-label">Tổng</span>
+                  <span class="pnc-kpi-val" id="kpiTotalNotifs">${total}</span>
+                </span>
+              </button>
 
-              <div class="notif-kpi-item">
-                <div class="notif-kpi-icon unread">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"/>
-                  </svg>
-                </div>
-                <div class="notif-kpi-info">
-                  <span class="notif-kpi-label">Chưa đọc</span>
-                  <div class="notif-kpi-val highlight" id="kpiUnreadNotifs">${unreadCount}</div>
-                </div>
-              </div>
+              <button type="button" class="pnc-kpi-pill ${filter === 'unread' ? 'is-active' : ''}" onclick="filterProfileNotifs('unread')" title="Lọc thông báo chưa đọc">
+                <span class="pnc-kpi-dot-icon is-unread ${unreadCount === 0 ? 'is-zero' : ''}" aria-hidden="true">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+                </span>
+                <span class="pnc-kpi-text">
+                  <span class="pnc-kpi-label">Chưa đọc</span>
+                  <span class="pnc-kpi-val ${unreadCount > 0 ? 'is-unread-hot' : ''}" id="kpiUnreadNotifs">${unreadCount}</span>
+                </span>
+              </button>
 
-              <div class="notif-kpi-item">
-                <div class="notif-kpi-icon coin">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <circle cx="12" cy="12" r="9"/>
-                    <circle cx="12" cy="12" r="5"/>
-                    <path d="M12 7v10"/>
-                  </svg>
-                </div>
-                <div class="notif-kpi-info">
-                  <span class="notif-kpi-label">Xu & Giao dịch</span>
-                  <div class="notif-kpi-val gold" id="kpiCoinNotifs">${coinCount}</div>
-                </div>
-              </div>
+              <button type="button" class="pnc-kpi-pill ${filter === 'coin' ? 'is-active' : ''}" onclick="filterProfileNotifs('coin')" title="Lọc thông báo Xu & Cửa hàng">
+                <span class="pnc-kpi-dot-icon is-coin" aria-hidden="true">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M9.5 9.5h5"/></svg>
+                </span>
+                <span class="pnc-kpi-text">
+                  <span class="pnc-kpi-label">Xu & Quà</span>
+                  <span class="pnc-kpi-val is-coin-val" id="kpiCoinNotifs">${coinCount}</span>
+                </span>
+              </button>
             </div>
 
-            <!-- Toolbar: Tabs + Search + Actions -->
-            <div class="notif-toolbar">
-              <div class="notif-filter-tabs">
-                <button class="notif-filter-tab ${filter === 'all' ? 'active' : ''}" onclick="filterProfileNotifs('all', this)">
-                  Tất cả <span class="notif-tab-badge">${total}</span>
-                </button>
-                <button class="notif-filter-tab ${filter === 'unread' ? 'active' : ''}" onclick="filterProfileNotifs('unread', this)">
-                  Chưa đọc <span class="notif-tab-badge unread-badge">${unreadCount}</span>
-                </button>
-                <button class="notif-filter-tab ${filter === 'coin' ? 'active' : ''}" onclick="filterProfileNotifs('coin', this)">
-                  Xu & Giao dịch <span class="notif-tab-badge">${coinCount}</span>
-                </button>
-                <button class="notif-filter-tab ${filter === 'movie' ? 'active' : ''}" onclick="filterProfileNotifs('movie', this)">
-                  Phim mới <span class="notif-tab-badge">${movieCount}</span>
-                </button>
-                <button class="notif-filter-tab ${filter === 'system' ? 'active' : ''}" onclick="filterProfileNotifs('system', this)">
-                  Hệ thống & VIP <span class="notif-tab-badge">${systemCount}</span>
-                </button>
-              </div>
-
-              <div class="notif-actions">
-                <div class="notif-search-wrap">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                  <input type="text" id="notifSearchInput" value="${_escHtml(search)}" placeholder="Tìm thông báo..." oninput="onSearchProfileNotifs(this.value)">
-                </div>
-
-                <div class="notif-action-btns">
-                  <button onclick="markAllProfileNotifsRead()" class="notif-btn-action" title="Đánh dấu tất cả thông báo là đã đọc">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                    <span>Đã đọc tất cả</span>
-                  </button>
-                  <button onclick="clearReadProfileNotifs()" class="notif-btn-action danger" title="Dọn dẹp các thông báo đã đọc">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
-                    <span>Dọn dẹp</span>
-                  </button>
-                </div>
-              </div>
+            <div class="pnc-global-actions">
+              <button type="button" onclick="markAllProfileNotifsRead()" class="pnc-action-btn ${unreadCount > 0 ? 'is-primary' : ''}" ${unreadCount === 0 ? 'disabled' : ''} title="${unreadCount > 0 ? 'Đánh dấu tất cả thông báo là đã đọc' : 'Tất cả thông báo đã được đọc'}">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Đã đọc tất cả</span>
+              </button>
+              <button type="button" onclick="clearReadProfileNotifs()" class="pnc-action-btn is-danger" ${readCount === 0 ? 'disabled' : ''} title="Xóa các thông báo đã đọc">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+                <span>Dọn đã đọc</span>
+              </button>
             </div>
-
-            <!-- List Container -->
-            <div class="notif-list-container" id="profileNotifList" style="flex:1;">
-              ${listHtml}
-            </div>
-
-            <!-- Pagination Bar -->
-            ${paginationBarHtml}
           </div>
+
+          <!-- Filter Pills + Compact Search -->
+          <div class="pnc-toolbar">
+            <div class="pnc-filter-tabs notif-filter-tabs" role="tablist" aria-label="Lọc thông báo">
+              <button type="button" role="tab" aria-selected="${filter === 'all'}" class="pnc-filter-pill ${filter === 'all' ? 'is-active' : ''}" onclick="filterProfileNotifs('all', this)">
+                <span>Tất cả</span>
+                <span class="pnc-pill-count">${total}</span>
+              </button>
+              <button type="button" role="tab" aria-selected="${filter === 'unread'}" class="pnc-filter-pill ${filter === 'unread' ? 'is-active' : ''}" onclick="filterProfileNotifs('unread', this)">
+                <span>Chưa đọc</span>
+                <span class="pnc-pill-count ${unreadCount > 0 ? 'is-hot' : ''}">${unreadCount}</span>
+              </button>
+              <button type="button" role="tab" aria-selected="${filter === 'system'}" class="pnc-filter-pill ${filter === 'system' ? 'is-active' : ''}" onclick="filterProfileNotifs('system', this)">
+                <span>Hệ thống & App</span>
+                <span class="pnc-pill-count">${systemCount}</span>
+              </button>
+              <button type="button" role="tab" aria-selected="${filter === 'movie'}" class="pnc-filter-pill ${filter === 'movie' ? 'is-active' : ''}" onclick="filterProfileNotifs('movie', this)">
+                <span>Phim & VIP</span>
+                <span class="pnc-pill-count">${movieCount}</span>
+              </button>
+              <button type="button" role="tab" aria-selected="${filter === 'coin'}" class="pnc-filter-pill ${filter === 'coin' ? 'is-active' : ''}" onclick="filterProfileNotifs('coin', this)">
+                <span>Xu & Cửa hàng</span>
+                <span class="pnc-pill-count">${coinCount}</span>
+              </button>
+            </div>
+
+            <div class="pnc-search-box">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="notifSearchInput" value="${_escHtml(search)}" placeholder="Tìm thông báo..." autocomplete="off" oninput="onSearchProfileNotifs(this.value)">
+              ${search ? `<button type="button" class="pnc-search-clear" onclick="onSearchProfileNotifs('')" title="Xóa tìm kiếm" aria-label="Xóa tìm kiếm"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>` : ''}
+            </div>
+          </div>
+
+          <!-- Unified Hairline-Divided Inbox Stage -->
+          <div class="pnc-list-stage" id="pncListStage">
+            <div class="pnc-list" id="profileNotifList">
+              ${listBodyHtml}
+            </div>
+          </div>
+
+          <!-- Pagination Bar -->
+          ${paginationBarHtml}
         `;
+      }
+
+      function renderProfileNotifications(filter = activeProfileNotifFilter, search = profileNotifSearchQuery) {
+        return `<div class="panel-card notif-panel-card pnc-shell">${_renderProfileNotificationsInner(filter, search)}</div>`;
+      }
+
+      function mountProfileNotificationsPanel(panelEl, forceRender = false) {
+        const panel = panelEl || document.getElementById('tabPanel');
+        if (!panel) return false;
+        const allNotifs = getStoredProfileNotifications();
+        const hasToken = Boolean(localStorage.getItem('cinestream_token'));
+        const isInitialLoading = allNotifs.length === 0 && hasToken && !_pncInitialFetchDone;
+        const sig = _pncComputeRenderSig(
+          allNotifs,
+          activeProfileNotifFilter,
+          profileNotifSearchQuery,
+          profileNotifCurrentPage,
+          _isMobileProfileView(),
+          isInitialLoading
+        );
+        const existingShell = panel.querySelector('.pnc-shell');
+        if (!forceRender && existingShell && sig === _pncLastRenderSig) {
+          return false;
+        }
+        _pncLastRenderSig = sig;
+
+        if (existingShell) {
+          const prevStage = existingShell.querySelector('#pncListStage');
+          const prevStageScroll = prevStage ? prevStage.scrollTop : 0;
+          const prevTabs = existingShell.querySelector('.pnc-filter-tabs');
+          const prevTabsScroll = prevTabs ? prevTabs.scrollLeft : 0;
+          existingShell.innerHTML = _renderProfileNotificationsInner(activeProfileNotifFilter, profileNotifSearchQuery);
+          const nextStage = existingShell.querySelector('#pncListStage');
+          if (nextStage && prevStageScroll > 0) nextStage.scrollTop = prevStageScroll;
+          const nextTabs = existingShell.querySelector('.pnc-filter-tabs');
+          if (nextTabs && prevTabsScroll > 0) nextTabs.scrollLeft = prevTabsScroll;
+        } else {
+          panel.innerHTML = `<div class="panel-card notif-panel-card pnc-shell">${_renderProfileNotificationsInner(activeProfileNotifFilter, profileNotifSearchQuery)}</div>`;
+        }
+        return true;
       }
 
       function changeProfileNotifPage(page) {
         profileNotifCurrentPage = page;
         const panel = document.getElementById('tabPanel');
         if (panel) {
-          panel.innerHTML = renderProfileNotifications(activeProfileNotifFilter, profileNotifSearchQuery);
-          const list = document.getElementById('profileNotifList');
-          if (list) list.scrollTop = 0;
+          mountProfileNotificationsPanel(panel, true);
+          const stage = document.getElementById('pncListStage');
+          if (stage) stage.scrollTop = 0;
         }
       }
 
       function filterProfileNotifs(category, btn) {
-        const tabsEl = document.querySelector('.notif-filter-tabs');
+        const tabsEl = document.querySelector('.pnc-filter-tabs');
         const prevScroll = tabsEl ? tabsEl.scrollLeft : 0;
         activeProfileNotifFilter = category;
         profileNotifCurrentPage = 1;
         const panel = document.getElementById('tabPanel');
         if (panel) {
-          panel.innerHTML = renderProfileNotifications(activeProfileNotifFilter, profileNotifSearchQuery);
-          const newTabsEl = document.querySelector('.notif-filter-tabs');
+          mountProfileNotificationsPanel(panel, true);
+          const newTabsEl = document.querySelector('.pnc-filter-tabs');
           if (newTabsEl && prevScroll > 0) {
             newTabsEl.scrollLeft = prevScroll;
-            requestAnimationFrame(() => { newTabsEl.scrollLeft = prevScroll; });
           }
         }
       }
@@ -5388,7 +5627,7 @@
         profileNotifCurrentPage = 1;
         const panel = document.getElementById('tabPanel');
         if (panel) {
-          panel.innerHTML = renderProfileNotifications(activeProfileNotifFilter, profileNotifSearchQuery);
+          mountProfileNotificationsPanel(panel, true);
           const input = document.getElementById('notifSearchInput');
           if (input) {
             input.focus();
@@ -5411,48 +5650,53 @@
       }
 
       function toggleProfileNotifRead(id) {
-        let notifs = getStoredProfileNotifications();
-        const item = notifs.find(n => (n.id == id || n._id == id));
-        if (item) {
-          item.read = !item.read;
-          item.isRead = item.read;
-          if (item.read) {
-            try { localStorage.setItem(`ap_toast_seen_${id}`, 'true'); } catch (e) { }
-          }
-          saveStoredProfileNotifications(notifs);
-          const panel = document.getElementById('tabPanel');
-          if (panel) {
-            panel.innerHTML = renderProfileNotifications(activeProfileNotifFilter, profileNotifSearchQuery);
-          }
-          const token = localStorage.getItem('cinestream_token');
-          if (token) {
-            fetch(`/api/notifications/${encodeURIComponent(id)}/read`, {
-              method: 'PUT',
-              headers: {
-                'Authorization': 'Bearer ' + token,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({ read: item.read })
-            }).catch(() => { });
-          }
+        const sid = String(id || '');
+        const notifs = getStoredProfileNotifications();
+        const item = notifs.find(n => String(n.id || n._id || '') === sid);
+        if (!item) return;
+
+        const nextRead = !(item.read || item.isRead);
+        item.read = nextRead;
+        item.isRead = nextRead;
+        _pncPendingReadOps.set(sid, { read: nextRead, ts: Date.now() });
+
+        if (nextRead) {
+          try { localStorage.setItem(`ap_toast_seen_${sid}`, 'true'); } catch (e) { }
+        }
+        saveStoredProfileNotifications(notifs);
+        syncProfileNotifPanelIfNeeded(true);
+        if (typeof showToast === 'function') {
+          showToast(nextRead ? 'Đã đánh dấu đã đọc' : 'Đã đánh dấu chưa đọc', 'info');
+        }
+        const token = localStorage.getItem('cinestream_token');
+        if (token) {
+          const endpoint = nextRead
+            ? `/api/notifications/${encodeURIComponent(sid)}/read`
+            : `/api/notifications/${encodeURIComponent(sid)}/unread`;
+          fetch(endpoint, {
+            method: 'PUT',
+            headers: {
+              'Authorization': 'Bearer ' + token,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ read: nextRead })
+          }).catch(() => { });
         }
       }
 
       function deleteProfileNotif(id) {
-        rememberDeletedNotifIds([id]);
+        const sid = String(id || '');
+        rememberDeletedNotifIds([sid]);
         let notifs = getStoredProfileNotifications();
-        notifs = notifs.filter(n => (n.id != id && n._id != id));
+        notifs = notifs.filter(n => String(n.id || n._id || '') !== sid);
         saveStoredProfileNotifications(notifs);
-        const panel = document.getElementById('tabPanel');
-        if (panel) {
-          panel.innerHTML = renderProfileNotifications(activeProfileNotifFilter, profileNotifSearchQuery);
-        }
+        syncProfileNotifPanelIfNeeded(true);
         if (typeof showToast === 'function') {
-          showToast('Đã xóa thông báo thành công', 'info');
+          showToast('Đã xóa thông báo', 'info');
         }
         const token = localStorage.getItem('cinestream_token');
         if (token) {
-          fetch(`/api/notifications/${encodeURIComponent(id)}`, {
+          fetch(`/api/notifications/${encodeURIComponent(sid)}`, {
             method: 'DELETE',
             headers: { 'Authorization': 'Bearer ' + token }
           }).catch(() => { });
@@ -5460,20 +5704,21 @@
       }
 
       function markAllProfileNotifsRead() {
-        let notifs = getStoredProfileNotifications();
+        const notifs = getStoredProfileNotifications();
+        const hasUnread = notifs.some(n => !n.read && !n.isRead);
+        if (!hasUnread) return;
+        const nowTs = Date.now();
         notifs.forEach(n => {
           n.read = true;
           n.isRead = true;
-          const nid = n.id || n._id;
+          const nid = String(n.id || n._id || '');
           if (nid) {
+            _pncPendingReadOps.set(nid, { read: true, ts: nowTs });
             try { localStorage.setItem(`ap_toast_seen_${nid}`, 'true'); } catch (e) { }
           }
         });
         saveStoredProfileNotifications(notifs);
-        const panel = document.getElementById('tabPanel');
-        if (panel) {
-          panel.innerHTML = renderProfileNotifications(activeProfileNotifFilter, profileNotifSearchQuery);
-        }
+        syncProfileNotifPanelIfNeeded(true);
         if (typeof showToast === 'function') {
           showToast('Đã đánh dấu tất cả thông báo là đã đọc', 'success');
         }
@@ -5487,22 +5732,19 @@
       }
 
       function clearReadProfileNotifs() {
-        let notifs = getStoredProfileNotifications();
+        const notifs = getStoredProfileNotifications();
         const readNotifs = notifs.filter(n => n.read || n.isRead);
         const unreadOnly = notifs.filter(n => !n.read && !n.isRead);
         if (unreadOnly.length === notifs.length) {
-          if (typeof showToast === 'function') showToast('Không có thông báo đã đọc nào để xóa', 'info');
+          if (typeof showToast === 'function') showToast('Không có thông báo đã đọc nào để dọn', 'info');
           return;
         }
         rememberDeletedNotifIds(readNotifs.map(n => n.id || n._id));
         saveStoredProfileNotifications(unreadOnly);
         profileNotifCurrentPage = 1;
-        const panel = document.getElementById('tabPanel');
-        if (panel) {
-          panel.innerHTML = renderProfileNotifications(activeProfileNotifFilter, profileNotifSearchQuery);
-        }
+        syncProfileNotifPanelIfNeeded(true);
         if (typeof showToast === 'function') {
-          showToast('Đã dọn dẹp các thông báo đã đọc', 'success');
+          showToast(`Đã dọn ${readNotifs.length} thông báo đã đọc`, 'success');
         }
         const token = localStorage.getItem('cinestream_token');
         if (token && readNotifs.length) {
@@ -5516,63 +5758,68 @@
       }
 
       // ─── ENTERPRISE NOTIFICATION DETAIL MODAL ───
+      function _onPncModalKeydown(e) {
+        if (e.key === 'Escape') closeProfileNotifDetail();
+      }
+
       function openProfileNotifDetail(id) {
-        let notifs = getStoredProfileNotifications();
-        const item = notifs.find(n => (n.id == id || n._id == id));
+        const sid = String(id || '');
+        const notifs = getStoredProfileNotifications();
+        const item = notifs.find(n => String(n.id || n._id || '') === sid);
         if (!item) return;
 
-        // Auto mark as read
-        if (!item.read) {
+        // Auto mark as read & sync UI immediately
+        if (!item.read && !item.isRead) {
           item.read = true;
           item.isRead = true;
-          try { localStorage.setItem(`ap_toast_seen_${id}`, 'true'); } catch (e) { }
+          _pncPendingReadOps.set(sid, { read: true, ts: Date.now() });
+          try { localStorage.setItem(`ap_toast_seen_${sid}`, 'true'); } catch (e) { }
           saveStoredProfileNotifications(notifs);
-          updateProfileNotifBadge();
-          const cardEl = document.getElementById(`notif-card-${id}`);
-          if (cardEl) {
-            cardEl.classList.remove('unread');
-            cardEl.classList.add('read');
-            const pulse = cardEl.querySelector('.notif-card-pulse');
-            if (pulse) pulse.remove();
-          }
+          syncProfileNotifPanelIfNeeded(true);
           const token = localStorage.getItem('cinestream_token');
           if (token) {
-            fetch(`/api/notifications/${encodeURIComponent(id)}/read`, {
+            fetch(`/api/notifications/${encodeURIComponent(sid)}/read`, {
               method: 'PUT',
-              headers: { 'Authorization': 'Bearer ' + token }
+              headers: {
+                'Authorization': 'Bearer ' + token,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ read: true })
             }).catch(() => { });
           }
         }
 
-        const meta = getNotifMeta(item.type);
-        const fullTime = formatNotifFullTime(item.createdAt || item.date);
+        const meta = getNotifMeta(item.type, item.badge_label);
+        const fullTime = formatNotifFullTime(item.createdAt || item.created_at || item.date);
         const notifCode = String(item.id || item._id || '').toUpperCase();
+        const rawDetailId = String(item.id || item._id || '');
+        const safeDetailIdJs = rawDetailId.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
-        let amountHtml = '';
-        if (item.amount) {
+        let amountCellHtml = '';
+        if (item.amount !== undefined && item.amount !== null && item.amount !== '' && Number(item.amount) !== 0) {
           const isPositive = String(item.amount).startsWith('+') || Number(item.amount) > 0;
-          const amtTxt = typeof item.amount === 'number' ? (item.amount > 0 ? `+${item.amount}` : item.amount) : item.amount;
-          amountHtml = `
-            <div class="notif-meta-item">
-              <span class="notif-meta-label">Biến động số dư</span>
-              <span class="notif-meta-val" style="color:${isPositive ? '#22c55e' : '#f59e0b'}; font-size:14px;">${amtTxt} Xu</span>
+          const amtTxt = typeof item.amount === 'number'
+            ? (item.amount > 0 ? `+${item.amount.toLocaleString()}` : item.amount.toLocaleString())
+            : String(item.amount);
+          amountCellHtml = `
+            <div class="pnc-modal-meta-cell">
+              <span class="pnc-modal-meta-k">Biến động số dư</span>
+              <span class="pnc-modal-meta-v"><span class="pnc-num-chip ${isPositive ? 'is-pos' : 'is-neg'}">${_escHtml(amtTxt)} Xu</span></span>
             </div>
           `;
         }
 
-        let ctaBtn = '';
-        if (item.type === 'coin' || item.type === 'reward') {
-          ctaBtn = `<button onclick="closeProfileNotifDetail(); switchTab('shop');" class="btn-primary" style="padding:8px 16px; font-size:12px;">Đến Cửa Hàng VIP</button>`;
-        } else if (item.type === 'shop' || item.type === 'purchase') {
-          ctaBtn = `<button onclick="closeProfileNotifDetail(); switchTab('shop');" class="btn-primary" style="padding:8px 16px; font-size:12px;">Xem Tủ Đồ</button>`;
-        } else if (item.type === 'movie') {
-          ctaBtn = `<a href="/" onclick="closeProfileNotifDetail();" class="btn-primary" style="padding:8px 16px; font-size:12px; text-decoration:none;">Khám Phá Phim Ngay</a>`;
-        } else if (item.type === 'telegram' || item.type === 'community') {
-          const tgHref = (typeof item.link === 'string' && /^https?:\/\//i.test(item.link.trim())) ? item.link.trim() : 'https://t.me/+VsCfrulXuXw1NTE9';
-          ctaBtn = `<a href="${_escHtml(tgHref)}" target="_blank" rel="noopener noreferrer" onclick="closeProfileNotifDetail(); try { if (typeof gtag === 'function') gtag('event', 'telegram_notif_join', { source: 'profile_modal' }); } catch (_) {}" class="btn-primary" style="padding:8px 16px; font-size:12px; text-decoration:none; background:linear-gradient(135deg,#29b6f6 0%,#0088cc 100%); color:#ffffff; border:none;">Tham Gia Nhóm Telegram ↗</a>`;
-        } else if (item.type === 'vip') {
-          ctaBtn = `<button onclick="closeProfileNotifDetail(); openGamificationModal('streak');" class="btn-primary" style="padding:8px 16px; font-size:12px;">Xem Gói VIP</button>`;
-        }
+        const ctaBtn = _buildNotifCta(item, meta, safeDetailIdJs, true);
+        const summaryText = String(item.message || item.content || '').trim();
+        const detailText = String(item.detail || '').trim();
+        const hasDistinctDetail = Boolean(detailText && summaryText && detailText !== summaryText);
+        const mainBodyHtml = _formatNotifTextWithChips(detailText || summaryText || 'Không có thông tin chi tiết.', true);
+        const leadHtml = hasDistinctDetail
+          ? `<div class="pnc-modal-lead">${_formatNotifTextWithChips(summaryText, false)}</div>`
+          : '';
+        const pinHtml = item.is_pinned
+          ? `<span class="pnc-pin-badge"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 3l5 5-3.5 3.5 1.5 5.5-2 2-4.5-4.5L7 20l-1-1 5.5-5.5L7 9l2-2 5.5 1.5L16 3z"/></svg>Ghim</span>`
+          : '';
 
         let modal = document.getElementById('apNotifDetailModal');
         if (!modal) {
@@ -5580,89 +5827,75 @@
           modal.id = 'apNotifDetailModal';
           document.body.appendChild(modal);
         }
-
+        modal.className = 'pnc-modal-overlay';
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
         modal.onclick = (e) => {
           if (e.target === modal) closeProfileNotifDetail();
         };
 
-        const rawDetailId = String(item.id || item._id || '');
-        const safeDetailIdJs = rawDetailId.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-        const safeDetailTitle = _escHtml(item.title || 'Chi tiết thông báo');
-        const safeDetailContent = _escHtml(item.detail || item.content || item.message || 'Không có thông tin chi tiết.');
-        const safeNotifCode = _escHtml(notifCode.slice(-10));
-
         modal.innerHTML = `
-          <div class="notif-modal-box">
-            <!-- Modal Header -->
-            <div class="notif-modal-header">
-              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-                <div class="notif-card-icon" style="background:${meta.iconBg}; border:1px solid ${meta.iconBorder}; color:${meta.iconColor}; width:38px; height:38px;">
-                  ${meta.iconSvg}
-                </div>
-                <div style="min-width:0;">
-                  <span class="notif-tag ${meta.tagClass}">${meta.tag}</span>
-                  <div class="notif-modal-title" style="font-size:15.5px; font-weight:800; color:#ffffff; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                    ${safeDetailTitle}
+          <div class="pnc-modal-box">
+            <div class="pnc-modal-head">
+              <div class="pnc-modal-head-left">
+                <div class="pnc-icon-box is-${meta.tone}" aria-hidden="true">${meta.iconSvg}</div>
+                <div class="pnc-modal-title-wrap">
+                  <div class="pnc-card-badges">
+                    <span class="pnc-badge is-${meta.tone}">${_escHtml(meta.tag)}</span>
+                    ${pinHtml}
                   </div>
+                  <h3 class="pnc-modal-title">${_escHtml(item.title || 'Chi tiết thông báo')}</h3>
                 </div>
               </div>
-              <button class="notif-modal-close" onclick="closeProfileNotifDetail()" aria-label="Đóng" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); width:32px; height:32px; border-radius:9px; color:#cbd5e1; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+              <button type="button" class="pnc-modal-close" onclick="closeProfileNotifDetail()" aria-label="Đóng">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
               </button>
             </div>
 
-            <!-- Modal Body -->
-            <div class="notif-modal-body">
-              <!-- Message Details -->
-              <div class="notif-modal-detail-box" style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:16px;">
-                <div class="notif-modal-detail-label" style="font-size:12px; font-weight:700; color:#94a3b8; text-transform:uppercase; margin-bottom:8px; letter-spacing:0.5px;">Nội dung chi tiết</div>
-                <div class="notif-modal-detail-text" style="font-size:14px; color:#f1f5f9; line-height:1.6; word-break:break-word;">
-                  ${safeDetailContent}
-                </div>
+            <div class="pnc-modal-body">
+              ${leadHtml}
+              <div class="pnc-modal-detail-card">
+                <div class="pnc-modal-section-label">Nội dung chi tiết</div>
+                <div class="pnc-modal-detail-text">${mainBodyHtml}</div>
               </div>
 
-              <!-- Metadata Grid -->
-              <div class="notif-meta-grid">
-                <div class="notif-meta-item">
-                  <span class="notif-meta-label">Thời gian giao dịch</span>
-                  <span class="notif-meta-val">${_escHtml(fullTime)}</span>
+              <div class="pnc-modal-meta">
+                <div class="pnc-modal-meta-cell">
+                  <span class="pnc-modal-meta-k">Thời gian</span>
+                  <span class="pnc-modal-meta-v">${_escHtml(fullTime)}</span>
                 </div>
-                <div class="notif-meta-item">
-                  <span class="notif-meta-label">Loại hoạt động</span>
-                  <span class="notif-meta-val" style="color:${meta.iconColor};">${meta.tag}</span>
+                <div class="pnc-modal-meta-cell">
+                  <span class="pnc-modal-meta-k">Phân loại</span>
+                  <span class="pnc-modal-meta-v">${_escHtml(meta.tag)}</span>
                 </div>
-                ${amountHtml}
-                <div class="notif-meta-item">
-                  <span class="notif-meta-label">Mã giao dịch</span>
-                  <span class="notif-meta-val" style="font-family:monospace; color:#94a3b8;">#${safeNotifCode}</span>
-                </div>
-                <div class="notif-meta-item">
-                  <span class="notif-meta-label">Trạng thái</span>
-                  <span class="notif-meta-val" style="color:#22c55e;">Đã ghi nhận hệ thống</span>
+                ${amountCellHtml}
+                <div class="pnc-modal-meta-cell">
+                  <span class="pnc-modal-meta-k">Mã thông báo</span>
+                  <span class="pnc-modal-meta-v is-mono">#${_escHtml(notifCode.slice(-12))}</span>
                 </div>
               </div>
             </div>
 
-            <!-- Modal Footer -->
-            <div class="notif-modal-footer">
-              <div style="display:flex; align-items:center; gap:8px;">
-                <button onclick="toggleProfileNotifRead('${safeDetailIdJs}'); closeProfileNotifDetail();" class="notif-btn-op" style="padding:7px 12px; font-size:12px;">
-                  Đánh dấu chưa đọc
-                </button>
-              </div>
-              <div style="display:flex; align-items:center; gap:8px;">
+            <div class="pnc-modal-foot">
+              <button type="button" onclick="toggleProfileNotifRead('${safeDetailIdJs}'); closeProfileNotifDetail();" class="pnc-modal-secondary">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><polyline points="3 7 12 13 21 7"/></svg>
+                <span>Đánh dấu chưa đọc</span>
+              </button>
+              <div class="pnc-modal-foot-right">
                 ${ctaBtn}
-                <button onclick="closeProfileNotifDetail()" class="btn-secondary" style="padding:8px 16px; font-size:12px;">Đóng</button>
+                <button type="button" onclick="closeProfileNotifDetail()" class="pnc-modal-secondary">Đóng</button>
               </div>
             </div>
           </div>
         `;
         modal.style.display = 'flex';
+        document.addEventListener('keydown', _onPncModalKeydown);
       }
 
       function closeProfileNotifDetail() {
         const modal = document.getElementById('apNotifDetailModal');
         if (modal) modal.style.display = 'none';
+        document.removeEventListener('keydown', _onPncModalKeydown);
       }
 
       window.openProfileNotifDetail = openProfileNotifDetail;
@@ -7310,6 +7543,11 @@
               if (prevScroll > 0) {
                 requestAnimationFrame(() => window.scrollTo({ top: prevScroll, behavior: 'instant' }));
               }
+            }
+          } else if (currentTab === 'notifications') {
+            // Signature-gated sync: avoids wiping #tabPanel or causing load bounce on cloud profile sync
+            if (typeof syncProfileNotifPanelIfNeeded === 'function') {
+              syncProfileNotifPanelIfNeeded(false);
             }
           } else {
             const prevScroll = window.scrollY;
