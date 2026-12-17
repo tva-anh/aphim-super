@@ -566,6 +566,26 @@ function rememberConvertVHost(host) {
     _aphimConvertV9RequiredHosts.add(host);
 }
 
+// Quét tìm offset MPEG-TS thật (3 sync byte 0x47 liên tiếp tại i, i+188, i+376) sau header PNG giả mạo (188B oncdn.vip / 637B p25.streamvsmov.com)
+function findPngDisguisedTsOffset(u8) {
+    if (!u8 || u8.byteLength < 189) return 0;
+    if (u8[0] !== 0x89 || u8[1] !== 0x50 || u8[2] !== 0x4E || u8[3] !== 0x47) {
+        return 0;
+    }
+    const len = u8.byteLength;
+    const maxScan = Math.min(4096, len - 377);
+    for (let i = 0; i <= maxScan; i++) {
+        if (u8[i] === 0x47 && u8[i + 188] === 0x47 && u8[i + 376] === 0x47) {
+            return i;
+        }
+    }
+    // Fallback cho phân đoạn cuối rất ngắn (< 3 gói TS) có header 188B chuẩn
+    if (len >= 189 && u8[188] === 0x47 && (len < 377 || u8[376] === 0x47)) {
+        return 188;
+    }
+    return 0;
+}
+
 // Quét bóc mặt nạ PNG (0x89 0x50 0x4E 0x47) cho cả 188B oncdn.vip lẫn 637B p25.streamvsmov.com (ArrayBuffer + ArrayBuffer.isView)
 function unmaskPngDisguisedTs(data) {
     if (!data) return data;
@@ -580,23 +600,7 @@ function unmaskPngDisguisedTs(data) {
         return data;
     }
     const len = u8.byteLength;
-    if (len < 189) return data;
-    if (u8[0] !== 0x89 || u8[1] !== 0x50 || u8[2] !== 0x4E || u8[3] !== 0x47) {
-        return data;
-    }
-    // Quét bytes 0..4096 tìm 3 sync byte MPEG-TS liên tiếp 0x47 tại (i, i+188, i+376)
-    const maxScan = Math.min(4096, len - 377);
-    let syncOffset = -1;
-    for (let i = 0; i <= maxScan; i++) {
-        if (u8[i] === 0x47 && u8[i + 188] === 0x47 && u8[i + 376] === 0x47) {
-            syncOffset = i;
-            break;
-        }
-    }
-    // Fallback cho phân đoạn cuối rất ngắn (< 3 gói TS) có header 188B chuẩn
-    if (syncOffset === -1 && len >= 189 && u8[188] === 0x47 && (len < 377 || u8[376] === 0x47)) {
-        syncOffset = 188;
-    }
+    const syncOffset = findPngDisguisedTsOffset(u8);
     if (syncOffset > 0) {
         if (isView) {
             return data.buffer.slice(data.byteOffset + syncOffset, data.byteOffset + len);
@@ -844,7 +848,16 @@ function createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook) {
             const origSuccess = callbacks && callbacks.onSuccess;
             const origError = callbacks && callbacks.onError;
             const origProgress = callbacks && callbacks.onProgress;
-            const isProgressive = Boolean(loadConfig && Number.isFinite(loadConfig.highWaterMark) && loadConfig.highWaterMark > 0);
+            // Chỉ bật chế độ bóc từng chunk (progressive) khi hls.js thực sự bật progressive === true;
+            // hls.js@1.5.20 luôn truyền highWaterMark=65536 kể cả khi progressive:false (XhrLoader), nên KHÔNG chỉ kiểm tra highWaterMark!
+            const isProgressive = Boolean(
+                this._aphimConfig &&
+                this._aphimConfig.progressive === true &&
+                typeof origProgress === 'function' &&
+                loadConfig &&
+                Number.isFinite(loadConfig.highWaterMark) &&
+                loadConfig.highWaterMark > 0
+            );
             const streamUnmasker = isProgressive ? createProgressiveUnmasker() : null;
 
             // Pre-rewrite khi host này đã biết bắt buộc dùng đúng thư mục /convertvX/ đã khớp
@@ -872,6 +885,8 @@ function createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook) {
                             if (cleanChunk && cleanChunk.byteLength > 0) {
                                 origProgress(stats, ctx, cleanChunk, networkDetails);
                             }
+                        } else if (data) {
+                            origProgress(stats, ctx, unmaskPngDisguisedTs(data), networkDetails);
                         } else {
                             origProgress(stats, ctx, data, networkDetails);
                         }
@@ -883,7 +898,8 @@ function createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook) {
                         if (tail && tail.byteLength > 0 && typeof origProgress === 'function') {
                             origProgress(stats, ctx, tail, networkDetails);
                         }
-                    } else if (response && response.data) {
+                    }
+                    if (response && response.data && response.data.byteLength > 0) {
                         response.data = unmaskPngDisguisedTs(response.data);
                     }
                     if (typeof origSuccess === 'function') {
@@ -916,6 +932,8 @@ function createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook) {
                                             if (cleanChunk && cleanChunk.byteLength > 0) {
                                                 origProgress(rStats, rCtx, cleanChunk, rNet);
                                             }
+                                        } else if (rData) {
+                                            origProgress(rStats, rCtx, unmaskPngDisguisedTs(rData), rNet);
                                         } else {
                                             origProgress(rStats, rCtx, rData, rNet);
                                         }
@@ -928,7 +946,8 @@ function createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook) {
                                         if (tail && tail.byteLength > 0 && typeof origProgress === 'function') {
                                             origProgress(retryStats, retryCtx, tail, retryNet);
                                         }
-                                    } else if (response && response.data) {
+                                    }
+                                    if (response && response.data && response.data.byteLength > 0) {
                                         response.data = unmaskPngDisguisedTs(response.data);
                                     }
                                     if (typeof origSuccess === 'function') {
@@ -4690,9 +4709,9 @@ function initializePlayer(episode) {
             }
         });
 
-        // Giữ maxTimeToFirstByteMs chặt (6s) để bắt CDN treo sớm, nhưng cho maxLoadTimeMs 24s
-        // để phân đoạn 4K/VSMov 15-18MB đang tải nhanh không bao giờ bị cắt ngang ở 93%!
-        const fragLoadPolicy = hasAltCdnAtInit
+        // Giữ maxTimeToFirstByteMs chặt (6s) để bắt CDN treo sớm, nhưng với VSMov CF-MISS cho 8.5s + 2 retry
+        // để 1 phân đoạn lạnh trên edge không làm rơi oan sang KKPhim chậm hơn; maxLoadTimeMs 24-28s cho phân đoạn 4K/18MB.
+        const fragLoadPolicy = (hasAltCdnAtInit && !isVsmovPngHls)
             ? {
                 default: {
                     maxTimeToFirstByteMs: 6000,
@@ -4712,11 +4731,11 @@ function initializePlayer(episode) {
             }
             : {
                 default: {
-                    maxTimeToFirstByteMs: 8000,
+                    maxTimeToFirstByteMs: 8500,
                     maxLoadTimeMs: 28000,
                     timeoutRetry: {
                         maxNumRetry: 2,
-                        retryDelayMs: 400,
+                        retryDelayMs: 350,
                         maxRetryDelayMs: 1500
                     },
                     errorRetry: {
