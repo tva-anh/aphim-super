@@ -264,7 +264,34 @@ function sanitizeStreamUrl(rawUrl) {
 function isRefererBlockedHost(rawUrl) {
     try {
         const host = new URL(rawUrl).hostname.toLowerCase();
-        return host === 'twimg.com' || host.endsWith('.twimg.com');
+        return (
+            host === 'twimg.com' ||
+            host.endsWith('.twimg.com') ||
+            host === 'oncdn.vip' ||
+            host.endsWith('.oncdn.vip') ||
+            host === 'tophim.vip' ||
+            host.endsWith('.tophim.vip')
+        );
+    } catch (_) {
+        return false;
+    }
+}
+
+const DIRECT_EDGE_MP4_HOST_RE = /(?:^|\.)(?:r2\.dev|r2\.cloudflarestorage\.com|gettr\.com|b-cdn\.net|bunnycdn\.com|cloudfront\.net|amazonaws\.com|digitaloceanspaces\.com|backblazeb2\.com|cloudflarestream\.com)$|^storage\.googleapis\.com$|^cdn\.aphim\./i;
+
+/**
+ * Xác định các file video trực tiếp (.mp4/.m4v/.webm/.mov/.mkv) trên CDN công khai không chặn Referer
+ * để chuyển hướng 302 thẳng về Edge CDN (tối ưu tốc độ Mobile/TV gấp ~15-20x và giải phóng 100% băng thông VPS).
+ */
+function isDirectEdgeMediaUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return false;
+    if (!/\.(mp4|m4v|webm|mov|mkv)(?:\?|#|$)/i.test(rawUrl)) return false;
+    if (isRefererBlockedHost(rawUrl)) return false;
+    try {
+        const parsed = new URL(rawUrl);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+        const host = parsed.hostname.toLowerCase();
+        return DIRECT_EDGE_MP4_HOST_RE.test(host);
     } catch (_) {
         return false;
     }
@@ -750,15 +777,13 @@ async function handleStreamProxy(req, res) {
 
     const isHead = req.method.toUpperCase() === 'HEAD';
 
-    // ⚡ FAST-PATH CLOUDFLARE R2 / DIRECT MP4 EDGE REDIRECT:
-    // Luôn chuyển hướng 302 thẳng tới Cloudflare R2 Edge CDN cho file MP4/M4V/WEBM/MOV/MKV để không bị lạm dụng ?proxy=1 ép Node.js pipe file hàng GB.
+    // ⚡ FAST-PATH DIRECT EDGE CDN REDIRECT (R2, Gettr, BunnyCDN, CloudFront, S3, B2, GCS...):
+    // Luôn chuyển hướng 302 thẳng tới Edge CDN cho file MP4/M4V/WEBM/MOV/MKV công khai không chặn Referer
+    // để Mobile/TV tải trực tiếp tối đa tốc độ và không ép Node.js VPS pipe file hàng GB.
     // Chỉ cho phép ?proxy=1 khi kèm chữ ký HMAC nội bộ ?psig=<hmac24> hợp lệ.
     const hasAuthorizedInternalProxy =
         req.query.proxy === '1' && verifyDirectProxySig(urlCheck.url, String(req.query.psig || ''));
-    const isDirectEdgeMedia =
-        !hasAuthorizedInternalProxy &&
-        /\.(mp4|m4v|webm|mov|mkv)(?:\?|#|$)/i.test(urlCheck.url) &&
-        /(?:\.r2\.dev|\.r2\.cloudflarestorage\.com|cdn\.aphim\.)/i.test(urlCheck.url);
+    const isDirectEdgeMedia = !hasAuthorizedInternalProxy && isDirectEdgeMediaUrl(urlCheck.url);
 
     if (isDirectEdgeMedia) {
         applyStreamCorsHeaders(req, res);
