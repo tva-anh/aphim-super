@@ -34,9 +34,9 @@
         /* Kích thước thống nhất cho MỌI thẻ (100% GPU transform scale/translate3d, 0 layout thrashing khi lướt) */
         --sc-center-w: clamp(180px, 54vw, 232px);
         --sc-center-h: clamp(282px, 84.5vw, 362px);
-        --sc-side-scale: 0.805;
+        --sc-side-scale: 0.775;
         /* Fallback CSS chính xác 12px/16px trước khi JS ResizeObserver sync tức thì theo track.clientWidth */
-        --sc-side-x: clamp(76px, calc(50vw - 16px - 0.405 * var(--sc-center-w)), 142px);
+        --sc-side-x: clamp(78px, calc(50vw - 16px - 0.390 * var(--sc-center-w)), 146px);
     }
 
     /* Topbar with "Đề xuất" Capsule Pill */
@@ -123,14 +123,13 @@
         contain: layout style;
     }
 
-    /* Khi Physics Spring Engine 120FPS đã khởi chạy: tắt CSS transition để JS rAF chạy liền mạch 0 khựng, 0 handoff */
-    .showcase-3d-card-track.is-physics-ready .showcase-3d-card,
-    .showcase-3d-card-track.is-dragging .showcase-3d-card,
+    /* Khi resize màn hình: tắt transition tức thì để 2 mép 12px khớp ngay không bị trôi */
     .showcase-3d-card-track.is-resizing .showcase-3d-card {
         transition: none !important;
     }
 
-    /* Individual 3D Poster Card: Căn giữa bằng margin âm (0 calc() mỗi frame) + 100% GPU transform & opacity thuần */
+    /* Individual 3D Poster Card: Trả về đúng kiểu lướt gốc thuần CSS GPU Compositor 0.45s cubic-bezier(0.22, 1, 0.36, 1)
+       (chạy hoàn toàn trên GPU Compositor Thread, 0 JS rAF, giữ nguyên 2 mép ngoài thẳng đều 12px) */
     .showcase-3d-card {
         position: absolute;
         top: 50%;
@@ -147,6 +146,9 @@
         backface-visibility: hidden;
         cursor: pointer;
         -webkit-tap-highlight-color: transparent;
+        transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                    opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                    border-color 0.45s ease;
         will-change: transform, opacity;
         background: #0d0f18;
         box-sizing: border-box;
@@ -200,10 +202,10 @@
         border-color: rgba(255, 255, 255, 0.45);
     }
 
-    /* State -2: Far Left */
+    /* State -2: Far Left (giữ visibility hidden như bản gốc để chuyển cảnh gọn gàng) */
     .showcase-3d-card.is-far-left {
-        transform: translate3d(calc(var(--sc-side-x) * -1.40), 0px, 0) perspective(800px) rotateY(15deg) scale(0.62);
-        -webkit-transform: translate3d(calc(var(--sc-side-x) * -1.40), 0px, 0) perspective(800px) rotateY(15deg) scale(0.62);
+        transform: translate3d(calc(var(--sc-side-x) * -1.45), 0px, 0) perspective(800px) rotateY(15deg) scale(0.62);
+        -webkit-transform: translate3d(calc(var(--sc-side-x) * -1.45), 0px, 0) perspective(800px) rotateY(15deg) scale(0.62);
         opacity: 0;
         z-index: 10;
         pointer-events: none;
@@ -211,8 +213,8 @@
 
     /* State +2: Far Right */
     .showcase-3d-card.is-far-right {
-        transform: translate3d(calc(var(--sc-side-x) * 1.40), 0px, 0) perspective(800px) rotateY(-15deg) scale(0.62);
-        -webkit-transform: translate3d(calc(var(--sc-side-x) * 1.40), 0px, 0) perspective(800px) rotateY(-15deg) scale(0.62);
+        transform: translate3d(calc(var(--sc-side-x) * 1.45), 0px, 0) perspective(800px) rotateY(-15deg) scale(0.62);
+        -webkit-transform: translate3d(calc(var(--sc-side-x) * 1.45), 0px, 0) perspective(800px) rotateY(-15deg) scale(0.62);
         opacity: 0;
         z-index: 10;
         pointer-events: none;
@@ -220,7 +222,7 @@
 
     @media (max-width: 480px) {
         #mobile3DShowcaseSection {
-            --sc-side-x: clamp(74px, calc(50vw - 12px - 0.405 * var(--sc-center-w)), 142px);
+            --sc-side-x: clamp(76px, calc(50vw - 12px - 0.390 * var(--sc-center-w)), 146px);
         }
     }
 
@@ -229,7 +231,7 @@
         #mobile3DShowcaseSection {
             --sc-center-w: 176px;
             --sc-center-h: 276px;
-            --sc-side-x: calc(50vw - 12px - 71.3px);
+            --sc-side-x: calc(50vw - 12px - 68.5px);
         }
         .showcase-3d-card {
             border-radius: 20px;
@@ -608,7 +610,7 @@
         height: 6px;
         border-radius: 50%;
         background: rgba(255, 255, 255, 0.24);
-        transition: width 0.15s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.15s ease-out;
+        transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
         cursor: pointer;
     }
 

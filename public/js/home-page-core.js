@@ -2271,22 +2271,13 @@
                         }
 
                         let showcase3DSideX = 95;
-                        let showcase3DDragSpan = 95;
                         let showcase3DTitleMaxW = 310;
                         let showcase3DSuppressClickUntil = 0;
                         let _lastShowcaseGlowKey = '';
                         let _showcaseResizeObserver = null;
-
-                        // Continuous 120FPS Analytical Spring Physics State (0 CSS handoff, 0 offsetWidth reflow, 0 rapid-swipe stutter)
+                        let _showcaseResizeSnapRaf = 0;
                         let scCards = [];
                         let scDots = [];
-                        let scPos = 0;
-                        let scTarget = 0;
-                        let scVel = 0;
-                        let scOmega = 24;
-                        let scSpringRaf = 0;
-                        let scLastTs = 0;
-                        let scActiveIdx = 0;
                         let scDom = null;
 
                         function cacheShowcaseDom() {
@@ -2311,72 +2302,6 @@
                             };
                         }
 
-                        function wrapShowcaseIdx(n, total) {
-                            if (!total) return 0;
-                            return ((Math.round(n) % total) + total) % total;
-                        }
-
-                        // Pure numeric GPU transform renderer: 0 calc(), 0 DOM queries, 0 layout reads, 0 writes on unchanged props
-                        function layoutShowcaseAt(vPos) {
-                            const total = scCards.length;
-                            if (!total) return;
-                            const sideX = showcase3DSideX || 95;
-                            const halfTotal = total / 2;
-
-                            for (let i = 0; i < total; i++) {
-                                const card = scCards[i];
-                                let d = ((i - vPos) % total + total) % total;
-                                if (d > halfTotal) d -= total;
-                                const ad = Math.abs(d);
-
-                                if (ad >= 2.04) {
-                                    if (!card._scHidden) {
-                                        card.style.visibility = 'hidden';
-                                        card.style.opacity = '0';
-                                        card.style.pointerEvents = 'none';
-                                        card.style.zIndex = '0';
-                                        card._scHidden = true;
-                                        card._scZ = 0;
-                                        card._scPe = 'none';
-                                    }
-                                    continue;
-                                }
-
-                                let x, s, ry, op;
-                                if (ad <= 1) {
-                                    x = d * sideX;
-                                    s = 1 - 0.195 * ad;
-                                    ry = -7 * d;
-                                    op = 1 - 0.08 * ad;
-                                } else {
-                                    const t = ad - 1;
-                                    const sign = d > 0 ? 1 : -1;
-                                    x = sign * sideX * (1 + 0.40 * t);
-                                    s = 0.805 - 0.185 * t;
-                                    ry = -sign * (7 + 8 * t);
-                                    op = 0.92 * Math.max(0, 1 - t);
-                                }
-
-                                const z = ad < 0.5 ? 30 : (ad < 1.5 ? 20 : 10);
-                                const pe = ad < 1.35 ? 'auto' : 'none';
-
-                                if (card._scHidden) {
-                                    card.style.visibility = 'visible';
-                                    card._scHidden = false;
-                                }
-                                card.style.transform = `translate3d(${x.toFixed(2)}px,0,0) perspective(800px) rotateY(${ry.toFixed(2)}deg) scale(${s.toFixed(4)})`;
-                                card.style.opacity = op.toFixed(3);
-                                if (card._scZ !== z) {
-                                    card.style.zIndex = String(z);
-                                    card._scZ = z;
-                                }
-                                if (card._scPe !== pe) {
-                                    card.style.pointerEvents = pe;
-                                    card._scPe = pe;
-                                }
-                            }
-                        }
-
                         function syncShowcaseSemanticClasses(activeIdx) {
                             const total = scCards.length;
                             if (!total) return;
@@ -2397,80 +2322,6 @@
                             }
                         }
 
-                        function onShowcaseSpringSettled() {
-                            const total = showcase3DItems.length;
-                            if (!total) return;
-                            const idx = wrapShowcaseIdx(scTarget, total);
-                            showcase3DIndex = idx;
-                            scActiveIdx = idx;
-                            // Re-normalize continuous pos cleanly when idle so floats never grow unbounded
-                            scPos = idx;
-                            scTarget = idx;
-                            syncShowcaseSemanticClasses(idx);
-                            layoutShowcaseAt(idx);
-                            // Chỉ chạy giải mã ảnh lân cận & đổi ambient glow SAU KHI hiệu ứng dừng hẳn -> 0 giật khung hình khi lướt
-                            prewarmShowcaseNeighbors(scCards, idx, total);
-                            const activeCard = scCards[idx];
-                            updateShowcaseAmbientGlow(showcase3DItems[idx], activeCard ? activeCard.querySelector('img') : null);
-                        }
-
-                        function stepShowcaseSpring(ts) {
-                            if (!scLastTs) scLastTs = ts;
-                            const dt = Math.min(0.032, Math.max(0.001, (ts - scLastTs) / 1000));
-                            scLastTs = ts;
-
-                            // Exact analytical critically-damped spring (100% frame-rate independent: 60/90/120/144Hz, 0 overshoot)
-                            const x0 = scPos - scTarget;
-                            const exp = Math.exp(-scOmega * dt);
-                            const newX = (x0 + (scVel + scOmega * x0) * dt) * exp;
-                            const newVel = (scVel - (scVel + scOmega * x0) * scOmega * dt) * exp;
-                            scPos = scTarget + newX;
-                            scVel = newVel;
-
-                            if (Math.abs(newX) < 0.0012 && Math.abs(newVel) < 0.015) {
-                                scPos = scTarget;
-                                scVel = 0;
-                                scSpringRaf = 0;
-                                scLastTs = 0;
-                                onShowcaseSpringSettled();
-                                return;
-                            }
-
-                            layoutShowcaseAt(scPos);
-                            scSpringRaf = requestAnimationFrame(stepShowcaseSpring);
-                        }
-
-                        function springToShowcaseTarget(targetFloat, initialVel, omega = 24) {
-                            const total = showcase3DItems.length;
-                            if (!total) return;
-                            if (!scDom || !scCards.length) cacheShowcaseDom();
-                            if (scDom && scDom.track && !scDom.track.classList.contains('is-physics-ready')) {
-                                scDom.track.classList.add('is-physics-ready');
-                            }
-                            scTarget = Math.round(targetFloat);
-                            scOmega = omega;
-                            if (typeof initialVel === 'number' && !isNaN(initialVel)) {
-                                // Khóa vận tốc cùng hướng đích <= omega * |dist| -> lao nhanh tối đa theo đà ngón tay nhưng TUYỆT ĐỐI 0 vọt lố / 0 giật lùi
-                                const dist = scTarget - scPos;
-                                if (dist * initialVel > 0) {
-                                    const maxNoOvershoot = Math.min(14, scOmega * Math.abs(dist));
-                                    scVel = (initialVel > 0 ? 1 : -1) * Math.min(Math.abs(initialVel), maxNoOvershoot);
-                                } else {
-                                    scVel = 0;
-                                }
-                            }
-                            const nextIdx = wrapShowcaseIdx(scTarget, total);
-                            if (nextIdx !== showcase3DIndex) {
-                                showcase3DIndex = nextIdx;
-                                scActiveIdx = nextIdx;
-                                update3DShowcasePositions({ deferHeavy: true });
-                            }
-                            if (!scSpringRaf) {
-                                scLastTs = 0;
-                                scSpringRaf = requestAnimationFrame(stepShowcaseSpring);
-                            }
-                        }
-
                         function syncShowcase3DMetrics(instantSnap = false) {
                             if (typeof window === 'undefined' || window.innerWidth > 768) return;
                             const section = (scDom && scDom.section) || document.getElementById('mobile3DShowcaseSection');
@@ -2487,20 +2338,26 @@
                                 showcase3DTitleMaxW = titleEl.clientWidth;
                             }
 
-                            // Phép chiếu chính xác cho: translate3d(±sideX, 0, 0) perspective(800px) rotateY(∓7deg) scale(0.805)
-                            const sideScale = 0.805;
+                            // Phép chiếu chính xác cho: translate3d(±sideX, 0, 0) perspective(800px) rotateY(∓7deg) scale(0.775)
+                            // Giữ 2 mép ngoài thẻ phụ luôn sát đều 12.0px với lưới phim & nút Đề xuất
+                            const sideScale = 0.775;
                             const rad = (7 * Math.PI) / 180;
                             const r = (cardW / 2) * sideScale;
                             const outerHalfW = r * Math.cos(rad) * (800 / (800 - r * Math.sin(rad)));
                             const sideX = Math.max(66, Math.min(155, (trackW / 2) - outerHalfW));
 
+                            const prevSideX = showcase3DSideX;
                             showcase3DSideX = sideX;
-                            // Kéo tay 1:1 tuyệt đối đúng bằng cự ly thẻ phụ (sideX ~90px -> tay đi 1px thẻ đi đúng 1px)
-                            showcase3DDragSpan = Math.max(82, Math.min(130, sideX));
-                            section.style.setProperty('--sc-side-x', sideX.toFixed(2) + 'px');
-
-                            if (scCards.length > 0 && track.classList.contains('is-physics-ready')) {
-                                layoutShowcaseAt(scPos);
+                            if (instantSnap && Math.abs(sideX - prevSideX) > 0.25) {
+                                track.classList.add('is-resizing');
+                                section.style.setProperty('--sc-side-x', sideX.toFixed(2) + 'px');
+                                if (_showcaseResizeSnapRaf) cancelAnimationFrame(_showcaseResizeSnapRaf);
+                                _showcaseResizeSnapRaf = requestAnimationFrame(() => {
+                                    _showcaseResizeSnapRaf = 0;
+                                    track.classList.remove('is-resizing');
+                                });
+                            } else {
+                                section.style.setProperty('--sc-side-x', sideX.toFixed(2) + 'px');
                             }
                         }
 
@@ -2557,231 +2414,102 @@
                             }
 
                             cacheShowcaseDom();
-                            track.classList.add('is-physics-ready');
-                            scPos = showcase3DIndex;
-                            scTarget = showcase3DIndex;
-                            scVel = 0;
-
                             syncShowcase3DMetrics(true);
                             if (typeof ResizeObserver !== 'undefined' && !_showcaseResizeObserver) {
                                 _showcaseResizeObserver = new ResizeObserver(() => syncShowcase3DMetrics(true));
                                 _showcaseResizeObserver.observe(track);
                             }
-                            syncShowcaseSemanticClasses(showcase3DIndex);
-                            layoutShowcaseAt(scPos);
                             update3DShowcasePositions({ skipTitleFit: true });
                             start3DAutoPlay();
 
-                            // ============================================================
-                            // CONTINUOUS 120FPS ANALYTICAL SPRING COVERFLOW ENGINE
-                            // - 0 forced layout reflow (0 offsetWidth, 0 clientWidth khi vuốt)
-                            // - 0 CSS-handoff stutter: 1 vòng lặp rAF duy nhất cho kéo + thả + lướt liên thanh
-                            // - Bắt nhịp giữa chừng mượt mà khi vuốt liên tục 3-5 phim liên tiếp
-                            // - Khóa trục ngang/dọc chính xác + chống click nhầm cả khi kéo ngang & cuộn dọc
-                            // ============================================================
+                            // Touch & Swipe Gestures nguyên bản (100% passive:true + thuần GPU CSS transition, không rAF drag)
                             const showcaseSection = document.getElementById('mobile3DShowcaseSection');
                             if (showcaseSection && !showcaseSection.dataset.touchInit) {
                                 showcaseSection.dataset.touchInit = 'true';
-
                                 let startX = 0;
                                 let startY = 0;
-                                let currentDx = 0;
-                                let maxMoveDist = 0;
-                                let dragStartPos = 0;
-                                let gestureBaseTarget = 0;
-                                let axisLock = null; // null | 'x' | 'y'
-                                let isTracking = false;
-                                let hasDragged = false;
-                                let dragRafId = 0;
-                                let moveSamples = []; // Ring window 80ms gần nhất để đo chính xác vận tốc cú vẩy 1 nhịp (kể cả khi chạm giữ rồi mới vẩy)
-
-                                // Lướt 1 nhịp chuẩn mobile: bám tay 1:1 trọn 1 khung phim, kéo lố quá 1 khung có đệm đàn hồi mềm (không nhảy cóc)
-                                const mapSingleSwipeDelta = (dx, dragSpan) => {
-                                    const raw = -dx / dragSpan;
-                                    const absRaw = Math.abs(raw);
-                                    if (absRaw <= 1) return raw;
-                                    return (raw > 0 ? 1 : -1) * (1 + Math.min(0.18, (absRaw - 1) * 0.22));
-                                };
-
-                                const recordSample = (x, t) => {
-                                    moveSamples.push({ x, t });
-                                    if (moveSamples.length > 6) moveSamples.shift();
-                                };
-
-                                const computeFlickVelocity = (now) => {
-                                    if (moveSamples.length < 2) return 0;
-                                    const last = moveSamples[moveSamples.length - 1];
-                                    // Nếu tay đã dừng yên > 95ms trước khi nhấc lên -> không tính là vẩy nhanh
-                                    if (now - last.t > 95) return 0;
-                                    let ref = moveSamples[0];
-                                    for (let i = moveSamples.length - 2; i >= 0; i--) {
-                                        ref = moveSamples[i];
-                                        if (last.t - ref.t >= 24) break;
-                                    }
-                                    const dt = Math.max(8, last.t - ref.t);
-                                    return (last.x - ref.x) / dt; // px/ms
-                                };
+                                let isSwiping = false;
+                                let movedTooFar = false;
 
                                 const isInteractiveControl = (target) => {
                                     if (!target || typeof target.closest !== 'function') return false;
                                     return Boolean(target.closest('.showcase-3d-actions, .showcase-3d-pagination, .showcase-3d-topbar, a, button'));
                                 };
 
-                                const beginGesture = (clientX, clientY, target) => {
-                                    if (showcase3DItems.length <= 1) return false;
-                                    if (isInteractiveControl(target)) return false;
-                                    const now = performance.now();
-                                    isTracking = true;
-                                    hasDragged = false;
-                                    axisLock = null;
-                                    startX = clientX;
-                                    startY = clientY;
-                                    currentDx = 0;
-                                    maxMoveDist = 0;
-                                    moveSamples = [{ x: clientX, t: now }];
-                                    // Bắt dính đúng vị trí thẻ đang bay nếu người dùng chạm giữa chừng (0 nhảy giật)
-                                    gestureBaseTarget = scTarget;
-                                    if (scSpringRaf) {
-                                        cancelAnimationFrame(scSpringRaf);
-                                        scSpringRaf = 0;
-                                        scLastTs = 0;
-                                        scVel = 0;
-                                    }
-                                    dragStartPos = scPos;
-                                    stop3DAutoPlay();
-                                    return true;
-                                };
-
-                                const moveGesture = (clientX, clientY, nativeEvent) => {
-                                    if (!isTracking) return;
-                                    const dx = clientX - startX;
-                                    const dy = clientY - startY;
-                                    maxMoveDist = Math.max(maxMoveDist, Math.abs(dx), Math.abs(dy));
-
-                                    if (!axisLock) {
-                                        if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
-                                        if (Math.abs(dx) > Math.abs(dy) * 1.05) {
-                                            axisLock = 'x';
-                                            hasDragged = true;
-                                            track.classList.add('is-dragging');
-                                            currentDx = dx;
-                                            recordSample(clientX, performance.now());
-                                            scPos = dragStartPos + mapSingleSwipeDelta(dx, showcase3DDragSpan || 95);
-                                            layoutShowcaseAt(scPos);
-                                        } else {
-                                            axisLock = 'y';
-                                            return;
-                                        }
-                                    }
-
-                                    if (axisLock !== 'x') return;
-                                    if (nativeEvent && nativeEvent.cancelable) {
-                                        nativeEvent.preventDefault();
-                                    }
-
-                                    recordSample(clientX, performance.now());
-                                    currentDx = dx;
-
-                                    if (!dragRafId) {
-                                        dragRafId = requestAnimationFrame(() => {
-                                            dragRafId = 0;
-                                            if (isTracking && axisLock === 'x') {
-                                                scPos = dragStartPos + mapSingleSwipeDelta(currentDx, showcase3DDragSpan || 95);
-                                                layoutShowcaseAt(scPos);
-                                            }
-                                        });
-                                    }
-                                };
-
-                                const finishGesture = (cancelled = false) => {
-                                    if (!isTracking) return;
-                                    isTracking = false;
-                                    if (dragRafId) {
-                                        cancelAnimationFrame(dragRafId);
-                                        dragRafId = 0;
-                                    }
-
-                                    const now = performance.now();
-                                    const wasHorizontalDrag = axisLock === 'x' && hasDragged;
-                                    const movedTooFar = maxMoveDist > 10;
-                                    const finalDx = currentDx;
-                                    const vx = computeFlickVelocity(now); // px/ms trong cửa sổ 80ms cuối
-
-                                    axisLock = null;
-                                    hasDragged = false;
-                                    maxMoveDist = 0;
-                                    moveSamples = [];
-
-                                    // Chặn tuyệt đối click nhầm sau cả kéo ngang lẫn cuộn dọc vượt 10px
-                                    if (wasHorizontalDrag || movedTooFar) {
-                                        showcase3DSuppressClickUntil = Date.now() + 260;
-                                    }
-
-                                    if (wasHorizontalDrag) {
-                                        track.classList.remove('is-dragging');
-                                        const dragSpan = showcase3DDragSpan || 95;
-                                        scPos = dragStartPos + mapSingleSwipeDelta(finalDx, dragSpan);
-
-                                        // Lướt 1 nhịp chuẩn mobile: mỗi cú vuốt luôn chuyển đúng ±1 phim (không nhảy cóc qua phim kế)
-                                        const baseIdx = gestureBaseTarget;
-                                        let nextTarget = baseIdx;
-                                        if (!cancelled) {
-                                            const distThreshold = Math.max(20, dragSpan * 0.21);
-                                            const isFastFlick = Math.abs(vx) > 0.16 && Math.abs(finalDx) > 8;
-                                            if (finalDx < -distThreshold || (isFastFlick && vx < -0.16 && finalDx < -8)) {
-                                                nextTarget = baseIdx + 1;
-                                            } else if (finalDx > distThreshold || (isFastFlick && vx > 0.16 && finalDx > 8)) {
-                                                nextTarget = baseIdx - 1;
-                                            }
-                                        }
-
-                                        if (nextTarget !== baseIdx) {
-                                            showcase3DHasInteracted = true;
-                                        }
-
-                                        // Kế thừa vận tốc ngón tay lúc thả vào lò xo giảm chấn tới hạn (0 vọt lố, 0 khựng!)
-                                        const releaseVel = cancelled ? 0 : (-vx / dragSpan) * 1000;
-                                        springToShowcaseTarget(nextTarget, releaseVel, 25);
-                                    } else if (Math.abs(scPos - scTarget) > 0.001) {
-                                        // Nếu người dùng chỉ chạm nhẹ làm dừng lò xo giữa chừng -> tiếp tục đưa về đích mượt mà
-                                        springToShowcaseTarget(scTarget, 0, 24);
-                                    }
-
-                                    start3DAutoPlay();
-                                };
-
-                                // Touch events (mobile thật — passive:false để khóa cuộn dọc chỉ khi đã lock trục ngang)
                                 showcaseSection.addEventListener('touchstart', (e) => {
-                                    if (!e.touches || e.touches.length !== 1) return;
-                                    beginGesture(e.touches[0].clientX, e.touches[0].clientY, e.target);
+                                    if (!e.touches.length) return;
+                                    startX = e.touches[0].clientX;
+                                    startY = e.touches[0].clientY;
+                                    isSwiping = false;
+                                    movedTooFar = false;
+                                    stop3DAutoPlay();
                                 }, { passive: true });
 
                                 showcaseSection.addEventListener('touchmove', (e) => {
-                                    if (!isTracking || !e.touches || !e.touches.length) return;
-                                    moveGesture(e.touches[0].clientX, e.touches[0].clientY, e);
-                                }, { passive: false });
+                                    if (!e.touches.length) return;
+                                    const dx = e.touches[0].clientX - startX;
+                                    const dy = e.touches[0].clientY - startY;
+                                    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                                        movedTooFar = true;
+                                    }
+                                    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+                                        isSwiping = true;
+                                    }
+                                }, { passive: true });
 
-                                showcaseSection.addEventListener('touchend', () => finishGesture(false), { passive: true });
-                                showcaseSection.addEventListener('touchcancel', () => finishGesture(true), { passive: true });
+                                showcaseSection.addEventListener('touchend', (e) => {
+                                    if (isSwiping || movedTooFar) {
+                                        showcase3DSuppressClickUntil = Date.now() + 260;
+                                    }
+                                    if (isSwiping && e.changedTouches.length) {
+                                        const dx = e.changedTouches[0].clientX - startX;
+                                        if (dx < -25) {
+                                            showcase3DHasInteracted = true;
+                                            next3DShowcaseSlide();
+                                        } else if (dx > 25) {
+                                            showcase3DHasInteracted = true;
+                                            prev3DShowcaseSlide();
+                                        }
+                                    }
+                                    isSwiping = false;
+                                    movedTooFar = false;
+                                    start3DAutoPlay();
+                                }, { passive: true });
 
-                                // Mouse drag support trên #showcase3DStage (giúp giả lập mobile trên Chrome DevTools cũng lướt 1:1 mượt như thật)
+                                showcaseSection.addEventListener('touchcancel', () => {
+                                    isSwiping = false;
+                                    movedTooFar = false;
+                                    start3DAutoPlay();
+                                }, { passive: true });
+
+                                // Hỗ trợ kéo chuột đơn giản trên #showcase3DStage (DevTools Mobile) cùng đúng logic gốc
                                 const stageEl = document.getElementById('showcase3DStage');
                                 if (stageEl) {
-                                    let mouseDragging = false;
+                                    let mouseDown = false;
+                                    let mStartX = 0;
+                                    let mStartY = 0;
                                     stageEl.addEventListener('mousedown', (e) => {
                                         if (e.button !== 0 || window.innerWidth > 768) return;
-                                        if (beginGesture(e.clientX, e.clientY, e.target)) {
-                                            mouseDragging = true;
+                                        if (isInteractiveControl(e.target)) return;
+                                        mouseDown = true;
+                                        mStartX = e.clientX;
+                                        mStartY = e.clientY;
+                                        stop3DAutoPlay();
+                                    });
+                                    window.addEventListener('mouseup', (e) => {
+                                        if (!mouseDown) return;
+                                        mouseDown = false;
+                                        const dx = e.clientX - mStartX;
+                                        const dy = e.clientY - mStartY;
+                                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                                            showcase3DSuppressClickUntil = Date.now() + 260;
                                         }
-                                    });
-                                    window.addEventListener('mousemove', (e) => {
-                                        if (!mouseDragging) return;
-                                        moveGesture(e.clientX, e.clientY, e);
-                                    });
-                                    window.addEventListener('mouseup', () => {
-                                        if (!mouseDragging) return;
-                                        mouseDragging = false;
-                                        finishGesture(false);
+                                        if (Math.abs(dx) > 25 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+                                            showcase3DHasInteracted = true;
+                                            if (dx < -25) next3DShowcaseSlide();
+                                            else if (dx > 25) prev3DShowcaseSlide();
+                                        }
+                                        start3DAutoPlay();
                                     });
                                 }
                             }
@@ -2968,15 +2696,11 @@
                                 }
                             }
 
-                            // Cập nhật semantic class ngay để accessibility/test luôn khớp (không gây giật vì is-physics-ready tắt transition)
+                            // Cập nhật 3D class (thuần GPU CSS transition 0.45s cubic-bezier(0.22, 1, 0.36, 1) như bản gốc)
                             syncShowcaseSemanticClasses(showcase3DIndex);
-
-                            // Khi đang lướt lò xo: hoãn decode ảnh & ambient glow tới lúc onShowcaseSpringSettled() -> 120FPS 0 khựng!
-                            if (!opts.deferHeavy) {
-                                prewarmShowcaseNeighbors(cards, showcase3DIndex, total);
-                                const activeCard = cards[showcase3DIndex];
-                                updateShowcaseAmbientGlow(current, activeCard ? activeCard.querySelector('img') : null);
-                            }
+                            prewarmShowcaseNeighbors(cards, showcase3DIndex, total);
+                            const activeCard = cards[showcase3DIndex];
+                            updateShowcaseAmbientGlow(current, activeCard ? activeCard.querySelector('img') : null);
                         }
 
                         window.handle3DCardClick = function (idx) {
@@ -3014,24 +2738,24 @@
                             const total = showcase3DItems.length;
                             if (!total) return;
                             showcase3DHasInteracted = true;
-                            const targetMod = ((idx % total) + total) % total;
-                            const curRounded = Math.round(scPos);
-                            const curMod = wrapShowcaseIdx(curRounded, total);
-                            let delta = (targetMod - curMod + total) % total;
-                            if (delta > total / 2) delta -= total;
-                            springToShowcaseTarget(curRounded + delta, 0, 24);
+                            showcase3DIndex = (idx + total) % total;
+                            update3DShowcasePositions();
                             stop3DAutoPlay();
                             start3DAutoPlay();
                         };
 
                         window.next3DShowcaseSlide = function () {
-                            if (!showcase3DItems.length) return;
-                            springToShowcaseTarget(Math.round(scTarget) + 1, 0, 22);
+                            const total = showcase3DItems.length;
+                            if (!total) return;
+                            showcase3DIndex = (showcase3DIndex + 1) % total;
+                            update3DShowcasePositions();
                         };
 
                         window.prev3DShowcaseSlide = function () {
-                            if (!showcase3DItems.length) return;
-                            springToShowcaseTarget(Math.round(scTarget) - 1, 0, 22);
+                            const total = showcase3DItems.length;
+                            if (!total) return;
+                            showcase3DIndex = (showcase3DIndex - 1 + total) % total;
+                            update3DShowcasePositions();
                         };
 
                         let isShowcaseVisible = true;
