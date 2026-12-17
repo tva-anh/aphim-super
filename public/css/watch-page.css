@@ -1570,28 +1570,62 @@
             #aphim-player-wrapper:-webkit-full-screen,
             #aphim-player-wrapper.aphim-web-fullscreen {
                 position: fixed !important;
+                inset: 0 !important;
                 top: 0 !important;
                 left: 0 !important;
                 right: 0 !important;
                 bottom: 0 !important;
                 width: 100vw !important;
                 height: 100vh !important;
+                height: 100dvh !important;
+                min-height: 100dvh !important;
                 max-width: 100vw !important;
-                max-height: 100vh !important;
+                max-height: 100dvh !important;
                 border-radius: 0 !important;
-                z-index: 99999999 !important;
+                z-index: 2147483640 !important;
                 background: #000000 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+
+            /* Belt-and-suspenders: never allow native browser cues to double-render over custom HTML subtitle overlay */
+            #aphim-player-wrapper.aphim-web-fullscreen video::cue,
+            #aphim-player-wrapper:fullscreen video::cue,
+            #aphim-player-wrapper:-webkit-full-screen video::cue {
+                opacity: 0 !important;
+                color: transparent !important;
+                text-shadow: none !important;
+                background: transparent !important;
             }
 
             body.aphim-body-fullscreen {
                 overflow: hidden !important;
+                background: #000000 !important;
+            }
+
+            /* Phá stacking context z-10 của <main> để .aphim-web-fullscreen nằm trên tuyệt đối mọi thành phần trang */
+            body.aphim-body-fullscreen main.watch-main-container,
+            body.aphim-body-fullscreen #watch-main-grid,
+            body.aphim-body-fullscreen #player-and-controls {
+                z-index: auto !important;
+                transform: none !important;
+                filter: none !important;
+                perspective: none !important;
             }
 
             body.aphim-body-fullscreen #bottom-nav,
+            body.aphim-body-fullscreen #mobile-bottom-nav,
             body.aphim-body-fullscreen header,
+            body.aphim-body-fullscreen #sofa-header,
             body.aphim-body-fullscreen #main-header,
             body.aphim-body-fullscreen nav,
-            body.aphim-body-fullscreen .aphim-bottom-nav-container {
+            body.aphim-body-fullscreen .aphim-bottom-nav-container,
+            body.aphim-body-fullscreen .floating-dock-container,
+            body.aphim-body-fullscreen #floatingDockContainer,
+            body.aphim-body-fullscreen .fd-dock,
+            body.aphim-body-fullscreen #aphim-nav-progress,
+            body.aphim-body-fullscreen #catfishBanner,
+            body.aphim-body-fullscreen .catfish-banner {
                 display: none !important;
                 visibility: hidden !important;
                 opacity: 0 !important;
@@ -1605,7 +1639,7 @@
                 border-radius: 0 !important;
                 border: none !important;
                 box-shadow: none !important;
-                z-index: 99999999 !important;
+                z-index: 2147483640 !important;
             }
 
             body.aphim-body-fullscreen .aspect-video {
@@ -3211,29 +3245,31 @@
                 }
             }
 
-            /* Re-enable full layout in fullscreen on mobile devices */
+            /* Re-enable full desktop controls in fullscreen (CHỈ trên Desktop có chuột & màn cao > 540px — KHÔNG bung trên mobile xoay ngang!) */
             :fullscreen #aphim-btn-next,
             :-webkit-full-screen #aphim-btn-next,
             .aphim-web-fullscreen #aphim-btn-next {
                 display: inline-flex !important;
             }
-            :fullscreen #aphim-btn-pip,
-            :-webkit-full-screen #aphim-btn-pip,
-            .aphim-web-fullscreen #aphim-btn-pip {
-                display: inline-flex !important;
-            }
-            :fullscreen #aphim-volume-slider-box,
-            :-webkit-full-screen #aphim-volume-slider-box,
-            .aphim-web-fullscreen #aphim-volume-slider-box {
-                width: 75px !important;
-                overflow: visible !important;
-                display: flex !important;
-                align-items: center !important;
-            }
-            :fullscreen #aphim-volume-slider,
-            :-webkit-full-screen #aphim-volume-slider,
-            .aphim-web-fullscreen #aphim-volume-slider {
-                width: 70px !important;
+            @media (hover: hover) and (pointer: fine) and (min-height: 541px) {
+                :fullscreen #aphim-btn-pip,
+                :-webkit-full-screen #aphim-btn-pip,
+                .aphim-web-fullscreen #aphim-btn-pip {
+                    display: inline-flex !important;
+                }
+                :fullscreen #aphim-volume-slider-box,
+                :-webkit-full-screen #aphim-volume-slider-box,
+                .aphim-web-fullscreen #aphim-volume-slider-box {
+                    width: 75px !important;
+                    overflow: visible !important;
+                    display: flex !important;
+                    align-items: center !important;
+                }
+                :fullscreen #aphim-volume-slider,
+                :-webkit-full-screen #aphim-volume-slider,
+                .aphim-web-fullscreen #aphim-volume-slider {
+                    width: 70px !important;
+                }
             }
 /* Guide Modal Styling - Transparent Rows, High-Contrast White Text, Balanced Spacing & Indentation */
 .guide-modal-card {
@@ -3511,10 +3547,13 @@
     font-size: 12.5px !important;
 }
 
-/* Mobile Fullscreen Support: Cho phép Web Fullscreen mở rộng tràn toàn màn hình chuẩn xác trên Mobile */
-@media (max-width: 768px), screen and (orientation: landscape) and (max-height: 520px) {
+/* Mobile Fullscreen base wrapper rule (chi tiết thanh công cụ mobile landscape đặt cuối file để thắng tuyệt đối cascade) */
+@media (max-width: 768px),
+       (pointer: coarse) and (max-height: 540px),
+       screen and (orientation: landscape) and (max-height: 520px) {
     #aphim-player-wrapper.aphim-web-fullscreen {
         position: fixed !important;
+        inset: 0 !important;
         top: 0 !important;
         left: 0 !important;
         right: 0 !important;
@@ -3522,18 +3561,14 @@
         width: 100vw !important;
         height: 100vh !important;
         height: 100dvh !important;
+        min-height: 100dvh !important;
         max-width: 100vw !important;
         max-height: 100dvh !important;
-        z-index: 99999999 !important;
-        background-color: #000 !important;
+        z-index: 2147483640 !important;
+        background-color: #000000 !important;
         border-radius: 0 !important;
         margin: 0 !important;
         padding: 0 !important;
-    }
-    .aphim-web-fullscreen #aphim-controls {
-        padding-left: max(16px, env(safe-area-inset-left, 16px)) !important;
-        padding-right: max(16px, env(safe-area-inset-right, 16px)) !important;
-        padding-bottom: max(12px, env(safe-area-inset-bottom, 12px)) !important;
     }
 }
 
@@ -8999,5 +9034,123 @@ html.light-mode #reportMovieModalCard .rm-btn-done.report-btn-close {
             pointer-events: none !important;
             transition: opacity 0.35s ease !important;
         }
+    }
+}
+
+/* ========================================================================== */
+/* 📱 MOBILE LANDSCAPE / TOUCH FULLSCREEN CONTROLS — MASTER OVERRIDE          */
+/* Đặt cuối file để thắng tuyệt đối mọi rule desktop/portrait phía trên       */
+/* ========================================================================== */
+#aphim-dual-subtitles-overlay.aphim-sub-hidden,
+#aphim-sub-top:empty,
+#aphim-sub-bottom:empty {
+    display: none !important;
+}
+
+/* Khi thanh công cụ đang mở: tự động nhích phụ đề rời lên trên thanh timeline để không bao giờ đụng thanh tua */
+#aphim-player-wrapper:has(#aphim-controls:not(.aphim-controls-hidden)) #aphim-dual-subtitles-overlay:not(.aphim-sub-pos-top) {
+    transform: translate3d(0, -56px, 0) !important;
+    transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+#aphim-player-wrapper:has(#aphim-controls.aphim-controls-hidden) #aphim-dual-subtitles-overlay:not(.aphim-sub-pos-top) {
+    transform: translate3d(0, 0, 0) !important;
+    transition: transform 180ms ease-out !important;
+}
+
+#aphim-btn-audio #aphim-song-badge {
+    top: -2px !important;
+    right: -4px !important;
+    font-size: 7.5px !important;
+    font-weight: 800 !important;
+    padding: 1.5px 3.5px !important;
+    border-radius: 3.5px !important;
+    line-height: 1 !important;
+}
+
+@media (pointer: coarse) and (max-height: 540px),
+       screen and (orientation: landscape) and (max-height: 520px) {
+    :fullscreen #aphim-volume-slider-box,
+    :-webkit-full-screen #aphim-volume-slider-box,
+    .aphim-web-fullscreen #aphim-volume-slider-box {
+        display: none !important;
+    }
+
+    :fullscreen #aphim-btn-pip,
+    :-webkit-full-screen #aphim-btn-pip,
+    .aphim-web-fullscreen #aphim-btn-pip {
+        display: none !important;
+    }
+
+    :fullscreen #aphim-controls,
+    :-webkit-full-screen #aphim-controls,
+    .aphim-web-fullscreen #aphim-controls {
+        padding-top: 22px !important;
+        padding-left: max(18px, env(safe-area-inset-left, 18px)) !important;
+        padding-right: max(18px, env(safe-area-inset-right, 18px)) !important;
+        padding-bottom: max(10px, env(safe-area-inset-bottom, 10px)) !important;
+        background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.42) 58%, transparent 100%) !important;
+    }
+
+    :fullscreen #aphim-timeline-container,
+    :-webkit-full-screen #aphim-timeline-container,
+    .aphim-web-fullscreen #aphim-timeline-container {
+        height: 18px !important;
+        margin-bottom: 4px !important;
+    }
+
+    :fullscreen #aphim-row-bottom,
+    :-webkit-full-screen #aphim-row-bottom,
+    .aphim-web-fullscreen #aphim-row-bottom {
+        gap: 6px !important;
+        padding: 0 2px !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+    }
+
+    :fullscreen #aphim-left-group,
+    :-webkit-full-screen #aphim-left-group,
+    .aphim-web-fullscreen #aphim-left-group,
+    :fullscreen #aphim-right-group,
+    :-webkit-full-screen #aphim-right-group,
+    .aphim-web-fullscreen #aphim-right-group {
+        gap: 4px !important;
+    }
+
+    :fullscreen #aphim-controls button,
+    :-webkit-full-screen #aphim-controls button,
+    .aphim-web-fullscreen #aphim-controls button,
+    :fullscreen #aphim-controls .aphim-ctrl-btn,
+    :-webkit-full-screen #aphim-controls .aphim-ctrl-btn,
+    .aphim-web-fullscreen #aphim-controls .aphim-ctrl-btn {
+        width: 34px !important;
+        height: 34px !important;
+        min-width: 34px !important;
+        min-height: 34px !important;
+        max-width: 34px !important;
+        max-height: 34px !important;
+        border-radius: 9px !important;
+    }
+
+    :fullscreen #aphim-controls .aphim-btn-icon,
+    :-webkit-full-screen #aphim-controls .aphim-btn-icon,
+    .aphim-web-fullscreen #aphim-controls .aphim-btn-icon,
+    :fullscreen #aphim-controls .aphim-svg-icon-wrap,
+    :-webkit-full-screen #aphim-controls .aphim-svg-icon-wrap,
+    .aphim-web-fullscreen #aphim-controls .aphim-svg-icon-wrap {
+        width: 20px !important;
+        height: 20px !important;
+        min-width: 20px !important;
+        min-height: 20px !important;
+    }
+
+    :fullscreen #aphim-time-wrapper,
+    :-webkit-full-screen #aphim-time-wrapper,
+    .aphim-web-fullscreen #aphim-time-wrapper {
+        display: inline-flex !important;
+        font-size: 12px !important;
+        margin-left: 4px !important;
+        width: auto !important;
+        height: auto !important;
+        overflow: visible !important;
     }
 }

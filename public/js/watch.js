@@ -1967,8 +1967,36 @@ function isVerifiedVietsubServer(server, movie, requestedEpSlug) {
     return true;
 }
 
-// Server tốt nhất: Ưu tiên tuyệt đối Verified Vietsub (R2 > VSMov/ViCDN > Other > KKPhim > OnCDN)
-// > Unverified VSMov > Song Ngữ > Thuyết Minh / Lồng Tiếng (trừ khi URL yêu cầu rõ biến thể khác)
+function isHardsubVietsubServer(server, movie, requestedEpSlug) {
+    if (!isVerifiedVietsubServer(server, movie, requestedEpSlug)) return false;
+    if (server.subtitle_status === 'hardsub' || server.has_hardsub === true) return true;
+    if (server.subtitle_status === 'vtt' || server.has_hardsub === false) return false;
+
+    if (requestedEpSlug && Array.isArray(server.server_data)) {
+        const ep = findEpisodeInServer(server, requestedEpSlug);
+        if (ep) {
+            if (ep.subtitle_status === 'hardsub' || ep.has_hardsub === true) return true;
+            if (ep.subtitle_status === 'vtt' || ep.has_hardsub === false) return false;
+            if (Array.isArray(ep.subtitles) && ep.subtitles.length > 0) return false;
+            const epUrl = String(ep.link_m3u8 || ep.link_embed || '').trim();
+            if (epUrl && getStreamCdnFamily(epUrl) === 'vsmov') return false;
+            return true;
+        }
+    }
+
+    const eps = Array.isArray(server.server_data) ? server.server_data.slice(0, 5) : [];
+    for (const ep of eps) {
+        if (!ep) continue;
+        if (ep.subtitle_status === 'vtt' || ep.has_hardsub === false) return false;
+        if (Array.isArray(ep.subtitles) && ep.subtitles.length > 0) return false;
+        const epUrl = String(ep.link_m3u8 || ep.link_embed || '').trim();
+        if (epUrl && getStreamCdnFamily(epUrl) === 'vsmov' && ep.has_hardsub !== true) return false;
+    }
+    return true;
+}
+
+// Server tốt nhất (Cách A): Ưu tiên tuyệt đối API Hardsub Vietsub sẵn (R2 > ViCDN/Hardsub > Other > KKPhim > OnCDN)
+// > Soft-sub VTT Vietsub dự phòng (VSMov VTT) > Unverified Vietsub > Song Ngữ > Thuyết Minh / Lồng Tiếng
 function pickBestServerIndex(episodes, reqVariant, movie, requestedEpSlug) {
     if (!Array.isArray(episodes) || episodes.length === 0) return 0;
 
@@ -1984,6 +2012,7 @@ function pickBestServerIndex(episodes, reqVariant, movie, requestedEpSlug) {
         const type = getServerTypeTag(s, movie);
         const tier = getServerSpeedTier(s, requestedEpSlug); // 0 (r2) .. 7 (empty)
         const verifiedVietsub = isVerifiedVietsubServer(s, movie, requestedEpSlug);
+        const hardsubVietsub = isHardsubVietsubServer(s, movie, requestedEpSlug);
 
         // Nguồn rỗng hoặc chỉ có embed bị chặn (streamc.xyz) -> luôn thua bất kỳ nguồn chạy được nào
         if (linkQ <= 1 || tier >= 6) {
@@ -2000,14 +2029,16 @@ function pickBestServerIndex(episodes, reqVariant, movie, requestedEpSlug) {
 
         if (reqVariant && reqVariant !== 'vietsub') {
             // URL chủ đích rõ biến thể (-thuyet-minh / -long-tieng / -song-ngu)
-            if (type === reqVariant) score += 400;
-            else if (verifiedVietsub) score += 160;
+            if (type === reqVariant) score += 450;
+            else if (hardsubVietsub) score += 220;
+            else if (verifiedVietsub) score += 150;
             else if (type === 'vietsub') score += 80;
             else if (type === 'song-ngu') score += 50;
             else score += 20;
         } else {
-            // Mặc định vào phim: ưu tiên tuyệt đối Verified Vietsub (+300) > Unverified VSMov (+120) > Song Ngữ (+80) > TM/LT (+40)
-            if (verifiedVietsub) score += 300;
+            // Mặc định vào phim: ưu tiên tuyệt đối Hardsub Vietsub sẵn từ API (+420) > Soft-sub VTT dự phòng (+280) > Unverified (+120) > Song Ngữ (+80) > TM/LT (+40)
+            if (hardsubVietsub) score += 420;
+            else if (verifiedVietsub) score += 280;
             else if (type === 'vietsub') score += 120;
             else if (type === 'song-ngu') score += 80;
             else score += 40;
@@ -2073,13 +2104,16 @@ function resolveServerIndex(episodes, requestedServer, reqVariant, movie, reques
                     const bestByTier = pickBestServerIndex(episodes, sType, movie, requestedEpSlug);
                     const candTier = getServerSpeedTier(sCandidate, requestedEpSlug);
                     const bestTier = getServerSpeedTier(episodes[bestByTier], requestedEpSlug);
-                    candidateIdx = (candTier >= 3 && bestTier <= 1) ? bestByTier : pref.index;
+                    const bestIsHardsub = isHardsubVietsubServer(episodes[bestByTier], movie, requestedEpSlug);
+                    candidateIdx = (candTier >= 3 && bestTier <= 1 && bestIsHardsub) ? bestByTier : pref.index;
                 }
             }
 
             if (candidateIdx >= 0 && candidateIdx < episodes.length) {
                 const candSrv = episodes[candidateIdx];
-                if (allowNonVietsubPref || isVerifiedVietsubServer(candSrv, movie, requestedEpSlug)) {
+                const hasHardsubAvailable = episodes.some(s => isHardsubVietsubServer(s, movie, requestedEpSlug) && serverLinkQuality(s) > 1);
+                const candIsHardsub = isHardsubVietsubServer(candSrv, movie, requestedEpSlug);
+                if (allowNonVietsubPref || (isVerifiedVietsubServer(candSrv, movie, requestedEpSlug) && (!hasHardsubAvailable || candIsHardsub))) {
                     targetIndex = candidateIdx;
                 }
             }
@@ -2763,14 +2797,13 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
                 player && typeof player.readyState === 'number' && !player.paused && player.readyState < 3
             );
 
-            // 🚀 Silent Hot-Upgrade: nếu đang chạy trên KKPhim chậm mà nguồn phụ vừa mang về Tier 0/1 (R2/VSMov/ViCDN)
-            // và khung hình đầu tiên chưa lên HOẶC player đang buffering -> nâng cấp âm thầm ngay!
+            // 🚀 Silent Hot-Upgrade: chỉ nâng cấp âm thầm từ KKPhim sang Tier 0/1 (R2 VIP / ViCDN) khi nguồn đích cũng là Hardsub sẵn (KHÔNG đẩy sang VSMov soft-sub VTT)
             let hotUpgradeIdx = -1;
             if (!_userPickedServer && !variantIntent && prevCdnFamily === 'kkphim' && (!window._aphimFirstFrameRendered || isPlayerCurrentlyBuffering || !_playbackStarted)) {
                 const rankedIdx = pickBestServerIndex(currentMovie.episodes, requestedVariant, currentMovie, epKey);
                 if (rankedIdx >= 0 && rankedIdx < currentMovie.episodes.length && rankedIdx !== prevStillInListIdx) {
                     const rankedTier = getServerSpeedTier(currentMovie.episodes[rankedIdx], epKey);
-                    if (rankedTier <= 1) {
+                    if (rankedTier <= 1 && isHardsubVietsubServer(currentMovie.episodes[rankedIdx], currentMovie, epKey)) {
                         hotUpgradeIdx = rankedIdx;
                     }
                 }
@@ -7626,13 +7659,28 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
         window._aphimSubConfigCache = null;
 
         function clearAndHideSubOverlay() {
+            window._aphimCustomSubOverlayActive = false;
             subTopEl.textContent = '';
             subTopEl.style.display = 'none';
             subBottomEl.textContent = '';
             subBottomEl.style.display = 'none';
-            if (overlayEl) overlayEl.style.display = 'none';
+            if (overlayEl) {
+                overlayEl.style.display = 'none';
+                overlayEl.classList.add('aphim-sub-hidden');
+            }
             if (videoEl._stopSubLoop) videoEl._stopSubLoop();
             if (videoEl._cleanupDualSubListeners) videoEl._cleanupDualSubListeners();
+            // Dọn sạch mọi native <track> đã chèn ở máy chủ VTT trước đó (tránh Persistent Player Shell lưu lại track cũ sang máy chủ hardsub/thuyết minh)
+            try {
+                if (videoEl.textTracks) {
+                    for (let i = 0; i < videoEl.textTracks.length; i++) {
+                        try { videoEl.textTracks[i].mode = 'disabled'; } catch (_) {}
+                    }
+                }
+                videoEl.querySelectorAll('track[data-native-dual="true"]').forEach((el) => {
+                    try { el.remove(); } catch (_) {}
+                });
+            } catch (_) {}
         }
 
         // 🛡️ Phân loại chính xác máy chủ hiện tại (Song Ngữ vs Thuyết Minh/Lồng Tiếng vs Vietsub)
@@ -7711,7 +7759,11 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
             return;
         }
 
-        if (overlayEl) overlayEl.style.display = 'flex';
+        window._aphimCustomSubOverlayActive = true;
+        if (overlayEl) {
+            overlayEl.classList.remove('aphim-sub-hidden');
+            overlayEl.style.display = 'flex';
+        }
 
         const savedSubPos = localStorage.getItem('aphim_sub_pos') || 'bottom';
         if (overlayEl) {
@@ -8146,7 +8198,7 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
                 }
 
                 if (trackEl && trackEl.track) {
-                    trackEl.track.mode = isIosNativeAvPlayer ? 'showing' : 'hidden';
+                    trackEl.track.mode = isIosNativeAvPlayer ? 'showing' : 'disabled';
                 }
             } catch (err) {
                 console.warn('[Sync Native Subtitle Track Error]:', err);
@@ -9670,66 +9722,94 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
         }
     }
 
+    function disableAllNativeTextTracks(vEl) {
+        if (!vEl || !vEl.textTracks) return;
+        for (let i = 0; i < vEl.textTracks.length; i++) {
+            try { vEl.textTracks[i].mode = 'disabled'; } catch (_) {}
+        }
+    }
+
+    function enterWebFullscreenFallback() {
+        if (!wrapper) return;
+        // 🛡️ Luôn tắt sạch toàn bộ native textTracks khi vào Web Fullscreen để KHÔNG BAO GIỜ chồng sub đôi với #aphim-dual-subtitles-overlay
+        disableAllNativeTextTracks(player);
+        wrapper.classList.add('aphim-web-fullscreen');
+        document.body.classList.add('aphim-body-fullscreen');
+        if (typeof window.completeNavProgress === 'function') window.completeNavProgress();
+        isHoveringControls = false;
+        updateFullscreenIcons(true);
+        showControls(2600);
+        if (typeof updateSubResponsiveMetrics === 'function') {
+            setTimeout(updateSubResponsiveMetrics, 80);
+        }
+    }
+
     function enterFullscreen() {
         if (!player || !wrapper) return;
+        if (typeof window.completeNavProgress === 'function') window.completeNavProgress();
 
         // ─── A. MOBILE iOS (iPhone / iPad / Safari): Mở Trình phát Toàn màn hình Native của Apple ───
-        // Chuẩn cơ chế máy người dùng: Tự động xoay ngang, che phủ 100% không bị dính Header / Bottom Nav
+        // 🛡️ TUYỆT ĐỐI KHÔNG bật track.mode = 'showing' trước khi webkitEnterFullscreen() thật sự thành công!
+        // Sự kiện webkitbeginfullscreen bên dưới mới kích hoạt đúng 1 native track nếu có phụ đề rời.
         if (typeof player.webkitEnterFullscreen === 'function') {
-            try {
-                // Kích hoạt track phụ đề Song Ngữ native cho Apple AVPlayer
-                const trackEl = player.querySelector('track[data-native-dual="true"]');
-                let activatedOne = false;
-                if (player.textTracks) {
-                    for (let i = 0; i < player.textTracks.length; i++) {
-                        const t = player.textTracks[i];
-                        if (trackEl && t === trackEl.track && !activatedOne) {
-                            t.mode = 'showing';
-                            activatedOne = true;
-                        } else if (!activatedOne && t.label && t.label.includes('Song Ngữ')) {
-                            t.mode = 'showing';
-                            activatedOne = true;
-                        } else {
-                            try { t.mode = 'disabled'; } catch(e) {}
-                        }
-                    }
-                    if (!activatedOne && trackEl && trackEl.track) {
-                        trackEl.track.mode = 'showing';
-                    }
-                }
-            } catch(e) {}
-
             try {
                 player.webkitEnterFullscreen();
                 updateFullscreenIcons(true);
                 return;
             } catch (err) {
+                disableAllNativeTextTracks(player);
                 console.warn('[APhim] iOS webkitEnterFullscreen error, using web fullscreen fallback:', err);
+                enterWebFullscreenFallback();
+                return;
             }
         }
 
         // ─── B. ANDROID / OTHER MOBILE ───
         if (isMobileDevice()) {
-            if (player.requestFullscreen || player.webkitRequestFullscreen) {
+            const useWrapperNativeFs = Boolean(window._aphimCustomSubOverlayActive);
+            const targetEl = (useWrapperNativeFs && (wrapper.requestFullscreen || wrapper.webkitRequestFullscreen))
+                ? wrapper
+                : ((player.requestFullscreen || player.webkitRequestFullscreen) ? player : wrapper);
+
+            if (targetEl && (targetEl.requestFullscreen || targetEl.webkitRequestFullscreen)) {
                 try {
-                    const req = player.requestFullscreen ? player.requestFullscreen() : player.webkitRequestFullscreen();
-                    if (req && req.catch) req.catch(() => {});
-                    if (screen.orientation && screen.orientation.lock) {
-                        screen.orientation.lock('landscape').catch(() => {});
+                    disableAllNativeTextTracks(player);
+                    const req = targetEl.requestFullscreen ? targetEl.requestFullscreen() : targetEl.webkitRequestFullscreen();
+                    if (req && typeof req.then === 'function') {
+                        req.then(() => {
+                            if (screen.orientation && screen.orientation.lock) {
+                                screen.orientation.lock('landscape').catch(() => {});
+                            }
+                            updateFullscreenIcons(true);
+                            if (typeof updateSubResponsiveMetrics === 'function') {
+                                setTimeout(updateSubResponsiveMetrics, 80);
+                            }
+                        }).catch(() => {
+                            enterWebFullscreenFallback();
+                        });
+                    } else {
+                        if (screen.orientation && screen.orientation.lock) {
+                            screen.orientation.lock('landscape').catch(() => {});
+                        }
+                        updateFullscreenIcons(true);
                     }
-                    updateFullscreenIcons(true);
                     return;
-                } catch(e) {}
+                } catch (e) {
+                    disableAllNativeTextTracks(player);
+                }
             }
+            enterWebFullscreenFallback();
+            return;
         }
 
         // ─── C. DESKTOP / FALLBACK ───
+        disableAllNativeTextTracks(player);
         let nativeSuccess = false;
         try {
             if (wrapper.requestFullscreen) {
                 const req = wrapper.requestFullscreen();
                 nativeSuccess = true;
-                if (req && req.catch) req.catch(() => {});
+                if (req && req.catch) req.catch(() => { enterWebFullscreenFallback(); });
             } else if (wrapper.webkitRequestFullscreen) {
                 wrapper.webkitRequestFullscreen();
                 nativeSuccess = true;
@@ -9740,8 +9820,8 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
         } catch (e) {}
 
         if (!nativeSuccess && !document.fullscreenElement && !document.webkitFullscreenElement) {
-            wrapper.classList.add('aphim-web-fullscreen');
-            document.body.classList.add('aphim-body-fullscreen');
+            enterWebFullscreenFallback();
+            return;
         }
 
         isHoveringControls = false;
@@ -9769,15 +9849,16 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
             document.body.classList.remove('aphim-body-fullscreen');
         }
 
-        // Thoát native browser fullscreen
+        // Thoát native browser fullscreen (chỉ gọi khi document thật sự đang ở native fullscreen để tránh Promise rejection)
         try {
-            if (document.exitFullscreen) {
-                document.exitFullscreen();
-            } else if (document.webkitExitFullscreen) {
+            if (document.fullscreenElement && document.exitFullscreen) {
+                const p = document.exitFullscreen();
+                if (p && p.catch) p.catch(() => {});
+            } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
                 document.webkitExitFullscreen();
-            } else if (document.mozCancelFullScreen) {
+            } else if (document.mozFullScreenElement && document.mozCancelFullScreen) {
                 document.mozCancelFullScreen();
-            } else if (document.msExitFullscreen) {
+            } else if (document.msFullscreenElement && document.msExitFullscreen) {
                 document.msExitFullscreen();
             }
         } catch (e) {}
@@ -9809,6 +9890,7 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
         const handleFsTrigger = (e) => {
             if (e) {
                 e.stopPropagation();
+                if (e.type === 'touchend' && e.cancelable) e.preventDefault();
             }
             const now = Date.now();
             if (now - lastFsTap < 300) return; // Debounce 300ms chống double trigger
@@ -9817,7 +9899,7 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
         };
 
         btnFs.onclick = handleFsTrigger;
-        btnFs.addEventListener('touchend', handleFsTrigger, { passive: true });
+        btnFs.addEventListener('touchend', handleFsTrigger, { passive: false });
     }
 
     const handleFsChange = () => {
@@ -9836,6 +9918,13 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
 
         const isFs = isCurrentlyFullscreen();
         updateFullscreenIcons(isFs);
+        if (isFs && typeof window.completeNavProgress === 'function') {
+            window.completeNavProgress();
+        }
+        // 🛡️ Nếu không ở Apple AVPlayer native fullscreen thì luôn khóa sạch native textTracks (diệt 100% sub chồng đôi)
+        if (!(player && player.webkitDisplayingFullscreen)) {
+            disableAllNativeTextTracks(player);
+        }
         if (!isFs) {
             if (player) {
                 player.controls = false;
@@ -9853,22 +9942,18 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
         }
         isHoveringControls = false;
         showControls(isFs ? 2600 : 2200);
+        if (typeof updateSubResponsiveMetrics === 'function') {
+            setTimeout(updateSubResponsiveMetrics, 80);
+        }
     };
 
-    // Tự động thích ứng toàn màn hình khi người dùng xoay ngang/dọc điện thoại theo cơ chế của máy
+    // Khi người dùng xoay ngang/dọc điện thoại: cập nhật lại căn lề phụ đề & chỉ tự thoát web-fullscreen khi xoay về dọc.
+    // 🛡️ KHÔNG tự gọi enterFullscreen() khi chưa có thao tác chạm (vì iOS/Android từ chối native fullscreen không user-gesture và đẩy sang web-fullscreen lỗi).
     const handleDeviceOrientationChange = () => {
-        if (isMobileDevice() && player && wrapper) {
+        if (isMobileDevice() && wrapper) {
             const isLandscape = window.innerWidth > window.innerHeight;
-            if (isLandscape) {
-                // Khi người dùng xoay ngang máy để xem: tự động mở toàn màn hình mượt mà
-                if (!isCurrentlyFullscreen()) {
-                    enterFullscreen();
-                }
-            } else {
-                // Khi xoay dọc máy lại: tự động thu về giao diện trang web
-                if (isCurrentlyFullscreen() && !document.fullscreenElement && !document.webkitFullscreenElement) {
-                    exitFullscreen();
-                }
+            if (!isLandscape && wrapper.classList.contains('aphim-web-fullscreen') && !document.fullscreenElement && !document.webkitFullscreenElement) {
+                exitFullscreen();
             }
         }
         if (typeof updateSubResponsiveMetrics === 'function') {
@@ -9895,24 +9980,30 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
     if (player) {
         player.addEventListener('webkitbeginfullscreen', () => {
             updateFullscreenIcons(true);
-            // 🌟 Tự động BẬT DUY NHẤT 1 Native Dual Subtitle Track trên Apple AVPlayer (Hình 2)
-            // Triệt tiêu toàn bộ track phụ để tránh spam 2 khung phụ đề
+            // 🌟 Chỉ bật DUY NHẤT 1 Native Subtitle Track trên Apple AVPlayer KHI tập hiện tại thật sự có phụ đề rời
+            // (Hardsub API / Thuyết Minh -> tắt sạch toàn bộ textTracks để không bao giờ sinh chữ thừa)
             try {
                 const trackEl = player.querySelector('track[data-native-dual="true"]');
+                const hasValidNativeTrack = Boolean(
+                    window._aphimCustomSubOverlayActive &&
+                    trackEl &&
+                    trackEl.getAttribute('src')
+                );
+                if (!hasValidNativeTrack) {
+                    disableAllNativeTextTracks(player);
+                    return;
+                }
                 let activatedOne = false;
                 for (let i = 0; i < player.textTracks.length; i++) {
                     const t = player.textTracks[i];
-                    if (trackEl && t === trackEl.track && !activatedOne) {
-                        t.mode = 'showing';
-                        activatedOne = true;
-                    } else if (!activatedOne && t.label && t.label.includes('Song Ngữ')) {
+                    if (t === trackEl.track && !activatedOne) {
                         t.mode = 'showing';
                         activatedOne = true;
                     } else {
                         try { t.mode = 'disabled'; } catch(e) {}
                     }
                 }
-                if (!activatedOne && trackEl && trackEl.track) {
+                if (!activatedOne && trackEl.track) {
                     trackEl.track.mode = 'showing';
                 }
             } catch(e) {}
@@ -9921,15 +10012,7 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
             if (player) {
                 player.controls = false;
                 // Ẩn toàn bộ Native Track khi quay về màn hình dọc để custom HTML overlay tiếp quản (chống đè dòng phụ đề trên web)
-                try {
-                    const trackEl = player.querySelector('track[data-native-dual="true"]');
-                    if (trackEl && trackEl.track) {
-                        trackEl.track.mode = 'hidden';
-                    }
-                    for (let i = 0; i < player.textTracks.length; i++) {
-                        try { player.textTracks[i].mode = 'hidden'; } catch(e) {}
-                    }
-                } catch(e) {}
+                disableAllNativeTextTracks(player);
             }
             if (wrapper) wrapper.classList.remove('aphim-web-fullscreen');
             document.body.classList.remove('aphim-body-fullscreen');
@@ -10725,17 +10808,17 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
 
                 setTimeout(() => {
                     try {
-                        const overlayEl = document.getElementById('aphim-dual-subtitles-overlay');
-                        if (overlayEl && overlayEl.style.display !== 'none' && player && player.textTracks) {
-                            for (let i = 0; i < player.textTracks.length; i++) player.textTracks[i].mode = 'hidden';
+                        if (player && player.textTracks && !player.webkitDisplayingFullscreen) {
+                            for (let i = 0; i < player.textTracks.length; i++) player.textTracks[i].mode = 'disabled';
                         }
                     } catch(e) {}
                 }, 300);
                 if (player && player.textTracks && !player._trackAddedListener) {
                     player._trackAddedListener = () => {
-                        const overlayEl = document.getElementById('aphim-dual-subtitles-overlay');
-                        if (overlayEl && overlayEl.style.display !== 'none') {
-                            for (let i = 0; i < player.textTracks.length; i++) player.textTracks[i].mode = 'hidden';
+                        if (!player.webkitDisplayingFullscreen) {
+                            for (let i = 0; i < player.textTracks.length; i++) {
+                                try { player.textTracks[i].mode = 'disabled'; } catch (_) {}
+                            }
                         }
                     };
                     player.textTracks.addEventListener('addtrack', player._trackAddedListener);
@@ -10768,13 +10851,23 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
                         (t.name && t.name.toLowerCase().includes('viet'))
                     ));
                     if (vietIdx !== -1) {
-                        const hasCustomCues = (typeof topCues !== 'undefined' && topCues.length > 0) || (typeof bottomCues !== 'undefined' && bottomCues.length > 0);
-                        if (!hasCustomCues) {
+                        const overlayEl = document.getElementById('aphim-dual-subtitles-overlay');
+                        const hasCustomOverlay = Boolean(
+                            window._aphimCustomSubOverlayActive ||
+                            (episode && Array.isArray(episode.subtitles) && episode.subtitles.length > 0) ||
+                            (overlayEl && overlayEl.style.display !== 'none')
+                        );
+                        if (!hasCustomOverlay) {
                             hls.subtitleTrack = vietIdx;
                             hls.subtitleDisplay = true;
                         } else {
                             hls.subtitleTrack = -1;
                             hls.subtitleDisplay = false;
+                            if (player && player.textTracks && !player.webkitDisplayingFullscreen) {
+                                for (let i = 0; i < player.textTracks.length; i++) {
+                                    try { player.textTracks[i].mode = 'disabled'; } catch (_) {}
+                                }
+                            }
                         }
                     }
                 }

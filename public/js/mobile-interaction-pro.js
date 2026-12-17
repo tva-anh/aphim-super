@@ -230,10 +230,15 @@
             }
 
             const navLink = e.target.closest('a[href^="/"], #showcase3DBtnWatch, #showcase3DBtnInfo, .drawer-pill-btn, .de-cu-card a, .normal-card-item a, .featured-card-item a, .grid-movie-card a');
-            if (navLink && !navLink.hasAttribute('data-no-progress') && !navLink.hasAttribute('data-auth-required')) {
+            if (navLink && !navLink.hasAttribute('data-no-progress') && !navLink.hasAttribute('data-auth-required') && !navLink.hasAttribute('onclick')) {
                 const href = navLink.getAttribute('href');
                 const sameProfile = href && href.startsWith('/profile') && window.location.pathname === '/profile';
-                if (href && !sameProfile && !href.startsWith('#') && !href.includes('javascript:') && !href.includes('logout')) {
+                const isInPageWatchControl = Boolean(
+                    navLink.closest('#main-player-box, #episode-list, #server-list, #watch-episodes-section') ||
+                    (document.body && document.body.classList.contains('page-watch') && href && href.startsWith('/xem-phim/') &&
+                        window.location.pathname.split('/')[2] === href.split('/')[2])
+                );
+                if (href && !sameProfile && !isInPageWatchControl && !href.startsWith('#') && !href.includes('javascript:') && !href.includes('logout')) {
                     triggerNavProgress();
                 }
             }
