@@ -713,9 +713,515 @@ function sanitizeAphimHlsPlaylist(m3u8Text, convertFallbackMap) {
     return out.join('\n') + '\n';
 }
 
-function createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook) {
+const APHIM_PREFETCH_ALLOWED_HOST_RE = /(?:^|\.)(?:streamvsmov\.com|vsmov\.com|oncdn\.vip|vicdn\.cc)$/i;
+const APHIM_PREFETCH_FORBIDDEN_PATH_RE = /\/api\/(?:proxy|stream|bilingual)\//i;
+
+function isEligibleAphimPrefetchUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return false;
+    try {
+        const base = (typeof location !== 'undefined' && location && location.href)
+            ? location.href
+            : 'https://aphim.store/';
+        const parsed = new URL(rawUrl, base);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+        if (APHIM_PREFETCH_FORBIDDEN_PATH_RE.test(parsed.pathname)) return false;
+        return APHIM_PREFETCH_ALLOWED_HOST_RE.test(parsed.hostname);
+    } catch (_) {
+        return false;
+    }
+}
+
+function parseAphimMediaPlaylistSegments(m3u8Text, baseUrl) {
+    if (typeof m3u8Text !== 'string' || !m3u8Text.includes('#EXTINF:')) return [];
+    // Bỏ qua playlist dùng #EXT-X-BYTERANGE (nhiều mảnh dùng chung 1 URL với Range khác nhau)
+    if (m3u8Text.includes('#EXT-X-BYTERANGE')) return [];
+    const lines = m3u8Text.split(/\r?\n/);
+    const urls = [];
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line || !line.startsWith('#EXTINF:')) continue;
+        let j = i + 1;
+        while (j < lines.length) {
+            const next = lines[j].trim();
+            if (!next) { j++; continue; }
+            if (next.startsWith('#')) {
+                if (next.startsWith('#EXTINF:') || next.startsWith('#EXT-X-ENDLIST')) break;
+                j++;
+                continue;
+            }
+            try {
+                urls.push(baseUrl ? new URL(next, baseUrl).href : next);
+            } catch (_) {
+                urls.push(next);
+            }
+            i = j;
+            break;
+        }
+    }
+    return urls;
+}
+
+function isAphimMobileHlsEnv() {
+    if (typeof window === 'undefined') return false;
+    const w = Number(window.innerWidth || 0);
+    if (w > 0 && w <= 850) return true;
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
+    if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+    if (w > 0 && w <= 1024 && typeof window.matchMedia === 'function') {
+        try {
+            if (window.matchMedia('(pointer: coarse)').matches) return true;
+        } catch (_) {}
+    }
+    return false;
+}
+
+class AphimParallelSegmentPrefetcher {
+    constructor(options = {}) {
+        const isMobile = typeof options.isMobile === 'boolean'
+            ? options.isMobile
+            : isAphimMobileHlsEnv();
+        this._isMobile = isMobile;
+        this._windowSize = Math.max(1, Number(options.windowSize) || (isMobile ? 2 : 3));
+        this._maxPoolSize = Math.max(2, Number(options.maxPoolSize) || 4);
+        this._initialDelayMs = Number.isFinite(options.initialDelayMs) ? Math.max(0, options.initialDelayMs) : 120;
+        this._farSeekThreshold = Math.max(2, Number(options.farSeekThreshold) || 4);
+        this._fetch = typeof options.fetch === 'function'
+            ? options.fetch
+            : (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+        this._unmaskFn = typeof options.unmaskFn === 'function' ? options.unmaskFn : unmaskPngDisguisedTs;
+        this._isEligibleUrl = typeof options.isEligibleUrl === 'function' ? options.isEligibleUrl : isEligibleAphimPrefetchUrl;
+        this._navigator = options.navigator || (typeof navigator !== 'undefined' ? navigator : null);
+        this._now = typeof options.now === 'function'
+            ? options.now
+            : () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+        this._convertFallbackMap = options.convertFallbackMap || null;
+
+        this._destroyed = false;
+        this._segmentUrls = [];
+        this._urlToIndex = new Map();
+        this._prefetchedMap = new Map();
+        this._lastActiveIdx = -1;
+        this._windowTimer = null;
+        this._stats = {
+            hitsReady: 0,
+            hitsInFlight: 0,
+            misses: 0,
+            fallbacks: 0,
+            started: 0,
+            completed: 0,
+            failed: 0,
+            evicted: 0,
+            poolResets: 0,
+            skippedNet: 0
+        };
+    }
+
+    _isNetworkConstrained() {
+        const nav = this._navigator;
+        const conn = nav && (nav.connection || nav.mozConnection || nav.webkitConnection);
+        if (!conn) return false;
+        if (conn.saveData === true) return true;
+        const eff = String(conn.effectiveType || '').toLowerCase();
+        return eff === '2g' || eff === 'slow-2g';
+    }
+
+    _clearWindowTimer() {
+        if (this._windowTimer !== null) {
+            clearTimeout(this._windowTimer);
+            this._windowTimer = null;
+        }
+    }
+
+    _countInFlight() {
+        let count = 0;
+        for (const entry of this._prefetchedMap.values()) {
+            if (entry && entry.status === 'pending') count++;
+        }
+        return count;
+    }
+
+    _resolvePrefetchUrl(rawUrl) {
+        if (!rawUrl || !this._convertFallbackMap || this._convertFallbackMap.size === 0) return rawUrl;
+        const preHost = getAphimSegmentHost(rawUrl);
+        if (preHost && _aphimConvertV9RequiredHosts.has(preHost)) {
+            const urlNoQuery = rawUrl.split('?')[0];
+            const fileName = urlNoQuery.substring(urlNoQuery.lastIndexOf('/') + 1);
+            const matchedFolder = this._convertFallbackMap.get(fileName);
+            if (matchedFolder && !rawUrl.includes(`/${matchedFolder}/`)) {
+                return rawUrl.replace(/\/([^\/?#]+\.ts)(\?.*)?$/i, `/${matchedFolder}/$1$2`);
+            }
+        }
+        return rawUrl;
+    }
+
+    setPlaylist(m3u8Text, baseUrl) {
+        if (this._destroyed) return 0;
+        const rawUrls = parseAphimMediaPlaylistSegments(m3u8Text, baseUrl);
+        if (rawUrls.length === 0) {
+            this._segmentUrls = [];
+            this._urlToIndex.clear();
+            this._lastActiveIdx = -1;
+            this.resetPool('empty-playlist');
+            return 0;
+        }
+        const resolvedUrls = rawUrls.map((u) => this._resolvePrefetchUrl(u));
+        const samePlaylist =
+            resolvedUrls.length === this._segmentUrls.length &&
+            resolvedUrls[0] === this._segmentUrls[0] &&
+            resolvedUrls[resolvedUrls.length - 1] === this._segmentUrls[this._segmentUrls.length - 1];
+        if (samePlaylist) return resolvedUrls.length;
+
+        const nextMap = new Map();
+        for (let i = 0; i < resolvedUrls.length; i++) {
+            if (!nextMap.has(resolvedUrls[i])) {
+                nextMap.set(resolvedUrls[i], i);
+            }
+        }
+
+        // Hủy các mảnh prefetch cũ không còn thuộc media playlist mới (ví dụ vừa đổi mức ABR)
+        for (const [url, entry] of this._prefetchedMap.entries()) {
+            if (!nextMap.has(url)) {
+                entry.abortedByPool = true;
+                if (entry.controller) {
+                    try { entry.controller.abort(); } catch (_) {}
+                    entry.controller = null;
+                }
+                entry.data = null;
+                this._prefetchedMap.delete(url);
+                this._stats.evicted++;
+            } else {
+                entry.idx = nextMap.get(url);
+            }
+        }
+
+        this._segmentUrls = resolvedUrls;
+        this._urlToIndex = nextMap;
+        this._lastActiveIdx = -1;
+        this._clearWindowTimer();
+        return resolvedUrls.length;
+    }
+
+    getIndex(url) {
+        if (!url || this._urlToIndex.size === 0) return -1;
+        const idx = this._urlToIndex.get(url);
+        return typeof idx === 'number' ? idx : -1;
+    }
+
+    resetPool(_reason = 'reset') {
+        this._clearWindowTimer();
+        if (this._prefetchedMap.size > 0) {
+            this._stats.poolResets++;
+            for (const entry of this._prefetchedMap.values()) {
+                entry.abortedByPool = true;
+                if (entry.controller) {
+                    try { entry.controller.abort(); } catch (_) {}
+                    entry.controller = null;
+                }
+                entry.data = null;
+            }
+            this._prefetchedMap.clear();
+        }
+    }
+
+    _evictBehind(currentIdx) {
+        if (currentIdx <= 0 || this._prefetchedMap.size === 0) return;
+        for (const [url, entry] of this._prefetchedMap.entries()) {
+            if (entry.consumed) continue;
+            if (entry.idx >= 0 && entry.idx < currentIdx) {
+                entry.abortedByPool = true;
+                if (entry.controller) {
+                    try { entry.controller.abort(); } catch (_) {}
+                    entry.controller = null;
+                }
+                entry.data = null;
+                this._prefetchedMap.delete(url);
+                this._stats.evicted++;
+            }
+        }
+    }
+
+    _enforceMaxPool(anchorIdx) {
+        while (this._prefetchedMap.size >= this._maxPoolSize) {
+            let victimUrl = null;
+            // Ưu tiên 1: mảnh nằm ngoài cửa sổ [anchorIdx .. anchorIdx + windowSize] (không đang được consumer chờ)
+            for (const [url, entry] of this._prefetchedMap.entries()) {
+                if (entry.consumed) continue;
+                const inWindow = anchorIdx >= 0 && entry.idx >= anchorIdx && entry.idx <= anchorIdx + this._windowSize;
+                if (!inWindow) {
+                    victimUrl = url;
+                    break;
+                }
+            }
+            // Ưu tiên 2: mảnh ready cũ nhất theo thứ tự LRU của Map
+            if (!victimUrl) {
+                for (const [url, entry] of this._prefetchedMap.entries()) {
+                    if (!entry.consumed && entry.status === 'ready') {
+                        victimUrl = url;
+                        break;
+                    }
+                }
+            }
+            if (!victimUrl) return false;
+            const victim = this._prefetchedMap.get(victimUrl);
+            if (victim) {
+                victim.abortedByPool = true;
+                if (victim.controller) {
+                    try { victim.controller.abort(); } catch (_) {}
+                    victim.controller = null;
+                }
+                victim.data = null;
+            }
+            this._prefetchedMap.delete(victimUrl);
+            this._stats.evicted++;
+        }
+        return true;
+    }
+
+    _startPrefetch(url, idx) {
+        if (this._destroyed || !this._fetch || !url) return false;
+        if (this._prefetchedMap.has(url)) return false;
+        if (!this._isEligibleUrl(url)) return false;
+        if (this._isNetworkConstrained()) {
+            this._stats.skippedNet++;
+            return false;
+        }
+        if (this._countInFlight() >= this._windowSize) return false;
+        const anchor = this._lastActiveIdx >= 0 ? this._lastActiveIdx : idx;
+        if (!this._enforceMaxPool(anchor)) return false;
+
+        const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        const startAt = this._now();
+        const entry = {
+            url,
+            idx,
+            status: 'pending',
+            controller: ctrl,
+            data: null,
+            byteLength: 0,
+            startAt,
+            firstAt: 0,
+            endAt: 0,
+            abortedByPool: false,
+            consumed: false,
+            promise: null
+        };
+        this._prefetchedMap.set(url, entry);
+        this._stats.started++;
+
+        const fetchOpts = {
+            method: 'GET',
+            mode: 'cors',
+            credentials: 'omit',
+            priority: 'low'
+        };
+        if (ctrl) fetchOpts.signal = ctrl.signal;
+
+        entry.promise = Promise.resolve()
+            .then(() => this._fetch(url, fetchOpts))
+            .then((res) => {
+                if (!res || !res.ok) {
+                    throw new Error(`Prefetch HTTP ${res ? res.status : 0}`);
+                }
+                entry.firstAt = this._now();
+                return res.arrayBuffer();
+            })
+            .then((rawBuf) => {
+                if (this._destroyed || entry.abortedByPool) {
+                    throw new Error('Prefetch aborted');
+                }
+                if (!rawBuf || rawBuf.byteLength <= 0) {
+                    throw new Error('Prefetch empty payload');
+                }
+                const cleanData = this._unmaskFn ? this._unmaskFn(rawBuf) : rawBuf;
+                const byteLen = (cleanData && typeof cleanData.byteLength === 'number')
+                    ? cleanData.byteLength
+                    : rawBuf.byteLength;
+                entry.data = cleanData;
+                entry.byteLength = byteLen;
+                entry.endAt = this._now();
+                if (!entry.firstAt) entry.firstAt = entry.endAt;
+                entry.status = 'ready';
+                entry.controller = null;
+                this._stats.completed++;
+                if (!entry.consumed && this._lastActiveIdx >= 0 && entry.idx < this._lastActiveIdx) {
+                    entry.data = null;
+                    if (this._prefetchedMap.get(url) === entry) {
+                        this._prefetchedMap.delete(url);
+                    }
+                    this._stats.evicted++;
+                }
+                return entry;
+            })
+            .catch((err) => {
+                entry.status = 'error';
+                entry.controller = null;
+                entry.data = null;
+                if (this._prefetchedMap.get(url) === entry) {
+                    this._prefetchedMap.delete(url);
+                }
+                if (!entry.abortedByPool && !this._destroyed) {
+                    this._stats.failed++;
+                }
+                throw err;
+            });
+        // Ngăn UnhandledPromiseRejection nếu prefetch nền gặp lỗi trước khi hls.js hỏi tới
+        entry.promise.catch(() => {});
+        return true;
+    }
+
+    ensureWindow(anchorIdx, { delayMs = 0 } = {}) {
+        if (this._destroyed || anchorIdx < 0 || this._segmentUrls.length === 0) return;
+        if (this._isNetworkConstrained()) {
+            this._stats.skippedNet++;
+            return;
+        }
+        const runNow = () => {
+            this._windowTimer = null;
+            if (this._destroyed) return;
+            const curIdx = this._lastActiveIdx >= 0 ? this._lastActiveIdx : anchorIdx;
+            this._evictBehind(curIdx);
+            for (let offset = 1; offset <= this._windowSize; offset++) {
+                const targetIdx = curIdx + offset;
+                if (targetIdx >= this._segmentUrls.length) break;
+                const targetUrl = this._segmentUrls[targetIdx];
+                this._startPrefetch(targetUrl, targetIdx);
+            }
+        };
+        this._clearWindowTimer();
+        if (delayMs > 0) {
+            this._windowTimer = setTimeout(runNow, delayMs);
+        } else {
+            runNow();
+        }
+    }
+
+    onFragmentRequested(url) {
+        if (this._destroyed || !url || this._segmentUrls.length === 0) {
+            return { idx: -1, entry: null };
+        }
+        const idx = this.getIndex(url);
+        const prevIdx = this._lastActiveIdx;
+        if (idx >= 0 && prevIdx >= 0 && Math.abs(idx - prevIdx) > this._farSeekThreshold) {
+            this.resetPool('far-seek');
+        }
+        if (idx >= 0) {
+            this._lastActiveIdx = idx;
+            this._evictBehind(idx);
+        }
+
+        let entry = this._prefetchedMap.get(url) || null;
+        if (entry) {
+            if (entry.status === 'ready' && entry.data) {
+                entry.consumed = true;
+                this._prefetchedMap.delete(url);
+                this._stats.hitsReady++;
+            } else if (entry.status === 'pending' && entry.promise) {
+                entry.consumed = true;
+                this._stats.hitsInFlight++;
+            } else {
+                this._prefetchedMap.delete(url);
+                entry = null;
+            }
+        } else if (idx >= 0) {
+            this._stats.misses++;
+        }
+
+        if (idx >= 0) {
+            const isFirstOrSeek = prevIdx === -1 || Math.abs(idx - prevIdx) > 1;
+            const isReadyHit = Boolean(entry && entry.status === 'ready');
+            // Mảnh đầu tiên / vừa tua xong chờ 120ms để không tranh băng thông của mảnh đang tải!
+            const delayMs = (!isReadyHit && isFirstOrSeek) ? this._initialDelayMs : 0;
+            this.ensureWindow(idx, { delayMs });
+        }
+
+        return { idx, entry };
+    }
+
+    releaseConsumed(url, entry) {
+        if (entry && this._prefetchedMap.get(url) === entry) {
+            this._prefetchedMap.delete(url);
+        }
+        if (entry) {
+            entry.data = null;
+        }
+    }
+
+    recordFallback() {
+        this._stats.fallbacks++;
+    }
+
+    getStats() {
+        return {
+            ...this._stats,
+            poolSize: this._prefetchedMap.size,
+            inFlight: this._countInFlight(),
+            playlistLength: this._segmentUrls.length,
+            windowSize: this._windowSize,
+            maxPoolSize: this._maxPoolSize,
+            lastActiveIdx: this._lastActiveIdx,
+            destroyed: this._destroyed
+        };
+    }
+
+    destroy() {
+        if (this._destroyed) return;
+        this._destroyed = true;
+        this.resetPool('destroy');
+        this._segmentUrls = [];
+        this._urlToIndex.clear();
+        this._lastActiveIdx = -1;
+    }
+}
+
+function createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook, options = {}) {
     const DefaultBaseLoader = HlsCtor && HlsCtor.DefaultConfig && HlsCtor.DefaultConfig.loader;
     if (typeof DefaultBaseLoader !== 'function') return {};
+
+    const prefetcher = options && options.disablePrefetch
+        ? null
+        : new AphimParallelSegmentPrefetcher(Object.assign({}, options, { convertFallbackMap }));
+
+    function populateHandoffStats(targetStats, byteLen, handoffStart, entry, wasReadyHit) {
+        const now = prefetcher ? prefetcher._now() : performance.now();
+        const stats = targetStats || {
+            aborted: false,
+            loaded: 0,
+            retry: 0,
+            total: 0,
+            chunkCount: 0,
+            bwEstimate: 0,
+            loading: { start: 0, first: 0, end: 0 },
+            parsing: { start: 0, end: 0 },
+            buffering: { start: 0, first: 0, end: 0 }
+        };
+        const startTs = handoffStart;
+        const firstTs = wasReadyHit
+            ? startTs + 1
+            : Math.max(startTs, (entry && entry.firstAt) ? entry.firstAt : startTs);
+        const endTs = Math.max(firstTs + 1, now);
+        const realNetMs = (entry && entry.endAt > entry.startAt)
+            ? Math.max(1, entry.endAt - entry.startAt)
+            : Math.max(1, endTs - startTs);
+        const rawBitsPerSec = Math.round((byteLen * 8000) / realNetMs);
+        const bwEstimate = wasReadyHit ? Math.max(2500000, rawBitsPerSec) : Math.max(250000, rawBitsPerSec);
+
+        stats.aborted = false;
+        stats.loaded = byteLen;
+        stats.total = byteLen;
+        stats.chunkCount = 1;
+        stats.retry = 0;
+        stats.bwEstimate = bwEstimate;
+        stats.trequest = startTs;
+        stats.tfirst = firstTs;
+        stats.tload = endTs;
+        if (!stats.loading) stats.loading = { start: 0, first: 0, end: 0 };
+        stats.loading.start = startTs;
+        stats.loading.first = firstTs;
+        stats.loading.end = endTs;
+        if (!stats.parsing) stats.parsing = { start: 0, end: 0 };
+        if (!stats.buffering) stats.buffering = { start: 0, first: 0, end: 0 };
+        return stats;
+    }
 
     function mergeU8Chunks(chunks, totalLen) {
         if (chunks.length === 1) return chunks[0];
@@ -804,6 +1310,10 @@ function createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook) {
                 onSuccess: (response, stats, ctx, networkDetails) => {
                     if (response && typeof response.data === 'string' && response.data.includes('#EXTINF:')) {
                         response.data = sanitizeAphimHlsPlaylist(response.data, convertFallbackMap);
+                        if (prefetcher) {
+                            const playlistBaseUrl = (response && response.url) || (ctx && ctx.url) || (context && context.url) || '';
+                            try { prefetcher.setPlaylist(response.data, playlistBaseUrl); } catch (_) {}
+                        }
                     }
                     if (typeof origSuccess === 'function') origSuccess(response, stats, ctx, networkDetails);
                 }
@@ -819,9 +1329,17 @@ function createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook) {
             this._InnerCtor = InnerCtor;
             this._inner = new InnerCtor(config);
             this._aphimRetryLoader = null;
+            this._aphimHandoffActive = false;
+            this._aphimHandoffAborted = false;
+            this._aphimDestroyed = false;
+            this._aphimHandoffContext = null;
+            this._aphimHandoffCallbacks = null;
         }
         get stats() { return this._aphimRetryLoader ? this._aphimRetryLoader.stats : (this._inner ? this._inner.stats : null); }
-        get context() { return this._aphimRetryLoader ? this._aphimRetryLoader.context : (this._inner ? this._inner.context : null); }
+        get context() {
+            if (this._aphimHandoffContext) return this._aphimHandoffContext;
+            return this._aphimRetryLoader ? this._aphimRetryLoader.context : (this._inner ? this._inner.context : null);
+        }
         getCacheAge() {
             const active = this._aphimRetryLoader || this._inner;
             return active && typeof active.getCacheAge === 'function' ? active.getCacheAge() : null;
@@ -831,12 +1349,31 @@ function createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook) {
             return active && typeof active.getResponseHeader === 'function' ? active.getResponseHeader(name) : null;
         }
         abort() {
+            if (this._aphimHandoffActive) {
+                this._aphimHandoffAborted = true;
+                this._aphimHandoffActive = false;
+                const st = this.stats;
+                if (st) st.aborted = true;
+                const cb = this._aphimHandoffCallbacks;
+                const ctx = this._aphimHandoffContext;
+                this._aphimHandoffCallbacks = null;
+                this._aphimHandoffContext = null;
+                if (cb && typeof cb.onAbort === 'function') {
+                    try { cb.onAbort(st, ctx, null); } catch (_) {}
+                }
+                return;
+            }
             if (this._aphimRetryLoader) {
                 try { this._aphimRetryLoader.abort(); } catch (_) {}
             }
             if (this._inner && typeof this._inner.abort === 'function') this._inner.abort();
         }
         destroy() {
+            this._aphimDestroyed = true;
+            this._aphimHandoffAborted = true;
+            this._aphimHandoffActive = false;
+            this._aphimHandoffCallbacks = null;
+            this._aphimHandoffContext = null;
             if (this._aphimRetryLoader) {
                 try { this._aphimRetryLoader.destroy(); } catch (_) {}
                 this._aphimRetryLoader = null;
@@ -874,6 +1411,31 @@ function createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook) {
                 }
             }
 
+            // hls.js@1.5.20 luôn khởi tạo rangeStart: 0, rangeEnd: 0 cho mọi mảnh thường; chỉ có byte-range khi > 0
+            const isByteRangeFrag = Boolean(
+                context && (
+                    (Number.isFinite(context.rangeEnd) && context.rangeEnd > 0) ||
+                    (Number.isFinite(context.rangeStart) && context.rangeStart > 0)
+                )
+            );
+            const canUsePrefetch = Boolean(
+                prefetcher &&
+                !isProgressive &&
+                context &&
+                context.url &&
+                !isByteRangeFrag &&
+                (!context.responseType || context.responseType === 'arraybuffer') &&
+                (!context.frag || context.frag.sn !== 'initSegment')
+            );
+
+            let requestedIdx = -1;
+            let prefetchedEntry = null;
+            if (canUsePrefetch) {
+                const lookup = prefetcher.onFragmentRequested(context.url);
+                requestedIdx = lookup.idx;
+                prefetchedEntry = lookup.entry;
+            }
+
             const wrappedCallbacks = Object.assign({}, callbacks, {
                 onProgress: (stats, ctx, data, networkDetails) => {
                     if (typeof onFragProgressHook === 'function') {
@@ -901,6 +1463,9 @@ function createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook) {
                     }
                     if (response && response.data && response.data.byteLength > 0) {
                         response.data = unmaskPngDisguisedTs(response.data);
+                    }
+                    if (prefetcher && requestedIdx >= 0) {
+                        try { prefetcher.ensureWindow(requestedIdx, { delayMs: 0 }); } catch (_) {}
                     }
                     if (typeof origSuccess === 'function') {
                         origSuccess(response, stats, ctx, networkDetails);
@@ -966,11 +1531,77 @@ function createAphimLoaders(HlsCtor, convertFallbackMap, onFragProgressHook) {
                 }
             });
 
+            // ⚡ Handoff 0ms Zero-Duplicate từ AphimParallelSegmentPrefetcher (ready hoặc in-flight Promise)
+            if (prefetchedEntry) {
+                const handoffStart = prefetcher._now();
+                const targetUrl = context.url;
+                this._aphimHandoffActive = true;
+                this._aphimHandoffAborted = false;
+                this._aphimHandoffContext = context;
+                this._aphimHandoffCallbacks = callbacks;
+
+                const deliverSuccess = (payloadData, byteLength, entryMeta, wasReadyHit) => {
+                    if (this._aphimHandoffAborted || this._aphimDestroyed) {
+                        prefetcher.releaseConsumed(targetUrl, entryMeta);
+                        return;
+                    }
+                    this._aphimHandoffActive = false;
+                    this._aphimHandoffCallbacks = null;
+                    const stats = populateHandoffStats(this.stats, byteLength, handoffStart, entryMeta, wasReadyHit);
+                    prefetcher.releaseConsumed(targetUrl, entryMeta);
+                    if (typeof onFragProgressHook === 'function') {
+                        try { onFragProgressHook(stats, context); } catch (_) {}
+                    }
+                    if (requestedIdx >= 0) {
+                        try { prefetcher.ensureWindow(requestedIdx, { delayMs: 0 }); } catch (_) {}
+                    }
+                    if (typeof origSuccess === 'function') {
+                        origSuccess({ url: targetUrl, data: payloadData }, stats, context, null);
+                    }
+                };
+
+                if (prefetchedEntry.status === 'ready' && prefetchedEntry.data) {
+                    const readyData = prefetchedEntry.data;
+                    const readyBytes = prefetchedEntry.byteLength || readyData.byteLength || 0;
+                    prefetchedEntry.data = null; // Giải phóng tham chiếu khỏi entry ngay lập tức
+                    Promise.resolve().then(() => {
+                        deliverSuccess(readyData, readyBytes, prefetchedEntry, true);
+                    });
+                    return;
+                }
+
+                if (prefetchedEntry.status === 'pending' && prefetchedEntry.promise) {
+                    prefetchedEntry.promise.then(
+                        (resolvedEntry) => {
+                            const data = resolvedEntry && resolvedEntry.data;
+                            const byteLen = (resolvedEntry && resolvedEntry.byteLength) || (data && data.byteLength) || 0;
+                            if (!data || byteLen <= 0) {
+                                throw new Error('Empty prefetched buffer');
+                            }
+                            deliverSuccess(data, byteLen, resolvedEntry, false);
+                        },
+                        () => {
+                            prefetcher.releaseConsumed(targetUrl, prefetchedEntry);
+                            if (this._aphimHandoffAborted || this._aphimDestroyed || !this._inner) {
+                                return;
+                            }
+                            // Fallback êm ái sang XhrLoader tiêu chuẩn của hls.js nếu prefetch lỗi/bị hủy
+                            this._aphimHandoffActive = false;
+                            this._aphimHandoffCallbacks = null;
+                            this._aphimHandoffContext = null;
+                            prefetcher.recordFallback();
+                            this._inner.load(context, loadConfig, wrappedCallbacks);
+                        }
+                    );
+                    return;
+                }
+            }
+
             this._inner.load(context, loadConfig, wrappedCallbacks);
         }
     }
 
-    return { pLoader: AphimPlaylistLoader, fLoader: AphimFragLoader };
+    return { pLoader: AphimPlaylistLoader, fLoader: AphimFragLoader, prefetcher };
 }
 
 function createAphimFragLoader(HlsCtor, convertFallbackMap, onFragProgressHook) {
@@ -4674,7 +5305,7 @@ function initializePlayer(episode) {
 
     const isM3u8Stream = /\.m3u8(\?|#|$)/i.test(videoUrl) || videoUrl.includes('/api/proxy/m3u8') || videoUrl.includes('/api/bilingual/stream');
     const isDirectMp4 = !isM3u8Stream && (videoUrl.endsWith('.mp4') || videoUrl.includes('.mp4?') || videoUrl.includes('.webm') || videoUrl.includes('/api/stream/'));
-    const isMobileViewportForHls = ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.innerWidth <= 850);
+    const isMobileViewportForHls = isAphimMobileHlsEnv();
 
     // ⚡ INSTANT STARTUP: Khởi tạo HLS + gọi hls.loadSource(videoUrl) NGAY ĐẦU initializePlayer() TRƯỚC KHI dựng HTML controls / phụ đề!
     let earlyHls = null;
@@ -4707,7 +5338,7 @@ function initializePlayer(episode) {
                 earlyHlsProgressState.loadedBytes = stats.loaded;
                 earlyHlsProgressState.lastProgressAt = performance.now();
             }
-        });
+        }, { isMobile: isMobileViewportForHls });
 
         // Giữ maxTimeToFirstByteMs chặt (6s) để bắt CDN treo sớm, nhưng với VSMov CF-MISS cho 8.5s + 2 retry
         // để 1 phân đoạn lạnh trên edge không làm rơi oan sang KKPhim chậm hơn; maxLoadTimeMs 24-28s cho phân đoạn 4K/18MB.
@@ -4753,9 +5384,9 @@ function initializePlayer(episode) {
             lowLatencyMode: false,
             startPosition: resumeStartPosition > 1 ? resumeStartPosition : -1,
             backBufferLength: isMobileViewportForHls ? 20 : 60,
-            maxBufferLength: isMobileViewportForHls ? 14 : 35,
-            maxMaxBufferLength: isMobileViewportForHls ? 28 : 70,
-            maxBufferSize: isMobileViewportForHls ? 45 * 1000 * 1000 : 120 * 1000 * 1000,
+            maxBufferLength: isMobileViewportForHls ? 22 : 45,
+            maxMaxBufferLength: isMobileViewportForHls ? 44 : 90,
+            maxBufferSize: isMobileViewportForHls ? 60 * 1000 * 1000 : 140 * 1000 * 1000,
             maxBufferHole: 0.5,
             highBufferWatchdogPeriod: 1.5,
             nudgeOffset: 0.1,
@@ -4811,6 +5442,18 @@ function initializePlayer(episode) {
         if (aphimLoaders.pLoader) earlyHlsCfg.pLoader = aphimLoaders.pLoader;
         if (aphimLoaders.fLoader) earlyHlsCfg.fLoader = aphimLoaders.fLoader;
         earlyHls = new Hls(earlyHlsCfg);
+        if (aphimLoaders.prefetcher) {
+            earlyHls._aphimPrefetcher = aphimLoaders.prefetcher;
+            window._aphimSegmentPrefetcher = aphimLoaders.prefetcher;
+            const origEarlyDestroy = typeof earlyHls.destroy === 'function' ? earlyHls.destroy.bind(earlyHls) : null;
+            earlyHls.destroy = function () {
+                try { aphimLoaders.prefetcher.destroy(); } catch (_) {}
+                if (window._aphimSegmentPrefetcher === aphimLoaders.prefetcher) {
+                    window._aphimSegmentPrefetcher = null;
+                }
+                return origEarlyDestroy ? origEarlyDestroy() : undefined;
+            };
+        }
         window.hls = earlyHls;
         window.hlsInstance = earlyHls;
         window._activeHlsStreamUrl = normalizedStreamCheck;
@@ -5423,17 +6066,39 @@ function initializePlayer(episode) {
     const bufferingSpinner = document.getElementById('aphim-buffering-spinner');
     let bufferingShowTimer = null;
     let bufferingHideTimer = null;
+    let bufferingRevealRaf = 0;
+    let bufferingSpinnerWanted = false;
     const setBufferingSpinner = (visible, immediate = false) => {
         if (!bufferingSpinner) return;
         if (visible) {
+            // Không bao giờ bật spinner nếu video đã sẵn sàng >= HAVE_FUTURE_DATA và đang chạy trơn tru
+            if (player && player.readyState >= 3 && !player.seeking && !player.paused) {
+                visible = false;
+            }
+        }
+        if (visible) {
+            bufferingSpinnerWanted = true;
             if (bufferingHideTimer) { clearTimeout(bufferingHideTimer); bufferingHideTimer = null; }
             if (bufferingSpinner.style.display === 'flex' && bufferingSpinner.style.opacity === '1') return;
             const revealNow = () => {
                 bufferingShowTimer = null;
-                if (!bufferingSpinner) return;
+                if (!bufferingSpinner || !bufferingSpinnerWanted) return;
+                if (player && player.readyState >= 3 && !player.seeking && !player.paused) {
+                    bufferingSpinnerWanted = false;
+                    return;
+                }
                 bufferingSpinner.style.display = 'flex';
-                requestAnimationFrame(() => {
-                    if (bufferingSpinner) bufferingSpinner.style.opacity = '1';
+                if (bufferingRevealRaf) { cancelAnimationFrame(bufferingRevealRaf); bufferingRevealRaf = 0; }
+                bufferingRevealRaf = requestAnimationFrame(() => {
+                    bufferingRevealRaf = 0;
+                    if (!bufferingSpinner || !bufferingSpinnerWanted) return;
+                    if (player && player.readyState >= 3 && !player.seeking && !player.paused) {
+                        bufferingSpinnerWanted = false;
+                        bufferingSpinner.style.opacity = '0';
+                        bufferingSpinner.style.display = 'none';
+                        return;
+                    }
+                    bufferingSpinner.style.opacity = '1';
                 });
             };
             if (immediate) {
@@ -5444,13 +6109,15 @@ function initializePlayer(episode) {
                 bufferingShowTimer = setTimeout(revealNow, 450);
             }
         } else {
+            bufferingSpinnerWanted = false;
             if (bufferingShowTimer) { clearTimeout(bufferingShowTimer); bufferingShowTimer = null; }
-            if (bufferingSpinner.style.display === 'none') return;
+            if (bufferingRevealRaf) { cancelAnimationFrame(bufferingRevealRaf); bufferingRevealRaf = 0; }
+            if (bufferingSpinner.style.display === 'none' && bufferingSpinner.style.opacity === '0') return;
             bufferingSpinner.style.opacity = '0';
             if (bufferingHideTimer) clearTimeout(bufferingHideTimer);
             bufferingHideTimer = setTimeout(() => {
                 bufferingHideTimer = null;
-                if (bufferingSpinner && bufferingSpinner.style.opacity === '0') {
+                if (bufferingSpinner && !bufferingSpinnerWanted && bufferingSpinner.style.opacity === '0') {
                     bufferingSpinner.style.display = 'none';
                 }
             }, 180);
@@ -9053,6 +9720,9 @@ function initializePlayer(episode) {
             if (startupWatchdogTimer) { clearTimeout(startupWatchdogTimer); startupWatchdogTimer = null; }
             if (frag0ProgressTimer) { clearTimeout(frag0ProgressTimer); frag0ProgressTimer = null; }
             if (waitingStallTimer) { clearTimeout(waitingStallTimer); waitingStallTimer = null; }
+            if (hls && hls._aphimPrefetcher && typeof hls._aphimPrefetcher.destroy === 'function') {
+                try { hls._aphimPrefetcher.destroy(); } catch (_) {}
+            }
         };
         window._aphimCleanupHlsMonitors = clearAllHlsTimers;
 
@@ -9181,6 +9851,9 @@ function initializePlayer(episode) {
                     failoverToAlternateCdn('Đường truyền chậm, tự động chuyển máy chủ mượt hơn...', 'throughput-slow-120kbps');
                     return;
                 }
+            } else if (loadedBytes > 8192 && elapsedMs > 0) {
+                // Mảnh sẵn trong RAM prefetcher hoặc browser cache (<= 50ms) -> đặt lại bộ đếm chậm để không failover oan
+                consecutiveSlowFrags = 0;
             }
         });
 
@@ -9573,10 +10246,19 @@ function initializePlayer(episode) {
         setBufferingSpinner(false);
     });
 
+    player.addEventListener('canplaythrough', () => {
+        setBufferingSpinner(false);
+    });
+
+    let lastSpinnerTimeUpdateCur = -1;
     player.addEventListener('timeupdate', () => {
         const cur = player.currentTime || 0;
-        if (!player.paused && !window._isTvcActive && cur > 0) {
+        const isAdvancing = cur > 0 && cur !== lastSpinnerTimeUpdateCur;
+        lastSpinnerTimeUpdateCur = cur;
+        if (!player.paused && !window._isTvcActive && (isAdvancing || (player.readyState >= 3 && !player.seeking))) {
             setBufferingSpinner(false);
+        }
+        if (!player.paused && !window._isTvcActive && cur > 0) {
             if (!window._aphimFirstFrameRendered) {
                 window._aphimFirstFrameRendered = true;
                 if (hlsTelemetryHooks) hlsTelemetryHooks.onFirstFrame();
@@ -9633,7 +10315,7 @@ function initializePlayer(episode) {
     });
 
     player.addEventListener('waiting', () => {
-        if (!window._isTvcActive && !player.paused) {
+        if (!window._isTvcActive && !player.paused && (player.readyState < 3 || player.seeking)) {
             setBufferingSpinner(true);
         }
         if (waitingStallTimer) clearTimeout(waitingStallTimer);
