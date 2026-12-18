@@ -4015,44 +4015,17 @@ function renderPlayerPlaceholder(episode) {
                     </div>
                 </div>
 
-                <!-- 3D Cinematic Meta — Loading State -->
-                <div style="position: absolute; bottom: 0; left: 0; right: 0; z-index: 20; pointer-events: none;
-                     background: linear-gradient(to top, rgba(5,5,15,0.98) 0%, rgba(5,5,15,0.82) 40%, rgba(5,5,15,0.35) 70%, transparent 100%);
-                     padding: 60px 20px 18px 20px; border-radius: 0 0 12px 12px;">
-                    <div style="perspective: 800px; perspective-origin: 20% 100%;">
-                        <div style="transform: rotateX(0.8deg) rotateY(-0.4deg); transform-style: preserve-3d; display: flex; flex-direction: column; gap: 9px;">
-                            <!-- Badges -->
-                            <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
-                                <span class="badge-aphim-studio" style="display: inline-flex; align-items: center; gap: 5px;
-                                    background: linear-gradient(135deg, #ffe87c 0%, #f59e0b 45%, #b45309 100%);
-                                    color: #0a0c10; font-weight: 900; font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase;
-                                    padding: 3.5px 10px; border-radius: 4px;
-                                    border-top: 1px solid rgba(255,240,120,0.9); border-left: 1px solid rgba(255,240,120,0.6);
-                                    border-right: 1px solid rgba(120,70,0,0.5); border-bottom: 1px solid rgba(120,70,0,0.5);
-                                    box-shadow: 0 1px 0 rgba(255,255,255,0.35) inset, 0 -1px 0 rgba(0,0,0,0.3) inset, 2px 4px 12px rgba(245,158,11,0.55), 0 2px 4px rgba(0,0,0,0.6);
-                                    text-shadow: 0 1px 0 rgba(255,255,255,0.4);">
-                                    <svg width="7" height="7" viewBox="0 0 24 24" fill="currentColor" style="opacity:0.85"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                                    APHIM STUDIO
-                                </span>
-                                <div style="display: inline-flex; align-items: center; gap: 6px;
-                                    background: rgba(10,20,10,0.65); backdrop-filter: blur(8px);
-                                    border: 1px solid rgba(52,211,153,0.45); padding: 3.5px 10px; border-radius: 4px;
-                                    box-shadow: 0 0 10px rgba(52,211,153,0.25), 0 2px 4px rgba(0,0,0,0.5);">
-                                    <span style="width: 6px; height: 6px; border-radius: 50%; background: #34d399; box-shadow: 0 0 6px #34d399; display: inline-block; animation: pulse-cdn 1.4s ease-in-out infinite;"></span>
-                                    <span style="color: #6ee7b7; font-weight: 700; font-size: 9px; letter-spacing: 0.9px; text-transform: uppercase; white-space: nowrap;">CDN LIVE</span>
-                                </div>
-                            </div>
-                            <!-- Title -->
-                            <div style="transform: translateZ(10px);">
-                                <h3 style="margin: 0; padding: 0; font-size: clamp(18px, 2.2vw, 30px); font-weight: 900; letter-spacing: -0.4px; line-height: 1.15;
-                                    background: linear-gradient(135deg, #ffffff 0%, #fde68a 35%, #fbbf24 65%, #ffffff 100%);
-                                    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-                                    filter: drop-shadow(0 2px 16px rgba(251,191,36,0.5)) drop-shadow(0 4px 8px rgba(0,0,0,0.9));">
-                                    Đang tải dữ liệu phim...
-                                </h3>
-                                <p style="margin: 5px 0 0; font-size: 11px; color: rgba(203,213,225,0.7); font-weight: 500; letter-spacing: 0.2px;">Vui lòng chờ trong giây lát để hệ thống khởi tạo trình phát tốc độ cao</p>
-                            </div>
+                <!-- Cinema Minimalist Meta — Loading State -->
+                <div class="player-overlay-meta aphim-ph-meta absolute bottom-0 left-0 right-0 z-20 pointer-events-none">
+                    <div class="aphim-ph-meta-inner">
+                        <div class="aphim-ph-eyebrow-row">
+                            <span class="aphim-ph-pill aphim-ph-pill-live">
+                                <span class="aphim-ph-live-dot"></span>
+                                Đang kết nối máy chủ
+                            </span>
                         </div>
+                        <h3 class="player-movie-title aphim-ph-title">Đang tải dữ liệu phim...</h3>
+                        <p class="aphim-ph-sub">Hệ thống đang khởi tạo trình phát tốc độ cao</p>
                     </div>
                 </div>
             </div>
@@ -4120,92 +4093,21 @@ function renderPlayerPlaceholder(episode) {
                 </div>
             </div>
             
-            <!-- ═══ 3D CINEMATIC PREMIUM META BLOCK (JS version) ═══ -->
-            <div class="player-overlay-meta absolute bottom-0 left-0 right-0 z-20 pointer-events-none"
-                style="background: linear-gradient(to top, rgba(5,5,15,0.98) 0%, rgba(5,5,15,0.82) 40%, rgba(5,5,15,0.35) 70%, transparent 100%); padding: 60px 20px 16px 20px; border-radius: 0 0 12px 12px;">
-                
-                <!-- 3D Perspective Depth Container -->
-                <div style="perspective: 800px; perspective-origin: 20% 100%;">
-                    <div class="player-meta-3d-card" style="transform: rotateX(0.8deg) rotateY(-0.4deg); transform-style: preserve-3d; display: flex; flex-direction: column; gap: 9px;">
-                        
-                        <!-- Row 1: Studio Badge + Quality/Sub Badges -->
-                        <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
-                            
-                            <!-- APHIM STUDIO Badge — 3D Gold Foil -->
-                            <span class="badge-aphim-studio" style="
-                                position: relative;
-                                display: inline-flex; align-items: center; gap: 5px;
-                                background: linear-gradient(135deg, #ffe87c 0%, #f59e0b 45%, #b45309 100%);
-                                color: #0a0c10; font-weight: 900; font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase;
-                                padding: 3.5px 10px; border-radius: 4px;
-                                border-top: 1px solid rgba(255,240,120,0.9); border-left: 1px solid rgba(255,240,120,0.6);
-                                border-right: 1px solid rgba(120,70,0,0.5); border-bottom: 1px solid rgba(120,70,0,0.5);
-                                box-shadow: 0 1px 0 rgba(255,255,255,0.35) inset, 0 -1px 0 rgba(0,0,0,0.3) inset, 2px 4px 12px rgba(245,158,11,0.55), 0 2px 4px rgba(0,0,0,0.6), 4px 6px 16px rgba(0,0,0,0.4);
-                                transform: translateZ(6px); text-shadow: 0 1px 0 rgba(255,255,255,0.4);">
-                                <svg width="7" height="7" viewBox="0 0 24 24" fill="currentColor" style="opacity:0.85"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-                                APHIM STUDIO
-                            </span>
-
-                            <!-- Quality Badge — Glass Blue -->
-                            <span style="
-                                display: inline-flex; align-items: center; gap: 4px;
-                                background: rgba(15,20,40,0.75); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-                                border: 1px solid rgba(99,179,237,0.5); color: #93c5fd; font-weight: 800; font-size: 9px;
-                                letter-spacing: 1.2px; text-transform: uppercase; padding: 3.5px 9px; border-radius: 4px;
-                                box-shadow: 0 0 12px rgba(96,165,250,0.3), 0 2px 4px rgba(0,0,0,0.5), inset 0 1px 0 rgba(147,197,253,0.15);
-                                transform: translateZ(4px);">
-                                <svg width="6" height="6" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/></svg>
-                                ${quality}
-                            </span>
-
-                            <!-- Sub/Dub Badge — Glass Purple -->
-                            <span style="
-                                display: inline-flex; align-items: center; gap: 4px;
-                                background: rgba(40,15,65,0.75); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-                                border: 1px solid rgba(168,85,247,0.55); color: #d8b4fe; font-weight: 800; font-size: 9px;
-                                letter-spacing: 1.2px; text-transform: uppercase; padding: 3.5px 9px; border-radius: 4px;
-                                box-shadow: 0 0 12px rgba(168,85,247,0.35), 0 2px 4px rgba(0,0,0,0.5), inset 0 1px 0 rgba(216,180,254,0.12);
-                                transform: translateZ(4px);">
-                                ${lang}
-                            </span>
-
-                        </div>
-
-                        <!-- Row 2: Movie Title + Episode badge (3D elevated) -->
-                        <div style="transform: translateZ(10px); display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                            
-                            <!-- Movie Title — 3D Gold Gradient Text -->
-                            <h3 class="player-movie-title" style="
-                                margin: 0; padding: 0;
-                                font-size: clamp(16px, 2.2vw, 30px); font-weight: 900; letter-spacing: -0.4px; line-height: 1.15;
-                                background: linear-gradient(135deg, #ffffff 0%, #fde68a 35%, #fbbf24 65%, #ffffff 100%);
-                                -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-                                filter: drop-shadow(0 2px 16px rgba(251,191,36,0.5)) drop-shadow(0 4px 8px rgba(0,0,0,0.9));
-                                max-width: min(70vw, 650px);
-                                overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                                ${movieName}
-                            </h3>
-
-                            ${epName ? `
-                            <!-- Episode Badge — 3D Amber/Red shimmer -->
-                            <span class="badge-ep-name" style="
-                                display: inline-flex; align-items: center; align-self: center; flex-shrink: 0;
-                                background: linear-gradient(135deg, rgba(239,68,68,0.3) 0%, rgba(245,158,11,0.35) 100%);
-                                border: 1px solid rgba(245,158,11,0.7);
-                                color: #fbbf24; font-weight: 900; font-size: clamp(10px, 1.1vw, 13px);
-                                padding: 4px 11px; border-radius: 5px; white-space: nowrap;
-                                box-shadow: 0 0 10px rgba(251,191,36,0.3), 0 2px 6px rgba(0,0,0,0.5);
-                                text-shadow: 0 0 8px rgba(251,191,36,0.7);
-                                line-height: 1; vertical-align: middle;">
-                                ${epName}
-                            </span>
-                            ` : ''}
-
-                        </div>
-
-                    </div><!-- /3d-card -->
-                </div><!-- /perspective -->
-
+            <!-- ═══ CINEMA MINIMALIST META OVERLAY (Netflix x Apple TV+ x YouTube Studio) ═══ -->
+            <div class="player-overlay-meta aphim-ph-meta absolute bottom-0 left-0 right-0 z-20 pointer-events-none">
+                <div class="aphim-ph-meta-inner">
+                    <!-- Row 1: Monochrome Frosted Cinema Spec Strip -->
+                    <div class="aphim-ph-eyebrow-row">
+                        <span class="aphim-ph-pill aphim-ph-pill-quality">${quality}</span>
+                        <span class="aphim-ph-pill aphim-ph-pill-lang">${lang}</span>
+                        ${epName ? `<span class="badge-ep-name aphim-ph-pill aphim-ph-pill-ep">${epName}</span>` : ''}
+                    </div>
+                    <!-- Row 2: Crisp Pure White Cinema Title + Subtle Original Title -->
+                    <div class="aphim-ph-title-row">
+                        <h3 class="player-movie-title aphim-ph-title">${movieName}</h3>
+                        ${currentMovie.origin_name ? `<p class="aphim-ph-sub">${currentMovie.origin_name}</p>` : ''}
+                    </div>
+                </div>
             </div><!-- /player-overlay-meta -->
 
         </div>
@@ -5079,7 +4981,7 @@ window.changeServer = function (index) {
 
     // Nếu đang xem thì tự động đổi luồng video ngay lập tức trong user-gesture để Safari mobile không chặn autoplay
     if (player && !player.paused) {
-        showSeekOverlay(`Đang tải máy chủ: ${currentMovie.episodes[index].server_name}...`, true);
+        showSeekOverlay(`Đang tải máy chủ: ${currentMovie.episodes[index].server_name}...`);
     }
     _isInitializingPlayer = false;
     initializePlayer(currentEpisode);
@@ -6037,11 +5939,19 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
                 class="pointer-events-none absolute inset-0 w-full h-full object-cover select-none"
                 style="z-index: 12; opacity: 0; transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1); will-change: opacity;"
                 onerror="this.style.opacity='0'" />
-            <!-- Static GPU Seek Overlay (Zero innerHTML Churn / Deterministic data-dir Single-Arrow Guard) -->
-            <div id="aphim-seek-overlay" class="pointer-events-none aphim-seek-center" data-dir="none" style="opacity: 0;" aria-hidden="true">
+            <!-- YouTube-Style Static GPU Seek Overlay (3 Animated White Chevrons + Left/Right Side Split + Zero Overlap) -->
+            <div id="aphim-seek-overlay" class="pointer-events-none aphim-seek-pill" data-dir="none" style="opacity: 0;" aria-hidden="true">
                 <div class="aphim-seek-badge" id="aphim-seek-badge-inner">
-                    <svg id="aphim-seek-svg-fwd" class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.2 6.7c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7zm9.2 0c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7z"/></svg>
-                    <svg id="aphim-seek-svg-back" class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.8 6.7c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7zm-9.2 0c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7z"/></svg>
+                    <svg id="aphim-seek-svg-fwd" class="aphim-seek-icon aphim-yt-chevrons" viewBox="0 0 42 18" fill="currentColor" aria-hidden="true">
+                        <path class="aphim-yt-chev aphim-yt-chev-1" d="M3.2 2.4c0-.95 1.05-1.52 1.85-1l8.6 5.6c.72.47.72 1.53 0 2l-8.6 5.6c-.8.52-1.85-.05-1.85-1V2.4z"/>
+                        <path class="aphim-yt-chev aphim-yt-chev-2" d="M15.8 2.4c0-.95 1.05-1.52 1.85-1l8.6 5.6c.72.47.72 1.53 0 2l-8.6 5.6c-.8.52-1.85-.05-1.85-1V2.4z"/>
+                        <path class="aphim-yt-chev aphim-yt-chev-3" d="M28.4 2.4c0-.95 1.05-1.52 1.85-1l8.6 5.6c.72.47.72 1.53 0 2l-8.6 5.6c-.8.52-1.85-.05-1.85-1V2.4z"/>
+                    </svg>
+                    <svg id="aphim-seek-svg-back" class="aphim-seek-icon aphim-yt-chevrons" viewBox="0 0 42 18" fill="currentColor" aria-hidden="true">
+                        <path class="aphim-yt-chev aphim-yt-chev-3" d="M13.6 2.4c0-.95-1.05-1.52-1.85-1l-8.6 5.6c-.72.47-.72 1.53 0 2l8.6 5.6c.8.52 1.85-.05 1.85-1V2.4z"/>
+                        <path class="aphim-yt-chev aphim-yt-chev-2" d="M26.2 2.4c0-.95-1.05-1.52-1.85-1l-8.6 5.6c-.72.47-.72 1.53 0 2l8.6 5.6c.8.52 1.85-.05 1.85-1V2.4z"/>
+                        <path class="aphim-yt-chev aphim-yt-chev-1" d="M38.8 2.4c0-.95-1.05-1.52-1.85-1l-8.6 5.6c-.72.47-.72 1.53 0 2l8.6 5.6c.8.52 1.85-.05 1.85-1V2.4z"/>
+                    </svg>
                     <span class="aphim-seek-text" id="aphim-seek-text-val"></span>
                 </div>
             </div>
@@ -6770,33 +6680,67 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
     const seekSvgBackEl = document.getElementById('aphim-seek-svg-back');
     const seekTextValEl = document.getElementById('aphim-seek-text-val');
 
-    // UI helper: Static GPU Seek Overlay Feedback (zero innerHTML rebuild, deterministic data-dir single arrow)
+    // UI helper: YouTube-Style Seek Overlay (Left/Right split, 3-chevron wave, strict mutual exclusion with Play/Pause bezel)
     let seekOverlayTimer = null;
+    let lastSeekOverlayAt = 0;
     function showSeekOverlay(text, isForward, isMobileTouchArc = false) {
         if (!seekOverlayEl) return;
-        seekOverlayEl.classList.remove('aphim-seek-center', 'aphim-seek-arc-left', 'aphim-seek-arc-right');
-        if (isMobileTouchArc && isForward !== undefined) {
-            seekOverlayEl.classList.add(isForward ? 'aphim-seek-arc-right' : 'aphim-seek-arc-left');
-        } else {
-            seekOverlayEl.classList.add('aphim-seek-center');
-        }
         const dir = (isForward === true) ? 'fwd' : ((isForward === false) ? 'back' : 'none');
+
+        // Mutual exclusion: NEVER let Play/Pause bezel overlap Seek overlay!
+        if (dir !== 'none') {
+            lastSeekOverlayAt = Date.now();
+            if (centerIndicatorTimer) { clearTimeout(centerIndicatorTimer); centerIndicatorTimer = null; }
+            if (centerIndicator) centerIndicator.classList.remove('active');
+        }
+
+        seekOverlayEl.classList.remove(
+            'aphim-seek-center',
+            'aphim-seek-pill',
+            'aphim-seek-side-left',
+            'aphim-seek-side-right',
+            'aphim-seek-arc-left',
+            'aphim-seek-arc-right'
+        );
+
+        if (dir !== 'none') {
+            if (isMobileTouchArc) {
+                seekOverlayEl.classList.add(dir === 'fwd' ? 'aphim-seek-arc-right' : 'aphim-seek-arc-left');
+            } else {
+                seekOverlayEl.classList.add(dir === 'fwd' ? 'aphim-seek-side-right' : 'aphim-seek-side-left');
+            }
+        } else {
+            seekOverlayEl.classList.add('aphim-seek-pill');
+        }
+
         seekOverlayEl.setAttribute('data-dir', dir);
         if (seekSvgFwdEl) seekSvgFwdEl.style.display = (dir === 'fwd') ? '' : 'none';
         if (seekSvgBackEl) seekSvgBackEl.style.display = (dir === 'back') ? '' : 'none';
-        if (seekTextValEl) seekTextValEl.textContent = text || '';
+
+        // Format clean YouTube-style label: "+10s" -> "10 giây", "-20s" -> "20 giây" when directional arrow is shown
+        let displayLabel = String(text || '').trim();
+        if (dir !== 'none') {
+            const secMatch = displayLabel.match(/^[+-]?(\d+)\s*s$/i);
+            if (secMatch) displayLabel = `${secMatch[1]} giây`;
+        }
+        if (seekTextValEl) seekTextValEl.textContent = displayLabel;
+
         if (seekBadgeInnerEl) {
             seekBadgeInnerEl.classList.remove('aphim-seek-animated');
-            requestAnimationFrame(() => {
-                if (seekBadgeInnerEl) seekBadgeInnerEl.classList.add('aphim-seek-animated');
-            });
+            void seekBadgeInnerEl.offsetWidth;
+            seekBadgeInnerEl.classList.add('aphim-seek-animated');
         }
+        // Instant 0ms snap-in (zero fade-in lag), crisp fast fade-out
+        seekOverlayEl.classList.add('is-visible');
         seekOverlayEl.style.opacity = '1';
         if (seekOverlayTimer) clearTimeout(seekOverlayTimer);
         seekOverlayTimer = setTimeout(() => {
             seekOverlayTimer = null;
-            if (seekOverlayEl) seekOverlayEl.style.opacity = '0';
-        }, 620);
+            if (seekOverlayEl) {
+                seekOverlayEl.classList.remove('is-visible');
+                seekOverlayEl.style.opacity = '0';
+            }
+        }, dir !== 'none' ? 380 : 580);
     }
     window._aphimShowSeekOverlay = showSeekOverlay;
 
@@ -6805,19 +6749,26 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
         if (iconPlay) iconPlay.setAttribute('data-state', isPlaying ? 'pause' : 'play');
     }
 
-    // UI helper: pulse center indicator (pure GPU ripple + spring)
+    // UI helper: YouTube-Style Center Play/Pause Bezel (snappy 360ms expand-fade, never overlaps Seek overlay)
     let centerIndicatorTimer = null;
     function pulseCenterIndicator(isPlay) {
         if (!centerIndicator) return;
+        // Skip center bezel right after a ±10s seek auto-resumes playback so Play icon NEVER overlaps Seek!
+        if (Date.now() - lastSeekOverlayAt < 480) return;
+        if (seekOverlayEl && seekOverlayEl.style.opacity === '1') {
+            seekOverlayEl.classList.remove('is-visible');
+            seekOverlayEl.style.opacity = '0';
+            if (seekOverlayTimer) { clearTimeout(seekOverlayTimer); seekOverlayTimer = null; }
+        }
         centerIndicator.setAttribute('data-state', isPlay ? 'play' : 'pause');
         if (centerIndicatorTimer) clearTimeout(centerIndicatorTimer);
         centerIndicator.classList.remove('active');
-        requestAnimationFrame(() => {
-            centerIndicator.classList.add('active');
-        });
+        void centerIndicator.offsetWidth;
+        centerIndicator.classList.add('active');
         centerIndicatorTimer = setTimeout(() => {
+            centerIndicatorTimer = null;
             centerIndicator.classList.remove('active');
-        }, 420);
+        }, 370);
     }
 
     // Toggle Play/Pause (0ms optimistic icon switch for instant tactile feel)
@@ -6908,6 +6859,14 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
             
             const newTime = Math.max(0, (player.currentTime || 0) - 10);
             player.currentTime = newTime;
+            if (player.duration) {
+                scheduleTimelineRender(newTime / player.duration, null);
+                if (timeCurrent) {
+                    const curStr = formatPlayerTime(newTime, player.duration >= 3600);
+                    mediaState.lastCurStr = curStr;
+                    timeCurrent.textContent = curStr;
+                }
+            }
             if (player._dualSubHandler) player._dualSubHandler();
             showSeekOverlay('-10s', false);
             if (player.paused) {
@@ -6930,6 +6889,14 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
 
             const newTime = Math.min(player.duration || 0, (player.currentTime || 0) + 10);
             player.currentTime = newTime;
+            if (player.duration) {
+                scheduleTimelineRender(newTime / player.duration, null);
+                if (timeCurrent) {
+                    const curStr = formatPlayerTime(newTime, player.duration >= 3600);
+                    mediaState.lastCurStr = curStr;
+                    timeCurrent.textContent = curStr;
+                }
+            }
             if (player._dualSubHandler) player._dualSubHandler();
             showSeekOverlay('+10s', true);
             if (player.paused) {
@@ -11567,16 +11534,19 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
         });
     }
 
-    // Keyboard Shortcuts: Space/K (Play), ArrowLeft/Right/J/L (coalesced ±10s), ArrowUp/Down (Vol), M (Mute), F (FS), N (Next), C (Subs), 0-9 (0%-90%), </> (Speed)
+    // Keyboard Shortcuts: Space/K (Play), ArrowLeft/Right/J/L (0ms leading-edge seek + rapid-tap coalesce), ArrowUp/Down (Vol), M (Mute), F (FS), N (Next), C (Subs), 0-9 (0%-90%), </> (Speed)
     let kbdSeekDelta = 0;
     let kbdSeekBaseTime = null;
     let kbdSeekCommitTimer = null;
+    let kbdSeekResetTimer = null;
     const SPEED_STEPS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
     function scheduleCoalescedKeyboardSeek(stepSec) {
         if (!player || !player.duration) return;
-        if (kbdSeekBaseTime === null) {
+        const isFirstTap = (kbdSeekBaseTime === null);
+        if (isFirstTap) {
             kbdSeekBaseTime = player.currentTime || 0;
+            kbdSeekDelta = 0;
         }
         kbdSeekDelta += stepSec;
         const target = Math.max(0, Math.min(player.duration, kbdSeekBaseTime + kbdSeekDelta));
@@ -11589,17 +11559,31 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
             mediaState.lastCurStr = previewStr;
             timeCurrent.textContent = previewStr;
         }
-        if (kbdSeekCommitTimer) clearTimeout(kbdSeekCommitTimer);
-        kbdSeekCommitTimer = setTimeout(() => {
+        if (kbdSeekCommitTimer) {
+            clearTimeout(kbdSeekCommitTimer);
             kbdSeekCommitTimer = null;
-            if (player && player.duration && kbdSeekBaseTime !== null) {
-                const commitTarget = Math.max(0, Math.min(player.duration, kbdSeekBaseTime + kbdSeekDelta));
-                player.currentTime = commitTarget;
-                if (player._dualSubHandler) player._dualSubHandler();
-            }
+        }
+        if (isFirstTap) {
+            // ⚡ 0ms instant seek on first press (zero perceived delay!)
+            player.currentTime = target;
+            if (player._dualSubHandler) player._dualSubHandler();
+        } else {
+            // Rapid consecutive presses coalesce tightly in 80ms so video doesn't stutter
+            kbdSeekCommitTimer = setTimeout(() => {
+                kbdSeekCommitTimer = null;
+                if (player && player.duration && kbdSeekBaseTime !== null) {
+                    const commitTarget = Math.max(0, Math.min(player.duration, kbdSeekBaseTime + kbdSeekDelta));
+                    player.currentTime = commitTarget;
+                    if (player._dualSubHandler) player._dualSubHandler();
+                }
+            }, 80);
+        }
+        if (kbdSeekResetTimer) clearTimeout(kbdSeekResetTimer);
+        kbdSeekResetTimer = setTimeout(() => {
+            kbdSeekResetTimer = null;
             kbdSeekDelta = 0;
             kbdSeekBaseTime = null;
-        }, 160);
+        }, 420);
     }
 
     function stepPlaybackSpeed(direction) {
