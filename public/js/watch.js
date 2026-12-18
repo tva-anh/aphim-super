@@ -11234,7 +11234,7 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
             mediaState.startupWatchdogTimer = setTimeout(() => {
                 mediaState.startupWatchdogTimer = null;
                 if (hlsFailoverTriggered || window.hlsInstance !== hls) return;
-                if (hasRenderedFirstFrame || (window._isTvcActive && hasBufferedInitialMedia)) return;
+                if (hasRenderedFirstFrame || hasBufferedInitialMedia || (player && player.readyState >= 3)) return;
                 if (tryAsiaProxyDirectFallback('startup-watchdog-timeout', 0)) return;
                 if (hasAltCdnBackup()) {
                     console.warn(`⏱️ [Startup Watchdog] Quá ${startupWatchdogMs / 1000}s chưa lên khung hình đầu tiên -> Chuyển ngay sang CDN dự phòng khác!`);
@@ -11341,9 +11341,13 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
                         const bufEnd = player.buffered.end(player.buffered.length - 1);
                         if (bufEnd - bufStart >= 1.5) {
                             hasBufferedInitialMedia = true;
-                            if (window._isTvcActive && mediaState.startupWatchdogTimer) {
+                            if (mediaState.startupWatchdogTimer) {
                                 clearTimeout(mediaState.startupWatchdogTimer);
                                 mediaState.startupWatchdogTimer = null;
+                            }
+                            if (mediaState.asiaProxyFastFailTimer) {
+                                clearTimeout(mediaState.asiaProxyFastFailTimer);
+                                mediaState.asiaProxyFastFailTimer = null;
                             }
                         }
                     } catch (_) {}
