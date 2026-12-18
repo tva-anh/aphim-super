@@ -769,6 +769,13 @@ const APHIM_PREFETCH_ALLOWED_HOST_RE = /(?:^|\.)(?:streamvsmov\.com|vsmov\.com|o
 const APHIM_PREFETCH_FORBIDDEN_PATH_RE = /\/api\/(?:proxy|stream|bilingual)\//i;
 const APHIM_KKPHIM_HOST_RE = /(?:^|\.)(?:kvp\d+\.com|kkphimplayer\d*\.com|phim1280\.tv)$/i;
 
+function markAsiaProxyTemporarilyDegraded(reason) {
+    try {
+        window._aphimAsiaProxyCooldownUntil = Date.now() + 90000;
+        console.warn('⚠️ [Asia Edge Proxy] Tạm nghỉ 90s do phản hồi chậm/lỗi:', reason || 'timeout');
+    } catch (_) {}
+}
+
 function getActiveAsiaHlsProxyOrigin() {
     try {
         if (typeof location !== 'undefined' && location.search) {
@@ -779,6 +786,9 @@ function getActiveAsiaHlsProxyOrigin() {
                     return u.origin;
                 }
             }
+        }
+        if (typeof window !== 'undefined' && window._aphimAsiaProxyCooldownUntil && Date.now() < window._aphimAsiaProxyCooldownUntil) {
+            return '';
         }
         const cfg = typeof window !== 'undefined' ? String(window.__APHIM_ASIA_HLS_PROXY__ || '').trim() : '';
         if (cfg) {
@@ -6004,43 +6014,62 @@ function initializePlayer(episode) {
             }
         }, { isMobile: isMobileViewportForHls });
 
-        // Giữ maxTimeToFirstByteMs chặt (6s) để bắt CDN treo sớm, nhưng với VSMov CF-MISS cho 8.5s + 2 retry
-        // để 1 phân đoạn lạnh trên edge không làm rơi oan sang KKPhim chậm hơn; maxLoadTimeMs 24-28s cho phân đoạn 4K/18MB.
-        const fragLoadPolicy = (hasAltCdnAtInit && !isVsmovPngHls)
+        // Giữ maxTimeToFirstByteMs chặt (6s) để bắt CDN treo sớm; riêng Asia Proxy (hls.aphim.store) dùng timeout ngắn hơn
+        // để nếu tuyến SG bị nghẽn đột xuất thì nhảy thẳng về nguồn gốc trong ~4.2-4.5s thay vì chờ 12-18s.
+        const isUsingAsiaProxyAtInit = Boolean(activeAsiaProxy && videoUrl && videoUrl.startsWith(activeAsiaProxy) && episode && episode._asiaProxyOriginalM3u8);
+        const fragLoadPolicy = isUsingAsiaProxyAtInit
             ? {
                 default: {
-                    maxTimeToFirstByteMs: 6000,
-                    maxLoadTimeMs: 24000,
+                    maxTimeToFirstByteMs: 5000,
+                    maxLoadTimeMs: 18000,
                     timeoutRetry: {
                         maxNumRetry: 1,
-                        retryDelayMs: 300,
-                        maxRetryDelayMs: 800
+                        retryDelayMs: 250,
+                        maxRetryDelayMs: 600
                     },
                     errorRetry: {
-                        maxNumRetry: 2,
-                        retryDelayMs: 350,
-                        maxRetryDelayMs: 1200,
+                        maxNumRetry: 1,
+                        retryDelayMs: 300,
+                        maxRetryDelayMs: 900,
                         shouldRetry: skipDeterministicErrors
                     }
                 }
             }
-            : {
-                default: {
-                    maxTimeToFirstByteMs: 15000,
-                    maxLoadTimeMs: 38000,
-                    timeoutRetry: {
-                        maxNumRetry: 2,
-                        retryDelayMs: 350,
-                        maxRetryDelayMs: 1500
-                    },
-                    errorRetry: {
-                        maxNumRetry: 3,
-                        retryDelayMs: 400,
-                        maxRetryDelayMs: 2000,
-                        shouldRetry: skipDeterministicErrors
+            : (hasAltCdnAtInit && !isVsmovPngHls)
+                ? {
+                    default: {
+                        maxTimeToFirstByteMs: 6000,
+                        maxLoadTimeMs: 24000,
+                        timeoutRetry: {
+                            maxNumRetry: 1,
+                            retryDelayMs: 300,
+                            maxRetryDelayMs: 800
+                        },
+                        errorRetry: {
+                            maxNumRetry: 2,
+                            retryDelayMs: 350,
+                            maxRetryDelayMs: 1200,
+                            shouldRetry: skipDeterministicErrors
+                        }
                     }
                 }
-            };
+                : {
+                    default: {
+                        maxTimeToFirstByteMs: 15000,
+                        maxLoadTimeMs: 38000,
+                        timeoutRetry: {
+                            maxNumRetry: 2,
+                            retryDelayMs: 350,
+                            maxRetryDelayMs: 1500
+                        },
+                        errorRetry: {
+                            maxNumRetry: 3,
+                            retryDelayMs: 400,
+                            maxRetryDelayMs: 2000,
+                            shouldRetry: skipDeterministicErrors
+                        }
+                    }
+                };
 
         const earlyHlsCfg = {
             debug: false,
@@ -6060,38 +6089,70 @@ function initializePlayer(episode) {
             // ⚡ Tắt progressive streaming (chuẩn VSMov origin.js): phân đoạn 15-17MB không bị hls.js backtrack vòng lặp 300->299->298 khi tua!
             progressive: false,
             manifestLoadPolicy: {
-                default: {
-                    maxTimeToFirstByteMs: 6000,
-                    maxLoadTimeMs: 8000,
-                    timeoutRetry: {
-                        maxNumRetry: 1,
-                        retryDelayMs: 300,
-                        maxRetryDelayMs: 800
-                    },
-                    errorRetry: {
-                        maxNumRetry: 1,
-                        retryDelayMs: 400,
-                        maxRetryDelayMs: 1200,
-                        shouldRetry: skipDeterministicErrors
+                default: isUsingAsiaProxyAtInit
+                    ? {
+                        maxTimeToFirstByteMs: 4200,
+                        maxLoadTimeMs: 5500,
+                        timeoutRetry: {
+                            maxNumRetry: 0,
+                            retryDelayMs: 200,
+                            maxRetryDelayMs: 400
+                        },
+                        errorRetry: {
+                            maxNumRetry: 0,
+                            retryDelayMs: 200,
+                            maxRetryDelayMs: 400,
+                            shouldRetry: skipDeterministicErrors
+                        }
                     }
-                }
+                    : {
+                        maxTimeToFirstByteMs: 6000,
+                        maxLoadTimeMs: 8000,
+                        timeoutRetry: {
+                            maxNumRetry: 1,
+                            retryDelayMs: 300,
+                            maxRetryDelayMs: 800
+                        },
+                        errorRetry: {
+                            maxNumRetry: 1,
+                            retryDelayMs: 400,
+                            maxRetryDelayMs: 1200,
+                            shouldRetry: skipDeterministicErrors
+                        }
+                    }
             },
             playlistLoadPolicy: {
-                default: {
-                    maxTimeToFirstByteMs: 7000,
-                    maxLoadTimeMs: 10000,
-                    timeoutRetry: {
-                        maxNumRetry: 1,
-                        retryDelayMs: 400,
-                        maxRetryDelayMs: 1000
-                    },
-                    errorRetry: {
-                        maxNumRetry: 2,
-                        retryDelayMs: 500,
-                        maxRetryDelayMs: 1500,
-                        shouldRetry: skipDeterministicErrors
+                default: isUsingAsiaProxyAtInit
+                    ? {
+                        maxTimeToFirstByteMs: 4500,
+                        maxLoadTimeMs: 6000,
+                        timeoutRetry: {
+                            maxNumRetry: 0,
+                            retryDelayMs: 250,
+                            maxRetryDelayMs: 500
+                        },
+                        errorRetry: {
+                            maxNumRetry: 1,
+                            retryDelayMs: 250,
+                            maxRetryDelayMs: 600,
+                            shouldRetry: skipDeterministicErrors
+                        }
                     }
-                }
+                    : {
+                        maxTimeToFirstByteMs: 7000,
+                        maxLoadTimeMs: 10000,
+                        timeoutRetry: {
+                            maxNumRetry: 1,
+                            retryDelayMs: 400,
+                            maxRetryDelayMs: 1000
+                        },
+                        errorRetry: {
+                            maxNumRetry: 2,
+                            retryDelayMs: 500,
+                            maxRetryDelayMs: 1500,
+                            shouldRetry: skipDeterministicErrors
+                        }
+                    }
             },
             fragLoadPolicy,
             startLevel: -1,
@@ -10875,6 +10936,7 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
 
         // Clear any pending timers from previous episode/server
         if (mediaState.startupWatchdogTimer) { clearTimeout(mediaState.startupWatchdogTimer); mediaState.startupWatchdogTimer = null; }
+        if (mediaState.asiaProxyFastFailTimer) { clearTimeout(mediaState.asiaProxyFastFailTimer); mediaState.asiaProxyFastFailTimer = null; }
         if (mediaState.frag0ProgressTimer) { clearTimeout(mediaState.frag0ProgressTimer); mediaState.frag0ProgressTimer = null; }
         if (mediaState.waitingStallTimer) { clearTimeout(mediaState.waitingStallTimer); mediaState.waitingStallTimer = null; }
         if (mediaState.seekWatchdogTimer) { clearTimeout(mediaState.seekWatchdogTimer); mediaState.seekWatchdogTimer = null; }
@@ -10970,14 +11032,16 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
             if (videoUrl.includes('/api/proxy/m3u8')) {
                 if (!videoUrl.includes('native=1')) nativeVideoUrl = `${videoUrl}&native=1`;
             }
-            // 🛡️ Dự phòng tự động 1 lần cho iOS Native HLS nếu proxy Singapore gặp lỗi mạng -> quay ngay về link KKPhim gốc (giữ đúng mốc đang xem!)
+            // 🛡️ Dự phòng tự động 1 lần cho iOS Native HLS nếu proxy Singapore gặp lỗi mạng hoặc quá 5s chưa mở luồng -> quay ngay về link KKPhim gốc!
             let iosAsiaFallbackUsed = false;
             if (activeAsiaProxy && nativeVideoUrl.startsWith(activeAsiaProxy) && episode && episode._asiaProxyOriginalM3u8) {
-                player.addEventListener('error', () => {
-                    if (iosAsiaFallbackUsed) return;
+                const triggerIosAsiaFallback = (fbReason) => {
+                    if (iosAsiaFallbackUsed || swapSig.aborted) return;
                     iosAsiaFallbackUsed = true;
+                    if (mediaState.asiaProxyFastFailTimer) { clearTimeout(mediaState.asiaProxyFastFailTimer); mediaState.asiaProxyFastFailTimer = null; }
+                    markAsiaProxyTemporarilyDegraded(fbReason || 'ios-native-error');
                     const preserveSec = (player && typeof player.currentTime === 'number' && player.currentTime > 1) ? player.currentTime : resumeStartPosition;
-                    console.warn('⚠️ [iOS Native HLS] Proxy gặp lỗi -> tự fallback về luồng KKPhim gốc tại', Math.round(preserveSec || 0) + 's');
+                    console.warn(`⚠️ [iOS Native HLS] Proxy ${fbReason || 'lỗi'} -> tự fallback về luồng KKPhim gốc tại`, Math.round(preserveSec || 0) + 's');
                     player.src = episode._asiaProxyOriginalM3u8;
                     try { player.load(); } catch (_) {}
                     if (preserveSec > 1) {
@@ -10986,7 +11050,20 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
                         }, { once: true, signal: swapSig });
                     }
                     player.play().catch(() => {});
-                }, { once: true, signal: swapSig });
+                };
+                const clearIosAsiaTimer = () => {
+                    if (mediaState.asiaProxyFastFailTimer) { clearTimeout(mediaState.asiaProxyFastFailTimer); mediaState.asiaProxyFastFailTimer = null; }
+                };
+                player.addEventListener('loadedmetadata', clearIosAsiaTimer, { once: true, signal: swapSig });
+                player.addEventListener('canplay', clearIosAsiaTimer, { once: true, signal: swapSig });
+                player.addEventListener('playing', clearIosAsiaTimer, { once: true, signal: swapSig });
+                player.addEventListener('error', () => triggerIosAsiaFallback('error'), { once: true, signal: swapSig });
+                mediaState.asiaProxyFastFailTimer = setTimeout(() => {
+                    mediaState.asiaProxyFastFailTimer = null;
+                    if (!swapSig.aborted && player && player.readyState < 1) {
+                        triggerIosAsiaFallback('5s-timeout');
+                    }
+                }, 5000);
             }
             player.src = nativeVideoUrl;
             _isInitializingPlayer = false;
@@ -11037,6 +11114,7 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
             }
 
             // ── 📊 LIVE TELEMETRY + FAST STARTUP WATCHDOG + REBUFFER-RATIO AUTO-FAILOVER ──
+            let hasManifestParsed = false;
             let hasRenderedFirstFrame = false;
             let hasBufferedInitialMedia = false;
             let fragInFlightStartedAt = 0;
@@ -11055,6 +11133,7 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
 
             const clearAllHlsTimers = () => {
                 if (mediaState.startupWatchdogTimer) { clearTimeout(mediaState.startupWatchdogTimer); mediaState.startupWatchdogTimer = null; }
+                if (mediaState.asiaProxyFastFailTimer) { clearTimeout(mediaState.asiaProxyFastFailTimer); mediaState.asiaProxyFastFailTimer = null; }
                 if (mediaState.frag0ProgressTimer) { clearTimeout(mediaState.frag0ProgressTimer); mediaState.frag0ProgressTimer = null; }
                 if (mediaState.waitingStallTimer) { clearTimeout(mediaState.waitingStallTimer); mediaState.waitingStallTimer = null; }
                 if (mediaState.seekWatchdogTimer) { clearTimeout(mediaState.seekWatchdogTimer); mediaState.seekWatchdogTimer = null; }
@@ -11063,6 +11142,39 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
                 }
             };
             window._aphimCleanupHlsMonitors = clearAllHlsTimers;
+
+            // 🛡️ 1-shot fast fallback Desktop/Android HLS.js: nếu proxy hls.aphim.store treo/lỗi -> tự động về link KKPhim gốc ngay!
+            const tryAsiaProxyDirectFallback = (errReason = 'proxy-error', httpStatus = 0) => {
+                if (
+                    !hlsFailoverTriggered &&
+                    window.hlsInstance === hls &&
+                    activeAsiaProxy &&
+                    videoUrl &&
+                    videoUrl.startsWith(activeAsiaProxy) &&
+                    episode &&
+                    episode._asiaProxyOriginalM3u8 &&
+                    !episode._asiaProxyFallbackUsed
+                ) {
+                    episode._asiaProxyFallbackUsed = true;
+                    markAsiaProxyTemporarilyDegraded(`${errReason}:${httpStatus || 0}`);
+                    console.warn(`⚠️ [HLS.js Asia Proxy Fallback] Proxy gặp lỗi/chậm (${errReason}, HTTP ${httpStatus || 0}) -> chuyển phát trực tiếp link gốc:`, episode._asiaProxyOriginalM3u8);
+                    if (player && typeof player.currentTime === 'number' && player.currentTime > 1) {
+                        window._aphimSeamlessResumeSec = player.currentTime;
+                        doSaveProgress();
+                    }
+                    hlsFailoverTriggered = true;
+                    clearAllHlsTimers();
+                    window._activeHlsStreamUrl = null;
+                    window.hls = null;
+                    window.hlsInstance = null;
+                    try { hls.destroy(); } catch (_) {}
+                    episode.link_m3u8 = episode._asiaProxyOriginalM3u8;
+                    _isInitializingPlayer = false;
+                    initializePlayer(episode);
+                    return true;
+                }
+                return false;
+            };
 
             const destroyHlsAndFailover = (errMeta = {}) => {
                 if (hlsFailoverTriggered) return;
@@ -11097,6 +11209,17 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
                 });
             };
 
+            // ⚡ Fast-Failover riêng cho Asia Proxy (4.5s): tránh treo TCP 12-18s khi tuyến SG nghẽn, vẫn giữ đủ biên cho cold TLS ~3.9s
+            const isActiveAsiaProxyStream = Boolean(activeAsiaProxy && videoUrl && videoUrl.startsWith(activeAsiaProxy) && episode && episode._asiaProxyOriginalM3u8 && !episode._asiaProxyFallbackUsed);
+            if (isActiveAsiaProxyStream) {
+                mediaState.asiaProxyFastFailTimer = setTimeout(() => {
+                    mediaState.asiaProxyFastFailTimer = null;
+                    if (hlsFailoverTriggered || window.hlsInstance !== hls) return;
+                    if (hasManifestParsed || hasBufferedInitialMedia || hasRenderedFirstFrame) return;
+                    tryAsiaProxyDirectFallback('asia-proxy-4.5s-timeout', 0);
+                }, 4500);
+            }
+
             // ⏱️ Fast-Fail Startup Watchdog (6s cho auto-load thường; 12s khi người dùng chủ động chọn máy chủ hoặc luồng đi qua proxy/VSMov/ViCDN lạnh)
             const isProxyHlsUrl = Boolean(videoUrl && (videoUrl.includes('/api/proxy/m3u8') || videoUrl.includes('/api/bilingual/stream')));
             const isRelaxedStartupWatchdog = Boolean(
@@ -11112,6 +11235,7 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
                 mediaState.startupWatchdogTimer = null;
                 if (hlsFailoverTriggered || window.hlsInstance !== hls) return;
                 if (hasRenderedFirstFrame || (window._isTvcActive && hasBufferedInitialMedia)) return;
+                if (tryAsiaProxyDirectFallback('startup-watchdog-timeout', 0)) return;
                 if (hasAltCdnBackup()) {
                     console.warn(`⏱️ [Startup Watchdog] Quá ${startupWatchdogMs / 1000}s chưa lên khung hình đầu tiên -> Chuyển ngay sang CDN dự phòng khác!`);
                     failoverToAlternateCdn('Máy chủ phản hồi chậm, đang chuyển nguồn nhanh hơn...', `startup-${startupWatchdogMs}ms-timeout`);
@@ -11264,6 +11388,14 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
             _isInitializingPlayer = false;
 
             hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
+                hasManifestParsed = true;
+                if (mediaState.asiaProxyFastFailTimer) {
+                    clearTimeout(mediaState.asiaProxyFastFailTimer);
+                    mediaState.asiaProxyFastFailTimer = null;
+                }
+                if (isActiveAsiaProxyStream) {
+                    window._aphimAsiaProxyCooldownUntil = 0;
+                }
                 console.log('🚀 [HLS] Manifest parsed, sẵn sàng phát');
 
                 const allLevels = (data && data.levels && data.levels.length > 0) ? data.levels : (hls.levels || []);
@@ -11422,39 +11554,9 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
                                 errDetails === 'manifestLoadTimeOut' ||
                                 errDetails === 'manifestParsingError';
 
-                            // 🛡️ 1-shot fallback Desktop/Android HLS.js: nếu proxy hls.aphim.store gặp lỗi mạng/HTTP fatal -> thử lại 1 lần bằng link gốc trước khi đổi server!
-                            const tryAsiaProxyDirectFallback = () => {
-                                if (
-                                    activeAsiaProxy &&
-                                    videoUrl &&
-                                    videoUrl.startsWith(activeAsiaProxy) &&
-                                    episode &&
-                                    episode._asiaProxyOriginalM3u8 &&
-                                    !episode._asiaProxyFallbackUsed
-                                ) {
-                                    episode._asiaProxyFallbackUsed = true;
-                                    console.warn(`⚠️ [HLS.js Asia Proxy Fallback] Proxy gặp lỗi (${errDetails}, HTTP ${httpCode || 0}) -> thử phát trực tiếp từ link gốc 1 lần:`, episode._asiaProxyOriginalM3u8);
-                                    if (player && typeof player.currentTime === 'number' && player.currentTime > 1) {
-                                        window._aphimSeamlessResumeSec = player.currentTime;
-                                        doSaveProgress();
-                                    }
-                                    hlsFailoverTriggered = true;
-                                    clearAllHlsTimers();
-                                    window._activeHlsStreamUrl = null;
-                                    window.hls = null;
-                                    window.hlsInstance = null;
-                                    try { hls.destroy(); } catch (_) {}
-                                    episode.link_m3u8 = episode._asiaProxyOriginalM3u8;
-                                    _isInitializingPlayer = false;
-                                    initializePlayer(episode);
-                                    return true;
-                                }
-                                return false;
-                            };
-
                             const isDeterministicHttp = (httpCode === 403 || httpCode === 404 || httpCode === 410);
                             if (isManifestFatal || isDeterministicHttp) {
-                                if (tryAsiaProxyDirectFallback()) {
+                                if (tryAsiaProxyDirectFallback(errDetails, httpCode)) {
                                     break;
                                 }
                                 // 🔄 VSMov Signed-URL Recovery (v1.streamvsmov.com trả 403 khi thiếu token): lấy signedMasterUrl mới 1 lần trước khi failover!
@@ -11502,7 +11604,7 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
                                     hls.currentLevel = -1;
                                 }
                                 try { hls.startLoad(); } catch (e) {}
-                            } else if (!tryAsiaProxyDirectFallback()) {
+                            } else if (!tryAsiaProxyDirectFallback(errDetails, httpCode)) {
                                 console.error(`❌ [HLS] NETWORK_ERROR (${errDetails}) vượt giới hạn #${networkRecoveryCount}/${maxNetworkRecovery} -> Chuyển CDN dự phòng ngay`);
                                 destroyHlsAndFailover({ httpCode, reason: errDetails });
                             }
@@ -11626,14 +11728,16 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
             if (videoUrl.includes('/api/proxy/m3u8')) {
                 if (!videoUrl.includes('native=1')) nativeVideoUrl = `${videoUrl}&native=1`;
             }
-            // 🛡️ Dự phòng tự động 1 lần cho iOS Native HLS nếu proxy Singapore gặp lỗi mạng -> quay ngay về link KKPhim gốc (giữ đúng mốc đang xem!)
+            // 🛡️ Dự phòng tự động 1 lần cho iOS Native HLS nếu proxy Singapore gặp lỗi mạng hoặc quá 5s chưa mở luồng -> quay ngay về link KKPhim gốc!
             let iosAsiaFallbackUsed = false;
             if (activeAsiaProxy && nativeVideoUrl.startsWith(activeAsiaProxy) && episode && episode._asiaProxyOriginalM3u8) {
-                player.addEventListener('error', () => {
-                    if (iosAsiaFallbackUsed) return;
+                const triggerIosAsiaFallback = (fbReason) => {
+                    if (iosAsiaFallbackUsed || swapSig.aborted) return;
                     iosAsiaFallbackUsed = true;
+                    if (mediaState.asiaProxyFastFailTimer) { clearTimeout(mediaState.asiaProxyFastFailTimer); mediaState.asiaProxyFastFailTimer = null; }
+                    markAsiaProxyTemporarilyDegraded(fbReason || 'ios-native-error');
                     const preserveSec = (player && typeof player.currentTime === 'number' && player.currentTime > 1) ? player.currentTime : resumeStartPosition;
-                    console.warn('⚠️ [iOS Native HLS] Proxy gặp lỗi -> tự fallback về luồng KKPhim gốc tại', Math.round(preserveSec || 0) + 's');
+                    console.warn(`⚠️ [iOS Native HLS] Proxy ${fbReason || 'lỗi'} -> tự fallback về luồng KKPhim gốc tại`, Math.round(preserveSec || 0) + 's');
                     player.src = episode._asiaProxyOriginalM3u8;
                     try { player.load(); } catch (_) {}
                     if (preserveSec > 1) {
@@ -11642,7 +11746,20 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
                         }, { once: true, signal: swapSig });
                     }
                     player.play().catch(() => {});
-                }, { once: true, signal: swapSig });
+                };
+                const clearIosAsiaTimer = () => {
+                    if (mediaState.asiaProxyFastFailTimer) { clearTimeout(mediaState.asiaProxyFastFailTimer); mediaState.asiaProxyFastFailTimer = null; }
+                };
+                player.addEventListener('loadedmetadata', clearIosAsiaTimer, { once: true, signal: swapSig });
+                player.addEventListener('canplay', clearIosAsiaTimer, { once: true, signal: swapSig });
+                player.addEventListener('playing', clearIosAsiaTimer, { once: true, signal: swapSig });
+                player.addEventListener('error', () => triggerIosAsiaFallback('error'), { once: true, signal: swapSig });
+                mediaState.asiaProxyFastFailTimer = setTimeout(() => {
+                    mediaState.asiaProxyFastFailTimer = null;
+                    if (!swapSig.aborted && player && player.readyState < 1) {
+                        triggerIosAsiaFallback('5s-timeout');
+                    }
+                }, 5000);
             }
             player.src = nativeVideoUrl;
             _isInitializingPlayer = false;
