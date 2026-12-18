@@ -32,6 +32,11 @@
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/bong-lua-thumb-2.webp</image:loc><image:title>Bóng Lửa - Thumbnail</image:title></image:image>
     </url>
     <url>
+        <loc>https://aphim.store/phim/ca-doi-co-len-2026</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/ca-doi-co-len-2026-poster-2.webp</image:loc><image:title>Cả Đội Cố Lên!</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/ca-doi-co-len-2026-thumb-2.webp</image:loc><image:title>Cả Đội Cố Lên! - Thumbnail</image:title></image:image>
+    </url>
+    <url>
         <loc>https://aphim.store/phim/christmas-with-the-kranks-2004</loc>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/christmas-with-the-kranks-2004-poster-2.webp</image:loc><image:title>Giáng sinh với Kranks</image:title></image:image>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/christmas-with-the-kranks-2004-thumb-2.webp</image:loc><image:title>Giáng sinh với Kranks - Thumbnail</image:title></image:image>
@@ -82,6 +87,11 @@
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/huy-hieu-dam-mau-thumb-2.webp</image:loc><image:title>Huy Hiệu Đẫm Máu - Thumbnail</image:title></image:image>
     </url>
     <url>
+        <loc>https://aphim.store/phim/just-breathe-2025</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/just-breathe-2025-poster-2.webp</image:loc><image:title>Hít Thở Sâu</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/just-breathe-2025-thumb-2.webp</image:loc><image:title>Hít Thở Sâu - Thumbnail</image:title></image:image>
+    </url>
+    <url>
         <loc>https://aphim.store/phim/khi-con-la-ke-thu</loc>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/khi-con-la-ke-thu-poster-2.webp</image:loc><image:title>Khi Con Là Kẻ Thù</image:title></image:image>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/khi-con-la-ke-thu-thumb-2.webp</image:loc><image:title>Khi Con Là Kẻ Thù - Thumbnail</image:title></image:image>
@@ -102,9 +112,19 @@
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/naza-2026-thumb-2.webp</image:loc><image:title>NAZA - Thumbnail</image:title></image:image>
     </url>
     <url>
+        <loc>https://aphim.store/phim/nguc-tu-tinh-than</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/nguc-tu-tinh-than-poster-2.webp</image:loc><image:title>Ngục Tù Tình Thân</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/nguc-tu-tinh-than-thumb-2.webp</image:loc><image:title>Ngục Tù Tình Thân - Thumbnail</image:title></image:image>
+    </url>
+    <url>
         <loc>https://aphim.store/phim/nguoi-con-gai-that-lac</loc>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/nguoi-con-gai-that-lac-poster-2.webp</image:loc><image:title>Người Con Gái Thất Lạc</image:title></image:image>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/nguoi-con-gai-that-lac-thumb-2.webp</image:loc><image:title>Người Con Gái Thất Lạc - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nguoi-luot-song</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/nguoi-luot-song-poster-2.webp</image:loc><image:title>Người Lướt Sóng</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/nguoi-luot-song-thumb-2.webp</image:loc><image:title>Người Lướt Sóng - Thumbnail</image:title></image:image>
     </url>
     <url>
         <loc>https://aphim.store/phim/paper-tiger-2026</loc>
@@ -120,6 +140,11 @@
         <loc>https://aphim.store/phim/perhaps-love-2005</loc>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261216/perhaps-love-2005-poster-2.webp</image:loc><image:title>Nếu Như Yêu</image:title></image:image>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261216/perhaps-love-2005-thumb-2.webp</image:loc><image:title>Nếu Như Yêu - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/pha-le-den-ky-nguyen-khang-chien</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/pha-le-den-ky-nguyen-khang-chien-poster-2.webp</image:loc><image:title>Pha Lê Đen: Kỷ Nguyên Kháng Chiến</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/pha-le-den-ky-nguyen-khang-chien-thumb-2.webp</image:loc><image:title>Pha Lê Đen: Kỷ Nguyên Kháng Chiến - Thumbnail</image:title></image:image>
     </url>
     <url>
         <loc>https://aphim.store/phim/phi-vu-lon</loc>
@@ -142,9 +167,19 @@
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/say-nothing-2024-thumb-2.webp</image:loc><image:title>Đừng nói gì cả. - Thumbnail</image:title></image:image>
     </url>
     <url>
+        <loc>https://aphim.store/phim/song-lai-tu-dau-phan-1</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/song-lai-tu-dau-phan-1-poster-2.webp</image:loc><image:title>Sống Lại Từ Đầu (Phần 1)</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/song-lai-tu-dau-phan-1-thumb-2.webp</image:loc><image:title>Sống Lại Từ Đầu (Phần 1) - Thumbnail</image:title></image:image>
+    </url>
+    <url>
         <loc>https://aphim.store/phim/street-fighter-2026</loc>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/street-fighter-2026-poster-2.webp</image:loc><image:title>Phim Street Fighter</image:title></image:image>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/street-fighter-2026-thumb-2.webp</image:loc><image:title>Phim Street Fighter - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/tham-tu-knight-2-chuoc-toi</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/tham-tu-knight-2-chuoc-toi-poster-2.webp</image:loc><image:title>Thám Tử Knight 2 Chuộc Tội</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/tham-tu-knight-2-chuoc-toi-thumb-2.webp</image:loc><image:title>Thám Tử Knight 2 Chuộc Tội - Thumbnail</image:title></image:image>
     </url>
     <url>
         <loc>https://aphim.store/phim/the-deer-hunter-1978</loc>
@@ -167,9 +202,19 @@
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/the-wedding-banquet-2025-thumb-2.webp</image:loc><image:title>Vu Quy Đại Náo - Thumbnail</image:title></image:image>
     </url>
     <url>
+        <loc>https://aphim.store/phim/thi-tran-thong-minh</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/thi-tran-thong-minh-poster.webp</image:loc><image:title>Thị Trấn Thông Minh</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/thi-tran-thong-minh-thumb.webp</image:loc><image:title>Thị Trấn Thông Minh - Thumbnail</image:title></image:image>
+    </url>
+    <url>
         <loc>https://aphim.store/phim/victorian-psycho-2026</loc>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/victorian-psycho-2026-poster-2.webp</image:loc><image:title>Victorian Psycho</image:title></image:image>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/victorian-psycho-2026-thumb-2.webp</image:loc><image:title>Victorian Psycho - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/widows-bay-phan-1</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/widows-bay-phan-1-poster-2.webp</image:loc><image:title>Bí Ẩn Thị Trấn Widow&apos;s Bay</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261217/widows-bay-phan-1-thumb-2.webp</image:loc><image:title>Bí Ẩn Thị Trấn Widow&apos;s Bay - Thumbnail</image:title></image:image>
     </url>
     <url>
         <loc>https://aphim.store/phim/all-her-fault-2025</loc>
@@ -10361,41 +10406,5 @@
     <url>
         <loc>https://aphim.store/phim/ho-so-mat</loc>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20260917/ho-so-mat-thumb.webp</image:loc><image:title>Hồ Sơ Mật</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/ky-sinh-thu</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260917/ky-sinh-thu-thumb.webp</image:loc><image:title>Ký Sinh Thú</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/moi-quan-he-map-mo</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260917/moi-quan-he-map-mo-thumb.webp</image:loc><image:title>Mối Quan Hệ Mập Mờ</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/nu-luat-su-di-biet</loc>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20260309-1/cd4274635aeec52d2831f08aba21fee7.jpg</image:loc><image:title>Nữ Luật Sư Dị Biệt</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/phat-sung-cuoi-cung-phan-4</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260817/phat-sung-cuoi-cung-phan-4-thumb.webp</image:loc><image:title>Phát Súng Cuối Cùng (Phần 4)</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/phu-sinh-bach-xa-tien-duyen</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260904/phu-sinh-bach-xa-tien-duyen-thumb.webp</image:loc><image:title>Phù Sinh: Bạch Xà Tiền Duyên</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/thang-cam-lang</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260731/thang-cam-lang-thumb.webp</image:loc><image:title>Tháng Câm Lặng</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/the-gioi-cam</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260917/the-gioi-cam-thumb.webp</image:loc><image:title>Thế Giới Cấm</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/ve-hut-mau</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260917/ve-hut-mau-thumb.webp</image:loc><image:title>Ve Hút Máu</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/100-ngay-tro-thanh-vua</loc>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20260705-1/be3861cd61b17562208ac480e1a72485.jpg</image:loc><image:title>100 Ngày Trở Thành Vua</image:title></image:image>
     </url>
 </urlset>
