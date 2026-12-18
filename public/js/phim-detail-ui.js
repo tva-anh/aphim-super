@@ -116,7 +116,7 @@ window.switchMovieTab = switchMovieTab;
                         _prewarmed = true;
                         var v = (window.__WATCH_ASSETS__ && typeof window.__WATCH_ASSETS__ === 'object') ? window.__WATCH_ASSETS__ : {};
                         var watchCss = v.watchCss || '20261217gpu2';
-                        var watchJs = v.watchJs || '20261217shell1';
+                        var watchJs = v.watchJs || '20261218audio1';
                         var hlsJs = v.hlsJs || '1.5.20';
                         var earlyJs = v.earlyJs || '20261217p1';
                         // Preconnect stream origin sớm nhất có thể
