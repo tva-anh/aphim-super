@@ -11,8 +11,8 @@
 <link rel="preconnect" href="https://p25.streamvsmov.com" crossorigin>
 <link rel="preconnect" href="https://vicdn.cc" crossorigin>
 <link rel="preconnect" href="https://phimapi.com" crossorigin>
-<link rel="stylesheet" href="/css/watch-page.css?v=20261218ui3" />
-<link rel="stylesheet" href="/css/watch-inline-extracted.css?v=20261218ui1" />
+<link rel="stylesheet" href="/css/watch-page.css?v=20261218ui11" />
+<link rel="stylesheet" href="/css/watch-inline-extracted.css?v=20261218ui3" />
 </head>
 <body class="<%= (typeof bodyPageClass !== 'undefined' && bodyPageClass) ? bodyPageClass : 'page-watch' %> bg-[#1f2331] text-gray-100 font-display min-h-screen overflow-x-clip w-full">
 <div id="cinemaOverlay" onclick="if (event.target === this) toggleCinemaMode(false)" title="Nhấn vào đây để bật lại đèn"></div>
@@ -81,7 +81,7 @@ style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#f
 </div>
 </div>
 <div id="watch-main-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start mb-24 pb-16">
-<div class="lg:col-span-8 space-y-6" id="player-and-controls">
+<div class="lg:col-span-8 flex flex-col gap-3.5" id="player-and-controls">
 <div id="main-player-box"
 class="relative w-full bg-black rounded-2xl overflow-hidden shadow-2xl border border-white/10 z-[9990] group">
 <%
@@ -108,7 +108,7 @@ if (typeof movie !== 'undefined' && movie) {
 <div class="relative w-full aspect-video bg-black overflow-hidden">
 <div id="playerPlaceholder"
 class="absolute inset-0 w-full h-full flex flex-col items-center justify-center cursor-pointer overflow-hidden group/overlay"
-style="z-index: 35; transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);"
+style="z-index: 35; color: #ffffff; transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);"
 onclick="window.startActualPlayback && window.startActualPlayback()">
 <% if (ssrWatchBackdrop) { %>
 <img id="playerPlaceholderBackdrop"
@@ -125,38 +125,60 @@ style="background: radial-gradient(circle at 50% 45%, rgba(10,12,20,0.28) 0%, rg
 class="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,_rgba(252,211,77,0.08)_0%,_rgba(18,20,29,0.95)_70%,_#0a0c10_100%)] pointer-events-none">
 </div>
 <% } %>
-<div class="relative z-20 flex flex-col items-center justify-center gap-4">
-<div class="relative w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center">
-<div
-class="absolute inset-0 rounded-full border-2 border-transparent border-t-[#fcd576] border-r-[#f59e0b] animate-spin shadow-[0_0_20px_rgba(252,211,77,0.5)]">
+<div class="aphim-ph-play-stage absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+<div id="play-btn" class="aphim-hero-play-orb relative flex items-center justify-center pointer-events-auto" style="cursor: pointer;" role="button" aria-label="Phát phim">
+<svg class="aphim-play-tri-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+<linearGradient id="aphimSsrOrbGold" x1="0%" y1="0%" x2="100%" y2="100%">
+<stop offset="0%" stop-color="#ffffff"/>
+<stop offset="52%" stop-color="#fef3c7"/>
+<stop offset="100%" stop-color="#fcd576"/>
+</linearGradient>
+</defs>
+<path d="M7.5 6.0 Q7.5 4.2 9.06 5.1 L19.44 11.1 Q21.0 12.0 19.44 12.9 L9.06 18.9 Q7.5 19.8 7.5 18.0 Z" fill="url(#aphimSsrOrbGold)"/>
+</svg>
 </div>
-<div
-class="absolute inset-2 rounded-full border-2 border-transparent border-b-[#a855f7] border-l-[#818cf8] animate-[spin_1.5s_linear_infinite_reverse]">
 </div>
-<div
-class="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-gradient-to-tr from-[#f59e0b] to-[#fcd576] text-[#0a0c10] flex items-center justify-center shadow-[0_0_25px_rgba(245,158,11,0.6)] transform transition-transform duration-300 group-hover/overlay:scale-110">
-<span
-class="material-icons-round text-2xl sm:text-3xl ml-0.5">play_arrow</span>
-</div>
-</div>
-</div>
+<%
+const _ssrName = (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name).trim() : 'APhim Cinema';
+const _ssrOrigin = (typeof movie !== 'undefined' && movie && movie.origin_name) ? String(movie.origin_name).trim() : '';
+const _ssrShowOrigin = Boolean(_ssrOrigin && _ssrOrigin.toLowerCase() !== _ssrName.toLowerCase());
+const _ssrEpLabel = (typeof isSingleMovie !== 'undefined' && isSingleMovie)
+    ? 'Bản Full'
+    : (typeof episodeParam !== 'undefined' && episodeParam
+        ? (/^full$/i.test(String(episodeParam).trim()) ? 'Bản Full' : ('Tập ' + String(episodeParam).replace(/^tap-0*/i, '')))
+        : 'Bản Full');
+const _ssrRawQ = (typeof movie !== 'undefined' && movie && movie.quality) ? String(movie.quality).trim() : 'FHD';
+const _ssrQ = /4k|2160/i.test(_ssrRawQ) ? '4K'
+    : (/full\s*hd|fhd|1080/i.test(_ssrRawQ) ? 'FHD'
+    : (/\bhd\b|720/i.test(_ssrRawQ) ? 'HD'
+    : (/cam/i.test(_ssrRawQ) ? 'CAM' : (_ssrRawQ.length > 10 ? 'FHD' : _ssrRawQ))));
+let _ssrLang = (typeof movie !== 'undefined' && movie && movie.lang) ? String(movie.lang).trim() : 'Vietsub';
+if (/full/i.test(_ssrEpLabel)) {
+    _ssrLang = _ssrLang.replace(/\s*\bfull\b\s*/gi, ' ').replace(/\s+/g, ' ').trim() || 'Vietsub';
+}
+%>
 <div class="player-overlay-meta aphim-ph-meta absolute bottom-0 left-0 right-0 z-20 pointer-events-none">
 <div class="aphim-ph-meta-inner">
-<div class="aphim-ph-eyebrow-row">
-<span id="playerQualityBadge" class="aphim-ph-pill aphim-ph-pill-quality"><%= (typeof movie !== 'undefined' && movie && movie.quality) ? movie.quality : 'FHD' %></span>
-<span id="playerSubBadge" class="aphim-ph-pill aphim-ph-pill-lang"><%= (typeof movie !== 'undefined' && movie && movie.lang) ? movie.lang : 'Vietsub' %></span>
-<span class="badge-ep-name aphim-ph-pill aphim-ph-pill-ep"><%= (typeof isSingleMovie !== 'undefined' && isSingleMovie) ? 'Bản Full' : (typeof episodeParam !== 'undefined' && episodeParam ? 'Tập ' + String(episodeParam).replace(/^tap-0*/i, '') : 'Full') %></span>
-</div>
 <div class="aphim-ph-title-row">
-<div id="playerMovieTitle" class="player-movie-title aphim-ph-title"><%= (typeof movie !== 'undefined' && movie && movie.name) ? movie.name : 'APhim Cinema' %></div>
-<span id="playerEpSubtitle" class="aphim-ph-sub"><%= (typeof movie !== 'undefined' && movie && movie.origin_name) ? movie.origin_name : 'Hệ thống đang khởi tạo trình phát tốc độ cao' %></span>
+<div id="playerMovieTitle" class="player-movie-title aphim-ph-title"><%= _ssrName %></div>
+<% if (_ssrShowOrigin) { %>
+<span id="playerEpSubtitle" class="aphim-ph-sub"><%= _ssrOrigin %></span>
+<% } %>
+</div>
+<div class="aphim-ph-spec-row" style="display:flex;align-items:center;gap:6px;color:#ffffff;">
+<span class="badge-ep-name aphim-ph-spec-ep" style="color:#fcd576;font-weight:700;"><%= _ssrEpLabel %></span>
+<span class="aphim-ph-dot" aria-hidden="true"></span>
+<span id="playerQualityBadge" class="aphim-ph-spec-quality" style="color:#ffffff;"><%= _ssrQ %></span>
+<span class="aphim-ph-dot" aria-hidden="true"></span>
+<span id="playerSubBadge" class="aphim-ph-spec-lang" style="color:rgba(255,255,255,0.82);"><%= _ssrLang %></span>
 </div>
 </div>
 </div>
 </div>
 </div>
 <div class="player-ctrl-bar w-full select-none"
-style="margin-top: 10px; margin-bottom: 8px; background: transparent !important; background-color: transparent !important; border: none !important; box-shadow: none !important;">
+style="margin-top: 0; margin-bottom: 0; background: transparent !important; background-color: transparent !important; border: none !important; box-shadow: none !important;">
 <div class="player-ctrl-bar-container w-full flex items-center justify-between flex-nowrap gap-1.5 sm:gap-2 py-1 px-0 overflow-x-auto"
 style="background: transparent !important; background-color: transparent !important; border: none !important; box-shadow: none !important; scrollbar-width: none; -ms-overflow-style: none;">
 <div class="player-ctrl-bar-actions-row flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
@@ -282,7 +304,7 @@ stroke-linejoin="round" aria-hidden="true">
 </div>
 </div>
 <!-- 📺 Under Player Ads: 3 Banner SC88, OK9, FLY88 (Desktop 3 ngang, Mobile gộp 3 vào 1 chuyển 1s) -->
-<div id="watch-episodes-ad" class="w-full my-3"></div>
+<div id="watch-episodes-ad" class="w-full"></div>
 <div id="watch-episodes-section" class="w-full space-y-3">
 <div style="border-bottom: 1px solid rgba(255, 255, 255, 0.08); padding-bottom: 9px;"
 class="flex items-center justify-between">
@@ -794,16 +816,16 @@ document.head.appendChild(link);
 Đặt watch-early-render, hls.min.js (?v=1.5.20 để SW trả 0ms Cache-First), api, user và watch.js
 TRƯỚC partials/footer để trình duyệt tải & thực thi trình phát ngay lập tức,
 không bị 13 script phụ ở footer (user-ui, gamification, telegram, catfish...) xếp hàng chặn. %>
-<script src="/js/watch-early-render.js?v=20261217p1" defer></script>
+<script src="/js/watch-early-render.js?v=20261218seek1" defer></script>
 <script src="/js/hls.min.js?v=1.5.20" defer></script>
 <script src="/js/api.js?v=108" defer></script>
 <script src="/js/user.js?v=101" defer></script>
 <script id="aphim-lottie-script" src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js" defer></script>
 <script>window.__APHIM_ASIA_HLS_PROXY__ = <%- JSON.stringify(typeof asiaHlsProxy !== 'undefined' ? asiaHlsProxy : '') %>; window.__APHIM_ASIA_HLS_TOKEN__ = <%- JSON.stringify(typeof asiaHlsToken !== 'undefined' ? asiaHlsToken : '') %>;</script>
-<script src="/js/watch.js?v=20261218audio1" defer></script>
+<script src="/js/watch.js?v=20261218seek5" defer></script>
 <%- include('partials/footer', { _lottieIncluded: true }) %>
 <script src="/js/rating.js?v=100" defer></script>
-<script src="/js/tmdb-api.js?v=20261205" defer></script>
+<script src="/js/tmdb-api.js?v=20261218cast1" defer></script>
 <script src="/js/playlist-service.js?v=215" defer></script>
 <script src="/js/playlist-modal.js?v=20261217t1" defer></script>
 <script src="/js/watch-ui-init.js?v=20261217gpu2" defer></script>

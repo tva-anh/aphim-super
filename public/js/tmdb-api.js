@@ -2,7 +2,7 @@
 // Proxied securely through backend /api/tmdb to hide API key
 
 const TMDB_PROXY_BASE = '/api/tmdb';
-const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w185';
+const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p/w300';
 
 // Wrapper to fetch TMDB data directly & cleanly
 async function fetchWithProxy(targetUrl) {
@@ -76,43 +76,48 @@ async function loadActorImagesFromTMDB(movie) {
                 if (searchStrategies.length >= 2) break;
             }
 
+            const isSeriesHint = Boolean(
+                (movie.tmdb && movie.tmdb.type === 'tv') ||
+                movie.type === 'series' ||
+                movie.type === 'hoathinh' ||
+                (movie.episode_total && parseInt(movie.episode_total, 10) > 1)
+            );
+            const searchTypes = isSeriesHint ? ['tv', 'movie'] : ['movie', 'tv'];
+
             for (const strategy of searchStrategies) {
                 const searchQuery = encodeURIComponent(strategy.query);
-                const yearParam = strategy.year ? `&year=${strategy.year}` : '';
-                const searchUrl = `${TMDB_PROXY_BASE}/search/movie?query=${searchQuery}${yearParam}`;
+                for (const sType of searchTypes) {
+                    const yearParam = strategy.year ? (sType === 'tv' ? `&first_air_date_year=${strategy.year}` : `&year=${strategy.year}`) : '';
+                    const searchUrl = `${TMDB_PROXY_BASE}/search/${sType}?query=${searchQuery}${yearParam}`;
 
-                try {
-                    const searchResponse = await fetchWithProxy(searchUrl);
-                    if (!searchResponse || !searchResponse.ok) continue;
+                    try {
+                        const searchResponse = await fetchWithProxy(searchUrl);
+                        if (!searchResponse || !searchResponse.ok) continue;
 
-                    const searchData = await searchResponse.json();
-                    if (searchData.results && searchData.results.length > 0) {
-                        const tmdbMovie = searchData.results[0];
-                        const creditsUrl = `${TMDB_PROXY_BASE}/movie/${tmdbMovie.id}/credits`;
-                        const creditsResponse = await fetchWithProxy(creditsUrl);
-                        if (!creditsResponse || !creditsResponse.ok) continue;
-                        const creditsData = await creditsResponse.json();
+                        const searchData = await searchResponse.json();
+                        if (searchData.results && searchData.results.length > 0) {
+                            const tmdbMovie = searchData.results[0];
+                            const creditsUrl = `${TMDB_PROXY_BASE}/${sType}/${tmdbMovie.id}/credits`;
+                            const creditsResponse = await fetchWithProxy(creditsUrl);
+                            if (!creditsResponse || !creditsResponse.ok) continue;
+                            const creditsData = await creditsResponse.json();
 
-                        if (creditsData.cast && creditsData.cast.length > 0) {
-                            if (movie.actor && movie.actor.length > 0) {
-                                const hasMatch = creditsData.cast.some(c => {
-                                    if (!c || !c.name) return false;
-                                    const cNorm = removeVietnameseAccents(c.name);
-                                    return movie.actor.some(a => {
-                                        const aNorm = removeVietnameseAccents(cleanActorTitle(a));
-                                        return cNorm === aNorm || (aNorm.length >= 4 && cNorm.includes(aNorm));
-                                    });
-                                });
-                                if (!hasMatch) continue;
+                            if (creditsData.cast && creditsData.cast.length > 0) {
+                                try { sessionStorage.setItem(cacheKey, JSON.stringify(creditsData.cast)); } catch (_) {}
+                                await updateActorAvatars(movie.actor, creditsData.cast);
+                                return true;
                             }
-                            try { sessionStorage.setItem(cacheKey, JSON.stringify(creditsData.cast)); } catch (_) {}
-                            updateActorAvatars(movie.actor, creditsData.cast);
-                            return true;
                         }
+                    } catch (err) {
+                        continue;
                     }
-                } catch (err) {
-                    continue;
                 }
+            }
+
+            // Fallback: tra cứu ảnh từng diễn viên qua /api/actor-avatar nếu TMDB không khớp tiêu đề phim
+            if (movie.actor && movie.actor.length > 0) {
+                await updateActorAvatars(movie.actor, []);
+                return true;
             }
 
             return false;
@@ -210,7 +215,7 @@ window.__actorAvatarClientCache = window.__actorAvatarClientCache || new Map();
 window.__actorAvatarInflight = window.__actorAvatarInflight || new Map();
 const _actorAvatarQueue = [];
 let _actorAvatarActive = 0;
-const ACTOR_AVATAR_MAX_CONCURRENT = 2;
+const ACTOR_AVATAR_MAX_CONCURRENT = 4;
 
 function _enqueueActorAvatarTask(fn) {
     return new Promise((resolve) => {
@@ -291,9 +296,10 @@ window.getActorAvatarClient = getActorAvatarClient;
 
 // Update actor avatars with TMDB images (Zero duplicate photo guarantee, throttled fallback)
 async function updateActorAvatars(localActors, tmdbCast) {
-    if (!localActors || localActors.length === 0 || !tmdbCast || tmdbCast.length === 0) {
+    if (!localActors || localActors.length === 0) {
         return;
     }
+    const safeCast = Array.isArray(tmdbCast) ? tmdbCast : [];
     const actorElements = document.querySelectorAll('[data-actor-name], .actor-card');
     if (!actorElements || actorElements.length === 0) {
         return;
@@ -303,6 +309,7 @@ async function updateActorAvatars(localActors, tmdbCast) {
     const assignedAvatarUrls = new Set();
     const fallbackTasks = [];
     const gradientClasses = [
+        'ap-cast-placeholder',
         'bg-gradient-to-br', 'from-red-500', 'to-red-700',
         'from-blue-500', 'to-blue-700', 'from-green-500', 'to-green-700',
         'from-yellow-500', 'to-yellow-700', 'from-purple-500', 'to-purple-700',
@@ -311,18 +318,27 @@ async function updateActorAvatars(localActors, tmdbCast) {
     ];
 
     const mountAvatarImg = (avatarContainer, imgSrc, actorName) => {
+        if (!avatarContainer || !imgSrc) return;
         const img = document.createElement('img');
-        img.src = imgSrc;
         img.alt = actorName;
-        img.loading = 'lazy';
         img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
         img.className = 'w-full h-full object-cover';
-        img.onload = () => {
+        let mounted = false;
+        const commitMount = () => {
+            if (mounted) return;
+            mounted = true;
             avatarContainer.innerHTML = '';
             avatarContainer.appendChild(img);
             avatarContainer.classList.remove(...gradientClasses);
         };
+        img.onload = commitMount;
         img.onerror = () => {};
+        // Quan trọng: KHÔNG đặt img.loading='lazy' trên thẻ <img> chưa gắn vào DOM (trình duyệt sẽ khóa vĩnh viễn không tải & không bắn onload)
+        img.src = imgSrc;
+        if (img.complete && img.naturalWidth > 0) {
+            commitMount();
+        }
     };
 
     Array.from(actorElements).slice(0, 12).forEach((element) => {
@@ -332,14 +348,14 @@ async function updateActorAvatars(localActors, tmdbCast) {
         if (!avatarContainer) return;
 
         const cleanedLocal = cleanActorTitle(actorName);
-        const normalizedLocal = removeVietnameseAccents(cleanedLocal);
+        const normalizedLocal = removeVietnameseAccents(cleanedLocal).toLowerCase().trim();
 
         let tmdbActor = null;
-        if (normalizedLocal && normalizedLocal.length >= 2) {
-            tmdbActor = tmdbCast.find(cast => {
+        if (safeCast.length > 0 && normalizedLocal && normalizedLocal.length >= 2) {
+            tmdbActor = safeCast.find(cast => {
                 if (!cast || !cast.name || (cast.id && assignedTmdbIds.has(cast.id))) return false;
-                const normalizedTmdb = removeVietnameseAccents(cast.name);
-                const normalizedOrig = removeVietnameseAccents(cast.original_name || '');
+                const normalizedTmdb = removeVietnameseAccents(cast.name).toLowerCase().trim();
+                const normalizedOrig = removeVietnameseAccents(cast.original_name || '').toLowerCase().trim();
 
                 if (normalizedTmdb && normalizedTmdb === normalizedLocal) return true;
                 if (normalizedOrig && normalizedOrig === normalizedLocal) return true;
@@ -365,7 +381,7 @@ async function updateActorAvatars(localActors, tmdbCast) {
         if (imageUrl) {
             assignedAvatarUrls.add(imageUrl);
             mountAvatarImg(avatarContainer, imageUrl, actorName);
-        } else if (fallbackTasks.length < 10) {
+        } else if (fallbackTasks.length < 12) {
             fallbackTasks.push(async () => {
                 const avatarUrl = await getActorAvatarClient(actorName);
                 if (avatarUrl && !assignedAvatarUrls.has(avatarUrl)) {

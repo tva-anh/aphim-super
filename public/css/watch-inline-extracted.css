@@ -1,14 +1,7 @@
 /* Extracted static styles from views/watch.ejs (SEO HTML Weight Diet) */
 
 /* === Block 1: Watch page layout, sidebar, episodes & light mode overrides === */
-@media (max-width: 767px) {
-                #playerPlaceholder #playerMovieTitle {
-                    font-size: 13px !important;
-                    line-height: 1.2 !important;
-                    max-width: 200px !important;
-                }
-            }
-            /* Tên phim trong Card bên phải: Vàng amber sắc nét, tương phản cao, không bị lợt trên nền kem */
+/* Tên phim trong Card bên phải: Vàng amber sắc nét, tương phản cao, không bị lợt trên nền kem */
             html.light-mode #sidebar-movie-name,
             html.light-mode h3#sidebar-movie-name {
                 background: linear-gradient(135deg, #78350f 0%, #b45309 35%, #d97706 70%, #92400e 100%) !important;

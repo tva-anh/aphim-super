@@ -479,6 +479,9 @@
             var adKey = 'aphim_under_ad_' + (container.id || 'watch');
             if (getSession(adKey)) {
                 container.style.display = 'none';
+                container.hidden = true;
+                container.classList.add('is-ad-dismissed');
+                container.innerHTML = '';
                 return;
             }
 
@@ -518,8 +521,8 @@
             closeBtn.className = 'watch-ad-close-btn';
             closeBtn.title = 'Đóng quảng cáo';
             closeBtn.setAttribute('aria-label', 'Đóng quảng cáo');
-            closeBtn.style.cssText = 'position:absolute;top:-9px;right:-6px;z-index:30;width:24px;height:24px;border-radius:9999px;background:#ffffff;color:#1e293b;border:1.5px solid rgba(15,23,42,0.14);box-shadow:0 2px 8px rgba(0,0,0,0.28);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;line-height:1;transition:transform 0.16s ease,color 0.16s ease,background-color 0.16s ease;';
-            closeBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+            closeBtn.style.cssText = 'position:absolute;top:4px;right:4px;z-index:30;width:22px;height:22px;border-radius:9999px;background:rgba(15,23,42,0.78);color:#ffffff;border:1px solid rgba(255,255,255,0.28);box-shadow:0 2px 6px rgba(0,0,0,0.36);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;line-height:1;transition:transform 0.16s ease,color 0.16s ease,background-color 0.16s ease;';
+            closeBtn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
             var sliderInterval = null;
             var isAdClosed = false;
             var mobMediaQuery = (typeof window.matchMedia === 'function') ? window.matchMedia('(max-width: 768px)') : null;
@@ -589,6 +592,9 @@
                 cleanupMobileSlider();
                 setSession(adKey);
                 container.style.display = 'none';
+                container.hidden = true;
+                container.classList.add('is-ad-dismissed');
+                container.innerHTML = '';
             });
 
             container.style.position = 'relative';

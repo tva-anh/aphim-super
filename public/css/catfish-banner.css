@@ -587,7 +587,11 @@
 /* ─── 4. UNDER ADS (WATCH & MOVIE-DETAIL): DESKTOP 3 NGANG, MOBILE GỘP 3 VÀO 1 CHUYỂN 1S ─── */
 .watch-ad-responsive-container {
     width: 100%;
-    margin: 12px 0;
+    margin: 0;
+}
+
+#movie-detail-content-ad .watch-ad-responsive-container {
+    margin: 10px 0;
 }
 
 /* Desktop: 3 banner trải ngang đều nhau */

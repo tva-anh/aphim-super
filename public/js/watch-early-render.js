@@ -145,13 +145,23 @@
                     var isFirstInGroup = items[0].index === index;
                     var groupSubIndex = items.findIndex(function(it) { return it.index === index; });
                     var rawTitle = server.original_server_name || server.server_name || '';
-                    var displayTitle = isSongNgu
-                        ? (rawTitle.toLowerCase().includes('song ngữ') ? rawTitle : (items.length > 1 ? (isFirstInGroup ? 'Song Ngữ' : 'Song Ngữ #' + (groupSubIndex + 1)) : 'Song Ngữ'))
-                        : (items.length > 1 ? (isFirstInGroup ? category + ' (Chính)' : category + ' #' + (groupSubIndex + 1)) : category);
+                    var hasExplicitCdnLabel = /\((?:VSMov|ViCDN|VP|SofaFlix|VIP Fast|NguonC)\)|\b4K\b/i.test(rawTitle);
+                    var isExternalEmbedSrv = Boolean(server.prefer_embed === true || server.is_sofaflix || hasExplicitCdnLabel);
+                    var displayTitle;
+                    if (isSongNgu) {
+                        displayTitle = rawTitle.toLowerCase().includes('song ngữ')
+                            ? rawTitle
+                            : (items.length > 1 ? (isFirstInGroup ? 'Song Ngữ' : 'Song Ngữ #' + (groupSubIndex + 1)) : 'Song Ngữ');
+                    } else if (isExternalEmbedSrv && hasExplicitCdnLabel) {
+                        displayTitle = rawTitle;
+                    } else {
+                        displayTitle = items.length > 1 ? (isFirstInGroup ? category + ' (Chính)' : category + ' #' + (groupSubIndex + 1)) : category;
+                    }
+                    var sourceAttr = server.prefer_embed === true ? ' data-source="embed"' : (server.is_sofaflix ? ' data-source="sofaflix"' : '');
 
                     if (isSongNgu) {
                         return '<button onclick="changeServer(' + index + ')"' +
-                            ' data-category="' + category + '"' +
+                            ' data-category="' + category + '"' + sourceAttr +
                             ' class="select-none server-tab-btn server-cat-song-ngu' + (isActive ? ' active' : '') + '">' +
                             '<span class="server-tab-prefix">文A</span>' +
                             '<span class="server-tab-title">' + displayTitle + '</span>' +
@@ -162,7 +172,7 @@
                     }
 
                     return '<button onclick="changeServer(' + index + ')"' +
-                        ' data-category="' + category + '"' +
+                        ' data-category="' + category + '"' + sourceAttr +
                         ' class="select-none server-tab-btn server-cat-' + catSlug + (isActive ? ' active' : '') + '">' +
                         '<span class="server-tab-title">' + displayTitle + '</span>' +
                         '<span class="server-tab-badge">' +

@@ -3093,12 +3093,16 @@ function lookupLocalNameHints(cleanSlug) {
     let name = '';
     let originName = '';
     let matchedSlug = '';
+    let year = null;
+    let type = '';
     try {
         if (typeof movieMetadataCache !== 'undefined') {
             const mHit = movieMetadataCache.get(targetSlug);
             if (mHit && mHit.data) {
                 if (mHit.data.name) name = String(mHit.data.name).trim();
                 if (mHit.data.origin_name) originName = String(mHit.data.origin_name).trim();
+                if (mHit.data.year) year = mHit.data.year;
+                if (mHit.data.type) type = String(mHit.data.type).trim().toLowerCase();
                 matchedSlug = targetSlug;
             }
         }
@@ -3111,6 +3115,8 @@ function lookupLocalNameHints(cleanSlug) {
                 matchedSlug = String(cHit.slug || targetSlug).trim().toLowerCase();
             }
             if (!originName && cHit && cHit.origin_name) originName = String(cHit.origin_name).trim();
+            if (!year && cHit && cHit.year) year = cHit.year;
+            if (!type && cHit && typeof cHit.isSingle === 'boolean') type = cHit.isSingle ? 'single' : 'series';
         }
     } catch (_) {}
     // Guarded hyphen-boundary prefix/suffix fallback (e.g. 'toi-ac-ngo-ngan' -> 'toi-ac-ngo-ngan-toi-pham-iq-thap')
@@ -3147,12 +3153,14 @@ function lookupLocalNameHints(cleanSlug) {
                 if (bestMatch) {
                     if (bestMatch.name) name = String(bestMatch.name).trim();
                     if (bestMatch.origin_name) originName = String(bestMatch.origin_name).trim();
+                    if (!year && bestMatch.year) year = bestMatch.year;
+                    if (!type && typeof bestMatch.isSingle === 'boolean') type = bestMatch.isSingle ? 'single' : 'series';
                     matchedSlug = String(bestMatch.slug).trim().toLowerCase();
                 }
             }
         }
     } catch (_) {}
-    return { name, originName, matchedSlug };
+    return { name, originName, matchedSlug, year, type };
 }
 
 function mergeDeduplicateAndRankServers(serverLists, { isSingle = false, preserveCustom = false } = {}) {
@@ -3181,6 +3189,8 @@ function mergeDeduplicateAndRankServers(serverLists, { isSingle = false, preserv
                     link_embed: String(ep.link_embed || '').trim(),
                     subtitles: Array.isArray(ep.subtitles) ? ep.subtitles : []
                 };
+                if (ep.prefer_embed === true || srv.prefer_embed === true) item.prefer_embed = true;
+                if (ep.episode_id) item.episode_id = String(ep.episode_id).trim();
                 if (typeof ep.has_hardsub === 'boolean') item.has_hardsub = ep.has_hardsub;
                 if (typeof ep.has_vietsub === 'boolean') item.has_vietsub = ep.has_vietsub;
                 if (typeof ep.subtitle_status === 'string') item.subtitle_status = ep.subtitle_status;
@@ -3192,9 +3202,32 @@ function mergeDeduplicateAndRankServers(serverLists, { isSingle = false, preserv
         }
 
         const sample = cleanedData[0];
-        const primaryUrl = unwrapProxyTargetUrl(sample.link_m3u8 || sample.link_embed || '').toLowerCase();
+        const rawSampleUrl = String(sample.link_m3u8 || sample.link_embed || '').trim();
+        const primaryUrl = unwrapProxyTargetUrl(rawSampleUrl).toLowerCase();
         const langTag = detectServerLangTag(srv);
-        const dedupKey = `${langTag}|${primaryUrl}`;
+
+        // Giữ nguyên track= cho ViCDN lazy URLs (female vs male không bị gộp nhầm)
+        let vicdnTrackSuffix = '';
+        if (rawSampleUrl.includes('/api/proxy/') && /[?&]track=([a-z0-9_-]+)/i.test(rawSampleUrl)) {
+            const tm = rawSampleUrl.match(/[?&]track=([a-z0-9_-]+)/i);
+            if (tm && tm[1]) vicdnTrackSuffix = `|track=${tm[1].toLowerCase()}`;
+        }
+
+        // Dedup KKPhim xuyên host, dedup VSMov theo (langTag + hd/4k), và dedup Song Ngữ theo (sub vs dub) để KHÔNG BAO GIỜ hiện 2 nút trùng nhau!
+        const is4kSrv = Boolean(srv.is_4k || /\b4k\b|2160p/i.test(`${srv.server_name || ''} ${srv.original_server_name || ''}`));
+        let dedupKey = `${langTag}|${primaryUrl}${vicdnTrackSuffix}`;
+        const vsmovIdMatch = primaryUrl.match(/streamvsmov\.com\/(?:video|stream)\/([a-f0-9-]{16,})/i);
+        if (langTag === 'song-ngu') {
+            const isSnDub = /thuyết minh|thuyet minh|lồng tiếng|long tieng/i.test(`${srv.server_name || ''} ${srv.original_server_name || ''}`);
+            dedupKey = `song-ngu:${isSnDub ? 'dub' : 'sub'}`;
+        } else if (vsmovIdMatch && vsmovIdMatch[1]) {
+            dedupKey = `${langTag}|vsmov:${is4kSrv ? '4k' : 'hd'}`;
+        } else if (streamRanker.getStreamCdnFamily(primaryUrl) === 'kkphim') {
+            const kkPathMatch = primaryUrl.match(/\/(\d{8}\/[a-z0-9_-]+\/index\.m3u8)/i);
+            if (kkPathMatch && kkPathMatch[1]) {
+                dedupKey = `${langTag}|kkphim:${kkPathMatch[1].toLowerCase()}`;
+            }
+        }
 
         const rawCombinedName = `${srv.server_name || ''} ${srv.original_server_name || ''}`.toLowerCase();
         const hasLangKeyword = /vietsub|song ngữ|song ngu|bilingual|thuyết minh|thuyet minh|lồng tiếng|long tieng/.test(rawCombinedName);
@@ -3218,39 +3251,99 @@ function mergeDeduplicateAndRankServers(serverLists, { isSingle = false, preserv
             const existTier = streamRanker.getServerSpeedTier(existing);
             const candTier = streamRanker.getServerSpeedTier(candidate);
 
-            const preferCandidate =
-                candidate.server_data.length > existing.server_data.length ||
-                (candidate.server_data.length === existing.server_data.length && candTier < existTier) ||
-                (candidate.server_data.length === existing.server_data.length && candTier === existTier && candSubCount > existSubCount);
+            // PhimAPI sống luôn thắng sofaflix_kkphim khi trùng path KKPhim (tránh ghi đè bằng host cũ)
+            const existingIsPhimapiKk = existing._provider === 'phimapi' && candidate._provider === 'sofaflix_kkphim';
+            const candIsPhimapiKk = candidate._provider === 'phimapi' && existing._provider === 'sofaflix_kkphim';
+            // Với Song Ngữ, ưu tiên bản có luồng HLS sạch + phụ đề VTT (không bị Cloudflare Turnstile trên iPhone Safari!)
+            const candIsCleanSn = langTag === 'song-ngu' && candidate.prefer_embed !== true && (candidate.server_data || []).some(e => e && e.link_m3u8);
+            const existIsCleanSn = langTag === 'song-ngu' && existing.prefer_embed !== true && (existing.server_data || []).some(e => e && e.link_m3u8);
+            const candBeatsSn = candIsCleanSn && !existIsCleanSn;
+            const existBeatsSn = existIsCleanSn && !candIsCleanSn;
+
+            const preferCandidate = existingIsPhimapiKk
+                ? false
+                : (candIsPhimapiKk
+                    ? true
+                    : (candBeatsSn
+                        ? true
+                        : (existBeatsSn
+                            ? false
+                            : (candidate.server_data.length > existing.server_data.length ||
+                                (candidate.server_data.length === existing.server_data.length && candTier < existTier) ||
+                                (candidate.server_data.length === existing.server_data.length && candTier === existTier && candSubCount > existSubCount) ||
+                                (candidate.server_data.length === existing.server_data.length && candTier === existTier && candSubCount === existSubCount && Boolean(candidate.is_sofaflix) && !existing.is_sofaflix)))));
+
+            // Khi trùng UUID VSMov giữa vsmov.com (HLS) và sofaflix_vsmov_embed (prefer_embed): gộp thành 1 nút duy nhất, giữ tập nhiều hơn + giữ prefer_embed để 0% tải VPS mọi thiết bị!
+            const isKkMerge = existingIsPhimapiKk || candIsPhimapiKk;
+            const mergedIsSofaflix = isKkMerge ? false : Boolean(existing.is_sofaflix || candidate.is_sofaflix);
+            const mergedPreferEmbed = (isKkMerge || langTag === 'song-ngu') ? false : Boolean(existing.prefer_embed === true || candidate.prefer_embed === true);
+            const mergedSourceTag = isKkMerge ? '' : (candidate.source_tag || existing.source_tag || '');
+            const mergedIs4k = Boolean(existing.is_4k || candidate.is_4k);
+
+            const applyMergedFlags = (targetSrv) => {
+                if (mergedIsSofaflix) targetSrv.is_sofaflix = true;
+                if (mergedSourceTag) targetSrv.source_tag = mergedSourceTag;
+                if (mergedIs4k) targetSrv.is_4k = true;
+                if (mergedPreferEmbed) {
+                    targetSrv.prefer_embed = true;
+                    targetSrv.server_data = targetSrv.server_data.map((ep) => {
+                        if (ep && ep.link_embed) {
+                            return { ...ep, link_m3u8: '', prefer_embed: true };
+                        }
+                        return ep;
+                    });
+                }
+            };
 
             if (preferCandidate) {
-                // Preserve any subtitles from existing onto candidate if candidate lacks them
                 if (existSubCount > 0 && candSubCount === 0) {
                     candidate.server_data = candidate.server_data.map((ep, idx) => {
                         const oldEp = existing.server_data[idx];
                         return (oldEp && Array.isArray(oldEp.subtitles) && oldEp.subtitles.length > 0 && (!ep.subtitles || ep.subtitles.length === 0))
-                            ? { ...ep, subtitles: oldEp.subtitles }
+                            ? { ...ep, subtitles: oldEp.subtitles, ...(oldEp.episode_id && !ep.episode_id ? { episode_id: oldEp.episode_id } : {}) }
                             : ep;
                     });
                 }
+                applyMergedFlags(candidate);
                 byKey.set(dedupKey, candidate);
-            } else if (candSubCount > 0 && existSubCount === 0) {
-                existing.server_data = existing.server_data.map((ep, idx) => {
-                    const newEp = candidate.server_data[idx];
-                    return (newEp && Array.isArray(newEp.subtitles) && newEp.subtitles.length > 0 && (!ep.subtitles || ep.subtitles.length === 0))
-                        ? { ...ep, subtitles: newEp.subtitles }
-                        : ep;
-                });
+            } else {
+                if (candSubCount > 0 && existSubCount === 0) {
+                    existing.server_data = existing.server_data.map((ep, idx) => {
+                        const newEp = candidate.server_data[idx];
+                        return (newEp && Array.isArray(newEp.subtitles) && newEp.subtitles.length > 0 && (!ep.subtitles || ep.subtitles.length === 0))
+                            ? { ...ep, subtitles: newEp.subtitles, ...(newEp.episode_id && !ep.episode_id ? { episode_id: newEp.episode_id } : {}) }
+                            : ep;
+                    });
+                }
+                applyMergedFlags(existing);
             }
         }
     }
 
-    const deduped = order.map(k => byKey.get(k)).filter(Boolean);
+    let deduped = order.map(k => byKey.get(k)).filter(Boolean);
+
+    // Bỏ server Song Ngữ chỉ còn playembed.vip (không có link_m3u8) nếu đã có server Song Ngữ có link_m3u8 chạy được (ngoại trừ máy chủ chủ đích prefer_embed nguyên bản SofaFlix)
+    const hasPlayableSongNgu = deduped.some(s =>
+        detectServerLangTag(s) === 'song-ngu' &&
+        Array.isArray(s.server_data) &&
+        s.server_data.some(ep => ep && ep.link_m3u8)
+    );
+    if (hasPlayableSongNgu) {
+        deduped = deduped.filter(s => {
+            if (s.prefer_embed === true) return true;
+            if (detectServerLangTag(s) !== 'song-ngu') return true;
+            const hasM3u8 = Array.isArray(s.server_data) && s.server_data.some(ep => ep && ep.link_m3u8);
+            if (hasM3u8) return true;
+            const onlyPlayembed = Array.isArray(s.server_data) && s.server_data.every(ep => !ep.link_m3u8 && String(ep.link_embed || '').includes('playembed.vip'));
+            return !onlyPlayembed;
+        });
+    }
+
     const sorted = preserveCustom
         ? deduped
         : streamRanker.sortServersBySpeed(deduped);
 
-    // Format clear, transparent labels (never bury VSMov/ViCDN as "Nguồn 3")
+    // Format clear, transparent labels (nhãn SofaFlix rõ ràng, không bao giờ chôn dưới "Nguồn 3")
     const baseLabels = sorted.map((srv) => {
         const sampleEp = srv.server_data.find(e => e && (e.link_m3u8 || e.link_embed)) || srv.server_data[0];
         const sampleUrl = String(sampleEp?.link_m3u8 || sampleEp?.link_embed || '');
@@ -3258,15 +3351,26 @@ function mergeDeduplicateAndRankServers(serverLists, { isSingle = false, preserv
         const tier = streamRanker.getServerSpeedTier(srv);
         const langTag = detectServerLangTag(srv);
         const langLabel = getLangDisplayLabel(langTag);
+        const isSofaflix = Boolean(srv.is_sofaflix || srv.source_tag === 'SofaFlix' || /sofaflix/i.test(`${srv.server_name || ''} ${srv.original_server_name || ''}`));
 
         if (srv._isCustom || tier === 0 || fam === 'r2') {
             return { langLabel, cdnTag: 'VIP Fast', preserveRaw: Boolean(srv._isCustom && srv.server_name && !/^nguồn\s*\d+$/i.test(srv.server_name)) };
         }
-        if (fam === 'vsmov' || srv._provider === 'vsmov') {
-            return { langLabel, cdnTag: 'VSMov', preserveRaw: false };
+        if (langTag === 'song-ngu') {
+            const isVp = srv._provider === 'sofaflix_vp_embed' || /playembed\.vip/i.test(sampleUrl) || /\(vp\)/i.test(srv.server_name || '');
+            if (isVp) {
+                const isTmSn = /thuyết minh|thuyet minh|lồng tiếng|long tieng/i.test(`${srv.server_name || ''} ${srv.original_server_name || ''}`);
+                return { langLabel: isTmSn ? 'Song Ngữ + Thuyết Minh' : 'Song Ngữ', cdnTag: 'VP', preserveRaw: false };
+            }
+            return { langLabel, cdnTag: '', preserveRaw: Boolean(srv.server_name && /song ngữ/i.test(srv.server_name)) };
         }
-        if (fam === 'vicdn' || srv._provider === 'vicdn') {
-            return { langLabel, cdnTag: 'ViCDN', preserveRaw: false };
+        if (fam === 'vicdn' || srv._provider === 'sofaflix_vicdn' || srv._provider === 'sofaflix_vicdn_embed' || srv._provider === 'vicdn') {
+            const isMaleVicdn = srv.original_server_name === 'vicdn-male' || /thuyết minh nam/i.test(srv.server_name || '');
+            return { langLabel: isMaleVicdn ? 'Thuyết Minh Nam' : langLabel, cdnTag: 'ViCDN', preserveRaw: false };
+        }
+        if (fam === 'vsmov' || srv._provider === 'vsmov' || srv._provider === 'sofaflix_vsmov_embed' || srv._provider === 'sofaflix_vsmov') {
+            const is4kTag = Boolean(srv.is_4k || /\b4k\b/i.test(srv.server_name || ''));
+            return { langLabel: is4kTag ? `${langLabel} 4K` : langLabel, cdnTag: 'VSMov', preserveRaw: false };
         }
         if (fam === 'kkphim' || srv._provider === 'phimapi') {
             return { langLabel, cdnTag: 'KKPhim', preserveRaw: false };
@@ -3293,6 +3397,7 @@ function mergeDeduplicateAndRankServers(serverLists, { isSingle = false, preserv
         const count = (groupSeen.get(key) || 0) + 1;
         groupSeen.set(key, count);
         const total = groupTotals.get(key) || 1;
+        const isSofaflix = Boolean(srv.is_sofaflix || srv.source_tag === 'SofaFlix' || /sofaflix/i.test(info.cdnTag || ''));
 
         let displayName;
         if (info.preserveRaw) {
@@ -3307,9 +3412,15 @@ function mergeDeduplicateAndRankServers(serverLists, { isSingle = false, preserv
 
         const out = {
             server_name: displayName,
-            original_server_name: srv.original_server_name || displayName,
+            original_server_name: (isSofaflix || info.cdnTag === 'VSMov' || info.cdnTag === 'ViCDN' || info.cdnTag === 'VP') ? displayName : (srv.original_server_name || displayName),
             server_data: srv.server_data
         };
+        if (isSofaflix) {
+            out.is_sofaflix = true;
+            out.source_tag = info.cdnTag || srv.source_tag || 'SofaFlix';
+        }
+        if (srv.prefer_embed === true) out.prefer_embed = true;
+        if (srv.is_4k) out.is_4k = true;
         if (typeof srv.has_hardsub === 'boolean') out.has_hardsub = srv.has_hardsub;
         if (typeof srv.has_vietsub === 'boolean') out.has_vietsub = srv.has_vietsub;
         if (typeof srv.subtitle_status === 'string') out.subtitle_status = srv.subtitle_status;
@@ -3426,7 +3537,7 @@ async function fetchVsmovWithAltSlugs(primarySlug, { name = '', originName = '',
     return inflight;
 }
 
-async function fetchSofaflixFastServersCached(primarySlug, movieName = '', originName = '', timeoutMs = 1500, { onBackgroundReady = null } = {}) {
+async function fetchSofaflixFastServersCached(primarySlug, movieName = '', originName = '', timeoutMs = 1500, { onBackgroundReady = null, year = null, type = '', expectedEpCount = 0, focusEpSlug = '', allowSearch = true } = {}) {
     const clean = String(primarySlug || '').trim().toLowerCase();
     if (!clean) return [];
 
@@ -3440,28 +3551,49 @@ async function fetchSofaflixFastServersCached(primarySlug, movieName = '', origi
         return [];
     }
 
-    const hasNameHint = Boolean(movieName || originName);
+    const hasNameHint = Boolean((movieName && String(movieName).trim()) || (originName && String(originName).trim()));
     const cached = sofaflixFastCache.get(clean);
     if (cached && (Date.now() - cached.timestamp < 15 * 60 * 1000)) {
         const hasHit = Array.isArray(cached.servers) && cached.servers.length > 0;
-        if (hasHit || !hasNameHint || cached.hadNameHint) {
+        if (hasHit || !hasNameHint || (cached.hadNameHint && (!year || cached.hadYear))) {
             boundedMapTouch(sofaflixFastCache, clean);
             return cached.servers || [];
         }
     }
 
-    const inflightKey = `${clean}|${movieName ? '1' : '0'}`;
+    const inflightKey = `${clean}|${hasNameHint ? '1' : '0'}|${year || ''}|${focusEpSlug ? 'f' : ''}`;
     let inflight = _sofaflixFastInflight.get(inflightKey);
     if (!inflight) {
         inflight = (async () => {
             try {
-                const raw = await bilingualService.fetchSofaflixFastServers(clean, movieName, originName);
+                // Inner upstream timeout rộng (>= 5500ms) để phim dài 1000+ tập (~1.2MB JSON như dao-hai-tac) luôn tải xong 100%
+                // kể cả khi outer Promise.race đã trả sớm và chạy tiếp nền qua onBackgroundReady!
+                const raw = await bilingualService.fetchSofaflixFastServers(clean, movieName, originName, {
+                    year,
+                    type,
+                    expectedEpCount,
+                    focusEpSlug,
+                    allowSearch,
+                    includeSubtitles: true,
+                    timeoutMs: Math.max(5500, (timeoutMs || 1800) * 2)
+                });
                 const list = streamRanker.enrichVsmovEpisodes(normalizeExternalServersResult(raw));
-                const ttlOffset = list.length > 0 ? 0 : (12 * 60 * 1000); // hit 15p, miss 3p
-                boundedMapSet(sofaflixFastCache, clean, { servers: list, timestamp: Date.now() - ttlOffset, hadNameHint: hasNameHint }, MAX_SOFAFLIX_FAST_CACHE);
+                const ttlOffset = list.length > 0 ? 0 : (14 * 60 * 1000 + 15 * 1000); // hit 15p, miss ngắn 45s
+                boundedMapSet(sofaflixFastCache, clean, {
+                    servers: list,
+                    timestamp: Date.now() - ttlOffset,
+                    hadNameHint: hasNameHint,
+                    hadYear: Boolean(year)
+                }, MAX_SOFAFLIX_FAST_CACHE);
                 return list;
             } catch (_) {
-                boundedMapSet(sofaflixFastCache, clean, { servers: [], timestamp: Date.now() - (12 * 60 * 1000), hadNameHint: hasNameHint }, MAX_SOFAFLIX_FAST_CACHE);
+                // Lỗi mạng/timeout tạm thời: chỉ giữ negative cache 15s để phục hồi tức thì
+                boundedMapSet(sofaflixFastCache, clean, {
+                    servers: [],
+                    timestamp: Date.now() - (15 * 60 * 1000 - 15 * 1000),
+                    hadNameHint: hasNameHint,
+                    hadYear: Boolean(year)
+                }, MAX_SOFAFLIX_FAST_CACHE);
                 return [];
             }
         })().finally(() => {
@@ -4225,10 +4357,16 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
     const reqOriginHeader = String(req.headers.origin || '').trim().toLowerCase();
     const isNonHttpsOrigin = Boolean(reqOriginHeader && !reqOriginHeader.startsWith('https://'));
     const forceProxyVsmov = req.query.force_proxy === '1' || isNonHttpsOrigin;
+    const isVicdnTarget = VICDN_MEDIA_HOST_RE.test(targetUrl);
+    const isVicdnLazyEmbed = isVicdnTarget && !/\/hls\//i.test(targetUrl) && !/\.m3u8(?:\?|#|$)/i.test(targetUrl);
+    const rawTrackParam = String(req.query.track || '').trim().toLowerCase();
+    const vicdnTrack = isVicdnLazyEmbed
+        ? (['original', 'female', 'male'].includes(rawTrackParam) ? rawTrackParam : 'original')
+        : '';
     const m3u8CacheControl = (isNonHttpsOrigin && req.query.force_proxy !== '1')
         ? 'private, max-age=60'
         : 'public, max-age=120, s-maxage=600, stale-while-revalidate=1800';
-    const baseCacheKey = `${targetUrl}${isAppleNative ? '|apple' : ''}${forceProxyVsmov ? '|fpvsmov' : ''}`;
+    const baseCacheKey = `${targetUrl}${vicdnTrack ? `|track=${vicdnTrack}` : ''}${isAppleNative ? '|apple' : ''}${forceProxyVsmov ? '|fpvsmov' : ''}`;
     const cacheKey = `${apiOrigin}|${baseCacheKey}`;
     const now = Date.now();
 
@@ -4248,12 +4386,33 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
         let inflightPromise = m3u8InFlight.get(cacheKey);
         if (!inflightPromise) {
             inflightPromise = (async () => {
-                const isAntiLeech = ANTI_LEECH_CDN_RE.test(targetUrl);
-                const isVicdn = VICDN_MEDIA_HOST_RE.test(targetUrl);
-                const isVsmov = targetUrl.includes('streamvsmov.com') || targetUrl.includes('vsmov.com');
+                let effectiveTargetUrl = targetUrl;
+
+                // ⚡ Lazy ViCDN embed resolver: tự giải mã URL embed (vd: https://vicdn.cc/tv-37854-1-1?track=original|female|male)
+                // sang playlist .html mã hóa AES-GCM thực sự khi người dùng bấm xem tập đó (chịu tải tốt phim 1.168 tập!)
+                if (isVicdnLazyEmbed) {
+                    const bilingualService = require('./lib/bilingual.service');
+                    const sofaOrigin = typeof bilingualService.getSofaflixOrigin === 'function'
+                        ? bilingualService.getSofaflixOrigin()
+                        : 'https://sofaflix.beauty';
+                    const audioSources = await bilingualService.unpackVicdnAudioSources(targetUrl, sofaOrigin, 3500);
+                    const resolvedHlsUrl = audioSources[vicdnTrack] || audioSources.original || audioSources.female || audioSources.male || '';
+                    if (!resolvedHlsUrl) {
+                        throw new Error(`ViCDN lazy track unavailable (${vicdnTrack})`);
+                    }
+                    const resolvedCheck = await validateSafeUpstreamUrl(resolvedHlsUrl);
+                    if (!resolvedCheck.safe) {
+                        throw new Error(`SSRF blocked resolved ViCDN URL: ${resolvedCheck.reason}`);
+                    }
+                    effectiveTargetUrl = resolvedCheck.url;
+                }
+
+                const isAntiLeech = ANTI_LEECH_CDN_RE.test(effectiveTargetUrl);
+                const isVicdn = VICDN_MEDIA_HOST_RE.test(effectiveTargetUrl);
+                const isVsmov = effectiveTargetUrl.includes('streamvsmov.com') || effectiveTargetUrl.includes('vsmov.com');
 
                 let m3u8Content = '';
-                const rawCached = m3u8UpstreamRawCache.get(targetUrl);
+                const rawCached = m3u8UpstreamRawCache.get(effectiveTargetUrl);
                 if (rawCached && (Date.now() - rawCached.time < M3U8_CACHE_FRESH_MS)) {
                     m3u8Content = rawCached.content;
                 } else {
@@ -4273,7 +4432,7 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
                         headers['Origin'] = 'https://v9.streamvsmov.com';
                     }
 
-                    const response = await axios.get(targetUrl, {
+                    const response = await axios.get(effectiveTargetUrl, {
                         timeout: 12000,
                         maxRedirects: 3,
                         responseType: 'text',
@@ -4294,7 +4453,7 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
                             const oldestRawKey = m3u8UpstreamRawCache.keys().next().value;
                             m3u8UpstreamRawCache.delete(oldestRawKey);
                         }
-                        m3u8UpstreamRawCache.set(targetUrl, { time: Date.now(), content: m3u8Content });
+                        m3u8UpstreamRawCache.set(effectiveTargetUrl, { time: Date.now(), content: m3u8Content });
                     }
                 }
 
@@ -4372,7 +4531,7 @@ app.get(['/api/proxy/m3u8', '/api/bilingual/stream'], async (req, res) => {
                         m3u8Content = cleanLines.join('\n');
                     }
 
-                    const base = new URL(targetUrl);
+                    const base = new URL(effectiveTargetUrl);
                     const lines = m3u8Content.split('\n');
                     const trustedHostsInReq = new Set();
                     const trustHostOnce = (absHref) => {
@@ -4816,7 +4975,7 @@ async function readDiskVttAsync(filePath, minLength = 20) {
     return null;
 }
 
-app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
+app.get(['/api/proxy/vtt', '/api/bilingual/vtt', '/api/proxy/subtitle'], async (req, res) => {
     const incomingUrl = req.query.url;
     if (!incomingUrl || typeof incomingUrl !== 'string') return res.status(400).send('Invalid url');
 
@@ -4855,7 +5014,16 @@ app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
     }
 
     const isAntiLeech = ANTI_LEECH_CDN_RE.test(targetUrl);
-    const isSofaflix = targetUrl.includes('sofaflix.beauty') || targetUrl.includes('sofaflix.cam') || targetUrl.includes('onflixcdn.com') || targetUrl.includes('edgecontent.site');
+    let dynamicSofaOrigin = 'https://sofaflix.beauty';
+    try {
+        const { getSofaflixOrigin } = require('./lib/bilingual.service');
+        if (typeof getSofaflixOrigin === 'function') {
+            dynamicSofaOrigin = getSofaflixOrigin() || dynamicSofaOrigin;
+        }
+    } catch (_) {}
+    let dynamicSofaHost = 'sofaflix.beauty';
+    try { dynamicSofaHost = new URL(dynamicSofaOrigin).hostname.toLowerCase(); } catch (_) {}
+    const isSofaflix = targetUrl.includes(dynamicSofaHost) || targetUrl.includes('sofaflix.beauty') || targetUrl.includes('sofaflix.cam') || targetUrl.includes('onflixcdn.com') || targetUrl.includes('edgecontent.site');
 
     const reqHeaders = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
@@ -4865,8 +5033,8 @@ app.get(['/api/proxy/vtt', '/api/bilingual/vtt'], async (req, res) => {
         reqHeaders['Referer'] = 'https://tophim.vip/';
         reqHeaders['Origin'] = 'https://tophim.vip';
     } else if (isSofaflix) {
-        reqHeaders['Referer'] = 'https://sofaflix.beauty/';
-        reqHeaders['Origin'] = 'https://sofaflix.beauty';
+        reqHeaders['Referer'] = `${dynamicSofaOrigin}/`;
+        reqHeaders['Origin'] = dynamicSofaOrigin;
     } else if (isChophim) {
         reqHeaders['Referer'] = 'https://chophim.cc/';
         reqHeaders['Origin'] = 'https://chophim.cc';
@@ -5545,9 +5713,8 @@ function buildMergedMovieInflight(cleanSlug, querySlug, rawSlug) {
 
         const hasLocalHints = Boolean(localHints.name || localHints.originName || localHints.matchedSlug);
         const wave1SofaSlug = (localHints.matchedSlug && localHints.matchedSlug !== querySlug) ? localHints.matchedSlug : querySlug;
-        const ranSofaInWave1 = hasLocalHints;
 
-        // Wave 1: Chạy song song PhimAPI + NguonC (gốc + bỏ hậu tố năm nếu có) + VSMov + SofaFlix (ngay Wave 1 khi có localHints!)
+        // Wave 1: Chạy song song PhimAPI + NguonC (gốc + bỏ hậu tố năm nếu có) + VSMov + API JSON chính SofaFlix cho TẤT CẢ các phim (~80-150ms!)
         const nguoncWave1Promise = isNguoncCircuitOpen()
             ? Promise.resolve(null)
             : (hasYearSuffix
@@ -5576,9 +5743,12 @@ function buildMergedMovieInflight(cleanSlug, querySlug, rawSlug) {
                 existingSlugs: extraSlugs,
                 timeoutMs: 1800
             }),
-            ranSofaInWave1
-                ? fetchSofaflixFastServersCached(wave1SofaSlug, localHints.name, localHints.originName, 1600)
-                : Promise.resolve([])
+            fetchSofaflixFastServersCached(wave1SofaSlug, localHints.name, localHints.originName, 2200, {
+                year: localHints.year,
+                type: localHints.type,
+                allowSearch: hasLocalHints,
+                onBackgroundReady: (servers) => mergeExtraServersIntoMergedCache([cleanSlug, querySlug], servers)
+            })
         ]);
 
         let finalData = { status: false, message: 'Không tìm thấy phim ở mọi nguồn' };
@@ -5644,33 +5814,42 @@ function buildMergedMovieInflight(cleanSlug, querySlug, rawSlug) {
 
         const resolvedName = String(baseItem?.name || localHints.name || '').trim();
         const resolvedOrigin = String(baseItem?.origin_name || localHints.originName || '').trim();
+        const resolvedYear = baseItem?.year || localHints.year || null;
+        const resolvedType = String(baseItem?.type || localHints.type || '').trim().toLowerCase();
         const sofaQuerySlug = (localHints.matchedSlug && localHints.matchedSlug !== querySlug) ? localHints.matchedSlug : querySlug;
-        const rawTypeGuess = String(baseItem?.type || '').trim().toLowerCase();
+        const rawTypeGuess = resolvedType;
         const isSingleGuess = (rawTypeGuess === 'single' || rawTypeGuess === 'movie' || baseItem?.chieu_rap === true) && rawTypeGuess !== 'series';
         const cacheKeysForBg = [cleanSlug, querySlug];
+        const hasNewSofaHints = Boolean(
+            (resolvedName || resolvedOrigin) &&
+            (!hasLocalHints || resolvedName !== localHints.name || resolvedOrigin !== localHints.originName || (!localHints.year && resolvedYear))
+        );
+        const needSofaWave2 = sofaWave1Servers.length === 0 && hasNewSofaHints;
 
         // 5. Wave 2 thông minh:
-        // - Nếu Wave 1 ĐÃ có nguồn Tier 1 (VSMov/ViCDN) + baseItem: KHÔNG chặn đồng bộ Wave 2! Chỉ warm SofaFlix ở nền (nếu chưa chạy ở Wave 1).
-        // - Nếu Wave 1 CHƯA có nguồn Tier 1 (hoặc thiếu baseItem / tổng server <= 1): chạy Wave 2 với budget chặt <= 1200ms (kèm NguonC alt-slug backup <= 1000ms).
-        if (hasTier1FastInWave1 && baseItem) {
-            if (!ranSofaInWave1) {
-                fetchSofaflixFastServersCached(sofaQuerySlug, resolvedName, resolvedOrigin, 2200)
-                    .then(servers => {
-                        if (Array.isArray(servers) && servers.length > 0) {
-                            mergeExtraServersIntoMergedCache(cacheKeysForBg, servers, { isSingle: isSingleGuess });
-                        }
-                    })
-                    .catch(() => {});
-            }
-        } else {
-            const wave2Tasks = [];
-            const altSlugs = streamRanker.buildAltSlugs({
-                slug: querySlug,
-                name: resolvedName,
-                originName: resolvedOrigin,
-                existingSlugs: extraSlugs
-            });
+        // - Nếu Wave 1 SofaFlix trả rỗng (404 do lệch slug như xac-uop-ai-cap-4 / tantara / avengers-*) và sau Wave 1 đã có tên/năm từ PhimAPI ->
+        //   luôn chạy Search fallback SofaFlix (<= 1400ms, thực tế ~200ms) ngay cả khi Wave 1 đã có KKPhim/VSMov!
+        // - Nếu Wave 1 CHƯA có nguồn Tier 1 (hoặc thiếu baseItem / tổng server <= 1): chạy thêm VSMov alt-slug + NguonC alt-slug song song.
+        const wave2Tasks = [];
+        const altSlugs = streamRanker.buildAltSlugs({
+            slug: querySlug,
+            name: resolvedName,
+            originName: resolvedOrigin,
+            existingSlugs: extraSlugs
+        });
 
+        if (needSofaWave2) {
+            wave2Tasks.push(
+                fetchSofaflixFastServersCached(sofaQuerySlug, resolvedName, resolvedOrigin, 1400, {
+                    year: resolvedYear,
+                    type: resolvedType,
+                    allowSearch: true,
+                    onBackgroundReady: (servers) => mergeExtraServersIntoMergedCache(cacheKeysForBg, servers, { isSingle: isSingleGuess })
+                }).then(servers => ({ kind: 'sofaflix', servers }))
+            );
+        }
+
+        if (!hasTier1FastInWave1 || !baseItem) {
             if (!baseItem && localHints.matchedSlug && localHints.matchedSlug !== querySlug) {
                 wave2Tasks.push(
                     axios.get(`https://phimapi.com/phim/${encodeURIComponent(localHints.matchedSlug)}`, {
@@ -5693,14 +5872,6 @@ function buildMergedMovieInflight(cleanSlug, querySlug, rawSlug) {
                 );
             }
 
-            if (!ranSofaInWave1) {
-                wave2Tasks.push(
-                    fetchSofaflixFastServersCached(sofaQuerySlug, resolvedName, resolvedOrigin, 1200, {
-                        onBackgroundReady: (servers) => mergeExtraServersIntoMergedCache(cacheKeysForBg, servers, { isSingle: isSingleGuess })
-                    }).then(servers => ({ kind: 'sofaflix', servers }))
-                );
-            }
-
             // Bổ sung NguonC alt-slug (<= 2 slug, timeout <= 1000ms) khi NguonC miss ở Wave 1 và phim thiếu nguồn mạnh
             if (!hasNguoncHit && !isNguoncCircuitOpen() && (!vsmovHit || currentServerCount <= 1)) {
                 const triedNc = new Set([querySlug]);
@@ -5713,32 +5884,32 @@ function buildMergedMovieInflight(cleanSlug, querySlug, rawSlug) {
                     );
                 }
             }
+        }
 
-            if (wave2Tasks.length > 0) {
-                const wave2Results = await Promise.allSettled(wave2Tasks);
-                for (const wr of wave2Results) {
-                    if (wr.status !== 'fulfilled' || !wr.value) continue;
-                    if (wr.value.kind === 'phimapi_alt' && wr.value.data && wr.value.data.status && wr.value.data.movie) {
-                        if (!baseItem) {
-                            finalData = { ...wr.value.data, source: 'phimapi' };
-                            baseItem = finalData.movie;
-                        }
-                        const altPEps = Array.isArray(wr.value.data.episodes) ? wr.value.data.episodes.map(s => ({
-                            ...s,
-                            _isPrimary: true,
-                            _provider: 'phimapi'
-                        })) : [];
-                        if (altPEps.length > 0) serverCollections.push(altPEps);
-                    } else if (wr.value.kind === 'vsmov' && wr.value.hit && Array.isArray(wr.value.hit.episodes) && wr.value.hit.episodes.length > 0) {
-                        vsmovHit = wr.value.hit;
-                    } else if (wr.value.kind === 'sofaflix' && Array.isArray(wr.value.servers) && wr.value.servers.length > 0) {
-                        serverCollections.push(wr.value.servers);
-                    } else if (wr.value.kind === 'nguonc_alt' && wr.value.data) {
-                        const altNcEps = mapNguoncEpisodesToServers(wr.value.data);
-                        if (altNcEps.length > 0) {
-                            hasNguoncHit = true;
-                            serverCollections.push(altNcEps);
-                        }
+        if (wave2Tasks.length > 0) {
+            const wave2Results = await Promise.allSettled(wave2Tasks);
+            for (const wr of wave2Results) {
+                if (wr.status !== 'fulfilled' || !wr.value) continue;
+                if (wr.value.kind === 'phimapi_alt' && wr.value.data && wr.value.data.status && wr.value.data.movie) {
+                    if (!baseItem) {
+                        finalData = { ...wr.value.data, source: 'phimapi' };
+                        baseItem = finalData.movie;
+                    }
+                    const altPEps = Array.isArray(wr.value.data.episodes) ? wr.value.data.episodes.map(s => ({
+                        ...s,
+                        _isPrimary: true,
+                        _provider: 'phimapi'
+                    })) : [];
+                    if (altPEps.length > 0) serverCollections.push(altPEps);
+                } else if (wr.value.kind === 'vsmov' && wr.value.hit && Array.isArray(wr.value.hit.episodes) && wr.value.hit.episodes.length > 0) {
+                    vsmovHit = wr.value.hit;
+                } else if (wr.value.kind === 'sofaflix' && Array.isArray(wr.value.servers) && wr.value.servers.length > 0) {
+                    serverCollections.push(wr.value.servers);
+                } else if (wr.value.kind === 'nguonc_alt' && wr.value.data) {
+                    const altNcEps = mapNguoncEpisodesToServers(wr.value.data);
+                    if (altNcEps.length > 0) {
+                        hasNguoncHit = true;
+                        serverCollections.push(altNcEps);
                     }
                 }
             }
@@ -5936,7 +6107,7 @@ app.get('/api/vsmov-subtitles', async (req, res) => {
     }
 
     try {
-        const meta = await vsmovSubtitleService.fetchVsmovEmbedMetadata(embedUrl, 2500);
+        const meta = await vsmovSubtitleService.fetchVsmovEmbedMetadata(embedUrl, 4500, { bypassErrorCache: true });
         const ok = Boolean(meta && meta.ok);
         const viSubtitles = ok && Array.isArray(meta.viSubtitles) ? meta.viSubtitles : [];
         const hasViVtt = viSubtitles.length > 0;
@@ -5974,6 +6145,28 @@ app.get('/api/vsmov-subtitles', async (req, res) => {
             has_vietsub: false,
             subtitle_status: 'unverified'
         });
+    }
+});
+
+// 🌐 Lazy SofaFlix VodPhim Subtitle Resolver (dành cho tập 4+ của máy chủ Song Ngữ SofaFlix)
+app.get('/api/sofaflix/extras', async (req, res) => {
+    const episodeId = String(req.query.episode_id || '').trim();
+    if (!episodeId || !/^[a-f0-9]{16,64}$/i.test(episodeId)) {
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(400).json({ ok: false, error: 'Invalid episode_id', subtitles: [] });
+    }
+    try {
+        const bilingualService = require('./lib/bilingual.service');
+        const subtitles = await bilingualService.fetchSofaflixVodphimExtras(episodeId, 2500);
+        if (Array.isArray(subtitles) && subtitles.length > 0) {
+            setPublicEdgeCache(res, { browserSec: 1800, edgeSec: 3600, swrSec: 7200 });
+            return res.json({ ok: true, episode_id: episodeId, subtitles });
+        }
+        res.setHeader('Cache-Control', 'no-store');
+        return res.json({ ok: false, episode_id: episodeId, subtitles: [] });
+    } catch (_) {
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(502).json({ ok: false, episode_id: episodeId, subtitles: [] });
     }
 });
 
@@ -7251,8 +7444,14 @@ async function fetchMovieMetadataLive(cleanSlug) {
                 cleanSlug,
                 primaryResult.name || '',
                 primaryResult.origin_name || '',
-                1500,
-                { onBackgroundReady: (servers) => mergeFastServersIntoCacheBg(servers) }
+                2200,
+                {
+                    year: primaryResult.year || null,
+                    type: primaryResult.type || '',
+                    expectedEpCount: epCount,
+                    allowSearch: true,
+                    onBackgroundReady: (servers) => mergeFastServersIntoCacheBg(servers)
+                }
             ).catch(() => []);
 
             const bilingualSsrPromise = (async () => {
@@ -7477,6 +7676,46 @@ async function fetchMovieMetadataLive(cleanSlug) {
             setMovieMetadataCache(cleanSlug, { data: result, ts: Date.now() });
             enrichMovieBackdrop(result).catch(() => {});
             return result;
+        }
+    } catch (_) {}
+
+    // 2.3 ⚡ Fallback trực tiếp API JSON chính SofaFlix (khi PhimAPI + OPhim + NguonC + VSMov đều chưa có)
+    try {
+        const bilingualService = require('./lib/bilingual.service');
+        if (typeof bilingualService.fetchSofaflixSlugBundle === 'function') {
+            const sfBundle = await bilingualService.fetchSofaflixSlugBundle(cleanSlug, { includeSubtitles: true, timeoutMs: 1800 });
+            if (sfBundle && sfBundle.movie && Array.isArray(sfBundle.fastServers) && sfBundle.fastServers.length > 0) {
+                const sm = sfBundle.movie;
+                const mergedSfEps = mergeDeduplicateAndRankServers([sfBundle.fastServers]);
+                const rankedSfEps = await hydrateAndRankWebEpisodes(mergedSfEps, { maxSyncEpisodes: 10, budgetMs: 950 });
+                const result = {
+                    slug: cleanSlug,
+                    name: sm.name || cleanSlug,
+                    origin_name: sm.origin_name || '',
+                    year: sm.year || new Date().getFullYear(),
+                    quality: sm.quality || 'HD',
+                    lang: sm.lang || 'Vietsub',
+                    episode_current: sm.episode_current || 'FULL',
+                    episode_total: String(sm.episode_total || rankedSfEps[0]?.server_data?.length || '1'),
+                    status: sm.status || 'completed',
+                    time: sm.time || '',
+                    content: (sm.content || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim(),
+                    thumb_url: sm.thumb_url || '',
+                    poster_url: sm.poster_url || sm.thumb_url || '',
+                    actor: Array.isArray(sm.actor) ? sm.actor.filter(Boolean) : [],
+                    director: Array.isArray(sm.director) ? sm.director.filter(Boolean) : [],
+                    category: Array.isArray(sm.category) ? sm.category.map(c => c.name || c) : [],
+                    country: Array.isArray(sm.country) ? sm.country.map(c => c.name || c) : [],
+                    type: sm.type || ((rankedSfEps[0]?.server_data?.length || 1) > 1 ? 'series' : 'single'),
+                    trailer_url: sm.trailer_url || '',
+                    tmdb: sm.tmdb || null,
+                    episodes: rankedSfEps,
+                    _ssrMergedComplete: rankedSfEps.some(s => streamRanker.getServerSpeedTier(s) <= 1)
+                };
+                setMovieMetadataCache(cleanSlug, { data: result, ts: Date.now() });
+                enrichMovieBackdrop(result).catch(() => {});
+                return result;
+            }
         }
     } catch (_) {}
 
@@ -8828,23 +9067,32 @@ app.get([
         if (movieWithoutEpisodes.poster_url) movieWithoutEpisodes.poster_url = normalizeSeoImageUrl(movieWithoutEpisodes.poster_url);
         if (movieWithoutEpisodes.thumb_url) movieWithoutEpisodes.thumb_url = normalizeSeoImageUrl(movieWithoutEpisodes.thumb_url);
 
-        const sanitizedEpisodes = (movieEpisodes || []).map(server => ({
-            server_name: server.server_name,
-            original_server_name: server.original_server_name || server.server_name,
-            has_hardsub: Boolean(server.has_hardsub),
-            has_vietsub: Boolean(server.has_vietsub),
-            subtitle_status: server.subtitle_status || (server.has_hardsub ? 'hardsub' : 'unverified'),
-            server_data: (server.server_data || []).map(ep => ({
-                name: isSingleMovie && (ep.name === '1' || ep.slug === '1' || ep.slug === 'tap-1' || ep.slug === 'tap-full' || ep.slug === 'tap-01' || ep.name === '01') ? 'Full' : ep.name,
-                slug: isSingleMovie && (ep.slug === '1' || ep.slug === 'tap-1' || ep.slug === 'tap-full' || ep.slug === 'tap-01' || ep.slug === '01' || ep.name === '1' || ep.name === 'Full') ? 'full' : ep.slug,
-                link_m3u8: ep.link_m3u8 || '',
-                link_embed: ep.link_embed || '',
-                subtitles: ep.subtitles || [],
-                has_hardsub: Boolean(ep.has_hardsub),
-                has_vietsub: ep.has_vietsub === true,
-                subtitle_status: ep.subtitle_status || (ep.has_hardsub ? 'hardsub' : ((Array.isArray(ep.subtitles) && ep.subtitles.length > 0) ? 'vtt' : 'unverified'))
-            }))
-        }));
+        const sanitizedEpisodes = (movieEpisodes || []).map(server => {
+            const isSofaSrv = Boolean(server.is_sofaflix || server.source_tag === 'SofaFlix' || /sofaflix/i.test(`${server.server_name || ''} ${server.original_server_name || ''}`));
+            const isPreferEmbedSrv = Boolean(server.prefer_embed === true);
+            return {
+                server_name: server.server_name,
+                original_server_name: server.original_server_name || server.server_name,
+                ...(isSofaSrv ? { is_sofaflix: true, source_tag: server.source_tag || 'SofaFlix' } : {}),
+                ...(isPreferEmbedSrv ? { prefer_embed: true } : {}),
+                ...(server.is_4k ? { is_4k: true } : {}),
+                has_hardsub: Boolean(server.has_hardsub),
+                has_vietsub: Boolean(server.has_vietsub),
+                subtitle_status: server.subtitle_status || (server.has_hardsub ? 'hardsub' : 'unverified'),
+                server_data: (server.server_data || []).map(ep => ({
+                    name: isSingleMovie && (ep.name === '1' || ep.slug === '1' || ep.slug === 'tap-1' || ep.slug === 'tap-full' || ep.slug === 'tap-01' || ep.name === '01') ? 'Full' : ep.name,
+                    slug: isSingleMovie && (ep.slug === '1' || ep.slug === 'tap-1' || ep.slug === 'tap-full' || ep.slug === 'tap-01' || ep.slug === '01' || ep.name === '1' || ep.name === 'Full') ? 'full' : ep.slug,
+                    link_m3u8: ep.link_m3u8 || '',
+                    link_embed: ep.link_embed || '',
+                    ...(isPreferEmbedSrv || ep.prefer_embed === true ? { prefer_embed: true } : {}),
+                    ...(ep.episode_id ? { episode_id: String(ep.episode_id).trim() } : {}),
+                    subtitles: ep.subtitles || [],
+                    has_hardsub: Boolean(ep.has_hardsub),
+                    has_vietsub: ep.has_vietsub === true,
+                    subtitle_status: ep.subtitle_status || (ep.has_hardsub ? 'hardsub' : ((Array.isArray(ep.subtitles) && ep.subtitles.length > 0) ? 'vtt' : 'unverified'))
+                }))
+            };
+        });
 
         // ⚡ Tính toán primaryStreamOrigin (cho <link rel="preconnect">) và ssrMergedComplete (báo client đã có Tier 0/1 chưa)
         let primaryStreamOrigin = '';

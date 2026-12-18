@@ -184,6 +184,14 @@ router.get('/ping-server', async (req, res) => {
             } else if (targetUrl.includes('streamvsmov.com') || targetUrl.includes('vsmov.com')) {
                 reqHeaders['Referer'] = 'https://v9.streamvsmov.com/';
                 reqHeaders['Origin'] = 'https://v9.streamvsmov.com';
+            } else if (targetUrl.includes('sofaflix.') || targetUrl.includes('onflixcdn.com') || targetUrl.includes('edgecontent.site')) {
+                let sfOrigin = 'https://sofaflix.beauty';
+                try {
+                    const { getSofaflixOrigin } = require('../lib/bilingual.service');
+                    if (typeof getSofaflixOrigin === 'function') sfOrigin = getSofaflixOrigin() || sfOrigin;
+                } catch (_) {}
+                reqHeaders['Referer'] = `${sfOrigin}/`;
+                reqHeaders['Origin'] = sfOrigin;
             }
 
             let response = await fetch(targetUrl, {
