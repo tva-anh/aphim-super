@@ -27,8 +27,16 @@
         }
     }
 
+    function isMobileTouchEnv() {
+        try {
+            if (window.innerWidth <= 768) return true;
+            if (window.matchMedia && (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(hover: none)').matches)) return true;
+        } catch (e) {}
+        return false;
+    }
+
     function focusFirstAuthField(backdrop, mode) {
-        if (!backdrop) return;
+        if (!backdrop || isMobileTouchEnv()) return;
         requestAnimationFrame(() => {
             const nameInput = backdrop.querySelector('#ap-field-name');
             const emailInput = backdrop.querySelector('#ap-field-email');
@@ -67,6 +75,13 @@
             transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1);
             box-sizing: border-box;
             overscroll-behavior: contain;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+        #ap-auth-backdrop::-webkit-scrollbar {
+            display: none;
+            width: 0;
+            height: 0;
         }
         @keyframes ap-modal-fadein {
             from { opacity: 0; } to { opacity: 1; }
@@ -116,16 +131,13 @@
             to   { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
         }
 
-        /* Fixed Dimensions for Stable Geometry (No layout-height transition) */
+        /* Fixed Identical Dimensions across ALL modes on Desktop (0px jump, zero filler boxes) */
         @media (min-width: 641px) {
             #ap-auth-modal {
                 width: 880px !important;
-                height: 520px !important;
+                height: 592px !important;
                 max-width: 94vw !important;
                 max-height: 92dvh !important;
-            }
-            #ap-auth-modal[data-mode="register"] {
-                height: 615px !important;
             }
             .ap-auth-left {
                 width: 380px !important;
@@ -133,9 +145,30 @@
             }
             .ap-auth-right {
                 height: 100% !important;
-                padding: 36px 34px 24px 34px !important;
+                padding: 28px 36px 26px 36px !important;
                 justify-content: flex-start !important;
             }
+            #ap-auth-modal[data-mode="login"] .ap-auth-field,
+            #ap-auth-modal[data-mode="forgot"] .ap-auth-field {
+                margin-bottom: 14px !important;
+            }
+            #ap-auth-modal[data-mode="login"] .ap-forgot-wrap {
+                margin-top: 4px !important;
+                margin-bottom: 18px !important;
+            }
+            #ap-auth-modal[data-mode="register"] .ap-auth-field {
+                margin-bottom: 10px !important;
+            }
+            #ap-auth-modal[data-mode="register"] .ap-reg-identity-box {
+                padding: 8px 10px !important;
+                gap: 6px !important;
+                margin-bottom: 10px !important;
+            }
+            #ap-auth-modal[data-mode="register"] .ap-auth-input {
+                padding: 11px 15px !important;
+            }
+            .ap-reg-expand-btn { display: none !important; }
+            .ap-reg-identity-extra { display: flex !important; }
         }
 
         /* ── Desktop Left Panel (Poster Column) ── */
@@ -153,33 +186,107 @@
         @media (max-width: 640px) {
             .ap-auth-left { display: none !important; }
             #ap-auth-backdrop {
+                display: flex;
+                flex-direction: column;
                 align-items: center;
-                padding: 12px;
-            }
-            #ap-auth-backdrop.ap-kb-open {
-                align-items: flex-start;
-                padding-top: max(12px, env(safe-area-inset-top, 0px));
+                justify-content: flex-start;
+                overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
+                padding: max(clamp(84px, 18dvh, 170px), env(safe-area-inset-top, 0px)) 14px max(28px, env(safe-area-inset-bottom, 0px)) 14px;
             }
             #ap-auth-modal {
-                width: min(420px, 94vw) !important;
+                width: min(430px, 100%) !important;
+                max-width: 100% !important;
                 min-height: auto !important;
-                max-height: 92dvh !important;
+                height: auto !important;
+                max-height: none !important;
+                flex-shrink: 0;
+                margin: 0 !important;
+                border-radius: 24px !important;
                 background: #141826 !important;
                 backdrop-filter: none !important;
                 -webkit-backdrop-filter: none !important;
             }
             .ap-auth-right {
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+                min-height: auto !important;
                 height: auto !important;
-                max-height: 92dvh !important;
-                padding: 48px 18px max(20px, env(safe-area-inset-bottom, 0px)) 18px !important;
+                max-height: none !important;
+                overflow: visible !important;
+                padding: 22px 20px 24px 20px !important;
                 justify-content: flex-start !important;
-                overscroll-behavior: contain;
+            }
+            .ap-reg-identity-extra {
+                display: none !important;
+                flex-direction: column;
+                gap: 7px;
+                margin-top: 2px;
+            }
+            .ap-reg-identity-box.is-expanded .ap-reg-identity-extra {
+                display: flex !important;
+            }
+            .ap-reg-id-subnote {
+                display: none !important;
+            }
+            .ap-auth-head-row {
+                gap: 10px !important;
+                margin-bottom: 16px !important;
+            }
+            .ap-auth-close {
+                width: 38px !important;
+                height: 38px !important;
+                font-size: 20px !important;
+            }
+            .ap-auth-tab-btn {
+                font-size: 15px !important;
+                padding: 10px 0 !important;
+            }
+            .ap-auth-subtitle {
+                font-size: 14px !important;
+                margin: 0 0 16px !important;
+            }
+            .ap-auth-field {
+                margin-bottom: 13px !important;
+            }
+            .ap-forgot-wrap {
+                margin-top: 2px !important;
+                margin-bottom: 18px !important;
+            }
+            #ap-field-remember-label,
+            .ap-forgot-link {
+                font-size: 13.5px !important;
+            }
+            .ap-auth-submit-btn {
+                padding: 14px !important;
+                border-radius: 14px !important;
+                font-size: 16px !important;
+                min-height: 50px;
+            }
+            .ap-reg-identity-box {
+                padding: 10px 12px !important;
+                gap: 7px !important;
+                border-radius: 14px !important;
+                margin-bottom: 13px !important;
+            }
+            #ap-reg-avatar-preview {
+                width: 34px !important;
+                height: 34px !important;
+            }
+            .ap-reg-gender-btn {
+                height: 32px !important;
+                font-size: 12.5px !important;
+            }
+            .ap-reg-icon-btn {
+                height: 30px !important;
+                min-width: 32px !important;
             }
             .ap-auth-close::after,
             .ap-pwd-toggle-btn::after {
                 content: '';
                 position: absolute;
-                inset: -8px;
+                inset: -6px;
             }
         }
 
@@ -224,28 +331,86 @@
 
         /* ── Right Panel (Form Area) ── */
         .ap-auth-right {
-            flex: 1; padding: 44px 30px 28px 30px;
+            flex: 1; min-width: 0; padding: 28px 30px 24px 30px;
             display: flex; flex-direction: column;
             justify-content: flex-start !important;
             position: relative;
             overflow-y: auto;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
             box-sizing: border-box;
             isolation: isolate;
             transform: translateZ(0);
             contain: paint;
         }
+        .ap-auth-right::-webkit-scrollbar {
+            display: none;
+            width: 0;
+            height: 0;
+        }
+        #ap-auth-form {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+        #ap-field-identity-wrap {
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+        .ap-reg-identity-extra {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .ap-reg-head-actions {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-shrink: 0;
+        }
+        .ap-reg-expand-btn {
+            padding: 0 8px !important;
+            gap: 3px;
+            font-size: 11px !important;
+            font-weight: 700 !important;
+        }
+        .ap-reg-expand-btn svg {
+            transition: transform 0.16s ease;
+        }
+        .ap-reg-identity-box.is-expanded .ap-reg-expand-btn svg {
+            transform: rotate(180deg);
+        }
+
+        /* Top Header Row: Segmented Tabs + Close Button aligned cleanly on one row */
+        .ap-auth-head-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+            flex-shrink: 0;
+            width: 100%;
+            box-sizing: border-box;
+        }
 
         /* Close Button X */
         .ap-auth-close {
-            position: absolute; top: 14px; right: 14px;
-            width: 32px; height: 32px; border-radius: 50%;
+            position: relative;
+            flex-shrink: 0;
+            width: 36px; height: 36px; border-radius: 50%;
             background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.18);
             color: rgba(255, 255, 255, 0.85); cursor: pointer;
             display: flex; align-items: center; justify-content: center;
-            font-size: 18px;
+            font-size: 19px; line-height: 1;
             transition: background 0.12s, color 0.12s, transform 0.12s;
-            z-index: 10; outline: none;
+            z-index: 10; outline: none !important;
             touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
         }
         .ap-auth-close:hover {
             background: rgba(255, 255, 255, 0.25); color: #ffffff;
@@ -260,10 +425,10 @@
             background: rgba(0, 0, 0, 0.35);
             border-radius: 9999px;
             padding: 3px;
-            margin-bottom: 12px;
+            margin-bottom: 0;
             border: 1px solid rgba(255, 255, 255, 0.1);
-            flex-shrink: 0 !important;
-            width: 100%;
+            flex: 1;
+            min-width: 0;
             box-sizing: border-box;
             isolation: isolate;
         }
@@ -351,23 +516,33 @@
         .ap-auth-input {
             width: 100%; box-sizing: border-box;
             background: rgba(0, 0, 0, 0.32);
-            border: 1px solid rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 14px; padding: 12px 16px;
             color: #ffffff; font-size: 15px; font-family: inherit;
-            outline: none;
+            outline: none !important;
+            outline-offset: 0 !important;
             caret-color: #fcd576;
-            transform: translateZ(0);
             -webkit-appearance: none;
             appearance: none;
-            transition: border-color 0.1s ease, box-shadow 0.1s ease;
+            transition: border-color 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
         }
-        @media (max-width: 640px) {
-            .ap-auth-input { font-size: 16px !important; }
+        #ap-field-password,
+        #ap-field-confirm {
+            padding-right: 44px !important;
         }
-        .ap-auth-input:focus {
+        #ap-auth-modal .ap-auth-input:focus,
+        #ap-auth-modal .ap-auth-input:focus-visible,
+        #ap-auth-modal input:not([type="checkbox"]):focus,
+        #ap-auth-modal input:not([type="checkbox"]):focus-visible {
+            outline: none !important;
+            outline-offset: 0 !important;
             border-color: #fcd576;
             background: rgba(0, 0, 0, 0.45);
-            box-shadow: 0 0 0 3px rgba(252, 213, 118, 0.18);
+            box-shadow: 0 0 0 3px rgba(252, 213, 118, 0.16);
+        }
+        #ap-auth-modal button:focus-visible {
+            outline: none !important;
+            outline-offset: 0 !important;
         }
         .ap-auth-input::placeholder {
             color: rgba(255, 255, 255, 0.45);
@@ -640,41 +815,70 @@
             box-shadow: 0 24px 70px rgba(78, 64, 45, 0.25) !important;
         }
         html.light-mode #ap-auth-modal::before {
-            border: 1px solid #e7e0d3 !important;
-            box-shadow: none !important;
+            display: none !important;
         }
         html.light-mode .ap-auth-input,
         html.light-mode input.ap-auth-input,
-        html.light-mode #ap-auth-modal input,
-        html.light-mode #ap-auth-form input {
+        html.light-mode #ap-auth-modal input:not([type="checkbox"]),
+        html.light-mode #ap-auth-form input:not([type="checkbox"]) {
             background: #ffffff !important;
             background-color: #ffffff !important;
             border: 1.5px solid #d6cebf !important;
             color: #1c1917 !important;
             -webkit-text-fill-color: #1c1917 !important;
-            font-weight: 700 !important;
-            font-size: 14.5px !important;
+            font-weight: 600 !important;
+            font-size: 15px !important;
             opacity: 1 !important;
+            outline: none !important;
+            outline-offset: 0 !important;
         }
         html.light-mode .ap-auth-input::placeholder,
         html.light-mode input.ap-auth-input::placeholder,
-        html.light-mode #ap-auth-modal input::placeholder,
-        html.light-mode #ap-auth-form input::placeholder {
-            color: #57534e !important;
-            -webkit-text-fill-color: #57534e !important;
+        html.light-mode #ap-auth-modal input:not([type="checkbox"])::placeholder,
+        html.light-mode #ap-auth-form input:not([type="checkbox"])::placeholder {
+            color: #78716c !important;
+            -webkit-text-fill-color: #78716c !important;
             opacity: 1 !important;
-            font-size: 14px !important;
+            font-size: 14.5px !important;
             font-weight: 500 !important;
         }
         html.light-mode .ap-auth-input:focus,
+        html.light-mode .ap-auth-input:focus-visible,
         html.light-mode input.ap-auth-input:focus,
-        html.light-mode #ap-auth-modal input:focus {
+        html.light-mode input.ap-auth-input:focus-visible,
+        html.light-mode #ap-auth-modal input:not([type="checkbox"]):focus,
+        html.light-mode #ap-auth-modal input:not([type="checkbox"]):focus-visible {
             background: #ffffff !important;
             background-color: #ffffff !important;
             border-color: #d97706 !important;
             color: #1c1917 !important;
             -webkit-text-fill-color: #1c1917 !important;
-            box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.2) !important;
+            outline: none !important;
+            outline-offset: 0 !important;
+            box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.14) !important;
+        }
+        /* Strict 16px on Mobile (Both Dark + Light Mode) — 100% eliminates iOS Safari auto-zoom */
+        @media (max-width: 640px) {
+            #ap-auth-modal .ap-auth-input,
+            #ap-auth-modal input:not([type="checkbox"]),
+            html.light-mode #ap-auth-modal .ap-auth-input,
+            html.light-mode #ap-auth-modal input:not([type="checkbox"]),
+            html.light-mode #ap-auth-form input:not([type="checkbox"]) {
+                font-size: 16px !important;
+                line-height: 1.35 !important;
+                padding: 13px 16px !important;
+                border-radius: 14px !important;
+            }
+            #ap-auth-modal #ap-field-password,
+            #ap-auth-modal #ap-field-confirm,
+            html.light-mode #ap-auth-modal #ap-field-password,
+            html.light-mode #ap-auth-modal #ap-field-confirm {
+                padding-right: 46px !important;
+            }
+            #ap-auth-modal input:not([type="checkbox"])::placeholder,
+            html.light-mode #ap-auth-modal input:not([type="checkbox"])::placeholder {
+                font-size: 15px !important;
+            }
         }
         html.light-mode .ap-pwd-toggle-btn { color: #57534e !important; }
         html.light-mode .ap-pwd-toggle-btn:hover { color: #d97706 !important; }
@@ -708,6 +912,11 @@
         }
         /* ── Register Identity Picker: Gender (♂ / ♀ / ∞) + Flair Icon ── */
         .ap-reg-identity-box {
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
+            box-sizing: border-box;
+            overflow: hidden;
             margin-bottom: 12px;
             padding: 10px 12px;
             border-radius: 14px;
@@ -785,10 +994,15 @@
         .ap-reg-gender-sym.is-other { color: #94a3b8; }
 
         .ap-reg-icons-strip {
+            width: 100%;
+            min-width: 0;
+            max-width: 100%;
+            box-sizing: border-box;
             display: flex;
             align-items: center;
             gap: 5px;
             overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
             padding-bottom: 2px;
             scrollbar-width: none;
         }
@@ -1134,13 +1348,14 @@
 
             <!-- Right Form Column (Both Mobile & Desktop) -->
             <div class="ap-auth-right">
-                <button class="ap-auth-close" id="ap-auth-close-btn" aria-label="Đóng">&times;</button>
-
-                <!-- Segmented Sliding Pill Tabs Switcher -->
-                <div class="ap-auth-tabs-wrap">
-                    <div class="ap-tab-slider-pill"></div>
-                    <button type="button" class="ap-auth-tab-btn tab-login" data-tab-action="login">Đăng nhập</button>
-                    <button type="button" class="ap-auth-tab-btn tab-register" data-tab-action="register">Đăng ký</button>
+                <!-- Header Row: Segmented Tabs + Close Button aligned cleanly -->
+                <div class="ap-auth-head-row">
+                    <div class="ap-auth-tabs-wrap">
+                        <div class="ap-tab-slider-pill"></div>
+                        <button type="button" class="ap-auth-tab-btn tab-login" data-tab-action="login">Đăng nhập</button>
+                        <button type="button" class="ap-auth-tab-btn tab-register" data-tab-action="register">Đăng ký</button>
+                    </div>
+                    <button type="button" class="ap-auth-close" id="ap-auth-close-btn" aria-label="Đóng">&times;</button>
                 </div>
 
                 <!-- Subtitle Links (Declarative 0ms Switch) -->
@@ -1166,37 +1381,45 @@
 
                     <!-- Chọn ảnh Anime mặc định + ký hiệu giới tính (♂ / ♀ / ∞) & Icon 3D (Chỉ hiện khi Đăng ký) -->
                     <div class="ap-mode-register" id="ap-field-identity-wrap">
-                        <div class="ap-reg-identity-box">
+                        <div class="ap-reg-identity-box" id="ap-reg-identity-box">
                             <div class="ap-reg-id-head">
                                 <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                                     <img id="ap-reg-avatar-preview" src="${typeof getDefaultAnimeAvatar === 'function' ? getDefaultAnimeAvatar() : '/images/avatars/anime-girl-1.webp'}" alt="Avatar Sakura" style="width:34px;height:34px;border-radius:50%;object-fit:cover;border:1.5px solid rgba(252,213,118,0.65);flex-shrink:0;background:#1e293b;">
                                     <div style="display:flex;flex-direction:column;gap:1px;min-width:0;">
                                         <span class="ap-reg-id-preview" id="ap-reg-id-preview"><span>Tên của bạn</span>${typeof renderUserFlairHtml === 'function' ? renderUserFlairHtml('', 'other', { size: 'sm' }) : '<span class="ap-reg-gender-sym is-other">∞</span>'}</span>
-                                        <span style="font-size:10px;opacity:0.68;">Avatar mặc định Sakura · Bấm Đổi ảnh nếu thích</span>
+                                        <span class="ap-reg-id-subnote" style="font-size:10px;opacity:0.68;">Avatar mặc định Sakura · Bấm Đổi ảnh nếu thích</span>
                                     </div>
                                 </div>
-                                <button type="button" class="ap-reg-icon-btn" id="ap-reg-shuffle-avatar" data-reg-shuffle="1" title="Đổi ảnh Anime khác" style="padding:0 9px;gap:4px;font-size:11px;font-weight:700;">
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
-                                    <span>Đổi ảnh</span>
-                                </button>
+                                <div class="ap-reg-head-actions">
+                                    <button type="button" class="ap-reg-icon-btn" id="ap-reg-shuffle-avatar" data-reg-shuffle="1" title="Đổi ảnh Anime khác" style="padding:0 8px;gap:4px;font-size:11px;font-weight:700;">
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+                                        <span>Đổi ảnh</span>
+                                    </button>
+                                    <button type="button" class="ap-reg-icon-btn ap-reg-expand-btn" id="ap-reg-toggle-extra" data-reg-toggle-extra="1" aria-expanded="false" title="Tùy chỉnh giới tính & biểu tượng">
+                                        <span>Icon</span>
+                                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                                    </button>
+                                </div>
                             </div>
                             <input type="hidden" id="ap-field-avatar" value="${typeof getDefaultAnimeAvatar === 'function' ? getDefaultAnimeAvatar() : '/images/avatars/anime-girl-1.webp'}">
                             <input type="hidden" id="ap-field-gender" value="other">
                             <input type="hidden" id="ap-field-name-icon" value="">
-                            <div class="ap-reg-gender-row" id="ap-reg-gender-row">
-                                <button type="button" class="ap-reg-gender-btn" data-reg-gender="male"><span class="ap-reg-gender-sym is-male"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="14" r="5.5"/><path d="M14 10l6-6M15.5 4H20v4.5"/></svg></span><span>Nam</span></button>
-                                <button type="button" class="ap-reg-gender-btn" data-reg-gender="female"><span class="ap-reg-gender-sym is-female"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9.5" r="5.5"/><path d="M12 15v6M9.2 18.5h5.6"/></svg></span><span>Nữ</span></button>
-                                <button type="button" class="ap-reg-gender-btn active" data-reg-gender="other"><span class="ap-reg-gender-sym is-other"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/></svg></span><span>Bí mật</span></button>
-                            </div>
-                            <div class="ap-reg-icons-strip" id="ap-reg-icons-strip">
-                                <button type="button" class="ap-reg-icon-btn is-none active" data-reg-icon="" title="Không dùng icon">Không</button>
-                                ${((typeof USER_NAME_ICONS_META !== 'undefined' && Array.isArray(USER_NAME_ICONS_META))
-                                    ? USER_NAME_ICONS_META
-                                    : ((typeof USER_NAME_ICONS !== 'undefined' && Array.isArray(USER_NAME_ICONS)) ? USER_NAME_ICONS : ['🍑','🔥','⚡','👑','💎','🦋','🌸','✨']).map(k => ({ key: k, label: k }))
-                                ).map(m => {
-                                    const svgHtml = typeof renderFlairIconSvg === 'function' ? renderFlairIconSvg(m.key, 18) : m.key;
-                                    return `<button type="button" class="ap-reg-icon-btn" data-reg-icon="${m.key}" title="${m.label || m.key}">${svgHtml}</button>`;
-                                }).join('')}
+                            <div class="ap-reg-identity-extra">
+                                <div class="ap-reg-gender-row" id="ap-reg-gender-row">
+                                    <button type="button" class="ap-reg-gender-btn" data-reg-gender="male"><span class="ap-reg-gender-sym is-male"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="14" r="5.5"/><path d="M14 10l6-6M15.5 4H20v4.5"/></svg></span><span>Nam</span></button>
+                                    <button type="button" class="ap-reg-gender-btn" data-reg-gender="female"><span class="ap-reg-gender-sym is-female"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9.5" r="5.5"/><path d="M12 15v6M9.2 18.5h5.6"/></svg></span><span>Nữ</span></button>
+                                    <button type="button" class="ap-reg-gender-btn active" data-reg-gender="other"><span class="ap-reg-gender-sym is-other"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z"/></svg></span><span>Bí mật</span></button>
+                                </div>
+                                <div class="ap-reg-icons-strip" id="ap-reg-icons-strip">
+                                    <button type="button" class="ap-reg-icon-btn is-none active" data-reg-icon="" title="Không dùng icon">Không</button>
+                                    ${((typeof USER_NAME_ICONS_META !== 'undefined' && Array.isArray(USER_NAME_ICONS_META))
+                                        ? USER_NAME_ICONS_META
+                                        : ((typeof USER_NAME_ICONS !== 'undefined' && Array.isArray(USER_NAME_ICONS)) ? USER_NAME_ICONS : ['🍑','🔥','⚡','👑','💎','🦋','🌸','✨']).map(k => ({ key: k, label: k }))
+                                    ).map(m => {
+                                        const svgHtml = typeof renderFlairIconSvg === 'function' ? renderFlairIconSvg(m.key, 18) : m.key;
+                                        return `<button type="button" class="ap-reg-icon-btn" data-reg-icon="${m.key}" title="${m.label || m.key}">${svgHtml}</button>`;
+                                    }).join('')}
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1256,28 +1479,19 @@
         }
         focusFirstAuthField(backdrop, currentAuthMode);
 
-        // Mobile Virtual Keyboard safety via visualViewport
-        if (window.visualViewport) {
-            const onVpResize = () => {
-                if (!document.body.contains(backdrop)) return;
-                const vv = window.visualViewport;
-                const kbOpen = vv.height < window.innerHeight * 0.78;
-                backdrop.classList.toggle('ap-kb-open', kbOpen);
-                backdrop.style.height = kbOpen ? (vv.height + 'px') : '';
-                backdrop.style.top = kbOpen ? (vv.offsetTop + 'px') : '';
-                backdrop.style.bottom = kbOpen ? 'auto' : '';
-            };
-            backdrop._apVpHandler = onVpResize;
-            window.visualViewport.addEventListener('resize', onVpResize);
-            window.visualViewport.addEventListener('scroll', onVpResize);
-        }
+        // Mobile Virtual Keyboard: let native backdrop overflow-y scroll handle keyboard naturally
+        // (avoids iOS Safari visualViewport resize/scroll layout jump & fighting)
 
-        // Instant Touch / Pointer / Click Handling for 0ms tab transitions
+        // Instant Touch / Pointer / Click Handling for 0ms tab transitions + safe backdrop close guard
+        let _lastTabSwitchAt = 0;
+        let _backdropPointerDownOnSelf = false;
         const handleTabTrigger = (e) => {
+            _backdropPointerDownOnSelf = (e.target === backdrop);
             const actionBtn = e.target.closest('[data-tab-action]');
             if (actionBtn) {
                 e.preventDefault();
                 e.stopPropagation();
+                _lastTabSwitchAt = Date.now();
                 const targetTab = actionBtn.getAttribute('data-tab-action');
                 switchAuthTab(targetTab);
             }
@@ -1309,7 +1523,19 @@
 
         backdrop.addEventListener('click', (e) => {
             if (e.target === backdrop) {
-                removeModal(backdrop);
+                const canClose = _backdropPointerDownOnSelf && (Date.now() - _lastTabSwitchAt > 350);
+                _backdropPointerDownOnSelf = false;
+                if (canClose) removeModal(backdrop);
+                return;
+            }
+            const toggleExtraBtn = e.target.closest('[data-reg-toggle-extra]');
+            if (toggleExtraBtn) {
+                e.preventDefault();
+                const box = backdrop.querySelector('#ap-reg-identity-box');
+                if (box) {
+                    const expanded = box.classList.toggle('is-expanded');
+                    toggleExtraBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+                }
                 return;
             }
             const shuffleBtn = e.target.closest('[data-reg-shuffle]');

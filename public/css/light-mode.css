@@ -4431,8 +4431,7 @@ html.light-mode #ap-auth-modal {
 }
 
 html.light-mode #ap-auth-modal::before {
-    border: 1px solid #e7e0d3 !important;
-    box-shadow: none !important;
+    display: none !important;
 }
 
 /* Modal Inputs in Light Mode - High contrast black text & dark charcoal placeholders */
@@ -4445,9 +4444,21 @@ html.light-mode #ap-auth-form input:not([type="checkbox"]) {
     border: 1.5px solid #d6cebf !important;
     color: #1c1917 !important;
     -webkit-text-fill-color: #1c1917 !important;
-    font-weight: 700 !important;
-    font-size: 14.5px !important;
+    font-weight: 600 !important;
+    font-size: 15px !important;
     opacity: 1 !important;
+    outline: none !important;
+    outline-offset: 0 !important;
+}
+
+@media (max-width: 640px) {
+    html.light-mode .ap-auth-input,
+    html.light-mode input.ap-auth-input,
+    html.light-mode #ap-auth-modal input:not([type="checkbox"]),
+    html.light-mode #ap-auth-form input:not([type="checkbox"]) {
+        font-size: 16px !important;
+        line-height: 1.35 !important;
+    }
 }
 
 /* Placeholders in Light Mode - Deep Charcoal Black (#57534e) */
@@ -4494,14 +4505,19 @@ html.light-mode #ap-auth-form input:not([type="checkbox"]):-ms-input-placeholder
 }
 
 html.light-mode .ap-auth-input:focus,
+html.light-mode .ap-auth-input:focus-visible,
 html.light-mode input.ap-auth-input:focus,
-html.light-mode #ap-auth-modal input:not([type="checkbox"]):focus {
+html.light-mode input.ap-auth-input:focus-visible,
+html.light-mode #ap-auth-modal input:not([type="checkbox"]):focus,
+html.light-mode #ap-auth-modal input:not([type="checkbox"]):focus-visible {
     background: #ffffff !important;
     background-color: #ffffff !important;
     border-color: #d97706 !important;
     color: #1c1917 !important;
     -webkit-text-fill-color: #1c1917 !important;
-    box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.2) !important;
+    outline: none !important;
+    outline-offset: 0 !important;
+    box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.14) !important;
 }
 
 /* Autofill Light Mode Fix */
