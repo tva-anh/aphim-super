@@ -4097,19 +4097,25 @@ function renderPlayerPlaceholder(episode) {
             <!-- Bottom Gradient (Fade out text backdrop - cinematic) -->
             <div class="absolute inset-0 bg-gradient-to-t from-black via-black/65 to-transparent opacity-95" style="border-radius: 12px;"></div>
             
-            <!-- Central Play Button (Dead Centered - Absolute Horizontal & Vertical Center) -->
+            <!-- Central Play Button (Dead Centered - Frosted Cinema Glass + Lottie /icons/play.json) -->
             <div class="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
-                <div id="play-btn" class="relative flex items-center justify-center w-[55px] h-[55px] sm:w-[80px] sm:h-[80px] pointer-events-auto transition-transform duration-500 transform group-hover/overlay:scale-110 filter drop-shadow-[0_10px_35px_rgba(252,211,77,0.35)]" style="cursor: pointer;" role="button" aria-label="Phát phim">
-                    <svg class="aphim-play-fallback absolute inset-0 w-full h-full" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <div id="play-btn" class="aphim-hero-play-orb relative flex items-center justify-center w-[62px] h-[62px] sm:w-[86px] sm:h-[86px] pointer-events-auto transition-transform duration-500 transform group-hover/overlay:scale-110" style="cursor: pointer;" role="button" aria-label="Phát phim">
+                    <svg class="aphim-play-fallback absolute inset-0 w-full h-full" viewBox="0 0 88 88" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                         <defs>
+                            <radialGradient id="aphimPlayOrbBg" cx="35%" cy="28%" r="72%">
+                                <stop offset="0%" stop-color="rgba(42,48,68,0.82)"/>
+                                <stop offset="65%" stop-color="rgba(14,18,30,0.86)"/>
+                                <stop offset="100%" stop-color="rgba(8,10,18,0.92)"/>
+                            </radialGradient>
                             <linearGradient id="aphimPlayGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                <stop offset="0%" stop-color="#fde68a"/>
-                                <stop offset="50%" stop-color="#f59e0b"/>
-                                <stop offset="100%" stop-color="#d97706"/>
+                                <stop offset="0%" stop-color="#fff3c4"/>
+                                <stop offset="45%" stop-color="#fcd576"/>
+                                <stop offset="100%" stop-color="#f59e0b"/>
                             </linearGradient>
                         </defs>
-                        <circle cx="40" cy="40" r="36" fill="rgba(10,12,20,0.68)" stroke="url(#aphimPlayGrad)" stroke-width="3"/>
-                        <polygon points="33,24 59,40 33,56" fill="url(#aphimPlayGrad)"/>
+                        <circle cx="44" cy="44" r="40" fill="url(#aphimPlayOrbBg)" stroke="url(#aphimPlayGrad)" stroke-width="2.4"/>
+                        <circle cx="44" cy="44" r="35" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+                        <path d="M36.5 28.4C36.5 26.75 38.3 25.73 39.72 26.58L62.65 40.38C64.02 41.2 64.02 43.2 62.65 44.02L39.72 57.82C38.3 58.67 36.5 57.65 36.5 56V28.4Z" fill="url(#aphimPlayGrad)"/>
                     </svg>
                 </div>
             </div>
@@ -4205,7 +4211,7 @@ function renderPlayerPlaceholder(episode) {
         </div>
     `;
 
-    // 🎬 Step 4 — Initialize Lottie Animation (Load from /icons/play.json, giữ sẵn SVG Play dự phòng nếu Lottie chậm/chặn/async)
+    // 🎬 Step 4 — Initialize Lottie Animation (Load from /icons/play.json, giữ sẵn SVG Play kính mờ dự phòng nếu Lottie chậm/async)
     const mountPlayBtnLottie = () => {
         if (typeof lottie === 'undefined') return false;
         const playBtnEl = document.getElementById('play-btn');
@@ -4222,21 +4228,33 @@ function renderPlayerPlaceholder(episode) {
             anim.addEventListener('DOMLoaded', () => {
                 const fallbackSvg = playBtnEl.querySelector('.aphim-play-fallback');
                 if (fallbackSvg) fallbackSvg.remove();
+                playBtnEl.classList.add('has-lottie');
+                try { anim.goToAndStop(0, true); } catch (_) {}
             });
 
             const placeholder = document.getElementById('playerPlaceholder');
             if (placeholder) {
-                placeholder.addEventListener('mouseenter', () => anim.play());
-                placeholder.addEventListener('mouseleave', () => anim.stop());
+                placeholder.addEventListener('mouseenter', () => { try { anim.play(); } catch (_) {} });
+                placeholder.addEventListener('mouseleave', () => { try { anim.stop(); } catch (_) {} });
             }
         } catch (e) {}
         return true;
     };
     if (!mountPlayBtnLottie()) {
-        const lottieScript = document.querySelector('script[src*="lottie"]');
-        if (lottieScript) {
-            lottieScript.addEventListener('load', () => { mountPlayBtnLottie(); }, { once: true });
+        let lottieScript = document.getElementById('aphim-lottie-script') || document.querySelector('script[src*="lottie"]');
+        if (!lottieScript) {
+            lottieScript = document.createElement('script');
+            lottieScript.id = 'aphim-lottie-script';
+            lottieScript.src = 'https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js';
+            lottieScript.async = true;
+            document.head.appendChild(lottieScript);
         }
+        lottieScript.addEventListener('load', () => { mountPlayBtnLottie(); }, { once: true });
+        let lottiePollCount = 0;
+        const lottiePoll = setInterval(() => {
+            lottiePollCount++;
+            if (mountPlayBtnLottie() || lottiePollCount >= 16) clearInterval(lottiePoll);
+        }, 250);
     }
 
     if (currentMovie) {
@@ -5768,7 +5786,7 @@ function initializePlayer(episode) {
         document.head.appendChild(st);
     }
 
-    const isM3u8Stream = /\.m3u8(\?|#|$)/i.test(videoUrl) || videoUrl.includes('/api/proxy/m3u8') || videoUrl.includes('/api/bilingual/stream');
+    const isM3u8Stream = /\.m3u8(\?|&|#|$)/i.test(videoUrl) || videoUrl.includes('/api/proxy/m3u8') || videoUrl.includes('/api/bilingual/stream') || videoUrl.includes('/m3u8?url=');
     const isDirectMp4 = !isM3u8Stream && (videoUrl.endsWith('.mp4') || videoUrl.includes('.mp4?') || videoUrl.includes('.webm') || videoUrl.includes('/api/stream/'));
     const isMobileViewportForHls = isAphimMobileHlsEnv();
 
@@ -5952,6 +5970,7 @@ function initializePlayer(episode) {
         earlyHlsProgressState,
         isDirectMp4,
         resumeStartPosition,
+        activeAsiaProxy,
         isSwap: canReuseShell
     });
 }
@@ -6018,11 +6037,11 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
                 class="pointer-events-none absolute inset-0 w-full h-full object-cover select-none"
                 style="z-index: 12; opacity: 0; transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1); will-change: opacity;"
                 onerror="this.style.opacity='0'" />
-            <!-- Static GPU Seek Overlay (Zero innerHTML Churn / Zero Layout Reflow) -->
-            <div id="aphim-seek-overlay" class="pointer-events-none aphim-seek-center" style="opacity: 0;" aria-hidden="true">
+            <!-- Static GPU Seek Overlay (Zero innerHTML Churn / Deterministic data-dir Single-Arrow Guard) -->
+            <div id="aphim-seek-overlay" class="pointer-events-none aphim-seek-center" data-dir="none" style="opacity: 0;" aria-hidden="true">
                 <div class="aphim-seek-badge" id="aphim-seek-badge-inner">
-                    <svg id="aphim-seek-svg-fwd" class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M4.2 6.7c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7zm9.2 0c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7z"/></svg>
-                    <svg id="aphim-seek-svg-back" class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M19.8 6.7c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7zm-9.2 0c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7z"/></svg>
+                    <svg id="aphim-seek-svg-fwd" class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.2 6.7c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7zm9.2 0c0-.9.98-1.45 1.74-.98l6.3 3.92c.72.45.72 1.51 0 1.96l-6.3 3.92c-.76.47-1.74-.08-1.74-.98V6.7z"/></svg>
+                    <svg id="aphim-seek-svg-back" class="aphim-seek-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.8 6.7c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7zm-9.2 0c0-.9-.98-1.45-1.74-.98l-6.3 3.92c-.72.45-.72 1.51 0 1.96l6.3 3.92c.76.47 1.74-.08 1.74-.98V6.7z"/></svg>
                     <span class="aphim-seek-text" id="aphim-seek-text-val"></span>
                 </div>
             </div>
@@ -6751,7 +6770,7 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
     const seekSvgBackEl = document.getElementById('aphim-seek-svg-back');
     const seekTextValEl = document.getElementById('aphim-seek-text-val');
 
-    // UI helper: Static GPU Seek Overlay Feedback (zero innerHTML rebuild, pure opacity/transform)
+    // UI helper: Static GPU Seek Overlay Feedback (zero innerHTML rebuild, deterministic data-dir single arrow)
     let seekOverlayTimer = null;
     function showSeekOverlay(text, isForward, isMobileTouchArc = false) {
         if (!seekOverlayEl) return;
@@ -6761,8 +6780,10 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
         } else {
             seekOverlayEl.classList.add('aphim-seek-center');
         }
-        if (seekSvgFwdEl) seekSvgFwdEl.style.display = (isForward === true) ? '' : 'none';
-        if (seekSvgBackEl) seekSvgBackEl.style.display = (isForward === false) ? '' : 'none';
+        const dir = (isForward === true) ? 'fwd' : ((isForward === false) ? 'back' : 'none');
+        seekOverlayEl.setAttribute('data-dir', dir);
+        if (seekSvgFwdEl) seekSvgFwdEl.style.display = (dir === 'fwd') ? '' : 'none';
+        if (seekSvgBackEl) seekSvgBackEl.style.display = (dir === 'back') ? '' : 'none';
         if (seekTextValEl) seekTextValEl.textContent = text || '';
         if (seekBadgeInnerEl) {
             seekBadgeInnerEl.classList.remove('aphim-seek-animated');
@@ -10417,8 +10438,10 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
             earlyHlsProgressState,
             isDirectMp4,
             resumeStartPosition,
+            activeAsiaProxy: passedAsiaProxy,
             isSwap
         } = params;
+        const activeAsiaProxy = passedAsiaProxy || getActiveAsiaHlsProxyOrigin();
 
         window._aphimShellSwapCount = (window._aphimShellSwapCount || 0) + 1;
 

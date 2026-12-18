@@ -8239,3 +8239,14 @@ html.light-mode #serverPingModalCard button svg {
         font-weight: 700 !important;
     }
 }
+
+/* Desktop Light-Mode Frosted Cream Header (Mobile stays blur-free 60fps) */
+@media (min-width: 1024px) and (hover: hover) {
+    html.light-mode #sofa-header.scrolled,
+    html.light-mode header#sofa-header.scrolled,
+    html.light-mode header.scrolled {
+        background-color: rgba(250, 247, 242, 0.86) !important;
+        backdrop-filter: blur(18px) saturate(160%) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+    }
+}

@@ -1662,3 +1662,17 @@ input#pageInput::-webkit-inner-spin-button {
         transition-duration: 0.01ms !important;
     }
 }
+
+/* Desktop Frosted Glass Badge Enhancement (Mobile stays blur-free 60fps) */
+@media (min-width: 1024px) and (hover: hover) {
+    .badge-star-score {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, transparent 55%), rgba(12, 16, 28, 0.74) !important;
+        backdrop-filter: blur(8px) saturate(150%) !important;
+        -webkit-backdrop-filter: blur(8px) saturate(150%) !important;
+    }
+    .ap-badge-score {
+        background: rgba(11, 13, 19, 0.70) !important;
+        backdrop-filter: blur(6px) saturate(140%) !important;
+        -webkit-backdrop-filter: blur(6px) saturate(140%) !important;
+    }
+}

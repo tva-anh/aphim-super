@@ -7,7 +7,9 @@ try { dns.setDefaultResultOrder('ipv4first'); } catch (e) {}
 const express = require('express');
 const router  = express.Router();
 const { requireAdmin } = require('../middleware/adminAuth.middleware');
-const { validateSafeUpstreamUrl } = require('../lib/securityShield');
+const { validateSafeUpstreamUrl, signProxyUrl } = require('../lib/securityShield');
+const customStreams = require('../lib/customStreams');
+const moviesControl = require('../lib/moviesControl');
 const MovieOverride = require('../models/MovieOverride');
 const AdminLog      = require('../models/AdminLog');
 const trendsControl = require('../lib/trendsControl');
@@ -97,11 +99,51 @@ router.get('/ping-server', async (req, res) => {
         } catch (_) {}
     }
 
+    // 1b. Giải mã nội bộ cho custom stream /api/stream/:slug(/:epSlug)(?sv=N) để đo ping thật mà không lộ URL gốc & không vướng CORS redirect
+    let isCustomStreamResolved = false;
+    let internalStreamPath = '';
+    if (targetUrl.startsWith('/api/stream/')) {
+        internalStreamPath = targetUrl;
+    } else if (/^https?:\/\/(?:(?:www|tv)\.)?(?:aphim\.(?:store|io\.vn)|localhost(?::\d+)?|127\.0\.0\.1(?::\d+)?)\/api\/stream\//i.test(targetUrl)) {
+        try {
+            const parsedSelf = new URL(targetUrl);
+            internalStreamPath = parsedSelf.pathname + parsedSelf.search;
+        } catch (_) {}
+    }
+    if (internalStreamPath) {
+        try {
+            const fakeParsed = new URL(internalStreamPath, 'https://aphim.store');
+            const segments = fakeParsed.pathname.replace(/^\/api\/stream\/+/, '').split('/').filter(Boolean);
+            const rawSlug = decodeURIComponent(segments[0] || '');
+            const rawEpSlug = segments[1] ? decodeURIComponent(segments[1]) : '';
+            const cleanSlug = rawSlug.replace(/\.(mp4|m3u8|webm|ts)$/i, '').toLowerCase().trim();
+            const cleanEpSlug = rawEpSlug.replace(/\.(mp4|m3u8|webm|ts)$/i, '').toLowerCase().trim();
+            const rawSv = fakeParsed.searchParams.get('sv');
+            const serverIdx = (rawSv !== null && /^\d+$/.test(rawSv)) ? parseInt(rawSv, 10) : null;
+            if (!cleanSlug || cleanSlug === '_hls') {
+                return res.status(400).json({ success: false, message: 'URL không hợp lệ' });
+            }
+            if (moviesControl.isBlockedDMCA(cleanSlug) || moviesControl.isHidden(cleanSlug)) {
+                return res.status(404).json({ success: false, latency: -1, message: 'Không tìm thấy nguồn phát' });
+            }
+            const realStreamUrl = customStreams.getRealStreamUrl(cleanSlug, cleanEpSlug, serverIdx);
+            if (!realStreamUrl || (!realStreamUrl.startsWith('http://') && !realStreamUrl.startsWith('https://'))) {
+                return res.status(404).json({ success: false, latency: -1, message: 'Không tìm thấy nguồn phát' });
+            }
+            targetUrl = realStreamUrl;
+            isCustomStreamResolved = true;
+        } catch (_) {
+            return res.status(400).json({ success: false, message: 'URL không hợp lệ' });
+        }
+    }
+
     if (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://')) {
         return res.status(400).json({ success: false, message: 'URL không hợp lệ' });
     }
 
-    const urlCheck = await validateSafeUpstreamUrl(targetUrl);
+    const urlCheck = isCustomStreamResolved
+        ? await validateSafeUpstreamUrl(targetUrl, { sig: signProxyUrl(targetUrl) })
+        : await validateSafeUpstreamUrl(targetUrl);
     if (!urlCheck.safe) {
         return res.status(403).json({ success: false, latency: -1, message: 'Nguồn đích không nằm trong danh sách CDN hợp lệ' });
     }

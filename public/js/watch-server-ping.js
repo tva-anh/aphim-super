@@ -46,12 +46,13 @@
     }
 
     // Kiểm tra CDN hỗ trợ CORS trực tiếp từ trình duyệt (đo đúng độ trễ thật từ máy người dùng, tránh VPS bị KKPhim chặn 503)
+    // Lưu ý: Không đo trực tiếp /api/stream/... vì endpoint này 302 sang CDN ngoài (vd: media.gettr.com không mở ACAO: *) gây lỗi CORS giả; để /api/movies/ping-server đo nội bộ.
     function canDirectCorsPing(url) {
         if (!url || typeof url !== 'string') return false;
-        if (url.startsWith('/api/stream/')) return true;
+        if (url.startsWith('/api/stream/')) return false;
         try {
             const parsed = new URL(url, window.location.origin);
-            if (parsed.origin === window.location.origin && parsed.pathname.startsWith('/api/stream/')) return true;
+            if (parsed.origin === window.location.origin && parsed.pathname.startsWith('/api/stream/')) return false;
             const host = parsed.hostname.toLowerCase();
             if (host.endsWith('.r2.dev') || host === 'r2.dev') return true;
             if ((host === 'streamvsmov.com' || host.endsWith('.streamvsmov.com')) && parsed.pathname.includes('/stream/')) {

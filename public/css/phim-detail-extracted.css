@@ -1488,23 +1488,38 @@
                 fill: none !important;
             }
 
-            /* Scrolled state */
+            /* Scrolled state (Desktop Frosted Obsidian Glass; Mobile stays fast opaque) */
             body.page-phim-detail #sofa-header.scrolled,
             body.page-phim-detail header#sofa-header.scrolled {
-                background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, transparent 55%), rgba(13, 18, 30, 0.96) !important;
-                backdrop-filter: none !important;
-                -webkit-backdrop-filter: none !important;
-                border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+                background: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, transparent 55%), rgba(13, 18, 30, 0.84) !important;
+                backdrop-filter: blur(18px) saturate(170%) !important;
+                -webkit-backdrop-filter: blur(18px) saturate(170%) !important;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
                 box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55) !important;
             }
 
             html.light-mode body.page-phim-detail #sofa-header.scrolled,
             html.light-mode body.page-phim-detail header#sofa-header.scrolled {
-                background: rgba(248, 243, 234, 0.97) !important;
-                backdrop-filter: none !important;
-                -webkit-backdrop-filter: none !important;
+                background: rgba(248, 243, 234, 0.88) !important;
+                backdrop-filter: blur(18px) saturate(160%) !important;
+                -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
                 border-bottom: 1px solid #e7e0d3 !important;
                 box-shadow: 0 4px 20px rgba(78, 64, 45, 0.08) !important;
+            }
+
+            @media (max-width: 1023.98px) {
+                body.page-phim-detail #sofa-header.scrolled,
+                body.page-phim-detail header#sofa-header.scrolled {
+                    background: rgba(13, 18, 30, 0.96) !important;
+                    backdrop-filter: none !important;
+                    -webkit-backdrop-filter: none !important;
+                }
+                html.light-mode body.page-phim-detail #sofa-header.scrolled,
+                html.light-mode body.page-phim-detail header#sofa-header.scrolled {
+                    background: rgba(248, 243, 234, 0.97) !important;
+                    backdrop-filter: none !important;
+                    -webkit-backdrop-filter: none !important;
+                }
             }
 
             /* 🎨 CHUYÊN NGHIỆP: NỀN MỜ HÒA TRỘN TỰ NHIÊN (MỜ KEM TRÊN NỀN KEM, MỜ ĐEN TRÊN NỀN ĐEN - TUYỆT ĐỐI KHÔNG CỘM) 🎨 */

@@ -674,3 +674,11 @@ html.light-mode .ap-pl-btn-cancel:hover {
     background: #e2e8f0 !important;
     color: #0f172a !important;
 }
+
+/* Desktop Frosted Playlist Backdrop (Mobile stays blur-free 60fps) */
+@media (min-width: 1024px) and (hover: hover) {
+    .ap-pl-overlay {
+        backdrop-filter: blur(10px) saturate(140%) !important;
+        -webkit-backdrop-filter: blur(10px) saturate(140%) !important;
+    }
+}

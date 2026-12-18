@@ -278,6 +278,7 @@ function isRefererBlockedHost(rawUrl) {
 }
 
 const DIRECT_EDGE_MP4_HOST_RE = /(?:^|\.)(?:r2\.dev|r2\.cloudflarestorage\.com|gettr\.com|b-cdn\.net|bunnycdn\.com|cloudfront\.net|amazonaws\.com|digitaloceanspaces\.com|backblazeb2\.com|cloudflarestream\.com)$|^storage\.googleapis\.com$|^cdn\.aphim\./i;
+const DIRECT_CLIENT_HLS_HOST_RE = /(?:^|\.)(?:kvp\d+\.(?:com|net|xyz|vip|cc)|kkphimplayer\d*\.(?:com|net|vip|cc)|phim1280\.tv|streamvsmov\.com|vsmov\.com)$/i;
 
 /**
  * Xác định các file video trực tiếp (.mp4/.m4v/.webm/.mov/.mkv) trên CDN công khai không chặn Referer
@@ -292,6 +293,23 @@ function isDirectEdgeMediaUrl(rawUrl) {
         if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
         const host = parsed.hostname.toLowerCase();
         return DIRECT_EDGE_MP4_HOST_RE.test(host);
+    } catch (_) {
+        return false;
+    }
+}
+
+/**
+ * Các CDN HLS M3U8 công khai mở CORS (*) nhưng chặn IP VPS (vd: a.kvp1202.com / kkphimplayer / phim1280.tv).
+ * Chuyển hướng 302 thẳng để trình duyệt tự tải playlist và các segment tương đối (tránh lỗi 503 từ IP VPS).
+ */
+function isDirectClientHlsUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return false;
+    if (!/\.m3u8(?:\?|#|$)/i.test(rawUrl)) return false;
+    if (isRefererBlockedHost(rawUrl)) return false;
+    try {
+        const parsed = new URL(rawUrl);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+        return DIRECT_CLIENT_HLS_HOST_RE.test(parsed.hostname.toLowerCase());
     } catch (_) {
         return false;
     }
@@ -783,7 +801,7 @@ async function handleStreamProxy(req, res) {
     // Chỉ cho phép ?proxy=1 khi kèm chữ ký HMAC nội bộ ?psig=<hmac24> hợp lệ.
     const hasAuthorizedInternalProxy =
         req.query.proxy === '1' && verifyDirectProxySig(urlCheck.url, String(req.query.psig || ''));
-    const isDirectEdgeMedia = !hasAuthorizedInternalProxy && isDirectEdgeMediaUrl(urlCheck.url);
+    const isDirectEdgeMedia = !hasAuthorizedInternalProxy && (isDirectEdgeMediaUrl(urlCheck.url) || isDirectClientHlsUrl(urlCheck.url));
 
     if (isDirectEdgeMedia) {
         applyStreamCorsHeaders(req, res);

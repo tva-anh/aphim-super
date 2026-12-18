@@ -621,11 +621,11 @@
                 font-weight: 900;
             }
 
-            /* Cinema Mode Overlay & Ambient Theater Spotlight (Pure GPU Opacity — Zero Full-Viewport Blur) */
+            /* Cinema Mode Overlay & Ambient Theater Spotlight (Desktop Frosted Glass, Mobile Zero-Blur GPU) */
             #cinemaOverlay {
                 position: fixed;
                 inset: 0;
-                background: radial-gradient(circle at 50% 42%, rgba(10, 14, 24, 0.88) 0%, rgba(4, 6, 11, 0.96) 72%, rgba(2, 4, 8, 0.98) 100%);
+                background: radial-gradient(circle at 50% 42%, rgba(10, 14, 24, 0.86) 0%, rgba(4, 6, 11, 0.94) 72%, rgba(2, 4, 8, 0.97) 100%);
                 z-index: 9980;
                 opacity: 0;
                 pointer-events: none;
@@ -638,6 +638,13 @@
                 opacity: 1 !important;
                 pointer-events: auto !important;
                 display: block !important;
+            }
+
+            @media (min-width: 1024px) and (hover: hover) {
+                body.cinema-active #cinemaOverlay {
+                    backdrop-filter: blur(8px) saturate(120%) !important;
+                    -webkit-backdrop-filter: blur(8px) saturate(120%) !important;
+                }
             }
 
             /* 🖥️ DESKTOP CINEMA MODE (>= 1024px): Sân khấu trung tâm 100vh 50/50 đối xứng */
@@ -1646,6 +1653,31 @@
                 overflow: visible !important;
             }
 
+            /* ─── HERO PLACEHOLDER PLAY ORB (LOTTIE /icons/play.json + FROSTED GOLD HALO) ─── */
+            #play-btn.aphim-hero-play-orb {
+                border-radius: 50%;
+                filter: drop-shadow(0 12px 32px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 26px rgba(252, 213, 118, 0.34));
+                transition: transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), filter 0.35s ease;
+            }
+            #play-btn.aphim-hero-play-orb::before {
+                content: "";
+                position: absolute;
+                inset: -12px;
+                border-radius: 50%;
+                background: radial-gradient(circle, rgba(252, 213, 118, 0.28) 0%, rgba(245, 158, 11, 0.08) 52%, transparent 74%);
+                pointer-events: none;
+                opacity: 0.72;
+                transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.32s ease;
+                z-index: -1;
+            }
+            #playerPlaceholder:hover #play-btn.aphim-hero-play-orb {
+                filter: drop-shadow(0 14px 36px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 38px rgba(252, 213, 118, 0.52));
+            }
+            #playerPlaceholder:hover #play-btn.aphim-hero-play-orb::before {
+                transform: scale(1.22);
+                opacity: 1;
+            }
+
             /* ─── CENTER ANIMATED PLAY / PAUSE INDICATOR (CLEAN CINEMA GLASS) ─── */
             #aphim-center-indicator {
                 position: absolute !important;
@@ -1655,11 +1687,11 @@
                 width: 76px !important;
                 height: 76px !important;
                 border-radius: 50% !important;
-                background: rgba(14, 16, 22, 0.72) !important;
-                backdrop-filter: none !important;
-                -webkit-backdrop-filter: none !important;
-                border: 1.5px solid rgba(255, 255, 255, 0.28) !important;
-                box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+                background: rgba(14, 16, 22, 0.66) !important;
+                backdrop-filter: blur(16px) saturate(170%) !important;
+                -webkit-backdrop-filter: blur(16px) saturate(170%) !important;
+                border: 1.5px solid rgba(255, 255, 255, 0.32) !important;
+                box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 0 22px rgba(252, 213, 118, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
                 display: flex !important;
                 align-items: center !important;
                 justify-content: center !important;
@@ -1687,7 +1719,7 @@
                 filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65)) !important;
             }
 
-            /* ─── SEEK OVERLAY FEEDBACK (-10s / +10s — STATIC GPU DOM, ZERO REFLOW) ─── */
+            /* ─── SEEK OVERLAY FEEDBACK (-10s / +10s — CINEMA FROSTED GLASS, DETERMINISTIC SINGLE ARROW) ─── */
             #aphim-seek-overlay {
                 pointer-events: none !important;
                 position: absolute !important;
@@ -1716,7 +1748,7 @@
                 width: 42% !important;
                 transform: none !important;
                 border-radius: 0 140px 140px 0 !important;
-                background: radial-gradient(circle at 10% 50%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 50%, transparent 100%) !important;
+                background: radial-gradient(circle at 10% 50%, rgba(252, 213, 118, 0.20) 0%, rgba(255, 255, 255, 0.08) 50%, transparent 100%) !important;
             }
             #aphim-seek-overlay.aphim-seek-arc-right {
                 top: 0 !important;
@@ -1726,7 +1758,7 @@
                 width: 42% !important;
                 transform: none !important;
                 border-radius: 140px 0 0 140px !important;
-                background: radial-gradient(circle at 90% 50%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 50%, transparent 100%) !important;
+                background: radial-gradient(circle at 90% 50%, rgba(252, 213, 118, 0.20) 0%, rgba(255, 255, 255, 0.08) 50%, transparent 100%) !important;
             }
 
             .aphim-seek-badge {
@@ -1735,11 +1767,15 @@
                 align-items: center !important;
                 justify-content: center !important;
                 gap: 4px !important;
-                padding: 10px 18px !important;
-                background: rgba(10, 14, 22, 0.88) !important;
+                min-width: 78px !important;
+                min-height: 78px !important;
+                padding: 12px 18px !important;
+                background: linear-gradient(155deg, rgba(24, 30, 46, 0.74) 0%, rgba(10, 14, 24, 0.84) 100%) !important;
+                backdrop-filter: blur(16px) saturate(170%) !important;
+                -webkit-backdrop-filter: blur(16px) saturate(170%) !important;
                 border-radius: 9999px !important;
-                border: 1px solid rgba(255, 255, 255, 0.16) !important;
-                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55) !important;
+                border: 1px solid rgba(252, 213, 118, 0.30) !important;
+                box-shadow: 0 12px 32px rgba(0, 0, 0, 0.60), 0 0 22px rgba(252, 213, 118, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
                 pointer-events: none !important;
             }
 
@@ -1748,31 +1784,35 @@
             }
 
             @keyframes aphimSeekSpring {
-                0% { transform: scale(0.7); opacity: 0.5; }
-                50% { transform: scale(1.15); opacity: 1; }
+                0% { transform: scale(0.76); opacity: 0.45; }
+                52% { transform: scale(1.10); opacity: 1; }
                 100% { transform: scale(1); opacity: 1; }
             }
 
-            .aphim-seek-icon {
-                color: #ffffff !important;
-                font-size: 30px !important;
-                width: 30px !important;
-                height: 30px !important;
-                line-height: 30px !important;
-                text-align: center !important;
-                display: inline-flex !important;
+            /* Deterministic Single-Arrow Guard: NEVER show both >> and << together */
+            #aphim-seek-overlay .aphim-seek-icon {
+                display: none !important;
+                color: #fcd576 !important;
+                fill: #fcd576 !important;
+                width: 28px !important;
+                height: 28px !important;
                 align-items: center !important;
                 justify-content: center !important;
-                filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.9)) !important;
+                filter: drop-shadow(0 2px 10px rgba(252, 213, 118, 0.45)) !important;
+            }
+            #aphim-seek-overlay[data-dir="fwd"] #aphim-seek-svg-fwd,
+            #aphim-seek-overlay[data-dir="back"] #aphim-seek-svg-back {
+                display: inline-flex !important;
             }
 
             .aphim-seek-text {
                 color: #ffffff !important;
                 font-size: 13.5px !important;
                 font-weight: 800 !important;
-                letter-spacing: 0.5px !important;
-                text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9) !important;
-                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+                letter-spacing: 0.4px !important;
+                font-variant-numeric: tabular-nums !important;
+                text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85) !important;
+                font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
             }
 
             #aphim-player-wrapper,
@@ -2045,7 +2085,9 @@
                 transform: translate3d(var(--hover-x, 0px), 0, 0) translateX(-50%) !important;
                 padding: 4px 9px !important;
                 border-radius: 8px !important;
-                background: rgba(12, 16, 24, 0.95) !important;
+                background: rgba(12, 16, 26, 0.80) !important;
+                backdrop-filter: blur(12px) saturate(150%) !important;
+                -webkit-backdrop-filter: blur(12px) saturate(150%) !important;
                 color: rgba(255, 255, 255, 0.96) !important;
                 font-size: 11.5px !important;
                 font-family: 'Inter', ui-monospace, SFMono-Regular, Menlo, monospace !important;
@@ -6614,9 +6656,9 @@ html, body, button, a, input, select,
     transform: translate3d(-50%, -10px, 0) scale(0.96) !important;
     background:
         linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%),
-        rgba(15, 19, 28, 0.78) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+        rgba(15, 19, 28, 0.76) !important;
+    backdrop-filter: blur(22px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
     border: 1px solid rgba(255, 255, 255, 0.16) !important;
     box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.24),
@@ -6651,9 +6693,9 @@ html, body, button, a, input, select,
     display: inline-flex !important;
     align-items: center !important;
     gap: 8px !important;
-    background: rgba(14, 16, 22, 0.88) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+    background: rgba(14, 16, 22, 0.76) !important;
+    backdrop-filter: blur(14px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(150%) !important;
     border: 1px solid rgba(255, 255, 255, 0.14) !important;
     color: rgba(255, 255, 255, 0.96) !important;
     padding: 8px 15px !important;
@@ -6996,12 +7038,13 @@ video::cue {
 
 /* 1. Center Play/Pause Frosted Glass Orb (exact 76x76px, elevated cinema glass) */
 #aphim-center-indicator {
-    background: radial-gradient(circle at 30% 24%, rgba(38, 42, 54, 0.54) 0%, rgba(12, 14, 22, 0.66) 100%) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+    background: radial-gradient(circle at 30% 24%, rgba(38, 44, 60, 0.58) 0%, rgba(12, 15, 24, 0.72) 100%) !important;
+    backdrop-filter: blur(18px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
     border: 1.5px solid rgba(255, 255, 255, 0.44) !important;
     box-shadow:
-        0 14px 36px rgba(0, 0, 0, 0.56),
+        0 14px 36px rgba(0, 0, 0, 0.58),
+        0 0 24px rgba(252, 213, 118, 0.14),
         inset 0 1.5px 1.5px rgba(255, 255, 255, 0.36),
         inset 0 -4px 12px rgba(0, 0, 0, 0.28) !important;
     transform: translate3d(-50%, -50%, 0) scale(0.72) !important;
@@ -7378,12 +7421,12 @@ video::cue {
     }
 }
 
-/* Crisp SVG seek overlay icon */
+/* Crisp SVG seek overlay icon (inherits visibility strictly from #aphim-seek-overlay[data-dir]) */
 .aphim-seek-icon {
     width: 28px !important;
     height: 28px !important;
-    color: #ffffff !important;
-    fill: #ffffff !important;
+    color: #fcd576 !important;
+    fill: #fcd576 !important;
 }
 
 /* ============================================================================
@@ -7870,7 +7913,7 @@ html.light-mode #aphim-controls #aphim-btn-cc.is-active {
     overflow: visible !important;
 }
 
-/* Unified Smoked Obsidian Glass Popover Shell (Zero GPU Blur — <16ms Open!) */
+/* Unified Obsidian Frosted Cinema Glass Popover Shell (Desktop Glass + Mobile Fast Fallback) */
 html #aphim-audio-menu,
 html #aphim-settings-menu,
 html.light-mode #aphim-audio-menu,
@@ -7878,15 +7921,15 @@ html.light-mode #aphim-settings-menu {
     position: absolute !important;
     top: auto !important;
     bottom: calc(100% + 34px) !important;
-    background: linear-gradient(165deg, rgba(20, 25, 38, 0.97) 0%, rgba(10, 13, 22, 0.98) 100%) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    background: linear-gradient(165deg, rgba(20, 25, 38, 0.84) 0%, rgba(10, 13, 22, 0.92) 100%) !important;
+    backdrop-filter: blur(22px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
     border-radius: 15px !important;
     box-shadow:
-        0 22px 54px rgba(0, 0, 0, 0.78),
+        0 22px 54px rgba(0, 0, 0, 0.76),
         0 0 0 0.5px rgba(255, 255, 255, 0.08),
-        inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+        inset 0 1px 0 rgba(255, 255, 255, 0.20) !important;
     padding: 0 !important;
     overflow: hidden !important;
     color: #f8fafc !important;
@@ -7894,6 +7937,16 @@ html.light-mode #aphim-settings-menu {
     transform-origin: bottom right !important;
     animation: aphimObsidianPopIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
     will-change: transform, opacity !important;
+}
+@media (max-width: 768px) and (hover: none) and (pointer: coarse) {
+    html #aphim-audio-menu,
+    html #aphim-settings-menu,
+    html.light-mode #aphim-audio-menu,
+    html.light-mode #aphim-settings-menu {
+        background: linear-gradient(165deg, rgba(20, 25, 38, 0.96) 0%, rgba(10, 13, 22, 0.98) 100%) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
 }
 
 @keyframes aphimObsidianPopIn {
@@ -8374,9 +8427,16 @@ html.light-mode #aphim-settings-menu .aphim-settings-header.aphim-sub-header {
    - 1-Tap Quick-Select Issue Cards, Movie Context Strip & Tactile CTA
    ============================================================================ */
 #reportMovieModal {
-    background: rgba(6, 9, 16, 0.72) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
+    background: rgba(6, 9, 16, 0.66) !important;
+    backdrop-filter: blur(10px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(10px) saturate(140%) !important;
+}
+@media (max-width: 768px) and (hover: none) and (pointer: coarse) {
+    #reportMovieModal {
+        background: rgba(6, 9, 16, 0.76) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
 }
 html.light-mode #reportMovieModal {
     background: rgba(15, 18, 28, 0.52) !important;

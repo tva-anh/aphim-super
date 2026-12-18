@@ -90,11 +90,11 @@
     html.light-mode #sofa-header:not(.scrolled) .sofa-desktop-search-form,
     body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-desktop-search-form,
     html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-desktop-search-form {
-        background: rgba(16, 20, 32, 0.62) !important;
-        border: 1px solid rgba(255, 255, 255, 0.24) !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25) !important;
+        background: rgba(16, 20, 32, 0.44) !important;
+        border: 1px solid rgba(255, 255, 255, 0.26) !important;
+        backdrop-filter: blur(12px) saturate(160%) !important;
+        -webkit-backdrop-filter: blur(12px) saturate(160%) !important;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
     }
 
     #sofa-header:not(.scrolled) .sofa-desktop-search-input,
@@ -132,8 +132,11 @@
         body.has-desktop-hero #sofa-header:not(.scrolled) .nav-bell-trigger,
         html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-icon-circle-btn,
         html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .nav-bell-trigger {
-            background-color: rgba(255, 255, 255, 0.16) !important;
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 100%), rgba(16, 20, 32, 0.46) !important;
             border-color: rgba(255, 255, 255, 0.28) !important;
+            backdrop-filter: blur(12px) saturate(160%) !important;
+            -webkit-backdrop-filter: blur(12px) saturate(160%) !important;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
             color: #ffffff !important;
         }
 
@@ -152,19 +155,19 @@
     /* Khi cuộn trang xuống (> 24px): Header nền mờ đặc nhẹ GPU (không chạy blur 20px gây khựng & chớp khi chạm đỉnh) */
     #sofa-header.scrolled,
     header#sofa-header.scrolled {
-        background-color: rgba(20, 24, 36, 0.96) !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
-        box-shadow: 0 4px 24px rgba(0, 0, 0, 0.55) !important;
+        background-color: rgba(18, 22, 34, 0.84) !important;
+        backdrop-filter: blur(18px) saturate(170%) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(170%) !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.50) !important;
     }
 
     html.light-mode #sofa-header.scrolled,
     html.light-mode header#sofa-header.scrolled {
-        background-color: rgba(250, 247, 242, 0.97) !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        border-bottom: 1px solid #e7e0d3 !important;
+        background-color: rgba(250, 247, 242, 0.88) !important;
+        backdrop-filter: blur(18px) saturate(160%) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(160%) !important;
+        border-bottom: 1px solid rgba(231, 224, 211, 0.85) !important;
         box-shadow: 0 4px 20px rgba(78, 64, 45, 0.08) !important;
     }
 
@@ -546,10 +549,10 @@
         border-radius: 6px !important;
         font-size: 12px !important;
         font-weight: 450 !important;
-        background: rgba(0, 0, 0, 0.18) !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        background: rgba(15, 20, 32, 0.36) !important;
+        backdrop-filter: blur(8px) saturate(140%) !important;
+        -webkit-backdrop-filter: blur(8px) saturate(140%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.18) !important;
         color: rgba(255, 255, 255, 0.92) !important;
         cursor: pointer !important;
         transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
@@ -621,15 +624,15 @@
     /* Integrated Capsule Glass Pill: Heart (Left) | Info (Right) (Exact Photo 2: Ultra Translucent Sheer Glass) */
     .hero-actions-pill {
         height: 48px !important;
-        background: rgba(255, 255, 255, 0.04) !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        border: 1px solid rgba(255, 255, 255, 0.18) !important;
+        background: rgba(255, 255, 255, 0.08) !important;
+        backdrop-filter: blur(10px) saturate(150%) !important;
+        -webkit-backdrop-filter: blur(10px) saturate(150%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.22) !important;
         border-radius: 9999px !important;
         display: inline-flex !important;
         align-items: center !important;
         overflow: hidden !important;
-        box-shadow: none !important;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
     }
 
     .hero-actions-pill button#heroFavBtn,
@@ -725,10 +728,10 @@
         width: 24px !important;
         height: 38px !important;
         border-radius: 6px !important;
-        background: rgba(15, 23, 42, 0.75) !important;
-        backdrop-filter: none !important;
-        -webkit-backdrop-filter: none !important;
-        border: 1px solid rgba(255, 255, 255, 0.15) !important;
+        background: rgba(15, 23, 42, 0.62) !important;
+        backdrop-filter: blur(8px) !important;
+        -webkit-backdrop-filter: blur(8px) !important;
+        border: 1px solid rgba(255, 255, 255, 0.18) !important;
         color: #ffffff !important;
         display: flex !important;
         align-items: center !important;

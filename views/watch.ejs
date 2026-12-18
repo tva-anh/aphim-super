@@ -11,8 +11,8 @@
 <link rel="preconnect" href="https://p25.streamvsmov.com" crossorigin>
 <link rel="preconnect" href="https://vicdn.cc" crossorigin>
 <link rel="preconnect" href="https://phimapi.com" crossorigin>
-<link rel="stylesheet" href="/css/watch-page.css?v=20261218fix1" />
-<link rel="stylesheet" href="/css/watch-inline-extracted.css?v=20261217gpu2" />
+<link rel="stylesheet" href="/css/watch-page.css?v=20261218ui1" />
+<link rel="stylesheet" href="/css/watch-inline-extracted.css?v=20261218ui1" />
 </head>
 <body class="<%= (typeof bodyPageClass !== 'undefined' && bodyPageClass) ? bodyPageClass : 'page-watch' %> bg-[#1f2331] text-gray-100 font-display min-h-screen overflow-x-clip w-full">
 <div id="cinemaOverlay" onclick="if (event.target === this) toggleCinemaMode(false)" title="Nhấn vào đây để bật lại đèn"></div>
@@ -940,15 +940,16 @@ không bị 13 script phụ ở footer (user-ui, gamification, telegram, catfish
 <script src="/js/hls.min.js?v=1.5.20" defer></script>
 <script src="/js/api.js?v=108" defer></script>
 <script src="/js/user.js?v=101" defer></script>
+<script id="aphim-lottie-script" src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js" defer></script>
 <script>window.__APHIM_ASIA_HLS_PROXY__ = <%- JSON.stringify(typeof asiaHlsProxy !== 'undefined' ? asiaHlsProxy : '') %>; window.__APHIM_ASIA_HLS_TOKEN__ = <%- JSON.stringify(typeof asiaHlsToken !== 'undefined' ? asiaHlsToken : '') %>;</script>
-<script src="/js/watch.js?v=20261218fix2" defer></script>
-<%- include('partials/footer') %>
+<script src="/js/watch.js?v=20261218ui1" defer></script>
+<%- include('partials/footer', { _lottieIncluded: true }) %>
 <script src="/js/rating.js?v=100" defer></script>
 <script src="/js/tmdb-api.js?v=20261205" defer></script>
 <script src="/js/playlist-service.js?v=215" defer></script>
 <script src="/js/playlist-modal.js?v=20261217t1" defer></script>
 <script src="/js/watch-ui-init.js?v=20261217gpu2" defer></script>
-<script src="/js/watch-server-ping.js?v=20261217perf3" defer></script>
+<script src="/js/watch-server-ping.js?v=20261218fix3" defer></script>
 <script>
 (function () {
 var sidebarLoaded = false;
