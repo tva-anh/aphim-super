@@ -737,6 +737,14 @@ function getActiveAsiaHlsProxyOrigin() {
     return '';
 }
 
+function buildAsiaHlsProxyUrl(rawM3u8, proxyOrigin) {
+    const base = `${proxyOrigin}/m3u8?url=${encodeURIComponent(rawM3u8)}`;
+    const tk = (typeof window !== 'undefined' && typeof window.__APHIM_ASIA_HLS_TOKEN__ === 'string')
+        ? window.__APHIM_ASIA_HLS_TOKEN__.trim()
+        : '';
+    return tk ? `${base}&${tk}` : base;
+}
+
 function isEligibleAphimPrefetchUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== 'string') return false;
     try {
@@ -4277,7 +4285,7 @@ function prewarmInitialStreamOnLoad(episode) {
             try {
                 const h = new URL(rawM3u8).hostname;
                 if (APHIM_KKPHIM_HOST_RE.test(h)) {
-                    targetM3u8 = `${asiaProxy}/m3u8?url=${encodeURIComponent(rawM3u8)}`;
+                    targetM3u8 = buildAsiaHlsProxyUrl(rawM3u8, asiaProxy);
                 }
             } catch (_) {}
         } else if (!isVsmov) {
@@ -5623,15 +5631,21 @@ function initializePlayer(episode) {
 
     const isEmbed = (!episode.link_m3u8 && episode.link_embed) || safariVsmovEmbedFallback;
 
-    // ⚡ Cloudflare Worker / Asia Edge Proxy cho KKPhim (a.kvp1202.com) khi cấu hình ASIA_HLS_PROXY hoặc ?cfproxy=...
+    // ⚡ Asia Edge Proxy (https://hls.aphim.store) cho KKPhim/KVP trên CẢ Desktop/Android (HLS.js) LẪN iPhone/iOS Safari (Native HLS qua signed token)
     const activeAsiaProxy = getActiveAsiaHlsProxyOrigin();
-    if (!isEmbed && canUseHlsJs && activeAsiaProxy && videoUrl && !videoUrl.startsWith(activeAsiaProxy) && !videoUrl.includes('/api/proxy/m3u8')) {
+    const canPlayNativeAppleHls = Boolean(
+        !canUseHlsJs &&
+        typeof document !== 'undefined' &&
+        document.createElement('video').canPlayType('application/vnd.apple.mpegurl')
+    );
+    const hasAsiaSignedToken = Boolean(typeof window !== 'undefined' && window.__APHIM_ASIA_HLS_TOKEN__);
+    if (!isEmbed && (canUseHlsJs || (canPlayNativeAppleHls && hasAsiaSignedToken)) && activeAsiaProxy && videoUrl && !videoUrl.startsWith(activeAsiaProxy) && !videoUrl.includes('/api/proxy/m3u8')) {
         try {
             const parsedHost = new URL(videoUrl).hostname;
             if (APHIM_KKPHIM_HOST_RE.test(parsedHost)) {
                 episode._asiaProxyOriginalM3u8 = videoUrl;
-                videoUrl = `${activeAsiaProxy}/m3u8?url=${encodeURIComponent(videoUrl)}`;
-                console.log('🚀 [Asia Edge Proxy] Tăng tốc KKPhim qua:', activeAsiaProxy);
+                videoUrl = buildAsiaHlsProxyUrl(videoUrl, activeAsiaProxy);
+                console.log('🚀 [Asia Edge Proxy] Tăng tốc KKPhim qua:', activeAsiaProxy, canUseHlsJs ? '(HLS.js)' : '(iOS Native HLS)');
             }
         } catch (_) {}
     }
@@ -10502,6 +10516,18 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
             if (videoUrl.includes('/api/proxy/m3u8')) {
                 if (!videoUrl.includes('native=1')) nativeVideoUrl = `${videoUrl}&native=1`;
             }
+            // 🛡️ Dự phòng tự động 1 lần cho iOS Native HLS nếu proxy Singapore gặp lỗi mạng -> quay ngay về link KKPhim gốc
+            let iosAsiaFallbackUsed = false;
+            if (activeAsiaProxy && nativeVideoUrl.startsWith(activeAsiaProxy) && episode && episode._asiaProxyOriginalM3u8) {
+                player.addEventListener('error', () => {
+                    if (iosAsiaFallbackUsed) return;
+                    iosAsiaFallbackUsed = true;
+                    console.warn('⚠️ [iOS Native HLS] Proxy gặp lỗi -> tự fallback về luồng KKPhim gốc');
+                    player.src = episode._asiaProxyOriginalM3u8;
+                    try { player.load(); } catch (_) {}
+                    player.play().catch(() => {});
+                }, { once: true, signal: swapSig });
+            }
             player.src = nativeVideoUrl;
             _isInitializingPlayer = false;
 
@@ -11030,6 +11056,18 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
             let nativeVideoUrl = videoUrl;
             if (videoUrl.includes('/api/proxy/m3u8')) {
                 if (!videoUrl.includes('native=1')) nativeVideoUrl = `${videoUrl}&native=1`;
+            }
+            // 🛡️ Dự phòng tự động 1 lần cho iOS Native HLS nếu proxy Singapore gặp lỗi mạng -> quay ngay về link KKPhim gốc
+            let iosAsiaFallbackUsed = false;
+            if (activeAsiaProxy && nativeVideoUrl.startsWith(activeAsiaProxy) && episode && episode._asiaProxyOriginalM3u8) {
+                player.addEventListener('error', () => {
+                    if (iosAsiaFallbackUsed) return;
+                    iosAsiaFallbackUsed = true;
+                    console.warn('⚠️ [iOS Native HLS] Proxy gặp lỗi -> tự fallback về luồng KKPhim gốc');
+                    player.src = episode._asiaProxyOriginalM3u8;
+                    try { player.load(); } catch (_) {}
+                    player.play().catch(() => {});
+                }, { once: true, signal: swapSig });
             }
             player.src = nativeVideoUrl;
             _isInitializingPlayer = false;

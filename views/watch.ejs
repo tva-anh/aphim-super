@@ -5,6 +5,9 @@
 <% if (typeof primaryStreamOrigin !== 'undefined' && primaryStreamOrigin) { %>
 <link rel="preconnect" href="<%= primaryStreamOrigin %>" crossorigin>
 <% } %>
+<% if (typeof asiaHlsProxy !== 'undefined' && asiaHlsProxy) { %>
+<link rel="preconnect" href="<%= asiaHlsProxy %>" crossorigin>
+<% } %>
 <link rel="preconnect" href="https://p25.streamvsmov.com" crossorigin>
 <link rel="preconnect" href="https://vicdn.cc" crossorigin>
 <link rel="preconnect" href="https://phimapi.com" crossorigin>
@@ -937,8 +940,8 @@ không bị 13 script phụ ở footer (user-ui, gamification, telegram, catfish
 <script src="/js/hls.min.js?v=1.5.20" defer></script>
 <script src="/js/api.js?v=108" defer></script>
 <script src="/js/user.js?v=101" defer></script>
-<script>window.__APHIM_ASIA_HLS_PROXY__ = <%- JSON.stringify(typeof asiaHlsProxy !== 'undefined' ? asiaHlsProxy : '') %>;</script>
-<script src="/js/watch.js?v=20261218fix1" defer></script>
+<script>window.__APHIM_ASIA_HLS_PROXY__ = <%- JSON.stringify(typeof asiaHlsProxy !== 'undefined' ? asiaHlsProxy : '') %>; window.__APHIM_ASIA_HLS_TOKEN__ = <%- JSON.stringify(typeof asiaHlsToken !== 'undefined' ? asiaHlsToken : '') %>;</script>
+<script src="/js/watch.js?v=20261218fix2" defer></script>
 <%- include('partials/footer') %>
 <script src="/js/rating.js?v=100" defer></script>
 <script src="/js/tmdb-api.js?v=20261205" defer></script>

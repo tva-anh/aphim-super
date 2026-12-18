@@ -1101,10 +1101,23 @@ app.use(async (req, res, next) => {
         return next();
     }
 
-    // Luôn cấp bodyPageClass, watchAssetVersions & asiaHlsProxy cho mọi trang HTML (0ms)
+    // Luôn cấp bodyPageClass, watchAssetVersions, asiaHlsProxy & asiaHlsToken cho mọi trang HTML (0ms)
     res.locals.bodyPageClass = resolveBodyPageClass(reqPath);
     res.locals.watchAssetVersions = WATCH_ASSET_VERSIONS;
     res.locals.asiaHlsProxy = String(process.env.ASIA_HLS_PROXY || '').trim().replace(/\/+$/, '');
+    res.locals.asiaHlsToken = (() => {
+        const secret = String(process.env.ASIA_HLS_SECRET || '').trim();
+        if (!secret || !res.locals.asiaHlsProxy) return '';
+        const expSec = (Math.floor(Date.now() / 7200000) + 3) * 7200; // Hạn 4-6h, xoay mỗi 2h -> khớp tuyệt đối cache HTML Cloudflare
+        const sig = require('crypto')
+            .createHash('md5')
+            .update(`${expSec} ${secret}`)
+            .digest('base64')
+            .replace(/\+/g, '-')
+            .replace(/\//g, '_')
+            .replace(/=+$/g, '');
+        return `e=${expSec}&s=${sig}`;
+    })();
 
     // Bỏ chạy getStoredTrends() & getBilingualSlugs() ở các trang riêng (/profile, /tai-khoan, /reels, /phim-ngan) để tiết kiệm CPU/RAM
     const skipHeavySeoLocals = (
