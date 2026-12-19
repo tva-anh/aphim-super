@@ -6736,7 +6736,11 @@ html.light-mode .sidebar-cover.ap-banner-banner_cinema {
     html.light-mode .ap-user-bar-trigger {
         display: inline-flex !important;
         align-items: center !important;
-        padding: 2px 6px 2px 2px !important;
+        height: 38px !important;
+        min-height: 38px !important;
+        max-height: 38px !important;
+        box-sizing: border-box !important;
+        padding: 0 6px 0 3px !important;
         gap: 4px !important;
         background: rgba(0, 0, 0, 0.04) !important;
         border: 1px solid rgba(0, 0, 0, 0.08) !important;
@@ -8299,12 +8303,12 @@ html.light-mode #sofa-header .sofa-nav-item.live-tv-nav-link {
     display: inline-flex !important;
     align-items: center !important;
     gap: 5px !important;
-    height: 32px !important;
-    padding: 0 5px !important;
+    height: 64px !important;
+    padding: 0 3px !important;
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
-    font-weight: 700 !important;
+    font-weight: 600 !important;
     transition: transform 160ms ease, opacity 160ms ease, color 160ms ease !important;
 }
 

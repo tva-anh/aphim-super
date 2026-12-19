@@ -3528,6 +3528,16 @@ function mergeDeduplicateAndRankServers(serverLists, { isSingle = false, preserv
         } else {
             displayName = total > 1 ? `${info.langLabel} #${count}` : info.langLabel;
         }
+        // Không bao giờ hiển thị tên trang bên thứ 3 (SofaFlix) lên nhãn máy chủ người dùng
+        displayName = displayName
+            .replace(/\s*[•·|/-]\s*sofaflix\b/gi, '')
+            .replace(/\s*\(\s*sofaflix\s*\)/gi, '')
+            .replace(/\bsofaflix\b/gi, '')
+            .replace(/\(\s+/g, '(')
+            .replace(/\s+\)/g, ')')
+            .replace(/\(\s*\)/g, '')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
 
         const out = {
             server_name: displayName,
@@ -3536,7 +3546,7 @@ function mergeDeduplicateAndRankServers(serverLists, { isSingle = false, preserv
         };
         if (isSofaflix) {
             out.is_sofaflix = true;
-            out.source_tag = info.cdnTag || srv.source_tag || 'SofaFlix';
+            out.source_tag = info.cdnTag || (srv.source_tag && !/sofaflix/i.test(srv.source_tag) ? srv.source_tag : '');
         }
         if (srv.prefer_embed === true) out.prefer_embed = true;
         if (srv.is_4k) out.is_4k = true;

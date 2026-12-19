@@ -2037,15 +2037,29 @@ function attachWorkingStreamsToBilingual(bilingualServer, referenceEpisodes) {
     });
 }
 
-// Đánh lại nhãn "Nguồn 1, 2, 3..." LIÊN TỤC sau khi đã gộp & lọc (giữ nguyên tên riêng cho Song Ngữ & SofaFlix)
+// Đánh lại nhãn "Nguồn 1, 2, 3..." LIÊN TỤC sau khi đã gộp & lọc (giữ nguyên tên riêng cho Song Ngữ, bỏ tên trang thứ 3)
+function stripThirdPartySiteTag(label) {
+    return String(label || '')
+        .replace(/\s*[•·|/-]\s*sofaflix\b/gi, '')
+        .replace(/\s*\(\s*sofaflix\s*\)/gi, '')
+        .replace(/\bsofaflix\b/gi, '')
+        .replace(/\(\s+/g, '(')
+        .replace(/\s+\)/g, ')')
+        .replace(/\(\s*\)/g, '')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+}
+
 function normalizeServerNames(episodes) {
     if (!Array.isArray(episodes)) return;
     let n = 0;
     episodes.forEach((s) => {
         if (!s) return;
-        const hasExplicitLabel = /\((?:VSMov|ViCDN|VP|SofaFlix|VIP Fast|NguonC)\)|\b4K\b/i.test(`${s.server_name || ''} ${s.original_server_name || ''}`);
+        if (s.server_name) s.server_name = stripThirdPartySiteTag(s.server_name);
+        if (s.original_server_name) s.original_server_name = stripThirdPartySiteTag(s.original_server_name);
+        const hasExplicitLabel = /\((?:VSMov|ViCDN|VP|VIP Fast|NguonC)\)|\b4K\b/i.test(`${s.server_name || ''} ${s.original_server_name || ''}`);
         const isSofa = Boolean(s.is_sofaflix || s.prefer_embed === true || s.source_tag || hasExplicitLabel);
-        if (hasExplicitLabel && /\((?:VSMov|ViCDN|VP|SofaFlix|VIP Fast|NguonC)\)|\b4K\b/i.test(s.server_name || '') && !/\((?:VSMov|ViCDN|VP|SofaFlix|VIP Fast|NguonC)\)|\b4K\b/i.test(s.original_server_name || '')) {
+        if (hasExplicitLabel && /\((?:VSMov|ViCDN|VP|VIP Fast|NguonC)\)|\b4K\b/i.test(s.server_name || '') && !/\((?:VSMov|ViCDN|VP|VIP Fast|NguonC)\)|\b4K\b/i.test(s.original_server_name || '')) {
             s.original_server_name = s.server_name;
         }
         if (!s.original_server_name) s.original_server_name = s.server_name || '';
@@ -5093,8 +5107,8 @@ function __legacyRenderServerList_UNUSED(episodes) {
                 let isSongNgu = category === 'Song Ngữ';
                 let isFirstInGroup = items[0].index === index;
                 let groupSubIndex = items.findIndex(it => it.index === index);
-                let rawTitle = server.original_server_name || server.server_name || '';
-                let hasExplicitCdnLabel = /\((?:VSMov|ViCDN|VP|SofaFlix|VIP Fast|NguonC)\)|\b4K\b/i.test(rawTitle);
+                let rawTitle = stripThirdPartySiteTag(server.original_server_name || server.server_name || '');
+                let hasExplicitCdnLabel = /\((?:VSMov|ViCDN|VP|VIP Fast|NguonC)\)|\b4K\b/i.test(rawTitle);
                 let isExternalEmbedSrv = Boolean(server.prefer_embed === true || server.is_sofaflix || hasExplicitCdnLabel);
                 let displayTitle = isSongNgu
                     ? (rawTitle.toLowerCase().includes('song ngữ') ? rawTitle : (items.length > 1 ? (isFirstInGroup ? 'Song Ngữ' : `Song Ngữ #${groupSubIndex + 1}`) : 'Song Ngữ'))

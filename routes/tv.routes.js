@@ -7260,7 +7260,15 @@ function normalizeSofaflixFastResult(raw) {
     const out = [];
     for (const sv of list) {
         if (!sv || !Array.isArray(sv.server_data) || sv.server_data.length === 0) continue;
-        const name = String(sv.server_name || 'VIP Fast').replace(/\s+/g, ' ').trim();
+        const name = String(sv.server_name || 'VIP Fast')
+            .replace(/\s*[•·|/-]\s*sofaflix\b/gi, '')
+            .replace(/\s*\(\s*sofaflix\s*\)/gi, '')
+            .replace(/\bsofaflix\b/gi, '')
+            .replace(/\(\s+/g, '(')
+            .replace(/\s+\)/g, ')')
+            .replace(/\(\s*\)/g, '')
+            .replace(/\s+/g, ' ')
+            .trim() || 'VIP Fast';
         out.push({
             server_name: name,
             is_custom: Boolean(sv.is_custom),

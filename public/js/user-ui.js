@@ -2071,7 +2071,7 @@ function updateUserUI() {
             ? `<img src="${savedAvatar}" style="width:100%; height:100%; object-fit:cover; border-radius:50%; display:block;" onerror="this.outerHTML='<span style=\\'color:#1a1100; font-weight:800; font-size:16px;\\'>${initial}</span>'"/>`
             : `<span style="color:#1a1100; font-weight:800; font-size:16px;">${initial}</span>`;
 
-        const avatarHtml = renderAvatarWithFrame(innerAvatar, 38, frameInfo);
+        const avatarHtml = renderAvatarWithFrame(innerAvatar, 32, frameInfo);
 
         // 2. Render Notification Bell & Unified Compact Dropdown Panel
         const cachedNotifsForShell = (typeof window.getNotifications === 'function') ? window.getNotifications() : [];
@@ -2868,13 +2868,25 @@ window.updateUserUI = updateUserUI;
         .ap-user-bar-trigger {
             display: inline-flex !important;
             align-items: center !important;
-            gap: 8px !important;
-            padding: 4px 10px 4px 6px !important;
+            gap: 7px !important;
+            height: 40px !important;
+            min-height: 40px !important;
+            max-height: 40px !important;
+            box-sizing: border-box !important;
+            padding: 0 11px 0 3px !important;
             border-radius: 9999px !important;
             background: transparent !important;
             flex-shrink: 0 !important;
             white-space: nowrap !important;
             transition: all 0.2s ease !important;
+        }
+        .ap-user-bar-trigger .user-avatar-frame-wrap,
+        .ap-user-bar-trigger .shop-frame-wrap,
+        .ap-user-bar-trigger .ap-user-avatar-badge {
+            width: 32px !important;
+            height: 32px !important;
+            min-width: 32px !important;
+            min-height: 32px !important;
         }
         .ap-user-bar-trigger:hover,
         .nav-profile-dropdown.is-open .ap-user-bar-trigger {
@@ -2882,7 +2894,7 @@ window.updateUserUI = updateUserUI;
         }
         .ap-user-name-text {
             color: #ffffff !important;
-            font-size: 14.5px !important;
+            font-size: 13.5px !important;
             font-weight: 500 !important;
             font-family: inherit !important;
             white-space: nowrap !important;
@@ -2925,7 +2937,10 @@ window.updateUserUI = updateUserUI;
             .ap-user-bar-trigger {
                 display: inline-flex !important;
                 align-items: center !important;
-                padding: 2px 6px 2px 2px !important;
+                height: 38px !important;
+                min-height: 38px !important;
+                max-height: 38px !important;
+                padding: 0 6px 0 3px !important;
                 gap: 4px !important;
                 background: rgba(255, 255, 255, 0.06) !important;
                 border: 1px solid rgba(255, 255, 255, 0.1) !important;

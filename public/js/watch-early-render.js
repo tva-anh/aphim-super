@@ -144,8 +144,16 @@
                     var isSongNgu = category === 'Song Ngữ';
                     var isFirstInGroup = items[0].index === index;
                     var groupSubIndex = items.findIndex(function(it) { return it.index === index; });
-                    var rawTitle = server.original_server_name || server.server_name || '';
-                    var hasExplicitCdnLabel = /\((?:VSMov|ViCDN|VP|SofaFlix|VIP Fast|NguonC)\)|\b4K\b/i.test(rawTitle);
+                    var rawTitle = String(server.original_server_name || server.server_name || '')
+                        .replace(/\s*[•·|/-]\s*sofaflix\b/gi, '')
+                        .replace(/\s*\(\s*sofaflix\s*\)/gi, '')
+                        .replace(/\bsofaflix\b/gi, '')
+                        .replace(/\(\s+/g, '(')
+                        .replace(/\s+\)/g, ')')
+                        .replace(/\(\s*\)/g, '')
+                        .replace(/\s{2,}/g, ' ')
+                        .trim();
+                    var hasExplicitCdnLabel = /\((?:VSMov|ViCDN|VP|VIP Fast|NguonC)\)|\b4K\b/i.test(rawTitle);
                     var isExternalEmbedSrv = Boolean(server.prefer_embed === true || server.is_sofaflix || hasExplicitCdnLabel);
                     var displayTitle;
                     if (isSongNgu) {
