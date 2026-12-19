@@ -68,7 +68,7 @@
                     label: 'FLY88 — Đỉnh Cao Giải Trí'
                 },
                 {
-                    img: '/quangcao/q88/E-QQ88-500x500.webp',
+                    img: '/quangcao/q88/gif-R-500x500-qq88-noel.gif?v=20261219qq88',
                     url: 'https://shortlink.linkroyal.workers.dev/booking471',
                     label: 'QQ88 — Giải Trí Đỉnh Cao'
                 },
