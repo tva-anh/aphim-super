@@ -2865,6 +2865,10 @@ window.updateUserUI = updateUserUI;
             flex-shrink: 0 !important;
             min-width: max-content !important;
         }
+        .nav-profile-dropdown {
+            display: inline-flex !important;
+            align-items: center !important;
+        }
         .ap-user-bar-trigger {
             display: inline-flex !important;
             align-items: center !important;
@@ -2930,18 +2934,19 @@ window.updateUserUI = updateUserUI;
                 display: block !important;
                 width: 14px !important;
                 height: 14px !important;
-                margin-left: 1px !important;
-                margin-right: 2px !important;
+                margin-left: 0 !important;
+                margin-right: 0 !important;
                 flex-shrink: 0 !important;
             }
             .ap-user-bar-trigger {
                 display: inline-flex !important;
                 align-items: center !important;
-                height: 38px !important;
-                min-height: 38px !important;
-                max-height: 38px !important;
-                padding: 0 6px 0 3px !important;
-                gap: 4px !important;
+                height: 40px !important;
+                min-height: 40px !important;
+                max-height: 40px !important;
+                box-sizing: border-box !important;
+                padding: 0 5px 0 3px !important;
+                gap: 2px !important;
                 background: rgba(255, 255, 255, 0.06) !important;
                 border: 1px solid rgba(255, 255, 255, 0.1) !important;
                 border-radius: 9999px !important;
