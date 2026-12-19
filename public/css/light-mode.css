@@ -4168,8 +4168,10 @@ html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab-label {
     font-weight: 600 !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan) .bn-tab-icon path,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan) .bn-tab-icon circle {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon circle,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon rect,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon polygon {
     stroke: #57534e !important;
 }
 
@@ -4194,23 +4196,46 @@ html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan.activ
     font-weight: 700 !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan),
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-label {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv),
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-label {
     color: #d97706 !important;
     font-weight: 700 !important;
     text-shadow: none !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon path,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon circle,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon polygon {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon circle,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon rect,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon polygon {
     stroke: #d97706 !important;
     stroke-width: 1.65 !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-kham-pha.active .bn-kham-pha-icon polygon {
-    fill: #d97706 !important;
-    fill-opacity: 0.22 !important;
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv .bn-xem-tv-icon path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv .bn-xem-tv-icon rect {
+    stroke: #e11d48 !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv .bn-xem-tv-icon polygon {
+    fill: #e11d48 !important;
+    stroke: none !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-tab-label {
+    color: #be123c !important;
+    font-weight: 700 !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-xem-tv-icon path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-xem-tv-icon rect {
+    stroke: #be123c !important;
+    stroke-width: 1.65 !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-xem-tv-icon polygon {
+    fill: #be123c !important;
+    stroke: none !important;
 }
 
 /* Phim Ngắn Light Mode Synchronization */
@@ -8314,33 +8339,48 @@ html.light-mode #sofa-header .sofa-nav-item.live-tv-nav-link.active {
 html.light-mode #sofa-mobile-drawer .drawer-pill-btn {
     height: 44px !important;
     min-height: 44px !important;
+    padding: 0 10px !important;
     border-radius: 12px !important;
+    font-size: 13px !important;
     font-weight: 700 !important;
     gap: 6px !important;
     border-width: 1px !important;
-    box-shadow: 0 1px 4px rgba(78, 64, 45, 0.05) !important;
+    box-shadow: none !important;
 }
 
 html.light-mode #sofa-mobile-drawer .drawer-pill-btn:not(.reels-pill):not(.phim-ngan-pill):not(.live-tv-pill) {
     background: #ffffff !important;
     background-color: #ffffff !important;
     border-color: #e5ded0 !important;
+    box-shadow: none !important;
+}
+
+html.light-mode #sofa-mobile-drawer .drawer-pill-btn.tai-app-drawer-pill {
+    --tai-app-phone-fill: #1c1917;
+    color: #1c1917 !important;
+    -webkit-text-fill-color: #1c1917 !important;
 }
 
 html.light-mode #sofa-mobile-drawer .drawer-pill-btn.reels-pill {
+    height: 44px !important;
+    min-height: 44px !important;
     background: #fffbeb !important;
     background-color: #fffbeb !important;
-    border: 1px solid rgba(217, 119, 6, 0.28) !important;
+    border: 1px solid rgba(217, 119, 6, 0.32) !important;
     color: #e11d48 !important;
     -webkit-text-fill-color: #e11d48 !important;
+    box-shadow: none !important;
 }
 
 html.light-mode #sofa-mobile-drawer .drawer-pill-btn.phim-ngan-pill {
+    height: 44px !important;
+    min-height: 44px !important;
     background: #f3faf3 !important;
     background-color: #f3faf3 !important;
-    border: 1px solid rgba(22, 163, 74, 0.28) !important;
+    border: 1px solid rgba(22, 163, 74, 0.30) !important;
     color: #15803d !important;
     -webkit-text-fill-color: #15803d !important;
+    box-shadow: none !important;
 }
 
 html.light-mode #sofa-mobile-drawer .drawer-pill-btn.phim-ngan-pill span {
@@ -8352,11 +8392,14 @@ html.light-mode #sofa-mobile-drawer .drawer-pill-btn.phim-ngan-pill .pn-drawer-i
 }
 
 html.light-mode #sofa-mobile-drawer .drawer-pill-btn.live-tv-pill {
+    height: 44px !important;
+    min-height: 44px !important;
     background: #fff5f6 !important;
     background-color: #fff5f6 !important;
-    border: 1px solid rgba(225, 29, 72, 0.28) !important;
+    border: 1px solid rgba(225, 29, 72, 0.30) !important;
     color: #be123c !important;
     -webkit-text-fill-color: #be123c !important;
+    box-shadow: none !important;
 }
 
 html.light-mode #sofa-mobile-drawer .drawer-pill-btn.live-tv-pill span {

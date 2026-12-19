@@ -3,7 +3,7 @@
 <head>
 <%- include('partials/head') %>
 <%
-  const _tvAssetVer = (typeof tvAssetVersion !== 'undefined' && tvAssetVersion) ? String(tvAssetVersion) : '20261219tv13';
+  const _tvAssetVer = (typeof tvAssetVersion !== 'undefined' && tvAssetVersion) ? String(tvAssetVersion) : '20261219tv15';
   const _categories = (typeof categories !== 'undefined' && Array.isArray(categories)) ? categories : [];
   const _channels = (typeof channels !== 'undefined' && Array.isArray(channels)) ? channels : [];
   const _initialChannel = (typeof initialChannel !== 'undefined' && initialChannel) ? initialChannel : (_channels[0] || {

@@ -156,9 +156,15 @@ html.light-mode body.page-live-tv {
 }
 
 @media (max-width: 1023px) {
+  html:has(body.page-live-tv),
   body.page-live-tv,
   html.light-mode body.page-live-tv {
-    padding-top: 60px !important;
+    overscroll-behavior-y: none;
+  }
+
+  body.page-live-tv,
+  html.light-mode body.page-live-tv {
+    padding-top: 64px !important;
   }
 }
 
@@ -213,7 +219,7 @@ main.tv-page-root {
 @media (max-width: 1023px) {
   main.tv-page-root,
   main.tv-page-root.app-container {
-    padding: 0 0 calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+    padding: 56.25% 0 calc(86px + env(safe-area-inset-bottom, 0px)) !important;
     max-width: 100% !important;
   }
 }
@@ -443,7 +449,7 @@ body.tv-stage-expanded .tv-sidebar-col {
   }
 }
 
-/* Mobile Full-Bleed Sticky Player Container */
+/* Mobile Full-Bleed Fixed Player Container (Zero-Jitter GPU Compositor Pin — Replaces Sticky Bounce) */
 .tv-player-sticky-wrap {
   position: relative;
   width: 100%;
@@ -452,10 +458,26 @@ body.tv-stage-expanded .tv-sidebar-col {
 
 @media (max-width: 1023px) {
   .tv-player-sticky-wrap {
-    position: sticky;
-    top: 60px;
+    position: fixed;
+    top: 64px;
+    left: 0;
+    right: 0;
+    width: 100%;
     z-index: 45;
     background: #000000;
+    transform: translate3d(0, 0, 0);
+    -webkit-transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    will-change: transform;
+    contain: layout style paint;
+  }
+
+  #tv-player-wrapper:not(:fullscreen):not(:-webkit-full-screen):not(.tv-is-web-fullscreen),
+  html.light-mode #tv-player-wrapper:not(:fullscreen):not(:-webkit-full-screen):not(.tv-is-web-fullscreen) {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
   }
 }
 
@@ -465,15 +487,27 @@ body.tv-stage-expanded .tv-sidebar-col {
     display: none !important;
   }
 
+  main.tv-page-root,
+  main.tv-page-root.app-container {
+    padding-top: 0 !important;
+  }
+
   .tv-player-sticky-wrap {
     position: relative;
     top: auto;
+    left: auto;
+    right: auto;
+    transform: none;
+    -webkit-transform: none;
+    will-change: auto;
+    contain: none;
   }
 
-  #tv-player-wrapper:not(:fullscreen):not(:-webkit-full-screen):not(.tv-is-web-fullscreen) {
-    max-height: calc(100dvh - 60px);
+  #tv-player-wrapper:not(:fullscreen):not(:-webkit-full-screen):not(.tv-is-web-fullscreen),
+  html.light-mode #tv-player-wrapper:not(:fullscreen):not(:-webkit-full-screen):not(.tv-is-web-fullscreen) {
+    max-height: calc(100dvh - 64px);
     aspect-ratio: auto;
-    height: calc(100dvh - 60px);
+    height: calc(100dvh - 64px);
   }
 }
 
@@ -495,10 +529,9 @@ html.light-mode .tv-player-box {
 @media (max-width: 1023px) {
   .tv-player-box {
     border-radius: 0;
-    border-left: none;
-    border-right: none;
-    border-top: none;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    border: none;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.22);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
   }
 }
 
@@ -1876,6 +1909,11 @@ body.tv-web-fullscreen {
 }
 
 body.tv-web-fullscreen main.tv-page-root,
+body.tv-web-fullscreen main.tv-page-root.app-container {
+  padding: 0 !important;
+}
+
+body.tv-web-fullscreen main.tv-page-root,
 body.tv-web-fullscreen #tvStageGrid,
 body.tv-web-fullscreen #tvStageCol,
 body.tv-web-fullscreen #tvPlayerStickyWrap,
@@ -1884,6 +1922,7 @@ body.tv-web-fullscreen #tv-player-box {
   z-index: auto !important;
   transform: none !important;
   overflow: visible !important;
+  contain: none !important;
 }
 
 body.tv-web-fullscreen #sofa-header,

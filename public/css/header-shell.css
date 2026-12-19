@@ -4269,7 +4269,30 @@ html.light-mode .drawer-pill-btn.live-tv-pill:hover {
     }
 }
 
-/* Harmonized Mobile Drawer Height & 1px Border in Dark Mode (Reels · Phim ngan · Xem TV) */
+/* Harmonized Mobile Drawer Grid, Uniform 44px Height, Zero Glow & Full-Width Xem TV */
+#sofa-mobile-drawer .drawer-quick-pills {
+    gap: 10px !important;
+}
+
+#sofa-mobile-drawer .drawer-pill-btn {
+    height: 44px !important;
+    min-height: 44px !important;
+    padding: 0 10px !important;
+    border-radius: 12px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    gap: 6px !important;
+    box-shadow: none !important;
+}
+
+#sofa-mobile-drawer .drawer-pill-btn.live-tv-pill {
+    grid-column: 1 / -1 !important;
+}
+
+html:not(.light-mode) #sofa-mobile-drawer .drawer-pill-btn.tai-app-drawer-pill {
+    --tai-app-phone-fill: #f8fafc;
+}
+
 html:not(.light-mode) #sofa-mobile-drawer .drawer-pill-btn.reels-pill,
 html:not(.light-mode) #sofa-mobile-drawer .drawer-pill-btn.phim-ngan-pill,
 html:not(.light-mode) #sofa-mobile-drawer .drawer-pill-btn.live-tv-pill {

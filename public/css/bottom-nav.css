@@ -1,6 +1,6 @@
 /* ============================================================
    A PHIM — Mobile Bottom Navigation Bar
-   5 Tabs: Phim ngắn — Khám phá — [Trang chủ Medallion] — Lịch sử — Tài khoản
+   5 Tabs: Phim ngắn — Xem TV — [Trang chủ Medallion] — Lịch sử — Tài khoản
    Concentric curved notch, clean borderless gold Home medallion, original slender side icons
    ============================================================ */
 
@@ -237,17 +237,39 @@
     transform: translateY(-1px) scale(1.06);
 }
 
-#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon path,
-#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon circle,
-#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon rect,
-#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon polygon {
+#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon path,
+#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon circle,
+#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon rect,
+#bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon polygon {
     stroke: #fcd576 !important;
     stroke-width: 1.65 !important;
 }
 
-#bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-kham-pha.active .bn-kham-pha-icon polygon {
-    fill: #fcd576 !important;
-    fill-opacity: 0.30 !important;
+/* ── Tab 2: Xem TV (Broadcast Crimson Brand Color — Đồng bộ Header & Drawer) ── */
+#bn-tab-xem-tv .bn-xem-tv-icon {
+    color: #fb7185 !important;
+}
+
+#bn-tab-xem-tv .bn-xem-tv-icon path,
+#bn-tab-xem-tv .bn-xem-tv-icon rect {
+    stroke: #fb7185 !important;
+}
+
+#bn-tab-xem-tv .bn-xem-tv-icon polygon {
+    fill: #fb7185 !important;
+    stroke: none !important;
+}
+
+#bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active,
+#bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-tab-label {
+    color: #fb7185 !important;
+    font-weight: 650 !important;
+}
+
+#bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-xem-tv-icon path,
+#bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-xem-tv-icon rect {
+    stroke: #fb7185 !important;
+    stroke-width: 1.65 !important;
 }
 
 /* ── Tab 1: Phim Ngắn (Original Green Camcorder & Inline Live Dot) ── */
@@ -496,27 +518,53 @@ html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab-label {
     font-weight: 600 !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan) .bn-tab-icon path,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan) .bn-tab-icon circle {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon circle,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon rect,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon polygon {
     stroke: #57534e !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan),
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-label {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv),
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-label {
     color: #d97706 !important;
     font-weight: 700 !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon path,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon circle,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan) .bn-tab-icon polygon {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon circle,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon rect,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon polygon {
     stroke: #d97706 !important;
     stroke-width: 1.65 !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-kham-pha.active .bn-kham-pha-icon polygon {
-    fill: #d97706 !important;
-    fill-opacity: 0.22 !important;
+/* Light Mode — Xem TV tab broadcast crimson icon */
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv .bn-xem-tv-icon path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv .bn-xem-tv-icon rect {
+    stroke: #e11d48 !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv .bn-xem-tv-icon polygon {
+    fill: #e11d48 !important;
+    stroke: none !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-tab-label {
+    color: #be123c !important;
+    font-weight: 700 !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-xem-tv-icon path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-xem-tv-icon rect {
+    stroke: #be123c !important;
+    stroke-width: 1.65 !important;
+}
+
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-xem-tv-icon polygon {
+    fill: #be123c !important;
+    stroke: none !important;
 }
 
 /* Light Mode — Phim Ngắn tab original green icon + inline dot */

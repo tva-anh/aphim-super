@@ -1,6 +1,6 @@
 /**
  * A PHIM — Mobile Bottom Navigation Bar JS (Cinema Pro Edition)
- * 5 Tabs: Phim ngắn — Khám phá — [Trang chủ Floating Gold Medallion] — Lịch sử — Tài khoản
+ * 5 Tabs: Phim ngắn — Xem TV — [Trang chủ Floating Gold Medallion] — Lịch sử — Tài khoản
  * Precision viewport-exact curved notch SVG, optical-keyline duotone SVGs, safe tactile feedback
  */
 (function () {
@@ -24,17 +24,7 @@
         const search = window.location.search.toLowerCase();
 
         if (path.startsWith('/phim-ngan')) return 'phim-ngan';
-        if (
-            path.includes('danh-sach') ||
-            path.includes('tat-ca') ||
-            path.includes('the-loai') ||
-            path.includes('quoc-gia') ||
-            path.includes('tim-kiem') ||
-            search.includes('phim-moi-cap-nhat') ||
-            search.includes('list=')
-        ) {
-            return 'kham-pha';
-        }
+        if (path.startsWith('/xem-tv')) return 'xem-tv';
         if (path === '/' || path === '/index.html' || path === '') return 'home';
         if (path.includes('lich-su') || search.includes('tab=history')) return 'history';
         if (path.includes('profile') || path.includes('tai-khoan') || path.includes('login') || path.includes('register')) return 'account';
@@ -317,25 +307,26 @@
             <div class="bn-safe-apron" aria-hidden="true"></div>
 
             <div class="bn-tabs-container">
-                <!-- 1. Phim ngắn (Icon cũ giữ nguyên) -->
+                <!-- 1. Phim ngắn (Cân tỉ lệ thân ngang 13.6x13 đồng bộ hoàn toàn với Xem TV) -->
                 <a href="/phim-ngan" class="bn-tab ${active === 'phim-ngan' ? 'active' : ''}" id="bn-tab-phim-ngan" aria-label="Phim ngắn">
                     <svg class="bn-tab-icon bn-phim-ngan-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path class="bn-pn-tail" d="M15.8 10.2l4.8-3.4A1 1 0 0 1 22 7.6v8.8a1 1 0 0 1-1.4.8l-4.8-3.4v-3.8z" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
-                        <rect class="bn-pn-body" x="2.2" y="4" width="13.6" height="16" rx="3.5" stroke="currentColor" stroke-width="1.45"/>
-                        <polygon class="bn-pn-play" points="7.2 9.2 11.8 12 7.2 14.8" fill="currentColor"/>
+                        <path class="bn-pn-tail" d="M15.8 11.1l4.6-2.9A1 1 0 0 1 21.8 9.05v7.9a1 1 0 0 1-1.4.85l-4.6-2.9v-3.8z" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+                        <rect class="bn-pn-body" x="2.2" y="6.5" width="13.6" height="13" rx="3" stroke="currentColor" stroke-width="1.45"/>
+                        <polygon class="bn-pn-play" points="7.3 10.3 11.7 13 7.3 15.7" fill="currentColor"/>
                     </svg>
                     <span class="bn-tab-label bn-pn-label-wrap">
                         <span>Phim ngắn</span><span class="bn-pn-dot"></span>
                     </span>
                 </a>
 
-                <!-- 2. Khám phá (Icon cũ giữ nguyên) -->
-                <a href="/danh-sach?list=phim-moi-cap-nhat" class="bn-tab ${active === 'kham-pha' ? 'active' : ''}" id="bn-tab-kham-pha" aria-label="Khám phá">
-                    <svg class="bn-tab-icon bn-kham-pha-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.35"/>
-                        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" fill="currentColor" fill-opacity="0.15"/>
+                <!-- 2. Xem TV (Truyền hình trực tuyến HD — cùng chiều cao thân 13 & đường đáy 19.5) -->
+                <a href="/xem-tv" class="bn-tab ${active === 'xem-tv' ? 'active' : ''}" id="bn-tab-xem-tv" aria-label="Xem TV" title="Xem TV trực tuyến miễn phí 50 kênh HD">
+                    <svg class="bn-tab-icon bn-xem-tv-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M8.5 3.5L12 6.5L15.5 3.5" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+                        <rect x="2.5" y="6.5" width="19" height="13" rx="3" stroke="currentColor" stroke-width="1.45"/>
+                        <polygon class="bn-tv-play" points="10.2 10.3 15.0 13 10.2 15.7" fill="currentColor"/>
                     </svg>
-                    <span class="bn-tab-label">Khám phá</span>
+                    <span class="bn-tab-label">Xem TV</span>
                 </a>
 
                 <!-- 3. Floating Center Home Medallion (Giữ icon Trang chủ mới, bỏ viền trắng) -->
