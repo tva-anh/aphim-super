@@ -26,6 +26,23 @@
         z-index: 0 !important;
     }
 
+    /* Self-contained footer container: keeps symmetric 24px/16px margins & 1540px max-width even on pages that skip movie-cards-v2.css (e.g. /phim-ngan) */
+    footer.aphim-footer .app-container {
+        max-width: 1540px !important;
+        width: 100% !important;
+        margin: 0 auto !important;
+        padding-left: 24px !important;
+        padding-right: 24px !important;
+        box-sizing: border-box !important;
+    }
+
+    @media (max-width: 1023px) {
+        footer.aphim-footer .app-container {
+            padding-left: 16px !important;
+            padding-right: 16px !important;
+        }
+    }
+
     /* ── TIER 1: TOP BRAND & SOCIAL BAR (Full container width) ── */
     .footer-logo-row {
         display: flex;

@@ -2568,7 +2568,7 @@ box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.2);
 2. "XEM TIẾP ›" (CONTINUE WATCHING - CHUẨN 100% ẢNH 1 & 2)
 ======================================================= */
 .as-continue-section {
-margin-bottom: 36px;
+margin-bottom: 24px;
 position: relative;
 }
 .as-continue-head-row {
@@ -2748,14 +2748,14 @@ text-overflow: ellipsis !important;
 3. TOP 10 PHIM ĐANG HOT NHẤT (SCREENSHOT 1 & 2)
 ------------------------------------------------------- */
 .as-top10-section {
-margin-bottom: 48px;
+margin-bottom: 26px;
 position: relative;
 }
 .as-section-top-bar {
 display: flex;
 align-items: center;
 justify-content: space-between;
-margin-bottom: 20px;
+margin-bottom: 14px;
 }
 .as-section-title-large {
 font-size: 1.5rem;
@@ -3006,7 +3006,7 @@ overflow: hidden;
 4. "HÔM NAY MUỐN XEM GÌ?" (SCREENSHOT 3)
 ------------------------------------------------------- */
 .as-genre-explore-section {
-margin-bottom: 48px;
+margin-bottom: 26px;
 }
 .as-section-head-link {
 display: inline-flex;
@@ -3143,14 +3143,17 @@ background: var(--as-lime);
 5. GENRE SHELVES / CAROUSELS (SCREENSHOTS 3, 4, 5)
 ------------------------------------------------------- */
 .as-shelf-section {
-margin-bottom: 44px;
+margin-bottom: 22px;
 position: relative;
+}
+.as-shelf-section:last-of-type {
+margin-bottom: 0;
 }
 .as-shelf-header {
 display: flex;
 align-items: center;
 justify-content: space-between;
-margin-bottom: 16px;
+margin-bottom: 12px;
 }
 .as-shelf-title-link {
 display: inline-flex;
@@ -3199,7 +3202,7 @@ display: flex;
 gap: 16px;
 overflow-x: auto;
 scrollbar-width: none;
-padding-bottom: 10px;
+padding-bottom: 4px;
 }
 .as-shelf-carousel::-webkit-scrollbar {
 display: none;
@@ -3277,8 +3280,8 @@ overflow: hidden;
 .as-two-col-layout {
 display: grid;
 grid-template-columns: 1fr;
-gap: 28px;
-margin-bottom: 54px;
+gap: 24px;
+margin-bottom: 28px;
 }
 @media (min-width: 992px) {
 .as-two-col-layout {
@@ -6615,7 +6618,7 @@ background: linear-gradient(180deg, #241c17 0%, #16181f 55%, #121318 100%);
 border: 1px solid rgba(255, 255, 255, 0.08);
 border-radius: 28px;
 padding: 26px 22px;
-margin: 0 auto 46px auto;
+margin: 0 auto 28px auto;
 position: relative;
 box-sizing: border-box;
 width: 100%;
@@ -6905,7 +6908,7 @@ border: none !important;
 border-radius: 0 !important;
 box-shadow: none !important;
 padding: 0 !important;
-margin: 0 auto 32px auto !important;
+margin: 0 auto 24px auto !important;
 width: 100% !important;
 max-width: 100% !important;
 box-sizing: border-box !important;
@@ -9441,7 +9444,7 @@ margin-top: 0 !important;
 }
 /* 1. Canh lề 2 bên 16px chuẩn đẹp, đồng bộ tuyệt đối cho toàn bộ trang mobile */
 .as-container {
-padding: 0 16px 110px 16px !important;
+padding: 0 16px 28px 16px !important;
 max-width: 100% !important;
 box-sizing: border-box !important;
 overflow-x: hidden !important;
@@ -9887,7 +9890,7 @@ ngay trên màn hình đầu tiên (Above the fold) mà không cần cuộn.
 @media (min-width: 992px) {
 body.page-phim-ngan .as-container {
 padding-top: 48px !important;
-padding-bottom: 80px !important;
+padding-bottom: 28px !important;
 }
 body.page-phim-ngan .as-hero-section {
 margin-top: 28px !important;
@@ -9947,11 +9950,11 @@ transform: translateX(-128px) scale(0.85) !important;
 }
 /* Mục Xem tiếp: Dời xuống theo đúng yêu cầu người dùng, đẩy Top 10 xuống dưới hẳn */
 body.page-phim-ngan .as-continue-section {
-margin-top: 54px !important;
-margin-bottom: 80px !important;
+margin-top: 32px !important;
+margin-bottom: 36px !important;
 }
 body.page-phim-ngan .as-top10-section {
-margin-top: 36px !important;
+margin-top: 20px !important;
 }
 body.page-phim-ngan .as-continue-head-row {
 margin-bottom: 12px !important;
@@ -10752,6 +10755,7 @@ max-width: none !important;
 transform: none !important;
 pointer-events: none !important;
 text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.8) !important;
+transition: bottom 0.36s cubic-bezier(0.16, 1, 0.3, 1), right 0.36s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 /* Top bar tinh gọn trên mobile: chỉ giữ nút quay lại góc trên bên trái */
 .as-cinema-topbar {
@@ -10768,6 +10772,10 @@ display: flex !important;
 justify-content: space-between !important;
 align-items: center !important;
 pointer-events: none !important;
+opacity: 1 !important;
+transform: translateY(0) translateZ(0) !important;
+transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease !important;
+will-change: transform, opacity !important;
 }
 .as-topbar-left {
 pointer-events: auto !important;
@@ -10882,6 +10890,10 @@ right: 80px !important;
 bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
 z-index: 52 !important;
 pointer-events: none !important;
+opacity: 1 !important;
+transform: translateY(0) translateZ(0) !important;
+transition: transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.32s ease !important;
+will-change: transform, opacity !important;
 }
 .as-mobile-drama-title {
 font-size: 1.05rem !important;
@@ -10913,6 +10925,41 @@ padding: 0 !important;
 background: transparent !important;
 border-top: none !important;
 z-index: 60 !important;
+opacity: 1 !important;
+transform: translateY(0) translateZ(0) !important;
+transition: transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.32s ease !important;
+will-change: transform, opacity !important;
+}
+/* [MOBILE-HUD-SYNC] Khi chạm ẩn thanh công cụ -> ẩn đồng thời cả thanh trên, cột phải, tiêu đề phim và thanh tua/nút điều khiển bên dưới */
+.as-cinema-modal.mobile-hud-hidden .as-cinema-topbar {
+opacity: 0 !important;
+transform: translateY(-24px) translateZ(0) !important;
+pointer-events: none !important;
+}
+.as-cinema-modal.mobile-hud-hidden .as-cinema-topbar *,
+.as-cinema-modal.mobile-hud-hidden .as-mobile-cinema-actions *,
+.as-cinema-modal.mobile-hud-hidden .as-cinema-bottom-bar-wrap * {
+pointer-events: none !important;
+}
+.as-cinema-modal.mobile-hud-hidden .as-mobile-cinema-actions {
+opacity: 0 !important;
+transform: translateX(85px) translateZ(0) !important;
+pointer-events: none !important;
+}
+.as-cinema-modal.mobile-hud-hidden .as-mobile-bottom-info {
+opacity: 0 !important;
+transform: translateY(28px) translateZ(0) !important;
+pointer-events: none !important;
+}
+.as-cinema-modal.mobile-hud-hidden .as-cinema-bottom-bar-wrap {
+opacity: 0 !important;
+transform: translateY(42px) translateZ(0) !important;
+pointer-events: none !important;
+}
+.as-cinema-modal.mobile-hud-hidden .as-cinema-video-box .as-sub-overlay,
+.as-cinema-modal.mobile-fs .as-cinema-video-box .as-sub-overlay {
+bottom: calc(28px + env(safe-area-inset-bottom, 0px)) !important;
+right: 14px !important;
 }
 .as-cinema-bottom-bar {
 width: 100% !important;
@@ -11201,9 +11248,10 @@ max-height: 46vh !important;
 .as-sidebar-comments-title {
 display: none !important;
 }
-/* [MOBILE-IMMERSIVE-FS] Che do toan man hinh: an het UI ben phai + thong tin phim */
+/* [MOBILE-IMMERSIVE-FS] Che do toan man hinh: an het UI ben phai + thong tin phim + thanh dieu khien day */
 .as-cinema-modal.mobile-fs .as-mobile-cinema-actions,
 .as-cinema-modal.mobile-fs .as-mobile-bottom-info,
+.as-cinema-modal.mobile-fs .as-cinema-bottom-bar-wrap,
 .as-cinema-modal.mobile-fs .as-cinema-topbar,
 .as-cinema-modal.mobile-fs .as-mobile-sheet-topbar {
 display: none !important;
@@ -11259,9 +11307,11 @@ display: inline-flex !important;
 /* Toan man hinh that cua trinh duyet cung an UI */
 .as-cinema-modal:fullscreen .as-mobile-cinema-actions,
 .as-cinema-modal:fullscreen .as-mobile-bottom-info,
+.as-cinema-modal:fullscreen .as-cinema-bottom-bar-wrap,
 .as-cinema-modal:fullscreen .as-cinema-topbar,
 .as-cinema-modal.cinema-fs .as-mobile-cinema-actions,
 .as-cinema-modal.cinema-fs .as-mobile-bottom-info,
+.as-cinema-modal.cinema-fs .as-cinema-bottom-bar-wrap,
 .as-cinema-modal.cinema-fs .as-cinema-topbar {
 display: none !important;
 }

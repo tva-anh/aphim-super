@@ -2,8 +2,8 @@
 <html class="dark" lang="vi">
 <head>
 <%- include('partials/head') %>
-<link rel="stylesheet" href="/css/phim-ngan-shell.css?v=20261219pn2">
-<link rel="preload" href="/js/phim-ngan-shell.js?v=20261219pn3" as="script">
+<link rel="stylesheet" href="/css/phim-ngan-shell.css?v=20261219pn5">
+<link rel="preload" href="/js/phim-ngan-shell.js?v=20261219pn4" as="script">
 </head>
 <body
 class="<%= ['page-phim-ngan', (typeof pnView !== 'undefined' && pnView === 'recommend') ? 'page-recommend-mode' : '', (typeof pnView !== 'undefined' && pnView === 'search') ? 'page-search-mode' : '', (typeof pnView !== 'undefined' && pnView === 'library') ? 'page-library-mode' : '', (typeof viewMode !== 'undefined' && viewMode === 'detail') ? 'page-detail-mode' : '', (typeof viewMode !== 'undefined' && viewMode === 'player') ? 'page-player-mode' : ''].filter(Boolean).join(' ') %>"
@@ -2491,7 +2491,7 @@ initialEpisode:<%= (typeof initialEpisode!=='undefined'&&Number(initialEpisode))
 viewMode:<%- typeof viewMode!=='undefined'?JSON.stringify(viewMode).replace(/</g,'\\u003c'):'"player"' %>
 };
 </script>
-<script src="/js/phim-ngan-shell.js?v=20261219pn3" defer></script>
+<script src="/js/phim-ngan-shell.js?v=20261219pn4" defer></script>
 <script src="/js/playlist-service.js?v=20261017" defer></script>
 <script src="/js/playlist-modal.js?v=20261217t1" defer></script>
 <nav aria-label="Khám phá danh mục phim APhim" class="sr-only">

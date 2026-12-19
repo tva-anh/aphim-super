@@ -365,7 +365,7 @@ trong khi rạp chiếu cũng không hiện -> trang TRẮNG. */
 {
 const modal = document.getElementById('asTheaterModal');
 if (modal && modal.classList.contains('active')) {
-modal.classList.remove('active', 'mobile-fs', 'cinema-fs');
+modal.classList.remove('active', 'mobile-fs', 'cinema-fs', 'mobile-hud-hidden');
 modal.style.setProperty('display', 'none', 'important');
 modal.style.pointerEvents = 'none';
 document.body.style.overflow = '';
@@ -1824,7 +1824,7 @@ if (typeof closeMobileCinemaSheet === 'function') closeMobileCinemaSheet();
 if (typeof closeToolPop === 'function') closeToolPop();
 if (typeof cleanupTheaterFs === 'function') cleanupTheaterFs();
 if (modal) {
-modal.classList.remove('active', 'mobile-fs', 'cinema-fs');
+modal.classList.remove('active', 'mobile-fs', 'cinema-fs', 'mobile-hud-hidden');
 modal.style.setProperty('display', 'none', 'important');
 modal.style.setProperty('visibility', 'hidden', 'important');
 modal.style.setProperty('pointer-events', 'none', 'important');
@@ -3139,7 +3139,7 @@ v.load();
 });
 const modal = document.getElementById('asTheaterModal');
 if (modal) {
-modal.classList.remove('active', 'mobile-fs', 'cinema-fs');
+modal.classList.remove('active', 'mobile-fs', 'cinema-fs', 'mobile-hud-hidden');
 modal.style.setProperty('display', 'none', 'important');
 modal.style.setProperty('visibility', 'hidden', 'important');
 modal.style.setProperty('pointer-events', 'none', 'important');
@@ -3769,7 +3769,7 @@ const footerWrap = document.getElementById('asSiteFooterWrap');
 // Đóng rạp chiếu nếu đang mở
 const modal = document.getElementById('asTheaterModal');
 if (modal) {
-modal.classList.remove('active', 'mobile-fs', 'cinema-fs');
+modal.classList.remove('active', 'mobile-fs', 'cinema-fs', 'mobile-hud-hidden');
 modal.style.removeProperty('display');
 modal.style.setProperty('display', 'none', 'important');
 modal.style.pointerEvents = 'none';
@@ -4814,7 +4814,7 @@ const mActions = document.getElementById('asMobileCinemaActions');
 if (mActions) mActions.classList.remove('is-hidden');
 // Cưỡng chế ẩn rạp chiếu và tắt chặn tương tác chuột/chạm
 if (modal) {
-modal.classList.remove('active', 'mobile-fs', 'cinema-fs');
+modal.classList.remove('active', 'mobile-fs', 'cinema-fs', 'mobile-hud-hidden');
 modal.style.setProperty('display', 'none', 'important');
 modal.style.setProperty('visibility', 'hidden', 'important');
 modal.style.setProperty('pointer-events', 'none', 'important');
@@ -5324,7 +5324,7 @@ if (typeof closeToolPop === 'function') closeToolPop();
 if (typeof closeMobileCinemaSheet === 'function') closeMobileCinemaSheet();
 // 2. Ẩn modal rạp chiếu lớn
 if (modal) {
-modal.classList.remove('active', 'mobile-fs', 'cinema-fs');
+modal.classList.remove('active', 'mobile-fs', 'cinema-fs', 'mobile-hud-hidden');
 modal.style.setProperty('display', 'none', 'important');
 modal.style.setProperty('visibility', 'hidden', 'important');
 modal.style.setProperty('pointer-events', 'none', 'important');
@@ -5551,7 +5551,7 @@ currentCues = [];
 cleanupTheaterFs();
 if (mini) mini.classList.remove('active');
 if (modal) {
-modal.classList.remove('active', 'mobile-fs', 'cinema-fs');
+modal.classList.remove('active', 'mobile-fs', 'cinema-fs', 'mobile-hud-hidden');
 modal.style.removeProperty('display');
 modal.style.setProperty('display', 'none', 'important');
 modal.style.pointerEvents = 'none';
@@ -5715,6 +5715,9 @@ if (wasOpen) return;
 anchorToolPop(el, id, lastToolPopTrigger);
 el.classList.add('open');
 anchorToolPop(el, id, lastToolPopTrigger);
+if (window.innerWidth <= 991 && typeof showMobileCinemaActions === 'function') {
+showMobileCinemaActions(0);
+}
 if (id === 'asPopCc') {
 syncCcSwitches();
 syncCcControls();
@@ -5724,7 +5727,11 @@ if (id === 'asPopDub') syncDubSwitches();
 if (id === 'asPopVolume') syncVolumeSlider();
 }
 function closeToolPop() {
+const hadOpen = document.querySelectorAll('.as-tool-pop.open').length > 0;
 document.querySelectorAll('.as-tool-pop.open').forEach(p => p.classList.remove('open'));
+if (hadOpen && window.innerWidth <= 991 && typeof scheduleMobileCinemaActionsAutoHide === 'function') {
+scheduleMobileCinemaActionsAutoHide(3000);
+}
 }
 function anchorToolPop(el, id, triggerBtn = null) {
 if (!el) return;
@@ -6678,6 +6685,10 @@ const actions = document.getElementById('asMobileCinemaActions');
 if (actions) {
 actions.classList.add('is-hidden');
 }
+const modal = document.getElementById('asTheaterModal');
+if (modal) {
+modal.classList.add('mobile-hud-hidden');
+}
 if (mobileActionsHideTimer) {
 clearTimeout(mobileActionsHideTimer);
 mobileActionsHideTimer = null;
@@ -6688,6 +6699,10 @@ if (window.innerWidth > 991) return;
 const actions = document.getElementById('asMobileCinemaActions');
 if (actions) {
 actions.classList.remove('is-hidden');
+}
+const modal = document.getElementById('asTheaterModal');
+if (modal) {
+modal.classList.remove('mobile-hud-hidden');
 }
 if (mobileActionsHideTimer) {
 clearTimeout(mobileActionsHideTimer);
@@ -6705,7 +6720,10 @@ mobileActionsHideTimer = null;
 }
 mobileActionsHideTimer = setTimeout(() => {
 const v = document.getElementById('asVideoEl');
-if (v && !v.paused) {
+const hasPopOpen = !!document.querySelector('.as-tool-pop.open');
+const sidebar = document.getElementById('asCinemaSidebar');
+const hasSheetOpen = !!(sidebar && sidebar.classList.contains('mobile-sheet-open'));
+if (v && !v.paused && !hasPopOpen && !hasSheetOpen) {
 hideMobileCinemaActions();
 }
 }, delay);
@@ -6713,8 +6731,9 @@ hideMobileCinemaActions();
 function toggleMobileCinemaActions() {
 if (window.innerWidth > 991) return;
 const actions = document.getElementById('asMobileCinemaActions');
-if (!actions) return;
-const isHidden = actions.classList.contains('is-hidden');
+const modal = document.getElementById('asTheaterModal');
+if (!actions && !modal) return;
+const isHidden = (actions && actions.classList.contains('is-hidden')) || (modal && modal.classList.contains('mobile-hud-hidden'));
 if (isHidden) {
 showMobileCinemaActions(3500);
 } else {
@@ -6850,6 +6869,9 @@ document.querySelectorAll('#asSpeedSeg .as-tool-seg-btn').forEach(b => {
 b.classList.toggle('on', parseFloat(b.dataset.speed) === speed);
 });
 saveAsSettings();
+if (window.innerWidth <= 991 && typeof showMobileCinemaActions === 'function') {
+showMobileCinemaActions(3500);
+}
 }
 function toggleCinemaWideMode() {
 const stage = document.getElementById('asVideoStage');
@@ -6919,6 +6941,9 @@ const pct = parseFloat(el.value) || 0;
 el.style.setProperty('--seek-pct', `${pct}%`);
 if (videoEl && videoEl.duration) {
 videoEl.currentTime = (pct / 100) * videoEl.duration;
+}
+if (window.innerWidth <= 991 && typeof showMobileCinemaActions === 'function') {
+showMobileCinemaActions(3500);
 }
 }
 function onSeekbarChange(el) {
