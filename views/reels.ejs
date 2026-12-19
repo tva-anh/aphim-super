@@ -2,7 +2,7 @@
 <html class="dark" lang="vi">
 
 <head>
-    <%- include('partials/head') %>
+    <%- include('partials/head', { isReelsPage: true }) %>
     <% if (typeof initialReels !== 'undefined' && initialReels && initialReels.length > 0 && initialReels[0].poster) { %>
     <link rel="preload" as="image" href="<%= initialReels[0].poster %>" fetchpriority="high">
     <% } %>
@@ -23,9 +23,11 @@
     <link rel="alternate" type="application/json+oembed" href="https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=<%= encodeURIComponent(primaryReel.yt) %>&amp;format=json" title="Video Review <%= primaryReel.movieTitle || primaryReel.title %>">
     <% } %>
     <script>
-        // Force Cinematic Deep Dark Mode
+        // Force Cinematic Deep Dark Mode & Dark Browser Chrome
         document.documentElement.classList.remove('light-mode');
         document.documentElement.classList.add('dark');
+        var tm = document.getElementById('aphim-theme-color');
+        if (tm) tm.setAttribute('content', '#06080f');
 
         // 🛡️ Early Safety Stubs for Instant Tap Resiliency
         [
@@ -51,7 +53,6 @@
             }
         });
     </script>
-    <script src="/js/touch-speed.js"></script>
     <link rel="preconnect" href="https://www.youtube.com">
     <link rel="preconnect" href="https://i.ytimg.com">
     <link rel="preconnect" href="https://googlevideo.com" crossorigin>
@@ -59,8 +60,7 @@
     <link rel="dns-prefetch" href="https://www.youtube.com">
     <link rel="dns-prefetch" href="https://i.ytimg.com">
     <link rel="dns-prefetch" href="https://googlevideo.com">
-    <link rel="stylesheet" href="/css/reels.css?v=20261217gpu1" />
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="/css/reels.css?v=20261219pro1" />
 </head>
 
 <body class="page-reels is-reels-page bg-[#06080f] text-gray-100 min-h-screen overflow-hidden w-full select-none">
@@ -76,7 +76,7 @@
         %>
         <section>
             <h2>Video Nổi Bật: Review Phim <%= mTitle %> (<%= mYear %>)</h2>
-            <p><%= feat.desc || feat.description || `Tóm tắt nội dung phim ${mTitle}, phân tích tình tiết kịch tính và đánh giá chi tiết.` %></p>
+            <p><%= feat.description || feat.desc || `Tóm tắt nội dung phim ${mTitle}, phân tích tình tiết kịch tính và đánh giá chi tiết.` %></p>
             <p>Đánh giá: <%= feat.rating10 || '9.5' %>/10 sao (<%= feat.likes || '4500' %> lượt thích, <%= feat.views || '120.000' %> lượt xem).</p>
             <% if (mSlug) { %>
             <nav aria-label="Liên kết phim">
@@ -148,7 +148,7 @@
             <div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:8px;margin-bottom:12px;">
                 <iframe src="https://www.youtube-nocookie.com/embed/<%= primaryFeat.yt %>" title="Review Phim <%= primaryTitle %>" style="position:absolute;top:0;left:0;width:100%;height:100%;border:0;" allowfullscreen></iframe>
             </div>
-            <p style="font-size:14px;color:#94a3b8;line-height:1.6;"><%= primaryFeat.desc || `Tóm tắt nội dung phim ${primaryTitle}, phân tích tình tiết kịch tính và đánh giá chi tiết.` %></p>
+            <p style="font-size:14px;color:#94a3b8;line-height:1.6;"><%= primaryFeat.description || primaryFeat.desc || `Tóm tắt nội dung phim ${primaryTitle}, phân tích tình tiết kịch tính và đánh giá chi tiết.` %></p>
             <div style="margin-top:14px;">
                 <a href="/phim/<%= primaryFeat.slug || '' %>" style="display:inline-block;padding:8px 16px;background:#ff2b54;color:#fff;border-radius:6px;text-decoration:none;font-weight:700;">Xem Phim <%= primaryTitle %> Full HD Vietsub &rarr;</a>
             </div>
@@ -605,10 +605,10 @@
                 <div class="reels-global-player-host is-prebuffering" id="reels-player-host-b" data-player="b"></div>
 
                 <div class="reels-native-player-host" id="reels-native-host-a" data-player="native-a">
-                    <video id="reels-native-video-a" playsinline webkit-playsinline preload="auto" loop></video>
+                    <video id="reels-native-video-a" playsinline webkit-playsinline preload="none" loop></video>
                 </div>
                 <div class="reels-native-player-host" id="reels-native-host-b" data-player="native-b">
-                    <video id="reels-native-video-b" playsinline webkit-playsinline preload="auto" loop></video>
+                    <video id="reels-native-video-b" playsinline webkit-playsinline preload="none" loop></video>
                 </div>
 
                 <!-- ⏱️ Smart 10s YouTube Logo Shield (Compact mask directly covering YouTube watermark, auto-fades in 10s) -->
@@ -1143,8 +1143,8 @@
             </button>
         </div>
 
-        <!-- Comments List (Scrollbar Hidden) -->
-        <div class="comments-scroll-body scrollbar-hide" id="drawer-comments-list">
+        <!-- Comments List -->
+        <div class="comments-scroll-body" id="drawer-comments-list">
             <!-- Rendered dynamically via JS with SVG icons -->
         </div>
 
@@ -1359,7 +1359,7 @@
     <!-- =========================================================
          🚀 CLIENT CONTROLLER
          ========================================================= -->
-    <script src="/js/reels.js?v=447"></script>
+    <script src="/js/reels.js?v=448"></script>
     <% if (typeof schemaData === 'undefined' || !schemaData) {
         const fbReelsList = (typeof initialReels !== 'undefined' && Array.isArray(initialReels)) ? initialReels : [];
         const fbReelsCurrUrl = (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/reels';

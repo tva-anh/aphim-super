@@ -1,0 +1,1023 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-19T12:00:00+07:00",
+  "categories": [
+    { "id": "vtv", "name": "Kênh VTV", "slug": "vtv", "order": 1 },
+    { "id": "essential", "name": "Thiết yếu · HTV · THVL", "slug": "thiet-yeu", "order": 2 },
+    { "id": "sctv", "name": "Phim SCTV", "slug": "sctv", "order": 3 },
+    { "id": "local", "name": "Địa Phương", "slug": "dia-phuong", "order": 4 },
+    { "id": "international", "name": "Quốc Tế", "slug": "quoc-te", "order": 5 }
+  ],
+  "channels": [
+    {
+      "slug": "vtv1",
+      "number": "01",
+      "name": "VTV1 HD",
+      "shortName": "VTV1",
+      "provider": "VTV",
+      "category": "vtv",
+      "kind": "video",
+      "tags": ["thoi-su", "chinh-luan", "quoc-gia", "vtv"],
+      "description": "Kênh Thời sự - Chính luận - Tổng hợp Đài Truyền hình Việt Nam, phát sóng 24/7.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 1,
+      "logo": { "type": "vtv-badge", "code": "VTV1", "from": "#dc2626", "to": "#991b1b", "accent": "#fca5a5" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (VTV Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv1/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 },
+        { "id": "backup-1", "label": "Luồng 2 (Dự phòng)", "url": "https://luuchieu.truyenhinhso.vn/media/live/C90B082632CD4A75F4B3EDB3/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 2 }
+      ]
+    },
+    {
+      "slug": "vtv2",
+      "number": "02",
+      "name": "VTV2 HD",
+      "shortName": "VTV2",
+      "provider": "VTV",
+      "category": "vtv",
+      "kind": "video",
+      "tags": ["khoa-hoc", "giao-duc", "suc-khoe", "vtv"],
+      "description": "Kênh Khoa học - Giáo dục & Đời sống Đài Truyền hình Việt Nam.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 2,
+      "logo": { "type": "vtv-badge", "code": "VTV2", "from": "#059669", "to": "#047857", "accent": "#6ee7b7" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (VTV Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv2/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "vtv3",
+      "number": "03",
+      "name": "VTV3 HD",
+      "shortName": "VTV3",
+      "provider": "VTV",
+      "category": "vtv",
+      "kind": "video",
+      "tags": ["giai-tri", "the-thao", "phim-truyen", "gameshow", "vtv"],
+      "description": "Kênh Văn hóa - Thể thao - Giải trí hàng đầu Đài Truyền hình Việt Nam.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 3,
+      "logo": { "type": "vtv-badge", "code": "VTV3", "from": "#1d4ed8", "to": "#1e3a8a", "accent": "#fcd576" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (VTV Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv3/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "vtv4",
+      "number": "04",
+      "name": "VTV4 HD",
+      "shortName": "VTV4",
+      "provider": "VTV",
+      "category": "vtv",
+      "kind": "video",
+      "tags": ["doi-ngoai", "tin-tuc", "van-hoa", "vtv"],
+      "description": "Kênh Truyền hình Đối ngoại quốc gia dành cho người Việt Nam ở nước ngoài.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 4,
+      "logo": { "type": "vtv-badge", "code": "VTV4", "from": "#7c3aed", "to": "#5b21b6", "accent": "#ddd6fe" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (VTV Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv4/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "vtv5",
+      "number": "05",
+      "name": "VTV5 HD",
+      "shortName": "VTV5",
+      "provider": "VTV",
+      "category": "vtv",
+      "kind": "video",
+      "tags": ["dan-toc", "the-thao", "van-hoa", "vtv"],
+      "description": "Kênh Truyền hình Tiếng dân tộc & Thể thao Đài Truyền hình Việt Nam.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 5,
+      "logo": { "type": "vtv-badge", "code": "VTV5", "from": "#0d9488", "to": "#115e59", "accent": "#99f6e4" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (VTV Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv5/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 },
+        { "id": "backup-1", "label": "Luồng 2 (Full HD)", "url": "https://freem3u.xyz/api/live/play.m3u8?vid=110", "type": "hls", "tier": 2, "directCors": true, "priority": 2 }
+      ]
+    },
+    {
+      "slug": "vtv5-tay-nam-bo",
+      "number": "06",
+      "name": "VTV5 Tây Nam Bộ",
+      "shortName": "VTV5 TNB",
+      "provider": "VTV",
+      "category": "vtv",
+      "kind": "video",
+      "tags": ["tay-nam-bo", "dan-toc", "the-thao", "vtv"],
+      "description": "Kênh VTV5 khu vực Tây Nam Bộ - Thông tin, văn hóa và thể thao miền Tây.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 6,
+      "logo": { "type": "vtv-badge", "code": "VTV5 TNB", "from": "#0f766e", "to": "#134e4a", "accent": "#5eead4" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (VTV Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv5tnb/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "vtv5-tay-nguyen",
+      "number": "07",
+      "name": "VTV5 Tây Nguyên",
+      "shortName": "VTV5 TN",
+      "provider": "VTV",
+      "category": "vtv",
+      "kind": "video",
+      "tags": ["tay-nguyen", "dan-toc", "the-thao", "vtv"],
+      "description": "Kênh VTV5 khu vực Tây Nguyên - Văn hóa, đời sống và thể thao trực tiếp.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 7,
+      "logo": { "type": "vtv-badge", "code": "VTV5 TN", "from": "#0d9488", "to": "#065f46", "accent": "#a7f3d0" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (VTV Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv5tn/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "vtv-can-tho",
+      "number": "08",
+      "name": "VTV Cần Thơ",
+      "shortName": "VTV CT",
+      "provider": "VTV",
+      "category": "vtv",
+      "kind": "video",
+      "tags": ["can-tho", "mien-tay", "the-thao", "vtv6", "vtv"],
+      "description": "Kênh Truyền hình Quốc gia khu vực Tây Nam Bộ (tiền thân VTV6), trực tiếp nhiều giải thể thao lớn.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 8,
+      "logo": { "type": "vtv-badge", "code": "VTV CT", "from": "#0891b2", "to": "#155e75", "accent": "#67e8f9" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (VTV Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv6/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "vtv7",
+      "number": "09",
+      "name": "VTV7 HD",
+      "shortName": "VTV7",
+      "provider": "VTV",
+      "category": "vtv",
+      "kind": "video",
+      "tags": ["giao-duc", "thieu-nhi", "hoc-tap", "vtv"],
+      "description": "Kênh Truyền hình Giáo dục Quốc gia dành cho học sinh, sinh viên và gia đình.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 9,
+      "logo": { "type": "vtv-badge", "code": "VTV7", "from": "#ea580c", "to": "#c2410c", "accent": "#fed7aa" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (VTV Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv7/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "vtv8",
+      "number": "10",
+      "name": "VTV8 HD",
+      "shortName": "VTV8",
+      "provider": "VTV",
+      "category": "vtv",
+      "kind": "video",
+      "tags": ["mien-trung", "tay-nguyen", "tin-tuc", "vtv"],
+      "description": "Kênh Truyền hình Quốc gia khu vực Miền Trung - Tây Nguyên.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 10,
+      "logo": { "type": "vtv-badge", "code": "VTV8", "from": "#d97706", "to": "#92400e", "accent": "#fde68a" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (VTV Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv8/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "vtv9",
+      "number": "11",
+      "name": "VTV9 HD",
+      "shortName": "VTV9",
+      "provider": "VTV",
+      "category": "vtv",
+      "kind": "video",
+      "tags": ["nam-bo", "tp-hcm", "giai-tri", "vtv"],
+      "description": "Kênh Truyền hình Quốc gia khu vực Nam Bộ - Tin tức, phim truyện và giải trí.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 11,
+      "logo": { "type": "vtv-badge", "code": "VTV9", "from": "#0284c7", "to": "#0369a1", "accent": "#bae6fd" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (VTV Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/vtv9/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "qpvn",
+      "number": "12",
+      "name": "QPVN HD",
+      "shortName": "QPVN",
+      "provider": "QPVN",
+      "category": "essential",
+      "kind": "video",
+      "tags": ["quoc-phong", "tin-tuc", "thiet-yeu", "quan-su"],
+      "description": "Kênh Truyền hình Quốc phòng Việt Nam - Tin tức quân sự, quốc phòng và thời sự.",
+      "quality": "1080p",
+      "targetDuration": 2,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 12,
+      "logo": { "type": "badge", "code": "QPVN", "from": "#b91c1c", "to": "#7f1d1d", "accent": "#facc15" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Full HD)", "url": "https://qpvn.vn/live/qpvn/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 },
+        { "id": "backup-1", "label": "Luồng 2 (Dự phòng)", "url": "https://liveh12.vtvprime.vn/hls/QPTV/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 2 }
+      ]
+    },
+    {
+      "slug": "antv",
+      "number": "13",
+      "name": "ANTV HD",
+      "shortName": "ANTV",
+      "provider": "ANTV",
+      "category": "essential",
+      "kind": "video",
+      "tags": ["an-ninh", "tin-tuc", "phap-luat", "thiet-yeu"],
+      "description": "Kênh Truyền hình Công an Nhân dân - Tin tức an ninh trật tự và pháp luật 24/7.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 13,
+      "logo": { "type": "badge", "code": "ANTV", "from": "#15803d", "to": "#14532d", "accent": "#facc15" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://liveh12.vtvprime.vn/hls/ANNINHTV/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "hanoi-1",
+      "number": "14",
+      "name": "Hà Nội 1 (H1)",
+      "shortName": "HANOI 1",
+      "provider": "HanoiTV",
+      "category": "essential",
+      "kind": "video",
+      "tags": ["ha-noi", "thoi-su", "thu-do", "h1"],
+      "description": "Kênh 1 Đài Phát thanh và Truyền hình Hà Nội - Tin tức Thủ đô, văn hóa và giải trí.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 14,
+      "logo": { "type": "badge", "code": "H1", "from": "#be123c", "to": "#881337", "accent": "#fda4af" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://liveh34.vtvprime.vn/hls/HANOI1TV/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 },
+        { "id": "backup-1", "label": "Luồng 2 (Dự phòng)", "url": "https://luuchieu.truyenhinhso.vn/media/live/D8F673B9DBBAECC4D440A0B4/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 2 }
+      ]
+    },
+    {
+      "slug": "hanoi-2",
+      "number": "15",
+      "name": "Hà Nội 2 (H2)",
+      "shortName": "HANOI 2",
+      "provider": "HanoiTV",
+      "category": "essential",
+      "kind": "video",
+      "tags": ["ha-noi", "giai-tri", "phim-truyen", "h2"],
+      "description": "Kênh 2 Đài Phát thanh và Truyền hình Hà Nội - Phim truyện, thể thao và giải trí.",
+      "quality": "720p",
+      "targetDuration": 5,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 15,
+      "logo": { "type": "badge", "code": "H2", "from": "#9f1239", "to": "#4c0519", "accent": "#fecdd3" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://luuchieu.truyenhinhso.vn/media/live/1FCC257A30175B8AC7BC4B3F/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "htv9",
+      "number": "16",
+      "name": "HTV9 HD",
+      "shortName": "HTV9",
+      "provider": "HTV",
+      "category": "essential",
+      "kind": "video",
+      "tags": ["htv", "tp-hcm", "thoi-su", "tin-tuc"],
+      "description": "Kênh Thời sự - Chính luận Đài Truyền hình TP. Hồ Chí Minh.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 16,
+      "logo": { "type": "badge", "code": "HTV9", "from": "#e11d48", "to": "#1d4ed8", "accent": "#fde047" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://vtvgoliveapp1-aws-plus-tn.vtvdigital.vn/aws-dp/hcmtv/playlist.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 },
+        { "id": "backup-1", "label": "Luồng 2 (Full HD)", "url": "https://freem3u.xyz/api/live/play.m3u8?vid=194", "type": "hls", "tier": 2, "directCors": true, "priority": 2 }
+      ]
+    },
+    {
+      "slug": "htv7",
+      "number": "17",
+      "name": "HTV7 HD",
+      "shortName": "HTV7",
+      "provider": "HTV",
+      "category": "essential",
+      "kind": "video",
+      "tags": ["htv", "giai-tri", "gameshow", "phim-truyen"],
+      "description": "Kênh Giải trí tổng hợp, gameshow và phim truyện ăn khách của Đài Truyền hình TP.HCM.",
+      "quality": "1080p",
+      "targetDuration": 2,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 17,
+      "logo": { "type": "badge", "code": "HTV7", "from": "#2563eb", "to": "#7c3aed", "accent": "#fcd576" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Full HD)", "url": "https://freem3u.xyz/api/live/play.m3u8?vid=193", "type": "hls", "tier": 2, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "htv2",
+      "number": "18",
+      "name": "HTV2 - Vie Channel",
+      "shortName": "HTV2",
+      "provider": "HTV",
+      "category": "essential",
+      "kind": "video",
+      "tags": ["htv", "vie-channel", "giai-tri", "phim-truyen"],
+      "description": "Kênh giải trí Vie Channel - HTV2 với các chương trình thực tế và phim bộ độc quyền.",
+      "quality": "1080p",
+      "targetDuration": 2,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 18,
+      "logo": { "type": "badge", "code": "HTV2", "from": "#0284c7", "to": "#0f766e", "accent": "#7dd3fc" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Full HD)", "url": "https://freem3u.xyz/api/live/play.m3u8?vid=191", "type": "hls", "tier": 2, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "htv3",
+      "number": "19",
+      "name": "HTV3",
+      "shortName": "HTV3",
+      "provider": "HTV",
+      "category": "essential",
+      "kind": "video",
+      "tags": ["htv", "hoat-hinh", "thieu-nhi", "gia-dinh"],
+      "description": "Kênh HTV3 DreamsTV - Hoạt hình, phim gia đình và giáo trí cho thanh thiếu nhi.",
+      "quality": "1080p",
+      "targetDuration": 2,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 19,
+      "logo": { "type": "badge", "code": "HTV3", "from": "#7c3aed", "to": "#db2777", "accent": "#fbcfe8" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Full HD)", "url": "https://freem3u.xyz/api/live/play.m3u8?vid=192", "type": "hls", "tier": 2, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "thvl1",
+      "number": "20",
+      "name": "THVL1 HD",
+      "shortName": "THVL1",
+      "provider": "THVL",
+      "category": "essential",
+      "kind": "video",
+      "tags": ["thvl", "vinh-long", "phim-viet", "giai-tri"],
+      "description": "Kênh Truyền hình Vĩnh Long 1 - Phim Việt giờ vàng, gameshow và tin tức miền Tây.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 20,
+      "logo": { "type": "badge", "code": "THVL1", "from": "#0284c7", "to": "#0369a1", "accent": "#fde047" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính ABR)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/dp-vinhlong1tv/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 },
+        { "id": "backup-1", "label": "Luồng 2 (HD 720p)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/dp-vinhlong1tv/playlist_720p.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 2 }
+      ]
+    },
+    {
+      "slug": "thvl2",
+      "number": "21",
+      "name": "THVL2 HD",
+      "shortName": "THVL2",
+      "provider": "THVL",
+      "category": "essential",
+      "kind": "video",
+      "tags": ["thvl", "vinh-long", "phim-truyen", "giai-tri"],
+      "description": "Kênh Truyền hình Vĩnh Long 2 - Phim truyện châu Á, giải trí và sân khấu.",
+      "quality": "1080p",
+      "targetDuration": 2,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 21,
+      "logo": { "type": "badge", "code": "THVL2", "from": "#0369a1", "to": "#1e40af", "accent": "#fde047" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Full HD)", "url": "https://freem3u.xyz/api/live/play.m3u8?vid=26", "type": "hls", "tier": 2, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "thvl3",
+      "number": "22",
+      "name": "THVL3 HD",
+      "shortName": "THVL3",
+      "provider": "THVL",
+      "category": "essential",
+      "kind": "video",
+      "tags": ["thvl", "vinh-long", "phim-viet", "cai-luong"],
+      "description": "Kênh Truyền hình Vĩnh Long 3 - Phim Việt Nam, cải lương và chương trình nghệ thuật.",
+      "quality": "1080p",
+      "targetDuration": 2,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 22,
+      "logo": { "type": "badge", "code": "THVL3", "from": "#0284c7", "to": "#075985", "accent": "#fde047" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Full HD)", "url": "https://freem3u.xyz/api/live/play.m3u8?vid=219", "type": "hls", "tier": 2, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "thvl4",
+      "number": "23",
+      "name": "THVL4 HD",
+      "shortName": "THVL4",
+      "provider": "THVL",
+      "category": "essential",
+      "kind": "video",
+      "tags": ["thvl", "vinh-long", "van-hoa", "du-lich"],
+      "description": "Kênh Truyền hình Vĩnh Long 4 - Văn hóa, du lịch và ẩm thực Việt Nam.",
+      "quality": "1080p",
+      "targetDuration": 2,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 23,
+      "logo": { "type": "badge", "code": "THVL4", "from": "#0ea5e9", "to": "#0369a1", "accent": "#fde047" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Full HD)", "url": "https://freem3u.xyz/api/live/play.m3u8?vid=220", "type": "hls", "tier": 2, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "sctv2",
+      "number": "24",
+      "name": "SCTV2 HD",
+      "shortName": "SCTV2",
+      "provider": "SCTV",
+      "category": "sctv",
+      "kind": "video",
+      "tags": ["sctv", "phim", "giai-tri", "am-nhac"],
+      "description": "Kênh SCTV2 - Âm nhạc, giải trí và phim truyện chọn lọc 24/7.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 24,
+      "logo": { "type": "badge", "code": "SCTV2", "from": "#c2410c", "to": "#7c2d12", "accent": "#fdba74" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/sctv2/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "sctv4",
+      "number": "25",
+      "name": "SCTV4 HD",
+      "shortName": "SCTV4",
+      "provider": "SCTV",
+      "category": "sctv",
+      "kind": "video",
+      "tags": ["sctv", "giai-tri", "phim-truyen"],
+      "description": "Kênh SCTV4 - Giải trí tổng hợp và phim truyền hình đặc sắc.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 25,
+      "logo": { "type": "badge", "code": "SCTV4", "from": "#b45309", "to": "#78350f", "accent": "#fcd34d" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/sctv4/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "sctv9",
+      "number": "26",
+      "name": "SCTV9 HD - Phim TVB",
+      "shortName": "SCTV9",
+      "provider": "SCTV",
+      "category": "sctv",
+      "kind": "video",
+      "tags": ["sctv", "tvb", "phim-hong-kong", "phim-chau-a"],
+      "description": "Kênh SCTV9 chuyên phát sóng phim bộ Hồng Kông TVB và phim Châu Á lồng tiếng 24/7.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 26,
+      "logo": { "type": "badge", "code": "SCTV9", "from": "#dc2626", "to": "#7f1d1d", "accent": "#fcd576" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/sctv9/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "sctv14",
+      "number": "27",
+      "name": "SCTV14 HD - Phim Việt",
+      "shortName": "SCTV14",
+      "provider": "SCTV",
+      "category": "sctv",
+      "kind": "video",
+      "tags": ["sctv", "phim-viet", "phim-bo"],
+      "description": "Kênh SCTV14 - Phim truyền hình Việt Nam sản xuất độc quyền phát sóng liên tục.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 27,
+      "logo": { "type": "badge", "code": "SCTV14", "from": "#9333ea", "to": "#581c87", "accent": "#e9d5ff" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://vtvgolive-sctvdrm.vtvdigital.vn/manifest/sctv14/master.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "dong-nai-1",
+      "number": "28",
+      "name": "Đồng Nai 1 (ĐNRTV1)",
+      "shortName": "ĐN1",
+      "provider": "DNRTV",
+      "category": "local",
+      "kind": "video",
+      "tags": ["dong-nai", "mien-nam", "dia-phuong"],
+      "description": "Kênh 1 Đài Phát thanh - Truyền hình Đồng Nai.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 28,
+      "logo": { "type": "badge", "code": "ĐN1", "from": "#0f766e", "to": "#115e59", "accent": "#5eead4" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://vtvgolive-ott3.vtvdigital.vn/live/dongnai1tv/chunklist_2.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 },
+        { "id": "backup-1", "label": "Luồng 2 (ABR)", "url": "https://vtvgoliveapp1-aws-plus-tn.vtvdigital.vn/aws-dp/dongnai1tv/playlist.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 2 },
+        { "id": "backup-2", "label": "Luồng 3 (Dự phòng)", "url": "https://luuchieu.truyenhinhso.vn/media/live/6910E4E4CB9096DAFF1E917C/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 3 }
+      ]
+    },
+    {
+      "slug": "dong-nai-2",
+      "number": "29",
+      "name": "Đồng Nai 2 (ĐNRTV2)",
+      "shortName": "ĐN2",
+      "provider": "DNRTV",
+      "category": "local",
+      "kind": "video",
+      "tags": ["dong-nai", "mien-nam", "dia-phuong"],
+      "description": "Kênh 2 Đài Phát thanh - Truyền hình Đồng Nai.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 29,
+      "logo": { "type": "badge", "code": "ĐN2", "from": "#0d9488", "to": "#134e4a", "accent": "#99f6e4" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://vtvgolive-ott3.vtvdigital.vn/live/dongnai2tv/chunklist_2.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 },
+        { "id": "backup-1", "label": "Luồng 2 (Dự phòng)", "url": "https://luuchieu.truyenhinhso.vn/media/live/12935D096941E2BA0ABCCF41/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 2 }
+      ]
+    },
+    {
+      "slug": "can-tho-1",
+      "number": "30",
+      "name": "Cần Thơ 1 (THTPCT)",
+      "shortName": "CT1",
+      "provider": "CanThoTV",
+      "category": "local",
+      "kind": "video",
+      "tags": ["can-tho", "mien-tay", "dia-phuong"],
+      "description": "Kênh 1 Đài Phát thanh và Truyền hình Thành phố Cần Thơ.",
+      "quality": "720p",
+      "targetDuration": 2,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 30,
+      "logo": { "type": "badge", "code": "CT1", "from": "#0284c7", "to": "#1e3a8a", "accent": "#7dd3fc" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://s1.canthotv.vn:8443/abr/ct1/v1/playlist.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "can-tho-2",
+      "number": "31",
+      "name": "Cần Thơ 2",
+      "shortName": "CT2",
+      "provider": "CanThoTV",
+      "category": "local",
+      "kind": "video",
+      "tags": ["can-tho", "mien-tay", "dia-phuong"],
+      "description": "Kênh 2 Đài Phát thanh và Truyền hình Thành phố Cần Thơ.",
+      "quality": "720p",
+      "targetDuration": 2,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 31,
+      "logo": { "type": "badge", "code": "CT2", "from": "#0369a1", "to": "#172554", "accent": "#93c5fd" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://s1.canthotv.vn:8443/cs2/live.stream/playlist.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "dong-thap-1",
+      "number": "32",
+      "name": "Đồng Tháp 1 (THĐT1)",
+      "shortName": "THĐT1",
+      "provider": "THDT",
+      "category": "local",
+      "kind": "video",
+      "tags": ["dong-thap", "mien-tay", "dia-phuong"],
+      "description": "Kênh 1 Đài Phát thanh và Truyền hình Đồng Tháp.",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 32,
+      "logo": { "type": "badge", "code": "THĐT1", "from": "#db2777", "to": "#831843", "accent": "#fbcfe8" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://liveh34.vtvprime.vn/hls/DONGTHAPTV/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "dong-thap-2",
+      "number": "33",
+      "name": "Đồng Tháp 2 (THĐT2)",
+      "shortName": "THĐT2",
+      "provider": "THDT",
+      "category": "local",
+      "kind": "video",
+      "tags": ["dong-thap", "mien-tay", "dia-phuong"],
+      "description": "Kênh 2 Miền Tây - Đài Phát thanh và Truyền hình Đồng Tháp.",
+      "quality": "540p",
+      "targetDuration": 12,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 33,
+      "logo": { "type": "badge", "code": "THĐT2", "from": "#be185d", "to": "#701a75", "accent": "#f9a8d4" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://618b88f69e53b.streamlock.net/THDT2/thdttv2/playlist.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "an-giang-1",
+      "number": "34",
+      "name": "An Giang (ATV)",
+      "shortName": "ATV",
+      "provider": "ATV",
+      "category": "local",
+      "kind": "video",
+      "tags": ["an-giang", "mien-tay", "dia-phuong"],
+      "description": "Đài Phát thanh - Truyền hình An Giang (ATV).",
+      "quality": "720p",
+      "targetDuration": 5,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 34,
+      "logo": { "type": "badge", "code": "ATV", "from": "#2563eb", "to": "#1d4ed8", "accent": "#bfdbfe" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://luuchieu.truyenhinhso.vn/media/live/EC0F7C1B237EB60327827853/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "tay-ninh",
+      "number": "35",
+      "name": "Tây Ninh (TTV11)",
+      "shortName": "TTV11",
+      "provider": "TTV11",
+      "category": "local",
+      "kind": "video",
+      "tags": ["tay-ninh", "mien-nam", "dia-phuong"],
+      "description": "Đài Phát thanh và Truyền hình Tây Ninh (TTV11).",
+      "quality": "720p",
+      "targetDuration": 6,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 35,
+      "logo": { "type": "badge", "code": "TTV11", "from": "#16a34a", "to": "#166534", "accent": "#bbf7d0" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://live-hq.evgcdn.net/live/2851dc2c9af68834814a89e61db0faee561/chunklist.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "khanh-hoa",
+      "number": "36",
+      "name": "Khánh Hòa (KTV)",
+      "shortName": "KTV",
+      "provider": "KTV",
+      "category": "local",
+      "kind": "video",
+      "tags": ["khanh-hoa", "nha-trang", "mien-trung", "dia-phuong"],
+      "description": "Đài Phát thanh và Truyền hình Khánh Hòa (KTV).",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 36,
+      "logo": { "type": "badge", "code": "KTV", "from": "#0891b2", "to": "#164e63", "accent": "#a5f3fc" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://cdnbaokhanhhoa.com/live/90405a889081_std.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "dak-lak",
+      "number": "37",
+      "name": "Đắk Lắk (DRT)",
+      "shortName": "DRT",
+      "provider": "DRT",
+      "category": "local",
+      "kind": "video",
+      "tags": ["dak-lak", "tay-nguyen", "dia-phuong"],
+      "description": "Đài Phát thanh và Truyền hình Đắk Lắk (DRT).",
+      "quality": "1080p",
+      "targetDuration": 5,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 37,
+      "logo": { "type": "badge", "code": "DRT", "from": "#b45309", "to": "#78350f", "accent": "#fde68a" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Full HD)", "url": "https://cdn.drt.vn/live/285a27750861b964c27af22091662a74f2f/playlist.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "lam-dong-1",
+      "number": "38",
+      "name": "Lâm Đồng (LTV)",
+      "shortName": "LTV",
+      "provider": "LTV",
+      "category": "local",
+      "kind": "video",
+      "tags": ["lam-dong", "da-lat", "tay-nguyen", "dia-phuong"],
+      "description": "Đài Phát thanh và Truyền hình Lâm Đồng (LTV).",
+      "quality": "720p",
+      "targetDuration": 5,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 38,
+      "logo": { "type": "badge", "code": "LTV", "from": "#059669", "to": "#064e3b", "accent": "#6ee7b7" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://luuchieu.truyenhinhso.vn/media/live/60142775E3B8083AB9D76E29/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "nghe-an",
+      "number": "39",
+      "name": "Nghệ An (NTV)",
+      "shortName": "NTV",
+      "provider": "NTV",
+      "category": "local",
+      "kind": "video",
+      "tags": ["nghe-an", "mien-trung", "dia-phuong"],
+      "description": "Đài Phát thanh và Truyền hình Nghệ An (NTV).",
+      "quality": "720p",
+      "targetDuration": 5,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 39,
+      "logo": { "type": "badge", "code": "NTV", "from": "#d97706", "to": "#92400e", "accent": "#fef08a" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://67tz1gnwrvxic.cmccdn.net/hls/NGHEANTV/03.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "ha-tinh",
+      "number": "40",
+      "name": "Hà Tĩnh (HTTV)",
+      "shortName": "HTTV",
+      "provider": "HTTV",
+      "category": "local",
+      "kind": "video",
+      "tags": ["ha-tinh", "mien-trung", "dia-phuong"],
+      "description": "Đài Phát thanh và Truyền hình Hà Tĩnh (HTTV).",
+      "quality": "720p",
+      "targetDuration": 5,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 40,
+      "logo": { "type": "badge", "code": "HTTV", "from": "#4f46e5", "to": "#312e81", "accent": "#c7d2fe" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://ott3.nethubtv.vn/live/hatinhtv/chunklist_2.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "hai-phong",
+      "number": "41",
+      "name": "Hải Phòng (THP)",
+      "shortName": "THP",
+      "provider": "THP",
+      "category": "local",
+      "kind": "video",
+      "tags": ["hai-phong", "mien-bac", "dia-phuong"],
+      "description": "Đài Phát thanh và Truyền hình Hải Phòng (THP).",
+      "quality": "720p",
+      "targetDuration": 5,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 41,
+      "logo": { "type": "badge", "code": "THP", "from": "#dc2626", "to": "#7f1d1d", "accent": "#fecaca" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://luuchieu.truyenhinhso.vn/media/live/92B1DFD1EC042E0358662585/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "phu-tho",
+      "number": "42",
+      "name": "Phú Thọ (PTV)",
+      "shortName": "PTV",
+      "provider": "PTV",
+      "category": "local",
+      "kind": "video",
+      "tags": ["phu-tho", "mien-bac", "dia-phuong"],
+      "description": "Đài Phát thanh và Truyền hình Phú Thọ (PTV).",
+      "quality": "720p",
+      "targetDuration": 5,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 42,
+      "logo": { "type": "badge", "code": "PTV", "from": "#ea580c", "to": "#9a3412", "accent": "#fed7aa" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://luuchieu.truyenhinhso.vn/media/live/CE1E70274C63655E3F35FE4E/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "thai-nguyen",
+      "number": "43",
+      "name": "Thái Nguyên (TN1)",
+      "shortName": "TN1",
+      "provider": "TNTV",
+      "category": "local",
+      "kind": "video",
+      "tags": ["thai-nguyen", "mien-bac", "dia-phuong"],
+      "description": "Đài Phát thanh và Truyền hình Thái Nguyên (TN1).",
+      "quality": "720p",
+      "targetDuration": 4,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 43,
+      "logo": { "type": "badge", "code": "TN1", "from": "#15803d", "to": "#14532d", "accent": "#86efac" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://streaming.thainguyentv.vn/hls/livestream.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "cao-bang",
+      "number": "44",
+      "name": "Cao Bằng (CRTV)",
+      "shortName": "CRTV",
+      "provider": "CRTV",
+      "category": "local",
+      "kind": "video",
+      "tags": ["cao-bang", "mien-bac", "dia-phuong"],
+      "description": "Đài Phát thanh và Truyền hình Cao Bằng (CRTV).",
+      "quality": "720p",
+      "targetDuration": 6,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 44,
+      "logo": { "type": "badge", "code": "CRTV", "from": "#047857", "to": "#064e3b", "accent": "#6ee7b7" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Chính)", "url": "https://stream.thingnet.vn/live/smil:CRTV.smil/chunklist.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 },
+        { "id": "backup-1", "label": "Luồng 2 (Dự phòng)", "url": "https://luuchieu.truyenhinhso.vn/media/live/FEC4E26FBD78CE924E91BC03/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 2 }
+      ]
+    },
+    {
+      "slug": "lang-son",
+      "number": "45",
+      "name": "Lạng Sơn (LSTV)",
+      "shortName": "LSTV",
+      "provider": "LSTV",
+      "category": "local",
+      "kind": "video",
+      "tags": ["lang-son", "mien-bac", "dia-phuong"],
+      "description": "Đài Phát thanh và Truyền hình Lạng Sơn (LSTV).",
+      "quality": "1080p",
+      "targetDuration": 5,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 45,
+      "logo": { "type": "badge", "code": "LSTV", "from": "#6d28d9", "to": "#4c1d95", "accent": "#ddd6fe" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Full HD)", "url": "https://stream.langsontv.vn/live/285c78da0c246524c90917842f8de03bd21/playlist.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "tvb-viet-nam",
+      "number": "46",
+      "name": "TVB Việt Nam",
+      "shortName": "TVB VN",
+      "provider": "TVB",
+      "category": "international",
+      "kind": "video",
+      "tags": ["tvb", "phim-hong-kong", "tieng-viet", "quoc-te"],
+      "description": "Kênh phim bộ Hồng Kông TVB lồng tiếng Việt chính thức phát sóng 24/7.",
+      "quality": "1080p",
+      "targetDuration": 7,
+      "featured": true,
+      "enabled": true,
+      "sortOrder": 46,
+      "logo": { "type": "badge", "code": "TVB", "from": "#1d4ed8", "to": "#be123c", "accent": "#fcd576" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Full HD)", "url": "https://amg01868-amg01868c3-tvbanywhere-us-4491.playouts.now.amagi.tv/playlist/amg01868-tvbusa-tvbvietnam-tvbanywhereus/playlist.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "dw",
+      "number": "47",
+      "name": "DW News",
+      "shortName": "DW",
+      "provider": "Deutsche Welle",
+      "category": "international",
+      "kind": "video",
+      "tags": ["tin-tuc", "quoc-te", "tieng-anh", "chau-au"],
+      "description": "Deutsche Welle News - Kênh tin tức quốc tế tiếng Anh từ Đức, phát sóng 24/7.",
+      "quality": "720p",
+      "targetDuration": 6,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 47,
+      "logo": { "type": "badge", "code": "DW", "from": "#1e3a8a", "to": "#0f172a", "accent": "#38bdf8" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (HD)", "url": "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "france-24",
+      "number": "48",
+      "name": "France 24",
+      "shortName": "F24",
+      "provider": "France 24",
+      "category": "international",
+      "kind": "video",
+      "tags": ["tin-tuc", "quoc-te", "tieng-anh", "phap"],
+      "description": "France 24 English - Tin tức toàn cầu, phân tích thời sự quốc tế trực tiếp.",
+      "quality": "1080p",
+      "targetDuration": 10,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 48,
+      "logo": { "type": "badge", "code": "F24", "from": "#0284c7", "to": "#0369a1", "accent": "#ffffff" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Full HD)", "url": "https://live.france24.com/hls/live/2037218/F24_EN_HI_HLS/master_5000.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "al-jazeera",
+      "number": "49",
+      "name": "Al Jazeera",
+      "shortName": "AJE",
+      "provider": "Al Jazeera",
+      "category": "international",
+      "kind": "video",
+      "tags": ["tin-tuc", "quoc-te", "tieng-anh"],
+      "description": "Al Jazeera English - Kênh thời sự và phóng sự tài liệu quốc tế 24/7.",
+      "quality": "1080p",
+      "targetDuration": 7,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 49,
+      "logo": { "type": "badge", "code": "AJE", "from": "#b45309", "to": "#78350f", "accent": "#fcd576" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Full HD)", "url": "https://live-hls-web-aje-fa.getaj.net/AJE/01.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    },
+    {
+      "slug": "abc",
+      "number": "50",
+      "name": "ABC News Live",
+      "shortName": "ABC",
+      "provider": "ABC News",
+      "category": "international",
+      "kind": "video",
+      "tags": ["tin-tuc", "quoc-te", "my", "tieng-anh"],
+      "description": "ABC News Live - Kênh tin tức trực tiếp 24/7 của đài ABC Hoa Kỳ.",
+      "quality": "1080p",
+      "targetDuration": 7,
+      "featured": false,
+      "enabled": true,
+      "sortOrder": 50,
+      "logo": { "type": "badge", "code": "ABC", "from": "#334155", "to": "#0f172a", "accent": "#f8fafc" },
+      "streams": [
+        { "id": "primary", "label": "Luồng 1 (Full HD)", "url": "https://amg01438-amg01438c4-vizio-us-10920.playouts.now.amagi.tv/playlist.m3u8", "type": "hls", "tier": 1, "directCors": true, "priority": 1 }
+      ]
+    }
+  ]
+}

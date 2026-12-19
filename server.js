@@ -38,8 +38,11 @@ const seoRoutes = require('./routes/seo.routes');
 const reelsRoutes = require('./routes/reels.routes');
 const notificationRoutes = require('./routes/notification.routes');
 const phimNganRoutes = require('./routes/phimNgan.routes');
+const phimNganService = require('./lib/phimNgan.service');
 const streamRoutes = require('./routes/stream.routes');
 const communityRoutes = require('./routes/community.routes');
+const liveTvRoutes = require('./routes/liveTv.routes');
+const liveTvService = require('./lib/liveTv.service');
 const { submitUrlsToIndexNow, queueUrlsForIndexNow, autoSubmitRecentMovies } = require('./lib/indexnow.service');
 const trendsControl = require('./lib/trendsControl');
 const { requireAdmin, verifyAdminSessionToken, extractCookieValue } = require('./middleware/adminAuth.middleware');
@@ -494,7 +497,21 @@ app.use((req, res, next) => {
         reqPath.startsWith('/api/stream/') ||
         reqPath.startsWith('/api/proxy/vtt') ||
         reqPath.startsWith('/api/bilingual/vtt') ||
-        reqPath.startsWith('/api/vidsrc/hls');
+        reqPath.startsWith('/api/vidsrc/hls') ||
+        reqPath.startsWith('/phim-ngan/proxy-hls') ||
+        reqPath.startsWith('/phim-ngan/stream') ||
+        reqPath.startsWith('/phim-ngan/assets/poster') ||
+        reqPath.startsWith('/phim-ngan/poster') ||
+        reqPath.startsWith('/phim-ngan/subtitle') ||
+        reqPath.startsWith('/phim-ngan/subtitles') ||
+        reqPath.startsWith('/phim-ngan/api/') ||
+        reqPath.startsWith('/phim-ngan/detail/') ||
+        reqPath.startsWith('/api/phim-ngan/proxy-hls') ||
+        reqPath.startsWith('/api/phim-ngan/stream') ||
+        reqPath.startsWith('/api/phim-ngan/subtitle') ||
+        reqPath.startsWith('/api/reels/track-interaction') ||
+        reqPath.startsWith('/api/reels/instant-suggest') ||
+        reqPath.startsWith('/api/reels/feed');
 
     if (!isStaticAsset) {
         logger.info(`${req.method} ${scrubRequestUrlForLog(req.url)}`, { ip: req.ip });
@@ -518,6 +535,12 @@ app.use(compression({
             reqPath.startsWith('/api/proxy/media') ||
             reqPath.startsWith('/api/bilingual/media') ||
             reqPath.startsWith('/api/stream/') ||
+            reqPath.startsWith('/phim-ngan/proxy-hls') ||
+            reqPath.startsWith('/phim-ngan/stream') ||
+            reqPath.startsWith('/phim-ngan/assets/poster') ||
+            reqPath.startsWith('/phim-ngan/poster') ||
+            reqPath.startsWith('/api/phim-ngan/proxy-hls') ||
+            reqPath.startsWith('/api/phim-ngan/stream') ||
             accept.includes('text/event-stream') ||
             ct.includes('text/event-stream') ||
             ct.startsWith('video/') ||
@@ -681,6 +704,7 @@ function resolveBodyPageClass(reqPath = '/') {
     if (p === '/' || p === '/index.html') return 'page-home has-desktop-hero';
     if (p.startsWith('/phim-ngan')) return 'page-shorts';
     if (p.startsWith('/reels')) return 'page-reels';
+    if (p.startsWith('/xem-tv')) return 'page-live-tv';
     if (p.startsWith('/xem-phim')) return 'page-watch';
     if (p.startsWith('/phim/')) return 'page-detail';
     if (p.startsWith('/profile') || p.startsWith('/tai-khoan')) return 'page-profile';
@@ -702,6 +726,13 @@ function resolveBodyPageClass(reqPath = '/') {
 function buildPrecompressedHtmlEntry(html, lastModified = null) {
     const htmlStr = String(html || '');
     const rawBuf = Buffer.from(htmlStr, 'utf8');
+    let etag = '';
+    try {
+        const hash = require('crypto').createHash('sha1').update(rawBuf).digest('hex').slice(0, 16);
+        etag = `W/"html-${rawBuf.length.toString(16)}-${hash}"`;
+    } catch (_) {
+        etag = `W/"html-${rawBuf.length.toString(16)}-${Date.now().toString(16)}"`;
+    }
     let brBuf = null;
     let gzipBuf = null;
     try {
@@ -714,8 +745,10 @@ function buildPrecompressedHtmlEntry(html, lastModified = null) {
     } catch (_) {}
     return {
         html: htmlStr,
+        rawBuf,
         brBuf,
         gzipBuf,
+        etag,
         ts: Date.now(),
         lastModified: lastModified || new Date().toUTCString()
     };
@@ -723,9 +756,32 @@ function buildPrecompressedHtmlEntry(html, lastModified = null) {
 
 function sendPrecompressedHtml(req, res, entry) {
     if (!entry || !entry.html) return res.status(500).send('Lỗi tải trang');
+    if (!entry.etag) {
+        try {
+            const hash = require('crypto').createHash('sha1').update(entry.html, 'utf8').digest('hex').slice(0, 16);
+            entry.etag = `W/"html-${Buffer.byteLength(entry.html, 'utf8').toString(16)}-${hash}"`;
+        } catch (_) {
+            entry.etag = `W/"html-${entry.html.length.toString(16)}-${(entry.ts || 0).toString(16)}"`;
+        }
+    }
     const acceptEnc = String(req.headers['accept-encoding'] || '').toLowerCase();
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Vary', 'Accept-Encoding');
+    if (entry.etag) res.setHeader('ETag', entry.etag);
+    if (entry.lastModified) res.setHeader('Last-Modified', entry.lastModified);
+
+    const ifNoneMatch = String(req.headers['if-none-match'] || '').trim();
+    if (entry.etag && ifNoneMatch) {
+        const normalizedEntry = entry.etag.replace(/^W\//, '');
+        const matched = ifNoneMatch.split(',').some((tag) => {
+            const t = tag.trim();
+            return t === '*' || t === entry.etag || t.replace(/^W\//, '') === normalizedEntry;
+        });
+        if (matched) {
+            return res.status(304).end();
+        }
+    }
+
     if (acceptEnc.includes('br') && entry.brBuf) {
         res.setHeader('Content-Encoding', 'br');
         res.setHeader('Content-Length', entry.brBuf.length);
@@ -736,7 +792,9 @@ function sendPrecompressedHtml(req, res, entry) {
         res.setHeader('Content-Length', entry.gzipBuf.length);
         return res.status(200).end(entry.gzipBuf);
     }
-    return res.status(200).send(entry.html);
+    const rawBuf = entry.rawBuf || Buffer.from(entry.html, 'utf8');
+    res.setHeader('Content-Length', rawBuf.length);
+    return res.status(200).end(rawBuf);
 }
 
 // ⚡ RAM SWR HTML Cache (60s tươi / 10 phút stale) cho /reels và /phim-ngan hub mặc định
@@ -772,8 +830,10 @@ function triggerLoopbackHubRefresh(targetUrl, cacheKey) {
 function createHubHtmlSwrMiddleware(hubName) {
     return (req, res, next) => {
         if (req.method !== 'GET') return next();
-        const isRootHub = req.path === '/' || req.path === '';
-        if (!isRootHub) {
+        const normPath = String(req.path || '/').replace(/\/+$/, '') || '/';
+        const isRootHub = normPath === '/';
+        const isPhimNganSubHub = hubName === 'phim-ngan' && (normPath === '/de-xuat' || normPath === '/tim-kiem');
+        if (!isRootHub && !isPhimNganSubHub) {
             if (req.accepts && req.accepts('html')) {
                 setEarlyHintsLinks(res);
             }
@@ -794,14 +854,24 @@ function createHubHtmlSwrMiddleware(hubName) {
             cacheKey = `reels:${tab}`;
         } else if (hubName === 'phim-ngan') {
             cacheable = Object.keys(q).length === 0;
-            cacheKey = 'phim-ngan:home';
+            if (normPath === '/de-xuat') cacheKey = 'phim-ngan:de-xuat';
+            else if (normPath === '/tim-kiem') cacheKey = 'phim-ngan:tim-kiem';
+            else cacheKey = 'phim-ngan:home';
+        } else if (hubName === 'live-tv') {
+            cacheable = Object.keys(q).length === 0;
+            cacheKey = 'live-tv:home';
         }
 
         setEarlyHintsLinks(res);
 
         if (!cacheable) return next();
 
-        setPublicEdgeCache(res, { browserSec: 60, edgeSec: 300, swrSec: 600 });
+        if (cacheKey === 'phim-ngan:tim-kiem') {
+            res.setHeader('X-Robots-Tag', 'noindex, follow');
+            setPublicEdgeCache(res, { browserSec: 30, edgeSec: 120, swrSec: 300 });
+        } else {
+            setPublicEdgeCache(res, { browserSec: 60, edgeSec: 300, swrSec: 600 });
+        }
 
         const isInternalRefresh = req.headers['x-aphim-swr-refresh'] === '1' &&
             (req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1');
@@ -820,23 +890,40 @@ function createHubHtmlSwrMiddleware(hubName) {
             }
         }
 
-        const origSend = res.send.bind(res);
+        const origSend = res.send;
         res.send = function (body) {
+            res.send = origSend;
             if (res.statusCode === 200 && typeof body === 'string' && body.length > 2000 && body.includes('<html')) {
                 const entry = buildPrecompressedHtmlEntry(body);
                 _ssrHubHtmlCache.set(cacheKey, entry);
-                setPublicEdgeCache(res, { browserSec: 60, edgeSec: 300, swrSec: 600 });
+                if (cacheKey === 'phim-ngan:tim-kiem') {
+                    res.setHeader('X-Robots-Tag', 'noindex, follow');
+                    setPublicEdgeCache(res, { browserSec: 30, edgeSec: 120, swrSec: 300 });
+                } else {
+                    setPublicEdgeCache(res, { browserSec: 60, edgeSec: 300, swrSec: 600 });
+                }
                 setEarlyHintsLinks(res);
                 res.setHeader('X-SSR-Cache', isInternalRefresh ? 'REFRESH' : 'MISS');
                 if (isInternalRefresh) {
-                    return origSend('ok');
+                    return origSend.call(this, 'ok');
                 }
                 return sendPrecompressedHtml(req, res, entry);
             }
-            return origSend(body);
+            return origSend.call(this, body);
         };
         return next();
     };
+}
+
+if (typeof phimNganService.onIndexReloaded === 'function') {
+    phimNganService.onIndexReloaded(() => {
+        for (const k of _ssrHubHtmlCache.keys()) {
+            if (k.startsWith('phim-ngan:')) _ssrHubHtmlCache.delete(k);
+        }
+        if (typeof seoRoutes.invalidatePhimNganSitemap === 'function') {
+            seoRoutes.invalidatePhimNganSitemap();
+        }
+    });
 }
 
 // 🚀 Dynamic SEO Sitemaps & Robots.txt
@@ -905,8 +992,9 @@ app.use(express.static(path.join(__dirname, 'public'), {
 // ⚡ Smart Poster Proxy: Chặn đứng lỗi 404 cho các đường dẫn poster narto dạng /assets/poster/:file
 app.get(['/assets/poster/:file', '/poster/:file'], async (req, res) => {
     const file = req.params.file;
+    const fallbackImg = path.join(__dirname, 'public', 'images', 'avatar-default.png');
     if (!file || !/^[a-zA-Z0-9._-]+$/.test(file)) {
-        return res.sendFile(path.join(__dirname, 'public', 'images', 'avatar-default.png'));
+        return res.sendFile(fallbackImg);
     }
     const cdnUrl = `https://img.nartodrama-api.online/poster/${encodeURIComponent(file)}`;
     try {
@@ -915,14 +1003,32 @@ app.get(['/assets/poster/:file', '/poster/:file'], async (req, res) => {
             httpAgent: cdnHttpAgent,
             httpsAgent: cdnHttpsAgent,
             timeout: 5000,
+            maxRedirects: 2,
             validateStatus: s => s >= 200 && s < 300
         });
         res.setHeader('Content-Type', upstream.headers['content-type'] || 'image/jpeg');
         res.setHeader('Cache-Control', 'public, max-age=604800');
-        upstream.data.pipe(res);
+        const stream = upstream.data;
+        const cleanup = () => {
+            try { stream.destroy(); } catch (_) {}
+        };
+        res.once('close', cleanup);
+        req.once('aborted', cleanup);
+        stream.once('error', () => {
+            cleanup();
+            if (!res.headersSent) {
+                res.setHeader('Cache-Control', 'public, max-age=86400');
+                res.sendFile(fallbackImg);
+            } else if (!res.writableEnded) {
+                res.end();
+            }
+        });
+        stream.pipe(res);
     } catch (e) {
-        res.setHeader('Cache-Control', 'public, max-age=86400');
-        res.sendFile(path.join(__dirname, 'public', 'images', 'avatar-default.png'));
+        if (!res.headersSent) {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+            res.sendFile(fallbackImg);
+        }
     }
 });
 
@@ -949,7 +1055,17 @@ const globalLimiter = rateLimit({
             reqPath.startsWith('/api/stream/') ||
             reqPath.startsWith('/api/proxy/vtt') ||
             reqPath.startsWith('/api/bilingual/vtt') ||
-            reqPath.startsWith('/api/vidsrc/hls')
+            reqPath.startsWith('/api/vidsrc/hls') ||
+            reqPath.startsWith('/phim-ngan/proxy-hls') ||
+            reqPath.startsWith('/phim-ngan/stream') ||
+            reqPath.startsWith('/phim-ngan/assets/poster') ||
+            reqPath.startsWith('/phim-ngan/poster') ||
+            reqPath.startsWith('/phim-ngan/subtitle') ||
+            reqPath.startsWith('/phim-ngan/subtitles') ||
+            reqPath.startsWith('/api/phim-ngan/proxy-hls') ||
+            reqPath.startsWith('/api/phim-ngan/stream') ||
+            reqPath.startsWith('/api/phim-ngan/subtitle') ||
+            reqPath.startsWith('/api/phim-ngan/subtitles')
         ) {
             return true;
         }
@@ -1124,7 +1240,8 @@ app.use(async (req, res, next) => {
         reqPath.startsWith('/profile') ||
         reqPath.startsWith('/tai-khoan') ||
         reqPath.startsWith('/reels') ||
-        reqPath.startsWith('/phim-ngan')
+        reqPath.startsWith('/phim-ngan') ||
+        reqPath.startsWith('/xem-tv')
     );
 
     if (skipHeavySeoLocals) {
@@ -1213,10 +1330,12 @@ app.use('/api/admin/tv', require('./routes/adminTv.routes'));
 app.use('/api/admin/web-notifications', require('./routes/adminNotification.routes'));
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/notifications', notificationRoutes);
-app.use('/reels', createHubHtmlSwrMiddleware('reels'), reelsRoutes);
-app.use('/api/reels', reelsRoutes);
+app.use('/reels', createHubHtmlSwrMiddleware('reels'), reelsRoutes.pageRouter || reelsRoutes);
+app.use('/api/reels', reelsRoutes.apiRouter || reelsRoutes);
 app.use('/phim-ngan', createHubHtmlSwrMiddleware('phim-ngan'), phimNganRoutes); // Mini player + fast dub hls proxy
 app.use('/api/phim-ngan', phimNganRoutes);
+app.use('/xem-tv', createHubHtmlSwrMiddleware('live-tv'), liveTvRoutes.pageRouter);
+app.use('/api/live-tv', liveTvRoutes.apiRouter);
 app.use('/api/stream', streamRoutes); // Enterprise video streaming proxy (giấu R2, hỗ trợ 206 Range)
 app.use('/api/community', communityRoutes);
 app.use('/api/tv', require('./routes/tv.routes'));
@@ -10790,6 +10909,8 @@ app.post('/api/admin/cache/clear', requireAdmin, (req, res) => {
     try { global.invalidateTvCatalogCaches?.(); } catch (_) {}
     try { global.invalidateStreamHiddenCache?.(); } catch (_) {}
     try { global.invalidateTaiAppCache?.(); } catch (_) {}
+    try { liveTvService.invalidateCache(); _ssrHubHtmlCache.delete('live-tv:home'); } catch (_) {}
+    try { phimNganService.clearAllCaches(); for (const k of _ssrHubHtmlCache.keys()) if (k.startsWith('phim-ngan:')) _ssrHubHtmlCache.delete(k); } catch (_) {}
     try { tvFleet.publishCatalogCacheInvalidation?.({ scope: 'all' }); } catch (_) {}
     console.log('🧹 [ADMIN] Đã xóa cache hệ thống!');
     res.json({ success: true, message: 'Đã xóa cache thành công!' });

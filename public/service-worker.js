@@ -4,8 +4,8 @@
  * Features: Static Assets Cache + Ultra-Fast Movie Poster & Image Caching (Cache-First 0ms)
  */
 
-const STATIC_CACHE = 'aphim-static-v103';
-const IMAGE_CACHE = 'aphim-images-v2';
+const STATIC_CACHE = 'aphim-static-v120';
+const IMAGE_CACHE = 'aphim-images-v3';
 const MAX_IMAGE_ENTRIES = 120;
 const IMAGE_TRIM_EVERY = 20;
 let _imageCacheWriteCount = 0;
@@ -64,12 +64,12 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// 2. Activate Event - Clean old caches & enable Navigation Preload
+// 2. Activate Event - Clean old caches & disable unused Navigation Preload (since fetch skips navigate)
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    if (self.registration && self.registration.navigationPreload && typeof self.registration.navigationPreload.enable === 'function') {
+    if (self.registration && self.registration.navigationPreload && typeof self.registration.navigationPreload.disable === 'function') {
       try {
-        await self.registration.navigationPreload.enable();
+        await self.registration.navigationPreload.disable();
       } catch (_) {}
     }
     const keys = await caches.keys();
@@ -97,7 +97,12 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   // Bỏ qua các scheme lạ, HTML navigation (tránh đánh thức SW khi chuyển trang & không làm phình STATIC_CACHE), và Range request
-  if (req.mode === 'navigate') return;
+  if (req.mode === 'navigate') {
+    if (event.preloadResponse) {
+      event.waitUntil(Promise.resolve(event.preloadResponse).catch(() => {}));
+    }
+    return;
+  }
   if (!req.url.startsWith('http://') && !req.url.startsWith('https://')) return;
   if (req.headers && req.headers.has('range')) return;
 
@@ -208,6 +213,8 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/api') ||
     url.pathname.startsWith('/phim') ||
     url.pathname.startsWith('/xem-phim') ||
+    url.pathname.startsWith('/xem-tv') ||
+    url.pathname.startsWith('/reels') ||
     url.pathname.startsWith('/phim-song-ngu') ||
     url.pathname.startsWith('/aphim-quan-tri') ||
     url.pathname.startsWith('/admin') ||

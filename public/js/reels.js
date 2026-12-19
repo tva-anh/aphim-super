@@ -8,16 +8,32 @@
     'use strict';
 
     // ── Application State ────────────────────────────────────────────────────────
-    localStorage.setItem('aphim_reels_unmuted', 'true');
+    // Clear legacy cookie cache-busters once so SSR /reels hits RAM SWR & Cloudflare cache
+    try {
+        if (document.cookie && (document.cookie.includes('aphim_user_interests=') || document.cookie.includes('aphim_watched_reels='))) {
+            document.cookie = 'aphim_user_interests=; path=/reels; max-age=0; SameSite=Lax';
+            document.cookie = 'aphim_watched_reels=; path=/reels; max-age=0; SameSite=Lax';
+        }
+    } catch (_) {}
+
+    const _savedVolRaw = (() => { try { return localStorage.getItem('aphim_reels_volume'); } catch (_) { return null; } })();
+    const _parsedSavedVol = _savedVolRaw !== null ? parseInt(_savedVolRaw, 10) : NaN;
+    const _initialVolume = Number.isFinite(_parsedSavedVol) ? Math.max(0, Math.min(100, _parsedSavedVol)) : 85;
+    const _savedUnmutedRaw = (() => { try { return localStorage.getItem('aphim_reels_unmuted'); } catch (_) { return null; } })();
+    const _initialMuted = (_savedUnmutedRaw === 'false') || (_initialVolume === 0);
+
+    const MAX_MOUNTED_SLIDES = 80;
+
     const state = {
         currentIndex: 0,
         currentTab: new URLSearchParams(window.location.search).get('tab') || 'review',
         currentPage: 1,
         isLoadingMore: false,
+        isTabSwitching: false,
         hasMore: true,
-        volume: parseInt(localStorage.getItem('aphim_reels_volume') || '100', 10) || 100,
-        prevVolume: 100,
-        isMuted: false, // 🔊 TỰ ĐỘNG BẬT ÂM THANH FULL 100% KHI VÀO REELS
+        volume: _initialVolume,
+        prevVolume: _initialVolume > 0 ? _initialVolume : 85,
+        isMuted: _initialMuted,
         userInteracted: true,
         playbackSpeed: 1.0,
         videoQuality: '720p',
@@ -47,11 +63,64 @@
         recordedLongWatch: new Set(),
         recordedFullWatch: new Set(),
         stallWatchdogTimer: null,
+        revealFallbackTimer: null,
+        autoplayRetryTimer: null,
+        prewarmPauseTimer: null,
         errorSkipTimer: null,
+        isPlaying: false,
         videoStartedPlaying: false,
         userPaused: false,
         seenYtSet: new Set()
     };
+
+    // Centralized transient lock flags & timer/RAF tokens for BFCache-safe teardown
+    let wheelLocked = false;
+    let wheelLockTimer = null;
+    let swipeDebounceLocked = false;
+    let scrollSyncTimer = null;
+    let scrollSyncRaf = null;
+    let programmaticScrollTimer = null;
+    let programmaticScrollTarget = null;
+    let isSyncingTransform = false;
+    let toastTimeout = null;
+    let searchDebounceTimer = null;
+    let sidebarSuggestTimer = null;
+    let sidebarAbortController = null;
+    let scrubRaf = null;
+    let progressRaf = null;
+    let _isAspectTransitioning = false;
+    let aspectTransitionTimer = null;
+    let currentAspectIndex = 0;
+    let _isFsTransitioning = false;
+    let fsTransitionTimer = null;
+    let detachScrubTouchListenersFn = null;
+
+    function clearAllReelsTimers() {
+        ['stallWatchdogTimer', 'revealFallbackTimer', 'autoplayRetryTimer', 'prewarmPauseTimer', 'errorSkipTimer', 'tapTimeout'].forEach((k) => {
+            if (state[k]) {
+                clearTimeout(state[k]);
+                state[k] = null;
+            }
+        });
+        if (window._ytShieldTimer) {
+            clearTimeout(window._ytShieldTimer);
+            window._ytShieldTimer = null;
+        }
+        if (toastTimeout) { clearTimeout(toastTimeout); toastTimeout = null; }
+        if (searchDebounceTimer) { clearTimeout(searchDebounceTimer); searchDebounceTimer = null; }
+        if (sidebarSuggestTimer) { clearTimeout(sidebarSuggestTimer); sidebarSuggestTimer = null; }
+        if (wheelLockTimer) { clearTimeout(wheelLockTimer); wheelLockTimer = null; }
+        if (scrollSyncTimer) { clearTimeout(scrollSyncTimer); scrollSyncTimer = null; }
+        if (programmaticScrollTimer) { clearTimeout(programmaticScrollTimer); programmaticScrollTimer = null; }
+        if (aspectTransitionTimer) { clearTimeout(aspectTransitionTimer); aspectTransitionTimer = null; }
+        if (fsTransitionTimer) { clearTimeout(fsTransitionTimer); fsTransitionTimer = null; }
+
+        if (scrubRaf) { cancelAnimationFrame(scrubRaf); scrubRaf = null; }
+        if (progressRaf) { cancelAnimationFrame(progressRaf); progressRaf = null; }
+        if (scrollSyncRaf) { cancelAnimationFrame(scrollSyncRaf); scrollSyncRaf = null; }
+        isSyncingTransform = false;
+        programmaticScrollTarget = null;
+    }
 
     // ⚡ Facebook-style Head-Chunk Prefetching (~1MB initial buffer in memory for native streams)
     const nativePrefetchedUrls = new Set();
@@ -136,26 +205,19 @@
             state.userInterests[t] = updated;
         });
 
-        // Save interests
-        localStorage.setItem('aphim_reels_user_interests', JSON.stringify(state.userInterests));
-        document.cookie = `aphim_user_interests=${encodeURIComponent(JSON.stringify(state.userInterests))}; path=/reels; max-age=2592000; SameSite=Lax`;
+        // Save interests in localStorage only (never write cookies that bust SSR/Cloudflare cache)
+        try {
+            localStorage.setItem('aphim_reels_user_interests', JSON.stringify(state.userInterests));
+        } catch (_) {}
 
-        // Save watched history (suppress duplicates)
+        // Save watched history in localStorage only (suppress duplicates)
         if (ytId && !state.watchedHistory.includes(ytId)) {
             state.watchedHistory.unshift(ytId);
             if (state.watchedHistory.length > 50) state.watchedHistory = state.watchedHistory.slice(0, 50);
-            localStorage.setItem('aphim_reels_watched_history', JSON.stringify(state.watchedHistory));
-            document.cookie = `aphim_watched_reels=${encodeURIComponent(state.watchedHistory.slice(0, 20).join(','))}; path=/reels; max-age=2592000; SameSite=Lax`;
+            try {
+                localStorage.setItem('aphim_reels_watched_history', JSON.stringify(state.watchedHistory));
+            } catch (_) {}
         }
-
-        // Notify server asynchronously
-        try {
-            fetch('/api/reels/track-interaction', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ event: action, topics, yt: ytId, slug })
-            }).catch(() => {});
-        } catch (e) {}
     }
 
     function getTopInterestsQueryParam() {
@@ -295,21 +357,34 @@
     }
     window.stopCurrentPlaybackImmediately = stopCurrentPlaybackImmediately;
 
-    // ⚡ Fast autoplay trigger without message flooding
+    // ⚡ Fast autoplay trigger respecting user's saved volume & mute preference
     function triggerAutoPlayWithSound(targetIfr, idx) {
-        if (!targetIfr) return;
-        const vol = state.volume > 0 ? state.volume : 100;
-        
-        sendCmd(targetIfr, 'unMute');
-        sendCmd(targetIfr, 'setVolume', [vol]);
-        sendCmd(targetIfr, 'playVideo');
-        sendCmd(targetIfr, 'getDuration');
+        if (!targetIfr || document.hidden || state.userPaused) return;
+        const effectiveVol = (typeof state.volume === 'number' && !isNaN(state.volume)) ? state.volume : 85;
+        const shouldMute = !!(state.isMuted || effectiveVol === 0);
 
-        // Single fallback verification pulse at 220ms
-        setTimeout(() => {
-            if (state.currentIndex === idx && !state.userPaused && !state.videoStartedPlaying) {
-                sendCmd(targetIfr, 'unMute');
-                sendCmd(targetIfr, 'setVolume', [vol]);
+        if (shouldMute) {
+            sendCmd(targetIfr, 'mute');
+            sendCmd(targetIfr, 'setVolume', [0]);
+        } else {
+            sendCmd(targetIfr, 'unMute');
+            sendCmd(targetIfr, 'setVolume', [effectiveVol]);
+        }
+        sendCmd(targetIfr, 'playVideo');
+
+        // Single tracked fallback verification pulse at 220ms
+        clearTimeout(state.autoplayRetryTimer);
+        state.autoplayRetryTimer = setTimeout(() => {
+            state.autoplayRetryTimer = null;
+            if (!document.hidden && state.currentIndex === idx && !state.userPaused && !state.videoStartedPlaying) {
+                const volNow = (typeof state.volume === 'number' && !isNaN(state.volume)) ? state.volume : 85;
+                if (state.isMuted || volNow === 0) {
+                    sendCmd(targetIfr, 'mute');
+                    sendCmd(targetIfr, 'setVolume', [0]);
+                } else {
+                    sendCmd(targetIfr, 'unMute');
+                    sendCmd(targetIfr, 'setVolume', [volNow]);
+                }
                 sendCmd(targetIfr, 'playVideo');
             }
         }, 220);
@@ -329,8 +404,12 @@
                 state.players.a.ready = true;
                 state.players.a.ytId = initialYtId;
                 sendCmd(ifrA, 'setPlaybackRate', [state.playbackSpeed]);
-                sendCmd(ifrA, 'getDuration');
-                triggerAutoPlayWithSound(ifrA, 0);
+                if (!document.hidden && !state.userPaused) {
+                    triggerAutoPlayWithSound(ifrA, 0);
+                } else {
+                    sendCmd(ifrA, 'mute');
+                    sendCmd(ifrA, 'pauseVideo');
+                }
             });
             hostA.appendChild(ifrA);
             state.players.a.fr = ifrA;
@@ -348,14 +427,14 @@
                 state.players.b.ytId = cueYt;
                 sendCmd(ifrB, 'mute');
                 sendCmd(ifrB, 'setVolume', [0]);
-                sendCmd(ifrB, 'getDuration');
                 // Prime background player silently with mute
                 if (nextYtId) {
                     sendCmd(ifrB, 'loadVideoById', [nextYtId, 0]);
                     sendCmd(ifrB, 'mute');
                     sendCmd(ifrB, 'setVolume', [0]);
-                    sendCmd(ifrB, 'getDuration');
-                    setTimeout(() => {
+                    clearTimeout(state.prewarmPauseTimer);
+                    state.prewarmPauseTimer = setTimeout(() => {
+                        state.prewarmPauseTimer = null;
                         if (state.activeHostKey !== 'b') {
                             sendCmd(ifrB, 'pauseVideo');
                         }
@@ -371,11 +450,8 @@
         }
     }
 
-    // ── Smart Poster Reveal on Genuine Playback (Zero Black Screen / Zero Pause Bezel) ──
-    function revealPlayingVideo(index) {
-        state.videoStartedPlaying = true;
-        clearTimeout(state.stallWatchdogTimer);
-        clearTimeout(state.revealFallbackTimer);
+    // ── Smart Poster Reveal (Visual-Only vs Genuine Playback Confirmation) ────
+    function revealVideoVisually(index) {
         const curItem = document.getElementById(`reel-item-${index}`);
         if (curItem) {
             curItem.classList.add('is-playing');
@@ -384,6 +460,25 @@
             const ind = curItem.querySelector('.reel-play-indicator');
             if (ind) ind.classList.add('hidden');
         }
+    }
+
+    function revealPlayingVideo(index) {
+        state.videoStartedPlaying = true;
+        clearTimeout(state.stallWatchdogTimer);
+        state.stallWatchdogTimer = null;
+        clearTimeout(state.revealFallbackTimer);
+        state.revealFallbackTimer = null;
+        revealVideoVisually(index);
+    }
+
+    function scheduleGentleVisualReveal(index) {
+        clearTimeout(state.revealFallbackTimer);
+        state.revealFallbackTimer = setTimeout(() => {
+            state.revealFallbackTimer = null;
+            if (!document.hidden && state.currentIndex === index) {
+                revealVideoVisually(index);
+            }
+        }, 1600);
     }
 
     // ── Switch & Pre-buffer Slide at Index (TikTok High-Performance Engine) ──────
@@ -399,11 +494,14 @@
         const nextItem = feedContainer.querySelector(`.reel-item[data-index="${idx + 1}"]`);
         const nextYt = nextItem ? nextItem.getAttribute('data-yt') : null;
 
-        // Reset is-playing on other items & activate lightweight virtual DOM for 120fps mobile motion
+        // Keep cover visible until genuine playback starts or gentle 1600ms visual reveal
         feedContainer.querySelectorAll('.reel-item').forEach(el => {
             const itemIdx = parseInt(el.getAttribute('data-index'), 10);
             if (itemIdx === idx) {
-                el.classList.add('is-playing', 'is-active', 'is-near');
+                el.classList.remove('is-playing');
+                el.classList.add('is-active', 'is-near');
+                const cover = el.querySelector('.reel-thumb-cover');
+                if (cover) cover.classList.remove('hidden');
             } else if (Math.abs(itemIdx - idx) <= 1) {
                 el.classList.remove('is-playing', 'is-active');
                 el.classList.add('is-near');
@@ -414,7 +512,11 @@
 
         // 🛡️ Playback Stall Watchdog Timer (Auto-heal if video genuinely fails after 7.5s)
         clearTimeout(state.stallWatchdogTimer);
+        state.stallWatchdogTimer = null;
         clearTimeout(state.revealFallbackTimer);
+        state.revealFallbackTimer = null;
+        clearTimeout(state.autoplayRetryTimer);
+        state.autoplayRetryTimer = null;
         state.videoStartedPlaying = false;
         state.userPaused = false;
         document.querySelectorAll('.reel-play-indicator').forEach(el => el.classList.add('hidden'));
@@ -423,7 +525,8 @@
         resetYtLogoShield();
 
         state.stallWatchdogTimer = setTimeout(() => {
-            if (state.currentIndex === idx && !state.videoStartedPlaying) {
+            state.stallWatchdogTimer = null;
+            if (!document.hidden && !state.userPaused && state.currentIndex === idx && !state.videoStartedPlaying) {
                 console.warn(`[Reels Watchdog] Reel #${idx} (${currentYt}) stalled or failed to start playing within 7.5s. Auto-advancing...`);
                 showToast('⚡ Video tải chậm hoặc giới hạn, tự động chuyển tiếp...', 'info', 1600);
                 window.scrollToNextReel();
@@ -459,10 +562,24 @@
                     activeVideo.src = nativeUrl;
                 }
                 activeVideo.playbackRate = state.playbackSpeed || 1.0;
-                activeVideo.volume = (state.volume || 100) / 100;
-                activeVideo.muted = false;
-                activeVideo.play().catch(() => {});
-                revealPlayingVideo(idx);
+                const vol = (typeof state.volume === 'number' && !isNaN(state.volume)) ? state.volume : 85;
+                activeVideo.muted = !!(state.isMuted || vol === 0);
+                activeVideo.volume = activeVideo.muted ? 0 : (vol / 100);
+                scheduleGentleVisualReveal(idx);
+                if (!document.hidden) {
+                    const playPromise = activeVideo.play();
+                    if (playPromise && typeof playPromise.then === 'function') {
+                        playPromise.then(() => {
+                            if (state.currentIndex === idx) {
+                                state.isPlaying = true;
+                                revealPlayingVideo(idx);
+                            }
+                        }).catch(() => {});
+                    } else {
+                        state.isPlaying = true;
+                        revealPlayingVideo(idx);
+                    }
+                }
             }
 
             // Preload next native video chunk in background (Facebook MSE style)
@@ -479,23 +596,16 @@
             state.currentEngine = 'youtube';
 
             const hostA = document.getElementById('reels-player-host-a');
-            const hostB = document.getElementById('reels-player-host-b');
 
             if (!hostA || !hostA.querySelector('iframe')) {
                 setupDualPlayers(currentYt, nextYt);
-                // ⚡ Instant reveal for initial load
-                state.revealFallbackTimer = setTimeout(() => {
-                    if (state.currentIndex === idx) {
-                        revealPlayingVideo(idx);
-                    }
-                }, 180);
+                scheduleGentleVisualReveal(idx);
             } else {
                 const currentHostKey = state.activeHostKey;
                 const otherHostKey = currentHostKey === 'a' ? 'b' : 'a';
 
                 // Check if other host already has target video preloaded
                 if (state.players[otherHostKey].ytId === currentYt && state.players[otherHostKey].fr) {
-                    // ⚡ Instant 0ms Swap!
                     state.activeHostKey = otherHostKey;
                     const actHostEl = document.getElementById(state.players[otherHostKey].hostId);
                     const idleHostEl = document.getElementById(state.players[currentHostKey].hostId);
@@ -507,13 +617,9 @@
                         idleHostEl.classList.remove('active', 'is-prebuffering');
                     }
 
-                    // ⚡ ZERO-DELAY REVEAL:
-                    // Target video was ALREADY preloaded and primed in otherHostKey!
-                    // Reveal immediately (0ms) so user sees the VIDEO directly, NEVER a static photo!
-                    revealPlayingVideo(idx);
-
                     sendCmd(state.players[otherHostKey].fr, 'setPlaybackRate', [state.playbackSpeed]);
                     triggerAutoPlayWithSound(state.players[otherHostKey].fr, idx);
+                    scheduleGentleVisualReveal(idx);
 
                     if (state.players[currentHostKey].fr) {
                         sendCmd(state.players[currentHostKey].fr, 'mute');
@@ -523,9 +629,9 @@
                 } 
                 // Current host already has this video
                 else if (state.players[currentHostKey].ytId === currentYt && state.players[currentHostKey].fr) {
-                    revealPlayingVideo(idx);
                     sendCmd(state.players[currentHostKey].fr, 'setPlaybackRate', [state.playbackSpeed]);
                     triggerAutoPlayWithSound(state.players[currentHostKey].fr, idx);
+                    scheduleGentleVisualReveal(idx);
                 } 
                 // Load new video into the other host and swap
                 else {
@@ -554,12 +660,7 @@
                         sendCmd(state.players[currentHostKey].fr, 'pauseVideo');
                     }
 
-                    // ⚡ Ultra-fast reveal for cold starts (180ms)
-                    state.revealFallbackTimer = setTimeout(() => {
-                        if (state.currentIndex === idx) {
-                            revealPlayingVideo(idx);
-                        }
-                    }, 180);
+                    scheduleGentleVisualReveal(idx);
                 }
 
                 // 🚀 Active Pre-buffering in the idle host silently without blocking CPU/GPU
@@ -575,10 +676,11 @@
                     sendCmd(idleIfr, 'loadVideoById', [nextYt, 0]);
                     sendCmd(idleIfr, 'mute');
                     sendCmd(idleIfr, 'setVolume', [0]);
-                    sendCmd(idleIfr, 'getDuration');
 
                     // Pre-warm initial frame then pause at 0s so it is ready to play instantly in 0ms
-                    setTimeout(() => {
+                    clearTimeout(state.prewarmPauseTimer);
+                    state.prewarmPauseTimer = setTimeout(() => {
+                        state.prewarmPauseTimer = null;
                         if (state.players[idleHostKey].ytId === nextYt && state.activeHostKey !== idleHostKey) {
                             sendCmd(idleIfr, 'pauseVideo');
                         }
@@ -773,49 +875,68 @@
         }
     };
 
+    // ── Single Source of Truth Slide Activation ──────────────────────────────────
+    function activateSlideAtIndex(newIndex) {
+        if (!feedContainer || isNaN(newIndex) || newIndex < 0) return;
+        const allItems = feedContainer.querySelectorAll('.reel-item');
+        if (newIndex >= allItems.length) return;
+
+        if (newIndex !== state.currentIndex) {
+            const prevIndex = state.currentIndex;
+            const dwellMs = Date.now() - state.slideEnterTime;
+            if (dwellMs < 2500) {
+                recordUserAffinity('quick_skip', prevIndex);
+            }
+            state.slideEnterTime = Date.now();
+
+            // Restore previous slide's poster cover
+            const prevItem = feedContainer.querySelector(`.reel-item[data-index="${prevIndex}"]`);
+            if (prevItem) {
+                const prevCover = prevItem.querySelector('.reel-thumb-cover');
+                if (prevCover) prevCover.classList.remove('hidden');
+            }
+
+            // 🔇 Mute and pause previous video immediately
+            stopCurrentPlaybackImmediately();
+
+            state.currentIndex = newIndex;
+            playReelAtIndex(newIndex);
+            if (typeof syncPlayerHostsPosition === 'function') syncPlayerHostsPosition();
+        }
+
+        // Infinite Scroll Pre-fetch (Pre-load next batch 4 slides before end)
+        if (newIndex >= allItems.length - 4 && !state.isLoadingMore && state.hasMore) {
+            loadMoreReels();
+        }
+    }
+
     // ── Intersection Observer (Snap Scroll Detector) ────────────────────────────
     function initIntersectionObserver() {
         if (!feedContainer) return;
+        if (observer) {
+            observer.disconnect();
+            observer = null;
+        }
 
         const options = {
             root: feedContainer,
             rootMargin: '0px',
-            threshold: 0.5
+            threshold: 0.55
         };
 
         observer = new IntersectionObserver((entries) => {
             entries.forEach((entry) => {
                 if (entry.isIntersecting) {
                     const newIndex = parseInt(entry.target.getAttribute('data-index'), 10);
-                    if (newIndex !== state.currentIndex) {
-                        // Check dwell time on previous slide for quick-skip penalty
-                        const prevIndex = state.currentIndex;
-                        const dwellMs = Date.now() - state.slideEnterTime;
-                        if (dwellMs < 2500) {
-                            recordUserAffinity('quick_skip', prevIndex);
-                        }
-                        state.slideEnterTime = Date.now();
-
-                        // Restore previous slide's poster cover
-                        const prevItem = feedContainer.querySelector(`.reel-item[data-index="${prevIndex}"]`);
-                        if (prevItem) {
-                            const prevCover = prevItem.querySelector('.reel-thumb-cover');
-                            if (prevCover) prevCover.classList.remove('hidden');
-                        }
-
-                        // 🔇 Mute and pause previous video immediately
-                        stopCurrentPlaybackImmediately();
-
-                        state.currentIndex = newIndex;
-                        playReelAtIndex(newIndex);
-                        if (typeof syncPlayerHostsPosition === 'function') syncPlayerHostsPosition();
+                    if (programmaticScrollTarget !== null && newIndex !== programmaticScrollTarget) {
+                        return;
                     }
-
-                    // Infinite Scroll Pre-fetch (Pre-load next batch 5 slides before end for 0ms wait)
-                    const allItems = feedContainer.querySelectorAll('.reel-item');
-                    if (newIndex >= allItems.length - 5 && !state.isLoadingMore && state.hasMore) {
-                        loadMoreReels();
+                    if (programmaticScrollTarget === newIndex) {
+                        programmaticScrollTarget = null;
+                        clearTimeout(programmaticScrollTimer);
+                        programmaticScrollTimer = null;
                     }
+                    activateSlideAtIndex(newIndex);
                 }
             });
         }, options);
@@ -829,9 +950,16 @@
         items.forEach((item) => observer.observe(item));
     }
 
-    // ── ⚡ TIKTOK INFINITE STREAM ENGINE (CONTINUOUS ZERO-WAIT FEEDER) ─────────
+    // ── ⚡ TIKTOK INFINITE STREAM ENGINE (BOUNDED ZERO-WAIT FEEDER) ───────────
     async function loadMoreReels(retryCount = 0) {
-        if (state.isLoadingMore) return;
+        if (state.isLoadingMore || !state.hasMore || !feedContainer) return;
+
+        const existingCount = feedContainer.querySelectorAll('.reel-item').length;
+        if (existingCount >= MAX_MOUNTED_SLIDES) {
+            state.hasMore = false;
+            return;
+        }
+
         state.isLoadingMore = true;
 
         const nextPage = state.currentPage + 1;
@@ -851,78 +979,120 @@
                 if (freshItems.length > 0) {
                     state.currentPage = nextPage;
                     const currentCount = feedContainer.querySelectorAll('.reel-item').length;
-                    const fragment = document.createDocumentFragment();
+                    const remainingSlots = Math.max(0, MAX_MOUNTED_SLIDES - currentCount);
+                    const batch = freshItems.slice(0, remainingSlots);
 
-                    freshItems.forEach((item, idx) => {
+                    if (batch.length === 0) {
+                        state.hasMore = false;
+                        return;
+                    }
+
+                    const fragment = document.createDocumentFragment();
+                    const newElements = [];
+
+                    batch.forEach((item, idx) => {
                         state.seenYtSet.add(item.yt);
                         const newIndex = currentCount + idx;
                         const el = createReelSlideElement(item, newIndex);
                         fragment.appendChild(el);
+                        newElements.push(el);
                     });
 
                     feedContainer.appendChild(fragment);
 
-                    // Observe new items
-                    observeAllReelItems();
-                    state.hasMore = true;
-                } else if (retryCount < 3) {
-                    // Nếu page này trùng lặp, tự động nhảy page tiếp theo để lấy video mới
+                    // Observe ONLY newly appended slide elements
+                    if (observer) {
+                        newElements.forEach((el) => observer.observe(el));
+                    }
+
+                    if (currentCount + newElements.length >= MAX_MOUNTED_SLIDES || data.hasMore === false) {
+                        state.hasMore = false;
+                    } else {
+                        state.hasMore = true;
+                    }
+                } else if (retryCount < 2 && data.hasMore !== false) {
+                    // Nếu page này trùng lặp, thử nhảy tối đa 2 page tiếp theo
                     state.currentPage = nextPage;
                     state.isLoadingMore = false;
                     return loadMoreReels(retryCount + 1);
                 } else {
-                    state.hasMore = true;
+                    state.hasMore = false;
                 }
             } else {
-                state.hasMore = true;
+                state.hasMore = false;
             }
         } catch (err) {
             console.warn('⚠️ [Reels Feed Error]:', err);
-            state.hasMore = true;
+            state.hasMore = false;
         } finally {
             state.isLoadingMore = false;
         }
     }
 
-    // 🔄 Tự động đồng bộ & nạp sẵn video mới ngầm mỗi 45s (TikTok Live Background Feeder)
-    function startTikTokLiveAutoStream() {
-        setInterval(() => {
-            if (document.hidden) return; // Không nạp nếu tab trình duyệt đang ẩn
-            const currentItemCount = feedContainer ? feedContainer.querySelectorAll('.reel-item').length : 0;
-            if (currentItemCount > 0 && !state.isLoadingMore) {
-                loadMoreReels().catch(() => {});
-            }
-        }, 45 * 1000);
-    }
-
     function createReelSlideElement(item, index) {
-        const div = document.createElement('section');
+        const div = document.createElement('div');
         div.className = 'reel-item';
         div.id = `reel-item-${index}`;
-        div.setAttribute('data-index', index);
-        div.setAttribute('data-id', item.id);
-        div.setAttribute('data-yt', item.yt);
-        div.setAttribute('data-title', item.title || item.movieTitle);
-        div.setAttribute('data-movie-title', item.movieTitle);
-        div.setAttribute('data-slug', item.slug);
-        div.setAttribute('data-watch-url', item.watchUrl);
-        div.setAttribute('data-poster', item.poster);
-        div.setAttribute('data-backdrop', item.backdrop || item.poster);
-        div.setAttribute('data-year', item.year);
-        div.setAttribute('data-quality', item.quality);
-        div.setAttribute('data-rating', item.rating);
-        div.setAttribute('data-categories', Array.isArray(item.categories) ? item.categories.join(', ') : (item.categories || 'Phim Hot'));
-        div.setAttribute('data-description', item.description || '');
-        div.setAttribute('data-author', item.author || 'APhim Review');
-        div.setAttribute('data-likes', item.likes || '42.5K');
-        div.setAttribute('data-comments', item.comments || '180');
-        div.setAttribute('data-shares', item.shares || '32');
 
-        const isLiked = state.likedReels.has(item.id);
-        const isSaved = state.savedReels.has(item.id);
+        const itemId = String(item.id || `reel-${index}`);
+        const itemYt = String(item.yt || '');
+        const itemSlug = String(item.slug || '');
+        const rawMovieTitle = String(item.movieTitle || item.title || 'Phim Hot');
+        const rawTitle = String(item.title || rawMovieTitle);
+        const rawOriginTitle = String(item.originTitle || item.movieTitleVn || (itemSlug ? itemSlug.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) : ''));
+        const rawPoster = String(item.poster || (itemYt ? `https://i.ytimg.com/vi/${itemYt}/hqdefault.jpg` : '/android-chrome-192x192.png'));
+        const rawBackdrop = String(item.backdrop || rawPoster);
+        const rawWatchUrl = String(item.watchUrl || `/xem-phim/${itemSlug || 'phim'}/tap-1`);
+        const rawYear = String(item.year || '2026');
+        const rawQuality = String(item.quality || 'Full HD');
+        const rawRating = String(item.rating10 || item.rating || '9.6');
+        const rawCategories = Array.isArray(item.categories) ? item.categories.join(', ') : String(item.categories || 'Phim Hot');
+        const rawDescription = String(item.description || item.title || '');
+        const rawAuthor = String(item.author || 'APhim Review');
+        const rawLikes = String(item.likes || '42.5K');
+        const rawComments = String(item.comments || '180');
+        const rawShares = String(item.shares || '32');
+        const rawDuration = String(item.duration || '--:--');
+        const rawAspect = String(item.aspect || ((state.currentTab === 'reel' || state.currentTab === 'for-you') ? '9:16' : '16:9'));
+
+        div.setAttribute('data-index', String(index));
+        div.setAttribute('data-id', itemId);
+        div.setAttribute('data-yt', itemYt);
+        div.setAttribute('data-title', rawTitle);
+        div.setAttribute('data-movie-title', rawMovieTitle);
+        div.setAttribute('data-origin-title', rawOriginTitle);
+        div.setAttribute('data-slug', itemSlug);
+        div.setAttribute('data-watch-url', rawWatchUrl);
+        div.setAttribute('data-poster', rawPoster);
+        div.setAttribute('data-backdrop', rawBackdrop);
+        div.setAttribute('data-year', rawYear);
+        div.setAttribute('data-quality', rawQuality);
+        div.setAttribute('data-rating', rawRating);
+        div.setAttribute('data-categories', rawCategories);
+        div.setAttribute('data-description', rawDescription);
+        div.setAttribute('data-author', rawAuthor);
+        div.setAttribute('data-likes', rawLikes);
+        div.setAttribute('data-comments', rawComments);
+        div.setAttribute('data-shares', rawShares);
+        div.setAttribute('data-aspect', rawAspect);
+        if (item.videoUrl || item.src) {
+            div.setAttribute('data-video-url', String(item.videoUrl || item.src));
+        }
+
+        const isLiked = state.likedReels.has(itemId);
+        const isSaved = state.savedReels.has(itemId);
+
+        const safeIdJs = escapeJsArg(itemId);
+        const safeSlugJs = escapeJsArg(itemSlug);
+        const safeMovieTitleJs = escapeJsArg(rawMovieTitle);
+        const safeTitleJs = escapeJsArg(rawTitle);
+        const safeMovieTitleAttr = escapeAttr(rawMovieTitle);
+        const safePosterAttr = escapeAttr(rawPoster);
+        const safeWatchUrlAttr = escapeAttr(rawWatchUrl);
+        const safeYtAttr = escapeAttr(itemYt);
 
         div.innerHTML = `
-            <div class="reel-thumb-cover" id="thumb-${index}" style="background-image: url('${item.poster}');"></div>
+            <div class="reel-thumb-cover" id="thumb-${index}" style="background-image: url('${safePosterAttr}');"></div>
             <div class="reel-gradient-overlay"></div>
             <div class="reel-gesture-overlay" onclick="handleReelGestureTap(event, '${index}')">
                 <div class="reel-heart-burst" id="heart-burst-${index}">
@@ -941,58 +1111,58 @@
 
             <!-- Right Action Dock -->
             <div class="reels-actions-bar">
-                <a href="${item.watchUrl}" class="reel-action-btn reel-avatar-btn group" title="Xem phim ${escapeHtml(item.movieTitle)} ngay">
+                <a href="${safeWatchUrlAttr}" class="reel-action-btn reel-avatar-btn group" title="Xem phim ${safeMovieTitleAttr} ngay">
                     <div class="reel-avatar-disc">
-                        <img src="${item.poster}" alt="${escapeHtml(item.movieTitle)}" onerror="this.src='/android-chrome-192x192.png'" />
+                        <img src="${safePosterAttr}" alt="${safeMovieTitleAttr}" data-yt="${safeYtAttr}" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
                     </div>
-                    <div class="reel-avatar-plus-badge reel-avatar-watch-badge" title="Xem phim ${escapeHtml(item.movieTitle)} ngay">
+                    <div class="reel-avatar-plus-badge reel-avatar-watch-badge" title="Xem phim ${safeMovieTitleAttr} ngay">
                         <svg class="w-3 h-3 text-white fill-white ml-0.5" viewBox="0 0 24 24">
                             <path fill="currentColor" d="M8 5v14l11-7z"/>
                         </svg>
                     </div>
                 </a>
 
-                <button class="reel-action-btn btn-like ${isLiked ? 'liked' : ''}" id="btn-like-${index}" onclick="toggleLikeReel('${item.id}', '${index}')" title="Thích video này">
+                <button class="reel-action-btn btn-like ${isLiked ? 'liked' : ''}" id="btn-like-${index}" onclick="toggleLikeReel('${safeIdJs}', '${index}')" title="Thích video này">
                     <div class="action-circle-icon">
                         <svg class="w-7 h-7 like-icon" fill="currentColor" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
                     </div>
-                    <span class="action-label like-count">${item.likes}</span>
+                    <span class="action-label like-count">${escapeHtml(rawLikes)}</span>
                 </button>
 
-                <button class="reel-action-btn btn-comment" onclick="openReelsCommentsDrawer('${item.id}', '${escapeHtml(item.movieTitle)}')" title="Xem và gửi bình luận">
+                <button class="reel-action-btn btn-comment" onclick="openReelsCommentsDrawer('${safeIdJs}', '${safeMovieTitleJs}')" title="Xem và gửi bình luận">
                     <div class="action-circle-icon">
                         <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
                     </div>
-                    <span class="action-label">${item.comments}</span>
+                    <span class="action-label">${escapeHtml(rawComments)}</span>
                 </button>
 
-                <button class="reel-action-btn btn-bookmark ${isSaved ? 'saved' : ''}" onclick="toggleBookmarkReel('${item.id}', '${index}')" title="Lưu lại xem sau">
+                <button class="reel-action-btn btn-bookmark ${isSaved ? 'saved' : ''}" onclick="toggleBookmarkReel('${safeIdJs}', '${index}')" title="Lưu lại xem sau">
                     <div class="action-circle-icon">
                         <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
                     </div>
                     <span class="action-label">Lưu</span>
                 </button>
 
-                <button class="reel-action-btn btn-share" onclick="shareCurrentReel('${item.slug}', '${escapeHtml(item.title)}')" title="Chia sẻ video">
+                <button class="reel-action-btn btn-share" onclick="shareCurrentReel('${safeSlugJs}', '${safeTitleJs}')" title="Chia sẻ video">
                     <div class="action-circle-icon">
                         <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
                     </div>
-                    <span class="action-label">${item.shares}</span>
+                    <span class="action-label">${escapeHtml(rawShares)}</span>
                 </button>
 
                 <button class="reel-action-btn btn-speed" onclick="cyclePlaybackSpeed()" title="Đổi tốc độ phát">
                     <div class="action-circle-icon">
-                        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     </div>
-                    <span class="action-label speed-label-text">1.0x</span>
+                    <span class="action-label speed-label-text">${state.playbackSpeed || 1.0}x</span>
                 </button>
             </div>
 
             <!-- 🎬 BOTTOM FLOATING TRANSLUCENT GLASS MOVIE CARD -->
             <div class="reel-bottom-info">
-                <a href="${item.watchUrl}" class="reel-movie-glass-card" title="Xem phim ${escapeHtml(item.movieTitle)} ngay">
+                <a href="${safeWatchUrlAttr}" class="reel-movie-glass-card" title="Xem phim ${safeMovieTitleAttr} ngay">
                     <div class="reel-card-thumb-wrap">
-                        <img src="${item.poster}" alt="${escapeHtml(item.movieTitle)}" class="reel-card-thumb" data-yt="${item.yt}" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
+                        <img src="${safePosterAttr}" alt="${safeMovieTitleAttr}" class="reel-card-thumb" data-yt="${safeYtAttr}" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
                         <div class="reel-card-thumb-play">
                             <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                         </div>
@@ -1000,20 +1170,33 @@
                     <div class="reel-card-details">
                         <div class="reel-card-row-top">
                             <div class="reel-card-titles-wrap">
-                                <span class="reel-card-name">${escapeHtml(item.movieTitle)}</span>
-                                <span class="reel-card-year">(${item.year || '2026'})</span>
+                                <span class="reel-card-name">${escapeHtml(rawMovieTitle)}</span>
+                                <span class="reel-card-year">(${escapeHtml(rawYear)})</span>
                                 <div class="reel-card-rating-badge">
                                     <svg class="rating-star-icon" viewBox="0 0 24 24" width="12" height="12" fill="#f59e0b"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
-                                    <span>${item.rating || '5.0'}</span>
+                                    <span>${escapeHtml(rawRating)}</span>
                                 </div>
                             </div>
                         </div>
-                        <div class="reel-card-origin">${escapeHtml(item.originTitle || item.movieTitleVn || '')}</div>
+                        <div class="reel-card-origin">${escapeHtml(rawOriginTitle)}</div>
                     </div>
                 </a>
                 <div class="reel-caption-text">
-                    <b class="text-amber-300 font-bold">@${escapeHtml(item.author || 'APhim Review')}:</b> ${escapeHtml(item.description || '')}
+                    <b class="text-amber-300 font-bold">@${escapeHtml(rawAuthor)}:</b> ${escapeHtml(rawDescription)}
                 </div>
+            </div>
+
+            <!-- Scrubber Progress Bar with interactive Drag Thumb -->
+            <div class="reel-controls-bar">
+                <span class="reel-current-time" id="time-current-${index}">00:00</span>
+                <div class="reel-progress-track" id="progress-track-${index}" data-index="${index}" onclick="seekReelProgress(event, '${index}')">
+                    <div class="reel-hover-time" id="hover-time-${index}">00:00</div>
+                    <div class="reel-progress-buffer" id="progress-buffer-${index}"></div>
+                    <div class="reel-progress-fill" id="progress-fill-${index}">
+                        <div class="reel-progress-thumb"></div>
+                    </div>
+                </div>
+                <span class="reel-duration" id="time-duration-${index}">${escapeHtml(rawDuration)}</span>
             </div>
         `;
         return div;
@@ -1040,10 +1223,9 @@
         initSidebarHistoryPreview(); // 📜 Populate count badge & mini last-watched card
         initSmoothSwipePhysics(); // 🚀 TikTok fluid gesture & discrete wheel momentum
         initSpaNavigation(); // ⚡ Seamless SPA navigation preserving Fullscreen / Theater mode
-        startTikTokLiveAutoStream(); // ⚡ Continuous Live Stream Background Auto-Feeder (TikTok Style)
         resetYtLogoShield(); // ⏱️ Start 10s logo shield timer for initial slide
 
-        // 🔊 TỰ ĐỘNG BẬT FULL 100% ÂM THANH KHI VÀO REELS
+        // 🔊 Sync saved volume / mute UI & unlock audio respecting user preference
         ensureFullSound();
         ['click', 'pointerdown', 'touchstart', 'keydown', 'wheel'].forEach(evt => {
             document.addEventListener(evt, ensureFullSound, { once: true, passive: true });
@@ -1067,6 +1249,7 @@
         // Boot Slide 0 Immediately
         const firstItem = feedContainer ? feedContainer.querySelector('.reel-item[data-index="0"]') : null;
         if (firstItem) {
+            firstItem.classList.add('is-active', 'is-near');
             const firstYt = firstItem.getAttribute('data-yt');
             const secondItem = feedContainer.querySelector('.reel-item[data-index="1"]');
             const secondYt = secondItem ? secondItem.getAttribute('data-yt') : null;
@@ -1077,18 +1260,15 @@
             state.videoStartedPlaying = false;
             clearTimeout(state.stallWatchdogTimer);
             state.stallWatchdogTimer = setTimeout(() => {
-                if (state.currentIndex === 0 && !state.videoStartedPlaying) {
+                state.stallWatchdogTimer = null;
+                if (!document.hidden && !state.userPaused && state.currentIndex === 0 && !state.videoStartedPlaying) {
                     console.warn(`[Reels Watchdog] Initial video stalled. Auto-advancing to reel #1...`);
                     window.scrollToNextReel();
                 }
             }, 7500);
 
-            // ⚡ Eager Smooth Reveal for Slide 0
-            setTimeout(() => {
-                if (state.currentIndex === 0) {
-                    revealPlayingVideo(0);
-                }
-            }, 120);
+            // Gentle visual reveal after 1600ms (does NOT disarm stallWatchdogTimer)
+            scheduleGentleVisualReveal(0);
 
             const backdropUrl = firstItem.getAttribute('data-backdrop') || firstItem.getAttribute('data-poster');
             const ambientEl = document.getElementById('reels-ambient-backdrop');
@@ -1096,9 +1276,94 @@
                 ambientEl.style.backgroundImage = `url('${backdropUrl}')`;
             }
         }
+    });
 
-        if (window.lucide) {
-            window.lucide.createIcons();
+    // ── 🛡️ Full BFCache-Safe Lifecycle & Background Audio Protection ──────────
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            stopCurrentPlaybackImmediately();
+            clearAllReelsTimers();
+        } else {
+            if (!state.userPaused && state.videoStartedPlaying) {
+                if (state.currentEngine === 'native') {
+                    const activeVideo = document.getElementById(state.nativePlayers[state.activeHostKey]?.videoId);
+                    if (activeVideo) {
+                        applyActiveAudioSettings();
+                        activeVideo.play().then(() => { state.isPlaying = true; }).catch(() => {});
+                    }
+                } else {
+                    const activeIfr = getActiveIframe();
+                    if (activeIfr) {
+                        applyActiveAudioSettings(activeIfr);
+                        sendCmd(activeIfr, 'playVideo');
+                        state.isPlaying = true;
+                    }
+                }
+            }
+        }
+    });
+
+    window.addEventListener('pagehide', (e) => {
+        stopCurrentPlaybackImmediately();
+        clearAllReelsTimers();
+        if (typeof detachScrubTouchListenersFn === 'function') {
+            detachScrubTouchListenersFn();
+        }
+        if (sidebarAbortController) {
+            try { sidebarAbortController.abort(); } catch (_) {}
+            sidebarAbortController = null;
+        }
+        if (!e.persisted) {
+            // Hard exit: clear both A/B YouTube iframes and disconnect observer so zero zombie decoders survive
+            ['a', 'b'].forEach((k) => {
+                const p = state.players[k];
+                const host = document.getElementById(p.hostId);
+                const ifr = p.fr || (host ? host.querySelector('iframe') : null);
+                if (ifr) {
+                    try { ifr.src = 'about:blank'; } catch (_) {}
+                }
+                p.ready = false;
+                p.ytId = null;
+                p.fr = null;
+            });
+            document.querySelectorAll('.reels-native-player-host video').forEach((v) => {
+                try {
+                    v.pause();
+                    if (v.getAttribute('src')) {
+                        v.removeAttribute('src');
+                        v.load();
+                    }
+                } catch (_) {}
+            });
+            if (observer) {
+                observer.disconnect();
+                observer = null;
+            }
+        }
+    });
+
+    window.addEventListener('pageshow', (e) => {
+        state.isTabSwitching = false;
+        wheelLocked = false;
+        swipeDebounceLocked = false;
+        isScrubbing = false;
+        _isAspectTransitioning = false;
+        _isFsTransitioning = false;
+        if (typeof detachScrubTouchListenersFn === 'function') {
+            detachScrubTouchListenersFn();
+        }
+        document.body.classList.remove('page-exiting');
+
+        if (e.persisted) {
+            if (!observer && feedContainer) {
+                initIntersectionObserver();
+            }
+            if (typeof syncPlayerHostsPosition === 'function') {
+                syncPlayerHostsPosition();
+            }
+            if (!document.hidden && !state.userPaused && feedContainer) {
+                playReelAtIndex(state.currentIndex);
+            }
         }
     });
 
@@ -1143,13 +1408,15 @@
     }
 
 
-    // ── 🔄 Toggle Landscape 16:9 / Vertical 9:16 (Xoay Nằm Ngang / Đứng Dọc - Zero Jank GPU) ──
-    let _isAspectTransitioning = false;
-
+    // ── 🔄 Toggle Landscape 16:9 / Vertical 9:16 / Cover / Rotate 90° (Zero Jank GPU) ──
     window.toggleAspectMode = function () {
         if (_isAspectTransitioning) return;
         _isAspectTransitioning = true;
-        setTimeout(() => { _isAspectTransitioning = false; }, 360);
+        clearTimeout(aspectTransitionTimer);
+        aspectTransitionTimer = setTimeout(() => {
+            _isAspectTransitioning = false;
+            aspectTransitionTimer = null;
+        }, 360);
 
         const aspectBtn = document.getElementById('reels-aspect-btn');
         if (aspectBtn) {
@@ -1161,8 +1428,9 @@
             }, 560);
         }
 
-        const isLandscape = document.body.classList.contains('reels-cinema-mode') || 
-                            (document.querySelector('.reels-viewport') && document.querySelector('.reels-viewport').classList.contains('mode-16-9'));
+        const vp = document.querySelector('.reels-viewport');
+        const isLandscape = document.body.classList.contains('reels-cinema-mode') ||
+                            (vp && (vp.classList.contains('mode-16-9') || vp.classList.contains('mode-rotate-90')));
         
         requestAnimationFrame(() => {
             if (isLandscape) {
@@ -1179,38 +1447,65 @@
         if (!viewport) return;
 
         const isCinema = (mode === 'mode-16-9' || mode === 'cinema' || mode === '16:9');
+        const isVertical = (mode === 'mode-cover' || mode === 'vertical' || mode === '9:16');
+        const isRotate = (mode === 'mode-rotate-90' || mode === 'rotate');
 
         requestAnimationFrame(() => {
-            viewport.classList.remove('mode-cover', 'mode-rotate-90');
-            
+            viewport.classList.remove('mode-16-9', 'mode-cover', 'mode-rotate-90');
+            document.body.classList.remove('reels-cinema-mode');
+
+            let activePillMode = 'cinema';
+            let labelText = 'Mặc định';
+
             if (isCinema) {
+                currentAspectIndex = 1;
                 viewport.classList.add('mode-16-9');
                 document.body.classList.add('reels-cinema-mode');
+                activePillMode = 'cinema';
+                labelText = 'Chuẩn Rạp 16:9';
                 if (aspectBtn) {
                     aspectBtn.classList.add('is-active');
                     aspectBtn.style.color = '#f59e0b';
                 }
                 showToast('🎬 Đã xoay ngang màn hình 16:9 (Nhấn 🔄 hoặc ESC để quay lại)', 'info', 1800);
-            } else {
-                viewport.classList.remove('mode-16-9');
-                document.body.classList.remove('reels-cinema-mode');
+            } else if (isVertical) {
+                currentAspectIndex = 2;
+                viewport.classList.add('mode-cover');
+                activePillMode = 'vertical';
+                labelText = 'Dọc 9:16';
                 if (aspectBtn) {
                     aspectBtn.classList.remove('is-active');
                     aspectBtn.style.color = '';
                 }
-                showToast('📱 Đã chuyển về chế độ dọc 9:16', 'info', 1500);
+                showToast('📱 Đã chuyển về chế độ dọc 9:16 toàn màn hình', 'info', 1500);
+            } else if (isRotate) {
+                currentAspectIndex = 3;
+                viewport.classList.add('mode-rotate-90');
+                activePillMode = 'rotate';
+                labelText = 'Xoay Ngang 90°';
+                if (aspectBtn) {
+                    aspectBtn.classList.add('is-active');
+                    aspectBtn.style.color = '#f59e0b';
+                }
+                showToast('🔄 Đã xoay ngang màn hình 90° (Nhấn ESC để quay lại)', 'info', 1800);
+            } else {
+                currentAspectIndex = 0;
+                activePillMode = 'cinema';
+                labelText = 'Chuẩn Rạp 16:9';
+                if (aspectBtn) {
+                    aspectBtn.classList.remove('is-active');
+                    aspectBtn.style.color = '';
+                }
+                showToast('📱 Đã trở về khung hình mặc định', 'info', 1500);
             }
 
             // Sync options sheet UI
             const aspectValEl = document.getElementById('sheet-aspect-val');
             if (aspectValEl) {
-                aspectValEl.textContent = isCinema ? 'Ngang 16:9' : 'Dọc 9:16';
+                aspectValEl.textContent = labelText;
             }
             document.querySelectorAll('.sheet-pill-btn[data-aspect]').forEach((btn) => {
-                const btnMode = btn.dataset.aspect;
-                const isActive = (btnMode === 'cinema' && isCinema) ||
-                                 (btnMode === 'vertical' && !isCinema);
-                btn.classList.toggle('active', !!isActive);
+                btn.classList.toggle('active', btn.dataset.aspect === activePillMode);
             });
         });
     };
@@ -1258,17 +1553,33 @@
         if (!item) return;
 
         state.userInteracted = true;
-        ensureFullSound();
 
         const indicator = item.querySelector('.reel-play-indicator');
-        if (!state.isPlaying || (indicator && !indicator.classList.contains('hidden'))) {
-            if (activeIframe) sendCmd(activeIframe, 'playVideo');
+        const shouldPlay = !state.isPlaying || (indicator && !indicator.classList.contains('hidden'));
+
+        if (shouldPlay) {
+            // Respect user's mute & saved volume state — never force unmute or blast volume to 100%
+            if (state.currentEngine === 'native') {
+                const activeVideo = document.getElementById(state.nativePlayers[state.activeHostKey]?.videoId);
+                if (activeVideo) {
+                    applyActiveAudioSettings();
+                    activeVideo.play().catch(() => {});
+                }
+            } else if (activeIframe) {
+                applyActiveAudioSettings(activeIframe);
+                sendCmd(activeIframe, 'playVideo');
+            }
             state.isPlaying = true;
             state.userPaused = false;
-            revealPlayingVideo(index);
+            revealVideoVisually(index);
             if (indicator) indicator.classList.add('hidden');
         } else {
-            if (activeIframe) sendCmd(activeIframe, 'pauseVideo');
+            if (state.currentEngine === 'native') {
+                const activeVideo = document.getElementById(state.nativePlayers[state.activeHostKey]?.videoId);
+                if (activeVideo) activeVideo.pause();
+            } else if (activeIframe) {
+                sendCmd(activeIframe, 'pauseVideo');
+            }
             state.isPlaying = false;
             state.userPaused = true;
             // Show pause icon briefly then auto-hide after 700ms
@@ -1282,62 +1593,83 @@
         }
     }
 
-    // ── Sound & Volume Engine (Image 2: Vertical Volume Slider) ────────────────
+    // ── Sound & Volume Engine (Respects User Saved Volume & Mute State) ────────
+    function applyActiveAudioSettings(targetIfr) {
+        const ifr = targetIfr || getActiveIframe();
+        const vol = (typeof state.volume === 'number' && !isNaN(state.volume)) ? state.volume : 85;
+        const shouldMute = !!(state.isMuted || vol === 0);
+
+        if (state.currentEngine === 'native') {
+            const activeVideo = document.getElementById(state.nativePlayers[state.activeHostKey]?.videoId);
+            if (activeVideo) {
+                activeVideo.muted = shouldMute;
+                activeVideo.volume = shouldMute ? 0 : (vol / 100);
+            }
+        }
+        if (ifr) {
+            if (shouldMute) {
+                sendCmd(ifr, 'mute');
+                sendCmd(ifr, 'setVolume', [0]);
+            } else {
+                sendCmd(ifr, 'unMute');
+                sendCmd(ifr, 'setVolume', [vol]);
+            }
+        }
+    }
+
     function ensureFullSound() {
-        state.isMuted = false;
         state.userInteracted = true;
-        state.volume = 100;
-        localStorage.setItem('aphim_reels_unmuted', 'true');
-        localStorage.setItem('aphim_reels_volume', '100');
         updateMuteButtonUI();
         document.querySelectorAll('.reels-sound-prompt').forEach((el) => el.classList.add('hidden'));
 
+        const vol = (typeof state.volume === 'number' && !isNaN(state.volume)) ? state.volume : 85;
+        const displayVol = state.isMuted ? 0 : vol;
         const fill = document.getElementById('reels-volume-fill');
         const label = document.getElementById('reels-volume-label');
-        if (fill) fill.style.height = '100%';
-        if (label) label.textContent = '100%';
+        if (fill) fill.style.height = `${displayVol}%`;
+        if (label) label.textContent = `${displayVol}%`;
 
-        const activeIframe = getActiveIframe();
-        if (activeIframe) {
-            sendCmd(activeIframe, 'unMute');
-            sendCmd(activeIframe, 'setVolume', [100]);
-        }
+        applyActiveAudioSettings();
     }
     window.ensureFullSound = ensureFullSound;
 
     window.unlockSoundAndPlay = function () {
+        const restoreVol = (state.volume > 0) ? state.volume : (state.prevVolume > 0 ? state.prevVolume : 85);
+        state.isMuted = false;
+        state.volume = restoreVol;
+        state.userInteracted = true;
+        try {
+            localStorage.setItem('aphim_reels_unmuted', 'true');
+            localStorage.setItem('aphim_reels_volume', String(restoreVol));
+        } catch (_) {}
         ensureFullSound();
         const activeIframe = getActiveIframe();
         if (activeIframe) {
             sendCmd(activeIframe, 'playVideo');
         }
-        revealPlayingVideo(state.currentIndex);
+        revealVideoVisually(state.currentIndex);
     };
 
     window.setReelVolume = function (vol) {
         state.volume = Math.max(0, Math.min(100, Math.round(vol)));
-        localStorage.setItem('aphim_reels_volume', state.volume);
+        try { localStorage.setItem('aphim_reels_volume', String(state.volume)); } catch (_) {}
 
         const fill = document.getElementById('reels-volume-fill');
         const label = document.getElementById('reels-volume-label');
         if (fill) fill.style.height = `${state.volume}%`;
         if (label) label.textContent = `${state.volume}%`;
 
-        const activeIframe = getActiveIframe();
         if (state.volume === 0) {
             state.isMuted = true;
-            localStorage.setItem('aphim_reels_unmuted', 'false');
-            if (activeIframe) sendCmd(activeIframe, 'mute');
+            try { localStorage.setItem('aphim_reels_unmuted', 'false'); } catch (_) {}
         } else {
+            state.prevVolume = state.volume;
             state.isMuted = false;
             state.userInteracted = true;
-            localStorage.setItem('aphim_reels_unmuted', 'true');
+            try { localStorage.setItem('aphim_reels_unmuted', 'true'); } catch (_) {}
             document.querySelectorAll('.reels-sound-prompt').forEach((el) => el.classList.add('hidden'));
-            if (activeIframe) {
-                sendCmd(activeIframe, 'unMute');
-                sendCmd(activeIframe, 'setVolume', [state.volume]);
-            }
         }
+        applyActiveAudioSettings();
         updateMuteButtonUI();
     };
 
@@ -1346,14 +1678,14 @@
         state.userInteracted = true;
 
         if (state.isMuted || state.volume === 0) {
-            const restoreVol = state.prevVolume > 0 ? state.prevVolume : 100;
+            const restoreVol = state.prevVolume > 0 ? state.prevVolume : 85;
             state.isMuted = false;
-            localStorage.setItem('aphim_reels_unmuted', 'true');
+            try { localStorage.setItem('aphim_reels_unmuted', 'true'); } catch (_) {}
             window.setReelVolume(restoreVol);
         } else {
             state.prevVolume = state.volume;
             state.isMuted = true;
-            localStorage.setItem('aphim_reels_unmuted', 'false');
+            try { localStorage.setItem('aphim_reels_unmuted', 'false'); } catch (_) {}
             window.setReelVolume(0);
         }
     };
@@ -1469,7 +1801,7 @@
             scheduleHideCapsule();
         }, { passive: false });
 
-        const initVol = state.volume !== undefined ? state.volume : 100;
+        const initVol = state.isMuted ? 0 : (state.volume !== undefined ? state.volume : 85);
         const fill = document.getElementById('reels-volume-fill');
         const label = document.getElementById('reels-volume-label');
         if (fill) fill.style.height = `${initVol}%`;
@@ -1625,6 +1957,7 @@
     let isScrubbing = false;
     let activeScrubIndex = null;
     let activeScrubTrack = null;
+    let cachedScrubRect = null;
     let lastScrubPercent = 0;
     // ⏱️ Seek Guard: after a manual seekTo, block infoDelivery from resetting
     // the progress fill for 2.5s — YouTube takes time to actually process the seek
@@ -1643,11 +1976,9 @@
         return null;
     }
 
-    let scrubRaf = null;
-
     function applyScrub(e, commit = false) {
         if (!activeScrubTrack) return;
-        const rect = activeScrubTrack.getBoundingClientRect();
+        const rect = cachedScrubRect || activeScrubTrack.getBoundingClientRect();
         if (!rect || rect.width <= 0) return;
 
         const clientX = getEventClientX(e);
@@ -1661,6 +1992,7 @@
 
         if (scrubRaf) cancelAnimationFrame(scrubRaf);
         scrubRaf = requestAnimationFrame(() => {
+            scrubRaf = null;
             const fill = document.getElementById(`progress-fill-${targetIndex}`);
 
             if (commit) {
@@ -1718,11 +2050,21 @@
         if (e && e.stopPropagation) e.stopPropagation();
         activeScrubIndex = (index !== undefined) ? index : state.currentIndex;
         activeScrubTrack = e.currentTarget || (e.target ? e.target.closest('.reel-progress-track') : null);
+        cachedScrubRect = activeScrubTrack ? activeScrubTrack.getBoundingClientRect() : null;
         applyScrub(e, true);
+        cachedScrubRect = null;
     };
     window.handleProgressBarClick = window.seekReelProgress;
 
     function initReelsScrubber() {
+        let hoverTrackEl = null;
+        let cachedHoverRect = null;
+
+        window.addEventListener('resize', () => {
+            cachedHoverRect = null;
+            cachedScrubRect = null;
+        }, { passive: true });
+
         // Desktop Mousedown & Click
         document.addEventListener('mousedown', (e) => {
             const track = e.target.closest('.reel-progress-track');
@@ -1731,6 +2073,7 @@
             if (typeof e.button === 'number' && e.button !== 0) return;
             isScrubbing = true;
             activeScrubTrack = track;
+            cachedScrubRect = track.getBoundingClientRect();
             const reelItem = track.closest('.reel-item');
             activeScrubIndex = reelItem ? reelItem.getAttribute('data-index') : state.currentIndex;
             track.classList.add('scrubbing', 'is-scrubbing');
@@ -1746,16 +2089,21 @@
                     activeScrubTrack.classList.remove('scrubbing', 'is-scrubbing');
                     activeScrubTrack = null;
                 }
+                cachedScrubRect = null;
             }
 
             if (isScrubbing) {
-                // ✅ Drag-scrubbing: fill follows cursor ONLY when user is actively pressing & dragging
+                // ✅ Drag-scrubbing: uses cachedScrubRect (zero layout thrash per pixel)
                 applyScrub(e, false);
             } else {
-                // 👁️ Hover only: show time tooltip WITHOUT moving the fill or seeking
-                const track = e.target.closest('.reel-progress-track');
+                // 👁️ Hover only: cache rect per track so mousemove never triggers per-pixel reflow
+                const track = e.target && e.target.closest ? e.target.closest('.reel-progress-track') : null;
                 if (track) {
-                    const rect = track.getBoundingClientRect();
+                    if (track !== hoverTrackEl || !cachedHoverRect) {
+                        hoverTrackEl = track;
+                        cachedHoverRect = track.getBoundingClientRect();
+                    }
+                    const rect = cachedHoverRect;
                     if (!rect || rect.width <= 0) return;
                     const percent = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
                     const reelItem = track.closest('.reel-item');
@@ -1767,6 +2115,9 @@
                         hoverEl.textContent = formatReelTime(hoverSec, durSec);
                         hoverEl.style.left = `${percent * 100}%`;
                     }
+                } else if (hoverTrackEl) {
+                    hoverTrackEl = null;
+                    cachedHoverRect = null;
                 }
             }
         });
@@ -1778,49 +2129,59 @@
                 if (track) track.classList.remove('scrubbing', 'is-scrubbing');
                 applyScrub(e, true);
                 activeScrubTrack = null;
+                cachedScrubRect = null;
             }
         });
 
-        // Mobile Touch Scrubbing with Zero Jitter
+        // Mobile Touch Scrubbing: passive delegated touchstart, dynamic non-passive touchmove ONLY while actively scrubbing
+        function onScrubTouchMove(e) {
+            if (!isScrubbing) return;
+            if (e.cancelable) e.preventDefault();
+            applyScrub(e, false);
+        }
+
+        function detachScrubTouchListeners() {
+            window.removeEventListener('touchmove', onScrubTouchMove);
+            window.removeEventListener('touchend', onScrubTouchEnd);
+            window.removeEventListener('touchcancel', onScrubTouchCancel);
+            isScrubbing = false;
+            if (activeScrubTrack) {
+                activeScrubTrack.classList.remove('scrubbing', 'is-scrubbing');
+                activeScrubTrack = null;
+            }
+            cachedScrubRect = null;
+        }
+        detachScrubTouchListenersFn = detachScrubTouchListeners;
+
+        function onScrubTouchEnd(e) {
+            if (isScrubbing) {
+                applyScrub(e, true);
+            }
+            detachScrubTouchListeners();
+        }
+
+        function onScrubTouchCancel() {
+            detachScrubTouchListeners();
+        }
+
         document.addEventListener('touchstart', (e) => {
-            const track = e.target.closest('.reel-progress-track');
+            const track = e.target && e.target.closest ? e.target.closest('.reel-progress-track') : null;
             if (!track) return;
             isScrubbing = true;
             activeScrubTrack = track;
+            cachedScrubRect = track.getBoundingClientRect();
             const reelItem = track.closest('.reel-item');
             activeScrubIndex = reelItem ? reelItem.getAttribute('data-index') : state.currentIndex;
             track.classList.add('scrubbing', 'is-scrubbing');
             applyScrub(e, false);
-        }, { passive: false });
 
-        window.addEventListener('touchmove', (e) => {
-            if (isScrubbing) {
-                if (e.cancelable) e.preventDefault();
-                applyScrub(e, false);
-            }
-        }, { passive: false });
-
-        window.addEventListener('touchend', (e) => {
-            if (isScrubbing) {
-                isScrubbing = false;
-                const track = activeScrubTrack;
-                if (track) track.classList.remove('scrubbing', 'is-scrubbing');
-                applyScrub(e, true);
-                activeScrubTrack = null;
-            }
-        });
-
-        window.addEventListener('touchcancel', () => {
-            if (isScrubbing) {
-                isScrubbing = false;
-                if (activeScrubTrack) activeScrubTrack.classList.remove('scrubbing', 'is-scrubbing');
-                activeScrubTrack = null;
-            }
-        });
+            window.addEventListener('touchmove', onScrubTouchMove, { passive: false });
+            window.addEventListener('touchend', onScrubTouchEnd, { passive: true });
+            window.addEventListener('touchcancel', onScrubTouchCancel, { passive: true });
+        }, { passive: true });
     }
 
     // ── YouTube PostMessage Event Listener (State Changes & Live Progress) ────
-    let progressRaf = null; // Single RAF token for batching all progress DOM updates
     window.addEventListener('message', function (e) {
         if (!e.data) return;
         let data;
@@ -2008,11 +2369,9 @@
             triggerDoubleTapHeart(index);
         }
 
-        localStorage.setItem('aphim_reels_liked', JSON.stringify(Array.from(state.likedReels)));
-
-        fetch(`/api/reels/like/${encodeURIComponent(id)}?action=${state.likedReels.has(id) ? 'like' : 'unlike'}`, {
-            method: 'POST'
-        }).catch(() => {});
+        try {
+            localStorage.setItem('aphim_reels_liked', JSON.stringify(Array.from(state.likedReels)));
+        } catch (_) {}
     };
 
     window.toggleBookmarkReel = function (id, index) {
@@ -2306,7 +2665,7 @@
                             </svg>
                             <span class="like-count">${c.likes}</span>
                         </button>
-                        <button type="button" class="comment-reply-action-btn" onclick="replyToCommentAuthor('${escapeHtml(c.author)}')" title="Trả lời bình luận này">
+                        <button type="button" class="comment-reply-action-btn" onclick="replyToCommentAuthor('${escapeJsArg(c.author)}')" title="Trả lời bình luận này">
                             <svg class="comment-reply-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                                 <polyline points="9 17 4 12 9 7"></polyline>
                                 <path d="M20 18v-2a4 4 0 0 0-4-4H4"></path>
@@ -2565,7 +2924,6 @@
     });
 
     // ── Search Spotlight Modal ──────────────────────────────────────────────────
-    let searchDebounceTimer = null;
     let initialTrendingSearchHtml = null;
 
     window.openReelsSearchModal = function () {
@@ -2646,7 +3004,7 @@
 
                 if (data.success && data.items && data.items.length > 0) {
                     resultsList.innerHTML = data.items.map((item, idx) => `
-                        <div class="search-result-card" onclick="filterReelsByQuery('${escapeHtml(item.name)}')">
+                        <div class="search-result-card" onclick="filterReelsByQuery('${escapeJsArg(item.name)}')">
                             <div class="search-card-thumb-wrap">
                                 <img src="${item.poster}" class="search-card-thumb" alt="${escapeHtml(item.name)}" onerror="this.src='/android-chrome-192x192.png';" />
                                 <span class="search-card-rank-badge rank-${idx + 1}">#${idx + 1}</span>
@@ -2745,9 +3103,12 @@
                     break;
 
                 case 'Escape':
-                    if (document.body.classList.contains('reels-cinema-mode')) {
-                        window.applyAspectMode('standard');
-                        return;
+                    {
+                        const vpEsc = document.querySelector('.reels-viewport');
+                        if (document.body.classList.contains('reels-cinema-mode') || (vpEsc && vpEsc.classList.contains('mode-rotate-90'))) {
+                            window.applyAspectMode('standard');
+                            return;
+                        }
                     }
                     if (document.body.classList.contains('reels-theater-mode')) {
                         window.toggleReelsFullscreen();
@@ -2772,13 +3133,15 @@
     };
 
     // ── 🖥️ Desktop Theater / Fullscreen Mode Engine (Zero-Jank 60FPS Morphing) ──
-    let _isFsTransitioning = false;
-
     window.toggleReelsFullscreen = function (e, forceState = null) {
         if (e && e.stopPropagation) e.stopPropagation();
         if (_isFsTransitioning) return;
         _isFsTransitioning = true;
-        setTimeout(() => { _isFsTransitioning = false; }, 380);
+        clearTimeout(fsTransitionTimer);
+        fsTransitionTimer = setTimeout(() => {
+            _isFsTransitioning = false;
+            fsTransitionTimer = null;
+        }, 380);
         
         const fsBtn = document.getElementById('reels-fullscreen-btn');
         const iconSvg = document.getElementById('reels-fullscreen-icon');
@@ -2829,7 +3192,6 @@
     });
 
     // ── 📱 Synchronize Video Player Host with Mobile Touch Scroll (1:1 Unified Fluidity) ──
-    let isSyncingTransform = false;
     function syncPlayerHostsPosition() {
         if (!feedContainer) return;
 
@@ -2893,6 +3255,13 @@
         const targetIdx = Math.max(0, Math.min(index, totalItems - 1));
         const item = document.getElementById(`reel-item-${targetIdx}`) || feedContainer.querySelector(`.reel-item[data-index="${targetIdx}"]`);
         if (item) {
+            programmaticScrollTarget = targetIdx;
+            clearTimeout(programmaticScrollTimer);
+            programmaticScrollTimer = setTimeout(() => {
+                programmaticScrollTarget = null;
+                programmaticScrollTimer = null;
+            }, 650);
+
             feedContainer.scrollTo({
                 top: item.offsetTop,
                 behavior: 'smooth'
@@ -2917,6 +3286,10 @@
                 playReelAtIndex(targetIdx);
                 syncPlayerHostsPosition();
             }
+
+            if (targetIdx >= totalItems - 4 && !state.isLoadingMore && state.hasMore) {
+                loadMoreReels();
+            }
         }
     };
 
@@ -2928,7 +3301,7 @@
         window.scrollToReelIndex(Math.max(0, state.currentIndex - 1));
     };
 
-    // ── 🚀 TikTok-Grade Fluid Touch Gestures & Discrete Wheel Momentum Engine ────
+    // ── 🚀 TikTok-Grade Native Scroll-Snap & Discrete Desktop Wheel Engine ────
     function initSmoothSwipePhysics() {
         if (!feedContainer) return;
 
@@ -2946,7 +3319,6 @@
         }
 
         // 1. Desktop Wheel Controller: One distinct wheel roll = exactly one slide snap
-        let wheelLocked = false;
         feedContainer.addEventListener('wheel', (e) => {
             if (isScrubbing || isAnyOverlayOpen(e)) return;
 
@@ -2965,103 +3337,51 @@
                 window.scrollToPrevReel();
             }
 
-            setTimeout(() => {
+            clearTimeout(wheelLockTimer);
+            wheelLockTimer = setTimeout(() => {
                 wheelLocked = false;
+                wheelLockTimer = null;
             }, 180);
         }, { passive: false });
 
-        // 2. 📱 Continuous Real-Time Scroll Synchronizer for 120Hz Hardware Motion
+        // 2. 📱 Native CSS scroll-snap-type: y mandatory owns mobile touch physics (zero double-skip, zero touchmove mute flood)
+        function syncSnappedSlideFromScroll() {
+            if (!feedContainer || isScrubbing) return;
+            const itemHeight = feedContainer.clientHeight || window.innerHeight;
+            if (!itemHeight || itemHeight <= 0) return;
+            const snappedIdx = Math.round(feedContainer.scrollTop / itemHeight);
+            programmaticScrollTarget = null;
+            clearTimeout(programmaticScrollTimer);
+            programmaticScrollTimer = null;
+            activateSlideAtIndex(snappedIdx);
+            syncPlayerHostsPosition();
+        }
+
         feedContainer.addEventListener('scroll', () => {
             if (!isSyncingTransform) {
                 isSyncingTransform = true;
-                requestAnimationFrame(() => {
+                scrollSyncRaf = requestAnimationFrame(() => {
+                    scrollSyncRaf = null;
                     syncPlayerHostsPosition();
                     isSyncingTransform = false;
                 });
             }
+            // Debounced settle sync complements IntersectionObserver for fast native flicks
+            clearTimeout(scrollSyncTimer);
+            scrollSyncTimer = setTimeout(() => {
+                scrollSyncTimer = null;
+                syncSnappedSlideFromScroll();
+            }, 140);
         }, { passive: true });
 
-        // 3. 📱 Mobile Touch Gesture Engine (Ultra-Smooth Fluid Swipe Snap like TikTok App)
-        let touchStartY = 0;
-        let touchStartX = 0;
-        let touchStartTime = 0;
-        let isTouchActive = false;
-        let swipeDebounceLocked = false;
-
-        feedContainer.addEventListener('touchstart', (e) => {
-            if (isScrubbing || swipeDebounceLocked || !e.touches || e.touches.length === 0 || isAnyOverlayOpen(e)) {
-                isTouchActive = false;
-                return;
-            }
-
-            const touch = e.touches[0];
-            touchStartY = touch.clientY;
-            touchStartX = touch.clientX;
-            touchStartTime = Date.now();
-            isTouchActive = true;
-        }, { passive: true });
-
-        feedContainer.addEventListener('touchmove', (e) => {
-            if (!isTouchActive || isScrubbing || !e.touches || e.touches.length === 0 || isAnyOverlayOpen(e)) {
-                isTouchActive = false;
-                return;
-            }
-            const touch = e.touches[0];
-            const deltaX = Math.abs(touch.clientX - touchStartX);
-            const deltaY = Math.abs(touch.clientY - touchStartY);
-
-            // If user gesture is clearly horizontal, disengage vertical swipe assist
-            if (deltaX > deltaY && deltaX > 25) {
-                isTouchActive = false;
-            } else if (deltaY > 18 && deltaY > deltaX) {
-                // 🔇 Instant mute active video when deliberate vertical swipe begins
-                const curIfr = getActiveIframe();
-                if (curIfr) {
-                    sendCmd(curIfr, 'mute');
-                    sendCmd(curIfr, 'setVolume', [0]);
-                }
-            }
-        }, { passive: true });
-
-        feedContainer.addEventListener('touchend', (e) => {
-            if (!isTouchActive || isScrubbing || swipeDebounceLocked || !e.changedTouches || e.changedTouches.length === 0 || isAnyOverlayOpen(e)) {
-                isTouchActive = false;
-                return;
-            }
-            isTouchActive = false;
-
-            const touch = e.changedTouches[0];
-            const deltaY = touch.clientY - touchStartY;
-            const deltaX = Math.abs(touch.clientX - touchStartX);
-            const deltaTime = Math.max(1, Date.now() - touchStartTime);
-            const velocity = Math.abs(deltaY) / deltaTime; // px/ms
-
-            // Ensure vertical movement is dominant
-            if (Math.abs(deltaY) < deltaX * 1.1) return;
-
-            // 🚀 Nhạy & Mượt như TikTok: Nhận diện vuốt nhanh (flick > 0.20 px/ms) hoặc kéo vừa (> 40px)
-            const minSwipeDist = Math.min(42, window.innerHeight * 0.08);
-            const isFlick = velocity > 0.20 && Math.abs(deltaY) > 25;
-            const isDrag = Math.abs(deltaY) > minSwipeDist;
-
-            if (isFlick || isDrag) {
-                swipeDebounceLocked = true;
-                // 🔇 Ngắt âm thanh lập tức khi bắt đầu chuyển slide
-                stopCurrentPlaybackImmediately();
-                if (deltaY < 0) {
-                    window.scrollToNextReel();
-                } else {
-                    window.scrollToPrevReel();
-                }
-
-                setTimeout(() => {
-                    swipeDebounceLocked = false;
-                }, 200);
-            }
-        }, { passive: true });
+        if ('onscrollend' in window) {
+            feedContainer.addEventListener('scrollend', () => {
+                clearTimeout(scrollSyncTimer);
+                scrollSyncTimer = null;
+                syncSnappedSlideFromScroll();
+            }, { passive: true });
+        }
     }
-
-    let toastTimeout = null;
 
     function showToast(msg, customType = null, durationOverride = null) {
         const toast = document.getElementById('reels-toast');
@@ -3146,15 +3466,32 @@
 
     function escapeHtml(text) {
         const div = document.createElement('div');
-        div.textContent = text;
+        div.textContent = text == null ? '' : String(text);
         return div.innerHTML;
     }
 
-    // ── Direct Sidebar Search & Live Floating Dropdown Handler ──────────────────
+    function escapeAttr(text) {
+        return String(text == null ? '' : text)
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    function escapeJsArg(text) {
+        return String(text == null ? '' : text)
+            .replace(/\\/g, '\\\\')
+            .replace(/'/g, "\\'")
+            .replace(/\r/g, '\\r')
+            .replace(/\n/g, '\\n')
+            .replace(/</g, '\\u003c')
+            .replace(/>/g, '\\u003e')
+            .replace(/"/g, '&quot;');
+    }
+
     // ── Direct Sidebar Search & Live Floating Dropdown Handler (Ultra-Fast 0ms Recognition) ──
     const sidebarSuggestCache = new Map();
-    let sidebarSuggestTimer = null;
-    let sidebarAbortController = null;
     let sidebarNavIndex = -1;
 
     // Chuẩn hóa và xóa dấu tiếng Việt siêu tốc
@@ -3360,7 +3697,27 @@
             `;
         }
 
-        // ⚡ BƯỚC 2: TRUY VẤN MỞ RỘNG SERVER (Debounce 60ms)
+        // ⚡ BƯỚC 2: TRUY VẤN MỞ RỘNG SERVER (Debounce 250ms, tối thiểu 2 ký tự)
+        clearTimeout(sidebarSuggestTimer);
+        sidebarSuggestTimer = null;
+
+        if (cleanVal.length < 2) {
+            if (sidebarAbortController) {
+                try { sidebarAbortController.abort(); } catch (_) {}
+                sidebarAbortController = null;
+            }
+            if (instantMatches.length === 0) {
+                if (badgeEl) badgeEl.textContent = 'Nhập thêm';
+                listEl.innerHTML = `
+                    <div class="sidebar-dropdown-empty">
+                        <div class="text-xs text-gray-400">Nhập ít nhất 2 ký tự để tìm kiếm nhanh</div>
+                    </div>
+                `;
+                if (footerEl) footerEl.classList.remove('hidden');
+            }
+            return;
+        }
+
         const normKey = removeVietnameseTones(cleanVal);
         if (sidebarSuggestCache.has(normKey)) {
             const cachedItems = sidebarSuggestCache.get(normKey);
@@ -3368,8 +3725,8 @@
             return;
         }
 
-        clearTimeout(sidebarSuggestTimer);
         sidebarSuggestTimer = setTimeout(async () => {
+            sidebarSuggestTimer = null;
             if (sidebarAbortController) {
                 try { sidebarAbortController.abort(); } catch (e) {}
             }
@@ -3404,7 +3761,7 @@
             } catch (err) {
                 if (err.name === 'AbortError') return;
             }
-        }, 60);
+        }, 250);
     };
 
     function renderSidebarSuggestResults(items, query) {
@@ -3440,7 +3797,7 @@
             const safeQuality = escapeHtml(m.quality || 'FHD');
             const posterUrl = m.poster || '/android-chrome-192x192.png';
             const watchUrl = m.watchUrl || `/xem-phim/${m.slug || 'phim'}/tap-1`;
-            const safeNameEsc = escapeHtml(rawName).replace(/'/g, "\\'");
+            const safeNameEsc = escapeJsArg(rawName);
 
             return `
                 <div class="sidebar-dropdown-item" onclick="selectSearchDropdownMovie('${safeNameEsc}')" title="Xem review ${escapeHtml(rawName)}">
@@ -3484,7 +3841,7 @@
 
         if (found) {
             window.scrollToReelIndex(found.index);
-            history.pushState(null, '', `/reels?q=${encodeURIComponent(movieName)}`);
+            history.replaceState({ q: movieName, tab: state.currentTab }, '', `/reels?q=${encodeURIComponent(movieName)}`);
             return;
         }
 
@@ -3527,24 +3884,33 @@
     };
 
     // ── SPA Tab Switching & Feed Loader (Keeps Fullscreen & Theater Mode 100% Active) ──
-    let isTabSwitching = false;
-    window.switchReelsTab = async function (tabName, event) {
+    window.switchReelsTab = async function (tabName, event, options = {}) {
         if (event) {
             if (event.preventDefault) event.preventDefault();
             if (event.stopPropagation) event.stopPropagation();
         }
-        if (!tabName || isTabSwitching) return;
+        if (!tabName || state.isTabSwitching) return;
 
         const normalizedTab = (tabName === 'reel' || tabName === 'for-you') ? 'for-you' : 'review';
         const currentNormalized = (state.currentTab === 'reel' || state.currentTab === 'for-you') ? 'for-you' : 'review';
+        const curParams = new URLSearchParams(window.location.search);
+        const hasActiveFilter = !!(
+            curParams.get('q') ||
+            curParams.get('genre') ||
+            (window.location.pathname || '').startsWith('/reels/chu-de/') ||
+            (window.location.pathname || '').startsWith('/reels/quoc-gia/')
+        );
 
-        // Prevent re-fetching if already on target tab and feed is populated
-        if (normalizedTab === currentNormalized && feedContainer && feedContainer.querySelectorAll('.reel-item').length > 0) {
+        // Prevent re-fetching if already on target tab with no active filter and feed is populated
+        if (!hasActiveFilter && !options.force && normalizedTab === currentNormalized && feedContainer && feedContainer.querySelectorAll('.reel-item').length > 0) {
             return;
         }
 
-        isTabSwitching = true;
+        state.isTabSwitching = true;
         state.currentTab = (tabName === 'for-you') ? 'for-you' : tabName;
+
+        // Clear sidebar filter active badges when switching main tabs
+        document.querySelectorAll('.sidebar-tag-item, .sidebar-country-pill, .sidebar-explore-item').forEach(btn => btn.classList.remove('active'));
 
         // Update active class on top TikTok tabs
         const tabForYou = document.getElementById('tab-for-you');
@@ -3571,9 +3937,11 @@
             }
         });
 
-        // Push URL without page reload (Keeps Fullscreen & Theater mode completely active!)
-        const targetUrl = normalizedTab === 'for-you' ? '/reels?tab=for-you' : '/reels?tab=review';
-        history.pushState({ tab: state.currentTab }, '', targetUrl);
+        // Replace URL without pushing extra history entries so 1 Browser Back cleanly exits /reels!
+        if (!options || !options.fromPopstate) {
+            const targetUrl = normalizedTab === 'for-you' ? '/reels?tab=for-you' : '/reels?tab=review';
+            history.replaceState({ tab: state.currentTab }, '', targetUrl);
+        }
 
         showToast(`⚡ Đang chuyển mục: ${normalizedTab === 'for-you' ? 'Dành cho bạn' : 'Review Phim'}...`);
 
@@ -3608,76 +3976,83 @@
         } catch (err) {
             console.error('[Reels SPA Tab] Error loading tab:', err);
         } finally {
-            isTabSwitching = false;
+            state.isTabSwitching = false;
         }
     };
 
     function initSpaNavigation() {
-        // Intercept sidebar nav items for reels & review
-        document.querySelectorAll('.sidebar-nav-item').forEach(el => {
-            const href = el.getAttribute('href') || '';
-            if (href.includes('/reels?tab=reel') || href.includes('/reels?tab=for-you')) {
-                el.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    window.switchReelsTab('for-you', e);
-                });
-            } else if (href.includes('/reels?tab=review')) {
-                el.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    window.switchReelsTab('review', e);
-                });
-            }
-        });
+        // Note: .sidebar-nav-item links already invoke switchReelsTab(..., event) via inline onclick in views/reels.ejs (no duplicate click listener).
 
-        // Helper: bind SPA load on any sidebar link that points to /reels?genre= or /reels?q=
+        // Helper: bind SPA load on sidebar links pointing to /reels?genre=, /reels?q=, /reels/chu-de/*, or /reels/quoc-gia/*
         function bindReelsLinkSPA(selector, activeGroupSelector) {
             document.querySelectorAll(selector).forEach(el => {
                 const href = el.getAttribute('href') || '';
-                if (!href.startsWith('/reels?')) return;
+                const isQueryLink = href.startsWith('/reels?');
+                const chuDeMatch = href.match(/^\/reels\/chu-de\/([^/?#]+)/);
+                const quocGiaMatch = href.match(/^\/reels\/quoc-gia\/([^/?#]+)/);
+                if (!isQueryLink && !chuDeMatch && !quocGiaMatch) return;
+
                 el.addEventListener('click', (e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                     e.preventDefault();
-                    const urlParams = new URLSearchParams(href.split('?')[1]);
-                    const genre = urlParams.get('genre');
-                    const q = urlParams.get('q');
-                    const targetQuery = genre || q;
+
+                    let targetQuery = '';
+                    let targetUrl = href;
+                    if (chuDeMatch) {
+                        targetQuery = decodeURIComponent(chuDeMatch[1]);
+                    } else if (quocGiaMatch) {
+                        targetQuery = decodeURIComponent(quocGiaMatch[1]);
+                    } else {
+                        const urlParams = new URLSearchParams(href.split('?')[1] || '');
+                        targetQuery = urlParams.get('genre') || urlParams.get('q') || '';
+                    }
+
                     if (targetQuery) {
-                        // Mark active state within the same group
+                        document.querySelectorAll('.sidebar-tag-item, .sidebar-country-pill, .sidebar-explore-item').forEach(btn => btn.classList.remove('active'));
                         if (activeGroupSelector) {
                             document.querySelectorAll(activeGroupSelector).forEach(btn => btn.classList.remove('active'));
                         }
                         el.classList.add('active');
-                        loadMovieSearchFeedSPA(targetQuery);
+                        loadMovieSearchFeedSPA(targetQuery, { targetUrl });
                     }
                 });
             });
         }
 
-        // Intercept genre tags (THỂ LOẠI HOT)
+        // Intercept genre tags (THỂ LOẠI HOT — /reels/chu-de/*)
         bindReelsLinkSPA('.sidebar-tag-item', '.sidebar-tag-item');
 
-        // Intercept country pills (QUỐC GIA)  
+        // Intercept country pills (QUỐC GIA — /reels/quoc-gia/*)
         bindReelsLinkSPA('.sidebar-country-pill', '.sidebar-country-pill');
 
         // Intercept explore items (KHÁM PHÁ: Phim Mới, Phim Bộ, Phim Lẻ, Lịch Chiếu, Hoạt Hình, ...)
         bindReelsLinkSPA('.sidebar-explore-item', '.sidebar-explore-item');
 
-        // Popstate handler for browser back/forward
-        window.addEventListener('popstate', (e) => {
+        // Popstate handler for browser back/forward — NEVER mutates history!
+        window.addEventListener('popstate', () => {
+            const pathname = window.location.pathname || '';
             const params = new URLSearchParams(window.location.search);
             const tab = params.get('tab');
             const q = params.get('q') || params.get('genre');
-            if (q) {
-                loadMovieSearchFeedSPA(q);
+            const chuDeMatch = pathname.match(/^\/reels\/chu-de\/([^/?#]+)/);
+            const quocGiaMatch = pathname.match(/^\/reels\/quoc-gia\/([^/?#]+)/);
+
+            if (chuDeMatch) {
+                loadMovieSearchFeedSPA(decodeURIComponent(chuDeMatch[1]), { fromPopstate: true, targetUrl: pathname });
+            } else if (quocGiaMatch) {
+                loadMovieSearchFeedSPA(decodeURIComponent(quocGiaMatch[1]), { fromPopstate: true, targetUrl: pathname });
+            } else if (q) {
+                loadMovieSearchFeedSPA(q, { fromPopstate: true });
             } else if (tab) {
-                window.switchReelsTab(tab);
+                window.switchReelsTab(tab, null, { fromPopstate: true, force: true });
             } else {
-                window.switchReelsTab('review');
+                window.switchReelsTab('review', null, { fromPopstate: true, force: true });
             }
         });
     }
 
     // ── SPA Feed Loader (Tải và thay thế Feed ngay tức thì không cần F5) ─────────
-    async function loadMovieSearchFeedSPA(keyword) {
+    async function loadMovieSearchFeedSPA(keyword, options = {}) {
         if (!feedContainer) return;
         showToast(`🔍 Đang mở review: ${keyword}...`);
 
@@ -3701,16 +4076,24 @@
 
             if (data.success && Array.isArray(data.items) && data.items.length > 0) {
                 renderNewFeedBatch(data.items);
-                history.pushState({ tab: 'review' }, '', `/reels?q=${encodeURIComponent(keyword)}&tab=review`);
+                if (!options || !options.fromPopstate) {
+                    const nextUrl = (options && options.targetUrl)
+                        ? options.targetUrl
+                        : `/reels?q=${encodeURIComponent(keyword)}&tab=review`;
+                    history.replaceState({ tab: 'review', q: keyword }, '', nextUrl);
+                }
             } else {
                 showToast(`Không tìm thấy review cho "${keyword}"`);
             }
         } catch (e) {
-            window.location.href = `/reels?q=${encodeURIComponent(keyword)}&tab=review`;
+            const fallbackUrl = (options && options.targetUrl)
+                ? options.targetUrl
+                : `/reels?q=${encodeURIComponent(keyword)}&tab=review`;
+            window.location.replace(fallbackUrl);
         }
     }
 
-    async function loadDefaultFeedSPA() {
+    async function loadDefaultFeedSPA(options = {}) {
         if (!feedContainer) return;
         try {
             const targetTab = (state.currentTab === 'reel' || state.currentTab === 'for-you') ? 'reel' : 'review';
@@ -3718,7 +4101,9 @@
             const data = await res.json();
             if (data.items && data.items.length > 0) {
                 renderNewFeedBatch(data.items);
-                history.pushState(null, '', `/reels${targetTab === 'reel' ? '?tab=reel' : ''}`);
+                if (!options || !options.fromPopstate) {
+                    history.replaceState({ tab: targetTab }, '', `/reels${targetTab === 'reel' ? '?tab=reel' : ''}`);
+                }
             }
         } catch (e) {}
     }
@@ -3726,142 +4111,22 @@
     function renderNewFeedBatch(items) {
         if (!feedContainer || !items || items.length === 0) return;
 
-        feedContainer.innerHTML = items.map((item, index) => {
-            const movieTitle = escapeHtml(item.movieTitle || item.title || 'Phim Hot');
-            const poster = item.poster || `https://i.ytimg.com/vi/${item.yt}/hqdefault.jpg`;
-            const rating = item.rating10 || item.rating || '9.6';
-            const categories = Array.isArray(item.categories) ? item.categories.join(', ') : (item.categories || 'Review');
-            const author = escapeHtml(item.author || 'APhim Review');
-            const likes = item.likes || '42.5K';
-            const comments = item.comments || '188';
-            const shares = item.shares || '3.4K';
-            const desc = escapeHtml(item.description || item.title || '');
-            const watchUrl = item.watchUrl || `/xem-phim/${item.slug || 'phim'}/tap-1`;
+        stopCurrentPlaybackImmediately();
+        clearTimeout(state.stallWatchdogTimer);
+        state.stallWatchdogTimer = null;
+        clearTimeout(state.revealFallbackTimer);
+        state.revealFallbackTimer = null;
+        clearTimeout(state.autoplayRetryTimer);
+        state.autoplayRetryTimer = null;
 
-            return `
-                <div class="reel-item" 
-                     id="reel-item-${index}"
-                     data-index="${index}"
-                     data-id="${item.id}"
-                     data-yt="${item.yt}"
-                     data-slug="${item.slug || ''}"
-                     data-title="${movieTitle}"
-                     data-movie-title="${movieTitle}"
-                     data-poster="${poster}"
-                     data-backdrop="${poster}"
-                     data-quality="${item.quality || 'Full HD'}"
-                     data-year="${item.year || '2026'}"
-                     data-rating="${rating}"
-                     data-categories="${categories}"
-                     data-author="${author}"
-                     data-likes="${likes}"
-                     data-comments="${comments}"
-                     data-shares="${shares}"
-                     data-watch-url="${watchUrl}"
-                     data-aspect="${item.aspect || ((state.currentTab === 'reel' || state.currentTab === 'for-you') ? '9:16' : '16:9')}"
-                     data-description="${desc}">
-
-                    <!-- Media Layer Poster Placeholder (Fades out when playing) -->
-                    <div class="reel-thumb-cover" id="thumb-${index}" style="background-image: url('${poster}');"></div>
-                    <div class="reel-gradient-overlay"></div>
-
-                    <!-- Gesture Tap Overlay -->
-                    <div class="reel-gesture-overlay" onclick="handleReelGestureTap(event, '${index}')">
-                        <div class="reel-heart-burst" id="heart-burst-${index}">
-                            <svg class="w-24 h-24" style="fill: #ff2b54 !important; color: #ff2b54 !important;" fill="#ff2b54" viewBox="0 0 24 24"><path fill="#ff2b54" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                        </div>
-                        <div class="reel-play-indicator hidden" id="play-indicator-${index}">
-                            <svg class="w-8 h-8 text-white fill-white ml-1" viewBox="0 0 24 24"><path fill="#ffffff" d="M8 5v14l11-7z"/></svg>
-                        </div>
-                    </div>
-
-                    <!-- Right Action Dock (TikTok / Reels Style - Pure White Crisp) -->
-                    <div class="reels-actions-bar">
-                        <a href="${watchUrl}" class="reel-action-btn reel-avatar-btn group" title="Xem phim ${movieTitle} ngay">
-                            <div class="reel-avatar-disc">
-                                <img src="${poster}" alt="${movieTitle}" data-yt="${item.yt}" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
-                            </div>
-                            <div class="reel-avatar-plus-badge reel-avatar-watch-badge" title="Xem phim ${movieTitle} ngay">
-                                <svg class="w-3 h-3 text-white fill-white ml-0.5" viewBox="0 0 24 24">
-                                    <path fill="currentColor" d="M8 5v14l11-7z"/>
-                                </svg>
-                            </div>
-                        </a>
-                        <button class="reel-action-btn btn-like" id="btn-like-${index}" onclick="toggleLikeReel('${item.id}', '${index}')" title="Thích video này">
-                            <div class="action-circle-icon">
-                                <svg class="w-7 h-7 like-icon" fill="currentColor" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
-                            </div>
-                            <span class="action-label like-count">${likes}</span>
-                        </button>
-                        <button class="reel-action-btn btn-comment" onclick="openReelsCommentsDrawer('${item.id}', '${movieTitle}')" title="Xem và gửi bình luận">
-                            <div class="action-circle-icon">
-                                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-                            </div>
-                            <span class="action-label">${comments}</span>
-                        </button>
-                        <button class="reel-action-btn btn-bookmark" onclick="toggleBookmarkReel('${item.id}', '${index}')" title="Lưu lại xem sau">
-                            <div class="action-circle-icon">
-                                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
-                            </div>
-                            <span class="action-label">Lưu</span>
-                        </button>
-                        <button class="reel-action-btn btn-share" onclick="shareCurrentReel('${item.slug}', '${movieTitle}')" title="Chia sẻ video">
-                            <div class="action-circle-icon">
-                                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
-                            </div>
-                            <span class="action-label">${shares}</span>
-                        </button>
-                        <button class="reel-action-btn btn-speed" onclick="cyclePlaybackSpeed()" title="Đổi tốc độ phát">
-                            <div class="action-circle-icon">
-                                <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                            </div>
-                            <span class="action-label speed-label-text">${state.playbackSpeed || 1.0}x</span>
-                        </button>
-                    </div>
-
-                    <!-- 🎬 BOTTOM FLOATING TRANSLUCENT GLASS MOVIE CARD -->
-                    <div class="reel-bottom-info">
-                        <a href="${watchUrl}" class="reel-movie-glass-card" title="Xem phim ${movieTitle} ngay">
-                            <div class="reel-card-thumb-wrap">
-                                <img src="${poster}" alt="${movieTitle}" class="reel-card-thumb" data-yt="${item.yt}" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
-                                <div class="reel-card-thumb-play">
-                                    <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                                </div>
-                            </div>
-                            <div class="reel-card-details">
-                                <div class="reel-card-row-top">
-                                    <div class="reel-card-titles-wrap">
-                                        <span class="reel-card-name">${movieTitle}</span>
-                                        <span class="reel-card-year">(${item.year || '2026'})</span>
-                                        <div class="reel-card-rating-badge">
-                                            <svg class="rating-star-icon" viewBox="0 0 24 24" width="12" height="12" fill="#f59e0b"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
-                                            <span>${rating || '5.0'}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="reel-card-origin">${escapeHtml(item.originTitle || item.movieTitleVn || '')}</div>
-                            </div>
-                        </a>
-                        <div class="reel-caption-text">
-                            <b class="text-amber-300 font-bold">@${author}:</b> ${desc}
-                        </div>
-                    </div>
-
-                    <!-- Scrubber Progress Bar with interactive Drag Thumb -->
-                    <div class="reel-controls-bar">
-                        <span class="reel-current-time" id="time-current-${index}">00:00</span>
-                        <div class="reel-progress-track" id="progress-track-${index}" data-index="${index}" onclick="seekReelProgress(event, '${index}')">
-                            <div class="reel-hover-time" id="hover-time-${index}">00:00</div>
-                            <div class="reel-progress-buffer" id="progress-buffer-${index}"></div>
-                            <div class="reel-progress-fill" id="progress-fill-${index}">
-                                <div class="reel-progress-thumb"></div>
-                            </div>
-                        </div>
-                        <span class="reel-duration" id="time-duration-${index}">${item.duration || '--:--'}</span>
-                    </div>
-                </div>
-            `;
-        }).join('');
+        const fragment = document.createDocumentFragment();
+        state.seenYtSet = new Set();
+        items.forEach((item, index) => {
+            if (item && item.yt) state.seenYtSet.add(item.yt);
+            fragment.appendChild(createReelSlideElement(item, index));
+        });
+        feedContainer.innerHTML = '';
+        feedContainer.appendChild(fragment);
 
         state.currentIndex = 0;
         state.currentPage = 1;
@@ -3871,8 +4136,6 @@
         state.isPlaying = false;
         state.activeDuration = 0;
         state.slideDurations = {};
-        clearTimeout(state.stallWatchdogTimer);
-        clearTimeout(state.revealFallbackTimer);
         feedContainer.scrollTop = 0;
 
         // Disconnect & re-connect observer so new items are observed fresh
@@ -3882,6 +4145,7 @@
         // 🚀 Seamless Dual Players: Reuse existing iframes without innerHTML wipe
         const firstItem = feedContainer.querySelector('.reel-item[data-index="0"]');
         if (firstItem) {
+            firstItem.classList.add('is-active', 'is-near');
             const firstYt = firstItem.getAttribute('data-yt');
             const secondItem = feedContainer.querySelector('.reel-item[data-index="1"]');
             const secondYt = secondItem ? secondItem.getAttribute('data-yt') : null;
@@ -3901,24 +4165,16 @@
                     state.players.a.fr = ifrA;
                     sendCmd(ifrA, 'loadVideoById', [firstYt, 0]);
                     sendCmd(ifrA, 'setPlaybackRate', [state.playbackSpeed]);
-                    sendCmd(ifrA, 'playVideo');
-                    if (!state.isMuted && state.userInteracted) {
-                        sendCmd(ifrA, 'unMute');
-                        sendCmd(ifrA, 'setVolume', [state.volume]);
-                    }
+                    triggerAutoPlayWithSound(ifrA, 0);
                 } else {
                     hostA.innerHTML = '';
-                    ifrA = createReelIframe(firstYt, true, state.isMuted);
+                    ifrA = createReelIframe(firstYt, true, true);
                     ifrA.addEventListener('load', () => {
                         try { ifrA.contentWindow.postMessage(JSON.stringify({ event: 'listening' }), '*'); } catch (e) {}
                         state.players.a.ready = true;
                         state.players.a.ytId = firstYt;
                         sendCmd(ifrA, 'setPlaybackRate', [state.playbackSpeed]);
-                        sendCmd(ifrA, 'playVideo');
-                        if (!state.isMuted && state.userInteracted) {
-                            sendCmd(ifrA, 'unMute');
-                            sendCmd(ifrA, 'setVolume', [state.volume]);
-                        }
+                        triggerAutoPlayWithSound(ifrA, 0);
                     });
                     hostA.appendChild(ifrA);
                     state.players.a.fr = ifrA;
@@ -3934,6 +4190,14 @@
                     state.players.b.fr = ifrB;
                     sendCmd(ifrB, 'loadVideoById', [secondYt, 0]);
                     sendCmd(ifrB, 'mute');
+                    sendCmd(ifrB, 'setVolume', [0]);
+                    clearTimeout(state.prewarmPauseTimer);
+                    state.prewarmPauseTimer = setTimeout(() => {
+                        state.prewarmPauseTimer = null;
+                        if (state.activeHostKey !== 'b' && state.players.b.ytId === secondYt) {
+                            sendCmd(ifrB, 'pauseVideo');
+                        }
+                    }, 400);
                 } else {
                     hostB.innerHTML = '';
                     ifrB = createReelIframe(secondYt, true, true);
@@ -3942,11 +4206,18 @@
                         state.players.b.ready = true;
                         state.players.b.ytId = secondYt;
                         sendCmd(ifrB, 'mute');
+                        sendCmd(ifrB, 'setVolume', [0]);
+                        clearTimeout(state.prewarmPauseTimer);
+                        state.prewarmPauseTimer = setTimeout(() => {
+                            state.prewarmPauseTimer = null;
+                            if (state.activeHostKey !== 'b' && state.players.b.ytId === secondYt) {
+                                sendCmd(ifrB, 'pauseVideo');
+                            }
+                        }, 400);
                     });
                     hostB.appendChild(ifrB);
                     state.players.b.fr = ifrB;
                     state.players.b.ytId = secondYt;
-                    state.players.b.ready = true;
                 }
             }
 
@@ -3959,12 +4230,13 @@
             }
 
             state.videoStartedPlaying = false;
-            clearTimeout(state.revealFallbackTimer);
-            state.revealFallbackTimer = setTimeout(() => {
-                if (state.currentIndex === 0 && !state.videoStartedPlaying) {
-                    revealPlayingVideo(0);
+            state.stallWatchdogTimer = setTimeout(() => {
+                state.stallWatchdogTimer = null;
+                if (!document.hidden && !state.userPaused && state.currentIndex === 0 && !state.videoStartedPlaying) {
+                    window.scrollToNextReel();
                 }
-            }, 180);
+            }, 7500);
+            scheduleGentleVisualReveal(0);
         }
 
         // 🌟 Đồng bộ danh sách "Review Tương Tự" ở thanh bên phải
@@ -4081,7 +4353,7 @@
             `;
         } else {
             container.innerHTML = history.map((item) => `
-                <div class="history-item-card" onclick="window.playFromHistory('${escapeHtml(item.slug || '')}', '${escapeHtml(item.movieTitle || '')}', ${item.currentTime || 0})">
+                <div class="history-item-card" onclick="window.playFromHistory('${escapeJsArg(item.slug || '')}', '${escapeJsArg(item.movieTitle || '')}', ${item.currentTime || 0})">
                     <div class="history-thumb-wrap">
                         <img src="${item.poster}" class="history-thumb-img" onerror="this.src='/android-chrome-192x192.png';" />
                         <div class="history-progress-overlay">
@@ -4154,12 +4426,28 @@
         }
     });
 
+    function isSafeSameOriginReturnPath(rawPath) {
+        if (!rawPath || typeof rawPath !== 'string') return false;
+        const trimmed = rawPath.trim();
+        if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\')) return false;
+        try {
+            const parsed = new URL(trimmed, window.location.origin);
+            return parsed.origin === window.location.origin && !parsed.pathname.startsWith('/reels');
+        } catch (_) {
+            return false;
+        }
+    }
+
     // 🔙 Smart Multi-Tier Back Navigation (Seamlessly returns to previous Watch Page or Category)
     function handleReelsBackNavigation(e) {
         if (e) {
             if (typeof e.preventDefault === 'function') e.preventDefault();
             if (typeof e.stopPropagation === 'function') e.stopPropagation();
         }
+
+        // 🔇 Stop active playback & pending timers immediately before navigating away
+        stopCurrentPlaybackImmediately();
+        clearAllReelsTimers();
 
         try {
             if (window.TouchSpeed && typeof window.TouchSpeed.showProgress === 'function') {
@@ -4173,43 +4461,41 @@
             const returnUrl = urlParams.get('return') || urlParams.get('from') || urlParams.get('back');
             if (returnUrl) {
                 const decoded = decodeURIComponent(returnUrl);
-                if (decoded.startsWith('/') && !decoded.startsWith('//')) {
+                if (isSafeSameOriginReturnPath(decoded)) {
                     window.location.href = decoded;
                     return;
                 }
             }
         } catch (err) {}
 
-        // 2. Kiểm tra sessionStorage được lưu khi click từ trang xem phim
+        // 2. Kiểm tra sessionStorage được lưu khi click vào /reels (validated same-origin relative path)
         try {
             const storedReferrer = sessionStorage.getItem('aphim_reels_referrer');
             if (storedReferrer) {
                 sessionStorage.removeItem('aphim_reels_referrer');
-                if (storedReferrer.startsWith('/') && !storedReferrer.startsWith('//')) {
+                if (isSafeSameOriginReturnPath(storedReferrer)) {
                     window.location.href = storedReferrer;
                     return;
                 }
             }
         } catch (err) {}
 
-        // 3. Kiểm tra document.referrer từ cùng domain (loại trừ chính trang /reels)
+        // 3. Nếu đến từ cùng origin (không phải /reels), ưu tiên history.back() (tận dụng BFCache)
         try {
             if (document.referrer) {
                 const refUrl = new URL(document.referrer);
                 if (refUrl.origin === window.location.origin && !refUrl.pathname.startsWith('/reels')) {
-                    window.location.href = document.referrer;
+                    if (window.history.length > 1) {
+                        window.history.back();
+                        return;
+                    }
+                    window.location.href = refUrl.pathname + refUrl.search + refUrl.hash;
                     return;
                 }
             }
         } catch (err) {}
 
-        // 4. Nếu có history stack trước đó thì dùng history.back()
-        if (window.history.length > 1 && document.referrer && !document.referrer.includes('/reels')) {
-            window.history.back();
-            return;
-        }
-
-        // 5. Fallback về trang chủ
+        // 4. Fallback về trang chủ
         window.location.href = '/';
     }
     window.handleReelsBackNavigation = handleReelsBackNavigation;

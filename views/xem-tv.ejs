@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html class="dark" lang="vi">
+<head>
+<%- include('partials/head') %>
+<%
+  const _tvAssetVer = (typeof tvAssetVersion !== 'undefined' && tvAssetVersion) ? String(tvAssetVersion) : '20261219tv13';
+  const _categories = (typeof categories !== 'undefined' && Array.isArray(categories)) ? categories : [];
+  const _channels = (typeof channels !== 'undefined' && Array.isArray(channels)) ? channels : [];
+  const _initialChannel = (typeof initialChannel !== 'undefined' && initialChannel) ? initialChannel : (_channels[0] || {
+    slug: 'vtv1',
+    number: '01',
+    name: 'VTV1 HD',
+    shortName: 'VTV1',
+    provider: 'VTV',
+    category: 'vtv',
+    kind: 'video',
+    description: 'Kênh Thời sự - Chính luận - Tổng hợp Đài Truyền hình Việt Nam',
+    quality: '720p',
+    targetDuration: 4,
+    logo: { type: 'vtv-badge', code: 'VTV1', from: '#dc2626', to: '#991b1b', accent: '#ffffff' },
+    streams: []
+  });
+  const _totalChannels = (typeof totalChannels !== 'undefined' && Number.isFinite(Number(totalChannels))) ? Number(totalChannels) : _channels.length;
+  const _isNotFound = Boolean(typeof isNotFound !== 'undefined' && isNotFound);
+  const _requestedSlug = (typeof requestedSlug !== 'undefined' && requestedSlug) ? String(requestedSlug) : '';
+  const _bootstrapJson = (typeof liveTvBootstrapJson !== 'undefined' && liveTvBootstrapJson)
+    ? liveTvBootstrapJson
+    : JSON.stringify({
+        initialSlug: _initialChannel.slug,
+        isChannelDeepLink: Boolean(typeof isChannelDeepLink !== 'undefined' && isChannelDeepLink),
+        isNotFound: _isNotFound,
+        requestedSlug: _requestedSlug,
+        categories: _categories,
+        channels: _channels
+      }).replace(/</g, '\\u003c');
+
+  const _catNameMap = {};
+  for (let i = 0; i < _categories.length; i++) {
+    if (_categories[i] && _categories[i].id) {
+      _catNameMap[_categories[i].id] = _categories[i].name;
+    }
+  }
+  const _initCatName = _catNameMap[_initialChannel.category] || 'Truyền hình';
+  const _initStreams = Array.isArray(_initialChannel.streams) ? _initialChannel.streams : [];
+  const _hasLogoHelper = (typeof renderTvLogoSvg === 'function');
+  const _initQualityRaw = String(_initialChannel.quality || '720p').trim();
+  const _initQualityShort = /1080/i.test(_initQualityRaw) ? '1080p' : (/720/i.test(_initQualityRaw) ? '720p' : (/480/i.test(_initQualityRaw) ? '480p' : _initQualityRaw));
+  const _initQualityDisplay = /1080/i.test(_initQualityRaw) ? '1080p FHD' : (/720/i.test(_initQualityRaw) ? '720p HD' : _initQualityShort);
+
+  function _escapeXml(val) {
+    return String(val || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function _renderLogo(ch, variant) {
+    if (_hasLogoHelper) {
+      try {
+        const svg = renderTvLogoSvg(ch, variant || 'tile');
+        if (svg && typeof svg === 'string') return svg;
+      } catch (_) {}
+    }
+    const code = (ch && ((ch.logo && ch.logo.code) || ch.shortName || ch.name)) || 'TV';
+    const accent = (ch && ch.logo && ch.logo.from) || '#e11d48';
+    return '<span class="tv-logo-fallback tv-logo-fallback--' + _escapeXml(variant || 'tile') + '" style="--tv-fb-color:' + _escapeXml(accent) + '">' + _escapeXml(code) + '</span>';
+  }
+%>
+<link rel="preconnect" href="https://vtvgolive-sctvdrm.vtvdigital.vn" crossorigin>
+<link rel="stylesheet" href="/css/live-tv.css?v=<%= _tvAssetVer %>" />
+<% if (typeof initialGlowColor !== 'undefined' && initialGlowColor) { %>
+<style>:root{--tv-active-glow:<%= _escapeXml(initialGlowColor) %>;}</style>
+<% } %>
+</head>
+<body class="<%= (typeof bodyPageClass !== 'undefined' && bodyPageClass) ? bodyPageClass : 'page-live-tv' %> bg-[#1f2331] text-gray-100 font-display min-h-screen w-full">
+
+<div id="tvCinemaOverlay" class="tv-cinema-overlay" aria-hidden="true" title="Nhấn vào đây để thoát Chế độ Rạp phim"></div>
+<button type="button" id="tvCinemaExitHint" class="tv-cinema-exit-hint" aria-label="Thoát Chế độ Rạp phim">
+  <svg class="tv-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
+    <path d="M9 10l6 4-6 4V10z" fill="currentColor" stroke="none"></path>
+  </svg>
+  <span>Chế độ Rạp phim • Chạm ngoài khung hoặc bấm <b>ESC / T</b> để thoát</span>
+</button>
+
+<%- include('partials/header') %>
+
+<main id="tvMainContainer" class="tv-page-root app-container">
+  <div class="tv-ambient-aura" aria-hidden="true"></div>
+
+  <% if (_isNotFound) { %>
+  <div id="tvNotFoundBanner" class="tv-notfound-banner" role="alert">
+    <div class="tv-notfound-left">
+      <svg class="tv-ico-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="12" y1="8" x2="12" y2="12"></line>
+        <circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"></circle>
+      </svg>
+      <span>Không tìm thấy kênh <b><%= _requestedSlug %></b>. Đang phát kênh mặc định <b><%= _initialChannel.name %></b> hoặc bạn chọn kênh khác bên dưới.</span>
+    </div>
+    <button type="button" class="tv-notfound-close" id="tvNotFoundClose" aria-label="Đóng thông báo">
+      <svg class="tv-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+  <% } %>
+
+  <!-- Top Breadcrumb & Clean Ghost Expand Button (Desktop) -->
+  <div class="tv-top-bar">
+    <nav class="tv-breadcrumb" aria-label="Đường dẫn trang">
+      <a href="/" class="tv-crumb-link">Trang chủ</a>
+      <svg class="tv-crumb-sep" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      <a href="/xem-tv" class="tv-crumb-link" id="tvBreadcrumbHub">Xem TV Trực Tuyến</a>
+      <svg class="tv-crumb-sep" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      <span class="tv-crumb-current" id="tvBreadcrumbChannel"><%= _initialChannel.name %></span>
+    </nav>
+
+    <div class="tv-top-actions">
+      <button type="button" id="tvBtnExpandStage" class="tv-expand-btn" aria-pressed="false" title="Thu gọn danh sách kênh để mở rộng màn chiếu (C)">
+        <svg class="tv-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <polyline points="9 21 3 21 3 15"></polyline>
+          <line x1="21" y1="3" x2="14" y2="10"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+        <span id="tvExpandStageText">Mở rộng màn chiếu</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Primary 2-Column Cinema Live Stage (70% Stage | 30% Sticky Channel Rail) -->
+  <section id="tvStageGrid" class="tv-stage-grid" aria-label="Trình phát truyền hình trực tuyến">
+    <!-- LEFT COLUMN: Sticky Player + Quiet-Luxury Now-Watching Bar + VTVgo Quick-Zap Ribbon -->
+    <div class="tv-stage-col" id="tvStageCol">
+      <div id="tvPlayerStickyWrap" class="tv-player-sticky-wrap">
+        <div id="tv-player-box" class="tv-player-box">
+          <div id="tv-player-wrapper" class="tv-player-wrapper" tabindex="0" role="region" aria-label="Trình phát Live TV <%= _initialChannel.name %>">
+            <video id="tvVideoPlayer" class="tv-video-el" playsinline webkit-playsinline x5-playsinline preload="auto"></video>
+
+            <!-- Click / Tap Gesture Layer -->
+            <div id="tv-clickzone" class="tv-clickzone" aria-hidden="true"></div>
+
+            <!-- Radio / Audio-Only Live Visualizer Stage -->
+            <div id="tv-radio-stage" class="tv-radio-stage tv-hidden" aria-hidden="true">
+              <div class="tv-radio-backdrop" id="tvRadioBackdrop"></div>
+              <div class="tv-radio-center">
+                <div id="tvRadioBadge" class="tv-radio-badge-wrap"><%- _renderLogo(_initialChannel, 'tile') %></div>
+                <div class="tv-radio-waves" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span><span></span>
+                </div>
+                <div class="tv-radio-label">
+                  <span class="tv-live-dot-sm"></span>
+                  <span>ĐANG PHÁT THANH TRỰC TIẾP</span>
+                </div>
+                <div id="tvRadioTitle" class="tv-radio-title"><%= _initialChannel.name %></div>
+              </div>
+            </div>
+
+            <!-- Center Play / Pause Bezel -->
+            <div id="tv-center-bezel" class="tv-center-bezel" aria-hidden="true">
+              <span id="tv-center-bezel-icon" class="tv-center-bezel-icon"></span>
+            </div>
+
+            <!-- Buffering Spinner Overlay -->
+            <div id="tv-buffering-overlay" class="tv-buffering-overlay" aria-live="polite">
+              <div class="tv-spinner-ring" aria-hidden="true"></div>
+              <div id="tvBufferingText" class="tv-buffering-text">Đang kết nối <%= _initialChannel.name %>...</div>
+              <button type="button" id="tvBufferingSwitchBtn" class="tv-buffering-switch-btn tv-hidden">
+                <svg class="tv-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                <span>Thử luồng dự phòng</span>
+              </button>
+            </div>
+
+            <!-- Autoplay Muted Policy Unmute Pill -->
+            <button type="button" id="tv-unmute-pill" class="tv-unmute-pill tv-hidden" aria-label="Bật âm thanh">
+              <svg class="tv-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <line x1="23" y1="9" x2="17" y2="15"></line>
+                <line x1="17" y1="9" x2="23" y2="15"></line>
+              </svg>
+              <span>Chạm để bật âm thanh</span>
+            </button>
+
+            <!-- Offline / Error Recovery Card -->
+            <div id="tv-error-overlay" class="tv-error-overlay tv-hidden" role="alert">
+              <div class="tv-error-card">
+                <div class="tv-error-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"></path>
+                    <line x1="2" y1="20" x2="2.01" y2="20"></line>
+                  </svg>
+                </div>
+                <div id="tvErrorTitle" class="tv-error-title">Kênh tạm thời gián đoạn tín hiệu</div>
+                <div id="tvErrorDesc" class="tv-error-desc">Luồng phát sóng từ nhà đài đang phản hồi chậm hoặc tạm bảo trì.</div>
+                <div class="tv-error-actions">
+                  <button type="button" id="tvErrRetryBtn" class="tv-err-btn tv-err-btn--primary">
+                    <svg class="tv-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                    <span>Thử lại</span>
+                  </button>
+                  <button type="button" id="tvErrBackupBtn" class="tv-err-btn tv-hidden">
+                    <svg class="tv-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                    <span>Chuyển luồng</span>
+                  </button>
+                  <button type="button" id="tvErrNextBtn" class="tv-err-btn">
+                    <span>Kênh tiếp theo</span>
+                    <svg class="tv-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+                  </button>
+                  <button type="button" id="tvErrReportBtn" class="tv-err-btn tv-err-btn--ghost">
+                    <svg class="tv-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+                    <span>Báo lỗi</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Smart TV / Apple TV Channel Zap OSD Toast -->
+            <div id="tv-channel-osd" class="tv-channel-osd" aria-live="polite" aria-atomic="true">
+              <div id="tvOsdBadge" class="tv-osd-badge"><%- _renderLogo(_initialChannel, 'hud') %></div>
+              <div class="tv-osd-meta">
+                <div id="tvOsdName" class="tv-osd-name"><%= _initialChannel.name %></div>
+                <div id="tvOsdSub" class="tv-osd-sub">Kênh <%= _initialChannel.number || '01' %> · <%= _initCatName %></div>
+              </div>
+            </div>
+
+            <!-- Numeric Remote Zap OSD (0-9 digits) -->
+            <div id="tv-digit-osd" class="tv-digit-osd" aria-live="polite" aria-hidden="true">
+              <span class="tv-digit-label">CH</span>
+              <span id="tvDigitValue" class="tv-digit-val">01</span>
+            </div>
+
+            <!-- TOP PLAYER OVERLAY BAR (Ultra-Clean Minimalist Broadcast Title) -->
+            <div id="tv-ctrl-top" class="tv-ctrl-top">
+              <div class="tv-ctrl-top-left">
+                <div id="tvHudBadge" class="tv-hud-badge-slot"><%- _renderLogo(_initialChannel, 'hud') %></div>
+                <div class="tv-hud-title-group">
+                  <span id="tvHudName" class="tv-hud-name"><%= _initialChannel.name %></span>
+                </div>
+              </div>
+              <div class="tv-ctrl-top-right">
+                <button type="button" id="tvHudFav" class="tv-pbtn" title="Ghim kênh yêu thích" aria-label="Ghim kênh yêu thích" aria-pressed="false">
+                  <svg class="tv-pbtn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                  </svg>
+                </button>
+                <button type="button" id="tvHudDrawerBtn" class="tv-pbtn tv-hud-drawer-btn" title="Danh sách kênh (C)" aria-label="Mở danh sách kênh">
+                  <svg class="tv-pbtn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="8" y1="6" x2="21" y2="6"></line>
+                    <line x1="8" y1="12" x2="21" y2="12"></line>
+                    <line x1="8" y1="18" x2="21" y2="18"></line>
+                    <circle cx="3.5" cy="6" r="1" fill="currentColor" stroke="none"></circle>
+                    <circle cx="3.5" cy="12" r="1" fill="currentColor" stroke="none"></circle>
+                    <circle cx="3.5" cy="18" r="1" fill="currentColor" stroke="none"></circle>
+                  </svg>
+                  <span class="tv-hud-drawer-label">Kênh</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- BOTTOM PLAYER OVERLAY BAR (STRICTLY NO VOD SEEKBAR!) -->
+            <div id="tv-ctrl-bottom" class="tv-ctrl-bottom">
+              <div class="tv-ctrl-row">
+                <!-- Left Cluster -->
+                <div class="tv-ctrl-cluster tv-ctrl-left">
+                  <button type="button" id="tvBtnPlay" class="tv-pbtn tv-pbtn--play" title="Phát / Tạm dừng (Space)" aria-label="Phát hoặc tạm dừng">
+                    <svg id="tvIconPlay" class="tv-pbtn-svg tv-hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l10.6-6.86a1 1 0 0 0 0-1.7L9.53 4.29A1 1 0 0 0 8 5.14z"/></svg>
+                    <svg id="tvIconPause" class="tv-pbtn-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.4"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.4"/></svg>
+                  </button>
+
+                  <button type="button" id="tvBtnPrev" class="tv-pbtn" title="Kênh trước (↑ hoặc [)" aria-label="Chuyển kênh trước">
+                    <svg class="tv-pbtn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="19 20 9 12 19 4 19 20" fill="currentColor"></polygon>
+                      <line x1="5" y1="5" x2="5" y2="19"></line>
+                    </svg>
+                  </button>
+
+                  <button type="button" id="tvBtnNext" class="tv-pbtn" title="Kênh tiếp theo (↓ hoặc ])" aria-label="Chuyển kênh sau">
+                    <svg class="tv-pbtn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="5 4 15 12 5 20 5 4" fill="currentColor"></polygon>
+                      <line x1="19" y1="5" x2="19" y2="19"></line>
+                    </svg>
+                  </button>
+
+                  <!-- Interactive Live-Edge Sync Pill (Contract v3: 1 icon per state, zero duplicate glyph) -->
+                  <button type="button" id="tvLivePill" class="tv-live-pill is-live" title="Đang ở thời điểm trực tiếp · Bấm hoặc nhấn L để đồng bộ live">
+                    <span class="tv-live-pill-dot" aria-hidden="true"></span>
+                    <svg class="tv-live-sync-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+                    <span id="tvLivePillText">Trực tiếp</span>
+                  </button>
+
+                  <!-- Volume + Smooth Circular Apple TV / YouTube Slider -->
+                  <div class="tv-vol-group" id="tvVolGroup">
+                    <button type="button" id="tvBtnMute" class="tv-pbtn" title="Tắt / Bật tiếng (M)" aria-label="Tắt hoặc bật âm thanh">
+                      <svg id="tvIconVolHigh" class="tv-pbtn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"></polygon>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                      </svg>
+                      <svg id="tvIconVolLow" class="tv-pbtn-svg tv-hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"></polygon>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                      </svg>
+                      <svg id="tvIconVolMute" class="tv-pbtn-svg tv-hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"></polygon>
+                        <line x1="22" y1="9" x2="16" y2="15"></line>
+                        <line x1="16" y1="9" x2="22" y2="15"></line>
+                      </svg>
+                    </button>
+                    <div id="tvVolBox" class="tv-vol-slider-box" title="Điều chỉnh âm lượng">
+                      <div class="tv-vol-rail">
+                        <div id="tvVolFill" class="tv-vol-fill" style="width:100%"></div>
+                      </div>
+                      <div id="tvVolDot" class="tv-vol-dot" style="left:100%"></div>
+                      <input type="range" id="tvVolRange" class="tv-vol-input" min="0" max="1" step="0.02" value="1" aria-label="Âm lượng" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Right Cluster -->
+                <div class="tv-ctrl-cluster tv-ctrl-right">
+                  <!-- Backup Source Switcher Flyout -->
+                  <div id="tvSourceWrap" class="tv-flyout-wrap <%= _initStreams.length > 1 ? '' : 'tv-hidden' %>">
+                    <button type="button" id="tvBtnSource" class="tv-pbtn tv-pbtn--chip" title="Đổi luồng phát dự phòng" aria-haspopup="menu" aria-expanded="false">
+                      <span class="tv-chip-dot" aria-hidden="true"></span>
+                      <span id="tvSourceBtnText" class="tv-chip-label">Luồng 1</span>
+                      <svg class="tv-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+                    <div id="tvSourceMenu" class="tv-flyout-menu tv-hidden" role="menu" aria-label="Chọn luồng phát">
+                      <div class="tv-flyout-head">NGUỒN PHÁT TRỰC TIẾP</div>
+                      <div id="tvSourceMenuList" class="tv-flyout-list"></div>
+                    </div>
+                  </div>
+
+                  <!-- Quality Gear Flyout -->
+                  <div id="tvQualityWrap" class="tv-flyout-wrap">
+                    <button type="button" id="tvBtnQuality" class="tv-pbtn tv-pbtn--gear" title="Chất lượng hình ảnh" aria-label="Cài đặt chất lượng" aria-haspopup="menu" aria-expanded="false">
+                      <svg class="tv-pbtn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 2l7.8 4.5v9L12 20l-7.8-4.5v-9L12 2z"></path>
+                        <circle cx="12" cy="11" r="3"></circle>
+                      </svg>
+                      <span id="tvQualityChip" class="tv-gear-tag">AUTO</span>
+                    </button>
+                    <div id="tvQualityMenu" class="tv-flyout-menu tv-hidden" role="menu" aria-label="Chọn chất lượng">
+                      <div class="tv-flyout-head">CHẤT LƯỢNG VIDEO</div>
+                      <div id="tvQualityMenuList" class="tv-flyout-list"></div>
+                    </div>
+                  </div>
+
+                  <!-- Theater Mode (Desktop >= 1024px) -->
+                  <button type="button" id="tvBtnTheater" class="tv-pbtn tv-desktop-only" title="Chế độ Rạp phim (T)" aria-label="Chế độ Rạp phim" aria-pressed="false">
+                    <svg class="tv-pbtn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="2.5" y="5" width="19" height="14" rx="2.5"></rect>
+                    </svg>
+                  </button>
+
+                  <!-- Picture-in-Picture -->
+                  <button type="button" id="tvBtnPip" class="tv-pbtn tv-hidden" title="Hình trong hình (PiP)" aria-label="Bật Hình trong hình">
+                    <svg class="tv-pbtn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="2.5" y="4.5" width="19" height="15" rx="2.5"></rect>
+                      <rect x="12" y="11" width="7.2" height="5.8" rx="1.2" fill="currentColor"></rect>
+                    </svg>
+                  </button>
+
+                  <!-- Fullscreen -->
+                  <button type="button" id="tvBtnFullscreen" class="tv-pbtn" title="Toàn màn hình (F)" aria-label="Toàn màn hình">
+                    <svg id="tvIconFsEnter" class="tv-pbtn-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+                    </svg>
+                    <svg id="tvIconFsExit" class="tv-pbtn-svg tv-hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"></path>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- FULLSCREEN CHANNEL DRAWER (Desktop/Landscape Right Glass Drawer · Mobile Portrait 3-Col Bottom Sheet) -->
+            <aside id="tvFsDrawer" class="tv-fs-drawer" aria-label="Chọn kênh nhanh trong toàn màn hình" aria-hidden="true">
+              <div class="tv-fs-grabber" aria-hidden="true"><span></span></div>
+              <div class="tv-fs-drawer-head">
+                <div class="tv-fs-drawer-title">
+                  <span class="tv-live-dot-sm" aria-hidden="true"></span>
+                  <span>Chuyển kênh nhanh</span>
+                  <span class="tv-fs-count"><%= _totalChannels %></span>
+                </div>
+                <button type="button" id="tvFsDrawerClose" class="tv-fs-close-btn" aria-label="Đóng danh sách kênh">
+                  <svg class="tv-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+              <div class="tv-fs-drawer-search">
+                <div class="tv-fs-search-box">
+                  <svg class="tv-fs-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7.5"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                  <input type="search" id="tvFsSearchInput" class="tv-fs-search-input" placeholder="Tìm kênh VTV, HTV, THVL..." autocomplete="off" spellcheck="false" />
+                </div>
+              </div>
+              <div id="tvFsDrawerList" class="tv-fs-drawer-list"></div>
+            </aside>
+          </div>
+        </div>
+      </div>
+
+      <!-- QUIET-LUXURY NOW-WATCHING & ACTION BAR (v3: 2-line pure metadata + Apple Segmented Controls) -->
+      <div id="tvNowBar" class="tv-now-bar">
+        <div class="tv-now-top">
+          <div class="tv-now-identity">
+            <div id="tvNowBadge" class="tv-now-badge-slot"><%- _renderLogo(_initialChannel, 'hud') %></div>
+            <div class="tv-now-text">
+              <div class="tv-now-title-row">
+                <h1 id="tvNowName" class="tv-now-title"><%= _initialChannel.name %></h1>
+              </div>
+              <div class="tv-now-sub-row">
+                <span class="tv-now-live-inline"><i class="tv-live-dot-xs" aria-hidden="true"></i>Trực tiếp</span>
+                <span class="tv-dot-sep" aria-hidden="true">·</span>
+                <span id="tvNowCategory" class="tv-now-cat"><%= _initCatName %></span>
+                <span class="tv-dot-sep tv-desktop-inline" aria-hidden="true">·</span>
+                <span id="tvNowNumber" class="tv-now-num tv-desktop-inline">Kênh <%= _initialChannel.number || '01' %></span>
+                <span class="tv-dot-sep tv-desktop-inline" aria-hidden="true">·</span>
+                <span id="tvNowDesc" class="tv-now-desc tv-desktop-inline"><%= _initialChannel.description || 'Truyền hình trực tuyến chất lượng cao miễn phí' %></span>
+              </div>
+            </div>
+          </div>
+
+          <div id="tvNowActions" class="tv-now-actions">
+            <div class="tv-zap-pair" role="group" aria-label="Chuyển kênh nhanh">
+              <button type="button" id="tvQuickPrev" class="tv-act-btn tv-zap-btn" title="Kênh trước (↑)">
+                <svg class="tv-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+                <span class="tv-act-label">Trước</span>
+              </button>
+              <span class="tv-zap-divider" aria-hidden="true"></span>
+              <button type="button" id="tvQuickNext" class="tv-act-btn tv-zap-btn" title="Kênh sau (↓)">
+                <span class="tv-act-label">Sau</span>
+                <svg class="tv-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
+            </div>
+
+            <button type="button" id="tvQuickFav" class="tv-act-btn" title="Thêm vào kênh yêu thích" aria-pressed="false">
+              <svg class="tv-ico-sm tv-star-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+              </svg>
+              <span class="tv-act-label">Yêu thích</span>
+            </button>
+
+            <button type="button" id="tvQuickTheater" class="tv-act-btn tv-desktop-only" title="Chế độ Rạp phim (T)" aria-pressed="false">
+              <svg class="tv-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2.5" y="5" width="19" height="14" rx="2.5"></rect>
+              </svg>
+              <span class="tv-act-label">Rạp phim</span>
+            </button>
+
+            <button type="button" id="tvQuickShare" class="tv-act-btn" title="Chia sẻ liên kết kênh">
+              <svg class="tv-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="18" cy="5" r="3"></circle>
+                <circle cx="6" cy="12" r="3"></circle>
+                <circle cx="18" cy="19" r="3"></circle>
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+              </svg>
+              <span class="tv-act-label">Chia sẻ</span>
+            </button>
+
+            <button type="button" id="tvQuickHelp" class="tv-act-btn tv-act-btn--icon tv-desktop-only" title="Phím tắt điều khiển TV" aria-label="Xem phím tắt">
+              <svg class="tv-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="6" width="20" height="12" rx="2.5"></rect>
+                <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Apple / iOS Segmented Stream Switcher (Auto-hidden when channel has <= 1 stream) -->
+        <div id="tvNowBottom" class="tv-now-bottom<%= _initStreams.length <= 1 ? ' tv-single-source' : '' %>">
+          <div id="tvInlineSources" class="tv-inline-sources" role="group" aria-label="Chọn luồng phát sóng">
+            <span class="tv-inline-src-label">Nguồn phát:</span>
+            <% for (let si = 0; si < _initStreams.length; si++) { %>
+            <button type="button" class="tv-src-pill <%= si === 0 ? 'is-active' : '' %>" data-stream-idx="<%= si %>">
+              <span class="tv-src-dot" aria-hidden="true"></span>
+              <span><%= _initStreams[si].label || ('Luồng ' + (si + 1)) %></span>
+            </button>
+            <% } %>
+          </div>
+        </div>
+      </div>
+
+      <!-- VTVGO-STYLE HORIZONTAL QUICK-ZAP LOGO RIBBON (Desktop & Mobile) -->
+      <div id="tvQuickRibbon" class="tv-quick-ribbon" aria-label="Dải logo chuyển kênh nhanh">
+        <button type="button" id="tvRibbonPrev" class="tv-ribbon-nav tv-ribbon-nav--prev" aria-label="Cuộn dải kênh sang trái" title="Cuộn sang trái">
+          <svg class="tv-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <div id="tvRibbonTrack" class="tv-ribbon-track" role="list">
+          <% for (let ri = 0; ri < _channels.length; ri++) {
+               const rch = _channels[ri];
+               const rAct = rch.slug === _initialChannel.slug;
+          %>
+          <a href="/xem-tv/<%= rch.slug %>"
+             class="tv-ribbon-tile<%= rAct ? ' is-active' : '' %>"
+             data-ribbon-slug="<%= rch.slug %>"
+             role="listitem"
+             aria-current="<%= rAct ? 'true' : 'false' %>"
+             title="Chuyển nhanh sang <%= rch.name %>">
+            <span class="tv-ribbon-logo"><%- _renderLogo(rch, 'ribbon') %></span>
+            <span class="tv-ribbon-live-dot" aria-hidden="true"></span>
+          </a>
+          <% } %>
+        </div>
+        <button type="button" id="tvRibbonNext" class="tv-ribbon-nav tv-ribbon-nav--next" aria-label="Cuộn dải kênh sang phải" title="Cuộn sang phải">
+          <svg class="tv-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN: Sticky Channel Logo Rail (Desktop 30%) / Open 3-Col Official Logo Grid (Mobile) -->
+    <aside id="tvSidebarCol" class="tv-sidebar-col" aria-label="Danh sách kênh truyền hình">
+      <div class="tv-rail-panel">
+        <div class="tv-rail-header">
+          <div class="tv-rail-title-row">
+            <div class="tv-rail-heading">
+              <svg class="tv-ico-sm tv-rail-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="7" width="20" height="15" rx="2.5"></rect>
+                <polyline points="17 2 12 7 7 2"></polyline>
+              </svg>
+              <h2>Kênh truyền hình</h2>
+              <span id="tvListCount" class="tv-count-badge"><%= _totalChannels %></span>
+            </div>
+
+            <!-- Grid / List View Toggle (Available on BOTH Desktop & Mobile!) -->
+            <div class="tv-view-toggle" role="group" aria-label="Chế độ hiển thị kênh">
+              <button type="button" id="tvViewGridBtn" class="tv-vbtn is-active" data-view="grid" title="Dạng lưới Logo nhà đài" aria-label="Dạng lưới Logo" aria-pressed="true">
+                <svg class="tv-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><rect x="14" y="14" width="7" height="7" rx="1.2"/></svg>
+              </button>
+              <button type="button" id="tvViewListBtn" class="tv-vbtn" data-view="list" title="Dạng danh sách chi tiết" aria-label="Dạng danh sách" aria-pressed="false">
+                <svg class="tv-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Search Box (16px font on mobile, zero double-border) -->
+          <div class="tv-search-box" id="tvSearchBox">
+            <svg class="tv-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7.5"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="search" id="tvSearchInput" class="tv-search-input" placeholder="Tìm kênh (VTV3, HTV, THVL, Hà Nội...)" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-label="Tìm kiếm kênh truyền hình" />
+            <button type="button" id="tvSearchClear" class="tv-search-clear tv-hidden" aria-label="Xóa tìm kiếm">
+              <svg class="tv-ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+
+          <!-- Single-Row Balanced Category Bar (All 7 Categories on 1 Clean Row!) -->
+          <%
+            const _shortCatLabels = {
+              vtv: 'VTV',
+              essential: 'HTV·THVL',
+              sctv: 'SCTV',
+              local: 'Địa phương',
+              international: 'Quốc tế',
+              radio: 'Radio'
+            };
+          %>
+          <div id="tvCatTabs" class="tv-cat-tabs" role="tablist" aria-label="Nhóm kênh truyền hình">
+            <button type="button" role="tab" aria-selected="true" class="tv-cat-pill is-active" data-cat="all">
+              <span>All</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" class="tv-cat-pill tv-cat-pill--fav" data-cat="favorites" title="Kênh yêu thích" aria-label="Kênh yêu thích">
+              <svg class="tv-ico-xs" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span id="tvFavTabCount" class="tv-cat-cnt tv-hidden">0</span>
+            </button>
+            <% for (let ci = 0; ci < _categories.length; ci++) { const cat = _categories[ci]; %>
+            <button type="button" role="tab" aria-selected="false" class="tv-cat-pill" data-cat="<%= cat.id %>">
+              <span><%= _shortCatLabels[cat.id] || cat.name %></span>
+            </button>
+            <% } %>
+          </div>
+        </div>
+
+        <!-- SSR Channel Grid / List (Default: is-tile-grid -> Pure centered SVG logos, zero duplicate captions) -->
+        <div id="tvChannelList" class="tv-channel-list is-tile-grid" role="listbox" aria-label="Chọn kênh để phát">
+          <% for (let i = 0; i < _channels.length; i++) {
+               const ch = _channels[i];
+               const isAct = ch.slug === _initialChannel.slug;
+               const chCatLabel = _catNameMap[ch.category] || ch.provider || 'TV';
+          %>
+          <a href="/xem-tv/<%= ch.slug %>"
+             class="tv-ch-item<%= isAct ? ' is-active' : '' %>"
+             data-slug="<%= ch.slug %>"
+             data-category="<%= ch.category %>"
+             data-number="<%= ch.number || String(i + 1).padStart(2, '0') %>"
+             role="option"
+             aria-selected="<%= isAct ? 'true' : 'false' %>"
+             aria-label="<%= ch.name %>"
+             title="Xem trực tiếp <%= ch.name %>">
+            <span class="tv-ch-num"><%= ch.number || String(i + 1).padStart(2, '0') %></span>
+            <span class="tv-ch-logo"><%- _renderLogo(ch, 'tile') %></span>
+            <span class="tv-ch-info">
+              <span class="tv-ch-name-line">
+                <span class="tv-ch-name"><%= ch.name %></span>
+              </span>
+              <span class="tv-ch-sub"><%= ch.description || chCatLabel %></span>
+            </span>
+            <span class="tv-ch-right">
+              <span class="tv-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+              <button type="button" class="tv-ch-fav-btn" data-fav-slug="<%= ch.slug %>" title="Ghim yêu thích <%= ch.name %>" aria-label="Ghim yêu thích <%= ch.name %>" aria-pressed="false">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                </svg>
+              </button>
+            </span>
+          </a>
+          <% } %>
+        </div>
+
+        <!-- Empty Search / Empty Favorites State -->
+        <div id="tvEmptyState" class="tv-empty-state tv-hidden">
+          <div class="tv-empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+          </div>
+          <div id="tvEmptyTitle" class="tv-empty-title">Không tìm thấy kênh phù hợp</div>
+          <div id="tvEmptyDesc" class="tv-empty-desc">Thử nhập từ khóa khác như VTV3, HTV7, THVL1 hoặc Hà Nội.</div>
+          <button type="button" id="tvEmptyResetBtn" class="tv-empty-reset-btn">Xem tất cả <%= _totalChannels %> kênh</button>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- FULL-WIDTH PURE BROADCAST LOGO WALL (Desktop Harmonized Compact Grid Below Fold) -->
+  <section id="tvDirectorySection" class="tv-directory-section" aria-label="Danh mục đầy đủ các kênh truyền hình">
+    <div class="tv-dir-header">
+      <div class="tv-dir-title-wrap">
+        <h2>Danh mục đài truyền hình trực tuyến</h2>
+      </div>
+    </div>
+
+    <% for (let ci = 0; ci < _categories.length; ci++) {
+         const cat = _categories[ci];
+         const groupChs = _channels.filter(function(c) { return c.category === cat.id; });
+         if (!groupChs.length) continue;
+    %>
+    <div class="tv-dir-group" data-dir-group="<%= cat.id %>">
+      <div class="tv-dir-group-head">
+        <h3><%= cat.name %></h3>
+        <span class="tv-dir-group-count"><%= groupChs.length %></span>
+      </div>
+      <div class="tv-dir-grid">
+        <% for (let gi = 0; gi < groupChs.length; gi++) {
+             const ch = groupChs[gi];
+             const isAct = ch.slug === _initialChannel.slug;
+        %>
+        <a href="/xem-tv/<%= ch.slug %>"
+           class="tv-dir-card<%= isAct ? ' is-active' : '' %>"
+           data-dir-slug="<%= ch.slug %>"
+           aria-label="Xem trực tiếp <%= ch.name %>"
+           title="Xem trực tiếp <%= ch.name %> — <%= ch.description || cat.name %>">
+          <span class="tv-dir-card-status">
+            <span class="tv-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+          </span>
+          <div class="tv-dir-logo-stage"><%- _renderLogo(ch, 'tile') %></div>
+        </a>
+        <% } %>
+      </div>
+    </div>
+    <% } %>
+  </section>
+</main>
+
+<!-- KEYBOARD SHORTCUTS MODAL -->
+<div id="tvShortcutsModal" class="tv-modal-backdrop tv-hidden" role="dialog" aria-modal="true" aria-labelledby="tvShortcutsTitle">
+  <div class="tv-modal-card">
+    <div class="tv-modal-head">
+      <div class="tv-modal-head-left">
+        <svg class="tv-ico-md tv-modal-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="6" width="20" height="12" rx="2.5"></rect>
+          <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"></path>
+        </svg>
+        <h3 id="tvShortcutsTitle">Phím tắt điều khiển Live TV</h3>
+      </div>
+      <button type="button" id="tvShortcutsClose" class="tv-modal-close" aria-label="Đóng">
+        <svg class="tv-ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="tv-shortcuts-grid">
+      <div class="tv-sc-row"><span>Phát / Tạm dừng</span><span class="tv-sc-keys"><kbd>Space</kbd><kbd>K</kbd></span></div>
+      <div class="tv-sc-row"><span>Chuyển kênh trước</span><span class="tv-sc-keys"><kbd>↑</kbd><kbd>[</kbd></span></div>
+      <div class="tv-sc-row"><span>Chuyển kênh sau</span><span class="tv-sc-keys"><kbd>↓</kbd><kbd>]</kbd></span></div>
+      <div class="tv-sc-row"><span>Về thời điểm Trực tiếp</span><span class="tv-sc-keys"><kbd>L</kbd></span></div>
+      <div class="tv-sc-row"><span>Tắt / Bật âm thanh</span><span class="tv-sc-keys"><kbd>M</kbd></span></div>
+      <div class="tv-sc-row"><span>Toàn màn hình</span><span class="tv-sc-keys"><kbd>F</kbd></span></div>
+      <div class="tv-sc-row"><span>Chế độ Rạp phim</span><span class="tv-sc-keys"><kbd>T</kbd></span></div>
+      <div class="tv-sc-row"><span>Ẩn/Hiện danh sách kênh</span><span class="tv-sc-keys"><kbd>C</kbd></span></div>
+      <div class="tv-sc-row"><span>Tìm nhanh kênh</span><span class="tv-sc-keys"><kbd>/</kbd></span></div>
+      <div class="tv-sc-row"><span>Bấm số kênh trực tiếp</span><span class="tv-sc-keys"><kbd>0</kbd>–<kbd>9</kbd></span></div>
+      <div class="tv-sc-row"><span>Đóng menu / Thoát chế độ</span><span class="tv-sc-keys"><kbd>Esc</kbd></span></div>
+    </div>
+  </div>
+</div>
+
+<!-- Bootstrap + HLS Engine + Official Broadcast Vector Logos + Live TV Controller BEFORE footer -->
+<script>window.__APHIM_LIVE_TV__ = <%- _bootstrapJson %>;</script>
+<script src="/js/hls.min.js?v=1.5.20" defer></script>
+<script src="/js/live-tv-logos.js?v=<%= _tvAssetVer %>" defer></script>
+<script src="/js/live-tv.js?v=<%= _tvAssetVer %>" defer></script>
+<%- include('partials/footer') %>
+</body>
+</html>

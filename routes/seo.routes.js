@@ -648,6 +648,7 @@ function buildSitemapsFromMovies(movies, options = {}) {
         { loc: `${BASE_URL}/phim-ngan`, priority: '0.95', changefreq: 'always' },
         { loc: `${BASE_URL}/phim-ngan/de-xuat`, priority: '0.90', changefreq: 'daily' },
         { loc: `${BASE_URL}/reels`, priority: '0.90', changefreq: 'always' },
+        { loc: `${BASE_URL}/xem-tv`, priority: '0.92', changefreq: 'always' },
         { loc: `${BASE_URL}/tai-app`, priority: '0.85', changefreq: 'weekly' },
         { loc: `${BASE_URL}/hoi-dap`, priority: '0.5', changefreq: 'weekly' },
         { loc: `${BASE_URL}/gioi-thieu`, priority: '0.4', changefreq: 'monthly' },
@@ -670,6 +671,21 @@ function buildSitemapsFromMovies(movies, options = {}) {
             `  </url>\n`
         );
     }
+    try {
+        const liveTvService = require('../lib/liveTv.service');
+        const liveChannels = liveTvService.getEnabledChannels();
+        for (const ch of liveChannels) {
+            if (!ch || !ch.slug) continue;
+            mainParts.push(
+                `  <url>\n` +
+                `    <loc>${escapeXmlRaw(`${BASE_URL}/xem-tv/${encodeURIComponent(ch.slug)}`)}</loc>\n` +
+                `    <lastmod>${todayIso}</lastmod>\n` +
+                `    <changefreq>daily</changefreq>\n` +
+                `    <priority>${ch.featured ? '0.88' : '0.82'}</priority>\n` +
+                `  </url>\n`
+            );
+        }
+    } catch (_) {}
     mainParts.push('</urlset>');
     const mainXml = mainParts.join('');
 
@@ -1475,8 +1491,10 @@ function generatePhimNganSitemap() {
     }
 
     const todayIso = getVietnamIsoNow();
+    const indexPath = path.join(__dirname, '../data/phim_ngan_index.json');
     const seedsPath = path.join(__dirname, '../data/phim_ngan_seeds.json');
-    const seedsDate = getFileMtimeIsoDate(seedsPath, todayIso.slice(0, 10));
+    const activeDataPath = fs.existsSync(indexPath) ? indexPath : seedsPath;
+    const seedsDate = getFileMtimeIsoDate(activeDataPath, todayIso.slice(0, 10));
     let catalog = [];
     try {
         const phimNganService = require('../lib/phimNgan.service');
@@ -1484,8 +1502,8 @@ function generatePhimNganSitemap() {
         catalog = (seeds && seeds.catalog) || [];
     } catch (_) {
         try {
-            if (fs.existsSync(seedsPath)) {
-                const seedsData = JSON.parse(fs.readFileSync(seedsPath, 'utf8'));
+            if (fs.existsSync(activeDataPath)) {
+                const seedsData = JSON.parse(fs.readFileSync(activeDataPath, 'utf8'));
                 catalog = seedsData.catalog || [];
             }
         } catch (__) {}
@@ -1604,6 +1622,8 @@ Allow: /phim-ngan
 Allow: /phim-ngan/
 Allow: /reels
 Allow: /reels/
+Allow: /xem-tv
+Allow: /xem-tv/
 
 # Disallow private user, admin, API & duplicate search/query crawl traps
 Disallow: /api/
@@ -1710,6 +1730,11 @@ function clearSitemapCache() {
     sitemapCache = createEmptySitemapCache();
 }
 
+function invalidatePhimNganSitemap() {
+    sitemapCache.phimNgan = null;
+    sitemapCache.lastFetchedPhimNgan = 0;
+}
+
 // ── POST /api/seo/clear-cache (Admin only) ───────────────────────────────────
 router.post('/api/seo/clear-cache', (req, res) => {
     clearSitemapCache();
@@ -1720,6 +1745,7 @@ module.exports = router;
 module.exports.buildSitemapsXml = buildSitemapsXml;
 module.exports.fetchMoviesForSitemap = fetchMoviesForSitemap;
 module.exports.clearSitemapCache = clearSitemapCache;
+module.exports.invalidatePhimNganSitemap = invalidatePhimNganSitemap;
 module.exports.escapeXml = escapeXml;
 module.exports.escapeXmlRaw = escapeXmlRaw;
 module.exports.resolveSitemapImageUrl = resolveSitemapImageUrl;

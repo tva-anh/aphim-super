@@ -3637,6 +3637,16 @@ function renderMovieInfo(movie, episode) {
         };
     }
 
+    if (!window._aphimWatchReelsPageshowBound) {
+        window._aphimWatchReelsPageshowBound = true;
+        window.addEventListener('pageshow', () => {
+            const bar = document.getElementById('reels-transit-bar');
+            if (bar) bar.remove();
+            const link = document.getElementById('sidebar-reels-review-link');
+            if (link) link.classList.remove('is-transitioning');
+        });
+    }
+
     // 🎬 Tải thời lượng Review thông minh (Tách luồng, nạp nền khi cuộn tới hoặc lúc rảnh, không cản trở Video Player)
     const durationChip = document.getElementById('sidebar-reels-duration-chip');
     if (durationChip && movie) {

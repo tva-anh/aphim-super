@@ -20,3 +20,8 @@ data/sitemaps_cache.json
 data/bilingual_server_cache.json
 
 data/google_trends.backup.json
+data/phim_ngan_index.json
+data/phim_ngan_episodes/
+data/phim_ngan_quarantine.json
+data/.pn-crawler-status.json
+data/.pn-crawler.lock

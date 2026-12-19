@@ -818,6 +818,7 @@
                     <a href="/az-list" title="Danh sách kho phim A đến Z">Danh Sách A–Z</a>
                     <a href="/phim-ngan" title="Phim Ngắn kịch tính trọn bộ">Phim Ngắn</a>
                     <a href="/reels" title="Video Reels review phim">Reels Review</a>
+                    <a href="/xem-tv" title="Xem TV trực tuyến miễn phí VTV, HTV, THVL, SCTV">Xem TV Trực Tuyến</a>
                 </nav>
 
                 <nav class="footer-nav-col" aria-label="Thể loại phim">
@@ -1013,7 +1014,7 @@
 
 <script src="/js/floating-dock.js?v=20261217a" defer></script>
 <script src="/js/section-swipe.js?v=20261217a" defer></script>
-<script src="/js/bottom-nav.js?v=20261217w4" defer></script>
+<script src="/js/bottom-nav.js?v=20261219pn1" defer></script>
 <script src="/js/auth.js?v=20261217w4" defer></script>
 <script src="/js/auth-modal.js?v=20261218mob4" defer></script>
 <script src="/js/telegram-welcome.js?v=20261212tg1" defer></script>
@@ -1022,10 +1023,10 @@
 <script src="/js/profile-banner-aura.js?v=20261207pro7" defer></script>
 <script src="/js/gamification-core.js?v=20261217t1" defer></script>
 <script src="/js/mobile-interaction-pro.js?v=20261218fix1" defer></script>
-<% if (typeof _lottieIncluded === 'undefined' || !_lottieIncluded) { %>
+<% if ((typeof _lottieIncluded === 'undefined' || !_lottieIncluded) && (typeof activePage === 'undefined' || activePage !== 'phim-ngan')) { %>
 <script id="aphim-lottie-script" src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js" defer></script>
 <% } %>
-<% if (typeof activePage === 'undefined' || activePage !== 'tai-app') { %>
+<% if (typeof activePage === 'undefined' || (activePage !== 'tai-app' && activePage !== 'xem-tv' && activePage !== 'phim-ngan')) { %>
 <link rel="stylesheet" href="/css/catfish-banner.css?v=49" media="print" onload="this.media='all'" data-defer-css="1">
-<script src="/js/catfish-banner.js?v=20261218ad1" defer></script>
+<script src="/js/catfish-banner.js?v=20261219hi88b" defer></script>
 <% } %>

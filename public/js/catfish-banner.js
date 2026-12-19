@@ -48,7 +48,7 @@
             enabled: true,
             showAfterMs: 1500,
             sessionKey: 'aphim_popup_session_v6',
-            excludePaths: ['/admin'],
+            excludePaths: ['/admin', '/reels'],
             banners: [
                 {
                     img: '/quangcao/sc88/400x400.webp?v=20261209sc88',
@@ -73,7 +73,7 @@
                     label: 'QQ88 — Giải Trí Đỉnh Cao'
                 },
                 {
-                    img: '/quangcao/hi88/R-Hi88-giff--SN-bk-500x500.webp',
+                    img: '/quangcao/hi88/y-gif-500x500-noel.gif?v=20261219hi88',
                     url: 'https://shortlink.linkroyal.workers.dev/book1418',
                     label: 'HI88 — Nhà Cái Uy Tín Hàng Đầu'
                 }
@@ -84,7 +84,7 @@
         catfishTop: {
             enabled: true,
             sessionKey: 'aphim_top_closed_v7',
-            excludePaths: ['/admin'],
+            excludePaths: ['/admin', '/reels'],
             banners: [
                 {
                     img: '/quangcao/sc88/728x90.webp?v=20261209sc88',

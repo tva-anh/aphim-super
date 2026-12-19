@@ -1167,6 +1167,7 @@ body.page-reels {
         max-width: 440px;
         aspect-ratio: 9 / 16;
         height: min(94vh, 880px);
+        height: min(94dvh, 880px);
         border-radius: 32px;
         box-shadow: 0 24px 70px rgba(0, 0, 0, 0.95), 0 0 50px rgba(252, 213, 118, 0.15);
         border: 1.5px solid rgba(255, 255, 255, 0.15);
@@ -1180,7 +1181,7 @@ body.page-reels {
     inset: -35px;
     background-size: cover;
     background-position: center;
-    filter: blur(50px) brightness(0.65) saturate(1.6);
+    filter: blur(24px) brightness(0.65) saturate(1.5);
     opacity: 0;
     transition: opacity 0.4s ease, background-image 0.3s ease;
     z-index: 0;
@@ -1205,46 +1206,6 @@ body.page-reels {
     object-fit: cover !important;
 }
 
-/* ===================================================
-   🎬 DUAL PLAYER HOSTS (A/B ZERO-LAG ENGINE)
-   =================================================== */
-.reels-global-player-host {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    z-index: 1;
-    background: transparent !important;
-    overflow: hidden;
-    pointer-events: none;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.22s ease-out;
-}
-
-.reels-global-player-host.active {
-    opacity: 1;
-    visibility: visible;
-    z-index: 3;
-    pointer-events: auto;
-}
-
-.reels-global-player-host.is-prebuffering {
-    opacity: 0.001 !important;
-    visibility: visible !important;
-    z-index: 1 !important;
-    pointer-events: none !important;
-    transition: none !important;
-}
-
-.reels-global-player-host:not(.active):not(.is-prebuffering) {
-    opacity: 0 !important;
-    visibility: hidden !important;
-    z-index: 0 !important;
-    transition: none !important;
-    pointer-events: none !important;
-}
-
 /* 🎬 Standard Cinema Clean Mode (Zero-Logo, Pure Letterbox Centering like Guphimz):
    Sets iframe to 100% width and 100% height. The 16:9 YouTube video naturally centers
    in the vertical stage with zero edge distortion. YouTube's bottom watermark is pushed
@@ -1262,8 +1223,6 @@ body.page-reels {
     background: #000000 !important;
     pointer-events: none !important;
     transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1), transform 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
-    /* 🌟 CRYSTAL-CLEAR VIDEO: Tăng độ sáng và tương phản nhẹ để màu sắc phim luôn tươi tắn và trong trẻo */
-    filter: contrast(1.02) brightness(1.03) !important;
 }
 
 
@@ -1297,8 +1256,10 @@ body.page-reels {
 /* 🔄 Optional Mode 2: Rotate 90 Degrees (Landscape Cinema on Mobile) */
 .reels-viewport.mode-rotate-90 .reels-global-player-host iframe {
     width: 100vh !important;
+    width: 100dvh !important;
     height: 100vw !important;
     min-width: 100vh !important;
+    min-width: 100dvh !important;
     min-height: 100vw !important;
     top: 50% !important;
     left: 50% !important;
@@ -1390,655 +1351,6 @@ body.page-reels {
     pointer-events: none;
 }
 
-/* Top Floating Glass Bar */
-.reels-top-bar {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 52px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 10px;
-    z-index: 45;
-    background: linear-gradient(to bottom, rgba(6, 8, 15, 0.72) 0%, rgba(6, 8, 15, 0.25) 70%, transparent 100%);
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    pointer-events: none;
-}
-
-.reels-top-bar > * {
-    pointer-events: auto;
-}
-
-/* 📱 TIKTOK HEADER TABS (IMAGE 1) - NATURAL FLEX FLOW & 100% VISIBLE */
-.reels-tiktok-tabs {
-    position: relative;
-    left: auto;
-    top: auto;
-    transform: none;
-    flex: 1 1 auto;
-    display: inline-flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    z-index: 25;
-    pointer-events: auto;
-    white-space: nowrap;
-    width: auto;
-    max-width: none;
-    overflow: visible;
-    flex-shrink: 0;
-    user-select: none;
-    padding: 0 4px;
-}
-
-.reels-tiktok-tab,
-.reels-tiktok-tab.tap-ripple,
-.reels-tiktok-tab.no-ripple {
-    position: relative;
-    padding: 4px 8px 8px 8px;
-    font-size: 14.8px !important;
-    font-weight: 650 !important;
-    color: rgba(255, 255, 255, 0.7) !important;
-    text-decoration: none !important;
-    cursor: pointer;
-    transition: color 0.18s ease, text-shadow 0.18s ease;
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    line-height: 1.15;
-    letter-spacing: -0.01em;
-    flex-shrink: 0;
-    white-space: nowrap;
-    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.8);
-    overflow: visible !important;
-}
-
-.reels-tiktok-tab span {
-    white-space: nowrap !important;
-    display: inline-block !important;
-}
-
-.reels-tiktok-tab:hover {
-    color: rgba(255, 255, 255, 0.95) !important;
-}
-
-.reels-tiktok-tab.active {
-    color: #ffffff !important;
-    font-weight: 850 !important;
-    font-size: 14.8px !important;
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 16px rgba(255, 255, 255, 0.35);
-    overflow: visible !important;
-}
-
-.tiktok-tab-bar {
-    position: absolute;
-    bottom: 0;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 0px;
-    height: 3px;
-    border-radius: 9999px;
-    background: linear-gradient(90deg, #ff2b54, #ff6b8a);
-    box-shadow: 0 0 10px rgba(255, 43, 84, 0.95), 0 0 16px rgba(255, 43, 84, 0.6);
-    opacity: 0;
-    transition: opacity 0.22s ease, width 0.25s cubic-bezier(.4, 0, .2, 1);
-    pointer-events: none;
-}
-
-.reels-tiktok-tab.active .tiktok-tab-bar {
-    opacity: 1 !important;
-    width: 24px !important;
-}
-
-.reels-tab-divider {
-    color: rgba(255, 255, 255, 0.22);
-    font-size: 11px;
-    user-select: none;
-    font-weight: 300;
-    margin: 0 1px;
-    letter-spacing: 0;
-    flex-shrink: 0;
-}
-
-/* 🔊 SPEAKER BUTTON & VERTICAL VOLUME SLIDER (Cinema 2026 Precision) */
-.reels-volume-control-wrap {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    flex-shrink: 0;
-    margin: 0;
-    padding: 0;
-}
-
-.reels-volume-control-wrap .volume-btn.volume-unmuted,
-.reels-volume-control-wrap.volume-active .volume-btn {
-    background: rgba(255, 43, 84, 0.18) !important;
-    border-color: rgba(255, 43, 84, 0.45) !important;
-    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 43, 84, 0.15) !important;
-    color: #ffffff !important;
-}
-
-.reels-volume-control-wrap .volume-btn.volume-unmuted svg,
-.reels-volume-control-wrap.volume-active .volume-btn svg {
-    color: #ffffff !important;
-    stroke: #ffffff !important;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .reels-volume-control-wrap:hover .volume-btn {
-        background: rgba(255, 255, 255, 0.11) !important;
-        border-color: rgba(255, 255, 255, 0.2) !important;
-        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
-        color: #ffffff !important;
-    }
-
-    .reels-volume-control-wrap:hover .volume-btn.volume-unmuted {
-        background: rgba(255, 43, 84, 0.24) !important;
-        border-color: rgba(255, 43, 84, 0.55) !important;
-        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 1px rgba(255, 43, 84, 0.18) !important;
-    }
-
-    .reels-volume-control-wrap:hover .volume-btn svg {
-        color: #ffffff !important;
-        stroke: #ffffff !important;
-    }
-}
-
-.reels-volume-capsule {
-    position: absolute;
-    top: calc(100% + 10px);
-    left: 50%;
-    transform: translateX(-50%) translateY(-8px) scale(0.95);
-    width: 44px;
-    height: 164px;
-    background: rgba(14, 16, 22, 0.90);
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 14px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-    padding: 15px 6px 12px 6px;
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), visibility 180ms ease;
-    z-index: 60;
-}
-
-.reels-volume-capsule.active {
-    opacity: 1 !important;
-    visibility: visible !important;
-    pointer-events: auto !important;
-    transform: translateX(-50%) translateY(0) scale(1) !important;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .reels-volume-control-wrap:hover .reels-volume-capsule,
-    .reels-volume-capsule:hover {
-        opacity: 1 !important;
-        visibility: visible !important;
-        pointer-events: auto !important;
-        transform: translateX(-50%) translateY(0) scale(1) !important;
-    }
-}
-
-.reels-volume-track {
-    position: relative;
-    width: 3.5px;
-    height: 104px;
-    background: rgba(255, 255, 255, 0.22);
-    border-radius: 999px;
-    cursor: pointer;
-    user-select: none;
-    touch-action: none;
-    transition: width 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
-}
-
-.reels-volume-track::before {
-    content: "";
-    position: absolute;
-    top: -6px;
-    bottom: -6px;
-    left: -14px;
-    right: -14px;
-    cursor: pointer;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .reels-volume-track:hover {
-        width: 4.5px;
-        background: rgba(255, 255, 255, 0.3);
-    }
-}
-
-.reels-volume-fill {
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    background: linear-gradient(to top, #ff2b54 0%, #ff5c7c 100%);
-    border-radius: 999px;
-    box-shadow: 0 0 6px rgba(255, 43, 84, 0.3);
-    pointer-events: none;
-}
-
-.reels-volume-thumb {
-    position: absolute;
-    top: 0;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 13px;
-    height: 4px;
-    border-radius: 999px;
-    background: #ffffff;
-    border: none;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.22);
-    cursor: grab;
-    pointer-events: auto;
-    transition: width 150ms cubic-bezier(0.22, 1, 0.36, 1), height 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .reels-volume-track:hover .reels-volume-thumb {
-        width: 15px;
-        height: 5px;
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85), 0 0 0 1.5px rgba(255, 43, 84, 0.55);
-    }
-}
-
-.reels-volume-label {
-    font-size: 11px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    color: rgba(255, 255, 255, 0.9);
-    text-align: center;
-    font-family: ui-monospace, SFMono-Regular, monospace;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
-    user-select: none;
-    margin-top: 4px;
-}
-
-/* ⚙️ REELS OPTIONS BOTTOM SHEET (IMAGE 3) */
-.reels-options-backdrop {
-    position: absolute;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.65);
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    z-index: 70;
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.3s ease;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-}
-
-.reels-options-backdrop.show {
-    opacity: 1 !important;
-    visibility: visible !important;
-    pointer-events: auto !important;
-}
-
-.reels-options-sheet {
-    width: 100%;
-    max-height: 82%;
-    overflow-y: auto;
-    background: linear-gradient(180deg, #111728 0%, #0a0e19 100%);
-    border-top: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 20px 20px 0 0;
-    box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.92);
-    padding: 10px 14px 18px 14px;
-    transform: translateY(100%);
-    transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-    scrollbar-width: thin;
-}
-
-.reels-options-backdrop.show .reels-options-sheet {
-    transform: translateY(0) !important;
-}
-
-.sheet-drag-handle {
-    width: 36px;
-    height: 3.5px;
-    background: rgba(255, 255, 255, 0.22);
-    border-radius: 9999px;
-    margin: 0 auto 8px auto;
-}
-
-.sheet-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-bottom: 8px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-    margin-bottom: 10px;
-}
-
-.sheet-title-wrap {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.sheet-title {
-    font-size: 14.5px;
-    font-weight: 700;
-    color: #ffffff;
-    letter-spacing: -0.01em;
-}
-
-.sheet-close-btn {
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.07);
-    border: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-}
-
-.sheet-close-btn:hover {
-    background: rgba(255, 255, 255, 0.16);
-    transform: scale(1.08);
-}
-
-.sheet-body {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.sheet-section {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.sheet-section-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.sheet-section-title {
-    font-size: 13.5px;
-    font-weight: 700;
-    color: #ffffff;
-    letter-spacing: -0.01em;
-}
-
-.sheet-val-badge {
-    font-size: 12px;
-    font-weight: 800;
-    color: #ff3b65;
-    font-family: ui-monospace, SFMono-Regular, monospace;
-}
-
-.sheet-pill-grid {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 6px;
-}
-
-.sheet-pill-grid.quality-grid {
-    grid-template-columns: repeat(3, 1fr);
-}
-
-.sheet-pill-grid.aspect-grid {
-    grid-template-columns: repeat(3, 1fr);
-}
-
-.sheet-pill-btn {
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: #cbd5e1;
-    border-radius: 8px;
-    padding: 8px 3px;
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
-    touch-action: manipulation;
-    transition: background 0.1s ease, border-color 0.1s ease, transform 0.1s ease;
-    text-align: center;
-    white-space: nowrap;
-    user-select: none;
-}
-
-.sheet-pill-btn:hover {
-    background: rgba(255, 255, 255, 0.12);
-    color: #ffffff;
-    border-color: rgba(255, 255, 255, 0.25);
-}
-
-.sheet-pill-btn:active {
-    transform: scale(0.93);
-}
-
-.sheet-pill-btn.active {
-    background: rgba(255, 43, 84, 0.18) !important;
-    border: 1.5px solid #ff2b54 !important;
-    color: #ff3b65 !important;
-    box-shadow: 0 0 12px rgba(255, 43, 84, 0.35) !important;
-    font-weight: 800 !important;
-}
-
-.sheet-row-toggle {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 9px 12px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 10px;
-    gap: 10px;
-    cursor: pointer;
-    touch-action: manipulation;
-    user-select: none;
-    transition: background 0.1s ease, border-color 0.1s ease, transform 0.1s ease;
-}
-
-.sheet-row-toggle:hover {
-    background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.12);
-}
-
-.sheet-row-toggle:active {
-    transform: scale(0.98);
-}
-
-.sheet-toggle-info {
-    flex: 1;
-    min-width: 0;
-}
-
-.sheet-toggle-title {
-    font-size: 13.5px;
-    font-weight: 700;
-    color: #ffffff;
-    margin-bottom: 2px;
-    letter-spacing: -0.01em;
-}
-
-.sheet-toggle-desc {
-    font-size: 11px;
-    color: #94a3b8;
-    line-height: 1.3;
-}
-
-/* iOS / TikTok Ultra-Fast Toggle Switch */
-.tiktok-toggle {
-    position: relative;
-    display: inline-block;
-    width: 42px;
-    height: 24px;
-    flex-shrink: 0;
-    cursor: pointer;
-    touch-action: manipulation;
-}
-
-.tiktok-toggle input {
-    opacity: 0;
-    width: 0;
-    height: 0;
-}
-
-.tiktok-toggle-slider {
-    position: absolute;
-    inset: 0;
-    background-color: rgba(255, 255, 255, 0.18);
-    transition: background-color 0.15s ease;
-    border-radius: 9999px;
-}
-
-.tiktok-toggle-slider:before {
-    position: absolute;
-    content: "";
-    height: 18px;
-    width: 18px;
-    left: 3px;
-    bottom: 3px;
-    background-color: #ffffff;
-    transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-    border-radius: 50%;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-}
-
-.tiktok-toggle input:checked + .tiktok-toggle-slider {
-    background: linear-gradient(135deg, #ff2b54 0%, #ff5e7e 100%);
-    box-shadow: 0 0 10px rgba(255, 43, 84, 0.55);
-}
-
-.tiktok-toggle input:checked + .tiktok-toggle-slider:before {
-    transform: translateX(18px);
-}
-
-/* Clean Quick Actions Grid (No icons, pure text pills) */
-.sheet-actions-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
-    margin-top: 2px;
-}
-
-.sheet-action-item {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 9px 6px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    border-radius: 9px;
-    color: #e2e8f0;
-    font-size: 11.5px;
-    font-weight: 700;
-    cursor: pointer;
-    touch-action: manipulation;
-    transition: background 0.1s ease, border-color 0.1s ease, transform 0.1s ease;
-    text-align: center;
-    white-space: nowrap;
-}
-
-.sheet-action-item:hover {
-    background: rgba(255, 255, 255, 0.12);
-    color: #ffffff;
-    border-color: rgba(255, 255, 255, 0.25);
-}
-
-.sheet-action-item:active {
-    transform: scale(0.93);
-}
-
-.reels-top-left-group {
-    display: flex !important;
-    align-items: center !important;
-    gap: 8px !important;
-    z-index: 25 !important;
-}
-
-.reels-top-controls {
-    display: flex !important;
-    align-items: center !important;
-    gap: 8px !important;
-    margin-left: auto;
-    z-index: 25 !important;
-}
-
-@media (max-width: 640px) {
-    .reels-top-left-group,
-    .reels-top-controls {
-        gap: 5px !important;
-    }
-    #reels-fullscreen-btn {
-        display: inline-flex !important;
-    }
-}
-
-.reels-top-btn {
-    width: 32px !important;
-    height: 32px !important;
-    min-width: 32px !important;
-    min-height: 32px !important;
-    border-radius: 10px !important;
-    background: rgba(14, 16, 22, 0.56) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border: 1px solid rgba(255, 255, 255, 0.10) !important;
-    color: rgba(255, 255, 255, 0.90);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
-    padding: 0;
-}
-
-.reels-top-btn svg {
-    width: 14px !important;
-    height: 14px !important;
-    min-width: 14px !important;
-    max-width: 14px !important;
-    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .reels-top-btn:hover {
-        background: rgba(255, 255, 255, 0.10) !important;
-        border-color: rgba(255, 255, 255, 0.18) !important;
-        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
-        color: #ffffff;
-        transform: translateY(-0.5px) scale(1.03);
-    }
-}
-
-.reels-top-btn:active {
-    transform: scale(0.93) !important;
-    background: rgba(255, 255, 255, 0.14) !important;
-}
-
-.reels-top-btn:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.18) !important;
-}
-
 /* ===================================================
    📜 SNAP SCROLL FEED
    =================================================== */
@@ -2053,7 +1365,7 @@ body.page-reels {
     scrollbar-width: none;
     -ms-overflow-style: none;
     -webkit-overflow-scrolling: touch;
-    scroll-behavior: smooth;
+    scroll-behavior: auto;
     background: transparent;
     transform: translate3d(0, 0, 0);
     will-change: scroll-position;
@@ -2090,7 +1402,6 @@ body.page-reels {
     background-repeat: no-repeat;
     transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.18s ease-out !important;
     z-index: 6;
-    will-change: opacity, visibility;
 }
 
 .reel-thumb-cover.hidden,
@@ -2889,189 +2200,6 @@ body.page-reels {
     padding: 0 2px;
 }
 
-/* Scrubber / Progress Bar — Cinema 2026 Precision Capsule */
-.reel-controls-bar {
-    position: relative;
-    z-index: 30;
-    padding: 4px 16px 12px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 11.5px;
-    color: rgba(255, 255, 255, 0.85);
-    user-select: none;
-    width: 100%;
-}
-
-.reel-current-time,
-.reel-duration {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-weight: 700;
-    font-size: 11.5px;
-    font-variant-numeric: tabular-nums;
-    color: rgba(255, 255, 255, 0.9);
-    min-width: 36px;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
-    user-select: none;
-}
-
-.reel-progress-track {
-    flex: 1;
-    height: 3px;
-    background: rgba(255, 255, 255, 0.22);
-    border: none;
-    border-radius: 999px;
-    position: relative;
-    cursor: pointer;
-    touch-action: none;
-    transition: height 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
-}
-
-/* Expanded Hit Target (35px+ high) for zero-fail clicks & silky dragging */
-.reel-progress-track::before {
-    content: "";
-    position: absolute;
-    top: -16px;
-    bottom: -16px;
-    left: 0;
-    right: 0;
-    cursor: pointer;
-    z-index: 10;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .reel-progress-track:hover {
-        height: 5px;
-        background-color: rgba(255, 255, 255, 0.30);
-    }
-}
-
-.reel-progress-track.scrubbing,
-.reel-progress-track.is-scrubbing {
-    height: 5px;
-    background-color: rgba(255, 255, 255, 0.30);
-}
-
-.reel-progress-buffer {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    height: 100%;
-    width: 0%;
-    background: rgba(255, 255, 255, 0.34);
-    border-radius: 999px;
-    pointer-events: none;
-}
-
-.reel-progress-fill {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    height: 100%;
-    width: 0%;
-    background: linear-gradient(90deg, #ff2b54 0%, #ff5c7c 100%) !important;
-    border-radius: 999px;
-    box-shadow: 0 0 6px rgba(255, 43, 84, 0.3);
-    pointer-events: none;
-    z-index: 5;
-    will-change: auto;
-    transition: width 0.25s linear;
-}
-
-.reel-progress-track.scrubbing .reel-progress-fill,
-.reel-progress-track.is-scrubbing .reel-progress-fill {
-    transition: none !important;
-}
-
-.reel-progress-thumb {
-    position: absolute;
-    left: 100%;
-    right: auto;
-    top: 50%;
-    transform: translate(-50%, -50%) scaleY(1);
-    width: 4px;
-    height: 14px;
-    border-radius: 999px;
-    background: #ffffff;
-    border: none;
-    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.22);
-    opacity: 0.92;
-    transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1), width 150ms cubic-bezier(0.22, 1, 0.36, 1), height 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
-    pointer-events: none;
-    z-index: 6;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .reel-progress-thumb {
-        opacity: 0;
-        transform: translate(-50%, -50%) scaleY(0.55);
-    }
-
-    .reel-progress-track:hover .reel-progress-thumb {
-        opacity: 1;
-        width: 4px;
-        height: 14px;
-        transform: translate(-50%, -50%) scaleY(1);
-        box-shadow: 0 1px 5px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.22);
-    }
-}
-
-@media (hover: none), (pointer: coarse) {
-    .reel-progress-thumb {
-        opacity: 0.92;
-        width: 3.5px;
-        height: 12px;
-        transform: translate(-50%, -50%) scaleY(1);
-    }
-}
-
-.reel-progress-track.scrubbing .reel-progress-thumb,
-.reel-progress-track.is-scrubbing .reel-progress-thumb {
-    opacity: 1;
-    width: 5px;
-    height: 16px;
-    transform: translate(-50%, -50%) scaleY(1);
-    background: #ffffff;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.85), 0 0 0 1.5px rgba(255, 43, 84, 0.6);
-    transition: none;
-}
-
-.reel-hover-time {
-    position: absolute;
-    bottom: 16px;
-    transform: translateX(-50%);
-    padding: 3px 8px;
-    border-radius: 8px;
-    background: rgba(14, 16, 22, 0.88);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    color: #ffffff;
-    font-size: 11px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    font-family: ui-monospace, SFMono-Regular, monospace;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 150ms ease;
-    white-space: nowrap;
-    z-index: 20;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-}
-
-@media (hover: hover) and (pointer: fine) {
-    .reel-progress-track:hover .reel-hover-time {
-        opacity: 1;
-    }
-}
-
-.reel-progress-track.scrubbing .reel-hover-time,
-.reel-progress-track.is-scrubbing .reel-hover-time {
-    opacity: 1;
-}
-
 /* ===================================================
    🖥️ DESKTOP RIGHT INFO PANEL (>= 1280px)
    =================================================== */
@@ -3096,155 +2224,6 @@ body.page-reels {
     .reels-desktop-info-panel {
         display: flex;
     }
-}
-
-/* 🖼️ UNIFIED LUXURY CINEMATIC HERO POSTER CARD */
-.info-panel-poster-wrap {
-    position: relative !important;
-    width: 100% !important;
-    min-height: 268px !important;
-    height: auto !important;
-    border-radius: 22px !important;
-    overflow: hidden !important;
-    margin-bottom: 14px !important;
-    border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    box-shadow: 0 20px 48px -10px rgba(0, 0, 0, 0.85), 0 0 24px rgba(245, 158, 11, 0.08), inset 0 1px 1.5px rgba(255, 255, 255, 0.35) !important;
-    background: #080c16 !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: space-between !important;
-    padding: 14px !important;
-    box-sizing: border-box !important;
-    flex-shrink: 0 !important;
-    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.4s ease, box-shadow 0.4s ease !important;
-}
-
-.info-panel-poster-wrap::before {
-    content: '' !important;
-    position: absolute !important;
-    inset: 0 !important;
-    border-radius: 22px !important;
-    pointer-events: none !important;
-    z-index: 3 !important;
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.02) 28%, transparent 55%) !important;
-}
-
-.info-panel-poster-wrap::after {
-    content: '' !important;
-    position: absolute !important;
-    inset: 0 !important;
-    background: linear-gradient(180deg, rgba(8, 12, 22, 0.5) 0%, rgba(8, 12, 22, 0.08) 28%, rgba(8, 12, 22, 0.72) 62%, rgba(8, 12, 22, 0.98) 100%), radial-gradient(circle at 86% 88%, rgba(245, 158, 11, 0.18) 0%, transparent 55%) !important;
-    pointer-events: none !important;
-    z-index: 2 !important;
-}
-
-.info-panel-poster-img {
-    position: absolute !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-    object-fit: cover !important;
-    object-position: center top !important;
-    z-index: 1 !important;
-    filter: brightness(0.95) contrast(1.05) !important;
-    transition: transform 0.75s cubic-bezier(0.16, 1, 0.3, 1), filter 0.75s ease !important;
-}
-
-.info-panel-poster-wrap:hover {
-    transform: translateY(-2px) !important;
-    border-color: rgba(251, 191, 36, 0.45) !important;
-    box-shadow: 0 24px 60px -10px rgba(0, 0, 0, 0.95), 0 0 36px rgba(245, 158, 11, 0.22), inset 0 1px 2px rgba(255, 255, 255, 0.55) !important;
-}
-
-.info-panel-poster-wrap:hover .info-panel-poster-img {
-    transform: scale(1.07) !important;
-    filter: brightness(1.02) contrast(1.08) !important;
-}
-
-.info-panel-badge-overlay {
-    position: relative !important;
-    top: auto !important;
-    bottom: auto !important;
-    left: auto !important;
-    display: flex !important;
-    align-items: center !important;
-    gap: 8px !important;
-    z-index: 5 !important;
-    min-height: 85px !important;
-}
-
-.info-panel-pill {
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 4px !important;
-    padding: 4px 10px !important;
-    border-radius: 8px !important;
-    font-size: 11px !important;
-    font-weight: 750 !important;
-    font-family: ui-monospace, SFMono-Regular, monospace !important;
-    background: rgba(10, 14, 26, 0.72) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    color: #f1f5f9 !important;
-    border: 1px solid rgba(255, 255, 255, 0.22) !important;
-    letter-spacing: 0.04em !important;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.2) !important;
-}
-
-.info-panel-pill.gold {
-    background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 50%, #d97706 100%) !important;
-    color: #000000 !important;
-    font-family: inherit !important;
-    font-weight: 850 !important;
-    font-size: 11px !important;
-    letter-spacing: 0.05em !important;
-    text-transform: uppercase !important;
-    border: 1px solid rgba(255, 255, 255, 0.5) !important;
-    box-shadow: 0 4px 14px rgba(245, 158, 11, 0.5), inset 0 1px 2px rgba(255, 255, 255, 0.75) !important;
-}
-
-.info-panel-hero-header {
-    position: relative !important;
-    z-index: 5 !important;
-    display: flex !important;
-    align-items: flex-end !important;
-    justify-content: space-between !important;
-    gap: 14px !important;
-    margin-top: 10px !important;
-    margin-bottom: 0 !important;
-    width: 100% !important;
-}
-
-.info-panel-title-block {
-    flex: 1 !important;
-    min-width: 0 !important;
-}
-
-.info-panel-title {
-    font-size: 18px !important;
-    font-weight: 850 !important;
-    color: #ffffff !important;
-    line-height: 1.3 !important;
-    margin-bottom: 6px !important;
-    letter-spacing: -0.02em !important;
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 24px rgba(0, 0, 0, 0.85) !important;
-    display: -webkit-box !important;
-    -webkit-line-clamp: 2 !important;
-    -webkit-box-orient: vertical !important;
-    overflow: hidden !important;
-    transition: color 0.2s ease !important;
-}
-
-.info-panel-sub {
-    font-size: 12px !important;
-    color: #fcd34d !important;
-    font-weight: 700 !important;
-    letter-spacing: 0.02em !important;
-    margin-bottom: 0 !important;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9), 0 0 12px rgba(245, 158, 11, 0.35) !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
 }
 
 /* 📊 FULL-WIDTH SLEEK METADATA ROW (ZERO UGLY WRAPPING) */
@@ -3317,96 +2296,6 @@ body.page-reels {
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
-}
-
-/* 🌟 Luxury Top-Right Circular Play Button */
-.info-panel-circle-play-cta {
-    display: inline-flex !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 5px !important;
-    flex-shrink: 0 !important;
-    text-decoration: none !important;
-    cursor: pointer !important;
-    margin-top: 0 !important;
-    padding: 0 !important;
-    background: transparent !important;
-    border: none !important;
-    outline: none !important;
-    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
-}
-
-.circle-play-badge {
-    position: relative !important;
-    width: 56px !important;
-    height: 56px !important;
-    border-radius: 50% !important;
-    background: radial-gradient(circle at 35% 30%, #fffbeb 0%, #fde047 25%, #f59e0b 65%, #b45309 100%) !important;
-    border: 2.5px solid rgba(255, 255, 255, 0.85) !important;
-    box-shadow: 0 8px 24px rgba(245, 158, 11, 0.6), 0 0 22px rgba(251, 191, 36, 0.5), inset 0 2px 5px rgba(255, 255, 255, 0.9), inset 0 -3px 6px rgba(180, 83, 9, 0.45) !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.28s ease, background-color 0.28s ease, border-color 0.28s ease, color 0.28s ease !important;
-}
-
-.circle-play-triangle {
-    width: 23px !important;
-    height: 23px !important;
-    min-width: 23px !important;
-    min-height: 23px !important;
-    fill: #ffffff !important;
-    filter: drop-shadow(0 2px 4px rgba(146, 64, 14, 0.75)) !important;
-    margin-left: 3px !important;
-    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
-}
-
-.circle-play-pulse {
-    position: absolute !important;
-    inset: -5px !important;
-    border-radius: 50% !important;
-    border: 2px solid rgba(251, 191, 36, 0.85) !important;
-    pointer-events: none !important;
-    animation: circlePlayPulseKey 2.2s infinite cubic-bezier(0.25, 0.46, 0.45, 0.94) !important;
-}
-
-.circle-play-text {
-    font-size: 10.5px !important;
-    font-weight: 900 !important;
-    color: #fbbf24 !important;
-    letter-spacing: 0.08em !important;
-    text-transform: uppercase !important;
-    text-align: center !important;
-    white-space: nowrap !important;
-    background: linear-gradient(135deg, #ffffff 0%, #fef08a 40%, #fbbf24 100%) !important;
-    -webkit-background-clip: text !important;
-    -webkit-text-fill-color: transparent !important;
-    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.95)) !important;
-    transition: filter 0.25s ease !important;
-}
-
-.info-panel-circle-play-cta:hover {
-    transform: translateY(-3px) scale(1.06) !important;
-}
-
-.info-panel-circle-play-cta:hover .circle-play-badge {
-    background: radial-gradient(circle at 35% 30%, #ffffff 0%, #fef08a 30%, #fbbf24 70%, #d97706 100%) !important;
-    box-shadow: 0 12px 36px rgba(245, 158, 11, 0.85), 0 0 35px rgba(253, 224, 71, 0.85), inset 0 2px 7px #ffffff !important;
-    border-color: #ffffff !important;
-}
-
-.info-panel-circle-play-cta:hover .circle-play-triangle {
-    fill: #ffffff !important;
-    transform: scale(1.15) !important;
-}
-
-.info-panel-circle-play-cta:hover .circle-play-text {
-    filter: drop-shadow(0 0 10px rgba(251, 191, 36, 1)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.9)) !important;
-}
-
-.info-panel-circle-play-cta:active {
-    transform: translateY(0) scale(0.95) !important;
 }
 
 /* Fallback for legacy pill if loaded */
@@ -4210,7 +3099,7 @@ body.page-reels {
 /* Input Area */
 .comments-input-area {
     position: relative;
-    padding: 10px 14px 14px;
+    padding: 10px 14px calc(14px + env(safe-area-inset-bottom, 0px));
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     background: rgba(8, 11, 18, 0.98);
     display: flex;
@@ -4413,6 +3302,7 @@ body.page-reels {
     display: flex;
     flex-direction: column;
     max-height: calc(100vh - 100px);
+    max-height: calc(100dvh - 100px);
     transform: translateY(-20px) scale(0.97);
     transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.32s ease, background-color 0.32s ease, border-color 0.32s ease, color 0.32s ease;
 }
@@ -4845,56 +3735,6 @@ body.page-reels {
     transition: transform 0.05s ease !important;
 }
 
-/* 🌟 DYNAMIC ISLAND LIQUID-GLASS STATUS TOAST */
-.reels-toast {
-    position: fixed;
-    top: auto;
-    bottom: 72px;
-    left: 50%;
-    transform: translate3d(-50%, 8px, 0) scale(0.96);
-    background:
-        linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%),
-        rgba(15, 19, 28, 0.80);
-    backdrop-filter: blur(10px) saturate(185%) brightness(1.06);
-    -webkit-backdrop-filter: blur(10px) saturate(185%) brightness(1.06);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 9999px;
-    padding: 6px 15px 6px 8px;
-    color: #F8FAFC;
-    font-size: 12.5px;
-    font-weight: 600;
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.24),
-        0 14px 36px rgba(0, 0, 0, 0.48);
-    z-index: 150;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    opacity: 0;
-    pointer-events: none;
-    transition:
-        opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
-    max-width: min(88vw, 356px);
-    white-space: nowrap;
-}
-
-.reels-toast.show {
-    transform: translate3d(-50%, 0, 0) scale(1);
-    opacity: 1;
-}
-
-.reels-toast.toast-detecting {
-    border-color: rgba(244, 63, 94, 0.36);
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.24),
-        0 14px 36px rgba(0, 0, 0, 0.54),
-        0 0 22px rgba(244, 63, 94, 0.22);
-    background:
-        linear-gradient(155deg, rgba(244, 63, 94, 0.16) 0%, rgba(255, 255, 255, 0.04) 100%),
-        rgba(15, 19, 28, 0.84);
-}
-
 .toast-radar-loader {
     position: relative;
     width: 26px;
@@ -4994,6 +3834,7 @@ body.page-reels {
     width: 100%;
     max-width: 580px;
     max-height: 84vh;
+    max-height: 84dvh;
     background: linear-gradient(180deg, #131929 0%, #0a0e19 100%);
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 20px;
@@ -5185,371 +4026,6 @@ body.page-reels {
     fill: none;
 }
 
-/* ===================================================
-   🎬 THEATER / FULLSCREEN MODE (YOUTUBE SHORTS FOCUS MODE)
-   =================================================== */
-.reels-theater-exit-btn {
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 8px !important;
-    position: fixed !important;
-    top: 18px !important;
-    left: 24px !important;
-    z-index: 90 !important;
-    padding: 8px 14px !important;
-    border-radius: 10px !important;
-    background: rgba(14, 16, 22, 0.84) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border: 1px solid rgba(255, 255, 255, 0.12) !important;
-    color: rgba(255, 255, 255, 0.92) !important;
-    font-size: 12.5px !important;
-    font-weight: 700 !important;
-    cursor: pointer !important;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5) !important;
-    opacity: 0 !important;
-    visibility: hidden !important;
-    pointer-events: none !important;
-    transform: translate3d(0, -12px, 0) scale(0.94) !important;
-    transition: opacity 220ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1), visibility 220ms ease, background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease !important;
-    will-change: transform, opacity !important;
-}
-
-body.reels-theater-mode .reels-theater-exit-btn {
-    opacity: 1 !important;
-    visibility: visible !important;
-    pointer-events: auto !important;
-    transform: translate3d(0, 0, 0) scale(1) !important;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    body.reels-theater-mode .reels-theater-exit-btn:hover {
-        background: rgba(255, 255, 255, 0.11) !important;
-        border-color: rgba(255, 255, 255, 0.2) !important;
-        color: #ffffff !important;
-        transform: translate3d(0, -0.5px, 0) scale(1.02) !important;
-        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.55) !important;
-    }
-}
-
-body.reels-theater-mode .reels-theater-exit-btn kbd {
-    font-size: 10px !important;
-    padding: 1px 5px !important;
-    background: rgba(255, 255, 255, 0.12) !important;
-    border-radius: 4px !important;
-    font-family: monospace !important;
-    color: #cbd5e1 !important;
-}
-
-/* 🚀 High-Performance GPU Transitions for Desktop 3-Column Layout */
-.reels-desktop-sidebar {
-    transition: width 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
-                transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
-                opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1),
-                visibility 0.38s ease !important;
-    will-change: transform, opacity!important;
-    backface-visibility: hidden !important;
-}
-
-.reels-desktop-info-panel {
-    transition: width 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
-                transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
-                opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1),
-                visibility 0.38s ease !important;
-    will-change: transform, opacity!important;
-    backface-visibility: hidden !important;
-}
-
-.reels-main-container {
-    transition: max-width 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
-                padding 0.38s cubic-bezier(0.16, 1, 0.3, 1) !important;
-    will-change: auto!important;
-}
-
-.reels-viewport {
-    transition: max-width 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
-                height 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
-                border-radius 0.38s ease, 
-                box-shadow 0.38s ease !important;
-    will-change: transform !important;
-    transform: translateZ(0) !important;
-    backface-visibility: hidden !important;
-}
-
-.reels-desktop-action-dock {
-    transition: left 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
-                right 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
-                transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
-                opacity 0.3s ease !important;
-    will-change: transform !important;
-}
-
-.reels-desktop-nav-dock {
-    transition: right 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
-                transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), 
-                opacity 0.3s ease !important;
-    will-change: transform !important;
-}
-
-/* 🌟 When Theater Mode is Active: Smooth Glide Out */
-body.reels-theater-mode .reels-desktop-sidebar,
-body.reels-cinema-mode .reels-desktop-sidebar {
-    width: 0 !important;
-    min-width: 0 !important;
-    max-width: 0 !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-    overflow: hidden !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    border: none !important;
-    transform: translate3d(-100%, 0, 0) !important;
-}
-
-body.reels-theater-mode .reels-desktop-info-panel,
-body.reels-cinema-mode .reels-desktop-info-panel {
-    width: 0 !important;
-    min-width: 0 !important;
-    max-width: 0 !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
-    overflow: hidden !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    border: none !important;
-    transform: translate3d(100%, 0, 0) !important;
-}
-
-body.reels-theater-mode .reels-main-container {
-    width: 100vw !important;
-    max-width: 100vw !important;
-    padding: 0 !important;
-    display: flex !important;
-    justify-content: center !important;
-    align-items: center !important;
-}
-
-body.reels-theater-mode .reels-viewport {
-    width: 100% !important;
-    max-width: min(530px, 48vw) !important;
-    height: min(96vh, 920px) !important;
-    border-radius: 28px !important;
-    box-shadow: 0 30px 100px rgba(0, 0, 0, 0.98), 0 0 60px rgba(0, 0, 0, 0.7) !important;
-    border: 1.5px solid rgba(255, 255, 255, 0.18) !important;
-    margin: 0 auto !important;
-}
-
-/* Dời cụm thao tác (Action Dock) qua BÊN PHẢI sát cạnh khung hình reels */
-body.reels-theater-mode .reels-desktop-action-dock {
-    display: flex !important;
-    position: absolute !important;
-    left: calc(50% + min(265px, 24vw) + 18px) !important;
-    right: auto !important;
-    top: 50% !important;
-    transform: translateY(-50%) translateZ(0) !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    gap: 16px !important;
-    z-index: 70 !important;
-}
-
-/* Dời cụm điều hướng (Navigation Dock) ra BÊN PHẢI GÓC MÀN HÌNH y như YouTube Shorts */
-body.reels-theater-mode .reels-desktop-nav-dock {
-    display: flex !important;
-    position: fixed !important;
-    right: 28px !important;
-    left: auto !important;
-    top: 50% !important;
-    transform: translateY(-50%) translateZ(0) !important;
-    flex-direction: column !important;
-    gap: 16px !important;
-    z-index: 75 !important;
-}
-
-body.reels-theater-mode .reels-desktop-nav-dock .desktop-dock-btn {
-    width: 46px !important;
-    height: 46px !important;
-    border-radius: 12px !important;
-    background: rgba(14, 16, 22, 0.72) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border: 1px solid rgba(255, 255, 255, 0.12) !important;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
-    color: rgba(255, 255, 255, 0.90) !important;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    body.reels-theater-mode .reels-desktop-nav-dock .desktop-dock-btn:hover {
-        background: rgba(255, 255, 255, 0.10) !important;
-        border-color: rgba(255, 255, 255, 0.20) !important;
-        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 20px rgba(0, 0, 0, 0.5) !important;
-        color: #ffffff !important;
-        transform: translateY(-0.5px) scale(1.03) !important;
-    }
-}
-
-#reels-fullscreen-btn.fullscreen-active {
-    background: rgba(255, 43, 84, 0.16) !important;
-    border-color: rgba(255, 43, 84, 0.48) !important;
-    color: #ff5c7c !important;
-    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 4px 14px rgba(0, 0, 0, 0.38) !important;
-}
-
-/* 🎬 16:9 CINEMA LANDSCAPE MODE (RẠP CHIẾU NẰM NGANG CHUẨN 16:9 CHO DESKTOP - ZERO JANK) */
-.reels-desktop-sidebar {
-    width: 280px !important;
-    min-width: 280px !important;
-    max-width: 280px !important;
-    flex-shrink: 0 !important;
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
-    box-sizing: border-box !important;
-    contain: layout paint !important;
-    will-change: transform, opacity !important;
-    transform: translate3d(0, 0, 0) !important;
-    backface-visibility: hidden !important;
-    transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
-                opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
-}
-.reels-desktop-info-panel {
-    width: 360px !important;
-    min-width: 360px !important;
-    max-width: 360px !important;
-    flex-shrink: 0 !important;
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
-    box-sizing: border-box !important;
-    contain: layout paint !important;
-    will-change: transform, opacity !important;
-    transform: translate3d(0, 0, 0) !important;
-    backface-visibility: hidden !important;
-    transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
-                opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
-}
-.reels-main-container {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    contain: layout;
-    transition: padding 0.36s cubic-bezier(0.16, 1, 0.3, 1) !important;
-}
-.reels-viewport {
-    transition: width 0.36s cubic-bezier(0.16, 1, 0.3, 1),
-                max-width 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
-                height 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
-                max-height 0.36s cubic-bezier(0.16, 1, 0.3, 1),
-                border-radius 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
-                box-shadow 0.36s ease,
-                transform 0.36s cubic-bezier(0.16, 1, 0.3, 1) !important;
-    will-change: transform !important;
-    transform: translateZ(0) !important;
-    backface-visibility: hidden !important;
-}
-.reels-global-player-host iframe {
-    border: none !important;
-    will-change: transform !important;
-    transform: translateZ(0) !important;
-}
-.reels-desktop-action-dock {
-    transition: left 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
-                right 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
-                transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
-                opacity 0.25s ease !important;
-    will-change: transform !important;
-}
-.reels-desktop-nav-dock {
-    transition: right 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
-                left 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
-                transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
-                opacity 0.25s ease !important;
-    will-change: transform !important;
-}
-#reels-aspect-btn {
-    position: relative;
-    overflow: hidden;
-}
-#reels-aspect-btn svg {
-    transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-#reels-aspect-btn.is-rotating svg,
-body.reels-cinema-mode #reels-aspect-btn svg {
-    transform: rotate(180deg);
-}
-
-
-body.reels-cinema-mode .reels-main-container {
-    width: 100vw !important;
-    max-width: 100vw !important;
-    padding: 0 30px !important;
-    display: flex !important;
-    justify-content: center !important;
-    align-items: center !important;
-}
-body.reels-cinema-mode .reels-viewport,
-.reels-viewport.mode-16-9 {
-    width: min(960px, 80vw) !important;
-    max-width: min(960px, 80vw) !important;
-    height: min(540px, calc(min(960px, 80vw) * 9 / 16)) !important;
-    max-height: 82vh !important;
-    aspect-ratio: 16 / 9 !important;
-    border-radius: 24px !important;
-    box-shadow: 0 25px 80px rgba(0, 0, 0, 0.95), 0 0 50px rgba(255, 43, 84, 0.15) !important;
-    border: 1.5px solid rgba(255, 255, 255, 0.18) !important;
-    margin: 0 auto !important;
-    overflow: hidden !important;
-}
-body.reels-cinema-mode .reels-global-player-host iframe,
-.reels-viewport.mode-16-9 .reels-global-player-host iframe {
-    position: absolute !important;
-    top: 0 !important;
-    left: 0 !important;
-    width: 100% !important;
-    min-width: 100% !important;
-    height: 100% !important;
-    min-height: 100% !important;
-    transform: none !important;
-    border: none !important;
-}
-.reels-global-player-host::after,
-body.reels-cinema-mode .reels-global-player-host::after,
-.reels-viewport.mode-16-9 .reels-global-player-host::after {
-    display: none !important;
-    content: none !important;
-}
-/* ⏱️ Precision 10s YouTube Logo Shield (CHỈ BẬT TRÊN MÀN 16:9, NẰM DƯỚI THANH TIẾN TRÌNH) */
-.reels-yt-logo-shield {
-    display: none !important;
-}
-.reels-viewport.mode-16-9 .reels-yt-logo-shield,
-body.reels-cinema-mode .reels-yt-logo-shield {
-    display: block !important;
-    position: absolute !important;
-    bottom: 0 !important;
-    right: 0 !important;
-    width: 165px !important;
-    height: 62px !important;
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(15, 18, 24, 0.22) 25%, rgba(10, 12, 16, 0.58) 60%, rgba(5, 6, 10, 0.82) 100%) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border-bottom-right-radius: 24px !important;
-    border-top-left-radius: 16px !important;
-    z-index: 5 !important;
-    pointer-events: none !important;
-    opacity: 1;
-    visibility: visible;
-    transition: opacity 0.8s ease, visibility 0.8s ease !important;
-}
-.reels-yt-logo-shield.is-hidden {
-    opacity: 0 !important;
-    visibility: hidden !important;
-    pointer-events: none !important;
-}
-.reels-watermark-cover {
-    display: none !important;
-}
 /* 🚀 DUAL NATIVE HTML5 MSE VIDEO HOSTS (Facebook Style) */
 .reels-native-player-host {
     position: absolute !important;
@@ -5565,7 +4041,6 @@ body.reels-cinema-mode .reels-yt-logo-shield {
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    will-change: transform !important;
     transform: translate3d(0, 0, 0);
     backface-visibility: hidden !important;
     -webkit-backface-visibility: hidden !important;
@@ -5584,86 +4059,6 @@ body.reels-cinema-mode .reels-yt-logo-shield {
 body.reels-cinema-mode .reels-native-player-host video {
     object-fit: contain !important;
 }
-/* 🛡️ Tránh tràn chữ / dính chữ vào các nút Chia Sẻ, Like ở bên phải */
-body.reels-cinema-mode .reel-bottom-info,
-.reels-viewport.mode-16-9 .reel-bottom-info {
-    max-width: min(650px, calc(100% - 240px)) !important;
-    margin-right: auto !important;
-    padding-right: 0 !important;
-}
-body.reels-cinema-mode .reel-caption-text,
-.reels-viewport.mode-16-9 .reel-caption-text {
-    max-width: 100% !important;
-    white-space: normal !important;
-    display: -webkit-box !important;
-    -webkit-line-clamp: 2 !important;
-    -webkit-box-orient: vertical !important;
-    overflow: hidden !important;
-    word-break: break-word !important;
-}
-body.reels-cinema-mode .reels-viewport .reels-top-bar,
-.reels-viewport.mode-16-9 .reels-top-bar {
-    height: 48px !important;
-    padding: 0 14px !important;
-}
-body.reels-cinema-mode .reels-viewport .reel-thumb-cover,
-.reels-viewport.mode-16-9 .reel-thumb-cover {
-    background-size: contain !important;
-    background-position: center !important;
-    background-color: #000000 !important;
-}
-body.reels-cinema-mode .reels-desktop-action-dock {
-    display: flex !important;
-    position: absolute !important;
-    left: calc(50% + min(480px, 40vw) + 16px) !important;
-    right: auto !important;
-    top: 50% !important;
-    transform: translateY(-50%) translateZ(0) !important;
-    flex-direction: column !important;
-    align-items: center !important;
-    gap: 14px !important;
-    z-index: 70 !important;
-}
-body.reels-cinema-mode .reels-desktop-nav-dock {
-    display: flex !important;
-    position: fixed !important;
-    right: 24px !important;
-    left: auto !important;
-    top: 50% !important;
-    transform: translateY(-50%) translateZ(0) !important;
-    flex-direction: column !important;
-    gap: 14px !important;
-    z-index: 75 !important;
-}
-body.reels-cinema-mode .reels-desktop-nav-dock .desktop-dock-btn {
-    width: 46px !important;
-    height: 46px !important;
-    border-radius: 12px !important;
-    background: rgba(14, 16, 22, 0.72) !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border: 1px solid rgba(255, 255, 255, 0.12) !important;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
-    color: rgba(255, 255, 255, 0.90) !important;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    body.reels-cinema-mode .reels-desktop-nav-dock .desktop-dock-btn:hover {
-        background: rgba(255, 255, 255, 0.10) !important;
-        border-color: rgba(255, 255, 255, 0.20) !important;
-        box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 8px 20px rgba(0, 0, 0, 0.5) !important;
-        color: #ffffff !important;
-        transform: translateY(-0.5px) scale(1.03) !important;
-    }
-}
-body.reels-cinema-mode .reels-theater-exit-btn {
-    opacity: 1 !important;
-    visibility: visible !important;
-    pointer-events: auto !important;
-    transform: translate3d(0, 0, 0) scale(1) !important;
-}
-
-
 /* ==========================================================================
    EXTRACTED FROM views/reels.ejs (Cacheable External Bundle — GPU Optimized)
    ========================================================================== */
@@ -6319,6 +4714,7 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             align-items: center;
             justify-content: center;
             position: relative;
+            contain: layout;
             will-change: auto;
             transition: max-width 0.36s cubic-bezier(0.16, 1, 0.3, 1), 
                         padding 0.36s cubic-bezier(0.16, 1, 0.3, 1) !important;
@@ -6337,7 +4733,6 @@ body.reels-cinema-mode .reels-theater-exit-btn {
         }
         .reels-global-player-host iframe {
             border: none !important;
-            will-change: transform !important;
             transform: translateZ(0) !important;
         }
         .reels-desktop-action-dock {
@@ -6450,6 +4845,7 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             width: 100% !important;
             max-width: min(530px, 48vw) !important;
             height: min(96vh, 920px) !important;
+            height: min(96dvh, 920px) !important;
             border-radius: 28px !important;
             box-shadow: 0 30px 100px rgba(0, 0, 0, 0.98), 0 0 60px rgba(0, 0, 0, 0.7) !important;
             border: 1.5px solid rgba(255, 255, 255, 0.18) !important;
@@ -6459,7 +4855,9 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             width: min(1200px, 94vw) !important;
             max-width: min(1200px, 94vw) !important;
             height: min(675px, 92vh) !important;
+            height: min(675px, 92dvh) !important;
             max-height: 92vh !important;
+            max-height: 92dvh !important;
             aspect-ratio: 16 / 9 !important;
             border-radius: 24px !important;
             box-shadow: 0 30px 100px rgba(0, 0, 0, 0.98), 0 0 60px rgba(255, 43, 84, 0.25) !important;
@@ -6533,6 +4931,7 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             max-width: min(960px, 80vw) !important;
             height: min(540px, calc(min(960px, 80vw) * 9 / 16)) !important;
             max-height: 82vh !important;
+            max-height: 82dvh !important;
             aspect-ratio: 16 / 9 !important;
             border-radius: 24px !important;
             box-shadow: 0 25px 80px rgba(0, 0, 0, 0.95), 0 0 50px rgba(255, 43, 84, 0.15) !important;
@@ -6607,8 +5006,9 @@ body.reels-cinema-mode .reels-theater-exit-btn {
         }
         body.reels-cinema-mode .reels-viewport .reels-top-bar,
         .reels-viewport.mode-16-9 .reels-top-bar {
-            height: 48px !important;
+            height: 52px !important;
             padding: 0 14px !important;
+            background: linear-gradient(to bottom, rgba(6, 8, 15, 0.92) 0%, rgba(6, 8, 15, 0.45) 70%, transparent 100%) !important;
         }
         body.reels-cinema-mode .reels-viewport .reel-thumb-cover,
         .reels-viewport.mode-16-9 .reel-thumb-cover {
@@ -6816,7 +5216,9 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             display: flex !important;
             align-items: center !important;
             gap: 10px !important;
-            padding: 6px 14px 14px 14px !important;
+            font-size: 11.5px;
+            color: rgba(255, 255, 255, 0.85);
+            padding: 6px 14px calc(14px + env(safe-area-inset-bottom, 0px)) 14px !important;
             position: relative !important;
             z-index: 50 !important;
             width: 100% !important;
@@ -7002,13 +5404,16 @@ body.reels-cinema-mode .reels-theater-exit-btn {
         .reels-toast {
             position: fixed !important;          /* ← fixed = luôn căn theo viewport, không bị ảnh hưởng bởi parent */
             top: auto !important;
-            bottom: 80px !important;
+            bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important;
             left: 50% !important;
             right: auto !important;
             transform: translate3d(-50%, 10px, 0) scale(0.96) !important;
             transform-origin: center bottom !important;
             width: max-content !important;
             max-width: min(88vw, 356px) !important;
+            color: #F8FAFC !important;
+            font-size: 12.5px !important;
+            font-weight: 600 !important;
             /* Liquid-Glass specular capsule */
             background:
                 linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 100%),
@@ -7123,6 +5528,7 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             text-decoration: none !important;
             cursor: pointer !important;
             margin-top: 0 !important;
+            padding: 0 !important;
             background: transparent !important;
             border: none !important;
             outline: none !important;
@@ -7274,7 +5680,7 @@ body.reels-cinema-mode .reels-theater-exit-btn {
         .reels-feed {
             position: relative !important;
             z-index: 20 !important;
-            scroll-behavior: smooth !important;
+            scroll-behavior: auto !important;
             scroll-snap-type: y mandatory !important;
             overscroll-behavior-y: contain !important;
             overscroll-behavior-x: none !important;
@@ -7293,28 +5699,20 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             scroll-snap-align: start !important;
             scroll-snap-stop: always !important;
             transform: translate3d(0, 0, 0) !important;
-            will-change: transform !important;
+            will-change: auto !important;
             touch-action: pan-y !important;
             contain: layout style paint !important;
             backface-visibility: hidden !important;
             -webkit-backface-visibility: hidden !important;
         }
 
-        /* 📱 TỐI ƯU CỰC ĐẠI TRÊN MOBILE (<= 1024px): 120fps siêu mượt, loại bỏ triệt để giật lag */
+        /* 📱 TỐI ƯU CỰC ĐẠI TRÊN MOBILE (<= 1024px): 120fps siêu mượt, không nhảy chiều cao scroll-snap trên iOS Safari */
         @media (max-width: 1024px) {
             .reels-feed {
                 scroll-snap-type: y mandatory !important;
                 scroll-snap-stop: always !important;
             }
-            .reel-item {
-                content-visibility: auto !important;
-                contain-intrinsic-size: 100vh !important;
-            }
-            .reel-item.is-active,
-            .reel-item.is-near {
-                content-visibility: visible !important;
-            }
-            /* Tắt paint của các slide ở xa ngoài màn hình để giải phóng GPU và RAM */
+            /* Tắt paint của các slide ở xa ngoài màn hình để giải phóng GPU và RAM mà không làm lệch scroll-snap */
             .reel-item:not(.is-active):not(.is-near) .reel-ui-layer {
                 visibility: hidden !important;
                 pointer-events: none !important;
@@ -7323,7 +5721,6 @@ body.reels-cinema-mode .reels-theater-exit-btn {
 
         .reel-thumb-cover {
             transition: opacity 0.18s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.18s ease-out !important;
-            will-change: opacity, visibility !important;
         }
         .reel-thumb-cover.hidden,
         .reel-item.is-playing .reel-thumb-cover {
@@ -7344,7 +5741,6 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             opacity: 0 !important;
             visibility: hidden !important;
             z-index: 1 !important;
-            will-change: transform !important;
             transform: translate3d(0, 0, 0);
             backface-visibility: hidden !important;
             -webkit-backface-visibility: hidden !important;
@@ -7382,13 +5778,21 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             width: 100% !important;
             max-width: 100% !important;
             box-sizing: border-box !important;
-            height: 56px !important;
+            height: calc(64px + env(safe-area-inset-top, 0px)) !important;
             display: flex !important;
             align-items: center !important;
             justify-content: space-between !important;
-            padding: 0 10px !important;
+            gap: 6px !important;
+            padding: env(safe-area-inset-top, 0px) 10px 8px 10px !important;
             z-index: 50 !important;
-            background: linear-gradient(to bottom, rgba(6, 8, 15, 0.88) 0%, rgba(6, 8, 15, 0.35) 70%, transparent 100%) !important;
+            /* Subtle dark obsidian scrim cleanly masks top 64px so YouTube's top-left (i)/AI chrome never bleeds behind buttons */
+            background: linear-gradient(
+                to bottom,
+                #06080f 0%,
+                rgba(6, 8, 15, 0.96) 54%,
+                rgba(6, 8, 15, 0.72) 80%,
+                rgba(6, 8, 15, 0) 100%
+            ) !important;
             backdrop-filter: none !important;
             -webkit-backdrop-filter: none !important;
             pointer-events: none !important;
@@ -7426,17 +5830,17 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             max-width: 32px !important;
             max-height: 32px !important;
             border-radius: 10px !important;
-            background: rgba(14, 16, 22, 0.56) !important;
+            background: rgba(14, 16, 22, 0.78) !important;
             backdrop-filter: none !important;
             -webkit-backdrop-filter: none !important;
-            border: 1px solid rgba(255, 255, 255, 0.10) !important;
-            color: rgba(255, 255, 255, 0.90) !important;
+            border: 1px solid rgba(255, 255, 255, 0.12) !important;
+            color: rgba(255, 255, 255, 0.92) !important;
             display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
             cursor: pointer !important;
             transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease !important;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.42) !important;
             padding: 0 !important;
             margin: 0 !important;
             flex-shrink: 0 !important;
@@ -7469,15 +5873,15 @@ body.reels-cinema-mode .reels-theater-exit-btn {
         /* Volume & Search buttons — refined frosted glass */
         .reels-top-btn.volume-btn,
         .reels-top-btn.search-btn {
-            background: rgba(14, 16, 22, 0.56) !important;
-            border-color: rgba(255, 255, 255, 0.10) !important;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
-            color: rgba(255, 255, 255, 0.90) !important;
+            background: rgba(14, 16, 22, 0.78) !important;
+            border-color: rgba(255, 255, 255, 0.12) !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.42) !important;
+            color: rgba(255, 255, 255, 0.92) !important;
         }
         .reels-top-btn.volume-btn.muted {
-            background: rgba(14, 16, 22, 0.56) !important;
-            border-color: rgba(255, 255, 255, 0.10) !important;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+            background: rgba(14, 16, 22, 0.78) !important;
+            border-color: rgba(255, 255, 255, 0.12) !important;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.42) !important;
         }
         @media (hover: hover) and (pointer: fine) {
             .reels-top-btn.volume-btn:hover,
@@ -7489,37 +5893,37 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             }
         }
 
-        /* ── Center TikTok Tabs (Natural Flex Center, 100% Hard-Locked Visible) ── */
+        /* ── Center TikTok Tabs (Natural Flex Center, Zero Horizontal Overflow on 360px/390px) ── */
         .reels-tiktok-tabs {
             position: relative !important;
             left: auto !important;
             top: auto !important;
             transform: none !important;
-            flex: 1 1 auto !important;
+            flex: 1 1 0% !important;
+            min-width: 0 !important;
             display: inline-flex !important;
             flex-direction: row !important;
             flex-wrap: nowrap !important;
             align-items: center !important;
             justify-content: center !important;
-            gap: 6px !important;
+            gap: 8px !important;
             z-index: 25 !important;
             pointer-events: auto !important;
             white-space: nowrap !important;
             width: auto !important;
-            max-width: none !important;
+            max-width: 100% !important;
             overflow: visible !important;
-            flex-shrink: 0 !important;
             user-select: none !important;
-            padding: 0 4px !important;
+            padding: 0 2px !important;
         }
         .reels-tiktok-tab,
         .reels-tiktok-tab.tap-ripple,
         .reels-tiktok-tab.no-ripple {
             position: relative !important;
-            padding: 4px 8px 8px 8px !important;
-            font-size: 14.8px !important;
+            padding: 4px 4px 8px 4px !important;
+            font-size: 14px !important;
             font-weight: 650 !important;
-            color: rgba(255, 255, 255, 0.7) !important;
+            color: rgba(255, 255, 255, 0.72) !important;
             text-decoration: none !important;
             cursor: pointer !important;
             transition: color 0.18s ease, text-shadow 0.18s ease !important;
@@ -7528,7 +5932,7 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             align-items: center !important;
             justify-content: center !important;
             line-height: 1.15 !important;
-            letter-spacing: -0.01em !important;
+            letter-spacing: -0.015em !important;
             flex-shrink: 0 !important;
             white-space: nowrap !important;
             text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.8) !important;
@@ -7544,7 +5948,7 @@ body.reels-cinema-mode .reels-theater-exit-btn {
         .reels-tiktok-tab.active {
             color: #ffffff !important;
             font-weight: 850 !important;
-            font-size: 14.8px !important;
+            font-size: 14px !important;
             text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 16px rgba(255, 255, 255, 0.35) !important;
             overflow: visible !important;
         }
@@ -7569,13 +5973,77 @@ body.reels-cinema-mode .reels-theater-exit-btn {
         }
         .reels-tab-divider {
             color: rgba(255, 255, 255, 0.25) !important;
-            font-size: 13px !important;
+            font-size: 12.5px !important;
             user-select: none !important;
             font-weight: 300 !important;
-            margin: 0 2px !important;
+            margin: 0 !important;
             letter-spacing: 0 !important;
             flex-shrink: 0 !important;
             text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8) !important;
+        }
+
+        /* 📱 Mobile Top-Bar Precision Fit (<= 639px & <= 375px): 100% clearance for all 4 buttons + tabs */
+        @media (max-width: 639px) {
+            .reels-top-bar {
+                width: 100% !important;
+                max-width: 100% !important;
+                box-sizing: border-box !important;
+                padding-left: 10px !important;
+                padding-right: 10px !important;
+                justify-content: space-between !important;
+                gap: 6px !important;
+            }
+            .reels-top-left-group,
+            .reels-top-controls {
+                gap: 4px !important;
+                flex-shrink: 0 !important;
+            }
+            .reels-top-btn {
+                width: 32px !important;
+                height: 32px !important;
+                min-width: 32px !important;
+                max-width: 32px !important;
+                flex-shrink: 0 !important;
+            }
+            .reels-tiktok-tabs {
+                gap: 8px !important;
+                padding: 0 !important;
+                flex: 1 1 0% !important;
+                min-width: 0 !important;
+            }
+            .reels-tiktok-tab,
+            .reels-tiktok-tab.tap-ripple,
+            .reels-tiktok-tab.no-ripple,
+            .reels-tiktok-tab.active {
+                font-size: 13.5px !important;
+                padding: 4px 2px 8px 2px !important;
+                letter-spacing: -0.02em !important;
+            }
+            .reels-tab-divider {
+                font-size: 12px !important;
+                margin: 0 !important;
+            }
+        }
+        @media (max-width: 375px) {
+            .reels-top-bar {
+                padding-left: 8px !important;
+                padding-right: 8px !important;
+                gap: 4px !important;
+            }
+            .reels-top-left-group,
+            .reels-top-controls {
+                gap: 4px !important;
+            }
+            .reels-tiktok-tabs {
+                gap: 5px !important;
+            }
+            .reels-tiktok-tab,
+            .reels-tiktok-tab.tap-ripple,
+            .reels-tiktok-tab.no-ripple,
+            .reels-tiktok-tab.active {
+                font-size: 12.5px !important;
+                padding: 4px 1px 8px 1px !important;
+            }
         }
 
         /* 🖥️ Desktop media query (>= 1024px) — Perfectly Proportioned & Harmonious */
@@ -7587,6 +6055,10 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             .reels-top-left-group,
             .reels-top-controls {
                 gap: 4px !important;
+            }
+            .reels-volume-control-wrap {
+                width: 30px !important;
+                height: 30px !important;
             }
             /* 🎯 2 bên nút nhỏ gọn, thanh thoát, cân bằng tuyệt đối */
             .reels-top-btn {
@@ -7639,6 +6111,8 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
+            width: 32px !important;
+            height: 32px !important;
             flex-shrink: 0 !important;
             margin: 0 !important;
             padding: 0 !important;
@@ -7810,7 +6284,7 @@ body.reels-cinema-mode .reels-theater-exit-btn {
             border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
             border-radius: 20px 20px 0 0 !important;
             box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.92) !important;
-            padding: 10px 14px 18px 14px !important;
+            padding: 10px 14px calc(18px + env(safe-area-inset-bottom, 0px)) 14px !important;
             transform: translateY(100%) !important;
             transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
             scrollbar-width: thin !important;
@@ -8135,6 +6609,22 @@ body.reels-cinema-mode .reels-theater-exit-btn {
         }
     
 /* ==========================================================================
+   💬 MOBILE COMMENTS DRAWER VERTICAL SCROLL LOCK (iPhone & Android P0 Fix)
+   ========================================================================== */
+.reels-comments-drawer #drawer-comments-list.comments-scroll-body {
+    display: flex !important;
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior-y: contain !important;
+    touch-action: pan-y !important;
+}
+
+/* ==========================================================================
    APHIM REELS GPU POLISH (Mobile Zero-Blur, Idle Pause, Reduced Motion)
    ========================================================================== */
 .reel-item {
@@ -8142,9 +6632,24 @@ body.reels-cinema-mode .reels-theater-exit-btn {
 }
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {
     .sidebar-search-dropdown,
-    .reels-options-backdrop {
+    .reels-options-backdrop,
+    .reels-comments-drawer,
+    .reels-search-modal-backdrop,
+    .reels-search-dialog,
+    .reels-toast {
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
+    }
+    .reels-comments-drawer,
+    .reels-search-dialog,
+    .reels-toast {
+        background: rgba(12, 14, 22, 0.96) !important;
+    }
+    .reels-search-modal-backdrop {
+        background: rgba(6, 8, 15, 0.88) !important;
+    }
+    .reels-ambient-backdrop {
+        display: none !important;
     }
 }
 html.aphim-tab-hidden .circle-play-pulse,

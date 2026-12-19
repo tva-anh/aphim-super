@@ -491,7 +491,11 @@
        Không reload trang, giữ mini player phát liên tục không bị khựng/lag
     ──────────────────────────────────────────── */
     window.handlePhimNganTabClick = function (e, tab) {
-        if (typeof window.showPhimNganView === 'function') {
+        if (e && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || (typeof e.button === 'number' && e.button !== 0))) {
+            return true;
+        }
+        const onPhimNganRoute = String(window.location.pathname || '').startsWith('/phim-ngan');
+        if (onPhimNganRoute && typeof window.showPhimNganView === 'function') {
             if (e) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -506,7 +510,12 @@
                 }
             } catch (err) {}
 
-            window.showPhimNganView(tab);
+            try {
+                window.showPhimNganView(tab);
+            } catch (err) {
+                window.location.href = targetUrl;
+                return false;
+            }
 
             if (typeof window.syncBottomNavActive === 'function') {
                 window.syncBottomNavActive(tab);

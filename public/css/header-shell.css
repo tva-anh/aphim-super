@@ -134,7 +134,7 @@ body.ap-scroll-locked header#sofa-header {
     }
 
     /* 🏷️ Màu chữ và Dropdown Links trên thanh Header chế độ nền kem */
-    html.light-mode #sofa-header .sofa-nav-item:not(.reels-nav-pill),
+    html.light-mode #sofa-header .sofa-nav-item:not(.reels-nav-pill):not(.live-tv-nav-link),
     html.light-mode #sofa-header .nav-link-text,
     html.light-mode #sofa-header .nav-text {
         color: #292524 !important;
@@ -142,8 +142,8 @@ body.ap-scroll-locked header#sofa-header {
         font-weight: 600 !important;
     }
 
-    html.light-mode #sofa-header .sofa-nav-item:not(.reels-nav-pill):hover,
-    html.light-mode #sofa-header .sofa-dropdown:hover .sofa-nav-item:not(.reels-nav-pill) {
+    html.light-mode #sofa-header .sofa-nav-item:not(.reels-nav-pill):not(.live-tv-nav-link):hover,
+    html.light-mode #sofa-header .sofa-dropdown:hover .sofa-nav-item:not(.reels-nav-pill):not(.live-tv-nav-link) {
         color: #d97706 !important;
     }
 
@@ -368,8 +368,8 @@ body.ap-scroll-locked header#sofa-header {
         stroke: #1c1917 !important;
     }
 
-    html.light-mode .drawer-pill-btn:not(.reels-pill):not(.phim-ngan-pill),
-    html.light-mode #sofa-mobile-drawer .drawer-pill-btn:not(.reels-pill):not(.phim-ngan-pill) {
+    html.light-mode .drawer-pill-btn:not(.reels-pill):not(.phim-ngan-pill):not(.live-tv-pill),
+    html.light-mode #sofa-mobile-drawer .drawer-pill-btn:not(.reels-pill):not(.phim-ngan-pill):not(.live-tv-pill) {
         background: #ece6da !important;
         color: #1c1917 !important;
         border: 1px solid #d6cebf !important;
@@ -528,8 +528,8 @@ body.ap-scroll-locked header#sofa-header {
             stroke: #ffffff !important;
         }
 
-        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill),
-        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill) {
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill):not(.live-tv-nav-link),
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill):not(.live-tv-nav-link) {
             color: #ffffff !important;
             text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6) !important;
         }
@@ -694,7 +694,7 @@ body.ap-scroll-locked header#sofa-header {
         }
     }
 
-    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill) {
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-nav-item:not(.reels-nav-pill):not(.phim-ngan-nav-pill):not(.live-tv-nav-link) {
         color: #ffffff !important;
         text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6) !important;
     }
@@ -4010,4 +4010,278 @@ html.light-mode #ap-confirm-overlay .ap-confirm-btn-cancel:hover {
         backdrop-filter: blur(22px) saturate(180%) !important;
         -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
     }
+}
+
+/* ==========================================================
+   LIVE TV NAV LINK & DRAWER PILL (HARMONIZED WITH REELS & PHIM NGAN)
+   ========================================================== */
+/* Desktop Header: Frameless Inline Icon + Text matching Reels & Phim ngan */
+#sofa-header .sofa-nav-item.live-tv-nav-link {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    height: auto !important;
+    line-height: 1.2 !important;
+    padding: 4px 2px !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: #fb7185 !important;
+    font-weight: 700 !important;
+    text-shadow: none !important;
+    white-space: nowrap !important;
+    position: relative !important;
+    transition: color 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+#sofa-header .sofa-nav-item.live-tv-nav-link .live-tv-nav-icon {
+    width: 16px !important;
+    height: 16px !important;
+    flex-shrink: 0 !important;
+    color: #f43f5e !important;
+}
+
+#sofa-header .sofa-nav-item.live-tv-nav-link:hover,
+#sofa-header .sofa-nav-item.live-tv-nav-link.active {
+    background: transparent !important;
+    border: none !important;
+    color: #fda4af !important;
+    transform: translateY(-1px) !important;
+}
+
+#sofa-header .sofa-nav-item.live-tv-nav-link.active::after {
+    display: none !important;
+}
+
+.live-tv-svg-dot {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: liveTvDotPulse 1.9s ease-in-out infinite !important;
+}
+
+.live-tv-nav-dot {
+    width: 6px !important;
+    height: 6px !important;
+    min-width: 6px !important;
+    border-radius: 50% !important;
+    background: #ef4444 !important;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.28) !important;
+    display: inline-block !important;
+    flex-shrink: 0 !important;
+    animation: liveTvDotPulse 1.8s ease-in-out infinite !important;
+}
+
+@keyframes liveTvDotPulse {
+    0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.45;
+        transform: scale(0.78);
+    }
+}
+
+/* Warm Cream Light Mode (Solid / Scrolled Header — Pure Frameless Crimson-Rose) */
+html.light-mode #sofa-header .sofa-nav-item.live-tv-nav-link,
+html.light-mode #sofa-header.scrolled .sofa-nav-item.live-tv-nav-link {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: #e11d48 !important;
+}
+
+html.light-mode #sofa-header .sofa-nav-item.live-tv-nav-link .live-tv-nav-icon,
+html.light-mode #sofa-header.scrolled .sofa-nav-item.live-tv-nav-link .live-tv-nav-icon {
+    color: #e11d48 !important;
+}
+
+html.light-mode #sofa-header .sofa-nav-item.live-tv-nav-link:hover,
+html.light-mode #sofa-header .sofa-nav-item.live-tv-nav-link.active,
+html.light-mode #sofa-header.scrolled .sofa-nav-item.live-tv-nav-link:hover,
+html.light-mode #sofa-header.scrolled .sofa-nav-item.live-tv-nav-link.active {
+    background: transparent !important;
+    border: none !important;
+    color: #be123c !important;
+}
+
+/* Light Mode over Transparent Dark Hero (Homepage / Movie Detail before scroll) */
+@media (min-width: 1024px) {
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item.live-tv-nav-link,
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-nav-item.live-tv-nav-link {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        color: #fda4af !important;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6) !important;
+    }
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item.live-tv-nav-link .live-tv-nav-icon,
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-nav-item.live-tv-nav-link .live-tv-nav-icon {
+        color: #fb7185 !important;
+        filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5)) !important;
+    }
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .sofa-nav-item.live-tv-nav-link:hover,
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .sofa-nav-item.live-tv-nav-link:hover {
+        color: #ffffff !important;
+    }
+}
+
+/* Mobile Drawer Live TV Pill (Harmonized 1px Glass Surface with Reels & Phim Ngan) */
+.drawer-pill-btn.live-tv-pill {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    background: rgba(225, 29, 72, 0.12) !important;
+    border: 1px solid rgba(251, 113, 133, 0.34) !important;
+    border-radius: 12px !important;
+    color: #fda4af !important;
+    -webkit-text-fill-color: #fda4af !important;
+    font-weight: 700 !important;
+    box-shadow: none !important;
+}
+
+.drawer-pill-btn.live-tv-pill .live-tv-drawer-icon {
+    width: 16px !important;
+    height: 16px !important;
+    flex-shrink: 0 !important;
+    color: #fb7185 !important;
+}
+
+.drawer-pill-btn.live-tv-pill span {
+    color: #fda4af !important;
+    -webkit-text-fill-color: #fda4af !important;
+    font-weight: 700 !important;
+}
+
+.drawer-pill-btn.live-tv-pill:hover,
+.drawer-pill-btn.live-tv-pill.active {
+    background: rgba(225, 29, 72, 0.22) !important;
+    border-color: rgba(251, 113, 133, 0.6) !important;
+    color: #ffffff !important;
+    -webkit-text-fill-color: #ffffff !important;
+}
+
+html.light-mode #sofa-mobile-drawer .drawer-pill-btn.live-tv-pill,
+html.light-mode .drawer-pill-btn.live-tv-pill {
+    background: #fff5f6 !important;
+    background-color: #fff5f6 !important;
+    border: 1px solid rgba(225, 29, 72, 0.28) !important;
+    border-radius: 12px !important;
+    color: #be123c !important;
+    -webkit-text-fill-color: #be123c !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    box-shadow: 0 2px 6px rgba(78, 64, 45, 0.05) !important;
+}
+
+html.light-mode #sofa-mobile-drawer .drawer-pill-btn.live-tv-pill .live-tv-drawer-icon,
+html.light-mode .drawer-pill-btn.live-tv-pill .live-tv-drawer-icon {
+    color: #e11d48 !important;
+}
+
+html.light-mode #sofa-mobile-drawer .drawer-pill-btn.live-tv-pill span,
+html.light-mode .drawer-pill-btn.live-tv-pill span {
+    color: #be123c !important;
+    -webkit-text-fill-color: #be123c !important;
+    font-weight: 700 !important;
+}
+
+html.light-mode #sofa-mobile-drawer .drawer-pill-btn.live-tv-pill:hover,
+html.light-mode .drawer-pill-btn.live-tv-pill:hover {
+    background: #ffe4e6 !important;
+    background-color: #ffe4e6 !important;
+    border-color: rgba(225, 29, 72, 0.48) !important;
+}
+
+/* Tight Desktop Header Fit (1024px - 1280px) so 9 nav items + search never wrap or clip */
+@media (max-width: 1280px) and (min-width: 1024px) {
+    .sofa-header-container {
+        gap: 10px !important;
+        padding-left: 14px !important;
+        padding-right: 14px !important;
+    }
+    .sofa-header-left-group {
+        gap: 6px !important;
+    }
+    .sofa-nav-links {
+        gap: 6px !important;
+    }
+    .sofa-nav-item {
+        font-size: 12px !important;
+        padding: 0 1px !important;
+    }
+    #sofa-header .sofa-nav-item.live-tv-nav-link {
+        padding: 2px 1px !important;
+        font-size: 12px !important;
+    }
+    .sofa-dropdown-arrow {
+        width: 15px !important;
+        height: 15px !important;
+    }
+    .sofa-desktop-search-form {
+        width: 170px !important;
+        max-width: 185px !important;
+    }
+}
+
+@media (max-width: 1150px) and (min-width: 1024px) {
+    .sofa-header-container {
+        gap: 8px !important;
+        padding-left: 10px !important;
+        padding-right: 10px !important;
+    }
+    .sofa-nav-links {
+        gap: 4px !important;
+    }
+    .sofa-nav-item {
+        font-size: 11.5px !important;
+    }
+    .sofa-nav-item.tai-app-nav-link .tai-app-nav-icon,
+    .sofa-nav-item.phim-ngan-nav-pill .pn-nav-icon,
+    .sofa-nav-item.live-tv-nav-link .live-tv-nav-icon {
+        width: 14px !important;
+        height: 14px !important;
+    }
+    #sofa-header .sofa-nav-item.live-tv-nav-link {
+        padding: 2px 1px !important;
+        gap: 4px !important;
+        font-size: 11.5px !important;
+    }
+    .sofa-desktop-search-form {
+        width: 136px !important;
+        max-width: 146px !important;
+        padding: 0 3px 0 8px !important;
+    }
+    .sofa-inner-filter-btn span {
+        display: none !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .live-tv-nav-dot,
+    .live-tv-svg-dot {
+        animation: none !important;
+    }
+}
+
+/* Harmonized Mobile Drawer Height & 1px Border in Dark Mode (Reels · Phim ngan · Xem TV) */
+html:not(.light-mode) #sofa-mobile-drawer .drawer-pill-btn.reels-pill,
+html:not(.light-mode) #sofa-mobile-drawer .drawer-pill-btn.phim-ngan-pill,
+html:not(.light-mode) #sofa-mobile-drawer .drawer-pill-btn.live-tv-pill {
+    height: 44px !important;
+    min-height: 44px !important;
+    border-radius: 12px !important;
+    border-width: 1px !important;
+    font-weight: 700 !important;
+    box-shadow: none !important;
+}
+
+html:not(.light-mode) #sofa-mobile-drawer .drawer-pill-btn.phim-ngan-pill {
+    border-color: rgba(134, 239, 172, 0.34) !important;
+    background: rgba(34, 197, 94, 0.12) !important;
 }

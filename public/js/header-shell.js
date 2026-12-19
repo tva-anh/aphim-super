@@ -1741,6 +1741,12 @@
 
                 // 3. Mark navigating on click/tap
                 btn.addEventListener('click', function () {
+                    try {
+                        var currentPath = window.location.pathname || '/';
+                        if (currentPath.indexOf('/reels') !== 0) {
+                            sessionStorage.setItem('aphim_reels_referrer', currentPath + window.location.search);
+                        }
+                    } catch (_) {}
                     btn.classList.add('is-navigating');
                     triggerNavProgress();
                 });
@@ -1771,11 +1777,14 @@
                 triggerNavProgress();
             });
 
-            // Khi quay lại bằng bfcache (back/forward), hoàn tất + ẩn thanh progress GPU.
+            // Khi quay lại bằng bfcache (back/forward), hoàn tất + ẩn thanh progress GPU và gỡ trạng thái nút Reels.
             window.addEventListener('pageshow', function () {
                 if (typeof window.completeNavProgress === 'function') {
                     window.completeNavProgress();
                 }
+                document.querySelectorAll('.reels-nav-pill, .drawer-pill-btn.reels-pill, a[href="/reels"], a[href^="/reels?"], a[href^="/reels/"]').forEach(function (el) {
+                    el.classList.remove('is-navigating', 'is-pressed');
+                });
             });
         }
         if (document.readyState === 'loading') {

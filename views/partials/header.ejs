@@ -127,6 +127,23 @@
                                 </div>
                             </a>
 
+                            <a href="/xem-tv" class="sofa-logo-dd-item <%= (typeof activePage !== 'undefined' && activePage === 'xem-tv') ? 'active' : '' %>" title="Xem TV trực tuyến miễn phí VTV, HTV, THVL, SCTV">
+                                <div class="sofa-logo-dd-icon-wrap" style="display:flex;align-items:center;justify-content:center;background:rgba(225,29,72,0.16);border:1px solid rgba(251,113,133,0.35);">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fb7185" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <rect x="2.5" y="6" width="19" height="13" rx="2.5"></rect>
+                                        <path d="M8 21h8M12 19v2M9 3l3 3 3-3"></path>
+                                        <circle cx="17.5" cy="10" r="1.4" fill="#ef4444" stroke="none"></circle>
+                                    </svg>
+                                </div>
+                                <div class="sofa-logo-dd-info">
+                                    <div class="sofa-logo-dd-name">
+                                        <span>Xem TV Trực Tuyến</span>
+                                        <span class="sofa-dd-active-chip" style="background:rgba(225,29,72,0.20);color:#fb7185;">LIVE 24/7</span>
+                                    </div>
+                                    <div class="sofa-logo-dd-desc">50 kênh VTV, HTV, THVL, SCTV HD</div>
+                                </div>
+                            </a>
+
                             <% if (!_hideTaiApp) { %>
                             <a href="/tai-app" class="sofa-logo-dd-item" title="Tải ứng dụng APhim cho Smart TV & Điện thoại">
                                 <div class="sofa-logo-dd-icon-wrap sofa-dd-gold" style="display:flex;align-items:center;justify-content:center;">
@@ -330,6 +347,15 @@
                         </svg>
                         <span class="pn-nav-text">Phim ngắn</span>
                     </span>
+                </a>
+
+                <a href="/xem-tv" class="sofa-nav-item live-tv-nav-link <%= (typeof activePage !== 'undefined' && activePage === 'xem-tv') ? 'active' : '' %>" title="Xem TV trực tuyến miễn phí 50 kênh HD 24/7">
+                    <svg class="live-tv-nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <rect x="2.5" y="6.5" width="19" height="13.5" rx="3" stroke="currentColor" stroke-width="1.8"/>
+                        <path d="M8.5 3.2L12 6.5L15.5 3.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                        <circle class="live-tv-svg-dot" cx="12" cy="13.25" r="2.6" fill="currentColor"/>
+                    </svg>
+                    <span class="live-tv-nav-text">Xem TV</span>
                 </a>
 
                 <a href="/lien-he" class="sofa-nav-item" title="Cộng đồng & Hỗ trợ APhim">Cộng đồng</a>
@@ -659,6 +685,14 @@
                 </svg>
                 <span>Phim ngắn</span>
             </a>
+            <a href="/xem-tv" class="drawer-pill-btn live-tv-pill <%= (typeof activePage !== 'undefined' && activePage === 'xem-tv') ? 'active' : '' %>" title="Xem TV trực tuyến miễn phí 50 kênh HD">
+                <svg class="live-tv-drawer-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="2.5" y="6.5" width="19" height="13.5" rx="3" stroke="currentColor" stroke-width="1.8"/>
+                    <path d="M8.5 3.2L12 6.5L15.5 3.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    <circle class="live-tv-svg-dot" cx="12" cy="13.25" r="2.6" fill="currentColor"/>
+                </svg>
+                <span>Xem TV</span>
+            </a>
             <a href="/lien-he" class="drawer-pill-btn" title="Cộng đồng & Hỗ trợ APhim">Cộng Đồng</a>
             <a href="/phim-song-ngu" class="drawer-pill-btn <%= (typeof activePage !== 'undefined' && activePage === 'phim-song-ngu') ? 'active' : '' %>" style="color: #f59e0b; font-weight: 700;" title="Phim Song Ngữ Anh Việt">Song Ngữ</a>
             <% if (!_hideTaiApp) { %>
@@ -683,9 +717,9 @@
 
 <div id="aphim-nav-progress"></div>
 
-<script src="/js/header-shell.js?v=20261217w4b" defer></script>
+<script src="/js/header-shell.js?v=20261219reels1" defer></script>
 
-<% if (typeof activePage === 'undefined' || (activePage !== 'phim-ngan' && activePage !== 'tai-app')) { %>
+<% if (typeof activePage === 'undefined' || (activePage !== 'phim-ngan' && activePage !== 'tai-app' && activePage !== 'xem-tv')) { %>
 <%- include('ads-cat') %>
 <%- include('ads-top') %>
 <% } %>

@@ -1,7 +1,13 @@
+<%
+  const _isReelsPage = (typeof isReelsPage !== 'undefined' && isReelsPage) || (typeof activePage !== 'undefined' && activePage === 'reels');
+  const _isPhimNganPage = (typeof activePage !== 'undefined' && activePage === 'phim-ngan');
+%>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
+<% if (!_isReelsPage) { %>
 <link rel="preload" as="image" href="/logo-aphim1.webp" type="image/webp" fetchpriority="high">
+<% } %>
 
 <!-- ⚡ Tối ưu mạng: Preconnect tinh gọn cho CDN ảnh & Font chính; preconnect stream chỉ nạp ở trang xem phim -->
 <link rel="preconnect" href="https://phimimg.com" crossorigin>
@@ -15,6 +21,26 @@
 <link rel="dns-prefetch" href="https://img.ophim.live">
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <link rel="dns-prefetch" href="https://wsrv.nl">
+<% if (_isReelsPage) { %>
+<meta name="theme-color" id="aphim-theme-color" content="#06080f">
+<script>
+    (function () {
+        try {
+            document.documentElement.classList.remove('light-mode');
+            document.documentElement.classList.add('dark');
+            var themeMeta = document.getElementById('aphim-theme-color') || document.querySelector('meta[name="theme-color"]');
+            if (themeMeta) themeMeta.setAttribute('content', '#06080f');
+        } catch (e) { }
+    })();
+</script>
+<style id="aphim-page-enter-css">
+    html, body {
+        background-color: #06080f !important;
+        background: #06080f !important;
+        color: #f8fafc !important;
+    }
+</style>
+<% } else { %>
 <meta name="theme-color" id="aphim-theme-color" content="#f5f0e6">
 <script>
     (function () {
@@ -156,19 +182,24 @@
     html.aphim-enter:not(.aphim-splash-active) body > section#desktopHeroShowcase {
         animation: aphim-page-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
-    html.aphim-enter:not(.aphim-splash-active) body.page-watch > main {
+    html.aphim-enter:not(.aphim-splash-active) body.page-watch > main,
+    html.aphim-enter:not(.aphim-splash-active) body.page-live-tv > main {
         animation: aphim-page-enter-fade 0.22s ease both;
     }
     @media (prefers-reduced-motion: reduce) {
         html.aphim-enter:not(.aphim-splash-active) body > main,
         html.aphim-enter:not(.aphim-splash-active) body.page-watch > main,
+        html.aphim-enter:not(.aphim-splash-active) body.page-live-tv > main,
         html.aphim-enter:not(.aphim-splash-active) body > section#desktopHeroShowcase {
             animation: aphim-page-enter-fade 0.18s ease both;
         }
     }
 </style>
+<% } %>
 <script src="/js/anti-devtools.js?v=20261205" defer></script>
+<% if (!_isReelsPage) { %>
 <script src="/js/discord-frames-map.js?v=1" defer></script>
+<% } %>
 
 
 <!-- Google tag (gtag.js) - Dual Analytics Tracking (Deferred after Splash for 0ms startup jank) -->
@@ -334,6 +365,11 @@
       },
       {
         "@type": "SiteNavigationElement",
+        "name": "Xem TV Trực Tuyến",
+        "url": "https://aphim.store/xem-tv"
+      },
+      {
+        "@type": "SiteNavigationElement",
         "name": "Thể Loại Phim",
         "url": "https://aphim.store/the-loai"
       },
@@ -395,28 +431,71 @@
 
         <!-- TailwindCSS + Header Shell + Bell + Full Typography (Deferred Non-Blocking) -->
         <link rel="stylesheet" href="/css/tailwind.min.css?v=25">
-        <link rel="stylesheet" href="/css/header-shell.css?v=20261218ui1">
+        <% if (!_isReelsPage) { %>
+        <link rel="stylesheet" href="/css/header-shell.css?v=20261219tv5">
         <link rel="stylesheet" href="/css/header-bell-notif.css?v=20261218ui1">
         <link rel="stylesheet" href="/css/bottom-nav.css?v=20261129f" media="(max-width: 1023px)">
+        <% } %>
         <link rel="stylesheet"
             href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Playfair+Display:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;600;700&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=Nunito:wght@700;800;900&family=Montserrat:wght@800;900&family=Oswald:wght@700&display=swap"
             media="print" onload="this.media='all'" data-defer-css="1">
         <link rel="stylesheet"
             href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined|Material+Icons+Round|Material+Icons&display=swap"
             media="print" onload="this.media='all'" data-defer-css="1">
+        <% if (!_isReelsPage) { %>
         <link rel="stylesheet" href="/css/noel-theme.css?v=20261217h1" media="print" onload="this.media='all'" data-defer-css="1">
+        <% } %>
         <link rel="stylesheet" href="/css/material-icons-fix.css?v=21" media="print" onload="this.media='all'" data-defer-css="1">
+        <% if (!_isReelsPage) { %>
         <link rel="stylesheet" href="/css/avatar-frames.css?v=100" media="print" onload="this.media='all'" data-defer-css="1">
+        <% } %>
         <noscript>
             <link rel="stylesheet"
                 href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Playfair+Display:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;600;700&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=Nunito:wght@700;800;900&family=Montserrat:wght@800;900&family=Oswald:wght@700&display=swap">
             <link rel="stylesheet"
                 href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined|Material+Icons+Round|Material+Icons&display=swap">
+            <% if (!_isReelsPage) { %>
             <link rel="stylesheet" href="/css/noel-theme.css?v=20261217h1">
+            <% } %>
             <link rel="stylesheet" href="/css/material-icons-fix.css?v=21">
+            <% if (!_isReelsPage) { %>
             <link rel="stylesheet" href="/css/avatar-frames.css?v=100">
+            <% } %>
         </noscript>
 
+        <% if (_isReelsPage) { %>
+        <style>
+            html {
+                background-color: #06080f !important;
+                background: #06080f !important;
+                color: #f8fafc;
+                font-family: 'Be Vietnam Pro', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+                -webkit-font-smoothing: antialiased;
+                -moz-osx-font-smoothing: grayscale;
+                overflow-x: hidden !important;
+                width: 100% !important;
+                max-width: 100vw !important;
+            }
+            body, .font-display, .font-sans,
+            button:not([class*="material-icons"]),
+            input, textarea, select {
+                font-family: 'Be Vietnam Pro', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+            }
+            @media (max-width: 1023px), (hover: none) and (pointer: coarse) {
+                html, body {
+                    touch-action: manipulation !important;
+                    -webkit-text-size-adjust: 100% !important;
+                    overscroll-behavior-x: none !important;
+                }
+                input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="hidden"]):not([type="file"]),
+                textarea,
+                select {
+                    font-size: 16px !important;
+                    touch-action: manipulation !important;
+                }
+            }
+        </style>
+        <% } else { %>
         <style>
             @media (min-width: 1024px) { #bottom-nav-dock { display: none !important; } }
             /* Super Motchill Carbon Cinematic Styling */
@@ -464,10 +543,10 @@
                 }
             }
 
-            /* Only pages with full-bleed top banner have 0px body padding */
+            /* Only pages with full-bleed top banner have 0px body padding (dùng body class tường minh thay :has() toàn cục) */
             body.page-phim-detail,
-            body:has(#asMainHub:not([style*="display:none"])):has(#asHeroSection),
-            body:has(#asDramaDetailView:not([style*="display:none"])),
+            body.page-phim-ngan:not(.page-recommend-mode):not(.page-search-mode):not(.page-library-mode),
+            body.page-detail-mode,
             body:has(.movie-hero-backdrop-wrap),
             body:has(#movieHeroBackdrop) {
                 padding-top: 0 !important;
@@ -476,10 +555,7 @@
             /* Các trang riêng trong phim ngắn (Đề xuất, Tìm kiếm, Thư viện) luôn có khoảng cách 64px dưới header */
             body.page-recommend-mode,
             body.page-search-mode,
-            body.page-library-mode,
-            body:has(#asRecommendView:not([style*="display:none"])),
-            body:has(#asSearchView:not([style*="display:none"])),
-            body:has(#asLibraryView:not([style*="display:none"])) {
+            body.page-library-mode {
                 padding-top: 64px !important;
             }
 
@@ -496,12 +572,11 @@
                 }
 
                 body.page-phim-detail,
-                body:has(#asMainHub:not([style*="display:none"])):has(#asHeroSection),
-                body:has(#asDramaDetailView:not([style*="display:none"])),
+                body.page-phim-ngan:not(.page-search-mode):not(.page-library-mode),
+                body.page-detail-mode,
                 body.is-reels-page,
                 body.page-reels,
                 body.page-recommend-mode,
-                body:has(#asRecommendView:not([style*="display:none"])),
                 body:has(.movie-hero-backdrop-wrap),
                 body:has(#movieHeroBackdrop),
                 body:has(.reels-page-wrapper),
@@ -511,9 +586,7 @@
                 }
 
                 body.page-search-mode,
-                body.page-library-mode,
-                body:has(#asSearchView:not([style*="display:none"])),
-                body:has(#asLibraryView:not([style*="display:none"])) {
+                body.page-library-mode {
                     padding-top: 64px !important;
                 }
             }
@@ -735,8 +808,10 @@
                 }
             }
         </style>
+        <% if (!_isPhimNganPage) { %>
         <link rel="stylesheet" href="/css/movie-cards-v2.css?v=20261218ui1">
-        <link rel="stylesheet" href="/css/light-mode.css?v=20261218mob1">
+        <% } %>
+        <link rel="stylesheet" href="/css/light-mode.css?v=20261219tv5">
         <link rel="stylesheet" href="/css/toast-system.css?v=20261218ui1" media="print" onload="this.media='all'" data-defer-css="1">
         <link rel="stylesheet" href="/css/profile-banner-aura.css?v=20261217t2" media="print" onload="this.media='all'" data-defer-css="1">
         <link rel="stylesheet" href="/css/playlist-modal.css?v=20261218ui1" media="print" onload="this.media='all'" data-defer-css="1">
@@ -747,11 +822,18 @@
             <link rel="stylesheet" href="/css/playlist-modal.css?v=20261218ui1">
             <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20261205">
         </noscript>
+        <% } %>
         <script src="/js/config.js?v=20261205" defer></script>
+        <% if (!_isReelsPage) { %>
         <script src="/js/toast-system.js?v=20261217t1" defer></script>
+        <% if (!_isPhimNganPage) { %>
         <script src="/js/bilingual-slugs.js?v=20261212seo" defer></script>
+        <% } %>
+        <% } %>
         <script src="/js/aphim-core-api.js?v=20261217a" defer></script>
+        <% if (!_isReelsPage && !_isPhimNganPage) { %>
         <script src="/js/nav-instant-suggest.js?v=20261217a" defer></script>
+        <% } %>
         <!-- ⚡ Next-Gen Speculation Rules API (Chrome / Android 0ms Instant Navigation: Prefetch + Prerender) -->
         <script type="speculationrules">
         {
@@ -779,13 +861,14 @@
                       { "href_matches": "/danh-sach*" },
                       { "href_matches": "/search*" },
                       { "href_matches": "/profile*" },
-                      { "href_matches": "/phim-ngan*" },
                       { "href_matches": "/reels*" },
+                      { "href_matches": "/xem-tv*" },
                       { "href_matches": "/lien-he*" },
                       { "href_matches": "/tai-app*" }
                     ]
                   },
                   { "not": { "href_matches": "/api/*" } },
+                  { "not": { "href_matches": "/phim-ngan*" } },
                   { "not": { "href_matches": "*logout*" } }
                 ]
               },
@@ -811,6 +894,7 @@
                     ]
                   },
                   { "not": { "href_matches": "/api/*" } },
+                  { "not": { "href_matches": "/phim-ngan*" } },
                   { "not": { "href_matches": "*logout*" } }
                 ]
               },
