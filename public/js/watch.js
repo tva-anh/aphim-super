@@ -6182,6 +6182,12 @@ function initializePlayer(episode) {
         window.hls = earlyHls;
         window.hlsInstance = earlyHls;
         window._activeHlsStreamUrl = normalizedStreamCheck;
+        earlyHls._aphimManifestParsed = false;
+        earlyHls._aphimManifestData = null;
+        earlyHls.once(Hls.Events.MANIFEST_PARSED, (_ev, data) => {
+            earlyHls._aphimManifestParsed = true;
+            earlyHls._aphimManifestData = data || null;
+        });
         earlyHls.loadSource(videoUrl);
     }
 
@@ -6211,6 +6217,7 @@ function initializePlayer(episode) {
         earlyHls,
         earlyHlsProgressState,
         isDirectMp4,
+        isVsmovPngHls,
         resumeStartPosition,
         activeAsiaProxy,
         isSwap: canReuseShell
@@ -10917,11 +10924,13 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
             earlyHls,
             earlyHlsProgressState,
             isDirectMp4,
+            isVsmovPngHls: passedIsVsmovPngHls,
             resumeStartPosition,
             activeAsiaProxy: passedAsiaProxy,
             isSwap
         } = params;
         const activeAsiaProxy = passedAsiaProxy || getActiveAsiaHlsProxyOrigin();
+        const isVsmovPngHls = Boolean(passedIsVsmovPngHls || (videoUrl && /streamvsmov\.com\/stream\//i.test(videoUrl)));
 
         window._aphimShellSwapCount = (window._aphimShellSwapCount || 0) + 1;
 
@@ -11215,7 +11224,15 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
                 mediaState.asiaProxyFastFailTimer = setTimeout(() => {
                     mediaState.asiaProxyFastFailTimer = null;
                     if (hlsFailoverTriggered || window.hlsInstance !== hls) return;
-                    if (hasManifestParsed || hasBufferedInitialMedia || hasRenderedFirstFrame) return;
+                    const alreadyLoaded = Boolean(
+                        hasManifestParsed ||
+                        hasBufferedInitialMedia ||
+                        hasRenderedFirstFrame ||
+                        hls._aphimManifestParsed ||
+                        (hls.levels && hls.levels.length > 0) ||
+                        (player && (player.readyState >= 1 || (player.buffered && player.buffered.length > 0)))
+                    );
+                    if (alreadyLoaded) return;
                     tryAsiaProxyDirectFallback('asia-proxy-4.5s-timeout', 0);
                 }, 4500);
             }
@@ -11391,7 +11408,36 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
 
             _isInitializingPlayer = false;
 
-            hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
+            let initialPlayTriggered = false;
+            const triggerInitialHlsPlay = (label) => {
+                if (window._isTvcActive || !player || !player.paused || hasRenderedFirstFrame) return;
+                if (initialPlayTriggered && label !== 'hls-canplay') return;
+                initialPlayTriggered = true;
+                if (!window._aphimUserMuted && (player.muted || player.volume === 0)) {
+                    player.muted = false;
+                    player.volume = getRestoredVolume();
+                    updateVolumeIcon(player.volume, false);
+                    updateUnmuteBanner();
+                }
+                safePlayVideoElement(player, {
+                    label,
+                    onAutoplayMuted: () => {
+                        if (typeof updateVolumeIcon === 'function') updateVolumeIcon(0, true);
+                        if (typeof updateUnmuteBanner === 'function') updateUnmuteBanner();
+                        armAutoUnmuteListeners();
+                    }
+                });
+            };
+
+            // ⚡ Safety net: nếu play() đầu bị hủy bởi AbortError khi attachMedia hoặc manifest về sớm -> canplay ép chạy ngay tức thì
+            player.addEventListener('canplay', () => {
+                if (!hasRenderedFirstFrame && player.paused && !window._isTvcActive) {
+                    triggerInitialHlsPlay('hls-canplay');
+                }
+            }, { once: true, signal: swapSig });
+
+            const handleManifestParsed = (data) => {
+                if (hasManifestParsed) return;
                 hasManifestParsed = true;
                 if (mediaState.asiaProxyFastFailTimer) {
                     clearTimeout(mediaState.asiaProxyFastFailTimer);
@@ -11474,22 +11520,13 @@ function mountPlayerShellOnce(playerContainer, initialBgUrl) {
                     return;
                 }
 
-                if (!window._aphimUserMuted && (player.muted || player.volume === 0)) {
-                    player.muted = false;
-                    player.volume = getRestoredVolume();
-                    updateVolumeIcon(player.volume, false);
-                    updateUnmuteBanner();
-                }
+                triggerInitialHlsPlay('hls');
+            };
 
-                safePlayVideoElement(player, {
-                    label: 'hls',
-                    onAutoplayMuted: () => {
-                        if (typeof updateVolumeIcon === 'function') updateVolumeIcon(0, true);
-                        if (typeof updateUnmuteBanner === 'function') updateUnmuteBanner();
-                        armAutoUnmuteListeners();
-                    }
-                });
-            });
+            hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => handleManifestParsed(data));
+            if (hls._aphimManifestParsed || (hls.levels && hls.levels.length > 0)) {
+                handleManifestParsed(hls._aphimManifestData || { levels: hls.levels || [] });
+            }
 
             hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (event, data) => {
                 const tracks = data.subtitleTracks || hls.subtitleTracks || [];
