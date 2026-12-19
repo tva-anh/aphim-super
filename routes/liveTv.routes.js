@@ -12,7 +12,7 @@ const apiRouter = express.Router();
 
 const SITE_CANONICAL = 'https://aphim.store';
 const DEFAULT_OG_IMAGE = `${SITE_CANONICAL}/android-chrome-512x512.png`;
-const TV_ASSET_VERSION = liveTvService.TV_ASSET_VERSION || '20261219tv15';
+const TV_ASSET_VERSION = liveTvService.TV_ASSET_VERSION || '20261219tv17';
 
 let _liveTvLogosMod = null;
 function getLiveTvLogosModule() {

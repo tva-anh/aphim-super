@@ -1220,20 +1220,59 @@
   }
 
   function enterWebFullscreen() {
+    if (state.isWebFullscreen) return;
+    state._savedScrollY = window.scrollY || window.pageYOffset || 0;
     state.isWebFullscreen = true;
     wrapper.classList.add('tv-is-web-fullscreen');
+    document.documentElement.classList.add('tv-web-fullscreen');
     document.body.classList.add('tv-web-fullscreen');
+    try {
+      var themeMeta = document.getElementById('aphim-theme-color') || document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) {
+        state._savedThemeColor = themeMeta.getAttribute('content') || '';
+        themeMeta.setAttribute('content', '#000000');
+      }
+    } catch (_) { }
+    try { window.scrollTo(0, 0); } catch (_) { }
+    try {
+      if (screen && screen.orientation && typeof screen.orientation.lock === 'function') {
+        var lockP = screen.orientation.lock('landscape');
+        if (lockP && typeof lockP.catch === 'function') lockP.catch(function () { });
+      }
+    } catch (_) { }
     syncFullscreenUI();
   }
 
   function exitWebFullscreen() {
+    if (!state.isWebFullscreen) return;
+    var restoreY = state._savedScrollY || 0;
     state.isWebFullscreen = false;
     wrapper.classList.remove('tv-is-web-fullscreen');
+    document.documentElement.classList.remove('tv-web-fullscreen');
     document.body.classList.remove('tv-web-fullscreen');
+    try {
+      var themeMeta = document.getElementById('aphim-theme-color') || document.querySelector('meta[name="theme-color"]');
+      if (themeMeta && state._savedThemeColor) {
+        themeMeta.setAttribute('content', state._savedThemeColor);
+      }
+    } catch (_) { }
+    try {
+      if (screen && screen.orientation && typeof screen.orientation.unlock === 'function') {
+        screen.orientation.unlock();
+      }
+    } catch (_) { }
     syncFullscreenUI();
+    try {
+      requestAnimationFrame(function () {
+        window.scrollTo(0, restoreY);
+      });
+    } catch (_) { }
   }
 
-  function toggleFullscreen() {
+  function toggleFullscreen(e) {
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    state._fsEpoch = (state._fsEpoch || 0) + 1;
+    var epoch = state._fsEpoch;
     if (isNativeFullscreen()) {
       var exitFn = document.exitFullscreen || document.webkitExitFullscreen;
       if (exitFn) {
@@ -1246,17 +1285,38 @@
       return;
     }
 
-    var reqFn = wrapper.requestFullscreen || wrapper.webkitRequestFullscreen;
+    var fsAllowed = (typeof document.fullscreenEnabled === 'boolean')
+      ? document.fullscreenEnabled
+      : (typeof document.webkitFullscreenEnabled === 'boolean' ? document.webkitFullscreenEnabled : true);
+    var reqFn = fsAllowed ? (wrapper.requestFullscreen || wrapper.webkitRequestFullscreen) : null;
     if (reqFn) {
+      var fallbackTimer = null;
+      var cleanupFsProbe = function () {
+        if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+        document.removeEventListener('fullscreenerror', onFsError);
+        document.removeEventListener('webkitfullscreenerror', onFsError);
+      };
+      var fallbackToWebFs = function () {
+        cleanupFsProbe();
+        if (state._fsEpoch !== epoch) return;
+        if (!isNativeFullscreen() && !state.isWebFullscreen) enterWebFullscreen();
+      };
+      var onFsError = function () { fallbackToWebFs(); };
+      document.addEventListener('fullscreenerror', onFsError);
+      document.addEventListener('webkitfullscreenerror', onFsError);
+      fallbackTimer = setTimeout(fallbackToWebFs, 280);
       try {
         var res = reqFn.call(wrapper);
         if (res && typeof res.catch === 'function') {
-          res.catch(function () { enterWebFullscreen(); });
+          res.catch(fallbackToWebFs);
         }
         return;
-      } catch (_) { }
+      } catch (_) {
+        fallbackToWebFs();
+        return;
+      }
     }
-    /* iPhone Safari fallback: 100dvh Web Fullscreen preserving custom Live TV HUD */
+    /* iPhone Safari / WebView fallback: 100dvh Web Fullscreen preserving custom Live TV HUD */
     enterWebFullscreen();
   }
 
