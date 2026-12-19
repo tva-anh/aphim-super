@@ -42,6 +42,7 @@ const phimNganService = require('./lib/phimNgan.service');
 const streamRoutes = require('./routes/stream.routes');
 const communityRoutes = require('./routes/community.routes');
 const liveTvRoutes = require('./routes/liveTv.routes');
+const iosAppRoutes = require('./routes/iosApp.routes');
 const liveTvService = require('./lib/liveTv.service');
 const { submitUrlsToIndexNow, queueUrlsForIndexNow, autoSubmitRecentMovies } = require('./lib/indexnow.service');
 const trendsControl = require('./lib/trendsControl');
@@ -1212,6 +1213,7 @@ app.use(async (req, res, next) => {
         reqPath === '/robots.txt' ||
         reqPath.startsWith('/sitemap') ||
         reqPath.endsWith('.html') ||
+        reqPath.endsWith('.mobileconfig') ||
         /^\/xem-phim\/[^/]+\/?$/i.test(reqPath)
     ) {
         return next();
@@ -1339,6 +1341,7 @@ app.use('/api/live-tv', liveTvRoutes.apiRouter);
 app.use('/api/stream', streamRoutes); // Enterprise video streaming proxy (giấu R2, hỗ trợ 206 Range)
 app.use('/api/community', communityRoutes);
 app.use('/api/tv', require('./routes/tv.routes'));
+app.use('/', iosAppRoutes);
 app.get('/tv-activate', async (req, res) => {
     try {
         clearPublicEdgeCache(res);
@@ -10372,10 +10375,39 @@ async function getTaiAppQrSvg(targetUrl) {
     }
 }
 
+const ALLOWED_TAI_APP_TABS = new Set(['android-tv', 'ios', 'samsung-lg', 'android-phone']);
+
 app.get('/tai-app', async (req, res) => {
     try {
         const siteUrl = 'https://aphim.store';
         const fallbackTvWebOrigin = String(process.env.TV_WEB_ORIGIN || 'https://tv.aphim.store').trim().replace(/\/+$/, '');
+        const originInfo = iosAppRoutes.resolveWebClipOriginInfo(req, { allowQueryOrigin: false });
+        const isLocalOrLan = Boolean(originInfo.isLocal || originInfo.isLan);
+        const iosProfilePath = '/tai-app/aphim-ios.mobileconfig';
+
+        let lanBaseUrl = '';
+        let lanTaiAppIosUrl = '';
+        let lanIosProfileUrl = '';
+        if (isLocalOrLan) {
+            const detectedLanIp = originInfo.isLan ? originInfo.hostOnly : iosAppRoutes.getPrimaryLanIpv4();
+            if (detectedLanIp) {
+                const lanPort = originInfo.port || String(PORT || 3005);
+                const includePort = lanPort && lanPort !== '80' && lanPort !== '443';
+                lanBaseUrl = `http://${detectedLanIp}${includePort ? ':' + lanPort : ''}`;
+                lanTaiAppIosUrl = `${lanBaseUrl}/tai-app?tab=ios#chon-thiet-bi`;
+                lanIosProfileUrl = `${lanBaseUrl}${iosProfilePath}`;
+            }
+        }
+
+        const iosLaunchUrl = originInfo.isLocal
+            ? (lanBaseUrl || originInfo.origin)
+            : originInfo.origin;
+        const iosProfileQrTargetUrl = isLocalOrLan
+            ? (lanIosProfileUrl || `${originInfo.origin}${iosProfilePath}`)
+            : `${siteUrl}${iosProfilePath}`;
+        const siteHostDisplay = isLocalOrLan
+            ? (lanBaseUrl || originInfo.origin).replace(/^https?:\/\//i, '')
+            : originInfo.hostOnly;
 
         const [tvRemote, tvPolicy] = await Promise.all([
             tvFleet.getTvRemoteConfig().catch(() => tvFleet.DEFAULT_TV_REMOTE_CONFIG),
@@ -10387,7 +10419,7 @@ app.get('/tai-app', async (req, res) => {
         const tvWebOrigin = String(resolvedTvRemote?.tvWebOrigin || fallbackTvWebOrigin).trim().replace(/\/+$/, '');
         const pauseTaiAppDownload = Boolean(resolvedTvRemote?.pauseTaiAppDownload);
         const tvMaintenanceMode = Boolean(process.env.TV_DISABLED === '1' || resolvedTvRemote?.maintenanceMode === true);
-        if (pauseTaiAppDownload || tvMaintenanceMode) {
+        if (pauseTaiAppDownload || tvMaintenanceMode || isLocalOrLan) {
             clearPublicEdgeCache(res);
         } else {
             setPublicEdgeCache(res, { browserSec: 60, edgeSec: 120, swrSec: 600 });
@@ -10405,15 +10437,26 @@ app.get('/tai-app', async (req, res) => {
             ios: rawEnabledTabs.ios !== false,
             androidPhone: rawEnabledTabs.androidPhone !== false
         };
+        const rawRequestedTab = String(req.query?.tab || '').trim().toLowerCase();
+        const requestedTab = ALLOWED_TAI_APP_TABS.has(rawRequestedTab) ? rawRequestedTab : '';
+        const isRequestedTabEnabled = (
+            (requestedTab === 'android-tv' && taiAppEnabledTabs.androidTv) ||
+            (requestedTab === 'ios' && taiAppEnabledTabs.ios) ||
+            (requestedTab === 'samsung-lg' && taiAppEnabledTabs.smartTv) ||
+            (requestedTab === 'android-phone' && taiAppEnabledTabs.androidPhone)
+        );
+        const initialTaiAppTab = isRequestedTabEnabled ? requestedTab : '';
 
         const rawApkUrl = String(resolvedTvRemote?.apkDownloadUrl || '').trim();
         const activeApkDownloadUrl = (!pauseTaiAppDownload && /^https?:\/\//i.test(rawApkUrl)) ? rawApkUrl : '';
 
-        const [qrTvSvg, qrApkSvg, qrActivateSvg, qrSiteSvg] = await Promise.all([
+        const [qrTvSvg, qrApkSvg, qrActivateSvg, qrSiteSvg, qrIosProfileSvg, qrLanTaiAppSvg] = await Promise.all([
             getTaiAppQrSvg(tvWebOrigin),
             activeApkDownloadUrl ? getTaiAppQrSvg(activeApkDownloadUrl) : Promise.resolve(''),
             getTaiAppQrSvg(`${siteUrl}/tv-activate`),
-            getTaiAppQrSvg(siteUrl)
+            getTaiAppQrSvg(siteUrl),
+            getTaiAppQrSvg(iosProfileQrTargetUrl),
+            lanTaiAppIosUrl ? getTaiAppQrSvg(lanTaiAppIosUrl) : Promise.resolve('')
         ]);
 
         const tvPreviewStats = {
@@ -10449,6 +10492,13 @@ app.get('/tai-app', async (req, res) => {
             apkSizeMb,
             taiAppBanner,
             taiAppEnabledTabs,
+            initialTaiAppTab,
+            iosProfilePath,
+            iosLaunchUrl,
+            lanBaseUrl,
+            lanTaiAppIosUrl,
+            lanIosProfileUrl,
+            siteHostDisplay,
             siteLogoUrl: '/logo-aphim1.webp',
             taiAppAssets,
             tvPreviewStats,
@@ -10456,6 +10506,8 @@ app.get('/tai-app', async (req, res) => {
             qrApkSvg,
             qrActivateSvg,
             qrSiteSvg,
+            qrIosProfileSvg,
+            qrLanTaiAppSvg,
             qrMobileSvg: qrSiteSvg || qrActivateSvg,
             tvWebQrSvg: qrTvSvg,
             tvActivateQrSvg: qrActivateSvg,
