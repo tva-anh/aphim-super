@@ -2040,9 +2040,9 @@ function attachWorkingStreamsToBilingual(bilingualServer, referenceEpisodes) {
 // Đánh lại nhãn "Nguồn 1, 2, 3..." LIÊN TỤC sau khi đã gộp & lọc (giữ nguyên tên riêng cho Song Ngữ, bỏ tên trang thứ 3)
 function stripThirdPartySiteTag(label) {
     return String(label || '')
-        .replace(/\s*[•·|/-]\s*sofaflix\b/gi, '')
-        .replace(/\s*\(\s*sofaflix\s*\)/gi, '')
-        .replace(/\bsofaflix\b/gi, '')
+        .replace(/\s*[•·|/-]\s*(?:sofaflix|vsmov)\b/gi, '')
+        .replace(/\s*\(\s*(?:sofaflix|vsmov)\s*\)/gi, '')
+        .replace(/\b(?:sofaflix|vsmov)\b/gi, '')
         .replace(/\(\s+/g, '(')
         .replace(/\s+\)/g, ')')
         .replace(/\(\s*\)/g, '')
@@ -2057,9 +2057,9 @@ function normalizeServerNames(episodes) {
         if (!s) return;
         if (s.server_name) s.server_name = stripThirdPartySiteTag(s.server_name);
         if (s.original_server_name) s.original_server_name = stripThirdPartySiteTag(s.original_server_name);
-        const hasExplicitLabel = /\((?:VSMov|ViCDN|VP|VIP Fast|NguonC)\)|\b4K\b/i.test(`${s.server_name || ''} ${s.original_server_name || ''}`);
+        const hasExplicitLabel = /\((?:ViCDN|VP|VIP Fast|NguonC)\)|\b4K\b/i.test(`${s.server_name || ''} ${s.original_server_name || ''}`);
         const isSofa = Boolean(s.is_sofaflix || s.prefer_embed === true || s.source_tag || hasExplicitLabel);
-        if (hasExplicitLabel && /\((?:VSMov|ViCDN|VP|VIP Fast|NguonC)\)|\b4K\b/i.test(s.server_name || '') && !/\((?:VSMov|ViCDN|VP|VIP Fast|NguonC)\)|\b4K\b/i.test(s.original_server_name || '')) {
+        if (hasExplicitLabel && /\((?:ViCDN|VP|VIP Fast|NguonC)\)|\b4K\b/i.test(s.server_name || '') && !/\((?:ViCDN|VP|VIP Fast|NguonC)\)|\b4K\b/i.test(s.original_server_name || '')) {
             s.original_server_name = s.server_name;
         }
         if (!s.original_server_name) s.original_server_name = s.server_name || '';
@@ -2915,8 +2915,8 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
                             matchedExisting.is_sofaflix = true;
                             matchedExisting.source_tag = server.source_tag || matchedExisting.source_tag || 'SofaFlix';
                         }
-                        const sfLabel = server.original_server_name || server.server_name || '';
-                        if (/\((?:VSMov|ViCDN|VP|SofaFlix|VIP Fast|NguonC)\)|\b4K\b/i.test(sfLabel)) {
+                        const sfLabel = stripThirdPartySiteTag(server.original_server_name || server.server_name || '');
+                        if (/\((?:ViCDN|VP|VIP Fast|NguonC)\)|\b4K\b/i.test(sfLabel)) {
                             matchedExisting.original_server_name = sfLabel;
                             matchedExisting.server_name = sfLabel;
                         }
@@ -2950,8 +2950,8 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
                     }
 
                     const svrNum = currentMovie.episodes.length + 1;
-                    const origName = server.original_server_name || server.server_name;
-                    const isSfNew = Boolean(server.is_sofaflix || server.source_tag === 'SofaFlix' || /sofaflix/i.test(origName || ''));
+                    const origName = stripThirdPartySiteTag(server.original_server_name || server.server_name || '');
+                    const isSfNew = Boolean(server.is_sofaflix || server.source_tag === 'SofaFlix' || /sofaflix/i.test(`${server.original_server_name || ''} ${server.server_name || ''}`));
                     currentMovie.episodes.push({
                         ...server,
                         original_server_name: origName,
@@ -5108,7 +5108,7 @@ function __legacyRenderServerList_UNUSED(episodes) {
                 let isFirstInGroup = items[0].index === index;
                 let groupSubIndex = items.findIndex(it => it.index === index);
                 let rawTitle = stripThirdPartySiteTag(server.original_server_name || server.server_name || '');
-                let hasExplicitCdnLabel = /\((?:VSMov|ViCDN|VP|VIP Fast|NguonC)\)|\b4K\b/i.test(rawTitle);
+                let hasExplicitCdnLabel = /\((?:ViCDN|VP|VIP Fast|NguonC)\)|\b4K\b/i.test(rawTitle);
                 let isExternalEmbedSrv = Boolean(server.prefer_embed === true || server.is_sofaflix || hasExplicitCdnLabel);
                 let displayTitle = isSongNgu
                     ? (rawTitle.toLowerCase().includes('song ngữ') ? rawTitle : (items.length > 1 ? (isFirstInGroup ? 'Song Ngữ' : `Song Ngữ #${groupSubIndex + 1}`) : 'Song Ngữ'))

@@ -11,8 +11,50 @@ const path = require('path');
 const os = require('os');
 const net = require('net');
 const crypto = require('crypto');
+const rateLimit = require('express-rate-limit');
+const { mongoose } = require('../lib/mongodb');
+const { supabaseAdmin, createStatelessSupabaseClient } = require('../lib/supabase');
+const { requireAuth, invalidateAuthTokenCache } = require('../middleware/auth.middleware');
+const IosHandoffSession = require('../models/IosHandoffSession');
+const Gamification = require('../models/Gamification');
+const authRoutes = require('./auth.routes');
 
 const router = express.Router();
+
+const HANDOFF_TICKET_RE = /^[A-Za-z0-9_-]{32,96}$/;
+const HANDOFF_TTL_MS = 30 * 60 * 1000; // 30 phút
+const MAX_MEM_HANDOFFS = 500;
+const _memHandoffs = new Map(); // Fallback khi MongoDB tạm ngắt kết nối
+
+const iosHandoffLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: 'Quá nhiều yêu cầu đồng bộ đăng nhập iOS, vui lòng thử lại sau.' }
+});
+
+function hashHandoffTicket(ticket) {
+    return crypto.createHash('sha256').update(String(ticket || '')).digest('hex');
+}
+
+function pruneMemHandoffs(now = Date.now()) {
+    for (const [key, val] of _memHandoffs.entries()) {
+        if (!val || val.status !== 'pending' || (now - val.createdAt) >= HANDOFF_TTL_MS) {
+            _memHandoffs.delete(key);
+        }
+    }
+    while (_memHandoffs.size > MAX_MEM_HANDOFFS) {
+        const oldestKey = _memHandoffs.keys().next().value;
+        if (oldestKey === undefined) break;
+        _memHandoffs.delete(oldestKey);
+    }
+}
+
+function sanitizeHandoffTicket(raw) {
+    const clean = String(raw || '').trim();
+    return HANDOFF_TICKET_RE.test(clean) ? clean : '';
+}
 
 const DEFAULT_PUBLIC_ORIGIN = 'https://aphim.store';
 const PUBLIC_SITE_HOST_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*aphim\.(?:store|io\.vn)$/;
@@ -197,9 +239,11 @@ function deterministicUuid(seed) {
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
-function buildMobileConfigXml(origin) {
+function buildMobileConfigXml(origin, handoffTicket = '') {
     const cleanOrigin = String(origin || DEFAULT_PUBLIC_ORIGIN).replace(/\/+$/, '');
-    const targetUrl = `${cleanOrigin}/`;
+    const safeTicket = sanitizeHandoffTicket(handoffTicket);
+    // Dùng hash fragment (#ios_login=...) để mã tạm không bao giờ lọt vào access log hoặc Referer
+    const targetUrl = safeTicket ? `${cleanOrigin}/#ios_login=${safeTicket}` : `${cleanOrigin}/`;
 
     let hostKey = 'aphim-store';
     try {
@@ -274,9 +318,201 @@ function buildMobileConfigXml(origin) {
     ].join('\n');
 }
 
+router.post('/api/ios-app/create-handoff', iosHandoffLimiter, requireAuth, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store');
+        const userId = String(req.user?.id || '').trim();
+        if (!userId) {
+            return res.status(401).json({ success: false, message: 'Vui lòng đăng nhập trước.' });
+        }
+        if (req.user?.profile?.is_blocked) {
+            return res.status(403).json({ success: false, code: 'ACCOUNT_BLOCKED', message: 'Tài khoản đang bị khóa.' });
+        }
+
+        let email = String(req.user?.email || '').trim().toLowerCase();
+        if (!email) {
+            const { data: userRes } = await Promise.resolve(supabaseAdmin.auth.admin.getUserById(userId)).catch(() => ({ data: null }));
+            email = String(userRes?.user?.email || '').trim().toLowerCase();
+        }
+        if (!email) {
+            return res.status(400).json({ success: false, message: 'Không tìm thấy email của tài khoản hiện tại.' });
+        }
+
+        const ticket = crypto.randomBytes(32).toString('base64url');
+        const ticketHash = hashHandoffTicket(ticket);
+        const now = Date.now();
+
+        if (mongoose.connection && mongoose.connection.readyState === 1) {
+            await IosHandoffSession.create({
+                ticket_hash: ticketHash,
+                user_id: userId,
+                email,
+                status: 'pending',
+                created_at: new Date(now)
+            });
+        } else {
+            pruneMemHandoffs(now);
+            _memHandoffs.set(ticketHash, {
+                ticket_hash: ticketHash,
+                user_id: userId,
+                email,
+                status: 'pending',
+                createdAt: now
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            handoff: ticket,
+            expiresIn: Math.floor(HANDOFF_TTL_MS / 1000),
+            profileUrl: `/tai-app/aphim-ios.mobileconfig?handoff=${encodeURIComponent(ticket)}`
+        });
+    } catch (err) {
+        console.error('[iosApp.routes] create-handoff error:', err?.message || err);
+        return res.status(500).json({ success: false, message: 'Không thể tạo mã đồng bộ đăng nhập.' });
+    }
+});
+
+router.post('/api/ios-app/claim-handoff', iosHandoffLimiter, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store');
+        const ticket = sanitizeHandoffTicket(req.body?.ticket || req.body?.handoff);
+        if (!ticket) {
+            return res.status(400).json({ success: false, code: 'INVALID_TICKET', message: 'Mã đồng bộ không hợp lệ.' });
+        }
+
+        const ticketHash = hashHandoffTicket(ticket);
+        const now = Date.now();
+        let record = null;
+
+        if (mongoose.connection && mongoose.connection.readyState === 1) {
+            const consumed = await IosHandoffSession.findOneAndUpdate(
+                { ticket_hash: ticketHash, status: 'pending' },
+                { $set: { status: 'consumed' } },
+                { returnDocument: 'after' }
+            ).lean();
+            if (consumed) {
+                const createdMs = consumed.created_at ? new Date(consumed.created_at).getTime() : 0;
+                if (!createdMs || (now - createdMs) <= HANDOFF_TTL_MS) {
+                    record = consumed;
+                }
+            }
+        }
+
+        if (!record) {
+            const mem = _memHandoffs.get(ticketHash);
+            if (mem && mem.status === 'pending' && (now - mem.createdAt) <= HANDOFF_TTL_MS) {
+                mem.status = 'consumed';
+                _memHandoffs.delete(ticketHash);
+                record = mem;
+            }
+        }
+
+        if (!record || !record.email || !record.user_id) {
+            return res.status(410).json({ success: false, code: 'TICKET_EXPIRED', message: 'Mã đồng bộ đã sử dụng hoặc hết hạn.' });
+        }
+
+        // Kiểm tra trạng thái khóa tài khoản & lấy thông tin mới nhất trước khi cấp phiên độc lập
+        // Dùng .then(r => r, err => ...) vì PostgrestBuilder của Supabase là thenable (không có .catch trực tiếp)
+        const [profileRes, subRes, mongoDoc] = await Promise.all([
+            supabaseAdmin.from('profiles').select('*').eq('id', record.user_id).maybeSingle().then(r => r, () => ({ data: null })),
+            supabaseAdmin
+                .from('vip_subscriptions')
+                .select('*')
+                .eq('user_id', record.user_id)
+                .eq('status', 'active')
+                .gt('expires_at', new Date(now).toISOString())
+                .order('expires_at', { ascending: false })
+                .limit(1)
+                .maybeSingle()
+                .then(r => r, () => ({ data: null })),
+            Gamification.findOne({ user_id: record.user_id }).lean().catch(() => null)
+        ]);
+
+        const profile = profileRes?.data || null;
+        if (profile?.is_blocked) {
+            invalidateAuthTokenCache(record.user_id);
+            return res.status(403).json({ success: false, code: 'ACCOUNT_BLOCKED', message: 'Tài khoản đang bị khóa.' });
+        }
+
+        // Cấp phiên Supabase MỚI ĐỘC LẬP (KHÔNG dùng chung refresh_token với Safari để tránh đá phiên nhau!)
+        const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
+            type: 'magiclink',
+            email: record.email
+        });
+        const hashedToken = linkData?.properties?.hashed_token;
+        if (linkErr || !hashedToken) {
+            console.error('[iosApp.routes] generateLink failed:', linkErr?.message || 'missing hashed_token');
+            return res.status(500).json({ success: false, message: 'Không thể khởi tạo phiên đăng nhập mới.' });
+        }
+
+        const statelessClient = createStatelessSupabaseClient();
+        const { data: otpData, error: otpErr } = await statelessClient.auth.verifyOtp({
+            token_hash: hashedToken,
+            type: 'magiclink'
+        });
+        if (otpErr || !otpData?.session || !otpData?.user) {
+            console.error('[iosApp.routes] verifyOtp failed:', otpErr?.message || 'missing session');
+            return res.status(500).json({ success: false, message: 'Không thể xác nhận phiên đăng nhập mới.' });
+        }
+
+        // Bảo vệ phòng hờ nếu ID không khớp email
+        if (String(otpData.user.id) !== String(record.user_id)) {
+            console.error('[iosApp.routes] user_id mismatch on handoff claim');
+            return res.status(403).json({ success: false, code: 'USER_MISMATCH', message: 'Phiên đăng nhập không khớp.' });
+        }
+
+        const buildUserResponse = authRoutes?._internal?.buildUserResponse;
+        const buildSessionExpiryFields = authRoutes?._internal?.buildSessionExpiryFields;
+        const { expiresIn, expiresAt } = buildSessionExpiryFields
+            ? buildSessionExpiryFields(otpData.session)
+            : {
+                expiresIn: Number(otpData.session.expires_in) || 3600,
+                expiresAt: otpData.session.expires_at ? Number(otpData.session.expires_at) * 1000 : (now + 3600 * 1000)
+            };
+
+        const subscription = subRes?.data || null;
+        let userPayload;
+        if (buildUserResponse) {
+            const mergedProfile = profile ? { ...profile } : {
+                id: otpData.user.id,
+                name: otpData.user.user_metadata?.name || record.email.split('@')[0]
+            };
+            if (mongoDoc) {
+                if (mongoDoc.xu != null) mergedProfile.xu = mongoDoc.xu;
+                if (mongoDoc.xp != null) mergedProfile.xp = mongoDoc.xp;
+                if (mongoDoc.level != null) mergedProfile.level = mongoDoc.level;
+                mergedProfile.streak_current = mongoDoc.streak_current || 0;
+                mergedProfile.streak_last_claimed = mongoDoc.streak_last_claimed || '';
+            }
+            userPayload = buildUserResponse(otpData.user, mergedProfile, subscription, mongoDoc);
+        } else {
+            userPayload = {
+                id: otpData.user.id,
+                email: otpData.user.email,
+                name: profile?.name || otpData.user.user_metadata?.name || record.email.split('@')[0],
+                avatar: profile?.avatar_url || otpData.user.user_metadata?.avatar_url || ''
+            };
+        }
+
+        return res.status(200).json({
+            success: true,
+            token: otpData.session.access_token,
+            refresh_token: otpData.session.refresh_token,
+            expiresIn,
+            expiresAt,
+            user: userPayload
+        });
+    } catch (err) {
+        console.error('[iosApp.routes] claim-handoff error:', err?.message || err);
+        return res.status(500).json({ success: false, message: 'Lỗi server khi đồng bộ đăng nhập.' });
+    }
+});
+
 router.get('/tai-app/aphim-ios.mobileconfig', (req, res) => {
     const originInfo = resolveWebClipOriginInfo(req, { allowQueryOrigin: true });
-    const xml = buildMobileConfigXml(originInfo.origin);
+    const handoffTicket = sanitizeHandoffTicket(req.query?.handoff);
+    const xml = buildMobileConfigXml(originInfo.origin, handoffTicket);
 
     res.setHeader('Content-Type', 'application/x-apple-aspen-config; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="APhim-iOS.mobileconfig"');

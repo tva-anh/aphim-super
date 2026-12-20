@@ -155,24 +155,14 @@ html.light-mode header.scrolled {
     right: 0 !important;
 }
 
-html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled),
-html.light-mode body.has-desktop-hero header#sofa-header:not(.scrolled),
 html.light-mode body.page-phim-detail #sofa-header:not(.scrolled),
 html.light-mode body.page-phim-detail header#sofa-header:not(.scrolled),
-html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode):not(.page-recommend-mode) #sofa-header:not(.scrolled),
-html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode):not(.page-recommend-mode) header#sofa-header:not(.scrolled),
-html.light-mode body.page-detail-mode #sofa-header:not(.scrolled),
-html.light-mode body.page-detail-mode header#sofa-header:not(.scrolled),
 html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode):not(.page-recommend-mode) #sofa-header:not(.scrolled),
 html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode):not(.page-recommend-mode) header#sofa-header:not(.scrolled),
 html.light-mode body.page-detail-mode #sofa-header:not(.scrolled),
 html.light-mode body.page-detail-mode header#sofa-header:not(.scrolled),
 html.light-mode body.page-watch #sofa-header:not(.scrolled),
 html.light-mode body.page-watch header#sofa-header:not(.scrolled),
-html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled),
-html.light-mode body.has-desktop-hero header#sofa-header:not(.scrolled),
-html.light-mode body.page-phim-detail #sofa-header:not(.scrolled),
-html.light-mode body.page-phim-detail header#sofa-header:not(.scrolled),
 html.light-mode body.page-detail #sofa-header:not(.scrolled),
 html.light-mode body.page-detail header#sofa-header:not(.scrolled) {
     background-color: transparent !important;
@@ -181,6 +171,18 @@ html.light-mode body.page-detail header#sofa-header:not(.scrolled) {
     box-shadow: none !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+}
+
+@media (min-width: 1024px) {
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled),
+    html.light-mode body.has-desktop-hero header#sofa-header:not(.scrolled) {
+        background-color: transparent !important;
+        background-image: none !important;
+        border-bottom-color: transparent !important;
+        box-shadow: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
 }
 
 html.light-mode .sofa-header-container {
@@ -6707,44 +6709,98 @@ html.light-mode .sidebar-cover.ap-banner-banner_cinema {
     animation: shopRainbowShift 4s ease infinite !important;
 }
 
-/* Mobile Header: Hide username & KEEP chevron next to avatar in light mode */
+/* Mobile Header: Avatar 40px matching Search/Bell + Half-pill tab connecting into right side of avatar */
 @media (max-width: 768px) {
     html.light-mode #userNavProfile {
         gap: 8px !important;
     }
 
+    html.light-mode .ap-user-bar-trigger .ap-user-name-wrap,
     html.light-mode .ap-user-bar-trigger .ap-user-name-text,
     html.light-mode span.ap-user-name-text {
         display: none !important;
     }
 
+    html.light-mode .ap-user-bar-trigger .user-avatar-frame-wrap,
+    html.light-mode .ap-user-bar-trigger .shop-frame-wrap,
+    html.light-mode .ap-user-bar-trigger .ap-user-avatar-badge {
+        width: 40px !important;
+        height: 40px !important;
+        min-width: 40px !important;
+        min-height: 40px !important;
+        position: relative !important;
+        z-index: 2 !important;
+    }
+
     html.light-mode .ap-user-bar-trigger .ap-user-chevron-icon,
-    html.light-mode .ap-user-chevron-icon {
+    html.light-mode .ap-user-chevron-icon,
+    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .ap-user-chevron-icon {
+        position: relative !important;
+        z-index: 2 !important;
         display: block !important;
-        width: 14px !important;
-        height: 14px !important;
+        width: 13px !important;
+        height: 13px !important;
         margin-left: 0 !important;
         margin-right: 0 !important;
-        color: #475569 !important;
+        color: #1c1917 !important;
+        stroke: #1c1917 !important;
         flex-shrink: 0 !important;
+    }
+
+    html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .ap-user-bar-trigger .ap-user-chevron-icon,
+    html.light-mode body.page-detail #sofa-header:not(.scrolled) .ap-user-bar-trigger .ap-user-chevron-icon {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
     }
 
     html.light-mode .nav-profile-dropdown.is-open .ap-user-chevron-icon {
         color: #d97706 !important;
+        stroke: #d97706 !important;
     }
 
-    html.light-mode .ap-user-bar-trigger {
+    html.light-mode .ap-user-bar-trigger,
+    html.light-mode .ap-user-bar-trigger:hover,
+    html.light-mode .nav-profile-dropdown.is-open .ap-user-bar-trigger {
+        position: relative !important;
         display: inline-flex !important;
         align-items: center !important;
         height: 40px !important;
         min-height: 40px !important;
         max-height: 40px !important;
         box-sizing: border-box !important;
-        padding: 0 5px 0 3px !important;
-        gap: 2px !important;
-        background: rgba(0, 0, 0, 0.04) !important;
-        border: 1px solid rgba(0, 0, 0, 0.08) !important;
-        border-radius: 9999px !important;
+        padding: 0 9px 0 0 !important;
+        gap: 5px !important;
+        background: transparent !important;
+        border: none !important;
+        outline: none !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        overflow: visible !important;
+    }
+
+    html.light-mode .ap-user-bar-trigger::before {
+        content: '' !important;
+        position: absolute !important;
+        left: 20px !important;
+        right: 0 !important;
+        top: 0 !important;
+        bottom: 0 !important;
+        transform: none !important;
+        height: 40px !important;
+        border-radius: 0 9999px 9999px 0 !important;
+        background: #ece6da !important;
+        border: 1px solid #d6cebf !important;
+        border-left: none !important;
+        box-shadow: none !important;
+        box-sizing: border-box !important;
+        z-index: 1 !important;
+        pointer-events: none !important;
+    }
+
+    html.light-mode .ap-user-bar-trigger:hover::before,
+    html.light-mode .nav-profile-dropdown.is-open .ap-user-bar-trigger::before {
+        background: #e3dbcc !important;
+        border-color: #c4bba9 !important;
     }
 }
 

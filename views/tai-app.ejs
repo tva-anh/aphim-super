@@ -913,6 +913,91 @@
     <script>
         var TA_DEFAULT_TAB = <%- _safeJson(_defaultTab) %>;
         var TA_STAGE_COPY = <%- _safeJson(_stageCopyMap) %>;
+        var TA_IOS_BASE_PROFILE_URL = <%- _safeJson(_iosProfilePath) %>;
+        var _taIosHandoff = { ticket: '', profileUrl: '', createdAt: 0, token: '', inflight: null };
+
+        function taGetStoredAuthToken() {
+            try {
+                if (window.authService && typeof window.authService.getToken === 'function') {
+                    return String(window.authService.getToken() || '').trim();
+                }
+                return String(localStorage.getItem('cinestream_token') || '').trim();
+            } catch (_) {
+                return '';
+            }
+        }
+
+        function taApplyIosProfileHref(profileUrl) {
+            var finalUrl = profileUrl || TA_IOS_BASE_PROFILE_URL;
+            document.querySelectorAll('a[type="application/x-apple-aspen-config"]').forEach(function (a) {
+                a.setAttribute('href', finalUrl);
+            });
+        }
+
+        function taResetIosHandoff() {
+            _taIosHandoff.ticket = '';
+            _taIosHandoff.profileUrl = '';
+            _taIosHandoff.createdAt = 0;
+            _taIosHandoff.token = '';
+            _taIosHandoff.inflight = null;
+            taApplyIosProfileHref(TA_IOS_BASE_PROFILE_URL);
+        }
+
+        function taUpdateInAppCopyUrl() {
+            var urlCode = document.getElementById('taIosPageUrlCode');
+            if (!urlCode) return;
+            var base = window.location.origin + '/tai-app?tab=ios';
+            urlCode.textContent = _taIosHandoff.ticket
+                ? (base + '#ios_login=' + encodeURIComponent(_taIosHandoff.ticket))
+                : (base + '#chon-thiet-bi');
+        }
+
+        function taPrepareIosHandoff(forceFresh) {
+            if (!taIsRealIosDevice()) return Promise.resolve('');
+            var token = taGetStoredAuthToken();
+            if (!token) {
+                taResetIosHandoff();
+                return Promise.resolve('');
+            }
+            var ageMs = Date.now() - (_taIosHandoff.createdAt || 0);
+            if (!forceFresh && _taIosHandoff.profileUrl && _taIosHandoff.token === token && ageMs < 20 * 60 * 1000) {
+                taApplyIosProfileHref(_taIosHandoff.profileUrl);
+                return Promise.resolve(_taIosHandoff.profileUrl);
+            }
+            if (_taIosHandoff.inflight && _taIosHandoff.token === token && !forceFresh) {
+                return _taIosHandoff.inflight;
+            }
+            _taIosHandoff.token = token;
+            var reqPromise = fetch('/api/ios-app/create-handoff', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + token
+                },
+                credentials: 'same-origin'
+            })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (data) {
+                    if (data && data.success && data.handoff && data.profileUrl) {
+                        if (taGetStoredAuthToken() !== token) return '';
+                        _taIosHandoff.ticket = data.handoff;
+                        _taIosHandoff.profileUrl = data.profileUrl;
+                        _taIosHandoff.createdAt = Date.now();
+                        taApplyIosProfileHref(data.profileUrl);
+                        taUpdateInAppCopyUrl();
+                        return data.profileUrl;
+                    }
+                    return '';
+                })
+                .catch(function () { return ''; })
+                .finally(function () {
+                    if (_taIosHandoff.inflight === reqPromise) {
+                        _taIosHandoff.inflight = null;
+                    }
+                });
+            _taIosHandoff.inflight = reqPromise;
+            return reqPromise;
+        }
 
         function taSwitchPlatform(tabKey, btnEl) {
             document.querySelectorAll('.ta-tab').forEach(function (b) {
@@ -1049,7 +1134,9 @@
             var footInApp = document.getElementById('taIosFootInApp');
             var urlCode = document.getElementById('taIosPageUrlCode');
             var footBtn = footInApp ? footInApp.querySelector('.ta-ios-modal-done') : null;
-            var targetPageUrl = window.location.origin + '/tai-app?tab=ios#chon-thiet-bi';
+            var targetPageUrl = (isInApp && _taIosHandoff.ticket)
+                ? (window.location.origin + '/tai-app?tab=ios#ios_login=' + encodeURIComponent(_taIosHandoff.ticket))
+                : (window.location.origin + '/tai-app?tab=ios#chon-thiet-bi');
 
             modal.classList.toggle('is-inapp', isInApp || isDesktop);
             if (qrCard) qrCard.hidden = !isDesktop;
@@ -1122,7 +1209,29 @@
             if (nonSafari) {
                 if (e && e.preventDefault) e.preventDefault();
                 taOpenIosNextModal('inapp', nonSafari);
+                taPrepareIosHandoff(false);
                 return false;
+            }
+
+            // Nếu user đã đăng nhập mà bấm nút quá nhanh khi đang xin mã handoff (<1.2s) thì chờ ngắn rồi tự điều hướng tải
+            var hasTok = Boolean(taGetStoredAuthToken());
+            var needsWait = hasTok && !_taIosHandoff.profileUrl && _taIosHandoff.inflight;
+            if (needsWait && anchorEl && e && e.preventDefault) {
+                e.preventDefault();
+                var raced = Promise.race([
+                    _taIosHandoff.inflight,
+                    new Promise(function (resolve) { setTimeout(function () { resolve(''); }, 1200); })
+                ]);
+                raced.then(function (resolvedUrl) {
+                    var goUrl = resolvedUrl || _taIosHandoff.profileUrl || TA_IOS_BASE_PROFILE_URL;
+                    taApplyIosProfileHref(goUrl);
+                    taOpenIosNextModal('ready');
+                    window.location.href = goUrl;
+                });
+                return false;
+            }
+            if (hasTok && _taIosHandoff.profileUrl && anchorEl) {
+                anchorEl.setAttribute('href', _taIosHandoff.profileUrl);
             }
 
             var modal = document.getElementById('taIosNextModal');
@@ -1178,6 +1287,26 @@
         document.addEventListener('keydown', function (e) {
             if (e.key === 'Escape') taCloseIosNextModal();
         });
+
+        // Pre-fetch mã đồng bộ đăng nhập ngay khi mở /tai-app trên iPhone đã đăng nhập
+        // để lúc bấm "Tải App trên iPhone" Safari tải trực tiếp 100% đồng bộ (không bị chặn popup/download).
+        (function initIosHandoffPrefetch() {
+            var run = function () {
+                if (taIsRealIosDevice() && taGetStoredAuthToken()) {
+                    taPrepareIosHandoff(false);
+                }
+            };
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', run);
+            } else {
+                run();
+            }
+            window.addEventListener('auth:login', function () { taPrepareIosHandoff(false); });
+            window.addEventListener('ap:user-updated', function () {
+                if (taGetStoredAuthToken() && !_taIosHandoff.profileUrl && !_taIosHandoff.inflight) taPrepareIosHandoff(false);
+            });
+            window.addEventListener('auth:logout', function () { taResetIosHandoff(); });
+        })();
 
         function taCopyLink(elId, btnEl) {
             var el = document.getElementById(elId);

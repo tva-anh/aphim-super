@@ -553,9 +553,18 @@ html.light-mode #ap-banner-aura.is-previewing::before {
     opacity: 0.80;
 }
 
-/* ── Global Header User Pill Subtle Tinted Aura (ALL Pages!) ── */
-html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) .ap-user-bar-trigger {
-    box-shadow: 0 0 0 1px var(--ap-bn-ring, rgba(245, 158, 11, 0.32)), 0 4px 14px -4px var(--ap-bn-glow, rgba(245, 158, 11, 0.32)) !important;
+/* ── Global Header User Pill Subtle Tinted Aura (Desktop only — mobile uses flush 40px half-pill ::before) ── */
+@media (min-width: 769px) {
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) .ap-user-bar-trigger {
+        box-shadow: 0 0 0 1px var(--ap-bn-ring, rgba(245, 158, 11, 0.32)), 0 4px 14px -4px var(--ap-bn-glow, rgba(245, 158, 11, 0.32)) !important;
+    }
+}
+@media (max-width: 768px) {
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) .ap-user-bar-trigger {
+        box-shadow: none !important;
+        border: none !important;
+        outline: none !important;
+    }
 }
 
 /* ── Header Dropdown Animated Mini Banner Strip (ALL Pages!) ── */

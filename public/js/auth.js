@@ -1974,3 +1974,74 @@ window.doLogout = function () {
         window.location.href = '/';
     }
 };
+
+// ── iOS Web Clip One-Time Login Handoff (0ms khi URL không có #ios_login=) ──
+(function claimIosWebClipHandoff() {
+    try {
+        var rawHash = window.location.hash || '';
+        if (!rawHash || rawHash.indexOf('ios_login=') === -1) return;
+        var match = rawHash.match(/(?:^|[#&])ios_login=([A-Za-z0-9_-]{32,96})(?:&|$)/);
+        var ticket = match ? match[1] : '';
+
+        // Xóa ngay mã khỏi thanh địa chỉ để F5 không chạy lại và không lộ ticket
+        try {
+            var remainingHash = rawHash
+                .replace(/^#/, '')
+                .split('&')
+                .filter(function (part) { return part && part.indexOf('ios_login=') !== 0; })
+                .join('&');
+            var cleanUrl = window.location.pathname + window.location.search + (remainingHash ? '#' + remainingHash : '');
+            window.history.replaceState(null, '', cleanUrl);
+        } catch (_) {}
+
+        if (!ticket) return;
+
+        // Nếu Web Clip / trình duyệt đã đăng nhập rồi (vd. lần mở lạnh thứ 2) -> bỏ qua hoàn toàn
+        var hasExistingSession = false;
+        try {
+            hasExistingSession = Boolean(
+                localStorage.getItem('cinestream_token') ||
+                localStorage.getItem('cinestream_refresh_token')
+            );
+        } catch (_) {}
+        if (hasExistingSession) return;
+
+        fetch('/api/ios-app/claim-handoff', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ticket: ticket }),
+            credentials: 'same-origin'
+        })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+                if (!data || !data.success || !data.token || !data.user) return;
+                authService._tokenExpired = false;
+                try { sessionStorage.removeItem('ap_explicit_logout'); } catch (_) {}
+                authService.saveUser(data.user);
+                authService.saveToken(data.token, data.expiresIn || 3600, data.expiresAt);
+                try { localStorage.setItem('ap_token_refreshed_at', String(Date.now())); } catch (_) {}
+                if (data.refresh_token) {
+                    try { localStorage.setItem('cinestream_refresh_token', data.refresh_token); } catch (_) {}
+                }
+                authService.saveRememberMe(true);
+                authService.startTokenRefresh();
+                try {
+                    window.dispatchEvent(new CustomEvent('auth:login', { detail: data.user }));
+                    window.dispatchEvent(new CustomEvent('userLogin', { detail: data.user }));
+                    window.dispatchEvent(new CustomEvent('ap:user-updated', { detail: data.user }));
+                } catch (_) {}
+                try {
+                    if (typeof window.showToast === 'function') {
+                        var displayName = data.user.name || data.user.displayName || '';
+                        window.showToast(
+                            displayName ? ('Đã tự động đăng nhập: ' + displayName) : 'Đã tự động đăng nhập tài khoản của bạn',
+                            'success'
+                        );
+                    }
+                } catch (_) {}
+            })
+            .catch(function () {
+                // Silent fail — never disturb normal browsing when a one-time ticket is expired/consumed
+            });
+    } catch (_) {}
+})();

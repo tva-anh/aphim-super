@@ -4298,10 +4298,14 @@ async function fetchVsmovDetail(slug, timeoutMs = 2500) {
         rawEps.forEach((sv, idx) => {
             const list = Array.isArray(sv?.server_data) ? sv.server_data : (Array.isArray(sv?.items) ? sv.items : []);
             if (list.length === 0) return;
-            const rawName = String(sv.server_name || '').replace(/\s+/g, ' ').trim();
-            const label = rawName
-                ? (/vsmov/i.test(rawName) ? rawName : `${rawName} (VSMov)`)
-                : `VSMov #${idx + 1}`;
+            const rawName = String(sv.server_name || '')
+                .replace(/\s*[•·|/-]\s*(?:sofaflix|vsmov)\b/gi, '')
+                .replace(/\s*\(\s*(?:sofaflix|vsmov)\s*\)/gi, '')
+                .replace(/\b(?:sofaflix|vsmov)\b/gi, '')
+                .replace(/\(\s*\)/g, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+            const label = rawName || `Nguồn #${idx + 1}`;
             const mappedData = list
                 .map((ep, eIdx) => {
                     if (!ep || typeof ep !== 'object') return null;

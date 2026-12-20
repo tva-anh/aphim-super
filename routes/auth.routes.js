@@ -1835,7 +1835,9 @@ function buildUserResponse(authUser, profile, subscription = null, mongoDoc = nu
 }
 
 router._internal = {
-    findDeletedAccountByEmail
+    findDeletedAccountByEmail,
+    buildUserResponse,
+    buildSessionExpiryFields
 };
 
 module.exports = router;

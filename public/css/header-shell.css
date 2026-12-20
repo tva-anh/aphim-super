@@ -704,9 +704,14 @@ body.ap-scroll-locked header#sofa-header {
         opacity: 0.95 !important;
     }
 
+    @media (min-width: 1024px) {
+        html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .ap-user-chevron-icon {
+            stroke: #ffffff !important;
+            color: #ffffff !important;
+        }
+    }
+
     html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .ap-user-chevron-icon,
-    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .ap-user-chevron-icon,
-    html.light-mode body.has-desktop-hero #sofa-header:not(.scrolled) .ap-user-chevron-icon,
     html:not(.light-mode) .ap-user-chevron-icon {
         stroke: #ffffff !important;
         color: #ffffff !important;
@@ -1671,11 +1676,93 @@ body.ap-scroll-locked header#sofa-header {
             display: none !important;
         }
 
+        /* Mobile only: avatar matches exact 40px size of Search & Bell circles */
+        .ap-user-bar-trigger .user-avatar-frame-wrap,
+        .ap-user-bar-trigger .shop-frame-wrap,
+        .ap-user-bar-trigger .ap-user-avatar-badge {
+            width: 40px !important;
+            height: 40px !important;
+            min-width: 40px !important;
+            min-height: 40px !important;
+            position: relative !important;
+            z-index: 2 !important;
+            flex-shrink: 0 !important;
+        }
+
+        .ap-user-bar-trigger,
+        html.light-mode .ap-user-bar-trigger,
+        .ap-user-bar-trigger:hover,
+        .nav-profile-dropdown.is-open .ap-user-bar-trigger,
+        html.light-mode .ap-user-bar-trigger:hover,
+        html.light-mode .nav-profile-dropdown.is-open .ap-user-bar-trigger {
+            position: relative !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            height: 40px !important;
+            min-height: 40px !important;
+            max-height: 40px !important;
+            box-sizing: border-box !important;
+            padding: 0 9px 0 0 !important;
+            gap: 5px !important;
+            background: transparent !important;
+            border: none !important;
+            outline: none !important;
+            box-shadow: none !important;
+            border-radius: 0 !important;
+            overflow: visible !important;
+        }
+
+        /* Half-pill tab flush with full 40px height of avatar (matches Search & Bell circles) */
+        .ap-user-bar-trigger::before {
+            content: '' !important;
+            position: absolute !important;
+            left: 20px !important;
+            right: 0 !important;
+            top: 0 !important;
+            bottom: 0 !important;
+            transform: none !important;
+            height: 40px !important;
+            border-radius: 0 9999px 9999px 0 !important;
+            background: rgba(255, 255, 255, 0.12) !important;
+            border: 1px solid rgba(255, 255, 255, 0.22) !important;
+            border-left: none !important;
+            box-sizing: border-box !important;
+            z-index: 1 !important;
+            pointer-events: none !important;
+            transition: background-color 200ms ease, border-color 200ms ease !important;
+        }
+
+        html.light-mode .ap-user-bar-trigger::before {
+            background: #ece6da !important;
+            border-color: #d6cebf !important;
+            box-shadow: none !important;
+        }
+
+        .ap-user-bar-trigger:hover::before,
+        .nav-profile-dropdown.is-open .ap-user-bar-trigger::before {
+            background: rgba(255, 255, 255, 0.18) !important;
+            border-color: rgba(255, 255, 255, 0.32) !important;
+        }
+
+        html.light-mode .ap-user-bar-trigger:hover::before,
+        html.light-mode .nav-profile-dropdown.is-open .ap-user-bar-trigger::before {
+            background: #e3dbcc !important;
+            border-color: #c4bba9 !important;
+        }
+
+        html.light-mode body.page-phim-detail #sofa-header:not(.scrolled) .ap-user-bar-trigger::before,
+        html.light-mode body.page-detail #sofa-header:not(.scrolled) .ap-user-bar-trigger::before {
+            background: rgba(15, 23, 42, 0.50) !important;
+            border-color: rgba(255, 255, 255, 0.35) !important;
+        }
+
         .ap-user-bar-trigger .ap-user-chevron-icon,
         .ap-user-chevron-icon {
+            position: relative !important;
+            z-index: 2 !important;
             display: block !important;
-            width: 14px !important;
-            height: 14px !important;
+            width: 13px !important;
+            height: 13px !important;
             margin-left: 0 !important;
             margin-right: 0 !important;
             color: #ffffff !important;
@@ -1694,24 +1781,54 @@ body.ap-scroll-locked header#sofa-header {
             color: #ffffff !important;
             stroke: #ffffff !important;
         }
+    }
 
-        .ap-user-bar-trigger {
-            display: inline-flex !important;
-            align-items: center !important;
-            height: 40px !important;
-            min-height: 40px !important;
-            max-height: 40px !important;
-            box-sizing: border-box !important;
-            padding: 0 5px 0 3px !important;
-            gap: 2px !important;
-            background: rgba(255, 255, 255, 0.06) !important;
-            border: 1px solid rgba(255, 255, 255, 0.1) !important;
-            border-radius: 9999px !important;
+    /* Mobile & iOS Standalone (Web Clip / PWA): eliminate top frosted/hazy compositor overlay over header */
+    @media (max-width: 1023px) {
+        #sofa-header,
+        header#sofa-header,
+        header {
+            transform: none !important;
+            -webkit-transform: none !important;
+            backface-visibility: visible !important;
+            -webkit-backface-visibility: visible !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
         }
 
-        html.light-mode .ap-user-bar-trigger {
-            background: rgba(0, 0, 0, 0.04) !important;
-            border: 1px solid rgba(0, 0, 0, 0.08) !important;
+        html.light-mode #sofa-header,
+        html.light-mode header#sofa-header,
+        html.light-mode header,
+        html.light-mode #sofa-header.scrolled,
+        html.light-mode header#sofa-header.scrolled {
+            background-color: #faf7f2 !important;
+            background-image: none !important;
+        }
+    }
+
+    @media (display-mode: standalone) and (max-width: 1023px) {
+        #sofa-header,
+        header#sofa-header,
+        header {
+            top: 0 !important;
+            height: calc(64px + env(safe-area-inset-top, 0px)) !important;
+            min-height: calc(64px + env(safe-area-inset-top, 0px)) !important;
+            padding-top: env(safe-area-inset-top, 0px) !important;
+            box-sizing: border-box !important;
+            transform: none !important;
+            -webkit-transform: none !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            transition: background-color 180ms ease, border-bottom-color 180ms ease !important;
+        }
+
+        #sofa-header .sofa-header-container,
+        header#sofa-header .sofa-header-container {
+            height: 64px !important;
+        }
+
+        body:not(.page-watch):not(.page-phim-ngan):not(.page-reels):not(.page-phim-detail):not(.page-detail) {
+            padding-top: calc(64px + env(safe-area-inset-top, 0px)) !important;
         }
     }
 

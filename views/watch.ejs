@@ -816,13 +816,13 @@ document.head.appendChild(link);
 Đặt watch-early-render, hls.min.js (?v=1.5.20 để SW trả 0ms Cache-First), api, user và watch.js
 TRƯỚC partials/footer để trình duyệt tải & thực thi trình phát ngay lập tức,
 không bị 13 script phụ ở footer (user-ui, gamification, telegram, catfish...) xếp hàng chặn. %>
-<script src="/js/watch-early-render.js?v=20261219clean1" defer></script>
+<script src="/js/watch-early-render.js?v=20261220novsmov1" defer></script>
 <script src="/js/hls.min.js?v=1.5.20" defer></script>
 <script src="/js/api.js?v=108" defer></script>
 <script src="/js/user.js?v=101" defer></script>
 <script id="aphim-lottie-script" src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js" defer></script>
 <script>window.__APHIM_ASIA_HLS_PROXY__ = <%- JSON.stringify(typeof asiaHlsProxy !== 'undefined' ? asiaHlsProxy : '') %>; window.__APHIM_ASIA_HLS_TOKEN__ = <%- JSON.stringify(typeof asiaHlsToken !== 'undefined' ? asiaHlsToken : '') %>;</script>
-<script src="/js/watch.js?v=20261219clean1" defer></script>
+<script src="/js/watch.js?v=20261220novsmov1" defer></script>
 <%- include('partials/footer', { _lottieIncluded: true }) %>
 <script src="/js/rating.js?v=100" defer></script>
 <script src="/js/tmdb-api.js?v=20261218cast1" defer></script>

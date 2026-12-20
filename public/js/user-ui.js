@@ -2920,36 +2920,52 @@ window.updateUserUI = updateUserUI;
                 max-width: 80px !important;
             }
         }
-        /* ── MOBILE: Ẩn tên user nhưng GIỮ NGUYÊN avatar + icon mũi tên (chevron) trên header ── */
+        /* ── MOBILE: Ẩn tên user, avatar 40px cân bằng với icon tìm kiếm & chuông + bọc nửa viên thuốc nối vào avatar ── */
         @media (max-width: 768px) {
             #userNavProfile {
                 gap: 8px !important;
             }
+            .ap-user-bar-trigger .ap-user-name-wrap,
             .ap-user-bar-trigger .ap-user-name-text,
             span.ap-user-name-text {
                 display: none !important;
             }
+            .ap-user-bar-trigger .user-avatar-frame-wrap,
+            .ap-user-bar-trigger .shop-frame-wrap,
+            .ap-user-bar-trigger .ap-user-avatar-badge {
+                width: 40px !important;
+                height: 40px !important;
+                min-width: 40px !important;
+                min-height: 40px !important;
+                position: relative !important;
+                z-index: 2 !important;
+            }
             .ap-user-bar-trigger .ap-user-chevron-icon,
             .ap-user-chevron-icon {
+                position: relative !important;
+                z-index: 2 !important;
                 display: block !important;
-                width: 14px !important;
-                height: 14px !important;
+                width: 13px !important;
+                height: 13px !important;
                 margin-left: 0 !important;
                 margin-right: 0 !important;
                 flex-shrink: 0 !important;
             }
             .ap-user-bar-trigger {
+                position: relative !important;
                 display: inline-flex !important;
                 align-items: center !important;
                 height: 40px !important;
                 min-height: 40px !important;
                 max-height: 40px !important;
                 box-sizing: border-box !important;
-                padding: 0 5px 0 3px !important;
-                gap: 2px !important;
-                background: rgba(255, 255, 255, 0.06) !important;
-                border: 1px solid rgba(255, 255, 255, 0.1) !important;
-                border-radius: 9999px !important;
+                padding: 0 9px 0 0 !important;
+                gap: 5px !important;
+                background: transparent !important;
+                border: none !important;
+                outline: none !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
             }
         }
         .ap-user-chevron-icon {
