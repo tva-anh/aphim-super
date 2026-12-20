@@ -7,8 +7,11 @@
 const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
+const dns = require('dns');
+const net = require('net');
 const fs = require('fs');
 const path = require('path');
+const http = require('http');
 const https = require('https');
 const axios = require('axios');
 const rateLimit = require('express-rate-limit');
@@ -28,9 +31,10 @@ const bilingualService = require('../lib/bilingual.service');
 const trendsControl = require('../lib/trendsControl');
 const communityHub = require('../lib/communityHub.service');
 const tvFleet = require('../lib/tvFleet.service');
-const { trustUpstreamHost, signProxyUrl } = require('../lib/securityShield');
+const { trustUpstreamHost, signProxyUrl, isPrivateOrReservedIp } = require('../lib/securityShield');
 const upstreamBreaker = require('../lib/upstreamBreaker');
 const streamRanker = require('../lib/streamRanker');
+const liveTvService = require('../lib/liveTv.service');
 const movieRoutes = require('./movie.routes');
 const feedbackRoutes = require('./feedback.routes');
 
@@ -378,6 +382,20 @@ const tvStreamLimiter = rateLimit({
         success: false,
         code: 'TV_STREAM_RATE_LIMITED',
         message: 'Quá nhiều lần kết nối luồng đồng bộ Smart TV, vui lòng thử lại sau ít giây.'
+    },
+    standardHeaders: true,
+    legacyHeaders: false
+});
+
+const tvLiveStreamProxyLimiter = rateLimit({
+    windowMs: 60 * 1000, // 1 phút — đủ cho live HLS manifest + segment fallback (~2s/segment)
+    max: 240,
+    keyGenerator: (req) => `tv-livetv-proxy:${tvIpKey(req)}`,
+    validate: { keyGeneratorIpFallback: false },
+    message: {
+        success: false,
+        code: 'TV_LIVE_STREAM_RATE_LIMITED',
+        message: 'Tần suất tải luồng Live TV dự phòng quá cao, vui lòng đợi giây lát.'
     },
     standardHeaders: true,
     legacyHeaders: false
@@ -1730,6 +1748,92 @@ async function buildTvUserSnapshot(authUser, preloadedSbUser = null) {
 }
 
 // ==========================================
+// 0. SMART TV CORS FALLBACK MIDDLEWARE (LAN 192.168.*/10.*/172.16-31.*, app://, capacitor://, Tizen/webOS file://)
+// Complements server.js global CORS when origin was skipped (server.js cors calls next() without ACAO)
+// ==========================================
+const SMART_TV_CORS_ALLOWED_HEADERS = [
+    'Content-Type',
+    'Authorization',
+    'If-None-Match',
+    'If-Range',
+    'Accept-Ranges',
+    'Cache-Control',
+    'X-Requested-With',
+    'Range',
+    'x-tv-id',
+    'x-tv-device-id',
+    'x-tv-hardware-id',
+    'x-tv-app-build',
+    'x-tv-app-version'
+].join(',');
+
+const SMART_TV_CORS_EXPOSED_HEADERS = 'ETag,Content-Range,Content-Length,Accept-Ranges';
+
+function isAllowedSmartTvFallbackCorsOrigin(rawOrigin) {
+    if (!rawOrigin || typeof rawOrigin !== 'string') return false;
+    const origin = rawOrigin.trim();
+    if (!origin) return false;
+    const normalized = origin.replace(/\/+$/, '').toLowerCase();
+
+    if (
+        origin === 'file://' ||
+        normalized === 'file:' ||
+        normalized === 'null' ||
+        normalized === 'capacitor://localhost' ||
+        normalized === 'ionic://localhost' ||
+        normalized === 'app://localhost'
+    ) {
+        return true;
+    }
+
+    // Native TV WebView / hybrid container schemes (Android TV, Capacitor, Tizen, webOS)
+    if (/^(?:app|capacitor|ionic|tizen|widget|file):\/\//i.test(normalized)) {
+        return true;
+    }
+
+    // Hosted APhim TV & preview domains
+    if (
+        normalized === 'https://aphim.store' ||
+        normalized === 'https://www.aphim.store' ||
+        normalized === 'https://tv.aphim.store' ||
+        normalized === 'https://tv-api.aphim.store' ||
+        /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+aphim\.store$/i.test(normalized) ||
+        /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+pages\.dev$/i.test(normalized)
+    ) {
+        return true;
+    }
+
+    // Localhost & private LAN IPs for Smart TV dev / LAN testing (localhost, 127.0.0.1, 192.168.*, 10.*, 172.16-31.*)
+    if (
+        /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i.test(normalized) ||
+        /^https?:\/\/192\.168\.\d{1,3}\.\d{1,3}(?::\d{1,5})?$/i.test(normalized) ||
+        /^https?:\/\/10\.\d{1,3}\.\d{1,3}\.\d{1,3}(?::\d{1,5})?$/i.test(normalized) ||
+        /^https?:\/\/172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}(?::\d{1,5})?$/i.test(normalized)
+    ) {
+        return true;
+    }
+
+    return false;
+}
+
+router.use((req, res, next) => {
+    const reqOrigin = typeof req.headers?.origin === 'string' ? req.headers.origin.trim() : '';
+    if (reqOrigin && !res.getHeader('Access-Control-Allow-Origin') && isAllowedSmartTvFallbackCorsOrigin(reqOrigin)) {
+        res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+        res.vary('Origin');
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
+        res.setHeader('Access-Control-Expose-Headers', SMART_TV_CORS_EXPOSED_HEADERS);
+        if (req.method === 'OPTIONS') {
+            res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+            res.setHeader('Access-Control-Allow-Headers', SMART_TV_CORS_ALLOWED_HEADERS);
+            res.setHeader('Content-Length', '0');
+            return res.status(204).end();
+        }
+    }
+    return next();
+});
+
+// ==========================================
 // 1. HEALTH CHECK, REMOTE CONFIG & HEARTBEAT
 // ==========================================
 router.get('/health', (req, res) => {
@@ -1911,7 +2015,7 @@ router.use(async (req, res, next) => {
             });
         }
 
-        // 4. Disable Guest TV gate on /stream, /stream-ticket, /home, /movie/:slug, /browse, /search, /cast
+        // 4. Disable Guest TV gate on /stream, /stream-ticket, /home, /movie/:slug, /browse, /search, /cast, /live-tv/channels*
         const isGuestGatedPath =
             normPath === '/stream' ||
             normPath === '/stream-ticket' ||
@@ -1919,7 +2023,10 @@ router.use(async (req, res, next) => {
             normPath.startsWith('/movie/') ||
             normPath === '/browse' ||
             normPath === '/search' ||
-            normPath === '/cast';
+            normPath === '/cast' ||
+            normPath === '/live-tv/channels' ||
+            normPath.startsWith('/live-tv/channels/') ||
+            normPath.startsWith('/live-tv/channel/');
 
         if (remote?.disableGuestTv === true && isGuestGatedPath) {
             let authed = false;
@@ -10218,10 +10325,703 @@ router.post('/feedback', tvFeedbackLimiter, async (req, res) => {
 });
 
 // ==========================================
+// 8.6 SMART TV LIVE TV (/api/tv/live-tv/*)
+// Single Source of Truth: reuses lib/liveTv.service.js + data/tv_channels.json + public/js/live-tv-logos.js
+// Primary playback = direct HTTPS HLS (0% VPS bandwidth); built-in SSRF-safe HMAC proxy fallback for TV WebViews.
+// ==========================================
+const LIVE_TV_SHORT_CAT_LABELS = Object.freeze({
+    vtv: 'VTV',
+    essential: 'HTV · THVL',
+    sctv: 'SCTV',
+    local: 'Địa phương',
+    international: 'Quốc tế',
+    radio: 'Radio'
+});
+
+const LIVE_TV_VALID_LOGO_VARIANTS = new Set(['tile', 'hud', 'ribbon', 'list']);
+const LIVE_TV_PROXY_HMAC_SECRET = crypto
+    .createHash('sha256')
+    .update(String(process.env.JWT_SECRET || process.env.SUPABASE_SERVICE_KEY || 'aphim-livetv-proxy-hmac-2026') + ':tv-livetv-proxy')
+    .digest();
+
+const liveTvHttpAgent = new http.Agent({ keepAlive: true, maxSockets: 40, maxFreeSockets: 10, timeout: 15000 });
+const liveTvHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 40, maxFreeSockets: 10, timeout: 15000 });
+const _liveTvSafeDnsCache = new Map(); // hostname -> { safe, ts, reason? }
+const LIVE_TV_DNS_CACHE_TTL_MS = 10 * 60 * 1000;
+const LIVE_TV_PROXY_MAX_M3U8_BYTES = 2 * 1024 * 1024; // 2 MB cap on HLS playlists
+
+let _tvLiveLogosMod = null;
+function getTvLiveLogosModule() {
+    if (_tvLiveLogosMod) return _tvLiveLogosMod;
+    try {
+        const mod = require('../public/js/live-tv-logos.js');
+        if (mod && typeof mod.renderSvg === 'function') {
+            _tvLiveLogosMod = mod;
+            return _tvLiveLogosMod;
+        }
+    } catch (_) {
+        return null;
+    }
+    return null;
+}
+
+function escapeLiveTvXml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function renderSmartTvLiveLogoSvg(channel, variant = 'tile', { standalone = false, theme = 'dark' } = {}) {
+    const safeVariant = LIVE_TV_VALID_LOGO_VARIANTS.has(variant) ? variant : 'tile';
+    const mod = getTvLiveLogosModule();
+    let svg = '';
+    if (mod && typeof mod.renderSvg === 'function') {
+        try {
+            svg = mod.renderSvg(channel, safeVariant) || '';
+        } catch (_) {
+            svg = '';
+        }
+    }
+    if (!svg) {
+        const code = escapeLiveTvXml((channel && ((channel.logo && channel.logo.code) || channel.shortName || channel.name)) || 'TV');
+        const from = escapeLiveTvXml((channel && channel.logo && channel.logo.from) || '#2563eb');
+        svg = `<svg class="tv-brand-svg tv-brand-svg--${safeVariant}" viewBox="0 0 180 76" aria-hidden="true" focusable="false"><rect x="14" y="12" width="152" height="52" rx="12" fill="${from}" opacity="0.22"/><text x="90" y="47" text-anchor="middle" fill="var(--tv-logo-ink, #f8fafc)" font-family="system-ui,sans-serif" font-weight="800" font-size="28">${code}</text></svg>`;
+    }
+
+    if (!standalone) {
+        return svg;
+    }
+
+    const isLight = String(theme || '').toLowerCase() === 'light';
+    const themeCss = isLight
+        ? ':root{--tv-logo-ink:#1e293b;--tv-logo-sub:#475569;--tv-logo-halo:rgba(255,255,255,0.92);}'
+        : ':root{--tv-logo-ink:#f8fafc;--tv-logo-sub:#cbd5e1;--tv-logo-halo:rgba(10,12,18,0.88);}';
+
+    let out = svg;
+    if (!/\bxmlns=/.test(out)) {
+        out = out.replace(/^<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+    }
+    return out.replace(/(<svg\b[^>]*>)/i, `$1<style>${themeCss}</style>`);
+}
+
+function getSmartTvLiveAccentColor(channel) {
+    const mod = getTvLiveLogosModule();
+    if (mod && typeof mod.getAccentColor === 'function') {
+        try {
+            const c = mod.getAccentColor(channel);
+            if (c) return c;
+        } catch (_) {}
+    }
+    return (channel && channel.logo && (channel.logo.from || channel.logo.accent)) || '#e11d48';
+}
+
+function normalizeLiveTvSearchVi(str) {
+    return String(str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+let _tvLiveCatalogMemo = null;
+
+function buildSmartTvLiveCatalogView() {
+    const catalog = liveTvService.loadCatalog();
+    if (_tvLiveCatalogMemo && _tvLiveCatalogMemo.catalogRef === catalog) {
+        return _tvLiveCatalogMemo;
+    }
+
+    const assetVersion = String(liveTvService.TV_ASSET_VERSION || '20261219tv17');
+    const categories = (Array.isArray(catalog.categories) ? catalog.categories : []).map((cat) => ({
+        id: cat.id,
+        name: cat.name,
+        shortName: LIVE_TV_SHORT_CAT_LABELS[cat.id] || cat.name,
+        slug: cat.slug,
+        order: cat.order,
+        count: cat.count
+    }));
+
+    const catNameById = new Map(categories.map((c) => [c.id, c.name]));
+    const allowedCuratedPorts = new Set(['80', '443']);
+    const channelsWithSvg = [];
+    const channelsNoSvg = [];
+    const bySlugWithSvg = new Map();
+    const bySlugNoSvg = new Map();
+    const searchIndexBySlug = new Map();
+
+    const rawChannels = Array.isArray(catalog.channels) ? catalog.channels : [];
+    for (const ch of rawChannels) {
+        const categoryName = catNameById.get(ch.category) || ch.provider || 'Truyền hình';
+        const accentColor = getSmartTvLiveAccentColor(ch);
+        const logoUrl = `/api/tv/live-tv/logo/${encodeURIComponent(ch.slug)}.svg?theme=dark&v=${encodeURIComponent(assetVersion)}`;
+        const logoSvg = renderSmartTvLiveLogoSvg(ch, 'tile', { standalone: false });
+
+        const streams = (Array.isArray(ch.streams) ? ch.streams : []).map((st, idx) => {
+            try {
+                const parsed = new URL(st.url);
+                if (parsed.port) allowedCuratedPorts.add(String(parsed.port));
+            } catch (_) {}
+
+            const streamId = String(st.id || (idx === 0 ? 'primary' : `backup-${idx}`)).trim();
+            const streamType = String(st.type || 'hls').trim().toLowerCase();
+            return {
+                id: streamId,
+                label: String(st.label || `Luồng ${idx + 1}`).trim(),
+                url: st.url,
+                proxyUrl: `/api/tv/live-tv/stream?slug=${encodeURIComponent(ch.slug)}&source=${encodeURIComponent(streamId)}`,
+                embedUrl: streamType === 'embed' ? st.url : String(st.embedUrl || ''),
+                type: streamType,
+                tier: Number.isFinite(Number(st.tier)) ? Number(st.tier) : 1,
+                directCors: st.directCors !== false,
+                priority: Number.isFinite(Number(st.priority)) ? Number(st.priority) : (idx + 1)
+            };
+        });
+
+        const baseChannel = {
+            slug: ch.slug,
+            number: ch.number,
+            name: ch.name,
+            shortName: ch.shortName,
+            provider: ch.provider,
+            category: ch.category,
+            categoryName,
+            kind: ch.kind || 'video',
+            tags: Array.isArray(ch.tags) ? ch.tags : [],
+            description: ch.description || '',
+            quality: ch.quality || '720p',
+            targetDuration: ch.targetDuration || 4,
+            featured: Boolean(ch.featured),
+            sortOrder: ch.sortOrder,
+            accentColor,
+            logo: ch.logo,
+            logoUrl,
+            streamCount: streams.length,
+            streams
+        };
+
+        const fullChannel = { ...baseChannel, logoSvg };
+        channelsNoSvg.push(baseChannel);
+        channelsWithSvg.push(fullChannel);
+        bySlugNoSvg.set(ch.slug, baseChannel);
+        bySlugWithSvg.set(ch.slug, fullChannel);
+
+        const searchNorm = normalizeLiveTvSearchVi([
+            ch.name,
+            ch.shortName,
+            ch.slug,
+            ch.number,
+            ch.provider,
+            categoryName,
+            ...(Array.isArray(ch.tags) ? ch.tags : [])
+        ].join(' '));
+        searchIndexBySlug.set(ch.slug, {
+            norm: searchNorm,
+            compact: searchNorm.replace(/\s+/g, '')
+        });
+    }
+
+    const defaultChannel = liveTvService.getDefaultChannel();
+    const defaultChannelSlug = defaultChannel ? defaultChannel.slug : (channelsNoSvg[0]?.slug || '');
+
+    const digestBase = `${catalog.version}|${catalog.updatedAt}|${assetVersion}|${channelsNoSvg.length}`;
+    const digestHex = crypto.createHash('sha1').update(digestBase).digest('hex').slice(0, 12);
+
+    _tvLiveCatalogMemo = {
+        catalogRef: catalog,
+        version: catalog.version,
+        updatedAt: catalog.updatedAt,
+        assetVersion,
+        totalChannels: channelsNoSvg.length,
+        defaultChannelSlug,
+        categories,
+        channelsWithSvg,
+        channelsNoSvg,
+        bySlugWithSvg,
+        bySlugNoSvg,
+        searchIndexBySlug,
+        allowedCuratedPorts,
+        digestHex
+    };
+    return _tvLiveCatalogMemo;
+}
+
+function signLiveTvProxyTarget(slug, sourceId, targetUrl) {
+    return crypto
+        .createHmac('sha256', LIVE_TV_PROXY_HMAC_SECRET)
+        .update(`livetv|${slug}|${sourceId}|${targetUrl}`)
+        .digest('hex')
+        .slice(0, 20);
+}
+
+function verifyLiveTvProxySignature(slug, sourceId, targetUrl, sig) {
+    if (!sig || typeof sig !== 'string' || sig.length !== 20) return false;
+    const expected = signLiveTvProxyTarget(slug, sourceId, targetUrl);
+    try {
+        return crypto.timingSafeEqual(Buffer.from(expected, 'utf8'), Buffer.from(sig, 'utf8'));
+    } catch (_) {
+        return false;
+    }
+}
+
+async function validateLiveTvUpstreamUrl(rawUrl, allowedPorts) {
+    if (!rawUrl || typeof rawUrl !== 'string') {
+        return { safe: false, reason: 'Missing target URL' };
+    }
+    let parsed;
+    try {
+        parsed = new URL(rawUrl.trim());
+    } catch (_) {
+        return { safe: false, reason: 'Malformed URL' };
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+        return { safe: false, reason: 'Unsupported protocol' };
+    }
+    if (parsed.username || parsed.password) {
+        return { safe: false, reason: 'Credentials in URL not allowed' };
+    }
+    if (parsed.port && !(allowedPorts && allowedPorts.has(String(parsed.port))) && parsed.port !== '80' && parsed.port !== '443') {
+        return { safe: false, reason: 'Disallowed upstream port' };
+    }
+
+    const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (!hostname || hostname === 'localhost' || hostname.endsWith('.local') || hostname.endsWith('.internal') || hostname.endsWith('.lan')) {
+        return { safe: false, reason: 'Local hostname blocked' };
+    }
+    if (net.isIP(hostname) !== 0 || /^[0-9.]+$/.test(hostname) || /^0x[0-9a-f]+$/i.test(hostname)) {
+        return { safe: false, reason: 'Direct IP literal blocked' };
+    }
+
+    const cached = _liveTvSafeDnsCache.get(hostname);
+    if (cached && (Date.now() - cached.ts < LIVE_TV_DNS_CACHE_TTL_MS)) {
+        if (!cached.safe) {
+            return { safe: false, reason: cached.reason || 'DNS resolved to restricted IP' };
+        }
+        return { safe: true, url: parsed.href };
+    }
+
+    try {
+        const records = await dns.promises.lookup(hostname, { all: true });
+        if (!records || records.length === 0) {
+            return { safe: false, reason: 'DNS resolution failed' };
+        }
+        for (const rec of records) {
+            if (isPrivateOrReservedIp(rec.address)) {
+                _liveTvSafeDnsCache.set(hostname, { safe: false, ts: Date.now(), reason: 'DNS resolved to private/reserved IP' });
+                return { safe: false, reason: 'DNS resolved to private/reserved IP' };
+            }
+        }
+        if (_liveTvSafeDnsCache.size > 1000) {
+            const oldestKey = _liveTvSafeDnsCache.keys().next().value;
+            if (oldestKey !== undefined) _liveTvSafeDnsCache.delete(oldestKey);
+        }
+        _liveTvSafeDnsCache.set(hostname, { safe: true, ts: Date.now() });
+    } catch (_) {
+        return { safe: false, reason: 'DNS lookup failed' };
+    }
+
+    return { safe: true, url: parsed.href };
+}
+
+function buildSignedLiveTvProxyUrl(slug, sourceId, absTargetUrl) {
+    const sig = signLiveTvProxyTarget(slug, sourceId, absTargetUrl);
+    return `/api/tv/live-tv/stream?slug=${encodeURIComponent(slug)}&source=${encodeURIComponent(sourceId)}&u=${encodeURIComponent(absTargetUrl)}&sig=${sig}`;
+}
+
+function rewriteLiveTvM3u8Content(m3u8Text, baseUrl, slug, sourceId) {
+    const lines = String(m3u8Text || '').split(/\r?\n/);
+    const rewritten = new Array(lines.length);
+
+    for (let i = 0; i < lines.length; i++) {
+        const rawLine = lines[i];
+        const trimmed = rawLine.trim();
+        if (!trimmed) {
+            rewritten[i] = rawLine;
+            continue;
+        }
+        if (trimmed.startsWith('#')) {
+            // Rewrite URI="..." attributes inside #EXT-X-KEY, #EXT-X-MAP, #EXT-X-MEDIA, #EXT-X-I-FRAME-STREAM-INF
+            if (trimmed.includes('URI="')) {
+                rewritten[i] = rawLine.replace(/URI="([^"]+)"/g, (fullMatch, uriVal) => {
+                    const cleanUri = String(uriVal || '').trim();
+                    if (!cleanUri || cleanUri.startsWith('data:')) return fullMatch;
+                    try {
+                        const abs = new URL(cleanUri, baseUrl).href;
+                        return `URI="${buildSignedLiveTvProxyUrl(slug, sourceId, abs)}"`;
+                    } catch (_) {
+                        return fullMatch;
+                    }
+                });
+            } else {
+                rewritten[i] = rawLine;
+            }
+            continue;
+        }
+        try {
+            const abs = new URL(trimmed, baseUrl).href;
+            rewritten[i] = buildSignedLiveTvProxyUrl(slug, sourceId, abs);
+        } catch (_) {
+            rewritten[i] = rawLine;
+        }
+    }
+
+    return rewritten.join('\n');
+}
+
+async function fetchLiveTvUpstreamFollowingSafeRedirects(initialUrl, allowedPorts, reqHeaders, abortSignal) {
+    let currentUrl = initialUrl;
+    const maxHops = 5;
+
+    for (let hop = 0; hop <= maxHops; hop++) {
+        const check = await validateLiveTvUpstreamUrl(currentUrl, allowedPorts);
+        if (!check.safe) {
+            const err = new Error(check.reason || 'Blocked upstream URL');
+            err.statusCode = 403;
+            throw err;
+        }
+        currentUrl = check.url;
+
+        const resp = await axios.get(currentUrl, {
+            responseType: 'stream',
+            maxRedirects: 0,
+            timeout: 8000,
+            httpAgent: liveTvHttpAgent,
+            httpsAgent: liveTvHttpsAgent,
+            signal: abortSignal,
+            headers: reqHeaders,
+            validateStatus: () => true
+        });
+
+        if (resp.status >= 300 && resp.status < 400 && resp.headers?.location) {
+            try { resp.data?.destroy?.(); } catch (_) {}
+            if (hop === maxHops) {
+                const err = new Error('Too many redirects from live TV upstream');
+                err.statusCode = 502;
+                throw err;
+            }
+            currentUrl = new URL(String(resp.headers.location).trim(), currentUrl).href;
+            continue;
+        }
+
+        return { response: resp, finalUrl: currentUrl };
+    }
+
+    const err = new Error('Live TV upstream redirect loop');
+    err.statusCode = 502;
+    throw err;
+}
+
+// GET /api/tv/live-tv/channels — Normalized Smart TV Live TV catalog (categories + channels + SVG logos + direct/proxy streams)
+router.get('/live-tv/channels', tvCatalogLimiter, (req, res) => {
+    try {
+        const view = buildSmartTvLiveCatalogView();
+        const includeLogoSvg = String(req.query?.includeLogoSvg ?? '1').trim().toLowerCase() !== '0' &&
+            String(req.query?.includeLogoSvg ?? '1').trim().toLowerCase() !== 'false';
+        const rawCat = String(req.query?.category || '').trim().toLowerCase();
+        const featuredOnly = req.query?.featured === '1' || String(req.query?.featured || '').toLowerCase() === 'true';
+        const rawQuery = String(req.query?.q || '').trim().slice(0, 80);
+
+        let categoryId = '';
+        if (rawCat && rawCat !== 'all') {
+            const matchedCat = view.categories.find((c) => c.id === rawCat || c.slug === rawCat);
+            categoryId = matchedCat ? matchedCat.id : rawCat;
+        }
+
+        let channels = includeLogoSvg ? view.channelsWithSvg : view.channelsNoSvg;
+        if (categoryId) {
+            channels = channels.filter((ch) => ch.category === categoryId);
+        }
+        if (featuredOnly) {
+            channels = channels.filter((ch) => ch.featured);
+        }
+        if (rawQuery) {
+            const qNorm = normalizeLiveTvSearchVi(rawQuery);
+            const qCompact = qNorm.replace(/\s+/g, '');
+            if (qNorm) {
+                channels = channels.filter((ch) => {
+                    const idx = view.searchIndexBySlug.get(ch.slug);
+                    if (!idx) return false;
+                    return idx.norm.includes(qNorm) || (qCompact && idx.compact.includes(qCompact));
+                });
+            }
+        }
+
+        const isGuestGated = Boolean(req.tvRemoteConfig?.disableGuestTv === true);
+        const querySig = `${includeLogoSvg ? '1' : '0'}:${categoryId || 'all'}:${featuredOnly ? '1' : '0'}:${rawQuery}`;
+        const etagHash = crypto.createHash('sha1').update(`${view.digestHex}|${querySig}`).digest('hex').slice(0, 12);
+        const etag = `W/"tv-livetv-${etagHash}"`;
+
+        if (isGuestGated) {
+            res.setHeader('Cache-Control', 'private, no-store');
+        } else {
+            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+            res.setHeader('CDN-Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+            res.setHeader('ETag', etag);
+            if (req.headers['if-none-match'] === etag) {
+                return res.status(304).end();
+            }
+        }
+
+        return res.status(200).json({
+            success: true,
+            version: view.version,
+            updatedAt: view.updatedAt,
+            assetVersion: view.assetVersion,
+            totalChannels: view.totalChannels,
+            filteredCount: channels.length,
+            defaultChannelSlug: view.defaultChannelSlug,
+            categories: view.categories,
+            channels
+        });
+    } catch (err) {
+        console.error('[TV LiveTV Channels]', err.message);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(500).json({
+            success: false,
+            code: 'LIVE_TV_LOAD_ERROR',
+            message: 'Không thể tải danh sách kênh TV lúc này.'
+        });
+    }
+});
+
+// GET /api/tv/live-tv/channels/:slug (and alias /api/tv/live-tv/channel/:slug)
+router.get(['/live-tv/channels/:slug', '/live-tv/channel/:slug'], tvCatalogLimiter, (req, res) => {
+    try {
+        const view = buildSmartTvLiveCatalogView();
+        const slug = String(req.params.slug || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+        const includeLogoSvg = String(req.query?.includeLogoSvg ?? '1').trim().toLowerCase() !== '0' &&
+            String(req.query?.includeLogoSvg ?? '1').trim().toLowerCase() !== 'false';
+        const channel = (includeLogoSvg ? view.bySlugWithSvg : view.bySlugNoSvg).get(slug) || null;
+
+        if (!channel) {
+            res.setHeader('Cache-Control', 'public, max-age=60');
+            return res.status(404).json({
+                success: false,
+                code: 'CHANNEL_NOT_FOUND',
+                error: 'Channel not found',
+                message: 'Không tìm thấy kênh truyền hình.'
+            });
+        }
+
+        if (req.tvRemoteConfig?.disableGuestTv === true) {
+            res.setHeader('Cache-Control', 'private, no-store');
+        } else {
+            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
+        }
+        return res.status(200).json({
+            success: true,
+            channel
+        });
+    } catch (err) {
+        console.error('[TV LiveTV Channel Detail]', err.message);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(500).json({
+            success: false,
+            code: 'LIVE_TV_LOAD_ERROR',
+            message: 'Không thể tải thông tin kênh TV.'
+        });
+    }
+});
+
+// GET /api/tv/live-tv/logo/:slug(.svg) — Standalone theme-aware broadcast SVG logo for Smart TV UI
+router.get('/live-tv/logo/:slug', (req, res) => {
+    const rawSlug = String(req.params.slug || '').replace(/\.svg$/i, '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+    const channel = liveTvService.getChannelBySlug(rawSlug);
+    if (!channel) {
+        res.setHeader('Cache-Control', 'public, max-age=60');
+        return res.status(404).type('text/plain; charset=utf-8').send('Channel logo not found');
+    }
+
+    const variant = String(req.query?.variant || 'tile').trim().toLowerCase();
+    const theme = String(req.query?.theme || 'dark').trim().toLowerCase() === 'light' ? 'light' : 'dark';
+    const assetVersion = String(liveTvService.TV_ASSET_VERSION || '20261219tv17');
+    const etag = `W/"tv-logo-${channel.slug}-${variant}-${theme}-${assetVersion}"`;
+
+    res.removeHeader('Access-Control-Allow-Credentials');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800');
+    res.setHeader('ETag', etag);
+
+    if (req.headers['if-none-match'] === etag) {
+        return res.status(304).end();
+    }
+
+    const svg = renderSmartTvLiveLogoSvg(channel, variant, { standalone: true, theme });
+    return res.status(200).send(svg);
+});
+
+// GET /api/tv/live-tv/stream — SSRF-safe HMAC-signed live HLS proxy fallback (only used if direct HLS fails on a TV WebView)
+router.get('/live-tv/stream', tvLiveStreamProxyLimiter, async (req, res) => {
+    const setLiveProxyCors = () => {
+        res.removeHeader('Access-Control-Allow-Credentials');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Headers', '*');
+        res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Type');
+    };
+    setLiveProxyCors();
+
+    const slug = String(req.query?.slug || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+    if (!slug) {
+        return res.status(400).json({ success: false, code: 'MISSING_SLUG', error: 'Missing channel slug' });
+    }
+
+    const view = buildSmartTvLiveCatalogView();
+    const channel = liveTvService.getChannelBySlug(slug);
+    if (!channel || !Array.isArray(channel.streams) || channel.streams.length === 0) {
+        return res.status(404).json({ success: false, code: 'CHANNEL_NOT_FOUND', error: 'Channel not found' });
+    }
+
+    const requestedSource = String(req.query?.source || '').trim();
+    const streamObj = requestedSource
+        ? channel.streams.find((s) => s.id === requestedSource)
+        : channel.streams[0];
+    if (!streamObj || !streamObj.url) {
+        return res.status(404).json({ success: false, code: 'SOURCE_NOT_FOUND', error: 'Stream source not found' });
+    }
+
+    const rawChildUrl = typeof req.query?.u === 'string' ? req.query.u.trim() : '';
+    let targetUrl = streamObj.url;
+    if (rawChildUrl) {
+        const sig = String(req.query?.sig || '').trim();
+        if (!verifyLiveTvProxySignature(channel.slug, streamObj.id, rawChildUrl, sig)) {
+            return res.status(403).json({ success: false, code: 'INVALID_STREAM_SIGNATURE', error: 'Invalid stream signature' });
+        }
+        targetUrl = rawChildUrl;
+    }
+
+    const upstreamAbort = typeof AbortController === 'function' ? new AbortController() : null;
+    const onClientClose = () => {
+        try { upstreamAbort?.abort(); } catch (_) {}
+    };
+    req.on('close', onClientClose);
+
+    try {
+        const reqHeaders = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            'Accept': '*/*'
+        };
+        if (streamObj.referer && typeof streamObj.referer === 'string') {
+            reqHeaders['Referer'] = streamObj.referer;
+        }
+        if (streamObj.origin && typeof streamObj.origin === 'string') {
+            reqHeaders['Origin'] = streamObj.origin;
+        }
+        if (req.headers.range && rawChildUrl) {
+            reqHeaders['Range'] = String(req.headers.range);
+        }
+
+        const { response: upstreamRes, finalUrl } = await fetchLiveTvUpstreamFollowingSafeRedirects(
+            targetUrl,
+            view.allowedCuratedPorts,
+            reqHeaders,
+            upstreamAbort?.signal
+        );
+
+        if (upstreamRes.status < 200 || upstreamRes.status >= 300) {
+            try { upstreamRes.data?.destroy?.(); } catch (_) {}
+            res.setHeader('Cache-Control', 'no-store');
+            return res.status(502).json({
+                success: false,
+                code: 'UPSTREAM_LIVE_ERROR',
+                upstreamStatus: upstreamRes.status,
+                error: 'Live TV upstream returned non-2xx status'
+            });
+        }
+
+        const contentType = String(upstreamRes.headers?.['content-type'] || '').toLowerCase();
+        const isLikelyM3u8 =
+            !rawChildUrl ||
+            contentType.includes('mpegurl') ||
+            contentType.includes('m3u8') ||
+            /\.m3u8(?:$|\?)/i.test(finalUrl);
+
+        if (isLikelyM3u8) {
+            const chunks = [];
+            let totalBytes = 0;
+            const textBuf = await new Promise((resolve, reject) => {
+                upstreamRes.data.on('data', (chunk) => {
+                    totalBytes += chunk.length;
+                    if (totalBytes > LIVE_TV_PROXY_MAX_M3U8_BYTES) {
+                        upstreamRes.data.destroy();
+                        reject(new Error('M3U8 playlist too large'));
+                        return;
+                    }
+                    chunks.push(chunk);
+                });
+                upstreamRes.data.on('end', () => resolve(Buffer.concat(chunks)));
+                upstreamRes.data.on('error', reject);
+            });
+
+            if (res.headersSent || res.writableEnded) return;
+            const text = textBuf.toString('utf8');
+            if (text.trimStart().startsWith('#EXTM3U')) {
+                const rewritten = rewriteLiveTvM3u8Content(text, finalUrl, channel.slug, streamObj.id);
+                res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+                res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+                res.setHeader('Pragma', 'no-cache');
+                return res.status(200).send(rewritten);
+            }
+
+            // Fallback if upstream returned binary payload despite .m3u8 hint
+            res.setHeader('Content-Type', contentType || 'application/octet-stream');
+            res.setHeader('Cache-Control', 'no-store');
+            return res.status(200).send(textBuf);
+        }
+
+        // Binary segment / key streaming (no buffering in RAM)
+        const outType = contentType || (/\.ts(?:$|\?)/i.test(finalUrl) ? 'video/mp2t' : 'application/octet-stream');
+        res.status(upstreamRes.status);
+        res.setHeader('Content-Type', outType);
+        if (upstreamRes.headers?.['content-length']) {
+            res.setHeader('Content-Length', upstreamRes.headers['content-length']);
+        }
+        if (upstreamRes.headers?.['content-range']) {
+            res.setHeader('Content-Range', upstreamRes.headers['content-range']);
+        }
+        res.setHeader('Cache-Control', 'public, max-age=15');
+
+        const cleanupStream = () => {
+            try { upstreamRes.data?.destroy?.(); } catch (_) {}
+        };
+        res.on('close', cleanupStream);
+        upstreamRes.data.on('error', () => {
+            if (!res.headersSent) {
+                res.status(502).end();
+            } else {
+                res.end();
+            }
+        });
+        upstreamRes.data.pipe(res);
+    } catch (err) {
+        if (req.aborted || err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') {
+            return;
+        }
+        const status = Number(err?.statusCode) || 503;
+        res.setHeader('Cache-Control', 'no-store');
+        if (!res.headersSent) {
+            return res.status(status).json({
+                success: false,
+                code: status === 403 ? 'LIVE_STREAM_FORBIDDEN' : 'LIVE_STREAM_PROXY_FAILED',
+                error: err?.message || 'Failed to proxy live stream'
+            });
+        }
+    } finally {
+        req.removeListener('close', onClientClose);
+    }
+});
+
+// ==========================================
 // 9. GLOBAL TV CATALOG CACHE INVALIDATION HOOK (P0-4)
 // ==========================================
 global.invalidateTvCatalogCaches = (slug) => {
     const cleanSlug = String(slug || '').trim().toLowerCase();
+    _tvLiveCatalogMemo = null;
+    try { liveTvService.invalidateCache(); } catch (_) {}
     _hiddenSlugCache = { set: new Set(), ts: 0 };
     _tvDesktopHeroCache = { doc: null, ts: 0, loaded: false };
     tvHomeCache = null;
