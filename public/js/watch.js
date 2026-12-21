@@ -790,7 +790,10 @@ function getActiveAsiaHlsProxyOrigin() {
         if (typeof window !== 'undefined' && window._aphimAsiaProxyCooldownUntil && Date.now() < window._aphimAsiaProxyCooldownUntil) {
             return '';
         }
-        const cfg = typeof window !== 'undefined' ? String(window.__APHIM_ASIA_HLS_PROXY__ || '').trim() : '';
+        // Tắt mặc định hls.aphim.store để tránh vượt hạn mức TX trên OrangeVPS (chỉ bật thủ công qua ?cfproxy=... hoặc ENABLE_ASIA_HLS_PROXY=1)
+        const cfg = (typeof window !== 'undefined' && window.__APHIM_ENABLE_ASIA_HLS_PROXY__ === true)
+            ? String(window.__APHIM_ASIA_HLS_PROXY__ || '').trim()
+            : '';
         if (cfg) {
             const u = new URL(cfg);
             if (u.protocol === 'https:') return u.origin;
@@ -4434,7 +4437,6 @@ function handleInitialPlayerMount(episode) {
     } catch(e) {}
 
     if (hasAutoplayParam || isDirectEpisodeClick) {
-        console.log('⚡ [Direct Click] Tự động khởi chạy TVC Pre-roll SC88!');
         window.startActualPlayback();
     } else {
         renderPlayerPlaceholder(episode);
@@ -4541,35 +4543,18 @@ window._aphimForceCleanupTvc = _aphimForceCleanupTvc;
 
 // ⚡ Background pre-buffer TVC video metadata ONLY when TVC will actually be shown (tránh ERR_ABORTED thừa khi auto-resume)
 function initTvcPreload() {
-    try {
-        if (_playbackStarted) return;
-        let movieForCheck = currentMovie || window.initialMovie || null;
-        if (!movieForCheck) {
-            const urlParams = new URLSearchParams(window.location.search);
-            let slugFromUrl = urlParams.get('slug');
-            if (!slugFromUrl) {
-                const parts = (window.location.pathname || '').split('/').filter(Boolean);
-                if (parts.length >= 2 && (parts[0].toLowerCase() === 'xem-phim' || parts[0].toLowerCase() === 'watch')) {
-                    slugFromUrl = parts[1];
-                }
-            }
-            if (slugFromUrl) movieForCheck = { slug: slugFromUrl };
-        }
-        if (shouldAutoResumePlayback(movieForCheck, currentEpisode)) {
-            return;
-        }
-        if (!_tvcPreloadedVideo) {
-            _tvcPreloadedVideo = document.createElement('video');
-            _tvcPreloadedVideo.src = TVC_VIDEO_URL;
-            _tvcPreloadedVideo.preload = 'metadata'; // ⚡ Không tải ép toàn bộ file MP4 vào RAM để nhường băng thông cho phim
-            _tvcPreloadedVideo.muted = true;
-            _tvcPreloadedVideo.playsInline = true;
-            _tvcPreloadedVideo.style.display = 'none';
-        }
-    } catch (e) {}
+    // TVC Pre-roll đã tắt theo yêu cầu -> không preload video quảng cáo
+    return;
 }
 
 function playTvcPreroll(onFinished) {
+    // TVC Pre-roll đã tắt theo yêu cầu -> vào thẳng phim
+    window._isTvcActive = false;
+    if (typeof onFinished === 'function') onFinished();
+    return;
+}
+
+function _disabledPlayTvcPreroll(onFinished) {
     const placeholder = document.getElementById('playerPlaceholder');
     const playerContainer = (placeholder && placeholder.parentElement) ? placeholder.parentElement : document.querySelector('.aspect-video');
 
@@ -4995,23 +4980,16 @@ window.startActualPlayback = function () {
     setTimeout(() => { window._aphimStartingPlayback = false; }, 900);
 
     if (shouldAutoResumePlayback(currentMovie, currentEpisode)) {
-        console.log("⚡ [Auto-Resume] Đã trong phiên xem phim -> Phát trực tiếp không qua TVC");
         window._isTvcActive = false;
         initializePlayer(currentEpisode);
         return;
     }
-    console.log('⚡ Khởi chạy song song: TVC Pre-roll SC88 & Nạp đệm ngầm luồng phim (0ms instant playback)...');
-    window._isTvcActive = true;
-
-    // 1. Khởi tạo player và nạp đệm luồng HLS ngay dưới nền (chế độ tắt tiếng ngầm)
+    window._isTvcActive = false;
     try {
         initializePlayer(currentEpisode);
     } catch (e) {
-        console.warn('Lỗi khởi tạo player ngầm:', e);
+        console.warn('Lỗi khởi tạo player:', e);
     }
-
-    // 2. Kích hoạt lớp TVC Pre-roll đè lên trên ngay lập tức (0ms preload)
-    playTvcPreroll();
 };
 
 function getLangTag(server, movie) {

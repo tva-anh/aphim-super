@@ -1222,7 +1222,9 @@ app.use(async (req, res, next) => {
     // Luôn cấp bodyPageClass, watchAssetVersions, asiaHlsProxy & asiaHlsToken cho mọi trang HTML (0ms)
     res.locals.bodyPageClass = resolveBodyPageClass(reqPath);
     res.locals.watchAssetVersions = WATCH_ASSET_VERSIONS;
-    res.locals.asiaHlsProxy = String(process.env.ASIA_HLS_PROXY || '').trim().replace(/\/+$/, '');
+    res.locals.asiaHlsProxy = process.env.ENABLE_ASIA_HLS_PROXY === '1'
+        ? String(process.env.ASIA_HLS_PROXY || '').trim().replace(/\/+$/, '')
+        : '';
     res.locals.asiaHlsToken = (() => {
         const secret = String(process.env.ASIA_HLS_SECRET || '').trim();
         if (!secret || !res.locals.asiaHlsProxy) return '';

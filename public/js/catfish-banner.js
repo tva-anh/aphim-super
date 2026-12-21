@@ -469,7 +469,7 @@
 
     function initUnderAds() {
         if (!CONFIG.underAds.enabled) return;
-        var containers = document.querySelectorAll('#watch-episodes-ad, #movie-detail-content-ad');
+        var containers = document.querySelectorAll('#movie-detail-content-ad');
         if (!containers || !containers.length) return;
 
         var banners = CONFIG.underAds.banners;
