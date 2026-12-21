@@ -765,7 +765,7 @@ function sanitizeAphimHlsPlaylist(m3u8Text, convertFallbackMap) {
     return out.join('\n') + '\n';
 }
 
-const APHIM_PREFETCH_ALLOWED_HOST_RE = /(?:^|\.)(?:streamvsmov\.com|vsmov\.com|oncdn\.vip|vicdn\.cc)$/i;
+const APHIM_PREFETCH_ALLOWED_HOST_RE = /(?:^|\.)(?:streamvsmov\.com|vsmov\.com|oncdn\.vip|vicdn\.cc|kvp\d+\.com|kkphimplayer\d*\.com|phim1280\.tv)$/i;
 const APHIM_PREFETCH_FORBIDDEN_PATH_RE = /\/api\/(?:proxy|stream|bilingual)\//i;
 const APHIM_KKPHIM_HOST_RE = /(?:^|\.)(?:kvp\d+\.com|kkphimplayer\d*\.com|phim1280\.tv)$/i;
 
@@ -6073,15 +6073,31 @@ function initializePlayer(episode) {
                     }
                 };
 
+function ensureStreamPreconnect(rawUrl) {
+    try {
+        if (!rawUrl || typeof rawUrl !== 'string' || typeof document === 'undefined' || !document.head) return;
+        const parsed = new URL(rawUrl, location.href);
+        if (parsed.protocol !== 'https:' || parsed.origin === location.origin) return;
+        window._aphimPreconnectedOrigins = window._aphimPreconnectedOrigins || new Set();
+        if (window._aphimPreconnectedOrigins.has(parsed.origin)) return;
+        window._aphimPreconnectedOrigins.add(parsed.origin);
+        const link = document.createElement('link');
+        link.rel = 'preconnect';
+        link.href = parsed.origin;
+        link.crossOrigin = 'anonymous';
+        document.head.appendChild(link);
+    } catch (_) {}
+}
+
         const earlyHlsCfg = {
             debug: false,
             enableWorker: true,
             lowLatencyMode: false,
             startPosition: resumeStartPosition > 1 ? resumeStartPosition : -1,
             backBufferLength: isMobileViewportForHls ? 60 : 90,
-            maxBufferLength: isMobileViewportForHls ? 24 : 45,
-            maxMaxBufferLength: isMobileViewportForHls ? 48 : 90,
-            maxBufferSize: isMobileViewportForHls ? 80 * 1000 * 1000 : 140 * 1000 * 1000,
+            maxBufferLength: isMobileViewportForHls ? 30 : 55,
+            maxMaxBufferLength: isMobileViewportForHls ? 60 : 110,
+            maxBufferSize: isMobileViewportForHls ? 90 * 1000 * 1000 : 160 * 1000 * 1000,
             maxBufferHole: 0.5,
             highBufferWatchdogPeriod: 1.5,
             nudgeOffset: 0.1,
@@ -6108,17 +6124,17 @@ function initializePlayer(episode) {
                         }
                     }
                     : {
-                        maxTimeToFirstByteMs: 6000,
-                        maxLoadTimeMs: 8000,
+                        maxTimeToFirstByteMs: 4500,
+                        maxLoadTimeMs: 6500,
                         timeoutRetry: {
                             maxNumRetry: 1,
-                            retryDelayMs: 300,
-                            maxRetryDelayMs: 800
+                            retryDelayMs: 200,
+                            maxRetryDelayMs: 600
                         },
                         errorRetry: {
                             maxNumRetry: 1,
-                            retryDelayMs: 400,
-                            maxRetryDelayMs: 1200,
+                            retryDelayMs: 300,
+                            maxRetryDelayMs: 900,
                             shouldRetry: skipDeterministicErrors
                         }
                     }
@@ -6141,31 +6157,32 @@ function initializePlayer(episode) {
                         }
                     }
                     : {
-                        maxTimeToFirstByteMs: 7000,
-                        maxLoadTimeMs: 10000,
+                        maxTimeToFirstByteMs: 5500,
+                        maxLoadTimeMs: 8500,
                         timeoutRetry: {
                             maxNumRetry: 1,
-                            retryDelayMs: 400,
-                            maxRetryDelayMs: 1000
+                            retryDelayMs: 250,
+                            maxRetryDelayMs: 750
                         },
                         errorRetry: {
                             maxNumRetry: 2,
-                            retryDelayMs: 500,
-                            maxRetryDelayMs: 1500,
+                            retryDelayMs: 350,
+                            maxRetryDelayMs: 1200,
                             shouldRetry: skipDeterministicErrors
                         }
                     }
             },
             fragLoadPolicy,
             startLevel: -1,
-            abrEwmaDefaultEstimate: isMobileViewportForHls ? 800000 : 2500000,
+            abrEwmaDefaultEstimate: isMobileViewportForHls ? 1200000 : 3500000,
             abrEwmaFastVoD: 2.0,
             abrEwmaSlowVoD: 6.0,
             abrBandWidthFactor: 0.85,
-            abrBandWidthUpFactor: 0.75,
+            abrBandWidthUpFactor: 0.78,
             testBandwidth: false,
             initialLiveManifestSize: 1
         };
+        ensureStreamPreconnect(videoUrl);
         if (aphimLoaders.pLoader) earlyHlsCfg.pLoader = aphimLoaders.pLoader;
         if (aphimLoaders.fLoader) earlyHlsCfg.fLoader = aphimLoaders.fLoader;
         earlyHls = new Hls(earlyHlsCfg);

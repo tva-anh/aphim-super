@@ -5,12 +5,15 @@
 <% if (typeof primaryStreamOrigin !== 'undefined' && primaryStreamOrigin) { %>
 <link rel="preconnect" href="<%= primaryStreamOrigin %>" crossorigin>
 <% } %>
-<% if (typeof asiaHlsProxy !== 'undefined' && asiaHlsProxy) { %>
-<link rel="preconnect" href="<%= asiaHlsProxy %>" crossorigin>
-<% } %>
 <link rel="preconnect" href="https://p25.streamvsmov.com" crossorigin>
+<link rel="preconnect" href="https://s4.phim1280.tv" crossorigin>
+<link rel="preconnect" href="https://s5.phim1280.tv" crossorigin>
 <link rel="preconnect" href="https://vicdn.cc" crossorigin>
 <link rel="preconnect" href="https://phimapi.com" crossorigin>
+<link rel="dns-prefetch" href="//s1.phim1280.tv">
+<link rel="dns-prefetch" href="//s2.phim1280.tv">
+<link rel="dns-prefetch" href="//s3.phim1280.tv">
+<link rel="dns-prefetch" href="//s6.phim1280.tv">
 <link rel="stylesheet" href="/css/watch-page.css?v=20261218ui11" />
 <link rel="stylesheet" href="/css/watch-inline-extracted.css?v=20261218ui3" />
 </head>
@@ -821,7 +824,7 @@ không bị 13 script phụ ở footer (user-ui, gamification, telegram, catfish
 <script src="/js/user.js?v=101" defer></script>
 <script id="aphim-lottie-script" src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js" defer></script>
 <script>window.__APHIM_ASIA_HLS_PROXY__ = <%- JSON.stringify(typeof asiaHlsProxy !== 'undefined' ? asiaHlsProxy : '') %>; window.__APHIM_ASIA_HLS_TOKEN__ = <%- JSON.stringify(typeof asiaHlsToken !== 'undefined' ? asiaHlsToken : '') %>;</script>
-<script src="/js/watch.js?v=20261221notvc1" defer></script>
+<script src="/js/watch.js?v=20261221hls1" defer></script>
 <%- include('partials/footer', { _lottieIncluded: true }) %>
 <script src="/js/rating.js?v=100" defer></script>
 <script src="/js/tmdb-api.js?v=20261218cast1" defer></script>
