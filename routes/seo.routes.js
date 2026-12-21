@@ -1102,23 +1102,24 @@ function buildSitemapsFromMovies(movies, options = {}) {
     const reelsXml = reelsParts.join('');
 
     // 10. MASTER SITEMAP INDEX (/sitemap.xml & /sitemap-index.xml)
+    const indexTodayDate = safeIsoDate(todayIso, new Date().toISOString().split('T')[0]);
     const indexEntries = [
-        { loc: `${BASE_URL}/sitemap-main.xml`, lastmod: todayIso },
-        { loc: `${BASE_URL}/sitemap-categories.xml`, lastmod: todayIso },
-        { loc: `${BASE_URL}/sitemap-topics.xml`, lastmod: todayIso }
+        { loc: `${BASE_URL}/sitemap-main.xml`, lastmod: indexTodayDate },
+        { loc: `${BASE_URL}/sitemap-categories.xml`, lastmod: indexTodayDate },
+        { loc: `${BASE_URL}/sitemap-topics.xml`, lastmod: indexTodayDate }
     ];
 
     for (const m of singleSharded.meta) {
         indexEntries.push({
             loc: `${BASE_URL}/sitemap-movies-single-${m.page}.xml`,
-            lastmod: m.lastmod
+            lastmod: safeIsoDate(m.lastmod, indexTodayDate)
         });
     }
 
     for (const m of seriesSharded.meta) {
         indexEntries.push({
             loc: `${BASE_URL}/sitemap-movies-series-${m.page}.xml`,
-            lastmod: m.lastmod
+            lastmod: safeIsoDate(m.lastmod, indexTodayDate)
         });
     }
 
@@ -1126,7 +1127,7 @@ function buildSitemapsFromMovies(movies, options = {}) {
         if (m.urlCount > 0 || episodesSharded.meta.length === 1) {
             indexEntries.push({
                 loc: `${BASE_URL}/sitemap-episodes-series-${m.page}.xml`,
-                lastmod: m.lastmod
+                lastmod: safeIsoDate(m.lastmod, indexTodayDate)
             });
         }
     }
@@ -1134,13 +1135,13 @@ function buildSitemapsFromMovies(movies, options = {}) {
     for (const m of imagesSharded.meta) {
         indexEntries.push({
             loc: `${BASE_URL}/sitemap-images-${m.page}.xml`,
-            lastmod: m.lastmod
+            lastmod: safeIsoDate(m.lastmod, indexTodayDate)
         });
     }
 
     indexEntries.push(
-        { loc: `${BASE_URL}/sitemap-reels.xml`, lastmod: todayIso },
-        { loc: `${BASE_URL}/sitemap-phim-ngan.xml`, lastmod: getFileMtimeIsoDate(path.join(__dirname, '../public/sitemap-phim-ngan.xml'), catalogDate) }
+        { loc: `${BASE_URL}/sitemap-reels.xml`, lastmod: indexTodayDate },
+        { loc: `${BASE_URL}/sitemap-phim-ngan.xml`, lastmod: safeIsoDate(getFileMtimeIsoDate(path.join(__dirname, '../public/sitemap-phim-ngan.xml'), catalogDate), indexTodayDate) }
     );
 
     const indexParts = [
@@ -1246,8 +1247,10 @@ function triggerBackgroundSitemapRefresh() {
             sitemapCache = Object.assign(createEmptySitemapCache(), sitemapCache, newCache);
 
             try {
-                fs.writeFileSync(SITEMAP_CACHE_FILE, JSON.stringify(sitemapCache), 'utf8');
-                console.log('💾 [SEO SWR] Đã ghi đĩa thành công bộ cache Sitemaps v4!');
+                const tmpCacheFile = `${SITEMAP_CACHE_FILE}.tmp`;
+                fs.writeFileSync(tmpCacheFile, JSON.stringify(sitemapCache), 'utf8');
+                fs.renameSync(tmpCacheFile, SITEMAP_CACHE_FILE);
+                console.log('💾 [SEO SWR] Đã ghi đĩa nguyên tử thành công bộ cache Sitemaps v4!');
             } catch (errDisk) {
                 console.warn('[SEO SWR] Không thể ghi disk cache:', errDisk.message);
             }
@@ -1632,15 +1635,20 @@ Disallow: /admin/
 Disallow: /profile
 Disallow: /tai-khoan
 Disallow: /reset-password
-Disallow: /thuvi
+Disallow: /thu-vien
+Disallow: /tv-activate
+Disallow: /tai-app/aphim-ios.mobileconfig
 Disallow: /phim-ngan/thu-vien
 Disallow: /phim-ngan/tim-kiem
 Disallow: /search
 Disallow: /tim-kiem
+Disallow: /*/movie-detail.html
 Disallow: /*?*keyword=
 Disallow: /*?*q=
 Disallow: /*?*server=
 Disallow: /*?*notice=
+Disallow: /*?*return=
+Disallow: /*?*ref=
 Disallow: /*?*fbclid=
 Disallow: /*?*gclid=
 Disallow: /*?*utm_
@@ -1726,8 +1734,15 @@ router.post('/api/seo/indexnow/submit', express.json(), async (req, res) => {
     }
 });
 
-function clearSitemapCache() {
-    sitemapCache = createEmptySitemapCache();
+function clearSitemapCache(forceHard = false) {
+    if (forceHard || !sitemapCache || !sitemapCache.index) {
+        sitemapCache = createEmptySitemapCache();
+        return;
+    }
+    // SWR-safe invalidation: giữ nguyên shard hợp lệ hiện có trong RAM để không bao giờ gây 404 thoáng qua
+    sitemapCache.lastFetched = 0;
+    sitemapCache.lastFetchedPhimNgan = 0;
+    triggerBackgroundSitemapRefresh();
 }
 
 function invalidatePhimNganSitemap() {

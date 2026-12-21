@@ -8717,8 +8717,8 @@ function parseWatchParams(rawEp = '', rawVariant = '', queryServer = '', queryVe
         }
     }
 
-    // 3. Chuẩn hóa tên tập (bỏ prefix 'tap-')
-    cleanEp = cleanEp.replace(/^tap-/i, '');
+    // 3. Chuẩn hóa tên tập (bỏ mọi prefix lặp 'tap-' như tap-tap-10)
+    cleanEp = cleanEp.replace(/^(?:tap-)+/i, '');
 
     // 4. Nếu chưa có biến thể rõ ràng nhưng có query server=X, kiểm tra tên máy chủ tương ứng trong mảng episodes
     if (!variant && serverIndex !== null && Array.isArray(movieEpisodes) && movieEpisodes[serverIndex]) {
@@ -8981,10 +8981,32 @@ app.get([
             return res.redirect(301, `${targetSinglePath}${qs}`);
         }
     } else {
-        // Phim Bộ: Nếu vào /xem-phim/:slug mà không có tập, redirect 301 ngay về Tập 1 (/tap-1)
-        if (!rawEpisode) {
-            const targetSeriesPath = `/xem-phim/${slug}/tap-1${variantSuffix}`;
-            return res.redirect(301, `${targetSeriesPath}${qs}`);
+        // Phim Bộ: Chặn URL rác (.html, tap-tap-10, tap-01, số tập trần, thiếu tập) -> 301 về canonical duy nhất
+        const rawEpLower = String(rawEpisode || '').toLowerCase();
+        if (rawEpLower.endsWith('.html')) {
+            const legacySlug = String(req.query.slug || '').trim().toLowerCase();
+            if (legacySlug && /^[a-z0-9-]+$/.test(legacySlug)) {
+                return res.redirect(301, `/phim/${encodeURIComponent(legacySlug)}`);
+            }
+            return res.redirect(301, `/xem-phim/${slug}/tap-1${variantSuffix}${qs}`);
+        }
+        const seriesKnownVariants = ['thuyet-minh', 'long-tieng', 'vietsub', 'song-ngu', 'ban-cam', 'raw'];
+        const rawSeriesEpForRedirect = cleanEp || '1';
+        const normalizedSeriesEpForRedirect = /^\d+$/.test(rawSeriesEpForRedirect)
+            ? String(parseInt(rawSeriesEpForRedirect, 10))
+            : rawSeriesEpForRedirect.toLowerCase();
+        const targetSeriesPath = `/xem-phim/${slug}/tap-${normalizedSeriesEpForRedirect}${variantSuffix}`;
+        const currentReqPath = req.path.toLowerCase().replace(/\/+$/, '');
+        if (
+            !rawEpisode ||
+            /^tap-tap-/i.test(rawEpisode) ||
+            /^tap-0\d/i.test(rawEpisode) ||
+            /^\d+$/.test(rawEpisode) ||
+            (normalizedSeriesEpForRedirect !== 'full' && !rawVariant && currentReqPath !== targetSeriesPath.toLowerCase() && !seriesKnownVariants.includes(rawEpLower))
+        ) {
+            if (currentReqPath !== targetSeriesPath.toLowerCase()) {
+                return res.redirect(301, `${targetSeriesPath}${qs}`);
+            }
         }
     }
 
