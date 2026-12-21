@@ -198,27 +198,68 @@
                         }
                     }
 
-                    /* ---- Bỏ lớp phủ nền đen loang lổ và bóng nhòe quanh tên phim theo yêu cầu ---- */
-                    .sn-country-frame .sn-row-card .landscape-poster-wrap img {
-                        filter: brightness(1.08) contrast(1.03) !important;
+                    /* ---- PHIM SONG NGỮ: Caption bên dưới khung ảnh đồng bộ Desktop & Mobile + Fallback ảnh dọc ---- */
+                    .sn-country-frame .sn-row-card {
+                        background: transparent !important;
+                        border: none !important;
+                        box-shadow: none !important;
+                        overflow: visible !important;
                     }
+                    .sn-country-frame .sn-row-card .landscape-poster-wrap {
+                        border-radius: 12px !important;
+                        overflow: hidden !important;
+                        position: relative !important;
+                        background: #141824 !important;
+                    }
+                    html.light-mode .sn-country-frame .sn-row-card .landscape-poster-wrap {
+                        background: #ede6d8 !important;
+                        box-shadow: 0 4px 12px rgba(28, 25, 23, 0.1), 0 1px 2px rgba(28, 25, 23, 0.05) !important;
+                    }
+                    .sn-country-frame .sn-row-card .landscape-poster-wrap img {
+                        filter: brightness(1.05) contrast(1.02) !important;
+                    }
+                    /* Ẩn chữ đè lên hình trên Desktop để 100% poster sáng/tối đều rõ mặt và dễ đọc */
                     .sn-country-frame .sn-row-card .card-bottom-overlay,
                     html.light-mode .sn-country-frame .sn-row-card .card-bottom-overlay {
-                        background: transparent !important;
+                        display: none !important;
                     }
-                    .sn-country-frame .sn-row-card .card-title-vi,
-                    html.light-mode .sn-country-frame .sn-row-card .card-title-vi {
-                        text-shadow: none !important;
-                        filter: none !important;
+                    /* Giữ nguyên full-bleed sắc nét (không làm mờ nền); nếu nguồn chỉ có ảnh dọc thì canh lên phần mặt nhân vật */
+                    html body #snCountrySection .sn-country-frame .sn-row-card .landscape-poster-wrap.is-portrait-crop > img {
+                        object-fit: cover !important;
+                        object-position: center 20% !important;
                     }
-                    .sn-country-frame .sn-row-card .card-title-en,
-                    html.light-mode .sn-country-frame .sn-row-card .card-title-en {
-                        text-shadow: none !important;
-                        filter: none !important;
-                    }
-                    /* Caption dưới ảnh chỉ bật trên Mobile (<=767px trong home-layout.css), Desktop giữ nguyên 100% */
+                    /* Caption dưới ảnh bật đồng bộ cho cả Desktop lẫn Mobile */
                     .sn-country-frame .sn-row-card .sn-mob-caption {
-                        display: none;
+                        display: flex !important;
+                        flex-direction: column !important;
+                        gap: 2px !important;
+                        padding: 7px 2px 0 !important;
+                        min-height: 36px !important;
+                    }
+                    .sn-country-frame .sn-row-card .sn-mob-title {
+                        font-size: 13.5px !important;
+                        font-weight: 700 !important;
+                        line-height: 1.28 !important;
+                        letter-spacing: -0.01em !important;
+                        color: #f8fafc !important;
+                        white-space: nowrap !important;
+                        overflow: hidden !important;
+                        text-overflow: ellipsis !important;
+                    }
+                    html.light-mode .sn-country-frame .sn-row-card .sn-mob-title {
+                        color: #1c1917 !important;
+                    }
+                    .sn-country-frame .sn-row-card .sn-mob-sub {
+                        font-size: 11.5px !important;
+                        font-weight: 500 !important;
+                        line-height: 1.22 !important;
+                        color: #94a3b8 !important;
+                        white-space: nowrap !important;
+                        overflow: hidden !important;
+                        text-overflow: ellipsis !important;
+                    }
+                    html.light-mode .sn-country-frame .sn-row-card .sn-mob-sub {
+                        color: #78716c !important;
                     }
 
 /* === Block 2: Cinema showcase (.rap-showcase) === */

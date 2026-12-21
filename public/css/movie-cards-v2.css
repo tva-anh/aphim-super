@@ -1013,7 +1013,7 @@ html.light-mode .grid-poster-wrap {
         box-shadow: none !important;
     }
 
-    /* Đổi tỉ lệ poster trên mobile thành tỉ lệ ngang 16:10 chuẩn điện ảnh, không bị méo/crop */
+    /* Khung poster dọc 2:3 chuẩn rạp chiếu trên mobile */
     .grid-poster-wrap {
         aspect-ratio: 2 / 3 !important;
         border-radius: 12px !important;
@@ -1069,6 +1069,33 @@ html.light-mode .grid-poster-wrap {
     backface-visibility: hidden !important;
     filter: brightness(1.08) contrast(1.03) !important; /* Tone độ sáng tươi sáng, tự nhiên, không bị chìm */
     transition: transform 0.3s ease !important;
+}
+
+/* Fallback khi nguồn thực sự chỉ có ảnh ngang 16:9: giữ trọn khung hình, nền mờ đồng màu */
+.grid-poster-wrap.is-landscape-poster {
+    background: #11141c !important;
+}
+.grid-poster-wrap.is-landscape-poster::before {
+    content: '' !important;
+    position: absolute !important;
+    inset: -14px !important;
+    background-image: var(--lb-bg) !important;
+    background-size: cover !important;
+    background-position: center center !important;
+    filter: blur(18px) saturate(1.15) brightness(0.72) !important;
+    transform: scale(1.15) !important;
+    z-index: 0 !important;
+    pointer-events: none !important;
+}
+.grid-poster-wrap.is-landscape-poster > img {
+    object-fit: contain !important;
+    z-index: 1 !important;
+}
+.grid-poster-wrap.is-landscape-poster > .card-bottom-pills-center,
+.grid-poster-wrap.is-landscape-poster > .card-top-badges,
+.grid-poster-wrap.is-landscape-poster > .badge-song-ngu-pill,
+.grid-poster-wrap.is-landscape-poster > .phimmoi-play-overlay {
+    z-index: 3 !important;
 }
 
 .grid-movie-card:hover .grid-poster-wrap img {
@@ -1674,5 +1701,17 @@ input#pageInput::-webkit-inner-spin-button {
         background: rgba(11, 13, 19, 0.70) !important;
         backdrop-filter: blur(6px) saturate(140%) !important;
         -webkit-backdrop-filter: blur(6px) saturate(140%) !important;
+    }
+}
+
+/* Đảm bảo không bị lặp phân trang nhanh do tailwind.min.css thiếu class sm:hidden */
+@media (min-width: 640px) {
+    #mobileQuickPageWrap {
+        display: none !important;
+    }
+}
+@media (max-width: 639px) {
+    #topQuickPageWrap.hidden {
+        display: none !important;
     }
 }

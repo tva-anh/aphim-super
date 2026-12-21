@@ -147,6 +147,21 @@ function inferIsSingle(m, listType = '') {
     return undefined;
 }
 
+function isLikelyThumbUrl(url) {
+    return /(?:[-_/]thumb(?:nail)?(?:[-_.]|$))/i.test(String(url || ''));
+}
+
+function shouldUpgradePosterUrl(existingPoster, existingThumb, candidatePoster, candidateThumb) {
+    if (!candidatePoster) return false;
+    if (!existingPoster) return true;
+    if (candidatePoster === existingPoster) return false;
+    if (isLikelyThumbUrl(existingPoster) && !isLikelyThumbUrl(candidatePoster)) return true;
+    if (existingPoster === existingThumb && candidatePoster !== candidateThumb && !isLikelyThumbUrl(candidatePoster)) {
+        return true;
+    }
+    return false;
+}
+
 // 🛡️ CƠ CHẾ TÍCH LŨY DỮ LIỆU VĨNH VIỄN — TUYỆT ĐỐI KHÔNG BAO GIỜ BỊ TỤT SITEMAP
 function loadBaseCatalog(uniqueMoviesMap) {
     const catalogPath = path.join(__dirname, 'data', 'sitemap-catalog.json');
@@ -261,10 +276,11 @@ function finishStream(stream) {
         }
     });
 
-    // 3. NguonC Main List (Dự phòng thêm kho phim phong phú)
+    // 3. NguonC Main List (Dự phòng thêm kho phim phong phú — lưu ý NguonC đảo ngược: thumb_url là poster dọc, poster_url là ảnh ngang)
     for (let p = 1; p <= 250; p++) {
         targets.push({
             url: `https://phim.nguonc.com/api/films/phim-moi-cap-nhat?page=${p}`,
+            source: 'nguonc',
             extractor: data => data?.items || []
         });
     }
@@ -285,8 +301,14 @@ function finishStream(stream) {
                             const slug = normalizeSlug(m?.slug || '');
                             if (slug && !BLOCKED_SLUG_SET.has(slug)) {
                                 const detectedSingle = inferIsSingle(m, target.listType);
-                                const poster = getCleanImageUrl(m.poster_url || m.thumb_url || '');
-                                const thumb = getCleanImageUrl(m.thumb_url || m.poster_url || '');
+                                const rawPoster = target.source === 'nguonc'
+                                    ? getCleanImageUrl(m.thumb_url || '')
+                                    : getCleanImageUrl(m.poster_url || '');
+                                const rawThumb = target.source === 'nguonc'
+                                    ? getCleanImageUrl(m.poster_url || '')
+                                    : getCleanImageUrl(m.thumb_url || '');
+                                const poster = rawPoster || rawThumb;
+                                const thumb = rawThumb || rawPoster;
                                 const modDate = safeIsoDate(m.modified?.time, TODAY);
                                 if (!uniqueMoviesMap.has(slug)) {
                                     const entry = {
@@ -300,8 +322,16 @@ function finishStream(stream) {
                                     uniqueMoviesMap.set(slug, entry);
                                 } else {
                                     const existing = uniqueMoviesMap.get(slug);
-                                    if (!existing.poster_url && poster) existing.poster_url = poster;
-                                    if (!existing.thumb_url && thumb) existing.thumb_url = thumb;
+                                    if (shouldUpgradePosterUrl(existing.poster_url, existing.thumb_url, rawPoster, rawThumb)) {
+                                        existing.poster_url = rawPoster;
+                                    } else if (!existing.poster_url && poster) {
+                                        existing.poster_url = poster;
+                                    }
+                                    if (rawThumb && (!existing.thumb_url || (existing.thumb_url === existing.poster_url && rawThumb !== existing.poster_url))) {
+                                        existing.thumb_url = rawThumb;
+                                    } else if (!existing.thumb_url && thumb) {
+                                        existing.thumb_url = thumb;
+                                    }
                                     if (!existing.name && (m.name || m.title)) existing.name = decodeCommonEntities(m.name || m.title);
                                     if (typeof existing.isSingle !== 'boolean' && typeof detectedSingle === 'boolean') {
                                         existing.isSingle = detectedSingle;

@@ -383,11 +383,13 @@
                                 ? 'Full'
                                 : (num
                                     ? `Tập ${num}`
-                                    : (epLower === 'ongoing' || epLower === 'đang chiếu' || epLower === 'dang chieu'
-                                        ? 'Đang chiếu'
-                                        : (epLower === 'trailer'
-                                            ? 'Trailer'
-                                            : (cleanEpRaw ? (epLower.startsWith('tập') ? cleanEpRaw : `Tập ${cleanEpRaw}`) : 'Full'))));
+                                    : (epLower === 'completed' || epLower === 'complete' || epLower === 'hoàn tất' || epLower === 'hoan tat'
+                                        ? 'Hoàn tất'
+                                        : (epLower === 'ongoing' || epLower === 'đang chiếu' || epLower === 'dang chieu'
+                                            ? 'Đang chiếu'
+                                            : (epLower === 'trailer'
+                                                ? 'Trailer'
+                                                : (cleanEpRaw ? (epLower.startsWith('tập') ? cleanEpRaw : `Tập ${cleanEpRaw}`) : 'Full')))));
                             leftPills.push(`<span class="ap-badge-gold">${epLabel}</span>`);
 
                             // 4. Nhãn Phụ đề / Vietsub (Xanh Mint Ngọc Lục Bảo) - nếu chưa có nhãn Song Ngữ hoặc muốn hiển thị
@@ -1983,6 +1985,25 @@
                             try { return window.matchMedia('(max-width: 1023px)').matches; } catch (e) { return false; }
                         };
 
+                        window.handleSnCardLoad = function (img, needsRepair) {
+                            try {
+                                var w = img && img.parentElement;
+                                if (w && img.naturalWidth > 0 && img.naturalHeight > 0) {
+                                    if (img.naturalHeight > img.naturalWidth * 1.1) {
+                                        w.classList.add("is-portrait-crop");
+                                    } else {
+                                        w.classList.remove("is-portrait-crop");
+                                    }
+                                    w.classList.remove("is-portrait-fallback");
+                                    w.style.removeProperty("--pf-bg");
+                                }
+                                if (needsRepair && img && !img.dataset.repaired) {
+                                    img.dataset.repaired = "1";
+                                    if (typeof window.handleCardImgError === "function") window.handleCardImgError(img);
+                                }
+                            } catch (_) {}
+                        };
+
                         function createSnCountryCardHTML(movie, idx) {
                             const watchUrl = '/phim/' + movie.slug;
                             // Ảnh ngang TMDB: desktop thẻ 268-324px (DPR 2 ~650px) lấy w780,
@@ -2020,7 +2041,7 @@
                         <div class="landscape-poster-wrap">
                             ${badgesHeaderHTML}
 
-                            <img src="${imgInitialSrc}" data-original-src="${directOriginalSrc}" data-fallback="${fallbackImg}" data-slug="${escSn(movie.slug)}" data-title="${escSn(rawName)}" data-origin="${escSn(rawOrigin)}" alt="Xem phim ${escSn(rawName || 'APhim')} Vietsub Song Ngữ Full HD" loading="lazy" decoding="async" referrerpolicy="no-referrer" ${needsAutoRepair ? 'onload="if(!this.dataset.repaired){this.dataset.repaired=\'1\';window.handleCardImgError(this);}"' : ''} onerror="window.handleCardImgError(this)" />
+                            <img src="${imgInitialSrc}" data-original-src="${directOriginalSrc}" data-fallback="${fallbackImg}" data-slug="${escSn(movie.slug)}" data-title="${escSn(rawName)}" data-origin="${escSn(rawOrigin)}" alt="Xem phim ${escSn(rawName || 'APhim')} Vietsub Song Ngữ Full HD" loading="${idx < (snNarrow ? 4 : 5) ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer" onload="window.handleSnCardLoad&&window.handleSnCardLoad(this,${needsAutoRepair ? 'true' : 'false'})" onerror="window.handleCardImgError(this)" />
 
                             <div class="phimmoi-play-overlay">
                                 <div class="phimmoi-play-btn">
@@ -2049,7 +2070,7 @@
 
                             const narrow = snIsNarrow();
                             const showLimit = narrow ? 10 : (row.limit || 15);
-                            const cacheKey = 'aphim_sn_row_cache_v5_' + row.key + (narrow ? '_mob' : '_desk');
+                            const cacheKey = 'aphim_sn_row_cache_v8_' + row.key + (narrow ? '_mob' : '_desk');
 
                             // ⚡ 0ms SWR Instant LocalStorage Cache (legacy v2/v3/v4 cleanup handled once in idle sweep)
                             try {
@@ -2063,7 +2084,7 @@
                                 let res = null;
                                 for (let attempt = 0; attempt < 2; attempt++) {
                                     try {
-                                        res = await fetch('/api/phim-song-ngu/quoc-gia/' + row.key + '?limit=' + (narrow ? 12 : SN_FETCH_LIMIT));
+                                        res = await fetch('/api/phim-song-ngu/quoc-gia/' + row.key + '?limit=' + (narrow ? 12 : SN_FETCH_LIMIT) + '&img=land2');
                                         if (res && res.ok) break;
                                     } catch (_) {
                                         if (attempt === 0) await new Promise(r => setTimeout(r, 600));

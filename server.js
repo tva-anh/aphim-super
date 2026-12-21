@@ -8027,16 +8027,25 @@ try {
     try {
         const { getBilingualSitemapEntries } = require('./lib/bilingual-sitemap');
         for (const bItem of getBilingualSitemapEntries()) {
-            if (bItem && bItem.slug && !seoCatalogMap.has(bItem.slug)) {
+            if (!bItem || !bItem.slug) continue;
+            const bPoster = normalizeSeoImageUrl(bItem.poster_url || '');
+            const bThumb = normalizeSeoImageUrl(bItem.thumb_url || '');
+            if (!seoCatalogMap.has(bItem.slug)) {
                 const mapped = {
                     slug: bItem.slug,
                     name: decodeHtmlEntitiesForSeo(bItem.name || bItem.slug),
-                    poster_url: normalizeSeoImageUrl(bItem.poster_url || bItem.thumb_url || ''),
-                    thumb_url: normalizeSeoImageUrl(bItem.thumb_url || bItem.poster_url || ''),
+                    poster_url: bPoster || bThumb,
+                    thumb_url: bThumb || bPoster,
                     isSingle: bItem.isSingle
                 };
                 seoCatalogMap.set(bItem.slug, mapped);
                 seoCatalogList.push(mapped);
+            } else if (bPoster && bPoster !== bThumb && !/(?:[-_/]thumb(?:nail)?(?:[-_.]|$))/i.test(bPoster)) {
+                const existing = seoCatalogMap.get(bItem.slug);
+                if (existing && (!existing.poster_url || existing.poster_url === existing.thumb_url || /(?:[-_/]thumb(?:nail)?(?:[-_.]|$))/i.test(existing.poster_url))) {
+                    existing.poster_url = bPoster;
+                    if (bThumb) existing.thumb_url = bThumb;
+                }
             }
         }
     } catch (_e) {}
@@ -8096,6 +8105,142 @@ function getAzCatalogPage(letterKey = 'all', page = 1, perPage = 48) {
         items,
         pagination: { currentPage, totalPages, totalItems }
     };
+}
+
+// 🔧 Auto-heal poster dọc từ PhimAPI cho các phim bị trùng poster_url === thumb_url trong sitemap-catalog.json
+const catalogPosterHealCache = new Map();
+const catalogPosterHealInFlight = new Map();
+const POSTER_HEAL_HIT_TTL = 24 * 60 * 60 * 1000;
+const POSTER_HEAL_MISS_TTL = 2 * 60 * 60 * 1000;
+const POSTER_HEAL_MAX_CACHE = 8000;
+
+function isLikelyThumbPosterUrl(url) {
+    return /(?:[-_/]thumb(?:nail)?(?:[-_.]|$))/i.test(String(url || ''));
+}
+
+function setPosterHealCache(slug, entry) {
+    if (catalogPosterHealCache.has(slug)) {
+        catalogPosterHealCache.delete(slug);
+    } else if (catalogPosterHealCache.size >= POSTER_HEAL_MAX_CACHE) {
+        const oldestKey = catalogPosterHealCache.keys().next().value;
+        if (oldestKey !== undefined) catalogPosterHealCache.delete(oldestKey);
+    }
+    catalogPosterHealCache.set(slug, entry);
+}
+
+function needsCatalogPosterHeal(item) {
+    if (!item || !item.slug) return false;
+    const p = String(item.poster_url || '').trim();
+    const t = String(item.thumb_url || '').trim();
+    if (!p) return true;
+    if (isLikelyThumbPosterUrl(p)) return true;
+    if (t && p === t) return true;
+    return false;
+}
+
+function applyHealedPoster(slug, posterUrl, thumbUrl) {
+    if (!slug || !posterUrl) return;
+    const existing = seoCatalogMap.get(slug);
+    if (existing && (needsCatalogPosterHeal(existing) || existing.poster_url !== posterUrl)) {
+        if (!isLikelyThumbPosterUrl(posterUrl)) {
+            existing.poster_url = posterUrl;
+            if (thumbUrl) existing.thumb_url = thumbUrl;
+        }
+    }
+}
+
+function passivelyLearnPosterFromListing(rawItem) {
+    if (!rawItem || !rawItem.slug) return;
+    const slug = String(rawItem.slug).trim().toLowerCase();
+    const existing = seoCatalogMap.get(slug);
+    if (!existing || !needsCatalogPosterHeal(existing)) return;
+    const p = normalizeSeoImageUrl(rawItem.poster_url || '');
+    const t = normalizeSeoImageUrl(rawItem.thumb_url || '');
+    if (p && !isLikelyThumbPosterUrl(p) && (!t || p !== t)) {
+        existing.poster_url = p;
+        if (t) existing.thumb_url = t;
+        setPosterHealCache(slug, { poster_url: p, thumb_url: t || existing.thumb_url, found: true, ts: Date.now() });
+    }
+}
+
+async function fetchOneRealPoster(slug, timeoutMs = 1100) {
+    if (catalogPosterHealInFlight.has(slug)) return catalogPosterHealInFlight.get(slug);
+    const p = (async () => {
+        try {
+            const resp = await axios.get(`https://phimapi.com/phim/${encodeURIComponent(slug)}`, {
+                timeout: timeoutMs,
+                httpAgent: cdnHttpAgent,
+                httpsAgent: cdnHttpsAgent,
+                headers: { 'User-Agent': 'Mozilla/5.0 (compatible; APhim-SSR-Engine/3.0)' }
+            });
+            const mv = resp.data?.movie;
+            if (mv) {
+                const realPoster = normalizeSeoImageUrl(mv.poster_url || '');
+                const realThumb = normalizeSeoImageUrl(mv.thumb_url || '');
+                if (realPoster && !isLikelyThumbPosterUrl(realPoster) && (!realThumb || realPoster !== realThumb)) {
+                    const entry = { poster_url: realPoster, thumb_url: realThumb || realPoster, found: true, ts: Date.now() };
+                    setPosterHealCache(slug, entry);
+                    applyHealedPoster(slug, entry.poster_url, entry.thumb_url);
+                    return entry;
+                }
+            }
+        } catch (_) {}
+        const miss = { poster_url: '', thumb_url: '', found: false, ts: Date.now() };
+        setPosterHealCache(slug, miss);
+        return miss;
+    })().finally(() => {
+        catalogPosterHealInFlight.delete(slug);
+    });
+    catalogPosterHealInFlight.set(slug, p);
+    return p;
+}
+
+async function healCatalogPosters(items, options = {}) {
+    if (!Array.isArray(items) || items.length === 0) return items;
+    const maxBudgetMs = Number(options.maxBudgetMs || 1400);
+    const concurrency = Math.max(1, Number(options.concurrency || 10));
+    const perReqTimeoutMs = Number(options.perReqTimeoutMs || 1100);
+    const now = Date.now();
+    const toFetch = [];
+
+    for (const item of items) {
+        if (!needsCatalogPosterHeal(item)) continue;
+        const slug = String(item.slug || '').trim().toLowerCase();
+        const cached = catalogPosterHealCache.get(slug);
+        if (cached) {
+            const ttl = cached.found ? POSTER_HEAL_HIT_TTL : POSTER_HEAL_MISS_TTL;
+            if (now - cached.ts < ttl) {
+                if (cached.found && cached.poster_url) {
+                    item.poster_url = cached.poster_url;
+                    if (cached.thumb_url) item.thumb_url = cached.thumb_url;
+                }
+                continue;
+            }
+        }
+        toFetch.push(item);
+    }
+
+    if (toFetch.length === 0) return items;
+
+    let cursor = 0;
+    const work = async () => {
+        while (cursor < toFetch.length) {
+            const item = toFetch[cursor++];
+            const slug = String(item.slug || '').trim().toLowerCase();
+            const res = await fetchOneRealPoster(slug, perReqTimeoutMs);
+            if (res && res.found && res.poster_url) {
+                item.poster_url = res.poster_url;
+                if (res.thumb_url) item.thumb_url = res.thumb_url;
+            }
+        }
+    };
+
+    const workers = Promise.all(Array.from({ length: Math.min(concurrency, toFetch.length) }, work));
+    let timer;
+    const budget = new Promise(resolve => { timer = setTimeout(resolve, maxBudgetMs); });
+    await Promise.race([workers, budget]);
+    clearTimeout(timer);
+    return items;
 }
 
 function matchCatalogByKeywords(patterns = [], limit = 24, page = 1) {
@@ -8288,6 +8433,7 @@ async function fetchAndCacheSsrListing({ normalizedListType, category, country, 
             const rawItems = resp.data?.data?.items || resp.data?.items || [];
             const rawPagination = resp.data?.data?.params?.pagination || resp.data?.pagination || {};
             if (Array.isArray(rawItems) && rawItems.length > 0) {
+                for (const rawItem of rawItems) passivelyLearnPosterFromListing(rawItem);
                 const normalized = filterBlockedSsrItems(
                     rawItems.slice(0, limit).map(m => normalizeSsrListingItem(m, currentYear, false))
                 );
@@ -9994,6 +10140,7 @@ async function fetchTopicHubMovies(topic, page = 1, limit = 24) {
                     if (merged.length >= limit) break;
                 }
             }
+            await healCatalogPosters(merged, { maxBudgetMs: 1200, concurrency: 8, perReqTimeoutMs: 1000 });
             return { items: merged, pagination: primary.pagination };
         }
     }
@@ -10150,8 +10297,8 @@ app.get(['/chu-de', '/chu-de/:slug'], async (req, res) => {
     });
 });
 
-// 6.4 Fast SSR A–Z Movie Directory: /az-list & /az-list/:letter (0ms RAM Catalog)
-app.get(['/az-list', '/az-list/:letter'], (req, res) => {
+// 6.4 Fast SSR A–Z Movie Directory: /az-list & /az-list/:letter (0ms RAM Catalog + Poster Auto-Heal)
+app.get(['/az-list', '/az-list/:letter'], async (req, res) => {
     const rawLetter = req.params.letter !== undefined ? String(req.params.letter).trim() : '';
     const reqPage = Math.max(1, parseInt(req.query.page, 10) || 1);
     const pageSuffixQuery = reqPage > 1 ? `?page=${reqPage}` : '';
@@ -10192,6 +10339,9 @@ app.get(['/az-list', '/az-list/:letter'], (req, res) => {
     const currentYear = Math.max(2026, new Date().getFullYear());
     const azData = getAzCatalogPage(letterKey, reqPage, 48);
     const ssrMovies = azData.items || [];
+    try {
+        await healCatalogPosters(ssrMovies, { maxBudgetMs: 1400, concurrency: 10, perReqTimeoutMs: 1100 });
+    } catch (_) {}
     const curPage = azData.pagination.currentPage;
     const basePath = letterKey === 'all' ? '/az-list' : `/az-list/${letterKey}`;
     const canonicalUrl = buildPaginatedCanonical(basePath, curPage);
