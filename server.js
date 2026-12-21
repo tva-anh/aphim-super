@@ -3582,11 +3582,45 @@ async function hydrateAndRankWebEpisodes(episodes, { focusEpSlug = '', maxSyncEp
     return preserveCustom ? hydrated : streamRanker.sortServersBySpeed(hydrated);
 }
 
-async function fetchVsmovWithAltSlugs(primarySlug, { name = '', originName = '', existingSlugs = [], timeoutMs = 1500, onBackgroundReady = null } = {}) {
+function isVsmovCandidateMatch({ candSlug, cleanSlug, expectedName, expectedOriginName, expectedYear, vsmovMovie }) {
+    if (candSlug === cleanSlug) return true;
+    const vm = vsmovMovie || {};
+    const parseYear = (y) => {
+        const m = String(y || '').match(/(19|20)\d{2}/);
+        return m ? parseInt(m[0], 10) : 0;
+    };
+    const eYear = parseYear(expectedYear);
+    const vYear = parseYear(vm.year);
+    if (eYear >= 1900 && vYear >= 1900 && Math.abs(eYear - vYear) > 1) {
+        return false;
+    }
+
+    const norm = (s) => streamRanker.slugifyVietnamese(s || '');
+    const eNames = [norm(expectedName), norm(expectedOriginName)].filter(Boolean);
+    const vNames = [norm(vm.name), norm(vm.origin_name)].filter(Boolean);
+    if (eNames.length === 0) {
+        // Nếu không có tên gốc để đối chiếu thì không được nhận bừa phim từ slug rút gọn
+        return false;
+    }
+    if (vNames.length === 0) return false;
+    for (const vn of vNames) {
+        for (const en of eNames) {
+            if (vn === en) return true;
+        }
+    }
+    return false;
+}
+
+async function fetchVsmovWithAltSlugs(primarySlug, { name = '', originName = '', year = null, existingSlugs = [], timeoutMs = 1500, onBackgroundReady = null } = {}) {
     const clean = String(primarySlug || '').trim().toLowerCase();
     if (!clean) return null;
 
-    const altSlugs = streamRanker.buildAltSlugs({ slug: clean, name, originName, existingSlugs });
+    const fallbackHints = (!name || !originName || !year) ? lookupLocalNameHints(clean) : null;
+    const expectedName = name || (fallbackHints && fallbackHints.name) || '';
+    const expectedOriginName = originName || (fallbackHints && fallbackHints.originName) || '';
+    const expectedYear = year || (fallbackHints && fallbackHints.year) || null;
+
+    const altSlugs = streamRanker.buildAltSlugs({ slug: clean, name: expectedName, originName: expectedOriginName, existingSlugs });
     const candidates = [clean, ...altSlugs].filter(Boolean).slice(0, 4);
     const cacheKey = 'fast_' + clean;
     const cached = vsmovCache.get(cacheKey);
@@ -3617,6 +3651,10 @@ async function fetchVsmovWithAltSlugs(primarySlug, { name = '', originName = '',
                 if (response.status < 200 || response.status >= 300 || !response.data || response.data.status === false) {
                     throw new Error(`VSMov HTTP ${response.status}`);
                 }
+                const candMovie = response.data.movie || null;
+                if (!isVsmovCandidateMatch({ candSlug, cleanSlug: clean, expectedName, expectedOriginName, expectedYear, vsmovMovie: candMovie })) {
+                    throw new Error(`VSMov mismatch: ${candSlug} (${candMovie?.name || ''} ${candMovie?.year || ''}) != (${expectedName} ${expectedYear || ''})`);
+                }
                 const rawEps = normalizeExternalServersResult(response.data.episodes);
                 if (rawEps.length === 0) throw new Error('VSMov empty episodes');
                 const enrichedEps = streamRanker.enrichVsmovEpisodes(rawEps).map(srv => ({
@@ -3628,7 +3666,7 @@ async function fetchVsmovWithAltSlugs(primarySlug, { name = '', originName = '',
                     status: true,
                     matchedSlug: candSlug,
                     source: `https://vsmov.com/api/phim/${encodeURIComponent(candSlug)}`,
-                    movie: response.data.movie || null,
+                    movie: candMovie,
                     episodes: enrichedEps
                 };
             };
@@ -3888,7 +3926,8 @@ app.get('/api/vsmov/:slug', async (req, res) => {
 
     res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=600');
     const clean = String(slug).toLowerCase().trim();
-    const custom = customStreams.getBySlug(clean);
+    const customCandidateV = customStreams.getBySlug(clean);
+    const custom = (customCandidateV && !customCandidateV.merge_with_api && !customStreams.isAliasEntry(customCandidateV)) ? customCandidateV : null;
     if (custom && custom.episodes && custom.episodes.length > 0) {
         return res.json({ status: true, movie: { ...custom, is_custom: true }, episodes: custom.episodes });
     }
@@ -5877,6 +5916,7 @@ function buildMergedMovieInflight(cleanSlug, querySlug, rawSlug) {
             fetchVsmovWithAltSlugs(querySlug, {
                 name: localHints.name,
                 originName: localHints.originName,
+                year: localHints.year,
                 existingSlugs: extraSlugs,
                 timeoutMs: 1800
             }),
@@ -6002,6 +6042,7 @@ function buildMergedMovieInflight(cleanSlug, querySlug, rawSlug) {
                     fetchVsmovWithAltSlugs(querySlug, {
                         name: resolvedName,
                         originName: resolvedOrigin,
+                        year: (baseItem && baseItem.year) || localHints.year || null,
                         existingSlugs: altSlugs,
                         timeoutMs: 1200,
                         onBackgroundReady: (hit) => mergeExtraServersIntoMergedCache(cacheKeysForBg, hit?.episodes, { isSingle: isSingleGuess })
@@ -6131,8 +6172,10 @@ app.get('/api/movie-merged/:slug', async (req, res) => {
     const cleanSlug = String(slug).toLowerCase().trim();
     let querySlug = cleanSlug;
     try {
+        const customCanon = customStreams.getCanonicalSlug(cleanSlug);
+        if (customCanon) querySlug = customCanon;
         const { getCanonicalSlug } = require('./lib/bilingual.service');
-        const cSlug = getCanonicalSlug(cleanSlug);
+        const cSlug = getCanonicalSlug(querySlug);
         if (cSlug) querySlug = cSlug;
     } catch (_) {}
 
@@ -6148,6 +6191,10 @@ app.get('/api/movie-merged/:slug', async (req, res) => {
                 budgetMs: 950
             });
         }
+        try {
+            nextEps = customStreams.mergeAliasEpisodes(querySlug, nextEps);
+            nextEps = customStreams.applyDefaultSourcePreference(querySlug, nextEps);
+        } catch (_) {}
         const nextPayload = { ...payload, episodes: nextEps };
         if (updateCache) {
             boundedMapSet(mergedCache, cleanSlug, { data: nextPayload, timestamp: Date.now() }, MAX_MERGED_CACHE);
@@ -6159,7 +6206,9 @@ app.get('/api/movie-merged/:slug', async (req, res) => {
     };
 
     // 🎬 0. Ưu tiên luồng phát tùy biến / R2 nội bộ từ Admin (0ms, không gọi API bên ngoài)
-    const custom = customStreams.getBySlug(cleanSlug) || customStreams.getBySlug(querySlug);
+    // Bỏ qua nếu bản custom đã gộp về slug API gốc (canonical_slug) HOẶC bật merge_with_api để dùng metadata API + gộp đủ API + link riêng ở bước ensureHydratedMergedPayload
+    const customCandidate = customStreams.getBySlug(cleanSlug) || customStreams.getBySlug(querySlug);
+    const custom = (customCandidate && !customCandidate.merge_with_api && !customStreams.isAliasEntry(customCandidate)) ? customCandidate : null;
     if (custom && custom.episodes && custom.episodes.length > 0) {
         const customPayload = await ensureHydratedMergedPayload({
             status: true,
@@ -7312,7 +7361,8 @@ function setMovieMetadataCache(slug, entry) {
 
 async function fetchMovieMetadataLive(cleanSlug) {
     // 🎬 0. ƯU TIÊN LUỒNG PHÁT TÙY BIẾN TỪ ADMIN (Cloudflare R2, m3u8, MP4, Bản Đẹp Rạp)
-    const custom = customStreams.getBySlug(cleanSlug);
+    const customCandidate = customStreams.getBySlug(cleanSlug);
+    const custom = (customCandidate && !customCandidate.merge_with_api && !customStreams.isAliasEntry(customCandidate)) ? customCandidate : null;
     if (custom && custom.episodes && custom.episodes.length > 0) {
         const thumbUrl = String(custom.thumb_url || custom.poster_url || '').trim();
         const posterUrl = String(custom.poster_url || custom.thumb_url || '').trim();
@@ -7572,6 +7622,7 @@ async function fetchMovieMetadataLive(cleanSlug) {
             const vsmovSsrPromise = fetchVsmovWithAltSlugs(cleanSlug, {
                 name: primaryResult.name || '',
                 originName: primaryResult.origin_name || '',
+                year: primaryResult.year || null,
                 existingSlugs: altSlugs,
                 timeoutMs: 1500,
                 onBackgroundReady: (hit) => mergeFastServersIntoCacheBg(hit?.episodes)
@@ -7779,6 +7830,7 @@ async function fetchMovieMetadataLive(cleanSlug) {
         const vsHit = await fetchVsmovWithAltSlugs(cleanSlug, {
             name: localHints.name,
             originName: localHints.originName,
+            year: localHints.year,
             existingSlugs: localHints.matchedSlug ? [localHints.matchedSlug] : [],
             timeoutMs: 1500
         });
@@ -7951,6 +8003,17 @@ function getOrStartMovieMetadataFetch(cleanSlug) {
 async function fetchMovieMetadata(slug) {
     if (!slug) return null;
     const cleanSlug = String(slug).trim().toLowerCase();
+    const withMergedAliases = (data) => {
+        if (!data || !Array.isArray(data.episodes)) return data;
+        try {
+            let mergedEps = customStreams.mergeAliasEpisodes(cleanSlug, data.episodes);
+            mergedEps = customStreams.applyDefaultSourcePreference(cleanSlug, mergedEps);
+            if (mergedEps !== data.episodes) {
+                return { ...data, episodes: mergedEps };
+            }
+        } catch (_) {}
+        return data;
+    };
 
     // ⚡ Kiểm tra RAM cache TRƯỚC customStreams (sửa lỗi dead cache phim Custom R2 -> trả tức thì < 5ms)
     const cached = movieMetadataCache.get(cleanSlug);
@@ -7972,18 +8035,19 @@ async function fetchMovieMetadata(slug) {
         } else if (cached.data) {
             if (age < MOVIE_CACHE_TTL) {
                 boundedMapTouch(movieMetadataCache, cleanSlug);
-                return cached.data;
+                return withMergedAliases(cached.data);
             }
             if (age < MOVIE_CACHE_STALE_TTL) {
                 // SWR + Single-Flight: trả bản stale tức thì (~0ms) và âm thầm làm mới nền 1 promise duy nhất
                 boundedMapTouch(movieMetadataCache, cleanSlug);
                 getOrStartMovieMetadataFetch(cleanSlug).catch(() => {});
-                return cached.data;
+                return withMergedAliases(cached.data);
             }
         }
     }
 
-    return getOrStartMovieMetadataFetch(cleanSlug);
+    const fresh = await getOrStartMovieMetadataFetch(cleanSlug);
+    return withMergedAliases(fresh);
 }
 
 // ⭐ Helper tạo đánh giá sao SEO uy tín, tự nhiên và ổn định (Google Rich Snippets)
@@ -8613,10 +8677,16 @@ app.get('/phim/:slug', checkBlockedSlug, async (req, res) => {
     const rawSlug = req.params.slug || '';
     const slug = rawSlug.trim().toLowerCase();
 
-    // 🔀 SEO: 301 redirect nếu slug là alias ChoPhim hoặc viết hoa → slug chuẩn (tránh Duplicate Content)
+    // 🔀 SEO: 301 redirect nếu slug là alias customStreams / ChoPhim hoặc viết hoa → slug chuẩn (tránh Duplicate Content)
     try {
         if (slug === 'cuoc-phieu-luu' && req.query.version === 'song-ngu') {
             return res.redirect(301, req.originalUrl.replace(`/phim/${rawSlug}`, '/phim/the-odyssey'));
+        }
+        const customCanonicalSlug = customStreams.getCanonicalSlug(slug);
+        if (customCanonicalSlug && customCanonicalSlug !== slug) {
+            const target = req.originalUrl.replace(`/phim/${rawSlug}`, `/phim/${customCanonicalSlug}`);
+            console.log(`[Custom 301] /phim/${rawSlug} → /phim/${customCanonicalSlug}`);
+            return res.redirect(301, target);
         }
         const { getCanonicalSlug } = require('./lib/bilingual.service');
         const canonicalSlug = getCanonicalSlug(slug);
@@ -9014,10 +9084,16 @@ app.get([
     const queryServer = req.query.server || '';
     const queryVersion = req.query.version || '';
 
-    // 🔀 SEO: 301 Permanent Redirect nếu slug là alias ChoPhim hoặc viết hoa → canonical slug chính
+    // 🔀 SEO: 301 Permanent Redirect nếu slug là alias customStreams / ChoPhim hoặc viết hoa → canonical slug chính
     try {
         if (slug === 'cuoc-phieu-luu' && (queryVersion === 'song-ngu' || (rawEpisode && rawEpisode.includes('song-ngu')))) {
             return res.redirect(301, req.originalUrl.replace(`/xem-phim/${rawSlug}`, '/xem-phim/the-odyssey'));
+        }
+        const customCanonicalSlug = customStreams.getCanonicalSlug(slug);
+        if (customCanonicalSlug && customCanonicalSlug !== slug) {
+            const target = req.originalUrl.replace(`/xem-phim/${rawSlug}`, `/xem-phim/${customCanonicalSlug}`);
+            console.log(`[Custom 301] /xem-phim/${rawSlug} → /xem-phim/${customCanonicalSlug}`);
+            return res.redirect(301, target);
         }
         const { getCanonicalSlug } = require('./lib/bilingual.service');
         const canonicalSlug = getCanonicalSlug(slug);
@@ -9069,6 +9145,10 @@ app.get([
             budgetMs: 950
         });
     }
+    try {
+        movieEpisodes = customStreams.mergeAliasEpisodes(slug, movieEpisodes);
+        movieEpisodes = customStreams.applyDefaultSourcePreference(slug, movieEpisodes);
+    } catch (_) {}
 
     const rawType = String(meta?.type || '').trim().toLowerCase();
     const epTotal = String(meta?.episode_total || '').trim().toLowerCase();
@@ -9381,6 +9461,8 @@ app.get([
                 ...(isSofaSrv ? { is_sofaflix: true, source_tag: server.source_tag || 'SofaFlix' } : {}),
                 ...(isPreferEmbedSrv ? { prefer_embed: true } : {}),
                 ...(server.is_4k ? { is_4k: true } : {}),
+                ...(server.is_admin_default ? { is_admin_default: true } : {}),
+                ...(server.is_custom ? { is_custom: true } : {}),
                 has_hardsub: Boolean(server.has_hardsub),
                 has_vietsub: Boolean(server.has_vietsub),
                 subtitle_status: server.subtitle_status || (server.has_hardsub ? 'hardsub' : 'unverified'),

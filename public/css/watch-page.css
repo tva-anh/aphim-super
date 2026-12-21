@@ -9524,3 +9524,51 @@ html.light-mode #reportMovieModalCard .rm-btn-done.report-btn-close {
         overflow: visible !important;
     }
 }
+
+/* 📐 Màn hình 1024px–1399px: giữ ô thông tin phải thẳng hàng tuyệt đối với đáy player */
+@media (min-width: 1024px) and (max-width: 1399px) {
+    #main-movie-info-card.is-height-synced {
+        padding: 16px 16px 14px !important;
+        scrollbar-width: thin !important;
+        scrollbar-color: rgba(148, 163, 184, 0.35) transparent !important;
+        overscroll-behavior: contain !important;
+    }
+    #main-movie-info-card.is-height-synced::-webkit-scrollbar {
+        width: 5px !important;
+    }
+    #main-movie-info-card.is-height-synced::-webkit-scrollbar-thumb {
+        background: rgba(148, 163, 184, 0.35) !important;
+        border-radius: 999px !important;
+    }
+    #main-movie-info-card.is-height-synced::-webkit-scrollbar-track {
+        background: transparent !important;
+    }
+    #main-movie-info-card.is-height-synced > div.flex.gap-4 {
+        gap: 12px !important;
+    }
+    #main-movie-info-card.is-height-synced > div.flex.gap-4 > div:first-child {
+        width: 82px !important;
+    }
+    #main-movie-info-card.is-height-synced .ap-watch-genres-row {
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        scrollbar-width: none !important;
+        gap: 4px !important;
+        max-width: 100% !important;
+    }
+    #main-movie-info-card.is-height-synced .ap-watch-genres-row::-webkit-scrollbar {
+        display: none !important;
+    }
+    #main-movie-info-card.is-height-synced .ap-watch-genre-tag {
+        white-space: nowrap !important;
+        flex-shrink: 0 !important;
+    }
+    #main-movie-info-card.is-height-synced #sidebar-description-text {
+        -webkit-line-clamp: 3 !important;
+        line-height: 1.45 !important;
+        font-size: 12.5px !important;
+    }
+    #main-movie-info-card.is-height-synced > div.space-y-2 {
+        margin-top: 10px !important;
+    }
+}

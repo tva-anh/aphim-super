@@ -8173,7 +8173,7 @@
       AdminCore.openCustomStreamModal();
     },
 
-    openCustomStreamModal: async (slugOrMovie = null) => {
+    openCustomStreamModal: async (slugOrMovie = null, prefillCanonicalSlug = '') => {
       const reqId = (AdminCore._csModalReqId = (AdminCore._csModalReqId || 0) + 1);
       openDrawer(
         'Gán Link Chiếu Phim',
@@ -8197,6 +8197,11 @@
       renderScopedIcons(content);
 
       let initialSlug = '';
+      let initialCanonicalSlug = '';
+      let initialAliasPriority = 'first';
+      let initialMergeWithApi = false;
+      let initialDefaultSource = 'auto';
+      let initialMigratedFrom = [];
       let initialName = '';
       let initialOriginName = '';
       let initialPoster = '';
@@ -8206,6 +8211,7 @@
       let initialLang = 'Vietsub Full';
       let initialContent = '';
       let existingServers = [];
+      let mergedAliasItems = [];
       let hasCustom = false;
 
       if (slugOrMovie) {
@@ -8231,9 +8237,17 @@
           });
           if (res.ok) {
             const data = await res.json();
+            if (Array.isArray(data.aliasItems) && data.aliasItems.length > 0) {
+              mergedAliasItems = data.aliasItems;
+            }
             if (data.success && data.item) {
               const it = data.item;
               hasCustom = true;
+              initialCanonicalSlug = prefillCanonicalSlug || it.canonical_slug || '';
+              initialAliasPriority = it.alias_priority === 'backup' ? 'backup' : 'first';
+              initialMergeWithApi = Boolean(it.merge_with_api);
+              initialDefaultSource = it.default_source || 'auto';
+              initialMigratedFrom = Array.isArray(it.migrated_from_slugs) ? it.migrated_from_slugs : [];
               initialName = it.name || initialName;
               initialOriginName = it.origin_name || initialOriginName;
               initialPoster = it.poster_url || initialPoster;
@@ -8461,8 +8475,38 @@
             </div>
           </section>
 
-          <!-- 2. Trạng thái đang công chiếu (khi đã có luồng tùy biến) -->
-          <div id="csLiveBannerSlot">${hasCustom ? AdminCore._renderLiveBannerHtml(initialSlug, existingServers.length) : ''}</div>
+          <!-- 2. Trạng thái đang công chiếu (hoặc đã dời sang slug API gốc / đang gộp API) -->
+          <div id="csLiveBannerSlot">${
+            (hasCustom && initialCanonicalSlug && existingServers.length === 0)
+              ? `<div style="padding:11px 13px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;color:#1e40af;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                    <span style="font-size:12.5px;font-weight:700;">↪ Toàn bộ link đã được dời sang <code style="background:#dbeafe;padding:1px 5px;border-radius:4px;">${sanitize(initialCanonicalSlug)}</code> (slug này chỉ còn làm redirect 301)</span>
+                    <button type="button" class="btn btn-xs btn-primary" style="background:#2563eb;border:none;color:#fff;font-weight:700;" onclick="AdminCore.openCustomStreamModal('${sanitize(initialCanonicalSlug)}')">Mở quản lý bản chính</button>
+                  </div>
+                </div>`
+              : (hasCustom ? AdminCore._renderLiveBannerHtml(initialSlug, existingServers.length) : '')
+          }${
+            (initialMergeWithApi && initialMigratedFrom.length > 0)
+              ? `<div style="margin-top:8px;padding:9px 12px;border-radius:10px;background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;font-size:12px;">
+                  ✅ <strong>Chế độ gộp chung API:</strong> Đã dời link từ ${initialMigratedFrom.map(s => `<code style="background:#d1fae5;padding:1px 5px;border-radius:4px;">${sanitize(s)}</code>`).join(', ')} về đây — giữ nguyên metadata TMDB/IMDb &amp; gộp đủ nguồn API + link riêng.
+                </div>`
+              : ''
+          }${mergedAliasItems.filter(a => Array.isArray(a.episodes) && a.episodes.length > 0).map(a => {
+            const eps = Array.isArray(a.episodes) ? a.episodes : [];
+            const prioLabel = a.alias_priority === 'backup' ? 'Dự phòng sau API' : 'Ưu tiên #1';
+            const rowsHtml = eps.map(s => {
+              const ep0 = (s.server_data && s.server_data[0]) || {};
+              const url = ep0.link_m3u8 || ep0.link_embed || '';
+              return `<div style="font-size:11.5px;color:#1e3a8a;margin-top:3px;word-break:break-all;">• <strong>${sanitize(s.server_name || 'VIP')}</strong>: <span style="font-family:monospace;">${sanitize(url)}</span></div>`;
+            }).join('');
+            return `<div style="margin-top:8px;padding:11px 13px;border-radius:10px;background:#eff6ff;border:1px solid #93c5fd;color:#1e40af;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:12.5px;font-weight:700;">↪ Đang nhận gộp ${eps.length} link riêng từ <code style="background:#dbeafe;padding:1px 5px;border-radius:4px;">${sanitize(a.slug)}</code> · <em>${prioLabel}</em></span>
+                <button type="button" class="btn btn-xs btn-primary" style="background:#2563eb;border:none;color:#fff;font-weight:700;" onclick="AdminCore.openCustomStreamModal('${sanitize(a.slug)}')">Mở sửa link</button>
+              </div>
+              ${rowsHtml}
+            </div>`;
+          }).join('')}</div>
 
           <!-- 3. Thông tin phim & Khung ảnh trực quan -->
           <section class="cs-section">
@@ -8530,6 +8574,41 @@
                     </button>
                   </div>
                 </div>
+              </div>
+
+              <div class="cs-field">
+                <div class="cs-label-row">
+                  <label class="cs-label" for="csMovieCanonicalSlug">Slug API gốc (Gộp &amp; 301 tự động)</label>
+                  <span class="cs-section-meta">Tùy chọn</span>
+                </div>
+                <div class="cs-input-group has-actions actions-1">
+                  <input type="text" id="csMovieCanonicalSlug" class="cs-input cs-input-mono" value="${sanitize(initialCanonicalSlug)}" placeholder="vd: biet-doi-sieu-anh-hung-5-ngay-tan-the (để trống nếu API chưa có)">
+                  <div class="cs-input-actions">
+                    <button type="button" class="cs-micro-btn" title="Xóa Slug gộp" aria-label="Xóa Slug gộp" onclick="AdminCore.clearInputValue(this)">
+                      <i data-lucide="x" style="width:13px;height:13px;"></i>
+                    </button>
+                  </div>
+                </div>
+                <p style="margin:5px 0 0;font-size:11.5px;line-height:1.4;color:var(--text-muted, #94a3b8);">
+                  Khi KKPhim/OPhim có phim nhưng khác slug, điền slug API vào đây: web tự <strong>redirect 301</strong> link cũ, <strong>ẩn bản trùng</strong> khỏi tìm kiếm/TV và <strong>gộp link riêng</strong> (MP4/R2) sang trang API chính.
+                </p>
+              </div>
+
+              <div class="cs-field">
+                <div class="cs-label-row">
+                  <label class="cs-label" for="csMovieDefaultSource">Nguồn phát mặc định (Thứ tự chiếu khi gộp với API)</label>
+                  <button type="button" class="btn btn-xs btn-outline" style="padding:2px 8px;font-size:11px;" onclick="AdminCore.loadAvailableDefaultSources()">↻ Làm mới API</button>
+                </div>
+                <input type="hidden" id="csMovieDefaultSource" value="${sanitize(initialDefaultSource || 'auto')}">
+                <input type="hidden" id="csMovieMergeWithApi" value="${initialMergeWithApi ? '1' : '0'}">
+                <div id="csDefaultSourcePanel" style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">
+                  <div style="padding:10px 12px;border-radius:8px;border:1px dashed #cbd5e1;font-size:12px;color:#64748b;">
+                    Đang dò danh sách nguồn API (KKPhim, VSMov, OPhim, NguonC, R2/MP4)...
+                  </div>
+                </div>
+                <p style="margin:5px 0 0;font-size:11.5px;line-height:1.4;color:var(--text-muted, #94a3b8);">
+                  Chọn đúng nguồn có bản đẹp nhất làm <strong>máy chủ phát đầu tiên (#1)</strong>. Khi API có bản HD mới, anh chỉ cần chọn lại ở đây rồi bấm <strong>Lưu</strong> — không mất link riêng đã thêm.
+                </p>
               </div>
 
               <div class="cs-grid-2">
@@ -8774,6 +8853,141 @@
           await AdminCore.saveCustomStream();
         };
       }
+
+      // Tự động nạp danh sách nguồn API thực tế (KKPhim, VSMov, OPhim, NguonC, R2/MP4) để Admin chọn nguồn #1
+      if (initialSlug || initialCanonicalSlug) {
+        AdminCore.loadAvailableDefaultSources(initialCanonicalSlug || initialSlug);
+      }
+    },
+
+    _detectAdminSourceMeta: (srv, idx) => {
+      const sName = String((srv && (srv.original_server_name || srv.server_name)) || `Máy chủ #${idx + 1}`);
+      const ep0 = (srv && Array.isArray(srv.server_data) && srv.server_data[0]) || {};
+      const m3u8 = String(ep0.link_m3u8 || '').trim();
+      const embed = String(ep0.link_embed || '').trim();
+      const primaryUrl = m3u8 || embed;
+      const lower = `${sName} ${m3u8} ${embed}`.toLowerCase();
+
+      let provKey = 'other';
+      let provLabel = 'API Khác';
+      let badgeBg = '#f1f5f9';
+      let badgeColor = '#334155';
+
+      if (lower.includes('.r2.dev') || lower.includes('r2.cloudflarestorage')) {
+        provKey = 'r2'; provLabel = 'Cloudflare R2'; badgeBg = '#fef3c7'; badgeColor = '#92400e';
+      } else if (srv && srv.is_custom) {
+        provKey = 'custom'; provLabel = 'Link riêng (Admin)'; badgeBg = '#dcfce7'; badgeColor = '#166534';
+      } else if (lower.includes('streamvsmov.com') || lower.includes('vsmov')) {
+        provKey = 'vsmov'; provLabel = 'VSMov'; badgeBg = '#ffedd5'; badgeColor = '#9a3412';
+      } else if (lower.includes('kvp') || lower.includes('kkphim') || lower.includes('phim1280.tv')) {
+        provKey = 'kkphim'; provLabel = 'KKPhim'; badgeBg = '#dbeafe'; badgeColor = '#1e40af';
+      } else if (lower.includes('ophim')) {
+        provKey = 'ophim'; provLabel = 'OPhim'; badgeBg = '#e0e7ff'; badgeColor = '#3730a3';
+      } else if (lower.includes('nguonc')) {
+        provKey = 'nguonc'; provLabel = 'NguonC'; badgeBg = '#f3e8ff'; badgeColor = '#6b21a8';
+      } else if (lower.includes('sofaflix')) {
+        provKey = 'sofaflix'; provLabel = 'SofaFlix'; badgeBg = '#fce7f3'; badgeColor = '#9d174d';
+      }
+
+      let streamType = 'STREAM';
+      if (/\.mp4(\?|#|$)/i.test(primaryUrl)) streamType = 'DIRECT MP4';
+      else if (/\.m3u8(\?|#|$)/i.test(primaryUrl)) streamType = 'HLS M3U8';
+      else if (embed) streamType = 'EMBED';
+
+      let hostText = '';
+      if (primaryUrl) {
+        try {
+          const u = new URL(primaryUrl, window.location.origin);
+          hostText = u.pathname.startsWith('/api/stream/') ? u.pathname : u.hostname;
+        } catch (_) {
+          hostText = primaryUrl.slice(0, 48);
+        }
+      }
+
+      // Khóa chọn chuẩn: link riêng ưu tiên url:<key> (bỏ hostname cho /api/stream/ để khớp cả localhost & aphim.store)
+      let selectKey = `provider:${provKey}`;
+      if ((provKey === 'custom' || provKey === 'r2') && primaryUrl) {
+        try {
+          const u = new URL(primaryUrl, window.location.origin);
+          const normPath = u.pathname.replace(/\/+/g, '/').replace(/\/+$/, '').toLowerCase();
+          if (normPath.startsWith('/api/stream/')) {
+            const sv = u.searchParams.get('sv') || '';
+            selectKey = `url:${normPath}${sv ? `?sv=${sv}` : ''}`;
+          } else {
+            selectKey = `url:${u.hostname.toLowerCase()}${normPath}`;
+          }
+        } catch (_) {}
+      }
+
+      return { sName, provKey, provLabel, badgeBg, badgeColor, streamType, hostText, epCount: (srv?.server_data || []).length, selectKey };
+    },
+
+    selectDefaultSourceKey: (key) => {
+      const hidden = document.getElementById('csMovieDefaultSource');
+      if (hidden) hidden.value = key || 'auto';
+      const panel = document.getElementById('csDefaultSourcePanel');
+      if (!panel) return;
+      panel.querySelectorAll('.cs-src-option').forEach(el => {
+        const active = el.getAttribute('data-source-key') === (key || 'auto');
+        el.style.borderColor = active ? '#2563eb' : '#e2e8f0';
+        el.style.background = active ? '#eff6ff' : '#ffffff';
+        const pill = el.querySelector('.cs-src-active-pill');
+        if (pill) pill.style.display = active ? 'inline-flex' : 'none';
+      });
+    },
+
+    loadAvailableDefaultSources: async (slugOverride = '') => {
+      const panel = document.getElementById('csDefaultSourcePanel');
+      if (!panel) return;
+      const slug = (slugOverride || document.getElementById('csMovieCanonicalSlug')?.value || document.getElementById('csMovieSlug')?.value || '').trim().toLowerCase();
+      if (!slug) {
+        panel.innerHTML = '<div style="padding:10px 12px;border-radius:8px;border:1px dashed #cbd5e1;font-size:12px;color:#64748b;">Chưa có Slug phim để dò nguồn API.</div>';
+        return;
+      }
+      panel.innerHTML = '<div style="padding:10px 12px;border-radius:8px;border:1px dashed #cbd5e1;font-size:12px;color:#64748b;">Đang tải danh sách nguồn API thực tế...</div>';
+      try {
+        const res = await fetch(`/api/movie-merged/${encodeURIComponent(slug)}?t=${Date.now()}`, { credentials: 'same-origin' });
+        const data = await res.json();
+        const eps = (data && Array.isArray(data.episodes)) ? data.episodes : [];
+        const currentKey = (document.getElementById('csMovieDefaultSource')?.value || 'auto').trim().toLowerCase();
+
+        const autoCard = `
+          <button type="button" class="cs-src-option" data-source-key="auto" onclick="AdminCore.selectDefaultSourceKey('auto')"
+            style="width:100%;text-align:left;padding:9px 11px;border-radius:9px;border:1.5px solid #e2e8f0;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="min-width:0;">
+              <div style="font-size:12.5px;font-weight:700;color:#0f172a;">⚡ Tự động theo tốc độ (Mặc định hệ thống)</div>
+              <div style="font-size:11px;color:#64748b;margin-top:2px;">R2 / Link riêng → VSMov HLS → KKPhim → OPhim → Embed</div>
+            </div>
+            <span class="cs-src-active-pill" style="display:none;background:#2563eb;color:#fff;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap;">Đang chọn</span>
+          </button>
+        `;
+
+        const cards = eps.map((srv, idx) => {
+          const meta = AdminCore._detectAdminSourceMeta(srv, idx);
+          const safeKey = sanitize(meta.selectKey);
+          return `
+            <button type="button" class="cs-src-option" data-source-key="${safeKey}" onclick="AdminCore.selectDefaultSourceKey('${safeKey}')"
+              style="width:100%;text-align:left;padding:9px 11px;border-radius:9px;border:1.5px solid #e2e8f0;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span style="font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:5px;background:${meta.badgeBg};color:${meta.badgeColor};">${sanitize(meta.provLabel)}</span>
+                  <span style="font-size:12.5px;font-weight:700;color:#0f172a;">${sanitize(meta.sName)}</span>
+                  <span style="font-size:10.5px;color:#64748b;font-weight:600;">#${idx + 1} hiện tại</span>
+                </div>
+                <div style="font-size:11px;color:#475569;margin-top:3px;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                  ${sanitize(meta.streamType)}${meta.hostText ? ' · ' + sanitize(meta.hostText) : ''} · ${meta.epCount} tập
+                </div>
+              </div>
+              <span class="cs-src-active-pill" style="display:none;background:#2563eb;color:#fff;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap;">Ưu tiên #1</span>
+            </button>
+          `;
+        }).join('');
+
+        panel.innerHTML = autoCard + (cards || '<div style="padding:8px 10px;font-size:11.5px;color:#64748b;">Chưa phát hiện nguồn API nào cho slug này.</div>');
+        AdminCore.selectDefaultSourceKey(currentKey);
+      } catch (e) {
+        panel.innerHTML = '<div style="padding:10px 12px;border-radius:8px;border:1px solid #fecaca;background:#fef2f2;font-size:12px;color:#991b1b;">Không tải được danh sách API lúc này. Bấm "↻ Làm mới API" để thử lại.</div>';
+      }
     },
 
     addCustomServerBlock: () => {
@@ -8944,7 +9158,22 @@
               const listEl = document.getElementById('csServersList');
               const qualityInput = document.getElementById('csMovieQuality');
               const langInput = document.getElementById('csMovieLang');
+              const canonicalInput = document.getElementById('csMovieCanonicalSlug');
+              const defaultSrcInput = document.getElementById('csMovieDefaultSource');
+              const mergeApiInput = document.getElementById('csMovieMergeWithApi');
 
+              if (canonicalInput) {
+                canonicalInput.value = it.canonical_slug || '';
+              }
+              if (defaultSrcInput) {
+                defaultSrcInput.value = it.default_source || 'auto';
+              }
+              if (mergeApiInput) {
+                mergeApiInput.value = it.merge_with_api ? '1' : '0';
+              }
+              if (AdminCore.loadAvailableDefaultSources) {
+                AdminCore.loadAvailableDefaultSources(it.canonical_slug || it.slug);
+              }
               if (qualityInput && it.quality) {
                 qualityInput.value = it.quality;
                 AdminCore._syncChipGroup(qualityInput);
@@ -9214,6 +9443,13 @@
 
     saveCustomStream: async () => {
       const slug = (document.getElementById('csMovieSlug')?.value || '').trim().toLowerCase();
+      const canonical_slug = (document.getElementById('csMovieCanonicalSlug')?.value || '')
+        .trim()
+        .toLowerCase()
+        .replace(/^\/?(?:phim|xem-phim)\//i, '')
+        .replace(/\/.*$/, '');
+      const default_source = (document.getElementById('csMovieDefaultSource')?.value || 'auto').trim().toLowerCase();
+      const merge_with_api = document.getElementById('csMovieMergeWithApi')?.value === '1';
       const name = (document.getElementById('csMovieName')?.value || '').trim();
       const poster = (document.getElementById('csMoviePoster')?.value || '').trim();
       const thumb = (document.getElementById('csMovieThumb')?.value || '').trim() || poster;
@@ -9250,7 +9486,7 @@
         showToast('Vui lòng nhập Tên phim!', 'warning');
         return;
       }
-      if (episodes.length === 0) {
+      if (episodes.length === 0 && !canonical_slug && !merge_with_api && default_source === 'auto') {
         showToast('Vui lòng nhập ít nhất 1 link phát (M3U8 / MP4 hoặc Embed Iframe)!', 'warning');
         return;
       }
@@ -9270,6 +9506,9 @@
           credentials: 'same-origin',
           body: JSON.stringify({
             slug,
+            canonical_slug,
+            default_source,
+            merge_with_api,
             name,
             origin_name: extra.origin_name || '',
             year: extra.year || new Date().getFullYear(),
@@ -9284,9 +9523,19 @@
 
         const data = await res.json();
         if (data.success) {
-          showToast(`Đã công chiếu phim "${name}" (${episodes.length} máy chủ) thành công!`, 'success');
-          AdminCore._csLastSavedUrl = `${window.location.origin}/phim/${encodeURIComponent(slug)}`;
+          showToast(data.message || `Đã lưu cấu hình phim "${name}" thành công!`, 'success');
+          if (data.migratedTo) {
+            AdminCore._csLastSavedUrl = `${window.location.origin}/phim/${encodeURIComponent(data.migratedTo)}`;
+            AdminCore._setStudioPublishBtn(false);
+            if (typeof loadAdminMovies === 'function') loadAdminMovies(currentMoviesPage || 1);
+            await AdminCore.openCustomStreamModal(data.migratedTo);
+            return;
+          }
+          AdminCore._csLastSavedUrl = `${window.location.origin}/phim/${encodeURIComponent((canonical_slug && canonical_slug !== slug) ? canonical_slug : slug)}`;
           AdminCore._setStudioStatusPill(true, episodes.length);
+          if (AdminCore.loadAvailableDefaultSources) {
+            AdminCore.loadAvailableDefaultSources(canonical_slug || slug);
+          }
 
           const footerMeta = document.getElementById('drawerFooterMeta');
           if (footerMeta) {
@@ -10905,7 +11154,12 @@
       const isFeatured = (movieControlsData.featured || []).includes(m.slug) || m.controlStatus === 'featured' || m.isFeatured;
 
       let statusHtml = '<span class="status-pill active"><span class="dot"></span> Hiển thị</span>';
-      if (m.is_custom) {
+      if (m.is_custom && m.canonical_slug) {
+        statusHtml = `<span class="badge badge-cyan" style="background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; white-space: nowrap;" title="Link đã dời sang /phim/${sanitize(m.canonical_slug)} (tự 301)"><i data-lucide="corner-down-right" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i> 301 → ${sanitize(m.canonical_slug)}</span>`;
+      } else if (m.is_custom && m.merge_with_api) {
+        const dSrc = (m.default_source && m.default_source !== 'auto') ? ` · #1 ${sanitize(m.default_source.replace(/^provider:/, '').replace(/^url:.+$/, 'Link riêng').toUpperCase())}` : '';
+        statusHtml = `<span class="badge badge-emerald" style="background: #ecfdf5; border: 1px solid #6ee7b7; color: #047857; white-space: nowrap;"><i data-lucide="git-merge" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i> Gộp API${dSrc}</span>`;
+      } else if (m.is_custom) {
         statusHtml = '<span class="badge badge-emerald" style="background: #ecfdf5; border: 1px solid #a7f3d0; color: #047857; white-space: nowrap;"><i data-lucide="video" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i> Đã gán link</span>';
       } else if (m.is_momo) {
         statusHtml = '<span class="badge badge-warning" style="background: #fffbeb; border: 1px solid #fde68a; color: #b45309; white-space: nowrap;"><i data-lucide="film" style="width:12px;height:12px;display:inline-block;vertical-align:middle;margin-right:3px;"></i> Phim Rạp</span>';
@@ -11016,7 +11270,12 @@
                 episode_current: it.episodes?.[0]?.server_data?.[0]?.name || 'FULL',
                 poster_url: it.poster_url || it.thumb_url,
                 thumb_url: it.thumb_url || it.poster_url,
-                type: it.type || 'single'
+                type: it.type || 'single',
+                is_custom: true,
+                canonical_slug: it.canonical_slug || '',
+                alias_priority: it.alias_priority === 'backup' ? 'backup' : 'first',
+                merge_with_api: Boolean(it.merge_with_api),
+                default_source: it.default_source || 'auto'
               })),
               params: {
                 pagination: {
@@ -11029,6 +11288,27 @@
               }
             }
           }, 1);
+
+          // CHỈ quét PhimAPI cho đúng các phim đã gán chưa gộp để báo badge "API đã có" + nút "Gộp ngay"
+          fetch('/api/admin/custom-streams/detect-api-matches', {
+            headers: { 'Authorization': 'Bearer ' + token },
+            credentials: 'same-origin',
+            signal: getPageSignal()
+          }).then(r => r.json()).then(mData => {
+            if (!mData || !mData.success || !mData.matches) return;
+            Object.entries(mData.matches).forEach(([customSlug, hit]) => {
+              const row = tbody.querySelector(`tr[data-slug="${CSS.escape(customSlug)}"]`);
+              if (!row) return;
+              const subEl = row.querySelector('.movie-cell-sub');
+              if (!subEl || row.querySelector('.cs-api-match-alert')) return;
+              const alertDiv = document.createElement('div');
+              alertDiv.className = 'cs-api-match-alert';
+              alertDiv.style.cssText = 'margin-top:4px;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 7px;border-radius:6px;background:#fff7ed;border:1px solid #fdba74;color:#9a3412;font-size:11px;font-weight:700;';
+              alertDiv.innerHTML = `<span>⚡ API đã có: <code style="background:#ffedd5;padding:0 4px;border-radius:3px;">${sanitize(hit.slug)}</code>${hit.year ? ` (${sanitize(hit.year)})` : ''}</span>`
+                + `<button type="button" class="btn btn-xs" style="padding:1px 7px;font-size:10.5px;background:#ea580c;color:#fff;border:none;border-radius:4px;font-weight:700;cursor:pointer;" onclick="AdminCore.openCustomStreamModal('${sanitize(customSlug)}', '${sanitize(hit.slug)}')">Gộp ngay</button>`;
+              subEl.parentElement.appendChild(alertDiv);
+            });
+          }).catch(() => {});
           return;
         }
       } catch (err) {

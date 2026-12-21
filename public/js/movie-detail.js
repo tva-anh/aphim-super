@@ -372,8 +372,44 @@ async function loadMovieDetail(slug) {
                 const fetchedEps = fetchedItem?.episodes || fullData?.episodes;
                 if (fetchedEps && Array.isArray(fetchedEps) && fetchedEps.length > 0) {
                     const currentEps = Array.isArray(currentMovie.episodes) ? currentMovie.episodes : [];
-                    // Fallback an toàn khi original_server_name bị undefined
+                    // Chuẩn hóa khóa máy chủ và URL luồng phát để chống trùng (vd: .../3500kb/hls/index.m3u8 == .../index.m3u8)
                     const getServerKey = (s) => ((s && (s.original_server_name || s.server_name)) || '').trim().toLowerCase();
+                    const normalizeStreamKey = (raw) => {
+                        if (!raw || typeof raw !== 'string') return '';
+                        const cleaned = raw.trim().replace(/\.(m3u8|mp4|webm|m4v|mov|mkv)\/+($|[?#])/i, '.$1$2');
+                        if (!cleaned) return '';
+                        try {
+                            const u = new URL(cleaned, window.location.origin);
+                            const path = u.pathname
+                                .replace(/\/+/g, '/')
+                                .replace(/\/\d+kb\/hls\/index\.m3u8$/i, '/index.m3u8')
+                                .replace(/\/+$/, '')
+                                .toLowerCase();
+                            const sv = path.startsWith('/api/stream/') ? (u.searchParams.get('sv') || '') : '';
+                            return `${u.hostname.toLowerCase()}${path}${sv ? `?sv=${sv}` : ''}`;
+                        } catch (_) {
+                            return cleaned.toLowerCase().replace(/\/\d+kb\/hls\/index\.m3u8$/i, '/index.m3u8').replace(/\/+$/, '');
+                        }
+                    };
+                    const getServerUrlKeys = (s) => {
+                        const keys = new Set();
+                        if (!s || !Array.isArray(s.server_data)) return keys;
+                        for (const ep of s.server_data) {
+                            if (!ep) continue;
+                            const k1 = normalizeStreamKey(ep.link_m3u8);
+                            const k2 = normalizeStreamKey(ep.link_embed);
+                            if (k1) keys.add(k1);
+                            if (k2) keys.add(k2);
+                        }
+                        return keys;
+                    };
+                    const isUrlSubset = (candidateKeys, seenKeys) => {
+                        if (!candidateKeys || candidateKeys.size === 0) return false;
+                        for (const k of candidateKeys) {
+                            if (!seenKeys.has(k)) return false;
+                        }
+                        return true;
+                    };
 
                     // Map khóa -> server nhiều tập nhất trong fetchedEps
                     const keyToFetched = new Map();
@@ -389,22 +425,24 @@ async function loadMovieDetail(slug) {
                     // 1. Giữ nguyên thứ tự SSR; nếu fetched có server trùng khóa và nhiều tập hơn thì lấy bản fetched
                     const merged = [];
                     const usedKeys = new Set();
+                    const usedUrlKeys = new Set();
                     for (const s of currentEps) {
                         const key = getServerKey(s);
                         const better = key ? keyToFetched.get(key) : null;
-                        if (better && (better.server_data || []).length > (s.server_data || []).length) {
-                            merged.push(better);
-                        } else {
-                            merged.push(s);
-                        }
+                        const chosen = (better && (better.server_data || []).length > (s.server_data || []).length) ? better : s;
+                        merged.push(chosen);
                         if (key) usedKeys.add(key);
+                        getServerUrlKeys(chosen).forEach(k => usedUrlKeys.add(k));
                     }
 
-                    // 2. Nối thêm các server chỉ có trong fetchedEps (không trùng khóa với SSR)
+                    // 2. Nối thêm các server chỉ có trong fetchedEps (không trùng khóa tên VÀ không trùng toàn bộ URL luồng phát)
                     for (const s of fetchedEps) {
                         const key = getServerKey(s);
                         if (key && usedKeys.has(key)) continue;
+                        const sUrlKeys = getServerUrlKeys(s);
+                        if (isUrlSubset(sUrlKeys, usedUrlKeys)) continue;
                         if (key) usedKeys.add(key);
+                        sUrlKeys.forEach(k => usedUrlKeys.add(k));
                         merged.push(s);
                     }
 

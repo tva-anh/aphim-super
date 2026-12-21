@@ -2945,6 +2945,11 @@ router.get('/movies/by-status', requireAdmin, async (req, res) => {
                         lang: m.lang || 'Vietsub',
                         episode_current: m.episode_current || 'Full',
                         type: m.type || 'single',
+                        is_custom: Boolean(m.is_custom || customStreams.has(slug)),
+                        canonical_slug: m.canonical_slug || '',
+                        alias_priority: m.alias_priority === 'backup' ? 'backup' : 'first',
+                        merge_with_api: Boolean(m.merge_with_api),
+                        default_source: m.default_source || 'auto',
                         controlStatus: currentStatus,
                         isBlockedDMCA: currentStatus === 'dmca',
                         isHidden: currentStatus === 'hidden',
@@ -3199,11 +3204,80 @@ router.get('/custom-streams', requireAdmin, (req, res) => {
     }
 });
 
-// GET /api/admin/custom-streams/:slug — Lấy chi tiết link đã gán của phim
+// GET /api/admin/custom-streams/detect-api-matches — CHỈ kiểm tra các phim Admin đã gán (chưa gộp) xem PhimAPI đã có chưa
+router.get('/custom-streams/detect-api-matches', requireAdmin, async (req, res) => {
+    try {
+        const normTitle = (str) => String(str || '')
+            .replace(/[đĐ]/g, 'd')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+        const parseYear = (y) => {
+            const m = String(y || '').match(/(19|20)\d{2}/);
+            return m ? parseInt(m[0], 10) : 0;
+        };
+
+        const candidates = (customStreams.getAll(false) || []).filter(it =>
+            it &&
+            it.slug &&
+            !it.canonical_slug &&
+            !it.merge_with_api &&
+            Array.isArray(it.episodes) &&
+            it.episodes.length > 0
+        );
+
+        const matches = {};
+        await mapWithConcurrency(candidates, 3, async (it) => {
+            const expectedYear = parseYear(it.year);
+            const expectedTitles = [normTitle(it.name), normTitle(it.origin_name)].filter(Boolean);
+            if (expectedTitles.length === 0) return;
+
+            const queries = [it.name, it.origin_name].map(q => String(q || '').trim()).filter(Boolean);
+            const uniqueQueries = Array.from(new Set(queries)).slice(0, 2);
+
+            for (const kw of uniqueQueries) {
+                try {
+                    const resp = await axios.get(`https://phimapi.com/v1/api/tim-kiem?keyword=${encodeURIComponent(kw)}&limit=6`, {
+                        timeout: 2500,
+                        headers: { 'User-Agent': 'Mozilla/5.0 APhim-Admin-Client' }
+                    });
+                    const list = resp.data?.data?.items || resp.data?.items || [];
+                    const hit = list.find(m => {
+                        if (!m || !m.slug || String(m.slug).toLowerCase() === String(it.slug).toLowerCase()) return false;
+                        const hYear = parseYear(m.year);
+                        if (expectedYear >= 1900 && hYear >= 1900 && Math.abs(expectedYear - hYear) > 1) return false;
+                        const hTitles = [normTitle(m.name), normTitle(m.origin_name)].filter(Boolean);
+                        return hTitles.some(ht => expectedTitles.includes(ht));
+                    });
+                    if (hit) {
+                        matches[it.slug] = {
+                            slug: hit.slug,
+                            name: hit.name || '',
+                            origin_name: hit.origin_name || '',
+                            year: hit.year || '',
+                            quality: hit.quality || '',
+                            lang: hit.lang || ''
+                        };
+                        return;
+                    }
+                } catch (_) {}
+            }
+        });
+
+        return res.json({ success: true, checked: candidates.length, matches });
+    } catch (e) {
+        return res.status(500).json({ success: false, message: e.message });
+    }
+});
+
+// GET /api/admin/custom-streams/:slug — Lấy chi tiết link đã gán của phim (kèm các bản alias đang gộp về slug này)
 router.get('/custom-streams/:slug', requireAdmin, (req, res) => {
     try {
         const item = customStreams.getBySlug(req.params.slug, false);
-        return res.json({ success: true, item: item || null, hasCustom: !!item });
+        const aliasItems = customStreams.getAliasEntriesFor(req.params.slug, false);
+        return res.json({ success: true, item: item || null, aliasItems, hasCustom: !!item });
     } catch (e) {
         return res.status(500).json({ success: false, message: e.message });
     }
@@ -3365,7 +3439,7 @@ function collectCustomStreamUrlsToValidate(body = {}) {
 // POST /api/admin/custom-streams — Lưu hoặc cập nhật link phát cho phim
 router.post('/custom-streams', requireAdmin, async (req, res) => {
     try {
-        const { slug, name, origin_name, poster_url, thumb_url, year, quality, lang, content, time, trailer_url, category, country, type, url, link_m3u8, link_embed, server_name, episode_name, episode_slug, episodes } = req.body || {};
+        const { slug, canonical_slug, alias_priority, merge_with_api, default_source, name, origin_name, poster_url, thumb_url, year, quality, lang, content, time, trailer_url, category, country, type, url, link_m3u8, link_embed, server_name, episode_name, episode_slug, episodes } = req.body || {};
         if (!slug || !String(slug).trim()) {
             return res.status(400).json({ success: false, message: 'Vui lòng cung cấp slug phim hợp lệ' });
         }
@@ -3391,8 +3465,17 @@ router.post('/custom-streams', requireAdmin, async (req, res) => {
 
         const effectiveM3u8 = link_m3u8 || (url && !link_embed ? url : link_m3u8);
 
-        const saved = customStreams.saveStream(slug, {
+        const prevCanonical = customStreams.getCanonicalSlug(slug);
+        const cleanCanonicalInput = canonical_slug !== undefined
+            ? String(canonical_slug || '').trim().toLowerCase().replace(/^\/?(?:phim|xem-phim)\//i, '').replace(/\/.*$/, '')
+            : undefined;
+
+        let saved = customStreams.saveStream(slug, {
             slug,
+            canonical_slug: cleanCanonicalInput,
+            alias_priority: alias_priority === 'backup' ? 'backup' : 'first',
+            merge_with_api: merge_with_api !== undefined ? Boolean(merge_with_api) : undefined,
+            default_source: default_source !== undefined ? String(default_source || 'auto').trim().toLowerCase() : undefined,
             name,
             origin_name,
             poster_url,
@@ -3414,12 +3497,31 @@ router.post('/custom-streams', requireAdmin, async (req, res) => {
             episodes
         });
 
-        // Xóa cache trang chính, Smart TV catalog & Stream Gateway để có hiệu lực tức thì 0ms
+        // 🔀 Nếu Admin điền Slug API gốc trên bản có sẵn luồng phát -> TỰ ĐỘNG DỜI toàn bộ luồng sang slug API gốc (merge_with_api=true) và giữ bản cũ làm 301 redirect stub
+        let migratedTo = '';
+        let movedCount = 0;
+        if (saved.canonical_slug && Array.isArray(saved.episodes) && saved.episodes.length > 0) {
+            const mig = customStreams.migrateAliasStreamsToCanonical(slug, saved.canonical_slug);
+            if (mig.migrated) {
+                migratedTo = saved.canonical_slug;
+                movedCount = mig.movedCount;
+                saved = mig.targetItem;
+            }
+        }
+
+        // Xóa cache trang chính, slug API đích (nếu gộp/đổi alias), Smart TV catalog & Stream Gateway
         invalidateMovieVisibilityCaches(slug);
+        if (prevCanonical) invalidateMovieVisibilityCaches(prevCanonical);
+        if (saved.canonical_slug) invalidateMovieVisibilityCaches(saved.canonical_slug);
+        if (migratedTo) invalidateMovieVisibilityCaches(migratedTo);
 
         return res.json({
             success: true,
-            message: `Đã gán link chiếu thành công cho phim "${saved.name}"!`,
+            migratedTo,
+            movedCount,
+            message: migratedTo
+                ? `Đã dời ${movedCount} luồng phát sang "${migratedTo}" (tự 301 từ "${slug}" + gộp chung API)!`
+                : `Đã gán link chiếu thành công cho phim "${saved.name}"!`,
             item: saved
         });
     } catch (e) {
@@ -3431,9 +3533,11 @@ router.post('/custom-streams', requireAdmin, async (req, res) => {
 router.delete('/custom-streams/:slug', requireAdmin, (req, res) => {
     try {
         const slug = req.params.slug;
+        const prevCanonical = customStreams.getCanonicalSlug(slug);
         const deleted = customStreams.deleteStream(slug);
 
         invalidateMovieVisibilityCaches(slug);
+        if (prevCanonical) invalidateMovieVisibilityCaches(prevCanonical);
 
         return res.json({
             success: true,

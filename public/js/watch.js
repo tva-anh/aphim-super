@@ -2139,6 +2139,12 @@ function pickBestServerIndex(episodes, reqVariant, movie, requestedEpSlug) {
     const pool = requestedEpSlug ? all.filter(x => serverHasEpisode(x.s, requestedEpSlug)) : all;
     const candidates = pool.length ? pool : all;
 
+    // 🛡️ Tôn trọng lựa chọn nguồn phát mặc định #1 của Admin (không bị chấm điểm tự động đè mất!)
+    if (!reqVariant || reqVariant === 'vietsub') {
+        const adminDefault = candidates.find(({ s }) => s && s.is_admin_default === true && serverLinkQuality(s) > 1 && getServerSpeedTier(s, requestedEpSlug) < 6);
+        if (adminDefault) return adminDefault.i;
+    }
+
     let bestIndex = candidates[0].i;
     let bestScore = -Infinity;
 
@@ -2207,6 +2213,16 @@ function resolveServerIndex(episodes, requestedServer, reqVariant, movie, reques
         const idx = parseInt(requestedServer, 10);
         if (idx >= 0 && idx < episodes.length) {
             targetIndex = idx;
+        }
+    }
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // 1.5. ƯU TIÊN NGUỒN MẶC ĐỊNH TỪ ADMIN (is_admin_default): ghi đè localStorage cũ khi không có ?server= hay user tự bấm đổi trong phiên này
+    // ──────────────────────────────────────────────────────────────────────────
+    if (targetIndex === -1 && (!reqVariant || reqVariant === 'vietsub') && !(typeof _userPickedServer !== 'undefined' && _userPickedServer)) {
+        const admIdx = episodes.findIndex(s => s && s.is_admin_default === true && serverLinkQuality(s) > 1 && getServerSpeedTier(s, requestedEpSlug) < 6 && (!requestedEpSlug || serverHasEpisode(s, requestedEpSlug)));
+        if (admIdx >= 0) {
+            targetIndex = admIdx;
         }
     }
 

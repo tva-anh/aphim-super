@@ -451,12 +451,27 @@
                                 const playerBox = document.getElementById('main-player-box');
                                 if (!playerBox) return;
                                 const playerHeight = Math.round(playerBox.getBoundingClientRect().height);
-                                if (playerHeight > 100 && (_lastSyncMode !== 'desktop' || Math.abs(playerHeight - _lastSyncHeight) > 2)) {
-                                    _lastSyncMode = 'desktop';
+                                const isCompactDesktop = window.innerWidth < 1400;
+                                const nextMode = isCompactDesktop ? 'compact-desktop' : 'desktop';
+                                if (playerHeight > 100 && (_lastSyncMode !== nextMode || Math.abs(playerHeight - _lastSyncHeight) > 2)) {
+                                    _lastSyncMode = nextMode;
                                     _lastSyncHeight = playerHeight;
-                                    infoCard.style.minHeight = playerHeight + 'px';
-                                    infoCard.style.height = 'auto';
-                                    infoCard.style.maxHeight = 'none';
+                                    if (isCompactDesktop) {
+                                        // Màn 1024-1399px: khóa chặt chiều cao & đáy ô thông tin bằng đúng đáy player (không thò xuống)
+                                        infoCard.style.minHeight = playerHeight + 'px';
+                                        infoCard.style.height = playerHeight + 'px';
+                                        infoCard.style.maxHeight = playerHeight + 'px';
+                                        infoCard.style.overflowY = 'auto';
+                                        infoCard.style.overflowX = 'hidden';
+                                        infoCard.classList.add('is-height-synced');
+                                    } else {
+                                        infoCard.style.minHeight = playerHeight + 'px';
+                                        infoCard.style.height = 'auto';
+                                        infoCard.style.maxHeight = 'none';
+                                        infoCard.style.overflowY = '';
+                                        infoCard.style.overflowX = '';
+                                        infoCard.classList.remove('is-height-synced');
+                                    }
                                 }
                             } else if (_lastSyncMode !== 'mobile') {
                                 _lastSyncMode = 'mobile';
@@ -464,6 +479,9 @@
                                 infoCard.style.height = 'auto';
                                 infoCard.style.maxHeight = 'none';
                                 infoCard.style.minHeight = 'auto';
+                                infoCard.style.overflowY = '';
+                                infoCard.style.overflowX = '';
+                                infoCard.classList.remove('is-height-synced');
                             }
                         });
                     }
