@@ -65,8 +65,8 @@
 
 <body class="page-reels is-reels-page bg-[#06080f] text-gray-100 min-h-screen overflow-hidden w-full select-none">
     <article class="sr-only">
-        <h1><%= typeof title !== 'undefined' && title ? title : 'Reels & Review Phim Hay Mới Nhất 2026 - APhim Super' %></h1>
-        <p><%= typeof metaDescription !== 'undefined' && metaDescription ? metaDescription : 'Xem video review phim ngắn, tóm tắt phim hay và trích đoạn phim hot Vietsub Full HD tại APhim Super.' %></p>
+        <h1><%= typeof title !== 'undefined' && title ? title : 'Reels & Review Phim Hay Mới Nhất 2026 - APhim' %></h1>
+        <p><%= typeof metaDescription !== 'undefined' && metaDescription ? metaDescription : 'Xem video review phim ngắn, tóm tắt phim hay và trích đoạn phim hot Vietsub Full HD tại APhim.' %></p>
         
         <% if (typeof initialReels !== 'undefined' && initialReels && initialReels.length > 0) { 
             const feat = initialReels[0];
@@ -95,7 +95,7 @@
             </div>
             <div>
                 <h3>Xem phim <%= mTitle %> trọn bộ Vietsub Thuyết minh Full HD ở đâu?</h3>
-                <p>Bạn có thể xem trọn bộ phim <%= mTitle %> với chất lượng Full HD, Vietsub và Thuyết minh tốc độ cao hoàn toàn miễn phí tại APhim Super.</p>
+                <p>Bạn có thể xem trọn bộ phim <%= mTitle %> với chất lượng Full HD, Vietsub và Thuyết minh tốc độ cao hoàn toàn miễn phí tại APhim.</p>
             </div>
             <div>
                 <h3>Phim <%= mTitle %> được đánh giá bao nhiêu điểm?</h3>
@@ -1388,7 +1388,7 @@
             fbGraph.push({
                 "@type": "VideoObject",
                 "name": "Review Phim " + (f0.movieTitle || f0.title || 'Hot 2026'),
-                "description": f0.description || f0.desc || "Tóm tắt nội dung phim hay mới nhất 2026 tại APhim Super.",
+                "description": f0.description || f0.desc || "Tóm tắt nội dung phim hay mới nhất 2026 tại APhim.",
                 "thumbnailUrl": f0.poster || ("https://i.ytimg.com/vi/" + f0.yt + "/hqdefault.jpg"),
                 "uploadDate": f0.publishedAt || "2026-01-01T00:00:00+07:00",
                 "embedUrl": "https://www.youtube.com/embed/" + f0.yt

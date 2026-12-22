@@ -6929,7 +6929,7 @@ async function buildAndCacheHomepageHtml() {
                     "dateModified": freshness.updatedAtIso,
                     "isPartOf": {
                         "@type": "WebSite",
-                        "name": "APhim Super",
+                        "name": "APhim",
                         "url": "https://aphim.store/"
                     }
                 },
@@ -9601,10 +9601,10 @@ function getListHeading(listType, currentYear) {
         case 'phim-moi-cap-nhat': return `Phim Mới Cập Nhật ${currentYear}`;
         case 'hoat-hinh': return `Phim Hoạt Hình Anime Mới Nhất ${currentYear}`;
         case 'tv-shows': return `TV Shows & Chương Trình Truyền Hình ${currentYear}`;
-        case 'phim-chieu-rap': return `Phim Chiếu Rạp Full HD Mới Nhất ${currentYear}`;
+        case 'phim-chieu-rap': return `Phim Chiếu Rạp Mới Nhất ${currentYear}`;
         case 'phim-thuyet-minh': return `Phim Thuyết Minh Tiếng Việt Hay Nhất ${currentYear}`;
         case 'phim-long-tieng': return `Phim Lồng Tiếng Hay Nhất ${currentYear}`;
-        case 'phim-vietsub': return `Phim Vietsub Full HD Mới Nhất ${currentYear}`;
+        case 'phim-vietsub': return `Phim Vietsub Mới Nhất ${currentYear}`;
         case 'phim-hot': return `Phim Hot Thịnh Hành Nhất ${currentYear}`;
         case 'phim-song-ngu': return 'Phim Song Ngữ Chất Lượng Cao';
         case 'phim-bo-dang-chieu': return `Phim Bộ Đang Chiếu Mới Nhất ${currentYear}`;
@@ -9615,9 +9615,27 @@ function getListHeading(listType, currentYear) {
     }
 }
 
+const NON_INDEXABLE_LIST_QUERY_PARAMS = new Set([
+    'country', 'year', 'lang', 'status', 'sort', 'q', 'keyword', 'list', 'type', 'category'
+]);
+
+function hasNonIndexableListFilter(query) {
+    if (!query || typeof query !== 'object') return false;
+    for (const key of Object.keys(query)) {
+        if (NON_INDEXABLE_LIST_QUERY_PARAMS.has(String(key).toLowerCase())) {
+            return true;
+        }
+    }
+    return false;
+}
+
 async function renderListDirectory(req, res, listType, canonicalBasePath) {
     setPublicEdgeCache(res, { browserSec: 300, edgeSec: 900, swrSec: 3600 });
     setEarlyHintsLinks(res);
+    const hasFilterQuery = hasNonIndexableListFilter(req.query);
+    if (hasFilterQuery) {
+        res.setHeader('X-Robots-Tag', 'noindex, follow');
+    }
     const currentYear = Math.max(2026, new Date().getFullYear());
     const safeListType = listType || 'phim-moi-cap-nhat';
     const isSongNgu = safeListType === 'phim-song-ngu';
@@ -9634,7 +9652,9 @@ async function renderListDirectory(req, res, listType, canonicalBasePath) {
     const pageSuffix = reqPage > 1 ? ` - Trang ${reqPage}` : '';
     const pageTitle = isSongNgu
         ? formatSeoTitle(`Phim Song Ngữ Anh Việt Hay Nhất ${currentYear} Full HD${pageSuffix} - APhim`, 65)
-        : formatSeoTitle(`${listTitle} Vietsub Full HD${pageSuffix} - APhim`, 65);
+        : (listType === 'phim-vietsub'
+            ? formatSeoTitle(`${listTitle} Full HD${pageSuffix} - APhim`, 65)
+            : formatSeoTitle(`${listTitle} Vietsub Full HD${pageSuffix} - APhim`, 65));
     const pageDesc = isSongNgu
         ? formatMetaDescription(`Tuyển tập phim song ngữ Anh - Việt, Hàn - Việt, Trung - Việt Full HD phụ đề kép Vietsub Thuyết Minh cập nhật mỗi ngày tại APhim.`, 155)
         : formatMetaDescription(`Xem danh sách ${listTitle.toLowerCase()} Vietsub, Thuyết Minh, Lồng Tiếng, Song Ngữ 4K Full HD cập nhật liên tục mỗi ngày tại APhim.`, 155);
@@ -9651,6 +9671,7 @@ async function renderListDirectory(req, res, listType, canonicalBasePath) {
         metaDescription: pageDesc,
         metaKeywords: pageKeywords,
         canonicalUrl: canonicalUrl,
+        ...(hasFilterQuery ? { noindex: true, robotsMeta: 'noindex, follow' } : {}),
         activePage: isSongNgu ? 'phim-song-ngu' : safeListType,
         listTitle: listTitle,
         listType: safeListType,
@@ -9710,8 +9731,7 @@ app.get(['/danh-sach', '/tat-ca'], async (req, res) => {
     if (mapped) {
         return res.redirect(301, `/${mapped}${page > 1 ? `?page=${page}` : ''}`);
     }
-    const basePath = req.path === '/tat-ca' ? '/tat-ca' : '/danh-sach';
-    return renderListDirectory(req, res, '', basePath);
+    return renderListDirectory(req, res, '', '/danh-sach');
 });
 
 // 3.4 Legacy Alias 301 Redirects (Single-hop -> Clean URLs, ZERO loops!)
@@ -9784,6 +9804,10 @@ app.get('/search', async (req, res) => {
 async function renderCategoryDirectory(req, res, rawCatSlug) {
     setPublicEdgeCache(res, { browserSec: 300, edgeSec: 900, swrSec: 3600 });
     setEarlyHintsLinks(res);
+    const hasFilterQuery = hasNonIndexableListFilter(req.query);
+    if (hasFilterQuery) {
+        res.setHeader('X-Robots-Tag', 'noindex, follow');
+    }
     const currentYear = Math.max(2026, new Date().getFullYear());
     const catSlug = String(rawCatSlug || '').trim().toLowerCase();
     const extraCountry = String(req.query.country || '').trim().toLowerCase();
@@ -9804,6 +9828,7 @@ async function renderCategoryDirectory(req, res, rawCatSlug) {
         metaDescription: pageDesc,
         metaKeywords: trendsControl.buildTrendingSeoKeywords({ category: catName, limit: 12, year: currentYear }),
         canonicalUrl: canonicalUrl,
+        ...(hasFilterQuery ? { noindex: true, robotsMeta: 'noindex, follow' } : {}),
         categorySlug: catSlug,
         categoryHeading: titleText,
         seoRouteContext: { category: catSlug, country: extraCountry, keyword: extraQuery, page: reqPage },
@@ -9857,6 +9882,10 @@ app.get('/categories', (req, res) => {
 async function renderCountryDirectory(req, res, rawCountrySlug) {
     setPublicEdgeCache(res, { browserSec: 300, edgeSec: 900, swrSec: 3600 });
     setEarlyHintsLinks(res);
+    const hasFilterQuery = hasNonIndexableListFilter(req.query);
+    if (hasFilterQuery) {
+        res.setHeader('X-Robots-Tag', 'noindex, follow');
+    }
     const currentYear = Math.max(2026, new Date().getFullYear());
     const countrySlug = String(rawCountrySlug || '').trim().toLowerCase();
     const reqPage = Math.max(1, parseInt(req.query.page, 10) || 1);
@@ -9875,6 +9904,7 @@ async function renderCountryDirectory(req, res, rawCountrySlug) {
         metaDescription: pageDesc,
         metaKeywords: trendsControl.buildTrendingSeoKeywords({ country: countryName, limit: 12, year: currentYear }),
         canonicalUrl: canonicalUrl,
+        ...(hasFilterQuery ? { noindex: true, robotsMeta: 'noindex, follow' } : {}),
         countrySlug: countrySlug,
         countryHeading: titleText,
         seoRouteContext: { country: countrySlug, page: reqPage },
@@ -11191,7 +11221,7 @@ app.use('/admin', (req, res) => {
 <h1>404 Not Found</h1>
 <p>The requested URL was not found on this server.</p>
 <hr>
-<address>APhim Server at ${req.headers.host || 'aphim.io.vn'}</address>
+<address>APhim Server at ${req.headers.host || 'aphim.store'}</address>
 </body>
 </html>`);
 });

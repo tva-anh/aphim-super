@@ -554,7 +554,7 @@ const ssrWatchLang = (typeof movie !== 'undefined' && movie && movie.lang) ? Str
 const ssrWatchEpText = (movie && (movie.type === 'single' || (movie.category && movie.category.some(c => (typeof c === 'string' ? c : (c.name || '')).toLowerCase().includes('chiếu rạp') || (typeof c === 'string' ? c : (c.name || '')).toLowerCase().includes('phim lẻ'))) || (movie.episode_total && String(movie.episode_total) === '1') || (movie.episode_current && String(movie.episode_current).toLowerCase().includes('full')))) ? 'Full' : ((movie && movie.episode_total && !isNaN(movie.episode_total) && Number(movie.episode_total) > 1) ? (movie.episode_total + ' Tập') : ((movie && movie.episode_current) ? movie.episode_current : 'Full'));
 const ssrWatchCats = (typeof movie !== 'undefined' && movie && Array.isArray(movie.category)) ? movie.category.filter(c => c && (typeof c === 'string' || c.name)) : [];
 const ssrWatchSynRaw = (typeof movie !== 'undefined' && movie && movie.content) ? String(movie.content).replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').replace(/\s{2,}/g, ' ').trim() : '';
-const ssrWatchSyn = ssrWatchSynRaw || ('Xem phim ' + ssrWatchName + ' bản Full HD Vietsub Thuyết minh tốc độ cao không giật lag tại APhim Super.');
+const ssrWatchSyn = ssrWatchSynRaw || ('Xem phim ' + ssrWatchName + ' bản Full HD Vietsub Thuyết minh tốc độ cao không giật lag tại APhim.');
 %>
 <span class="ap-watch-imdb-pill">
 <span>IMDb</span>
@@ -745,7 +745,7 @@ const fbWatchSchema = {
 {
 "@type": "VideoObject",
 "name": "Xem Phim " + watchNavTitle + " Vietsub Full HD",
-"description": watchNavSynopsis || ("Xem phim " + watchNavTitle + " Full HD Vietsub Thuyết minh tại APhim Super."),
+"description": watchNavSynopsis || ("Xem phim " + watchNavTitle + " Full HD Vietsub Thuyết minh tại APhim."),
 "thumbnailUrl": (typeof ogImage !== 'undefined' && ogImage) ? ogImage : "https://aphim.store/android-chrome-512x512.png",
 "uploadDate": String((typeof movie !== 'undefined' && movie && movie.year) ? movie.year : 2026) + "-01-01T00:00:00+07:00",
 "embedUrl": fbWatchUrl
@@ -820,11 +820,11 @@ TRƯỚC partials/footer để trình duyệt tải & thực thi trình phát ng
 không bị 13 script phụ ở footer (user-ui, gamification, telegram, catfish...) xếp hàng chặn. %>
 <script src="/js/watch-early-render.js?v=20261220novsmov1" defer></script>
 <script src="/js/hls.min.js?v=1.5.20" defer></script>
-<script src="/js/api.js?v=108" defer></script>
+<script src="/js/api.js?v=20261222seo1" defer></script>
 <script src="/js/user.js?v=101" defer></script>
 <script id="aphim-lottie-script" src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js" defer></script>
 <script>window.__APHIM_ASIA_HLS_PROXY__ = <%- JSON.stringify(typeof asiaHlsProxy !== 'undefined' ? asiaHlsProxy : '') %>; window.__APHIM_ASIA_HLS_TOKEN__ = <%- JSON.stringify(typeof asiaHlsToken !== 'undefined' ? asiaHlsToken : '') %>;</script>
-<script src="/js/watch.js?v=20261222admdef2" defer></script>
+<script src="/js/watch.js?v=20261222seo1" defer></script>
 <%- include('partials/footer', { _lottieIncluded: true }) %>
 <script src="/js/rating.js?v=100" defer></script>
 <script src="/js/tmdb-api.js?v=20261218cast1" defer></script>

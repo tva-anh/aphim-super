@@ -84,18 +84,18 @@ const pnModeStr = (typeof pnView !== 'undefined' && pnView) ? String(pnView) : '
 const pnDramaTitle = (typeof initialDrama !== 'undefined' && initialDrama && initialDrama.title) ? String(initialDrama.title).trim() : 'Phim Ngắn Chọn Lọc';
 let pnH1Text = (typeof pageTitle !== 'undefined' && pageTitle) ? String(pageTitle).trim() : '';
 if (pnModeStr === 'recommend') {
-pnH1Text = 'Đề Xuất & Bảng Xếp Hạng Phim Ngắn Hot Nhất 2026 | APhim Super';
+pnH1Text = 'Đề Xuất & Bảng Xếp Hạng Phim Ngắn Hot Nhất 2026 | APhim';
 } else if (!pnH1Text) {
 if (pnModeStr === 'search') {
-pnH1Text = 'Tìm Kiếm Phim Ngắn Hay Mới Nhất 2026 Vietsub Full HD | APhim Super';
+pnH1Text = 'Tìm Kiếm Phim Ngắn Hay Mới Nhất 2026 Vietsub Full HD | APhim';
 } else if (pnModeStr === 'library') {
-pnH1Text = 'Thư Viện Phim Ngắn Yêu Thích & Lịch Sử Xem | APhim Super';
+pnH1Text = 'Thư Viện Phim Ngắn Yêu Thích & Lịch Sử Xem | APhim';
 } else if (pnModeStr === 'player' || pnModeStr === 'watch') {
-pnH1Text = 'Xem Phim Ngắn ' + pnDramaTitle + ' Vietsub Full HD | APhim Super';
+pnH1Text = 'Xem Phim Ngắn ' + pnDramaTitle + ' Vietsub Full HD | APhim';
 } else if (pnModeStr === 'detail') {
-pnH1Text = pnDramaTitle + ' - Phim Ngắn Vietsub Trọn Bộ | APhim Super';
+pnH1Text = pnDramaTitle + ' - Phim Ngắn Vietsub Trọn Bộ | APhim';
 } else {
-pnH1Text = 'Phim Ngắn Hay Mới Nhất 2026 - Tuyển Tập Phim Ngắn Kịch Tính Vietsub Trọn Bộ | APhim Super';
+pnH1Text = 'Phim Ngắn Hay Mới Nhất 2026 - Tuyển Tập Phim Ngắn Kịch Tính Vietsub Trọn Bộ | APhim';
 }
 }
 %>
@@ -568,7 +568,7 @@ const safeRecObj = (typeof recDrama !== 'undefined' && recDrama) ? recDrama : nu
 const safeRecTitle = safeRecObj && safeRecObj.title ? String(safeRecObj.title).trim() : 'Phim Ngắn Đề Xuất Hot 2026';
 const safeRecEpsLabel = (safeRecObj && safeRecObj.totalEpisodes) ? (safeRecObj.totalEpisodes + ' tập') : 'Trọn bộ';
 const safeRecGenre = (safeRecObj && safeRecObj.genre) ? safeRecObj.genre : 'Phim Ngắn · Vietsub Full HD';
-const safeRecIntro = (safeRecObj && safeRecObj.intro) ? safeRecObj.intro : 'Thưởng thức tuyển tập phim ngắn kịch tính Vietsub Full HD cập nhật mới nhất 2026 trên APhim Super.';
+const safeRecIntro = (safeRecObj && safeRecObj.intro) ? safeRecObj.intro : 'Thưởng thức tuyển tập phim ngắn kịch tính Vietsub Full HD cập nhật mới nhất 2026 trên APhim.';
 const safeRecCounter = (safeRecObj && safeRecObj.totalEpisodes) ? ('1 / ' + safeRecObj.totalEpisodes) : '1 / 1';
 %>
 <div class="as-rec-info">
@@ -2286,7 +2286,7 @@ stroke-linejoin="round">
 const sbDrama = (typeof initialDrama !== 'undefined' && initialDrama) ? initialDrama : null;
 const sbTotal = (sbDrama && sbDrama.totalEpisodes) ? sbDrama.totalEpisodes : ((sbDrama && Array.isArray(sbDrama.episodes)) ? sbDrama.episodes.length : 0);
 const sbTitle = (sbDrama && sbDrama.title) ? sbDrama.title : 'Phim Ngắn Chọn Lọc';
-const sbDesc = (sbDrama && sbDrama.intro) ? sbDrama.intro : 'Thưởng thức phim ngắn Vietsub Full HD tốc độ cao tại APhim Super.';
+const sbDesc = (sbDrama && sbDrama.intro) ? sbDrama.intro : 'Thưởng thức phim ngắn Vietsub Full HD tốc độ cao tại APhim.';
 %>
 <div class="as-sidebar-ep-counter-row">
 <span id="asSidebarEpCounter"><%= sbTotal > 0 ? ('Tập 1 / ' + sbTotal) : 'Tập 1' %></span>
@@ -2526,7 +2526,7 @@ const pnFallbackGraph = {
 },
 {
 "@type": "CollectionPage",
-"name": (typeof title !== 'undefined' && title) ? title : "Phim Ngắn Hot Mới Nhất 2026 - APhim Super",
+"name": (typeof title !== 'undefined' && title) ? title : "Phim Ngắn Hot Mới Nhất 2026 - APhim",
 "url": pnCurrUrl,
 "mainEntity": {
 "@type": "ItemList",

@@ -1136,31 +1136,20 @@ class MovieAPI {
 
     // --- SEO Utilities ---
     // Inject Canonical Tag to fix Google Search Console Duplicate Errors
-    // Inject Canonical Tag to fix Google Search Console Duplicate Errors
+    // Inject Canonical Tag to preserve SSR canonical and avoid duplicate URLs
     injectCanonical() {
         try {
-            const url = new URL(window.location.href);
-            // Remove common tracking parameters that cause duplicate content issues
-            const paramsToRemove = ['fbclid', 'gclid', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
-            paramsToRemove.forEach(param => url.searchParams.delete(param));
-            
-            // Treat page=1 as identical to base URL
-            if (url.searchParams.get('page') === '1') {
-                url.searchParams.delete('page');
-            }
-            
-            // SEO FIX: If on watch page, point canonical back to /phim/:slug
-            if (url.pathname.includes('watch.html') || url.pathname.includes('/xem-phim/')) {
-                const slug = url.searchParams.get('slug') || (url.pathname.includes('/xem-phim/') ? url.pathname.split('/xem-phim/')[1]?.split('/')[0] : '');
-                if (slug) {
-                    url.pathname = `/phim/${slug}`;
-                    url.search = '';
-                }
-            }
-            
-            const canonicalUrl = url.toString().split('#')[0]; // Remove hash fragment
-
             let link = document.querySelector("link[rel='canonical']");
+            const existingHref = link ? (link.getAttribute('href') || '').trim() : '';
+            // Preserve valid SSR canonical (including /xem-phim/:slug/full and /xem-phim/:slug/tap-N)
+            if (existingHref && /^https:\/\/aphim\.store(\/|$)/i.test(existingHref)) {
+                return;
+            }
+
+            const url = new URL(window.location.href);
+            const cleanPathname = (url.pathname || '/').replace(/\/+$/, '') || '/';
+            const canonicalUrl = `https://aphim.store${cleanPathname}`;
+
             if (!link) {
                 link = document.createElement('link');
                 link.setAttribute('rel', 'canonical');

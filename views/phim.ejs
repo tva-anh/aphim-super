@@ -325,7 +325,7 @@ if (snMatch) { s0 = snMatch; catSlug = '-song-ngu'; }
 }
 if (s0 && s0.server_data && s0.server_data.length > 0) {
 const ep0 = s0.server_data[0];
-epClean = String(ep0.slug || '1').replace(/^tap-/, '').replace(/-song-ngu$/, '');
+epClean = String(ep0.slug || '1').replace(/^tap-/i, '').replace(/-song-ngu$/i, '').replace(/^0+(\d)/, '$1') || '1';
 if (!catSlug) {
 const sName = (s0.original_server_name || s0.server_name || '').toLowerCase();
 if (sName.includes('thuyết minh') || sName.includes('thuyet minh')) catSlug = '-thuyet-minh';
@@ -336,7 +336,9 @@ else if (sName.includes('lồng tiếng') || sName.includes('long tieng')) catSl
 if (isSingle) {
 directWatchUrl = `/xem-phim/${movie.slug}/full${catSlug}`;
 } else {
-directWatchUrl = `/xem-phim/${movie.slug}/tap-${epClean || '1'}${catSlug}`;
+directWatchUrl = (epClean.toLowerCase() === 'full')
+? `/xem-phim/${movie.slug}/full${catSlug}`
+: `/xem-phim/${movie.slug}/tap-${epClean || '1'}${catSlug}`;
 }
 }
 %>
@@ -474,7 +476,7 @@ style="max-height: 260px; -webkit-overflow-scrolling: touch; touch-action: pan-y
 id="episodes-mobile">
 <% if (typeof episodes !== 'undefined' && Array.isArray(episodes) && episodes[0] && Array.isArray(episodes[0].server_data)) { %>
 <% episodes[0].server_data.slice(0, 50).forEach(function(ep) {
-const rawEpSlug = String(ep.slug || '1').replace(/^tap-0*/i, '');
+const rawEpSlug = String(ep.slug || '1').replace(/^tap-/i, '').replace(/-song-ngu$/i, '').replace(/^0+(\d)/, '$1') || '1';
 const isSingleEp = (rawEpSlug.toLowerCase() === 'full' || (typeof movie !== 'undefined' && movie && movie.type === 'single'));
 const epHref = isSingleEp ? `/xem-phim/${slug}/full` : `/xem-phim/${slug}/tap-${rawEpSlug}`;
 %>
@@ -567,7 +569,7 @@ const optRelImg = (typeof __aphimSsrThumbUrl === 'function') ? (__aphimSsrThumbU
 <h2 class="text-lg font-bold text-white mb-2.5">Nội dung phim</h2>
 <div id="movie-content"
 class="ap-synopsis-clamped text-gray-300 leading-relaxed text-sm md:text-[14.5px] font-light text-justify px-0 break-words">
-<%= (typeof movie !== 'undefined' && movie && movie.content) ? String(movie.content).replace(/<[^>]+>/g, '').replace(/&mdash;|&ndash;|&#8212;|&#8211;/gi, '-').replace(/[\u2013\u2014\u2015]/g, '-').trim() : 'Xem phim chất lượng cao Full HD Vietsub Thuyết minh miễn phí tại APhim Super.' %>
+<%= (typeof movie !== 'undefined' && movie && movie.content) ? String(movie.content).replace(/<[^>]+>/g, '').replace(/&mdash;|&ndash;|&#8212;|&#8211;/gi, '-').replace(/[\u2013\u2014\u2015]/g, '-').trim() : 'Xem phim chất lượng cao Full HD Vietsub Thuyết minh miễn phí tại APhim.' %>
 </div>
 <button id="movie-content-toggle" type="button" onclick="toggleMobileSynopsis()"
 class="ap-synopsis-toggle-btn lg:hidden" style="display: none;">
@@ -626,7 +628,7 @@ if (cSlug && cName) { %>
 <% } }); %>
 <% if (typeof episodes !== 'undefined' && Array.isArray(episodes) && episodes[0] && Array.isArray(episodes[0].server_data)) { %>
 <% episodes[0].server_data.slice(0, 30).forEach(function(ep) {
-const rawEpSlug = String(ep.slug || '1').replace(/^tap-0*/i, '');
+const rawEpSlug = String(ep.slug || '1').replace(/^tap-/i, '').replace(/-song-ngu$/i, '').replace(/^0+(\d)/, '$1') || '1';
 const isSingleEp = (rawEpSlug.toLowerCase() === 'full' || (ssrMetaMovie && ssrMetaMovie.type === 'single'));
 const epHref = isSingleEp ? `/xem-phim/${slug}/full` : `/xem-phim/${slug}/tap-${rawEpSlug}`;
 %>
@@ -680,7 +682,7 @@ luận...</div>
 <%- include('partials/footer') %>
 <script src="/js/image-optimization.js?v=200" defer></script>
 <script src="/js/seo-optimizer.js?v=100" defer></script>
-<script src="/js/api.js?v=108" defer></script>
+<script src="/js/api.js?v=20261222seo1" defer></script>
 <script src="/js/premium-ad-blocker.js?v=99" defer></script>
 <script src="/js/user.js?v=99" defer></script>
 <script src="/js/rating.js?v=99" defer></script>
@@ -706,7 +708,7 @@ window.__SSR_IS_BILINGUAL__ = <%- JSON.stringify(Boolean(ssrDetailHasBilingualSe
 window.__WATCH_ASSETS__ = <%- JSON.stringify(typeof watchAssetVersions !== 'undefined' && watchAssetVersions ? watchAssetVersions : { watchCss: '20261218ui3', watchJs: '20261218audio1', hlsJs: '1.5.20', earlyJs: '20261217p1' }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
 </script>
 <script src="/js/phim-detail-ui.js?v=20261217t1" defer></script>
-<script src="/js/movie-detail.js?v=20261221canon1" defer></script>
+<script src="/js/movie-detail.js?v=20261222seo1" defer></script>
 <!-- ====== MOBILE SWIPE GUARD ====== -->
 </body>
 </html>

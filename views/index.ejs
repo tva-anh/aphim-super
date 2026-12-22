@@ -148,7 +148,7 @@ let rawBgImg1 = ssrHero1 ? (ssrHero1.rawImageUrl || ssrHero1.imageUrl || ssrHero
 ssrHero1.thumbUrl || ssrHero1.poster_url || ssrHero1.posterUrl) : '';
 rawBgImg1 = _optDesktopHeroUrl(rawBgImg1);
 const ssrSlug1 = ssrHero1 ? (ssrHero1.movieSlug || ssrHero1.slug || '') : '';
-const ssrTitle1 = ssrHero1 ? (ssrHero1.name || 'APhim Super') : '';
+const ssrTitle1 = ssrHero1 ? (ssrHero1.name || 'APhim') : '';
 const ssrLogo = ssrHero0 ? (ssrHero0.logoUrl || '') :
 'https://image.tmdb.org/t/p/w500/uyABqIMLGBYCrLkeIrt6k7WEaK2.png';
 const ssrTitle = ssrHero0 ? (ssrHero0.name || 'Nhất Âu Xuân') : 'Nhất Âu Xuân';
@@ -179,7 +179,7 @@ window.__INITIAL_MOBILE_3D_AUTOSLIDE__ = <%- JSON.stringify(typeof mobileShowcas
 </script>
 <h1 class="sr-only"
 style="position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;">
-APhim Super - Xem Phim Online Miễn Phí Full HD Vietsub Song Ngữ Mới Nhất 2026</h1>
+APhim - Xem Phim Online Miễn Phí Full HD Vietsub Song Ngữ Mới Nhất 2026</h1>
 <section id="desktopHeroShowcase" class="desktop-hero-showcase relative w-full select-none hidden lg:block">
 <!-- Background Image & Clean Vignettes (Zero Foggy Overlay, Dual-Layer 60fps Cinema Transitions) -->
 <div class="hero-bg-holder absolute inset-0 z-0 overflow-hidden">
@@ -1621,25 +1621,15 @@ const hideMobile = idx >= 10 ? 'kw-hide-mobile' : '';
 <a href="/quoc-gia/viet-nam" title="Phim Việt Nam chiếu rạp mới nhất" class="trending-kw-tag kw-hide-mobile">Phim Việt Nam</a>
 </div>
 <p class="trending-kw-summary">
-APhim Super tổng hợp phim mới 2026 Vietsub Full HD, phim Thuyết Minh, phim Song Ngữ Anh - Việt - Hàn - Trung, phim Chiếu Rạp, Phim Bộ và Phim Lẻ cập nhật tốc độ cao mỗi ngày.
+APhim tổng hợp phim mới 2026 Vietsub Full HD, phim Thuyết Minh, phim Song Ngữ Anh - Việt - Hàn - Trung, phim Chiếu Rạp, Phim Bộ và Phim Lẻ cập nhật tốc độ cao mỗi ngày.
 </p>
 </section>
-<%
-const homeBreadcrumb = {
-"@context": "https://schema.org",
-"@type": "BreadcrumbList",
-"itemListElement": [
-{ "@type": "ListItem", "position": 1, "name": "Trang Chủ APhim Super", "item": "https://aphim.store/" }
-]
-};
-%>
-<script type="application/ld+json"><%- JSON.stringify(homeBreadcrumb).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026') %></script>
 <% if (typeof schemaData === 'undefined' || !schemaData) {
 const homeHeroPool = (ssrHeroList && ssrHeroList.length > 0) ? ssrHeroList : (_mobileList || []);
 const homeItemListSchema = {
 "@context": "https://schema.org",
 "@type": "ItemList",
-"name": "Phim Mới Nổi Bật 2026 - APhim Super",
+"name": "Phim Mới Nổi Bật 2026 - APhim",
 "numberOfItems": homeHeroPool.length,
 "itemListElement": homeHeroPool.slice(0, 12).map((m, idx) => ({
 "@type": "ListItem",

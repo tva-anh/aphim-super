@@ -69,6 +69,7 @@
 %>
 <link rel="preconnect" href="https://vtvgolive-sctvdrm.vtvdigital.vn" crossorigin>
 <link rel="stylesheet" href="/css/live-tv.css?v=<%= _tvAssetVer %>" />
+<style>html.light-mode h2.tv-now-title{margin:0!important;font-size:17px!important;font-weight:800!important;line-height:1.22!important;color:var(--tv-text-primary)!important;letter-spacing:-0.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:1023px){html.light-mode h2.tv-now-title{font-size:15px!important}}</style>
 <% if (typeof initialGlowColor !== 'undefined' && initialGlowColor) { %>
 <style>:root{--tv-active-glow:<%= _escapeXml(initialGlowColor) %>;}</style>
 <% } %>
@@ -88,6 +89,12 @@
 
 <main id="tvMainContainer" class="tv-page-root app-container">
   <div class="tv-ambient-aura" aria-hidden="true"></div>
+  <%
+    const _tvH1Text = (typeof isChannelDeepLink !== 'undefined' && isChannelDeepLink && _initialChannel && _initialChannel.name)
+      ? ('Xem Trực Tiếp ' + _initialChannel.name + ' - Xem TV Trực Tuyến Miễn Phí')
+      : 'Xem TV Trực Tuyến HD Miễn Phí';
+  %>
+  <h1 class="sr-only" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;"><%= _tvH1Text %></h1>
 
   <% if (_isNotFound) { %>
   <div id="tvNotFoundBanner" class="tv-notfound-banner" role="alert">
@@ -396,7 +403,7 @@
             <div id="tvNowBadge" class="tv-now-badge-slot"><%- _renderLogo(_initialChannel, 'hud') %></div>
             <div class="tv-now-text">
               <div class="tv-now-title-row">
-                <h1 id="tvNowName" class="tv-now-title"><%= _initialChannel.name %></h1>
+                <h2 id="tvNowName" class="tv-now-title"><%= _initialChannel.name %></h2>
               </div>
               <div class="tv-now-sub-row">
                 <span class="tv-now-live-inline"><i class="tv-live-dot-xs" aria-hidden="true"></i>Trực tiếp</span>

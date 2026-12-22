@@ -1516,7 +1516,7 @@ router.post('/forgot-password', forgotLimiter, async (req, res) => {
         const { email } = req.body;
         if (!email) return res.status(400).json({ success: false, message: 'Vui lòng nhập email.' });
 
-        const TRUSTED_RESET_ORIGINS = ['https://aphim.store', 'https://www.aphim.store', 'https://aphim.io.vn', 'https://www.aphim.io.vn', 'http://localhost:3005'];
+        const TRUSTED_RESET_ORIGINS = ['https://aphim.store', 'https://www.aphim.store', 'http://localhost:3005'];
         const rawOrigin = String(req.get('origin') || process.env.SITE_URL || 'https://aphim.store').replace(/\/+$/, '');
         const cleanOrigin = TRUSTED_RESET_ORIGINS.includes(rawOrigin) ? rawOrigin : (process.env.SITE_URL || 'https://aphim.store').replace(/\/+$/, '');
         const redirectTo = `${cleanOrigin}/reset-password`;

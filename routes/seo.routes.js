@@ -9,6 +9,7 @@ const router = express.Router();
 const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { getBilingualSitemapEntries, normalizeSlug } = require('../lib/bilingual-sitemap');
 
 const BASE_URL = (process.env.BASE_URL || 'https://aphim.store').replace(/\/+$/, '');
@@ -17,7 +18,7 @@ const SITEMAP_CATALOG_FILE = path.join(__dirname, '../data/sitemap-catalog.json'
 const BILINGUAL_CATALOG_FILE = path.join(__dirname, '../data/bilingual_catalog.json');
 const SITEMAP_REFRESH_INTERVAL = 2 * 60 * 60 * 1000; // 2 tiếng làm mới cache ngầm (Stale-While-Revalidate)
 const MAX_URLS_PER_SITEMAP = 2500;
-const SITEMAP_SCHEMA_VERSION = 4; // v4: Sharded 2,500 URLs/file + Clean Directory Paths + Topics/Years
+const SITEMAP_SCHEMA_VERSION = 6; // v5: Sharded 2,500 URLs/file + embedded thumb images + deduplicated index + hash-stable lastmod + live phim-ngan
 
 // Bộ nhớ đệm Sitemaps Đa Tầng (RAM + Disk Cache)
 function createEmptySitemapCache() {
@@ -34,8 +35,11 @@ function createEmptySitemapCache() {
         imagesShards: [],
         reels: null,
         phimNgan: null,
+        phimNganLastmod: null,
         rssMovies: [],
         stats: null,
+        sectionHashes: {},
+        sectionLastmods: {},
         lastFetched: 0,
         lastFetchedPhimNgan: 0
     };
@@ -209,6 +213,57 @@ function getFileMtimeIsoDate(filePath, fallback = '2026-10-16') {
         }
     } catch (_) {}
     return fallback;
+}
+
+function hashContent(content) {
+    return crypto.createHash('sha1').update(String(content || '')).digest('hex');
+}
+
+function resolveStableLastmod(sectionKey, fingerprint, initialDate, prevCache, changedDate) {
+    const hash = hashContent(fingerprint);
+    const prevHash = prevCache?.sectionHashes?.[sectionKey];
+    const prevDate = prevCache?.sectionLastmods?.[sectionKey];
+    if (prevHash && prevHash === hash && prevDate) {
+        return { hash, lastmod: prevDate };
+    }
+    if (prevHash && prevHash !== hash) {
+        return { hash, lastmod: changedDate };
+    }
+    return { hash, lastmod: initialDate };
+}
+
+let _phimNganDateCache = { mtimeMs: 0, path: '', date: '' };
+function getPhimNganLatestDate(fallbackDate) {
+    const indexPath = path.join(__dirname, '../data/phim_ngan_index.json');
+    const seedsPath = path.join(__dirname, '../data/phim_ngan_seeds.json');
+    const activeDataPath = fs.existsSync(indexPath) ? indexPath : (fs.existsSync(seedsPath) ? seedsPath : '');
+    if (!activeDataPath) {
+        return getFileMtimeIsoDate(path.join(__dirname, '../public/sitemap-phim-ngan.xml'), fallbackDate);
+    }
+    try {
+        const stat = fs.statSync(activeDataPath);
+        if (_phimNganDateCache.path === activeDataPath && _phimNganDateCache.mtimeMs === stat.mtimeMs && _phimNganDateCache.date) {
+            return _phimNganDateCache.date;
+        }
+        let date = stat.mtime ? stat.mtime.toISOString().split('T')[0] : fallbackDate;
+        if (activeDataPath === indexPath) {
+            try {
+                const raw = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
+                let maxDate = safeIsoDate(raw?.updatedAt || raw?.updated_at, '');
+                if (Array.isArray(raw?.catalog)) {
+                    for (const item of raw.catalog) {
+                        const d = safeIsoDate(item?.updatedAt || item?.updated_at, '');
+                        if (d && d > maxDate) maxDate = d;
+                    }
+                }
+                if (maxDate) date = maxDate;
+            } catch (_) {}
+        }
+        _phimNganDateCache = { mtimeMs: stat.mtimeMs, path: activeDataPath, date };
+        return date;
+    } catch (_) {
+        return fallbackDate;
+    }
 }
 
 function resolveSitemapImageUrl(rawUrl) {
@@ -617,15 +672,24 @@ function buildShardedUrlsetXml(entries, options = {}) {
  */
 function buildSitemapsFromMovies(movies, options = {}) {
     const todayIso = getVietnamIsoNow();
-    const todayDate = new Date().toISOString().split('T')[0];
+    const todayDate = safeIsoDate(todayIso, new Date().toISOString().split('T')[0]);
     const catalogDate = getFileMtimeIsoDate(SITEMAP_CATALOG_FILE, todayDate);
+    const prevCache = options.prevCache || sitemapCache || null;
+    const sectionHashes = {};
+    const sectionLastmods = {};
+
+    let latestMovieDate = catalogDate;
+    for (const m of movies) {
+        const d = safeIsoDate(m?.modified, '');
+        if (d && d > latestMovieDate) latestMovieDate = d;
+    }
 
     const singleMovies = movies.filter(m => m.isSingle === true);
     const seriesAndOtherMovies = movies.filter(m => m.isSingle !== true);
     const confirmedSeriesMovies = movies.filter(m => m.isSingle === false);
 
     // 1. MAIN STATIC & CLEAN LIST HUBS SITEMAP (/sitemap-main.xml)
-    // 100% Clean Directory URLs — ZERO query-string URLs, ZERO 301 routes
+    // 100% Clean Directory URLs — ZERO query-string URLs, ZERO 301 routes, ZERO duplicate /tat-ca
     const staticRoutes = [
         { loc: `${BASE_URL}/`, priority: '1.0', changefreq: 'always' },
         { loc: `${BASE_URL}/phim-moi-cap-nhat`, priority: '0.95', changefreq: 'always' },
@@ -644,10 +708,6 @@ function buildSitemapsFromMovies(movies, options = {}) {
         { loc: `${BASE_URL}/phim-sap-chieu`, priority: '0.85', changefreq: 'daily' },
         { loc: `${BASE_URL}/az-list`, priority: '0.85', changefreq: 'daily' },
         { loc: `${BASE_URL}/danh-sach`, priority: '0.85', changefreq: 'daily' },
-        { loc: `${BASE_URL}/tat-ca`, priority: '0.85', changefreq: 'daily' },
-        { loc: `${BASE_URL}/phim-ngan`, priority: '0.95', changefreq: 'always' },
-        { loc: `${BASE_URL}/phim-ngan/de-xuat`, priority: '0.90', changefreq: 'daily' },
-        { loc: `${BASE_URL}/reels`, priority: '0.90', changefreq: 'always' },
         { loc: `${BASE_URL}/xem-tv`, priority: '0.92', changefreq: 'always' },
         { loc: `${BASE_URL}/tai-app`, priority: '0.85', changefreq: 'weekly' },
         { loc: `${BASE_URL}/hoi-dap`, priority: '0.5', changefreq: 'weekly' },
@@ -657,40 +717,54 @@ function buildSitemapsFromMovies(movies, options = {}) {
         { loc: `${BASE_URL}/dieu-khoan-su-dung`, priority: '0.3', changefreq: 'monthly' }
     ];
 
-    const mainParts = [
-        '<?xml version="1.0" encoding="UTF-8"?>\n',
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-    ];
-    for (const r of staticRoutes) {
-        mainParts.push(
-            `  <url>\n` +
-            `    <loc>${escapeXmlRaw(r.loc)}</loc>\n` +
-            `    <lastmod>${todayIso}</lastmod>\n` +
-            `    <changefreq>${r.changefreq}</changefreq>\n` +
-            `    <priority>${r.priority}</priority>\n` +
-            `  </url>\n`
-        );
-    }
+    let liveTvRoutes = [];
     try {
         const liveTvService = require('../lib/liveTv.service');
         const liveChannels = liveTvService.getEnabledChannels();
         for (const ch of liveChannels) {
             if (!ch || !ch.slug) continue;
-            mainParts.push(
-                `  <url>\n` +
-                `    <loc>${escapeXmlRaw(`${BASE_URL}/xem-tv/${encodeURIComponent(ch.slug)}`)}</loc>\n` +
-                `    <lastmod>${todayIso}</lastmod>\n` +
-                `    <changefreq>daily</changefreq>\n` +
-                `    <priority>${ch.featured ? '0.88' : '0.82'}</priority>\n` +
-                `  </url>\n`
-            );
+            liveTvRoutes.push({
+                loc: `${BASE_URL}/xem-tv/${encodeURIComponent(ch.slug)}`,
+                priority: ch.featured ? '0.88' : '0.82',
+                changefreq: 'daily'
+            });
         }
     } catch (_) {}
+
+    const allMainRoutes = [...staticRoutes, ...liveTvRoutes];
+    const mainMeta = resolveStableLastmod('main', JSON.stringify(allMainRoutes), latestMovieDate, prevCache, todayDate);
+    sectionHashes.main = mainMeta.hash;
+    sectionLastmods.main = mainMeta.lastmod;
+
+    const mainParts = [
+        '<?xml version="1.0" encoding="UTF-8"?>\n',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    ];
+    for (const r of allMainRoutes) {
+        mainParts.push(
+            `  <url>\n` +
+            `    <loc>${escapeXmlRaw(r.loc)}</loc>\n` +
+            `    <lastmod>${mainMeta.lastmod}</lastmod>\n` +
+            `    <changefreq>${r.changefreq}</changefreq>\n` +
+            `    <priority>${r.priority}</priority>\n` +
+            `  </url>\n`
+        );
+    }
     mainParts.push('</urlset>');
     const mainXml = mainParts.join('');
 
     // 2. CLEAN TAXONOMY SITEMAP (/sitemap-categories.xml):
     // /the-loai + /the-loai/:slug, /quoc-gia + /quoc-gia/:slug, /nam-phat-hanh + /nam-phat-hanh/2027..2010
+    const catMeta = resolveStableLastmod(
+        'categories',
+        JSON.stringify({ CATEGORIES, COUNTRIES, RELEASE_YEARS }),
+        catalogDate,
+        prevCache,
+        todayDate
+    );
+    sectionHashes.categories = catMeta.hash;
+    sectionLastmods.categories = catMeta.lastmod;
+
     const catParts = [
         '<?xml version="1.0" encoding="UTF-8"?>\n',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
@@ -699,7 +773,7 @@ function buildSitemapsFromMovies(movies, options = {}) {
         catParts.push(
             `  <url>\n` +
             `    <loc>${escapeXmlRaw(`${BASE_URL}${urlPath}`)}</loc>\n` +
-            `    <lastmod>${todayIso}</lastmod>\n` +
+            `    <lastmod>${catMeta.lastmod}</lastmod>\n` +
             `    <changefreq>${changefreq}</changefreq>\n` +
             `    <priority>${priority}</priority>\n` +
             `  </url>\n`
@@ -726,12 +800,16 @@ function buildSitemapsFromMovies(movies, options = {}) {
     const catXml = catParts.join('');
 
     // 3. VIRAL TOPIC HUBS SITEMAP (/sitemap-topics.xml): /chu-de + exact 12 /chu-de/:slug
+    const topicsMeta = resolveStableLastmod('topics', JSON.stringify(VIRAL_TOPICS), catalogDate, prevCache, todayDate);
+    sectionHashes.topics = topicsMeta.hash;
+    sectionLastmods.topics = topicsMeta.lastmod;
+
     const topicParts = [
         '<?xml version="1.0" encoding="UTF-8"?>\n',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n',
         `  <url>\n` +
         `    <loc>${escapeXmlRaw(`${BASE_URL}/chu-de`)}</loc>\n` +
-        `    <lastmod>${todayIso}</lastmod>\n` +
+        `    <lastmod>${topicsMeta.lastmod}</lastmod>\n` +
         `    <changefreq>daily</changefreq>\n` +
         `    <priority>0.90</priority>\n` +
         `  </url>\n`
@@ -740,7 +818,7 @@ function buildSitemapsFromMovies(movies, options = {}) {
         topicParts.push(
             `  <url>\n` +
             `    <loc>${escapeXmlRaw(`${BASE_URL}/chu-de/${encodeURIComponent(topicSlug)}`)}</loc>\n` +
-            `    <lastmod>${todayIso}</lastmod>\n` +
+            `    <lastmod>${topicsMeta.lastmod}</lastmod>\n` +
             `    <changefreq>daily</changefreq>\n` +
             `    <priority>0.88</priority>\n` +
             `  </url>\n`
@@ -767,6 +845,13 @@ function buildSitemapsFromMovies(movies, options = {}) {
                 `    <image:image>\n` +
                 `      <image:loc>${escapeXmlRaw(imgUrl)}</image:loc>\n` +
                 `      <image:title>Phim Lẻ ${escapeXml(m.name)} Full HD Vietsub - APhim</image:title>\n` +
+                `    </image:image>\n`;
+        }
+        if (m.thumb_url && m.thumb_url !== imgUrl) {
+            detailXml +=
+                `    <image:image>\n` +
+                `      <image:loc>${escapeXmlRaw(m.thumb_url)}</image:loc>\n` +
+                `      <image:title>Ảnh thumbnail phim ${escapeXml(m.name)} - APhim</image:title>\n` +
                 `    </image:image>\n`;
         }
         detailXml += `  </url>\n`;
@@ -833,6 +918,13 @@ function buildSitemapsFromMovies(movies, options = {}) {
                 `    <image:image>\n` +
                 `      <image:loc>${escapeXmlRaw(imgUrl)}</image:loc>\n` +
                 `      <image:title>Phim Bộ ${escapeXml(m.name)} Trọn Bộ Full HD - APhim</image:title>\n` +
+                `    </image:image>\n`;
+        }
+        if (m.thumb_url && m.thumb_url !== imgUrl) {
+            detailXml +=
+                `    <image:image>\n` +
+                `      <image:loc>${escapeXmlRaw(m.thumb_url)}</image:loc>\n` +
+                `      <image:title>Ảnh thumbnail phim ${escapeXml(m.name)} - APhim</image:title>\n` +
                 `    </image:image>\n`;
         }
         detailXml += `  </url>\n`;
@@ -1015,40 +1107,11 @@ function buildSitemapsFromMovies(movies, options = {}) {
     }).shards[0];
 
     // 9. REELS & REVIEW VIDEO SITEMAP (/sitemap-reels.xml) — Chuẩn Google Video XML
-    const reelsParts = [
-        '<?xml version="1.0" encoding="UTF-8"?>\n',
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n',
-        `  <url>\n` +
-        `    <loc>${escapeXmlRaw(`${BASE_URL}/reels`)}</loc>\n` +
-        `    <lastmod>${todayIso}</lastmod>\n` +
-        `    <changefreq>always</changefreq>\n` +
-        `    <priority>0.95</priority>\n` +
-        `  </url>\n`
-    ];
-
     const REELS_GENRES = ['hanh-dong', 'tinh-cam', 'co-trang', 'kinh-di', 'hai-huoc', 'vien-tuong', 'tam-ly', 'vo-thuat', 'hoat-hinh'];
-    for (const g of REELS_GENRES) {
-        reelsParts.push(
-            `  <url>\n` +
-            `    <loc>${escapeXmlRaw(`${BASE_URL}/reels/chu-de/${encodeURIComponent(g)}`)}</loc>\n` +
-            `    <lastmod>${todayIso}</lastmod>\n` +
-            `    <changefreq>daily</changefreq>\n` +
-            `    <priority>0.85</priority>\n` +
-            `  </url>\n`
-        );
-    }
-
     const REELS_COUNTRIES = ['viet-nam', 'han-quoc', 'trung-quoc', 'au-my', 'thai-lan', 'nhat-ban'];
-    for (const c of REELS_COUNTRIES) {
-        reelsParts.push(
-            `  <url>\n` +
-            `    <loc>${escapeXmlRaw(`${BASE_URL}/reels/quoc-gia/${encodeURIComponent(c)}`)}</loc>\n` +
-            `    <lastmod>${todayIso}</lastmod>\n` +
-            `    <changefreq>daily</changefreq>\n` +
-            `    <priority>0.85</priority>\n` +
-            `  </url>\n`
-        );
-    }
+    const reelsSeedsDate = getFileMtimeIsoDate(path.join(__dirname, '../lib/reels.seeds.js'), catalogDate);
+    const reelItems = [];
+    let maxReelSeedDate = reelsSeedsDate;
 
     try {
         const { CURATED_REVIEWS, CURATED_REELS } = require('../lib/reels.seeds');
@@ -1061,65 +1124,116 @@ function buildSitemapsFromMovies(movies, options = {}) {
             seenReelSlugs.add(slug);
 
             const rawTitle = decodeCommonEntities(seed.title || seed.movieTitle || 'Review Phim');
-            const title = escapeXml(rawTitle);
-            const desc = escapeXml(seed.desc || `Xem video review phim ${rawTitle} tóm tắt trọn bộ Full HD Vietsub tại APhim.`);
+            const desc = seed.desc || `Xem video review phim ${rawTitle} tóm tắt trọn bộ Full HD Vietsub tại APhim.`;
             let thumb = seed.poster || seed.thumb || (seed.yt ? `https://i.ytimg.com/vi/${seed.yt}/hqdefault.jpg` : `${BASE_URL}/android-chrome-512x512.png`);
             if (thumb && !thumb.startsWith('http')) {
                 thumb = `${BASE_URL}${thumb.startsWith('/') ? '' : '/'}${thumb}`;
             }
             const duration = seed.tab === 'reel' ? '60' : '900';
             const viewCount = parseInt(String(seed.views || '120000').replace(/[^0-9]/g, ''), 10) || 120000;
-            const pubDate = safeIsoDate(seed.updated_at || seed.publishedAt, catalogDate);
+            const pubDate = safeIsoDate(seed.updated_at || seed.publishedAt, reelsSeedsDate);
+            if (pubDate && pubDate > maxReelSeedDate) maxReelSeedDate = pubDate;
 
-            let urlXml =
-                `  <url>\n` +
-                `    <loc>${escapeXmlRaw(`${BASE_URL}/reels/review/${encodeURIComponent(slug)}`)}</loc>\n` +
-                `    <lastmod>${pubDate}</lastmod>\n` +
-                `    <changefreq>weekly</changefreq>\n` +
-                `    <priority>0.9</priority>\n`;
-            if (seed.yt) {
-                urlXml +=
-                    `    <video:video>\n` +
-                    `      <video:thumbnail_loc>${escapeXmlRaw(thumb)}</video:thumbnail_loc>\n` +
-                    `      <video:title>Review Phim ${title} (${escapeXml(seed.year || '2026')}) - Tóm Tắt Trọn Bộ</video:title>\n` +
-                    `      <video:description>${desc}</video:description>\n` +
-                    `      <video:player_loc allow_embed="yes" autoplay="ap=1">${escapeXmlRaw(`https://www.youtube-nocookie.com/embed/${encodeURIComponent(seed.yt)}`)}</video:player_loc>\n` +
-                    `      <video:duration>${duration}</video:duration>\n` +
-                    `      <video:publication_date>${pubDate}</video:publication_date>\n` +
-                    `      <video:view_count>${viewCount}</video:view_count>\n` +
-                    `      <video:family_friendly>yes</video:family_friendly>\n` +
-                    `      <video:live>no</video:live>\n` +
-                    `      <video:uploader info="${escapeXmlRaw(`${BASE_URL}/`)}">APhim</video:uploader>\n` +
-                    `    </video:video>\n`;
-            }
-            urlXml += `  </url>\n`;
-            reelsParts.push(urlXml);
+            reelItems.push({ slug, rawTitle, desc, thumb, duration, viewCount, pubDate, yt: seed.yt || '', year: seed.year || '2026' });
         }
     } catch (e) {
         console.warn('[SEO Sitemap] Không thể nạp reels.seeds:', e.message);
+    }
+
+    const reelsMeta = resolveStableLastmod(
+        'reels',
+        JSON.stringify({ REELS_GENRES, REELS_COUNTRIES, items: reelItems }),
+        maxReelSeedDate,
+        prevCache,
+        todayDate
+    );
+    sectionHashes.reels = reelsMeta.hash;
+    sectionLastmods.reels = reelsMeta.lastmod;
+    const reelsIndexLastmod = reelsMeta.lastmod > maxReelSeedDate ? reelsMeta.lastmod : maxReelSeedDate;
+
+    const reelsParts = [
+        '<?xml version="1.0" encoding="UTF-8"?>\n',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n',
+        `  <url>\n` +
+        `    <loc>${escapeXmlRaw(`${BASE_URL}/reels`)}</loc>\n` +
+        `    <lastmod>${reelsMeta.lastmod}</lastmod>\n` +
+        `    <changefreq>always</changefreq>\n` +
+        `    <priority>0.95</priority>\n` +
+        `  </url>\n`
+    ];
+
+    for (const g of REELS_GENRES) {
+        reelsParts.push(
+            `  <url>\n` +
+            `    <loc>${escapeXmlRaw(`${BASE_URL}/reels/chu-de/${encodeURIComponent(g)}`)}</loc>\n` +
+            `    <lastmod>${reelsMeta.lastmod}</lastmod>\n` +
+            `    <changefreq>daily</changefreq>\n` +
+            `    <priority>0.85</priority>\n` +
+            `  </url>\n`
+        );
+    }
+
+    for (const c of REELS_COUNTRIES) {
+        reelsParts.push(
+            `  <url>\n` +
+            `    <loc>${escapeXmlRaw(`${BASE_URL}/reels/quoc-gia/${encodeURIComponent(c)}`)}</loc>\n` +
+            `    <lastmod>${reelsMeta.lastmod}</lastmod>\n` +
+            `    <changefreq>daily</changefreq>\n` +
+            `    <priority>0.85</priority>\n` +
+            `  </url>\n`
+        );
+    }
+
+    for (const item of reelItems) {
+        const title = escapeXml(item.rawTitle);
+        const desc = escapeXml(item.desc);
+        let urlXml =
+            `  <url>\n` +
+            `    <loc>${escapeXmlRaw(`${BASE_URL}/reels/review/${encodeURIComponent(item.slug)}`)}</loc>\n` +
+            `    <lastmod>${item.pubDate}</lastmod>\n` +
+            `    <changefreq>weekly</changefreq>\n` +
+            `    <priority>0.9</priority>\n`;
+        if (item.yt) {
+            urlXml +=
+                `    <video:video>\n` +
+                `      <video:thumbnail_loc>${escapeXmlRaw(item.thumb)}</video:thumbnail_loc>\n` +
+                `      <video:title>Review Phim ${title} (${escapeXml(item.year)}) - Tóm Tắt Trọn Bộ</video:title>\n` +
+                `      <video:description>${desc}</video:description>\n` +
+                `      <video:player_loc allow_embed="yes" autoplay="ap=1">${escapeXmlRaw(`https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.yt)}`)}</video:player_loc>\n` +
+                `      <video:duration>${item.duration}</video:duration>\n` +
+                `      <video:publication_date>${item.pubDate}</video:publication_date>\n` +
+                `      <video:view_count>${item.viewCount}</video:view_count>\n` +
+                `      <video:family_friendly>yes</video:family_friendly>\n` +
+                `      <video:live>no</video:live>\n` +
+                `      <video:uploader info="${escapeXmlRaw(`${BASE_URL}/`)}">APhim</video:uploader>\n` +
+                `    </video:video>\n`;
+        }
+        urlXml += `  </url>\n`;
+        reelsParts.push(urlXml);
     }
     reelsParts.push('</urlset>');
     const reelsXml = reelsParts.join('');
 
     // 10. MASTER SITEMAP INDEX (/sitemap.xml & /sitemap-index.xml)
-    const indexTodayDate = safeIsoDate(todayIso, new Date().toISOString().split('T')[0]);
+    // Duplicate sitemap-images-*.xml omitted from index because all /phim/:slug URLs + all <image:image> tags (poster & thumb)
+    // are embedded in sitemap-movies-single-*.xml and sitemap-movies-series-*.xml. Legacy routes still serve 200 OK.
     const indexEntries = [
-        { loc: `${BASE_URL}/sitemap-main.xml`, lastmod: indexTodayDate },
-        { loc: `${BASE_URL}/sitemap-categories.xml`, lastmod: indexTodayDate },
-        { loc: `${BASE_URL}/sitemap-topics.xml`, lastmod: indexTodayDate }
+        { loc: `${BASE_URL}/sitemap-main.xml`, lastmod: mainMeta.lastmod },
+        { loc: `${BASE_URL}/sitemap-categories.xml`, lastmod: catMeta.lastmod },
+        { loc: `${BASE_URL}/sitemap-topics.xml`, lastmod: topicsMeta.lastmod }
     ];
 
     for (const m of singleSharded.meta) {
         indexEntries.push({
             loc: `${BASE_URL}/sitemap-movies-single-${m.page}.xml`,
-            lastmod: safeIsoDate(m.lastmod, indexTodayDate)
+            lastmod: safeIsoDate(m.lastmod, latestMovieDate)
         });
     }
 
     for (const m of seriesSharded.meta) {
         indexEntries.push({
             loc: `${BASE_URL}/sitemap-movies-series-${m.page}.xml`,
-            lastmod: safeIsoDate(m.lastmod, indexTodayDate)
+            lastmod: safeIsoDate(m.lastmod, latestMovieDate)
         });
     }
 
@@ -1127,21 +1241,15 @@ function buildSitemapsFromMovies(movies, options = {}) {
         if (m.urlCount > 0 || episodesSharded.meta.length === 1) {
             indexEntries.push({
                 loc: `${BASE_URL}/sitemap-episodes-series-${m.page}.xml`,
-                lastmod: safeIsoDate(m.lastmod, indexTodayDate)
+                lastmod: safeIsoDate(m.lastmod, latestMovieDate)
             });
         }
     }
 
-    for (const m of imagesSharded.meta) {
-        indexEntries.push({
-            loc: `${BASE_URL}/sitemap-images-${m.page}.xml`,
-            lastmod: safeIsoDate(m.lastmod, indexTodayDate)
-        });
-    }
-
+    const phimNganIndexLastmod = safeIsoDate(prevCache?.phimNganLastmod || getPhimNganLatestDate(catalogDate), catalogDate);
     indexEntries.push(
-        { loc: `${BASE_URL}/sitemap-reels.xml`, lastmod: indexTodayDate },
-        { loc: `${BASE_URL}/sitemap-phim-ngan.xml`, lastmod: safeIsoDate(getFileMtimeIsoDate(path.join(__dirname, '../public/sitemap-phim-ngan.xml'), catalogDate), indexTodayDate) }
+        { loc: `${BASE_URL}/sitemap-reels.xml`, lastmod: reelsIndexLastmod },
+        { loc: `${BASE_URL}/sitemap-phim-ngan.xml`, lastmod: phimNganIndexLastmod }
     );
 
     const indexParts = [
@@ -1191,6 +1299,8 @@ function buildSitemapsFromMovies(movies, options = {}) {
             modified: m.modified
         })),
         stats,
+        sectionHashes,
+        sectionLastmods,
         lastFetched: options.isLocalSeed ? 0 : Date.now()
     };
 }
@@ -1224,7 +1334,7 @@ function ensureLocalSitemapReady() {
     }
 
     const localMovies = loadLocalCatalogMovies();
-    const seedData = buildSitemapsFromMovies(localMovies, { isLocalSeed: true });
+    const seedData = buildSitemapsFromMovies(localMovies, { isLocalSeed: true, prevCache: sitemapCache });
     sitemapCache = Object.assign(createEmptySitemapCache(), sitemapCache, seedData);
     console.log(
         `⚡ [SEO Sitemap Instant] Khởi tạo tức thì ${seedData.stats.totalChildSitemaps} child sitemaps từ local catalog ` +
@@ -1242,7 +1352,7 @@ function triggerBackgroundSitemapRefresh() {
     setImmediate(async () => {
         try {
             console.log('🔄 [SEO SWR] Bắt đầu tiến trình ngầm cập nhật bộ Sitemaps từ PhimAPI...');
-            inFlightBuildPromise = buildSitemapsXml({ includeLiveApi: true });
+            inFlightBuildPromise = buildSitemapsXml({ includeLiveApi: true, prevCache: sitemapCache });
             const newCache = await inFlightBuildPromise;
             sitemapCache = Object.assign(createEmptySitemapCache(), sitemapCache, newCache);
 
@@ -1250,7 +1360,7 @@ function triggerBackgroundSitemapRefresh() {
                 const tmpCacheFile = `${SITEMAP_CACHE_FILE}.tmp`;
                 fs.writeFileSync(tmpCacheFile, JSON.stringify(sitemapCache), 'utf8');
                 fs.renameSync(tmpCacheFile, SITEMAP_CACHE_FILE);
-                console.log('💾 [SEO SWR] Đã ghi đĩa nguyên tử thành công bộ cache Sitemaps v4!');
+                console.log(`💾 [SEO SWR] Đã ghi đĩa nguyên tử thành công bộ cache Sitemaps v${SITEMAP_SCHEMA_VERSION}!`);
             } catch (errDisk) {
                 console.warn('[SEO SWR] Không thể ghi disk cache:', errDisk.message);
             }
@@ -1477,106 +1587,147 @@ router.get('/sitemap-reels.xml', async (req, res) => {
 
 // ── GET /sitemap-phim-ngan.xml (Kho Phim Ngắn / Short Drama Chuẩn W3C XML) ───
 function generatePhimNganSitemap() {
-    if (sitemapCache.phimNgan && (Date.now() - sitemapCache.lastFetchedPhimNgan < 86400000)) {
+    if (sitemapCache.phimNgan && (Date.now() - sitemapCache.lastFetchedPhimNgan < SITEMAP_REFRESH_INTERVAL)) {
         return sitemapCache.phimNgan;
     }
 
+    const indexPath = path.join(__dirname, '../data/phim_ngan_index.json');
+    const seedsPath = path.join(__dirname, '../data/phim_ngan_seeds.json');
     const publicFile = path.resolve(__dirname, '../public/sitemap-phim-ngan.xml');
+    const catalogFallbackDate = getFileMtimeIsoDate(SITEMAP_CATALOG_FILE, '2026-10-16');
+
+    try {
+        const activeDataPath = fs.existsSync(indexPath) ? indexPath : seedsPath;
+        const seedsDate = getFileMtimeIsoDate(activeDataPath, catalogFallbackDate);
+        let catalog = [];
+
+        try {
+            const phimNganService = require('../lib/phimNgan.service');
+            const seeds = phimNganService.loadLocalSeeds();
+            catalog = (seeds && Array.isArray(seeds.catalog)) ? seeds.catalog : [];
+        } catch (_) {}
+
+        if (catalog.length === 0) {
+            for (const candidatePath of [indexPath, seedsPath]) {
+                if (!fs.existsSync(candidatePath)) continue;
+                try {
+                    const seedsData = JSON.parse(fs.readFileSync(candidatePath, 'utf8'));
+                    if (Array.isArray(seedsData?.catalog) && seedsData.catalog.length > 0) {
+                        catalog = seedsData.catalog;
+                        break;
+                    }
+                } catch (_) {}
+            }
+        }
+
+        const seenDramaIds = new Set();
+        const dramaBlocks = [];
+        let phimNganUrlCount = 2;
+        let dramaUrlCount = 0;
+        let maxModDate = getPhimNganLatestDate(seedsDate);
+
+        for (const item of catalog) {
+            if (phimNganUrlCount >= MAX_URLS_PER_SITEMAP) break;
+            const dramaId = String(item?.id || item?.slug || '').trim();
+            if (!dramaId || seenDramaIds.has(dramaId)) continue;
+            seenDramaIds.add(dramaId);
+
+            const title = escapeXml(item.title || item.originalTitle || 'Phim Ngắn');
+            let poster = item.cover || item.coverVertical || '';
+            if (poster && !poster.startsWith('http')) {
+                poster = `${BASE_URL}${poster.startsWith('/') ? '' : '/'}${poster}`;
+            }
+            const encId = encodeURIComponent(dramaId);
+            const modDate = safeIsoDate(item.updatedAt || item.updated_at, seedsDate);
+            if (modDate && modDate > maxModDate) maxModDate = modDate;
+
+            let infoXml =
+                `  <url>\n` +
+                `    <loc>${escapeXmlRaw(`${BASE_URL}/phim-ngan/thong-tin/${encId}`)}</loc>\n` +
+                `    <lastmod>${modDate}</lastmod>\n` +
+                `    <changefreq>weekly</changefreq>\n` +
+                `    <priority>0.85</priority>\n`;
+            if (poster) {
+                infoXml +=
+                    `    <image:image>\n` +
+                    `      <image:loc>${escapeXmlRaw(poster)}</image:loc>\n` +
+                    `      <image:title>Xem trọn bộ phim ngắn ${title} Full HD Vietsub - APhim</image:title>\n` +
+                    `    </image:image>\n`;
+            }
+            infoXml += `  </url>\n`;
+            dramaBlocks.push(infoXml);
+            phimNganUrlCount++;
+            dramaUrlCount++;
+
+            if (phimNganUrlCount < MAX_URLS_PER_SITEMAP) {
+                let watchXml =
+                    `  <url>\n` +
+                    `    <loc>${escapeXmlRaw(`${BASE_URL}/phim-ngan/xem/${encId}`)}</loc>\n` +
+                    `    <lastmod>${modDate}</lastmod>\n` +
+                    `    <changefreq>weekly</changefreq>\n` +
+                    `    <priority>0.85</priority>\n`;
+                if (poster) {
+                    watchXml +=
+                        `    <image:image>\n` +
+                        `      <image:loc>${escapeXmlRaw(poster)}</image:loc>\n` +
+                        `      <image:title>Xem phim ngắn ${title} tập 1 Vietsub Thuyết Minh - APhim</image:title>\n` +
+                        `    </image:image>\n`;
+                }
+                watchXml += `  </url>\n`;
+                dramaBlocks.push(watchXml);
+                phimNganUrlCount++;
+                dramaUrlCount++;
+            }
+        }
+
+        if (dramaUrlCount > 0) {
+            const parts = [
+                '<?xml version="1.0" encoding="UTF-8"?>\n',
+                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n',
+                `  <url>\n    <loc>${escapeXmlRaw(`${BASE_URL}/phim-ngan`)}</loc>\n    <lastmod>${maxModDate}</lastmod>\n    <changefreq>always</changefreq>\n    <priority>1.0</priority>\n  </url>\n`,
+                `  <url>\n    <loc>${escapeXmlRaw(`${BASE_URL}/phim-ngan/de-xuat`)}</loc>\n    <lastmod>${maxModDate}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n`,
+                ...dramaBlocks,
+                '</urlset>'
+            ];
+            const xml = parts.join('');
+            sitemapCache.phimNgan = xml;
+            sitemapCache.phimNganLastmod = maxModDate;
+            sitemapCache.lastFetchedPhimNgan = Date.now();
+            if (typeof sitemapCache.index === 'string' && sitemapCache.index.includes('/sitemap-phim-ngan.xml</loc>')) {
+                sitemapCache.index = sitemapCache.index.replace(
+                    /(<loc>[^<]*\/sitemap-phim-ngan\.xml<\/loc>\s*<lastmod>)[^<]*(<\/lastmod>)/,
+                    `$1${maxModDate}$2`
+                );
+            }
+            return xml;
+        }
+    } catch (err) {
+        console.warn('[SEO Sitemap Phim Ngan] Dynamic generation failed, trying static fallback:', err.message);
+    }
+
+    // Last-resort fallback: static public/sitemap-phim-ngan.xml only if dynamic produced 0 URLs or threw
     if (fs.existsSync(publicFile)) {
         try {
             const raw = fs.readFileSync(publicFile, 'utf8');
             if (raw && raw.includes('<urlset')) {
                 sitemapCache.phimNgan = raw;
+                sitemapCache.phimNganLastmod = getFileMtimeIsoDate(publicFile, catalogFallbackDate);
                 sitemapCache.lastFetchedPhimNgan = Date.now();
                 return raw;
             }
         } catch (_) {}
     }
 
-    const todayIso = getVietnamIsoNow();
-    const indexPath = path.join(__dirname, '../data/phim_ngan_index.json');
-    const seedsPath = path.join(__dirname, '../data/phim_ngan_seeds.json');
-    const activeDataPath = fs.existsSync(indexPath) ? indexPath : seedsPath;
-    const seedsDate = getFileMtimeIsoDate(activeDataPath, todayIso.slice(0, 10));
-    let catalog = [];
-    try {
-        const phimNganService = require('../lib/phimNgan.service');
-        const seeds = phimNganService.loadLocalSeeds();
-        catalog = (seeds && seeds.catalog) || [];
-    } catch (_) {
-        try {
-            if (fs.existsSync(activeDataPath)) {
-                const seedsData = JSON.parse(fs.readFileSync(activeDataPath, 'utf8'));
-                catalog = seedsData.catalog || [];
-            }
-        } catch (__) {}
-    }
-
-    const parts = [
-        '<?xml version="1.0" encoding="UTF-8"?>\n',
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n',
-        `  <url>\n    <loc>${escapeXmlRaw(`${BASE_URL}/phim-ngan`)}</loc>\n    <lastmod>${todayIso}</lastmod>\n    <changefreq>always</changefreq>\n    <priority>1.0</priority>\n  </url>\n`,
-        `  <url>\n    <loc>${escapeXmlRaw(`${BASE_URL}/phim-ngan/de-xuat`)}</loc>\n    <lastmod>${todayIso}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n`
-    ];
-
-    const seenDramaIds = new Set();
-    let phimNganUrlCount = 2;
-    for (const item of catalog) {
-        if (phimNganUrlCount >= MAX_URLS_PER_SITEMAP) break;
-        const dramaId = String(item.id || item.slug || '').trim();
-        if (!dramaId || seenDramaIds.has(dramaId)) continue;
-        seenDramaIds.add(dramaId);
-
-        const title = escapeXml(item.title || item.originalTitle || 'Phim Ngắn');
-        let poster = item.cover || item.coverVertical || '';
-        if (poster && !poster.startsWith('http')) {
-            poster = `${BASE_URL}${poster.startsWith('/') ? '' : '/'}${poster}`;
-        }
-        const encId = encodeURIComponent(dramaId);
-        const modDate = safeIsoDate(item.updatedAt || item.updated_at, seedsDate);
-
-        let infoXml =
-            `  <url>\n` +
-            `    <loc>${escapeXmlRaw(`${BASE_URL}/phim-ngan/thong-tin/${encId}`)}</loc>\n` +
-            `    <lastmod>${modDate}</lastmod>\n` +
-            `    <changefreq>weekly</changefreq>\n` +
-            `    <priority>0.85</priority>\n`;
-        if (poster) {
-            infoXml +=
-                `    <image:image>\n` +
-                `      <image:loc>${escapeXmlRaw(poster)}</image:loc>\n` +
-                `      <image:title>Xem trọn bộ phim ngắn ${title} Full HD Vietsub - APhim</image:title>\n` +
-                `    </image:image>\n`;
-        }
-        infoXml += `  </url>\n`;
-        parts.push(infoXml);
-        phimNganUrlCount++;
-
-        if (phimNganUrlCount < MAX_URLS_PER_SITEMAP) {
-            let watchXml =
-                `  <url>\n` +
-                `    <loc>${escapeXmlRaw(`${BASE_URL}/phim-ngan/xem/${encId}`)}</loc>\n` +
-                `    <lastmod>${modDate}</lastmod>\n` +
-                `    <changefreq>weekly</changefreq>\n` +
-                `    <priority>0.85</priority>\n`;
-            if (poster) {
-                watchXml +=
-                    `    <image:image>\n` +
-                    `      <image:loc>${escapeXmlRaw(poster)}</image:loc>\n` +
-                    `      <image:title>Xem phim ngắn ${title} tập 1 Vietsub Thuyết Minh - APhim</image:title>\n` +
-                    `    </image:image>\n`;
-            }
-            watchXml += `  </url>\n`;
-            parts.push(watchXml);
-            phimNganUrlCount++;
-        }
-    }
-
-    parts.push('</urlset>');
-    const xml = parts.join('');
-    sitemapCache.phimNgan = xml;
+    const emptyXml =
+        '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+        `  <url>\n    <loc>${escapeXmlRaw(`${BASE_URL}/phim-ngan`)}</loc>\n    <lastmod>${catalogFallbackDate}</lastmod>\n    <changefreq>always</changefreq>\n    <priority>1.0</priority>\n  </url>\n` +
+        `  <url>\n    <loc>${escapeXmlRaw(`${BASE_URL}/phim-ngan/de-xuat`)}</loc>\n    <lastmod>${catalogFallbackDate}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n` +
+        '</urlset>';
+    sitemapCache.phimNgan = emptyXml;
+    sitemapCache.phimNganLastmod = catalogFallbackDate;
     sitemapCache.lastFetchedPhimNgan = Date.now();
-    return xml;
+    return emptyXml;
 }
 
 router.get('/sitemap-phim-ngan.xml', async (req, res) => {
@@ -1674,7 +1825,7 @@ router.get(['/rss.xml', '/rss', '/feed.xml', '/feed'], async (req, res) => {
             '<?xml version="1.0" encoding="UTF-8"?>\n',
             '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n',
             '  <channel>\n',
-            '    <title>APhim Super - Kho Phim Mới Cập Nhật Full HD Vietsub</title>\n',
+            '    <title>APhim - Kho Phim Mới Cập Nhật Full HD Vietsub</title>\n',
             `    <link>${escapeXmlRaw(`${BASE_URL}/`)}</link>\n`,
             '    <description>Kênh RSS cập nhật liên tục phim lẻ mới, phim bộ hot, phim Vietsub Thuyết Minh mới nhất trên APhim</description>\n',
             '    <language>vi</language>\n',
@@ -1747,6 +1898,7 @@ function clearSitemapCache(forceHard = false) {
 
 function invalidatePhimNganSitemap() {
     sitemapCache.phimNgan = null;
+    sitemapCache.phimNganLastmod = null;
     sitemapCache.lastFetchedPhimNgan = 0;
 }
 

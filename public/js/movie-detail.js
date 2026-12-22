@@ -698,7 +698,32 @@ function renderMovieDetail(movie) {
     if (typeof SEO !== 'undefined') {
         SEO.updateMovieSEO(movie);
     } else {
-        document.title = `Thông Tin Phim ${movie.name} Full HD | APhim Super`;
+        const currentTitleTrimmed = (document.title || '').trim();
+        const hasCleanSsrTitle = Boolean(
+            document.getElementById('aphim-ssr-schema') &&
+            currentTitleTrimmed &&
+            currentTitleTrimmed.length <= 65 &&
+            currentTitleTrimmed.endsWith('- APhim') &&
+            (!movie.name || currentTitleTrimmed.includes(movie.name))
+        );
+        if (!hasCleanSsrTitle) {
+            const cleanName = String(movie.name || '').replace(/\s+/g, ' ').trim();
+            const suffix = ' - APhim';
+            const candidates = [
+                `Xem Phim ${cleanName} Full HD${suffix}`,
+                `Xem Phim ${cleanName}${suffix}`
+            ];
+            let nextTitle = candidates.find(c => c.length <= 65);
+            if (!nextTitle) {
+                const prefix = 'Xem Phim ';
+                const maxNameLen = Math.max(8, 65 - prefix.length - suffix.length);
+                const cut = cleanName.slice(0, maxNameLen);
+                const lastSpace = cut.lastIndexOf(' ');
+                const shortName = (lastSpace > Math.floor(maxNameLen * 0.5) ? cut.slice(0, lastSpace) : cut).trim();
+                nextTitle = `${prefix}${shortName}${suffix}`;
+            }
+            document.title = nextTitle.length <= 65 ? nextTitle : nextTitle.slice(0, 65).trim();
+        }
     }
 
     // Update poster (host-aware w=480 with direct origin fallback)
@@ -1506,7 +1531,7 @@ window.changeVersion = function (domain) {
     const currentDomain = window.location.hostname;
 
     // Nếu domain mục tiêu trùng với domain hiện tại (hoặc đang test ở localhost mà chọn bản mặc định)
-    if (currentDomain.includes(domain) || (domain === 'aphim.top' && (currentDomain === 'localhost' || currentDomain === '127.0.0.1'))) {
+    if (currentDomain.includes(domain) || (domain === 'aphim.store' && (currentDomain === 'localhost' || currentDomain === '127.0.0.1'))) {
         _aphimDetailNotify('Bạn đang xem bản chiếu này rồi!', 'info');
         return; // Ngừng thực hiện load lại trang
     }
@@ -1561,7 +1586,7 @@ window.changeVersion = function (domain) {
     }
 
     // Xây dựng URL đích
-    const isNodeDomain = domain === 'aphim.top' || domain === 'aphim.store' || domain === 'localhost' || domain === '127.0.0.1';
+    const isNodeDomain = domain === 'aphim.store' || domain === 'localhost' || domain === '127.0.0.1';
     let newUrl = 'https://' + domain;
 
     if (isNodeDomain) {

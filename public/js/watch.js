@@ -2293,6 +2293,32 @@ function resolveServerIndex(episodes, requestedServer, reqVariant, movie, reques
     return targetIndex;
 }
 
+function buildConciseWatchTitle(name, epLabel, isSingle) {
+    const cleanName = String(name || '').replace(/\s+/g, ' ').trim();
+    if (!cleanName) return 'Xem Phim Online Full HD - APhim';
+    const suffix = ' - APhim';
+    const epPart = (!isSingle && epLabel) ? ` ${String(epLabel).replace(/\s+/g, ' ').trim()}` : '';
+    const candidates = isSingle
+        ? [
+            `Xem Phim ${cleanName} Full HD${suffix}`,
+            `Xem Phim ${cleanName}${suffix}`
+        ]
+        : [
+            `Xem Phim ${cleanName}${epPart}${suffix}`,
+            `Xem Phim ${cleanName}${epPart} Full HD${suffix}`
+        ];
+    const exact = candidates.find(c => c.length <= 65);
+    if (exact) return exact;
+    const prefix = 'Xem Phim ';
+    const tail = isSingle ? suffix : `${epPart}${suffix}`;
+    const maxNameLen = Math.max(8, 65 - prefix.length - tail.length);
+    const cut = cleanName.slice(0, maxNameLen);
+    const lastSpace = cut.lastIndexOf(' ');
+    const shortName = (lastSpace > Math.floor(maxNameLen * 0.5) ? cut.slice(0, lastSpace) : cut).trim();
+    const result = `${prefix}${shortName}${tail}`;
+    return result.length <= 65 ? result : result.slice(0, 65).trim();
+}
+
 function updateWatchUrlState(movie, episode, serverIndex, isReplace = false) {
     if (!movie || !movie.slug) return;
     const episodes = movie.episodes || [];
@@ -2338,16 +2364,29 @@ function updateWatchUrlState(movie, episode, serverIndex, isReplace = false) {
     const serverParam = (!isPrimaryVariant && serverIndex > 0) ? `?server=${serverIndex}` : '';
 
     let newUrl = '';
-    let variantTag = catSlug === '-thuyet-minh' ? 'Thuyết Minh Tiếng Việt' : (catSlug === '-long-tieng' ? 'Lồng Tiếng Trọn Bộ' : 'Vietsub Full HD');
+    let epLabelForTitle = '';
 
     if (isSingle) {
         newUrl = `/xem-phim/${movie.slug}/full${catSlug}${serverParam}`;
-        document.title = `Xem Phim ${movie.name} - Bản Full HD [${variantTag}] - APhim Super`;
     } else {
         const seriesEp = cleanEp === 'full' ? '1' : cleanEp;
         newUrl = `/xem-phim/${movie.slug}/tap-${seriesEp}${catSlug}${serverParam}`;
-        let epStr = episode?.name ? (episode.name.toLowerCase().includes('tập') ? episode.name : `Tập ${episode.name}`) : `Tập ${seriesEp}`;
-        document.title = `Xem Phim ${movie.name} ${epStr ? epStr + ' ' : ''}[${variantTag}] - APhim Super`;
+        const rawEpName = episode?.name ? String(episode.name).trim() : '';
+        epLabelForTitle = (rawEpName && !/^full\b/i.test(rawEpName))
+            ? (rawEpName.toLowerCase().includes('tập') ? rawEpName : `Tập ${rawEpName}`)
+            : `Tập ${seriesEp}`;
+    }
+
+    const currentTitleTrimmed = (document.title || '').trim();
+    const hasCleanCurrentTitle = Boolean(
+        currentTitleTrimmed &&
+        currentTitleTrimmed.length <= 65 &&
+        currentTitleTrimmed.endsWith('- APhim') &&
+        currentTitleTrimmed.includes(movie.name) &&
+        (isSingle || !epLabelForTitle || currentTitleTrimmed.includes(epLabelForTitle))
+    );
+    if (!(isReplace && hasCleanCurrentTitle)) {
+        document.title = buildConciseWatchTitle(movie.name, epLabelForTitle, isSingle);
     }
 
     const historyState = {
@@ -3109,6 +3148,22 @@ async function fetchAndMergeSecondaryServers(slug, isPrimary = false, episodeSlu
 // Giúp Google index video trên trang watch — fix lỗi "videos from being indexed"
 function injectVideoSchema(movie, episode) {
     try {
+        // Không chèn trùng VideoObject nếu SSR hoặc schema JSON-LD hiện có đã chứa VideoObject
+        const ssrSchema = document.getElementById('aphim-ssr-schema');
+        if (ssrSchema && (ssrSchema.textContent || '').includes('"VideoObject"')) {
+            const old = document.getElementById('video-schema-ld');
+            if (old) old.remove();
+            return;
+        }
+        const existingSchemas = document.querySelectorAll('script[type="application/ld+json"]');
+        for (const el of existingSchemas) {
+            if (el.id !== 'video-schema-ld' && (el.textContent || '').includes('"VideoObject"')) {
+                const old = document.getElementById('video-schema-ld');
+                if (old) old.remove();
+                return;
+            }
+        }
+
         // Xóa schema cũ nếu có (khi đổi tập)
         const old = document.getElementById('video-schema-ld');
         if (old) old.remove();
@@ -3185,7 +3240,7 @@ function injectVideoSchema(movie, episode) {
             'inLanguage': 'vi',
             'publisher': {
                 '@type': 'Organization',
-                'name': 'APhim Super',
+                'name': 'APhim',
                 'url': 'https://aphim.store',
                 'logo': {
                     '@type': 'ImageObject',
@@ -3217,18 +3272,41 @@ function renderMovieInfo(movie, episode) {
     if (typeof SEO !== 'undefined') {
         SEO.updateMovieSEO(movie, episode);
     } else {
-        let epName = episode?.name ? (episode.name.toLowerCase().includes('tập') ? episode.name : `Tập ${episode.name}`) : '';
-        document.title = `Xem Phim ${movie.name} ${epName ? '- ' + epName : ''} Full HD | APhim Super`;
+        const currentTitleTrimmed = (document.title || '').trim();
+        const hasCleanSsrTitle = Boolean(
+            document.getElementById('aphim-ssr-schema') &&
+            currentTitleTrimmed &&
+            currentTitleTrimmed.length <= 65 &&
+            currentTitleTrimmed.endsWith('- APhim') &&
+            (!movie.name || currentTitleTrimmed.includes(movie.name))
+        );
+        if (!hasCleanSsrTitle) {
+            const rawEpName = String(episode?.name || '').trim();
+            const isFullEp = /^full\b/i.test(rawEpName) || /^full$/i.test(String(episode?.slug || '').trim());
+            const epName = (!isFullEp && rawEpName) ? (rawEpName.toLowerCase().includes('tập') ? rawEpName : `Tập ${rawEpName}`) : '';
+            const rawType = String(movie.type || '').trim().toLowerCase();
+            const isSingleFallback = isFullEp || rawType === 'single' || rawType === 'movie';
+            document.title = buildConciseWatchTitle(movie.name, epName, isSingleFallback);
+        }
     }
 
     const titleElement = document.querySelector('h1');
     if (titleElement) {
-        titleElement.style.background = 'linear-gradient(135deg, #FFF6CC 0%, #FCD576 40%, #E6A817 75%, #C48600 100%)';
-        titleElement.style.webkitBackgroundClip = 'text';
-        titleElement.style.webkitTextFillColor = 'transparent';
-        titleElement.style.backgroundClip = 'text';
-        titleElement.style.filter = 'drop-shadow(0 2px 8px rgba(230,168,23,0.35))';
-        titleElement.textContent = movie.name;
+        const isSrOnlyHeading = titleElement.classList.contains('sr-only') || titleElement.id === 'watchPageHeading';
+        if (!isSrOnlyHeading) {
+            titleElement.style.background = 'linear-gradient(135deg, #FFF6CC 0%, #FCD576 40%, #E6A817 75%, #C48600 100%)';
+            titleElement.style.webkitBackgroundClip = 'text';
+            titleElement.style.webkitTextFillColor = 'transparent';
+            titleElement.style.backgroundClip = 'text';
+            titleElement.style.filter = 'drop-shadow(0 2px 8px rgba(230,168,23,0.35))';
+        }
+        const existingH1 = (titleElement.textContent || '').replace(/\s+/g, ' ').trim();
+        const hasDescriptiveH1 = existingH1 && movie.name && existingH1.toLowerCase().includes(String(movie.name).trim().toLowerCase());
+        if (!hasDescriptiveH1) {
+            const rawEp = String(episode?.name || '').trim();
+            const epText = rawEp ? (/^(full|tập)/i.test(rawEp) ? rawEp : `Tập ${rawEp}`) : '';
+            titleElement.textContent = epText ? `${movie.name} - ${epText}` : movie.name;
+        }
     }
 
     // ✅ Update breadcrumb in watch.html
@@ -3988,7 +4066,7 @@ window.changeVersion = function (domain) {
     const currentDomain = window.location.hostname;
 
     // Nếu domain mục tiêu trùng với domain hiện tại
-    if (currentDomain.includes(domain) || (domain === 'aphim.top' && (currentDomain === 'localhost' || currentDomain === '127.0.0.1'))) {
+    if (currentDomain.includes(domain) || (domain === 'aphim.store' && (currentDomain === 'localhost' || currentDomain === '127.0.0.1'))) {
         if (typeof showToast === 'function') {
             showToast('Bạn đang xem bản chiếu này rồi!', 'info');
         } else {
@@ -4047,7 +4125,7 @@ window.changeVersion = function (domain) {
     }
 
     // Xây dựng URL đích
-    const isNodeDomain = domain === 'aphim.top' || domain === 'aphim.store' || domain === 'localhost' || domain === '127.0.0.1';
+    const isNodeDomain = domain === 'aphim.store' || domain === 'localhost' || domain === '127.0.0.1';
     let newUrl = 'https://' + domain;
 
     if (isNodeDomain) {

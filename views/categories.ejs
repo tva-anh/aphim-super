@@ -121,6 +121,21 @@
                 }
                 return { isSongNgu: isSongNgu, bottomBadges: bottomBadges };
             }
+            function buildSsrPageHref(targetPage) {
+                const p = Math.max(1, parseInt(targetPage, 10) || 1);
+                try {
+                    const u = new URL((typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/the-loai');
+                    if (p <= 1) u.searchParams.delete('page');
+                    else u.searchParams.set('page', String(p));
+                    return u.pathname + (u.search ? u.search : '');
+                } catch (_) {
+                    return p <= 1 ? '/the-loai' : ('/the-loai?page=' + p);
+                }
+            }
+            const ssrPrevDisabled = ssrInitialPage <= 1;
+            const ssrNextDisabled = ssrInitialPage >= ssrInitialTotalPages;
+            const ssrPrevPageHref = ssrPrevDisabled ? '' : buildSsrPageHref(ssrInitialPage - 1);
+            const ssrNextPageHref = ssrNextDisabled ? '' : buildSsrPageHref(ssrInitialPage + 1);
         %>
 
         <!-- Header Section: Title & Top Quick Pagination (Exact Image 2 & 4 Layout) -->
@@ -134,16 +149,16 @@
                 <!-- Quick Pagination Right (Image 4 exact design: Trang 1 / 52 < >) -->
                 <div id="topQuickPageWrap" class="flex items-center gap-2 text-xs sm:text-sm text-gray-300 font-medium ml-auto flex-shrink-0">
                     <span class="text-gray-300 text-xs sm:text-sm font-medium mr-1 whitespace-nowrap">Trang <span id="topCurrentPage" class="text-white font-bold"><%= ssrInitialPage %></span> / <span id="topTotalPages" class="text-gray-300 font-bold"><%= ssrInitialTotalPages %></span></span>
-                    <button type="button" id="topPrevPageBtn" aria-label="Trang trước" onclick="changePage(-1)" <%= ssrInitialPage <= 1 ? 'disabled' : '' %> class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
+                    <a id="topPrevPageBtn" aria-label="Trang trước" <% if (!ssrPrevDisabled) { %>href="<%= ssrPrevPageHref %>" <% } %>aria-disabled="<%= ssrPrevDisabled ? 'true' : 'false' %>"<% if (ssrPrevDisabled) { %> tabindex="-1"<% } %> onclick="changePage(-1); return false;" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer<%= ssrPrevDisabled ? ' opacity-30 pointer-events-none cursor-not-allowed' : '' %>">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
                         </svg>
-                    </button>
-                    <button type="button" id="topNextPageBtn" aria-label="Trang sau" onclick="changePage(1)" <%= ssrInitialPage >= ssrInitialTotalPages ? 'disabled' : '' %> class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
+                    </a>
+                    <a id="topNextPageBtn" aria-label="Trang sau" <% if (!ssrNextDisabled) { %>href="<%= ssrNextPageHref %>" <% } %>aria-disabled="<%= ssrNextDisabled ? 'true' : 'false' %>"<% if (ssrNextDisabled) { %> tabindex="-1"<% } %> onclick="changePage(1); return false;" class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-[#20222d] hover:bg-[#2a2d3d] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer<%= ssrNextDisabled ? ' opacity-30 pointer-events-none cursor-not-allowed' : '' %>">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
                         </svg>
-                    </button>
+                    </a>
                 </div>
             </div>
 
@@ -295,11 +310,11 @@
 
         <!-- Pagination Section (Refined: Spaced out circular arrow buttons with compact sleek icons) -->
         <div id="paginationWrap" class="<%= ssrHasCards ? '' : 'hidden ' %>flex items-center justify-center gap-4 sm:gap-6 my-14 text-gray-300 font-medium text-sm">
-            <button id="prevPageBtn" aria-label="Trang trước" onclick="changePage(-1)" <%= ssrInitialPage <= 1 ? 'disabled' : '' %> class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 flex-shrink-0">
+            <a id="prevPageBtn" aria-label="Trang trước" <% if (!ssrPrevDisabled) { %>href="<%= ssrPrevPageHref %>" <% } %>aria-disabled="<%= ssrPrevDisabled ? 'true' : 'false' %>"<% if (ssrPrevDisabled) { %> tabindex="-1"<% } %> onclick="changePage(-1); return false;" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md active:scale-95 flex-shrink-0<%= ssrPrevDisabled ? ' opacity-30 pointer-events-none cursor-not-allowed' : '' %>">
                 <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3.75 12m0 0l6.75-6.75M3.75 12h16.5" />
                 </svg>
-            </button>
+            </a>
 
             <!-- Pill Badge Container for Page Input (Exact Image 3 Design) -->
             <div class="flex items-center gap-2.5 px-5 sm:px-6 py-1.5 rounded-full bg-[#252836] border border-white/10 shadow-md">
@@ -309,11 +324,11 @@
                 <span id="totalPagesText" class="font-bold text-gray-300"><%= ssrInitialTotalPages %></span>
             </div>
 
-            <button id="nextPageBtn" aria-label="Trang sau" onclick="changePage(1)" <%= ssrInitialPage >= ssrInitialTotalPages ? 'disabled' : '' %> class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md disabled:opacity-30 disabled:cursor-not-allowed active:scale-95 flex-shrink-0">
+            <a id="nextPageBtn" aria-label="Trang sau" <% if (!ssrNextDisabled) { %>href="<%= ssrNextPageHref %>" <% } %>aria-disabled="<%= ssrNextDisabled ? 'true' : 'false' %>"<% if (ssrNextDisabled) { %> tabindex="-1"<% } %> onclick="changePage(1); return false;" class="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#252836] hover:bg-[#32364a] border border-white/10 flex items-center justify-center text-gray-300 hover:text-white transition-all cursor-pointer shadow-md active:scale-95 flex-shrink-0<%= ssrNextDisabled ? ' opacity-30 pointer-events-none cursor-not-allowed' : '' %>">
                 <svg class="w-4 h-4 text-gray-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L20.25 12m0 0l-6.75 6.75M20.25 12H3.75" />
                 </svg>
-            </button>
+            </a>
         </div>
 
         <%
@@ -334,7 +349,7 @@
             const catCollection = {
                 "@context": "https://schema.org",
                 "@type": "CollectionPage",
-                "name": catHeadingSafe + " - APhim Super",
+                "name": catHeadingSafe + " - APhim",
                 "url": catCurrUrl,
                 "mainEntity": {
                     "@type": "ItemList",
@@ -595,6 +610,32 @@
             }
         }
 
+        function buildPageHref(targetPage) {
+            const p = Math.max(1, parseInt(targetPage, 10) || 1);
+            try {
+                const u = new URL(window.location.href);
+                if (p <= 1) u.searchParams.delete('page');
+                else u.searchParams.set('page', String(p));
+                return u.pathname + (u.search ? u.search : '');
+            } catch (_) {
+                return p <= 1 ? window.location.pathname : (window.location.pathname + '?page=' + p);
+            }
+        }
+
+        function syncPageLink(el, targetPage, isDisabled) {
+            if (!el) return;
+            el.setAttribute('aria-disabled', isDisabled ? 'true' : 'false');
+            if (isDisabled) {
+                el.removeAttribute('href');
+                el.setAttribute('tabindex', '-1');
+                el.classList.add('opacity-30', 'pointer-events-none', 'cursor-not-allowed');
+            } else {
+                el.setAttribute('href', buildPageHref(targetPage));
+                el.removeAttribute('tabindex');
+                el.classList.remove('opacity-30', 'pointer-events-none', 'cursor-not-allowed');
+            }
+        }
+
         function updatePaginationUI(page, total) {
             const paginationWrap = document.getElementById('paginationWrap');
             const pageInput = document.getElementById('pageInput');
@@ -609,8 +650,10 @@
             }
             if (totalPagesText) totalPagesText.textContent = total;
 
-            if (prevBtn) prevBtn.disabled = page <= 1;
-            if (nextBtn) nextBtn.disabled = page >= total;
+            const isPrevDisabled = page <= 1;
+            const isNextDisabled = page >= total;
+            syncPageLink(prevBtn, page - 1, isPrevDisabled);
+            syncPageLink(nextBtn, page + 1, isNextDisabled);
 
             // Top Quick Pagination sync
             const topCur = document.getElementById('topCurrentPage');
@@ -619,8 +662,8 @@
             const topNext = document.getElementById('topNextPageBtn');
             if (topCur) topCur.textContent = page;
             if (topTot) topTot.textContent = total;
-            if (topPrev) topPrev.disabled = page <= 1;
-            if (topNext) topNext.disabled = page >= total;
+            syncPageLink(topPrev, page - 1, isPrevDisabled);
+            syncPageLink(topNext, page + 1, isNextDisabled);
         }
 
         window.changePage = function(delta) {
