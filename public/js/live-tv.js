@@ -203,6 +203,8 @@
     isTouchDevice: Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches),
     lastPointerType: (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ? 'touch' : 'mouse',
     lastHiddenAt: 0,
+    isSwitching: false,
+    userPaused: false,
     selectedLevel: -1,
     availableLevels: []
   };
@@ -389,21 +391,13 @@
   }
 
   /* ── Smart TV OSD Toast & Center Bezel ── */
-  function triggerOsd(customTitle, customSub) {
-    if (!channelOsd || !state.currentChannel) return;
-    var ch = state.currentChannel;
-    var catName = catNameById[ch.category] || ch.provider || 'Live TV';
-    var streamObj = (ch.streams && ch.streams[state.streamIndex]) || null;
-    if (osdBadge) osdBadge.innerHTML = renderBadgeHtml(ch, 'hud');
-    if (osdName) osdName.textContent = customTitle || ch.name;
-    if (osdSub) {
-      osdSub.textContent = customSub || ('Kênh ' + ch._numStr + ' · ' + catName + (streamObj && ch.streams.length > 1 ? ' · Luồng ' + (state.streamIndex + 1) : ''));
-    }
-    channelOsd.classList.add('is-visible');
+  function hideOsd() {
     clearTimeout(state.osdTimer);
-    state.osdTimer = setTimeout(function () {
-      channelOsd.classList.remove('is-visible');
-    }, 2200);
+    if (channelOsd) channelOsd.classList.remove('is-visible');
+  }
+
+  function triggerOsd() {
+    // Disabled intentionally: channel info is already shown cleanly in the bar below player.
   }
 
   function popCenterBezel(type) {
@@ -457,7 +451,12 @@
   }
 
   function hideControlsNow() {
-    if (video.paused || anyMenuOpen()) return;
+    if ((state.userPaused && video.paused) || anyMenuOpen() || (errorOverlay && !errorOverlay.classList.contains('tv-hidden'))) return;
+    clearTimeout(state.controlsTimer);
+    wrapper.classList.add('is-controls-hidden');
+  }
+
+  function forceHideControls() {
     clearTimeout(state.controlsTimer);
     wrapper.classList.add('is-controls-hidden');
   }
@@ -471,10 +470,16 @@
     if (document.body) document.body.classList.toggle('tv-is-paused', paused);
     if (mainContainer) mainContainer.classList.toggle('tv-is-paused', paused);
     if (paused) {
-      showControls(true);
-      updateLiveEdgeStatus();
+      if (state.userPaused && !state.isSwitching) {
+        showControls(true);
+        updateLiveEdgeStatus();
+      }
     } else {
-      showControls(false);
+      state.isSwitching = false;
+      state.userPaused = false;
+      if (!wrapper.classList.contains('is-controls-hidden')) {
+        showControls(false);
+      }
     }
   }
 
@@ -503,6 +508,7 @@
   function togglePlayPause() {
     if (!state.currentChannel) return;
     if (video.paused) {
+      state.userPaused = false;
       if (state.isBehindLive) {
         jumpToLiveEdge(true);
       } else {
@@ -510,6 +516,7 @@
       }
       popCenterBezel('play');
     } else {
+      state.userPaused = true;
       video.pause();
       popCenterBezel('pause');
     }
@@ -1090,10 +1097,15 @@
     if (nowDesc) nowDesc.textContent = ch.description || 'Truyền hình trực tuyến chất lượng cao miễn phí';
 
     closeAllFlyouts();
+    if (state.isFsDrawerOpen) setFsDrawerOpen(false);
+    state.isSwitching = true;
+    state.userPaused = false;
+    hideOsd();
+    forceHideControls();
     syncActiveHighlights(ch.slug, opts.scrollSidebar !== false);
     syncFavoriteButtons();
 
-    if (opts.showOsd !== false) {
+    if (opts.forceOsd === true) {
       triggerOsd();
     }
 
@@ -1485,7 +1497,8 @@
 
   wrapper.addEventListener('pointerdown', function (e) {
     if (e && e.pointerType) state.lastPointerType = e.pointerType;
-    if (e && e.target !== clickzone) {
+    var tgt = e && e.target;
+    if (tgt && tgt !== clickzone && tgt.closest && tgt.closest('#tv-ctrl-top, #tv-ctrl-bottom, #tvFsDrawer, #tv-error-overlay')) {
       showControls(false);
     }
   }, { passive: true });
@@ -1515,22 +1528,17 @@
         if (state.isFsDrawerOpen) setFsDrawerOpen(false);
         return;
       }
-      if (state.lastPointerType === 'touch') {
-        if (wrapper.classList.contains('is-controls-hidden')) {
-          showControls(false);
-        } else {
-          hideControlsNow();
-        }
-        return;
-      }
-      showControls(false);
       var now = Date.now();
-      if (now - lastClickAt < 260) {
+      if (state.lastPointerType !== 'touch' && now - lastClickAt < 260) {
         lastClickAt = 0;
         toggleFullscreen();
+        return;
+      }
+      lastClickAt = now;
+      if (wrapper.classList.contains('is-controls-hidden')) {
+        showControls(false);
       } else {
-        lastClickAt = now;
-        togglePlayPause();
+        hideControlsNow();
       }
     });
   }
@@ -1538,22 +1546,22 @@
   wrapper.addEventListener('pointerenter', function (e) {
     if (e && e.pointerType === 'mouse') {
       state.lastPointerType = 'mouse';
-      showControls(false);
     }
   }, { passive: true });
 
   wrapper.addEventListener('pointermove', function (e) {
     if (!e || e.pointerType !== 'mouse') return;
     state.lastPointerType = 'mouse';
+    if (wrapper.classList.contains('is-controls-hidden')) return;
     var now = Date.now();
-    if (wrapper.classList.contains('is-controls-hidden') || now - lastMoveWakeAt > 120) {
+    if (now - lastMoveWakeAt > 120) {
       lastMoveWakeAt = now;
       showControls(false);
     }
   }, { passive: true });
 
   wrapper.addEventListener('pointerleave', function (e) {
-    if (e && e.pointerType === 'mouse' && !video.paused && !anyMenuOpen()) {
+    if (e && e.pointerType === 'mouse' && !state.userPaused && !anyMenuOpen()) {
       hideControlsNow();
     }
   }, { passive: true });
@@ -1978,6 +1986,8 @@
 
     /* Keep clean /xem-tv URL on hub landing unless user actively zaps or deep-linked */
     var keepHubUrl = !bootstrap.isChannelDeepLink && !bootstrap.isNotFound && window.location.pathname === '/xem-tv';
+    hideOsd();
+    forceHideControls();
     selectChannel(startSlug, {
       updateUrl: !keepHubUrl,
       showOsd: false,

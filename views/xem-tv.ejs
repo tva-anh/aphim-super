@@ -3,7 +3,7 @@
 <head>
 <%- include('partials/head') %>
 <%
-  const _tvAssetVer = (typeof tvAssetVersion !== 'undefined' && tvAssetVersion) ? String(tvAssetVersion) : '20261219tv17';
+  const _tvAssetVer = (typeof tvAssetVersion !== 'undefined' && tvAssetVersion) ? String(tvAssetVersion) : '20261222tv19';
   const _categories = (typeof categories !== 'undefined' && Array.isArray(categories)) ? categories : [];
   const _channels = (typeof channels !== 'undefined' && Array.isArray(channels)) ? channels : [];
   const _initialChannel = (typeof initialChannel !== 'undefined' && initialChannel) ? initialChannel : (_channels[0] || {
@@ -134,7 +134,7 @@
     <div class="tv-stage-col" id="tvStageCol">
       <div id="tvPlayerStickyWrap" class="tv-player-sticky-wrap">
         <div id="tv-player-box" class="tv-player-box">
-          <div id="tv-player-wrapper" class="tv-player-wrapper" tabindex="0" role="region" aria-label="Trình phát Live TV <%= _initialChannel.name %>">
+          <div id="tv-player-wrapper" class="tv-player-wrapper is-controls-hidden" tabindex="0" role="region" aria-label="Trình phát Live TV <%= _initialChannel.name %>">
             <video id="tvVideoPlayer" class="tv-video-el" playsinline webkit-playsinline x5-playsinline preload="auto"></video>
 
             <!-- Click / Tap Gesture Layer -->
@@ -213,15 +213,6 @@
               </div>
             </div>
 
-            <!-- Smart TV / Apple TV Channel Zap OSD Toast -->
-            <div id="tv-channel-osd" class="tv-channel-osd" aria-live="polite" aria-atomic="true">
-              <div id="tvOsdBadge" class="tv-osd-badge"><%- _renderLogo(_initialChannel, 'hud') %></div>
-              <div class="tv-osd-meta">
-                <div id="tvOsdName" class="tv-osd-name"><%= _initialChannel.name %></div>
-                <div id="tvOsdSub" class="tv-osd-sub">Kênh <%= _initialChannel.number || '01' %> · <%= _initCatName %></div>
-              </div>
-            </div>
-
             <!-- Numeric Remote Zap OSD (0-9 digits) -->
             <div id="tv-digit-osd" class="tv-digit-osd" aria-live="polite" aria-hidden="true">
               <span class="tv-digit-label">CH</span>
@@ -232,9 +223,6 @@
             <div id="tv-ctrl-top" class="tv-ctrl-top">
               <div class="tv-ctrl-top-left">
                 <div id="tvHudBadge" class="tv-hud-badge-slot"><%- _renderLogo(_initialChannel, 'hud') %></div>
-                <div class="tv-hud-title-group">
-                  <span id="tvHudName" class="tv-hud-name"><%= _initialChannel.name %></span>
-                </div>
               </div>
               <div class="tv-ctrl-top-right">
                 <button type="button" id="tvHudFav" class="tv-pbtn" title="Ghim kênh yêu thích" aria-label="Ghim kênh yêu thích" aria-pressed="false">
