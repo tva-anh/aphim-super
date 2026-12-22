@@ -180,7 +180,7 @@
 }
 
 
-/* ─── 2. CATFISH TOP: 5 BANNER TRẢI NGANG PHỦ ĐỀU 2 BÊN (MOBILE XẾP GỌN) ─── */
+/* ─── 2. CATFISH TOP: 2 BANNER GIỮ ĐÚNG KÍCH THƯỚC GỐC (288px × 46px MỖI BANNER, CĂN GIỮA) ─── */
 #aphim-catfish-top {
     position: fixed;
     top: 64px;
@@ -188,8 +188,8 @@
     right: 0;
     margin-left: auto;
     margin-right: auto;
-    width: min(1440px, 98vw);
-    max-width: 98vw;
+    width: min(576px, 96vw);
+    max-width: 96vw;
     z-index: 9998;
     background: transparent;
     border: none;
@@ -337,6 +337,10 @@
     transform: scale(0.93) translateY(8px);
     transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
     will-change: transform;
+}
+
+.aph-popup-wrapper.aph-popup-triple-mode.is-pair-mode {
+    width: min(680px, 92vw);
 }
 
 #aphim-popup-overlay.visible .aph-popup-wrapper.aph-popup-triple-mode {
@@ -494,6 +498,10 @@
         --mob-tile: calc((min(378px, 100vw - 24px) - 20px) / 3);
         width: fit-content;
         max-width: calc(100vw - 16px);
+    }
+    .aph-popup-wrapper.aph-popup-triple-mode.is-pair-mode {
+        --mob-tile: calc((min(360px, 100vw - 32px) - 16px) / 2);
+        width: fit-content;
     }
     /* Bỏ khung chữ nhật thừa bên ngoài trên mobile — mỗi hàng tự bo viền sáng ôm khít đúng số banner! */
     .aph-popup-card {

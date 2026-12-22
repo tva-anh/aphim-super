@@ -43,30 +43,13 @@
             ]
         },
 
-        // 2. 5 POPUP (Desktop: 5 ngang SC88 | OK9 | FLY88 | QQ88 | HI88; Mobile: 5 ô bằng nhau, khung bo sát 3 trên + 2 dưới)
+        // 2. 2 POPUP (QQ88 | HI88 — Desktop & Mobile: 1 hàng ngang 2 ô cân đối)
         popup: {
             enabled: true,
             showAfterMs: 1500,
             sessionKey: 'aphim_popup_session_v6',
             excludePaths: ['/admin', '/reels'],
             banners: [
-                {
-                    img: '/quangcao/sc88/400x400.webp?v=20261209sc88',
-                    fallbackImg: '/quangcao/sc88/400x400.gif?v=20261209sc88',
-                    url: 'https://bit.ly/SC88phim105a',
-                    label: 'SC88 — Tặng Thưởng Cực Khủng'
-                },
-                {
-                    img: '/quangcao/ok9/banner_gif_ok9_300x300_1.webp',
-                    url: 'https://ok999.me/aphim',
-                    label: 'OK9 — Đăng Ký Tài Khoản 69K'
-                },
-                {
-                    img: '/quangcao/fly88/FLY88_banner_gif_300x300.webp',
-                    fallbackImg: '/quangcao/fly88/FLY88_banner_gif_300x300.gif',
-                    url: 'https://fly88a1.site/aphim',
-                    label: 'FLY88 — Đỉnh Cao Giải Trí'
-                },
                 {
                     img: '/quangcao/q88/gif-R-500x500-qq88-noel.gif?v=20261219qq88',
                     url: 'https://shortlink.linkroyal.workers.dev/booking471',
@@ -80,29 +63,12 @@
             ]
         },
 
-        // 3. 5 TOP (SC88 | OK9 | FLY88 | QQ88 | HI88 — QQ88 & HI88 đặt liền kề nhau trên Desktop & Mobile)
+        // 3. 2 TOP (QQ88 | HI88)
         catfishTop: {
             enabled: true,
             sessionKey: 'aphim_top_closed_v7',
             excludePaths: ['/admin', '/reels'],
             banners: [
-                {
-                    img: '/quangcao/sc88/728x90.webp?v=20261209sc88',
-                    fallbackImg: '/quangcao/sc88/728x90.gif?v=20261209sc88',
-                    url: 'https://bit.ly/SC88phim105a',
-                    label: 'SC88 — Cược Đỉnh Thắng Lớn'
-                },
-                {
-                    img: '/quangcao/ok9/banner_gif_ok9_728x90.webp',
-                    url: 'https://ok999.me/aphim',
-                    label: 'OK9 — Đăng Ký Tài Khoản 69K'
-                },
-                {
-                    img: '/quangcao/fly88/FLY88_banner_gif_728x90.webp',
-                    fallbackImg: '/quangcao/fly88/FLY88_banner_gif_728x90.gif',
-                    url: 'https://fly88a1.site/aphim',
-                    label: 'FLY88 — Thưởng Nạp Siêu Khủng'
-                },
                 {
                     img: '/quangcao/q88/E-QQ88-728x90.webp',
                     url: 'https://shortlink.linkroyal.workers.dev/booking471',
@@ -116,29 +82,11 @@
             ]
         },
 
-        // 4. UNDER PLAYER (3 BANNER: SC88, OK9, FLY88 — Desktop 3 ngang, Mobile gộp 3 vào 1 chuyển 1s)
+        // 4. UNDER PLAYER (đã gỡ hết SC88, OK9, FLY88)
         underAds: {
-            enabled: true,
-            intervalMs: 1000, // Chuyển banner mỗi 1s theo đúng yêu cầu
-            banners: [
-                {
-                    img: '/quangcao/sc88/728x90.webp?v=20261209sc88',
-                    fallbackImg: '/quangcao/sc88/728x90.gif?v=20261209sc88',
-                    url: 'https://bit.ly/SC88phim105a',
-                    label: 'SC88 — Thể Thao & Casino'
-                },
-                {
-                    img: '/quangcao/ok9/banner_gif_ok9_728x90.webp',
-                    url: 'https://ok999.me/aphim',
-                    label: 'OK9 — Đăng Ký Tài Khoản 69K'
-                },
-                {
-                    img: '/quangcao/fly88/FLY88_banner_gif_728x90.webp',
-                    fallbackImg: '/quangcao/fly88/FLY88_banner_gif_728x90.gif',
-                    url: 'https://fly88a1.site/aphim',
-                    label: 'FLY88 — Khuyến Mãi Bùng Nổ'
-                }
-            ]
+            enabled: false,
+            intervalMs: 1000,
+            banners: []
         }
     };
 
@@ -391,14 +339,13 @@
         };
         var row1HTML = '';
         var row2HTML = '';
+        var topRowCount = banners.length === 4 ? 2 : 3;
         for (var i = 0; i < banners.length; i++) {
-            if (i < 3) row1HTML += buildBox(banners[i]);
+            if (i < topRowCount) row1HTML += buildBox(banners[i]);
             else row2HTML += buildBox(banners[i]);
         }
-        var colsHTML = row2HTML
-            ? '<div class="aph-popup-group is-row-top"><div class="aph-popup-group-inner">' + row1HTML + '</div></div>' +
-              '<div class="aph-popup-group is-row-bot"><div class="aph-popup-group-inner">' + row2HTML + '</div></div>'
-            : row1HTML;
+        var colsHTML = '<div class="aph-popup-group is-row-top"><div class="aph-popup-group-inner">' + row1HTML + '</div></div>' +
+            (row2HTML ? '<div class="aph-popup-group is-row-bot"><div class="aph-popup-group-inner">' + row2HTML + '</div></div>' : '');
 
         var overlay = document.createElement('div');
         overlay.id = 'aphim-popup-overlay';
@@ -407,8 +354,9 @@
         overlay.setAttribute('aria-label', 'Quảng cáo đối tác');
         overlay.style.contain = 'layout style';
 
+        var pairClass = banners.length <= 2 ? ' is-pair-mode' : '';
         overlay.innerHTML =
-            '<div class="aph-popup-wrapper aph-popup-triple-mode">' +
+            '<div class="aph-popup-wrapper aph-popup-triple-mode' + pairClass + '">' +
                 '<button id="aphim-popup-close-btn" title="Đóng quảng cáo" aria-label="Đóng">&#10005;</button>' +
                 '<div id="aphim-popup" class="aph-popup-card">' +
                     '<div class="aph-popup-triple-row">' +
