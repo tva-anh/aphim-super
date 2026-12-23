@@ -6915,6 +6915,12 @@ async function buildAndCacheHomepageHtml() {
             seoTrendsList.push(...trendsControl.getTrendingLinksForSeo(16));
         }
 
+        const firstHeroSlide = (Array.isArray(heroSlides) && heroSlides[0]) ? heroSlides[0] : null;
+        const rawHomeOgImg = String(firstHeroSlide?.rawImageUrl || firstHeroSlide?.imageUrl || firstHeroSlide?.backdropUrl || firstHeroSlide?.bannerUrl || '').trim();
+        const homeOgImage = /^https?:\/\//i.test(rawHomeOgImg)
+            ? rawHomeOgImg.replace(/image\.tmdb\.org\/t\/p\/original\//, 'image.tmdb.org/t/p/w1280/')
+            : (rawHomeOgImg.startsWith('/') ? `https://aphim.store${rawHomeOgImg}` : 'https://aphim.store/android-chrome-512x512.png');
+
         const homeSchemaData = {
             "@context": "https://schema.org",
             "@graph": [
@@ -6924,6 +6930,11 @@ async function buildAndCacheHomepageHtml() {
                     "url": "https://aphim.store/",
                     "name": homeTitle,
                     "description": homeDesc,
+                    "image": homeOgImage,
+                    "primaryImageOfPage": {
+                        "@type": "ImageObject",
+                        "url": homeOgImage
+                    },
                     "inLanguage": "vi-VN",
                     "datePublished": "2024-01-01T00:00:00+07:00",
                     "dateModified": freshness.updatedAtIso,
@@ -6953,6 +6964,7 @@ async function buildAndCacheHomepageHtml() {
                 metaDescription: homeDesc,
                 metaKeywords: homeKeywords,
                 canonicalUrl: 'https://aphim.store/',
+                ogImage: homeOgImage,
                 seoUpdatedIso: freshness.updatedAtIso,
                 seoTrendsList: seoTrendsList,
                 schemaData: homeSchemaData,
