@@ -2,6 +2,216 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
     <url>
+        <loc>https://aphim.store/phim/40-cuoc-hen-va-40-dem</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/40-cuoc-hen-va-40-dem-poster.webp</image:loc><image:title>40 Cuộc Hẹn Và 40 Đêm</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/40-cuoc-hen-va-40-dem-thumb.webp</image:loc><image:title>40 Cuộc Hẹn Và 40 Đêm - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/am-sat-castro</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/am-sat-castro-poster-2.webp</image:loc><image:title>Ám Sát Castro</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/am-sat-castro-thumb-2.webp</image:loc><image:title>Ám Sát Castro - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/american-summer</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/american-summer-poster.webp</image:loc><image:title>Mùa Hè Mỹ</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/american-summer-thumb.webp</image:loc><image:title>Mùa Hè Mỹ - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/ban-tay-sach</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/ban-tay-sach-poster.webp</image:loc><image:title>Bàn Tay Sạch</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/ban-tay-sach-thumb.webp</image:loc><image:title>Bàn Tay Sạch - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/ben-bo-chien-tranh</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/ben-bo-chien-tranh-poster.webp</image:loc><image:title>Bên Bờ Chiến Tranh</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/ben-bo-chien-tranh-thumb.webp</image:loc><image:title>Bên Bờ Chiến Tranh - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/bi-anh-huong</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/bi-anh-huong-poster-2.webp</image:loc><image:title>Bị Ảnh Hưởng</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/bi-anh-huong-thumb-2.webp</image:loc><image:title>Bị Ảnh Hưởng - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/broad-trip</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/broad-trip-poster-2.webp</image:loc><image:title>Chuyến Đi Rộng Mở</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/broad-trip-thumb-2.webp</image:loc><image:title>Chuyến Đi Rộng Mở - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/camp-rock-3</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/camp-rock-3-poster.webp</image:loc><image:title>Camp Rock 3</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/camp-rock-3-thumb.webp</image:loc><image:title>Camp Rock 3 - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/capps-crossing</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/capps-crossing-poster.webp</image:loc><image:title>Capps Crossing: Bên Kia Tử Địa</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/capps-crossing-thumb.webp</image:loc><image:title>Capps Crossing: Bên Kia Tử Địa - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/cau-nhoc-hop-dem</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/cau-nhoc-hop-dem-poster-2.webp</image:loc><image:title>Cậu Nhóc Hộp Đêm</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/cau-nhoc-hop-dem-thumb-2.webp</image:loc><image:title>Cậu Nhóc Hộp Đêm - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/co-gai-duoi-song</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/co-gai-duoi-song-poster-2.webp</image:loc><image:title>Cô Gái Dưới Sông</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/co-gai-duoi-song-thumb-2.webp</image:loc><image:title>Cô Gái Dưới Sông - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/con-gai-thich-con-gai</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/con-gai-thich-con-gai-poster.webp</image:loc><image:title>Con Gái Thích Con Gái</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/con-gai-thich-con-gai-thumb.webp</image:loc><image:title>Con Gái Thích Con Gái - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/cu-yeu-di</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/cu-yeu-di-poster.webp</image:loc><image:title>Cứ Yêu Đi</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/cu-yeu-di-thumb.webp</image:loc><image:title>Cứ Yêu Đi - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/danh-cap-2026</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/danh-cap-2026-poster.webp</image:loc><image:title>Đánh Cắp</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/danh-cap-2026-thumb.webp</image:loc><image:title>Đánh Cắp - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/don-siet-co</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/don-siet-co-poster-2.webp</image:loc><image:title>Đòn Siết Cổ</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/don-siet-co-thumb-2.webp</image:loc><image:title>Đòn Siết Cổ - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/dung-bao-gio-thay-doi</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/dung-bao-gio-thay-doi-poster.webp</image:loc><image:title>Đừng Bao Giờ Thay Đổi</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/dung-bao-gio-thay-doi-thumb.webp</image:loc><image:title>Đừng Bao Giờ Thay Đổi - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/gia-tai-2026</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/gia-tai-2026-poster.webp</image:loc><image:title>Gia Tài</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/gia-tai-2026-thumb.webp</image:loc><image:title>Gia Tài - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/hanh-trinh-den-gyeongju</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/hanh-trinh-den-gyeongju-poster-2.webp</image:loc><image:title>Hành Trình Đến Gyeongju</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/hanh-trinh-den-gyeongju-thumb-2.webp</image:loc><image:title>Hành Trình Đến Gyeongju - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/hershey</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/hershey-poster.webp</image:loc><image:title>Hershey</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/hershey-thumb.webp</image:loc><image:title>Hershey - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/hope-2013</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261222/hope-2013-poster-2.webp</image:loc><image:title>Ước Nguyện</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261222/hope-2013-thumb.webp</image:loc><image:title>Ước Nguyện - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/huyen-thoai-vi-dai</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/huyen-thoai-vi-dai-poster.webp</image:loc><image:title>Huyền Thoại Vĩ Đại</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/huyen-thoai-vi-dai-thumb.webp</image:loc><image:title>Huyền Thoại Vĩ Đại - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/ke-chay-tron-nhi</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/ke-chay-tron-nhi-poster.webp</image:loc><image:title>Kẻ Chạy Trốn Nhí</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/ke-chay-tron-nhi-thumb.webp</image:loc><image:title>Kẻ Chạy Trốn Nhí - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/ke-troi-noi</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/ke-troi-noi-poster.webp</image:loc><image:title>Kẻ Trôi Nổi</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/ke-troi-noi-thumb.webp</image:loc><image:title>Kẻ Trôi Nổi - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/ke-trom-co-doc</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/ke-trom-co-doc-poster.webp</image:loc><image:title>Kẻ Trộm Cô Độc</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/ke-trom-co-doc-thumb.webp</image:loc><image:title>Kẻ Trộm Cô Độc - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/khong-hop-noi-cong-so</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/khong-hop-noi-cong-so-poster.webp</image:loc><image:title>Không Hợp Nơi Công Sở</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/khong-hop-noi-cong-so-thumb.webp</image:loc><image:title>Không Hợp Nơi Công Sở - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/khong-the-roi-di</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/khong-the-roi-di-poster.webp</image:loc><image:title>Không Thể Rời Đi</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/khong-the-roi-di-thumb.webp</image:loc><image:title>Không Thể Rời Đi - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/lop-mam-non</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/lop-mam-non-poster.webp</image:loc><image:title>Lớp Mầm Non</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/lop-mam-non-thumb.webp</image:loc><image:title>Lớp Mầm Non - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/malcolm-o-giua-cuoc-doi-van-bat-cong</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/malcolm-o-giua-cuoc-doi-van-bat-cong-poster.webp</image:loc><image:title>Malcolm Ở Giữa: Cuộc Đời Vẫn Bất Công</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/malcolm-o-giua-cuoc-doi-van-bat-cong-thumb.webp</image:loc><image:title>Malcolm Ở Giữa: Cuộc Đời Vẫn Bất Công - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/mat-troi-khong-bao-gio-lan</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/mat-troi-khong-bao-gio-lan-poster.webp</image:loc><image:title>Mặt Trời Không Bao Giờ Lặn</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/mat-troi-khong-bao-gio-lan-thumb.webp</image:loc><image:title>Mặt Trời Không Bao Giờ Lặn - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/meo-doi-mu</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/meo-doi-mu-poster.webp</image:loc><image:title>Mèo Đội Mũ</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/meo-doi-mu-thumb.webp</image:loc><image:title>Mèo Đội Mũ - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/moi-tinh-nhu-the</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/moi-tinh-nhu-the-poster.webp</image:loc><image:title>Mối Tình Như Thế</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/moi-tinh-nhu-the-thumb.webp</image:loc><image:title>Mối Tình Như Thế - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/musk</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/musk-poster.webp</image:loc><image:title>Musk</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/musk-thumb.webp</image:loc><image:title>Musk - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nft-cursed-images</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/nft-cursed-images-poster-2.webp</image:loc><image:title>NFT: Những Hình Ảnh Bị Nguyền</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/nft-cursed-images-thumb-2.webp</image:loc><image:title>NFT: Những Hình Ảnh Bị Nguyền - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nhung-co-gai-nham-lan</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/nhung-co-gai-nham-lan-poster-2.webp</image:loc><image:title>Những Cô Gái Nhầm Lẫn</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/nhung-co-gai-nham-lan-thumb-2.webp</image:loc><image:title>Những Cô Gái Nhầm Lẫn - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nong-trai-phu-thuy</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/nong-trai-phu-thuy-poster.webp</image:loc><image:title>Nông Trại Phù Thủy</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/nong-trai-phu-thuy-thumb.webp</image:loc><image:title>Nông Trại Phù Thủy - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/nu-hon-cuoi</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/nu-hon-cuoi-poster.webp</image:loc><image:title>Nụ Hôn Cuối</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/nu-hon-cuoi-thumb.webp</image:loc><image:title>Nụ Hôn Cuối - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/quy-ba</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/quy-ba-poster.webp</image:loc><image:title>Quý Bà</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/quy-ba-thumb.webp</image:loc><image:title>Quý Bà - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/soi-va-cuu-non</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/soi-va-cuu-non-poster.webp</image:loc><image:title>Sói Và Cừu Non</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/soi-va-cuu-non-thumb.webp</image:loc><image:title>Sói Và Cừu Non - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/tinh-yeu-ca-doi</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/tinh-yeu-ca-doi-poster.webp</image:loc><image:title>Tình Yêu Cả Đời</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/tinh-yeu-ca-doi-thumb.webp</image:loc><image:title>Tình Yêu Cả Đời - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/toi-vao-vai-rocky</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/toi-vao-vai-rocky-poster.webp</image:loc><image:title>Tôi Vào Vai Rocky</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/toi-vao-vai-rocky-thumb.webp</image:loc><image:title>Tôi Vào Vai Rocky - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/van-con-hy-vong-2026</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/van-con-hy-vong-2026-poster.webp</image:loc><image:title>Vẫn Còn Hy Vọng</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/van-con-hy-vong-2026-thumb.webp</image:loc><image:title>Vẫn Còn Hy Vọng - Thumbnail</image:title></image:image>
+    </url>
+    <url>
+        <loc>https://aphim.store/phim/y-ta-dem</loc>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/y-ta-dem-poster.webp</image:loc><image:title>Y Tá Đêm</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/uploads/movies/20261223/y-ta-dem-thumb.webp</image:loc><image:title>Y Tá Đêm - Thumbnail</image:title></image:image>
+    </url>
+    <url>
         <loc>https://aphim.store/phim/chuong-trinh-bi-an</loc>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261222/chuong-trinh-bi-an-poster.webp</image:loc><image:title>Chương Trình Bí Ẩn</image:title></image:image>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261222/chuong-trinh-bi-an-thumb.webp</image:loc><image:title>Chương Trình Bí Ẩn - Thumbnail</image:title></image:image>
@@ -3226,7 +3436,8 @@
     </url>
     <url>
         <loc>https://aphim.store/phim/anh-sang-cong-ly</loc>
-        <image:image><image:loc>https://img.nguonc.com/images/img-a44a1711531ad6bf49d2893f60350e2535705b4f1ed3e960f1ebc9b5c5efc9de.jpg</image:loc><image:title>Ánh Sáng Công Lý</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231118-1/20b24d181d7768170e10cf3e85625ad7.jpg</image:loc><image:title>Ánh Sáng Công Lý</image:title></image:image>
+        <image:image><image:loc>https://img.nguonc.com/images/img-a44a1711531ad6bf49d2893f60350e2535705b4f1ed3e960f1ebc9b5c5efc9de.jpg</image:loc><image:title>Ánh Sáng Công Lý - Thumbnail</image:title></image:image>
     </url>
     <url>
         <loc>https://aphim.store/phim/anh-sang-cua-dom-dom</loc>
@@ -3666,7 +3877,8 @@
     </url>
     <url>
         <loc>https://aphim.store/phim/chiec-dua-quyen-nang</loc>
-        <image:image><image:loc>https://img.nguonc.com/images/img-36c8fc39e7298554635b799724f32dd41e1bb85c0a17d5e817a92b33aa7eab67.jpg</image:loc><image:title>Chiếc Đũa Quyền Năng</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231113-1/fb6550b3ccdf27ea354fb9cfc8feed6d.jpg</image:loc><image:title>Chiếc Đũa Quyền Năng</image:title></image:image>
+        <image:image><image:loc>https://img.nguonc.com/images/img-36c8fc39e7298554635b799724f32dd41e1bb85c0a17d5e817a92b33aa7eab67.jpg</image:loc><image:title>Chiếc Đũa Quyền Năng - Thumbnail</image:title></image:image>
     </url>
     <url>
         <loc>https://aphim.store/phim/chien-binh-don-hoang</loc>
@@ -4226,7 +4438,8 @@
     </url>
     <url>
         <loc>https://aphim.store/phim/doi-bong-cua-tre-mo-coi</loc>
-        <image:image><image:loc>https://img.nguonc.com/images/img-c269e0d0a772619b26dc13206cbf699c05e1e0dc92df7d2957ad59eb5c8ba799.jpg</image:loc><image:title>Đội Bóng Của Trẻ Mồ Côi</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231129-1/77f569307da87b1597d02af52361117c.jpg</image:loc><image:title>Đội Bóng Của Trẻ Mồ Côi</image:title></image:image>
+        <image:image><image:loc>https://img.nguonc.com/images/img-c269e0d0a772619b26dc13206cbf699c05e1e0dc92df7d2957ad59eb5c8ba799.jpg</image:loc><image:title>Đội Bóng Của Trẻ Mồ Côi - Thumbnail</image:title></image:image>
     </url>
     <url>
         <loc>https://aphim.store/phim/doi-cuu-hoa-49</loc>
@@ -4817,7 +5030,8 @@
     </url>
     <url>
         <loc>https://aphim.store/phim/ke-hoach-lieu-linh</loc>
-        <image:image><image:loc>https://img.nguonc.com/images/img-016d0d75e87d59272d1a28a4e28fa22a7bb551f4235fda6031fd0d9627ee488d.jpg</image:loc><image:title>Kế Hoạch Liều Lĩnh</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231109-1/5b87bd2e6ee15aeb5d1faa2596934be6.jpg</image:loc><image:title>Kế Hoạch Liều Lĩnh</image:title></image:image>
+        <image:image><image:loc>https://img.nguonc.com/images/img-016d0d75e87d59272d1a28a4e28fa22a7bb551f4235fda6031fd0d9627ee488d.jpg</image:loc><image:title>Kế Hoạch Liều Lĩnh - Thumbnail</image:title></image:image>
     </url>
     <url>
         <loc>https://aphim.store/phim/ke-ke-thua</loc>
@@ -4874,7 +5088,8 @@
     </url>
     <url>
         <loc>https://aphim.store/phim/khoang-khac-cua-tuoi-tre</loc>
-        <image:image><image:loc>https://img.nguonc.com/images/img-c629ab681f3495ec3e55151b634b17ce12d6a64fa3ba6f8b154969bf16b9d284.jpg</image:loc><image:title>Khoảng Khắc Của Tuổi Trẻ</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231124-1/e9c436bf7d41e646ca070731714b6443.jpg</image:loc><image:title>Khoảng Khắc Của Tuổi Trẻ</image:title></image:image>
+        <image:image><image:loc>https://img.nguonc.com/images/img-c629ab681f3495ec3e55151b634b17ce12d6a64fa3ba6f8b154969bf16b9d284.jpg</image:loc><image:title>Khoảng Khắc Của Tuổi Trẻ - Thumbnail</image:title></image:image>
     </url>
     <url>
         <loc>https://aphim.store/phim/khong-dat-truoc</loc>
@@ -5150,7 +5365,8 @@
     </url>
     <url>
         <loc>https://aphim.store/phim/lulli</loc>
-        <image:image><image:loc>https://img.nguonc.com/images/img-0df19882003186d83fafb673d31c431d5294b7ffce1e61ca49c79796d9a55c43.jpg</image:loc><image:title>Lulli</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231116-1/f19ab73b1e782a8cf466aefe53d70c8c.jpg</image:loc><image:title>Lulli</image:title></image:image>
+        <image:image><image:loc>https://img.nguonc.com/images/img-0df19882003186d83fafb673d31c431d5294b7ffce1e61ca49c79796d9a55c43.jpg</image:loc><image:title>Lulli - Thumbnail</image:title></image:image>
     </url>
     <url>
         <loc>https://aphim.store/phim/luoi-dao-trong-tay</loc>
@@ -6669,7 +6885,8 @@
     </url>
     <url>
         <loc>https://aphim.store/phim/tuoc-tich</loc>
-        <image:image><image:loc>https://img.nguonc.com/images/img-3f352ebc8c304d744cc57cf36dc12b40d086704d96c589283d58f4df88cc83d5.jpg</image:loc><image:title>Tước Tích</image:title></image:image>
+        <image:image><image:loc>https://phimimg.com/upload/vod/20231125-1/c28c7731741b61615f8209c706121d5c.jpg</image:loc><image:title>Tước Tích</image:title></image:image>
+        <image:image><image:loc>https://img.nguonc.com/images/img-3f352ebc8c304d744cc57cf36dc12b40d086704d96c589283d58f4df88cc83d5.jpg</image:loc><image:title>Tước Tích - Thumbnail</image:title></image:image>
     </url>
     <url>
         <loc>https://aphim.store/phim/tuoi-tre-2026</loc>
@@ -11265,213 +11482,5 @@
         <loc>https://aphim.store/phim/tuoi-tre-a-rap-phan-3</loc>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261002/tuoi-tre-a-rap-phan-3-poster.webp</image:loc><image:title>Tuổi Trẻ Ả Rập (Phần 3)</image:title></image:image>
         <image:image><image:loc>https://phimimg.com/uploads/movies/20261002/tuoi-tre-a-rap-phan-3-thumb.webp</image:loc><image:title>Tuổi Trẻ Ả Rập (Phần 3) - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/vua-ma-thu-dua-tre-dinh-menh-va-anh-hung-bat-tu-phan-2</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260709/vua-ma-thu-dua-tre-dinh-menh-va-anh-hung-bat-tu-phan-2-poster.webp</image:loc><image:title>Vua Ma Thú, Đứa Trẻ Định Mệnh Và Anh Hùng Bất Tử (Phần 2)</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260709/vua-ma-thu-dua-tre-dinh-menh-va-anh-hung-bat-tu-phan-2-thumb.webp</image:loc><image:title>Vua Ma Thú, Đứa Trẻ Định Mệnh Và Anh Hùng Bất Tử (Phần 2) - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/yeu-nhau-den-tan-ngay-cau-bien-mat</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260708/yeu-nhau-den-tan-ngay-cau-bien-mat-poster.webp</image:loc><image:title>Yêu Nhau Đến Tận Ngày Cậu Biến Mất</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260708/yeu-nhau-den-tan-ngay-cau-bien-mat-thumb.webp</image:loc><image:title>Yêu Nhau Đến Tận Ngày Cậu Biến Mất - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/biet-doi-nu-canh-sat-ao-xanh-phan-2</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260821/biet-doi-nu-canh-sat-ao-xanh-phan-2-poster.webp</image:loc><image:title>Biệt Đội Nữ Cảnh Sát Áo Xanh (Phần 2)</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260821/biet-doi-nu-canh-sat-ao-xanh-phan-2-thumb.webp</image:loc><image:title>Biệt Đội Nữ Cảnh Sát Áo Xanh (Phần 2) - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/dao-quat-vuong-vua-trom-mo</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260709/dao-quat-vuong-vua-trom-mo-poster.webp</image:loc><image:title>Đạo Quật Vương (Vua Trộm Mộ)</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260709/dao-quat-vuong-vua-trom-mo-thumb.webp</image:loc><image:title>Đạo Quật Vương (Vua Trộm Mộ) - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/kiem-com-bang-tro-choi-sinh-tu</loc>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20260109-1/8e17a3a2b7e35fcad766d407cae71e12.jpg</image:loc><image:title>Kiếm Cơm Bằng Trò Chơi Sinh Tử</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20260109-1/9af90be9dbfa11ed76cc9b1c5a4e7394.jpg</image:loc><image:title>Kiếm Cơm Bằng Trò Chơi Sinh Tử - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/lego-one-piece</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/lego-one-piece-poster.webp</image:loc><image:title>LEGO ONE PIECE</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/lego-one-piece-thumb.webp</image:loc><image:title>LEGO ONE PIECE - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/medusa-phan-1</loc>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20250307-1/a1cebb5906b74751b8036a3c2df2a20f.jpg</image:loc><image:title>Medusa (Phần 1)​</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20250307-1/a6de8c188a1810a6f36874f141086147.jpg</image:loc><image:title>Medusa (Phần 1)​ - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/medusa-phan-2</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/medusa-phan-2-poster.webp</image:loc><image:title>Medusa (Phần 2)​</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/medusa-phan-2-thumb.webp</image:loc><image:title>Medusa (Phần 2)​ - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/nguoi-ho</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/nguoi-ho-poster.webp</image:loc><image:title>Người Hổ</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/nguoi-ho-thumb.webp</image:loc><image:title>Người Hổ - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/nha-tu-dao-den</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260923/nha-tu-dao-den-poster.webp</image:loc><image:title>Nhà Tù Đảo Đen</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260923/nha-tu-dao-den-thumb.webp</image:loc><image:title>Nhà Tù Đảo Đen - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/ong-trum-dau-mo-nguoi-xang-dau-phan-1</loc>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20251121-1/02c08944cb538f1c01b2ab6bafb49cdb.jpg</image:loc><image:title>Ông Trùm Dầu Mỏ / Người Xăng Dầu (Phần 1)</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20250308-1/cc43bfe8967acaa1bbfe9646b902bf84.jpg</image:loc><image:title>Ông Trùm Dầu Mỏ / Người Xăng Dầu (Phần 1) - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/pha-dam-sinh-nhat-me</loc>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20260517-1/cf6c033ac490be0f8414ce3abadf4246.jpg</image:loc><image:title>Phá Đám: Sinh Nhật Mẹ</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20260517-1/ad67ffa5d2d07e1566bb07f27bdeb123.jpg</image:loc><image:title>Phá Đám: Sinh Nhật Mẹ - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/quan-phu-den-khi-cai-chet-chia-lia</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/quan-phu-den-khi-cai-chet-chia-lia-poster.webp</image:loc><image:title>Quan Phu: Đến Khi Cái Chết Chia Lìa</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/quan-phu-den-khi-cai-chet-chia-lia-thumb.webp</image:loc><image:title>Quan Phu: Đến Khi Cái Chết Chia Lìa - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/quyen-sung</loc>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20250417-1/9217bac92d9f4da1c8b2e33f9dc28565.jpg</image:loc><image:title>Quyền Sủng</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20250417-1/8478aea02a48b7e2dcbcded65a9d5559.jpg</image:loc><image:title>Quyền Sủng - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/rezero-bat-dau-lai-o-the-gioi-khac-phan-4</loc>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20260423-1/ffd6a732d5b223183fdcde2169e43b61.jpg</image:loc><image:title>ReZERO - Bắt Đầu Lại Ở Thế Giới Khác (Phần 4)</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20260423-1/b2ee47fa752ddfa5793c46ae57537dde.jpg</image:loc><image:title>ReZERO - Bắt Đầu Lại Ở Thế Giới Khác (Phần 4) - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/su-im-lang-cua-bay-cuu</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/su-im-lang-cua-bay-cuu-poster.webp</image:loc><image:title>Sự Im Lặng Của Bầy Cừu</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/su-im-lang-cua-bay-cuu-thumb.webp</image:loc><image:title>Sự Im Lặng Của Bầy Cừu - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/su-menh-anh-hung-cam-bay</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/su-menh-anh-hung-cam-bay-poster.webp</image:loc><image:title>Sứ Mệnh Anh Hùng / Cạm Bẫy</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/su-menh-anh-hung-cam-bay-thumb.webp</image:loc><image:title>Sứ Mệnh Anh Hùng / Cạm Bẫy - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/su-tro-lai-cua-hoang-de</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/su-tro-lai-cua-hoang-de-poster.webp</image:loc><image:title>Sự Trở Lại Của Hoàng Đế</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/thunder-3</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260710/thunder-3-poster.webp</image:loc><image:title>Thunder 3</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260710/thunder-3-thumb.webp</image:loc><image:title>Thunder 3 - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/tien-kiem-phan-1</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/tien-kiem-phan-1-poster.webp</image:loc><image:title>Tiên Kiếm (Phần 1)</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/tien-kiem-phan-1-thumb.webp</image:loc><image:title>Tiên Kiếm (Phần 1) - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/tien-kiem-phan-2</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/tien-kiem-phan-2-poster.webp</image:loc><image:title>Tiên Kiếm (Phần 2)</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/tien-kiem-phan-2-thumb.webp</image:loc><image:title>Tiên Kiếm (Phần 2) - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/tien-kiem-phan-3</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/tien-kiem-phan-3-poster.webp</image:loc><image:title>Tiên Kiếm (Phần 3)</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/tien-kiem-phan-3-thumb.webp</image:loc><image:title>Tiên Kiếm (Phần 3) - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/tro-tan-vung-len</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261213/tro-tan-vung-len-poster.webp</image:loc><image:title>Tro Tàn Vùng Lên</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20261001/tro-tan-vung-len-thumb.webp</image:loc><image:title>Tro Tàn Vùng Lên - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/truong-tuong-tu-phan-2</loc>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20250708-1/43ac660e5b770f8b391980bce904020d.jpg</image:loc><image:title>Trường Tương Tư (Phần 2)</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20250708-1/542c35a122ae86a245842eedb5680f47.jpg</image:loc><image:title>Trường Tương Tư (Phần 2) - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/bon-thien-kim-ta-day-nu-gia-su</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260930/bon-thien-kim-ta-day-nu-gia-su-poster.webp</image:loc><image:title>Bổn Thiên Kim Ta Đây / Nữ Gia Sư</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260930/bon-thien-kim-ta-day-nu-gia-su-thumb.webp</image:loc><image:title>Bổn Thiên Kim Ta Đây / Nữ Gia Sư - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/chuyen-van-chuyen-sinh-tu-ke-van-chuyen</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/chuyen-van-chuyen-sinh-tu-poster.webp</image:loc><image:title>Chuyến Vận Chuyển Sinh Tử / Kẻ Vận Chuyển</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/chuyen-van-chuyen-sinh-tu-thumb.webp</image:loc><image:title>Chuyến Vận Chuyển Sinh Tử / Kẻ Vận Chuyển - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/cuoc-song-2018</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260930/cuoc-song-2018-poster.webp</image:loc><image:title>Cuộc Sống</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260930/cuoc-song-2018-thumb.webp</image:loc><image:title>Cuộc Sống - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/du-khanh-hanh</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260930/du-khanh-hanh-poster.webp</image:loc><image:title>Dữ Khanh Hành</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260930/du-khanh-hanh-thumb.webp</image:loc><image:title>Dữ Khanh Hành - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/hausu-ngoi-nha-ma-quai</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260930/hausu-ngoi-nha-ma-quai-poster.webp</image:loc><image:title>Hausu: Ngôi Nhà Ma Quái</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260930/hausu-ngoi-nha-ma-quai-thumb.webp</image:loc><image:title>Hausu: Ngôi Nhà Ma Quái - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/ma-bup-be-1986</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260930/ma-bup-be-1986-poster.webp</image:loc><image:title>Ma Búp Bê</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260930/ma-bup-be-1986-thumb.webp</image:loc><image:title>Ma Búp Bê - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/man-dinh-phuong</loc>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20250821-1/1fe84773c6972724aaaf5ec440a6bb5b.jpg</image:loc><image:title>Mãn Đình Phương</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/upload/vod/20250821-1/c5c49f11545a856e538f5aa6591cfab1.jpg</image:loc><image:title>Mãn Đình Phương - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/mononoke-phim-dien-anh-chuong-iii-loi-nguyen-cua-ran</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260930/mononoke-phim-dien-anh-chuong-iii-loi-nguyen-cua-ran-poster.webp</image:loc><image:title>Mononoke – Phim điện ảnh: Chương III – Lời nguyền của rắn</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260930/mononoke-phim-dien-anh-chuong-iii-loi-nguyen-cua-ran-thumb.webp</image:loc><image:title>Mononoke – Phim điện ảnh: Chương III – Lời nguyền của rắn - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/muon-ngan-troi-may-ban-nhat</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260917/muon-ngan-troi-may-ban-nhat-poster.webp</image:loc><image:title>Muôn Ngàn Trời Mây (Bản Nhật)</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260917/muon-ngan-troi-may-ban-nhat-thumb.webp</image:loc><image:title>Muôn Ngàn Trời Mây (Bản Nhật) - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/nhat-au-xuan</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260917/nhat-au-xuan-poster.webp</image:loc><image:title>Nhất Âu Xuân</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260917/nhat-au-xuan-thumb.webp</image:loc><image:title>Nhất Âu Xuân - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/vi-yeu-xung-danh</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260917/vi-yeu-xung-danh-poster.webp</image:loc><image:title>Vì Yêu Xứng Danh</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260917/vi-yeu-xung-danh-thumb.webp</image:loc><image:title>Vì Yêu Xứng Danh - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/can-nha-ma-quai</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/can-nha-ma-quai-poster.webp</image:loc><image:title>Căn Nhà Ma Quái</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/can-nha-ma-quai-thumb.webp</image:loc><image:title>Căn Nhà Ma Quái - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/con-duong-tru-bao</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/con-duong-tru-bao-thumb.webp</image:loc><image:title>Con Đường Trừ Bạo</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/cuc-cung-rac-roi</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/cuc-cung-rac-roi-poster.webp</image:loc><image:title>Cục Cưng Rắc Rối</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/cuc-cung-rac-roi-thumb.webp</image:loc><image:title>Cục Cưng Rắc Rối - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/doi-cuu-ho-khan-cap-2019</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/doi-cuu-ho-khan-cap-2019-poster.webp</image:loc><image:title>Đội Cứu Hộ Khẩn Cấp</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/doi-cuu-ho-khan-cap-2019-thumb.webp</image:loc><image:title>Đội Cứu Hộ Khẩn Cấp - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/dong-mau-bi-an-phan-1</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/dong-mau-bi-an-phan-1-poster.webp</image:loc><image:title>Dòng Máu Bí Ẩn (Phần 1)</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/dong-mau-bi-an-phan-1-thumb.webp</image:loc><image:title>Dòng Máu Bí Ẩn (Phần 1) - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/dong-mau-bi-an-phan-2</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/dong-mau-bi-an-phan-2-poster.webp</image:loc><image:title>Dòng Máu Bí Ẩn (Phần 2)</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/dong-mau-bi-an-phan-2-thumb.webp</image:loc><image:title>Dòng Máu Bí Ẩn (Phần 2) - Thumbnail</image:title></image:image>
-    </url>
-    <url>
-        <loc>https://aphim.store/phim/dong-mau-bi-an-phan-3</loc>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/dong-mau-bi-an-phan-3-poster.webp</image:loc><image:title>Dòng Máu Bí Ẩn (Phần 3)</image:title></image:image>
-        <image:image><image:loc>https://phimimg.com/uploads/movies/20260929/dong-mau-bi-an-phan-3-thumb.webp</image:loc><image:title>Dòng Máu Bí Ẩn (Phần 3) - Thumbnail</image:title></image:image>
     </url>
 </urlset>
