@@ -223,12 +223,177 @@
         `;
     }
 
-    // Sculpted filled rounded Cinema Home vector (clean arched doorway, high clarity at 24px)
+    // Sculpted filled rounded Cinema Home vector crowned with a borderless mini Santa hat hugging the right roof slope (+36°)
     const HOME_ICON_SVG = `
-        <svg class="bn-center-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path class="bn-home-solid" d="M10.75 3.1a2 2 0 0 1 2.5 0l7.1 5.9a1.85 1.85 0 0 1 .65 1.41v8.34A2.25 2.25 0 0 1 18.75 21H15.5a1 1 0 0 1-1-1v-4.25a2.5 2.5 0 0 0-5 0V20a1 1 0 0 1-1 1H5.25A2.25 2.25 0 0 1 3 18.75v-8.34c0-.55.24-1.06.65-1.41l7.1-5.9Z" fill="currentColor"/>
+        <svg class="bn-center-icon bn-noel-home-svg" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+            <path class="bn-home-solid" d="M11.65 6.8a2 2 0 0 1 2.7 0l6.85 5.65a1.85 1.85 0 0 1 .65 1.4v7.15a2.1 2.1 0 0 1-2.1 2.1h-3.4a.95.95 0 0 1-.95-.95v-3.85a2.4 2.4 0 0 0-4.8 0v3.85a.95.95 0 0 1-.95.95H6.25a2.1 2.1 0 0 1-2.1-2.1v-7.15c0-.54.24-1.05.65-1.4l6.85-5.65Z" fill="currentColor"/>
+            <!-- Santa hat tilted +36° to sit flush along the right roof ridge from peak to eave -->
+            <g transform="translate(16.4, 8.95) rotate(36)">
+                <path d="M-4.0 -1.5C-3.0 -5.9 1.6 -6.5 4.4 -4.4C5.4 -3.6 5.9 -2.5 5.9 -1.4L4.1 -1.1L-4.0 -1.5Z" fill="#ef4444"/>
+                <path d="M-2.2 -3.8C-0.5 -5.0 1.4 -5.0 2.9 -4.1" stroke="#fca5a5" stroke-width="0.9" stroke-linecap="round" stroke-opacity="0.78"/>
+                <circle cx="6.1" cy="-0.8" r="1.4" fill="#ffffff"/>
+                <rect x="-4.7" y="-2.2" width="9.4" height="2.4" rx="1.2" fill="#ffffff"/>
+            </g>
         </svg>
     `;
+
+    // CapCut-inspired festive illustrated Noel icon set (v4)
+    // Every icon shares: thick soft slate-gray outline + two-tone pastel Mint-Green / Coral-Red zigzag split interior
+    // Unified optical box: core body y=9.0..21.5, cx=13.0, zero dot beside "Phim ngắn"
+    const NOEL_ICONS = {
+        // 1. Phim ngắn — Camcorder with green/red zigzag interior + crisp RED play triangle (pops against green/coral!)
+        phimNgan: `
+            <svg class="bn-tab-icon bn-noel-svg bn-noel-phim-ngan" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+                <defs>
+                    <clipPath id="bn-cp-pn">
+                        <rect x="3.1" y="9.5" width="12.9" height="11.4" rx="2.7"/>
+                    </clipPath>
+                    <clipPath id="bn-cp-pnt">
+                        <path d="M16.9 12.8l4.4-2.45a.7.7 0 0 1 1.05.61v8.48a.7.7 0 0 1-1.05.61l-4.4-2.45v-4.8Z"/>
+                    </clipPath>
+                </defs>
+                <g transform="translate(0.5, 0)">
+                    <g clip-path="url(#bn-cp-pnt)">
+                        <rect class="bn-ni-fill-top" x="16" y="9.5" width="7" height="6.2" fill="#58dc84"/>
+                        <path class="bn-ni-fill-bot" d="M16 14.9L18 16.0L20 14.9L22.6 16.1V21.5H16Z" fill="#ff6262"/>
+                    </g>
+                    <path class="bn-ni-outline" d="M16.5 12.6l4.75-2.65a1 1 0 0 1 1.45.88v8.74a1 1 0 0 1-1.45.88L16.5 17.8v-5.2Z" stroke="#7c8999" stroke-width="1.65" stroke-linejoin="round"/>
+                    <g clip-path="url(#bn-cp-pn)">
+                        <rect class="bn-ni-fill-top" x="2.6" y="9.0" width="14" height="7.5" fill="#58dc84"/>
+                        <path class="bn-ni-fill-bot" d="M2.6 15.8L4.7 14.5L6.9 16.1L9.1 14.5L11.3 16.1L13.5 14.5L16.6 16.1V21.5H2.6Z" fill="#ff6262"/>
+                    </g>
+                    <rect class="bn-ni-outline" x="2.6" y="9.0" width="13.9" height="12.4" rx="3.3" stroke="#7c8999" stroke-width="1.65"/>
+                    <polygon class="bn-ni-play bn-ni-play-pn" points="7.8 12.0 13.0 15.2 7.8 18.4" fill="#ffffff" stroke="none"/>
+                    <path class="bn-ni-leaf" d="M7.5 8.85C5.1 8.2 3.9 6.3 4.6 4.9c1.8-.3 3.4.9 3.7 3.2Z" fill="#2db872" stroke="none"/>
+                    <path class="bn-ni-leaf-alt" d="M9.4 8.85c2.4-.65 3.6-2.55 2.9-3.95-1.8-.3-3.4.9-3.7 3.2Z" fill="#63dc8f" stroke="none"/>
+                    <circle class="bn-ni-berry" cx="7.45" cy="8.5" r="1.45" fill="#f45b5b" stroke="none"/>
+                    <circle class="bn-ni-berry" cx="9.55" cy="8.9" r="1.3" fill="#f45b5b" stroke="none"/>
+                    <circle cx="7.0" cy="8.02" r="0.4" fill="#ffffff" fill-opacity="0.92"/>
+                </g>
+            </svg>
+        `,
+        // 2. Xem TV — Festive TV with green/red zigzag screen + crisp GREEN play triangle (pops against red/mint!)
+        xemTv: `
+            <svg class="bn-tab-icon bn-noel-svg bn-noel-xem-tv" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+                <defs>
+                    <clipPath id="bn-cp-tv">
+                        <rect x="3.7" y="9.5" width="18.6" height="11.4" rx="2.7"/>
+                    </clipPath>
+                </defs>
+                <path class="bn-ni-outline" d="M9.2 5.2L13 8.95L16.8 5.2" stroke="#7c8999" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle class="bn-ni-gold" cx="8.9" cy="4.85" r="1.3" fill="#f59e0b" stroke="none"/>
+                <circle class="bn-ni-gold" cx="17.1" cy="4.85" r="1.3" fill="#f59e0b" stroke="none"/>
+                <g clip-path="url(#bn-cp-tv)">
+                    <rect class="bn-ni-fill-top" x="3.0" y="9.0" width="20.0" height="7.5" fill="#58dc84"/>
+                    <path class="bn-ni-fill-bot" d="M3.0 15.8L5.5 14.4L8.0 16.1L10.5 14.4L13.0 16.1L15.5 14.4L18.0 16.1L20.5 14.4L23.0 16.0V21.5H3.0Z" fill="#ff6262"/>
+                </g>
+                <rect class="bn-ni-outline" x="3.2" y="9.0" width="19.6" height="12.4" rx="3.3" stroke="#7c8999" stroke-width="1.65"/>
+                <polygon class="bn-ni-play bn-ni-play-tv" points="10.8 12.0 16.3 15.2 10.8 18.4" fill="#ffffff" stroke="none"/>
+                <path class="bn-ni-leaf" d="M12.2 8.75c-1.8-.35-2.8-1.45-2.3-2.55 1.35-.15 2.55.65 2.85 2.05Z" fill="#2db872" stroke="none"/>
+                <path class="bn-ni-leaf-alt" d="M13.8 8.75c1.8-.35 2.8-1.45 2.3-2.55-1.35-.15-2.55.65-2.85 2.05Z" fill="#63dc8f" stroke="none"/>
+                <circle class="bn-ni-berry" cx="13" cy="8.7" r="1.4" fill="#f45b5b" stroke="none"/>
+                <circle cx="12.55" cy="8.22" r="0.38" fill="#ffffff" fill-opacity="0.92"/>
+            </svg>
+        `,
+        // 3. Lịch sử — Rewind Clock with green/red zigzag face + razor-sharp white hands
+        history: `
+            <svg class="bn-tab-icon bn-noel-svg bn-noel-history" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+                <defs>
+                    <clipPath id="bn-cp-his">
+                        <circle cx="13" cy="14.5" r="6.5"/>
+                    </clipPath>
+                </defs>
+                <g clip-path="url(#bn-cp-his)">
+                    <rect class="bn-ni-fill-top" x="5.5" y="7.0" width="15.0" height="8.5" fill="#58dc84"/>
+                    <path class="bn-ni-fill-bot" d="M5.5 15.2L7.6 13.9L9.8 15.5L12.0 13.9L14.2 15.5L16.4 13.9L18.6 15.5L20.5 14.2V22.0H5.5Z" fill="#ff6262"/>
+                </g>
+                <path class="bn-ni-outline" d="M6.0 14.5A7.0 7.0 0 1 0 13 7.5a7.3 7.3 0 0 0-5.1 2.05L6.0 11.4" stroke="#7c8999" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+                <path class="bn-ni-outline" d="M6.0 7.6v3.8h3.8" stroke="#7c8999" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+                <path class="bn-ni-hand-light" d="M13 10.4v4.1l2.8 1.85" stroke="#ffffff" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle class="bn-ni-pivot" cx="13" cy="14.5" r="0.95" fill="#ffffff" stroke="none"/>
+                <path class="bn-ni-leaf" d="M16.9 8.2c-1.15-1.5-.75-3.0.65-3.4 1.15.85 1.25 2.35.25 3.55Z" fill="#2db872" stroke="none"/>
+                <path class="bn-ni-leaf-alt" d="M19.0 9.0c1.65-.65 3.0.15 2.9 1.55-1.05.8-2.55.5-3.3-.65Z" fill="#63dc8f" stroke="none"/>
+                <path class="bn-ni-berry" d="M18.0 8.55c-1.25-1.05-2.55-.5-2.4.6.1.85 1.25 1.05 2.4.35 1.15.7 2.3.5 2.4-.35.15-1.1-1.15-1.65-2.4-.6Z" fill="#f45b5b" stroke="none"/>
+                <circle cx="18.0" cy="8.9" r="0.82" fill="#fecaca"/>
+            </svg>
+        `,
+        // 4. Tài khoản — Silhouette with green/red zigzag sweater inside shoulders + Santa Hat
+        account: `
+            <svg class="bn-tab-icon bn-noel-svg bn-noel-account" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+                <defs>
+                    <clipPath id="bn-cp-acc">
+                        <path d="M5.2 20.25c0-3.0 3.35-5.1 7.8-5.1s7.8 2.1 7.8 5.1a.8.8 0 0 1-.8.8H6.0a.8.8 0 0 1-.8-.8Z"/>
+                    </clipPath>
+                </defs>
+                <g clip-path="url(#bn-cp-acc)">
+                    <rect class="bn-ni-fill-top" x="4.5" y="14.5" width="17.0" height="4.4" fill="#58dc84"/>
+                    <path class="bn-ni-fill-bot" d="M4.5 18.2L6.6 17.0L8.8 18.5L11.0 17.0L13.2 18.5L15.4 17.0L17.6 18.5L19.8 17.0L21.5 18.2V22.0H4.5Z" fill="#ff6262"/>
+                </g>
+                <path class="bn-ni-outline" d="M4.8 20.3c0-3.3 3.65-5.6 8.2-5.6s8.2 2.3 8.2 5.6a1.15 1.15 0 0 1-1.15 1.15H5.95A1.15 1.15 0 0 1 4.8 20.3Z" stroke="#7c8999" stroke-width="1.65" stroke-linejoin="round"/>
+                <circle class="bn-ni-head-fill" cx="13" cy="11.45" r="3.65" fill="#e2e8f0"/>
+                <circle class="bn-ni-outline" cx="13" cy="11.45" r="3.75" stroke="#7c8999" stroke-width="1.65"/>
+                <path class="bn-ni-hat" d="M8.55 9.3C8.9 5.3 11.65 3.15 15.1 3.55c2.05.24 3.65 1.35 4.35 3.15l-1.95.95-8.95 1.65Z" fill="#f45b5b" stroke="none"/>
+                <path d="M11.1 5.95c1.35-1.1 2.95-1.45 4.4-1.0" stroke="#fecaca" stroke-width="0.85" stroke-linecap="round" stroke-opacity="0.78"/>
+                <circle class="bn-ni-pom" cx="19.55" cy="7.15" r="1.5" fill="#ffffff" stroke="rgba(124,137,153,0.42)" stroke-width="0.45"/>
+                <rect class="bn-ni-brim" x="7.8" y="8.25" width="9.8" height="2.65" rx="1.32" transform="rotate(-4 12.7 9.58)" fill="#ffffff" stroke="rgba(124,137,153,0.42)" stroke-width="0.45"/>
+            </svg>
+        `,
+        // Phim Ngắn sub-mode festive variants (matching CapCut two-tone zigzag folder exact!)
+        pnBack: `
+            <svg class="bn-tab-icon bn-noel-svg bn-noel-pn-back" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+                <path class="bn-ni-outline" d="M20 14.5H6M6 14.5L12 8.5M6 14.5L12 20.5" stroke="#7c8999" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+                <path class="bn-ni-leaf" d="M16.2 9.4c-1.5-.45-2.4-1.7-1.95-2.85 1.3-.2 2.5.65 2.75 2.2Z" fill="#2db872" stroke="none"/>
+                <path class="bn-ni-leaf-alt" d="M17.5 9.25c1.2-.65 2.0-1.75 1.55-2.75-1.15.05-2.1.85-2.25 2.1Z" fill="#63dc8f" stroke="none"/>
+                <circle class="bn-ni-berry" cx="16.8" cy="9.25" r="1.35" fill="#f45b5b" stroke="none"/>
+            </svg>
+        `,
+        pnRecommend: `
+            <svg class="bn-tab-icon bn-noel-svg bn-noel-pn-star" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+                <defs>
+                    <clipPath id="bn-cp-star">
+                        <polygon points="13 4.8 15.65 10.1 21.5 10.95 17.25 15.05 18.25 20.85 13 18.05 7.75 20.85 8.75 15.05 4.5 10.95 10.35 10.1 13 4.8"/>
+                    </clipPath>
+                </defs>
+                <g clip-path="url(#bn-cp-star)">
+                    <rect class="bn-ni-fill-top" x="3" y="4" width="20" height="9.8" fill="#58dc84"/>
+                    <path class="bn-ni-fill-bot" d="M3 13.6L5.5 12.1L8.0 13.9L10.5 12.1L13.0 13.9L15.5 12.1L18.0 13.9L20.5 12.1L23 13.6V22H3Z" fill="#ff6262"/>
+                </g>
+                <polygon class="bn-ni-outline" points="13 4.2 15.85 9.85 22.1 10.75 17.55 15.1 18.65 21.3 13 18.3 7.35 21.3 8.45 15.1 3.9 10.75 10.15 9.85 13 4.2" stroke="#7c8999" stroke-width="1.6" stroke-linejoin="round"/>
+            </svg>
+        `,
+        pnSearch: `
+            <svg class="bn-tab-icon bn-noel-svg bn-noel-pn-search" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+                <defs>
+                    <clipPath id="bn-cp-srch">
+                        <circle cx="11.8" cy="12.4" r="6.1"/>
+                    </clipPath>
+                </defs>
+                <g clip-path="url(#bn-cp-srch)">
+                    <rect class="bn-ni-fill-top" x="5" y="5.5" width="14" height="7.8" fill="#58dc84"/>
+                    <path class="bn-ni-fill-bot" d="M5 13.1L7.2 11.7L9.5 13.4L11.8 11.7L14.1 13.4L16.4 11.7L19 13.3V19.5H5Z" fill="#ff6262"/>
+                </g>
+                <circle class="bn-ni-outline" cx="11.8" cy="12.4" r="6.6" stroke="#7c8999" stroke-width="1.65"/>
+                <path class="bn-ni-berry-stroke" d="M16.7 17.3L21.4 21.8" stroke="#f45b5b" stroke-width="2.2" stroke-linecap="round"/>
+                <path class="bn-ni-leaf" d="M14.7 7.6c.2-1.65 1.35-2.6 2.55-2.25.3 1.25-.55 2.55-2.05 2.85Z" fill="#2db872" stroke="none"/>
+                <circle class="bn-ni-berry" cx="14.6" cy="7.7" r="1.25" fill="#f45b5b" stroke="none"/>
+            </svg>
+        `,
+        pnLibrary: `
+            <svg class="bn-tab-icon bn-noel-svg bn-noel-pn-library" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+                <defs>
+                    <clipPath id="bn-cp-lib">
+                        <path d="M4.1 10.0h17.8v9.4a1.6 1.6 0 0 1-1.6 1.6H5.7a1.6 1.6 0 0 1-1.6-1.6V10.0Z"/>
+                    </clipPath>
+                </defs>
+                <path class="bn-ni-fill-bot" d="M4.6 9.5V8.6a1.1 1.1 0 0 1 1.1-1.1h3.5l1.3 2.0H4.6Z" fill="#ff6262"/>
+                <g clip-path="url(#bn-cp-lib)">
+                    <rect class="bn-ni-fill-top" x="3.5" y="9.5" width="19.0" height="7.5" fill="#58dc84"/>
+                    <path class="bn-ni-fill-bot" d="M3.5 16.3L6.0 14.5L8.6 16.5L11.2 14.5L13.8 16.5L16.4 14.5L19.0 16.5L22.5 14.4V21.5H3.5Z" fill="#ff6262"/>
+                </g>
+                <path class="bn-ni-outline" d="M3.6 9.0a2 2 0 0 1 2-2h4.1l1.75 2.0h8.95a2 2 0 0 1 2 2v8.4a2.1 2.1 0 0 1-2.1 2.1H5.7a2.1 2.1 0 0 1-2.1-2.1V9.0Z" stroke="#7c8999" stroke-width="1.65" stroke-linejoin="round"/>
+            </svg>
+        `
+    };
 
     /* ────────────────────────────────────────────
        BUILD BOTTOM NAV DOCK
@@ -239,6 +404,7 @@
 
         const dock = document.createElement('nav');
         dock.id = 'bottom-nav-dock';
+        dock.classList.add('bn-noel-icons');
         dock.setAttribute('aria-label', 'Bottom Navigation');
 
         // 🟢 ĐIỀU HƯỚNG RIÊNG KHI VÀO MỤC PHIM NGẮN TRÊN MOBILE (CHUẨN HEADER ĐỒNG BỘ)
@@ -250,23 +416,19 @@
                 <div class="bn-safe-apron" aria-hidden="true"></div>
 
                 <div class="bn-tabs-container">
-                    <!-- 1. Về Phim Chính (Icon cũ giữ nguyên) -->
+                    <!-- 1. Về Phim Chính (Noel Holly Arrow) -->
                     <a href="/" class="bn-tab" id="bn-tab-main-site" aria-label="Về Phim Chính" title="Quay lại trang chính APhim">
-                        <svg class="bn-tab-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                            <path d="M19 12H5M5 12L11 6M5 12L11 18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
+                        ${NOEL_ICONS.pnBack}
                         <span class="bn-tab-label">Về Phim</span>
                     </a>
 
-                    <!-- 2. Đề xuất (Icon cũ giữ nguyên) -->
+                    <!-- 2. Đề xuất (Noel Star + Holly Berry) -->
                     <a href="/phim-ngan/de-xuat" class="bn-tab ${pnActive === 'recommend' ? 'active' : ''}" id="bn-tab-pn-recommend" aria-label="Đề xuất" onclick="return handlePhimNganTabClick(event, 'recommend');">
-                        <svg class="bn-tab-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
+                        ${NOEL_ICONS.pnRecommend}
                         <span class="bn-tab-label">Đề xuất</span>
                     </a>
 
-                    <!-- 3. Nút tròn Trang chủ Phim Ngắn (Giữ icon mới, bỏ viền trắng) -->
+                    <!-- 3. Nút tròn Trang chủ Phim Ngắn (Home + Mini Santa Hat) -->
                     <a href="/phim-ngan" class="bn-tab-center ${pnActive === 'home' ? 'active' : ''}" id="bn-tab-pn-home" aria-label="Trang chủ Phim Ngắn" onclick="return handlePhimNganTabClick(event, 'home');">
                         <div class="bn-center-circle bn-center-circle-lime">
                             ${HOME_ICON_SVG}
@@ -274,23 +436,15 @@
                         <span class="bn-center-indicator" aria-hidden="true"></span>
                     </a>
 
-                    <!-- 4. Tìm kiếm (Icon cũ giữ nguyên) -->
+                    <!-- 4. Tìm kiếm (Candy-Handle Glass + Holly) -->
                     <a href="/phim-ngan/tim-kiem" class="bn-tab ${pnActive === 'search' ? 'active' : ''}" id="bn-tab-pn-search" aria-label="Tìm kiếm" onclick="return handlePhimNganTabClick(event, 'search');">
-                        <svg class="bn-tab-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                            <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.4"/>
-                            <line x1="16.5" y1="16.5" x2="21" y2="21" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-                        </svg>
+                        ${NOEL_ICONS.pnSearch}
                         <span class="bn-tab-label">Tìm kiếm</span>
                     </a>
 
-                    <!-- 5. Thư viện (Icon cũ giữ nguyên) -->
+                    <!-- 5. Thư viện (Gift-Box Folder) -->
                     <a href="/phim-ngan/thu-vien" class="bn-tab ${pnActive === 'library' ? 'active' : ''}" id="bn-tab-pn-library" aria-label="Thư viện" onclick="return handlePhimNganTabClick(event, 'library');">
-                        <svg class="bn-tab-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" stroke="currentColor" stroke-width="1.35"/>
-                            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" stroke="currentColor" stroke-width="1.35"/>
-                            <line x1="8" y1="6" x2="16" y2="6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
-                            <line x1="8" y1="10" x2="14" y2="10" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
-                        </svg>
+                        ${NOEL_ICONS.pnLibrary}
                         <span class="bn-tab-label">Thư viện</span>
                     </a>
                 </div>
@@ -307,29 +461,19 @@
             <div class="bn-safe-apron" aria-hidden="true"></div>
 
             <div class="bn-tabs-container">
-                <!-- 1. Phim ngắn (Cân tỉ lệ thân ngang 13.6x13 đồng bộ hoàn toàn với Xem TV) -->
+                <!-- 1. Phim ngắn (Camcorder + Holly & Berries) -->
                 <a href="/phim-ngan" class="bn-tab ${active === 'phim-ngan' ? 'active' : ''}" id="bn-tab-phim-ngan" aria-label="Phim ngắn">
-                    <svg class="bn-tab-icon bn-phim-ngan-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path class="bn-pn-tail" d="M15.8 11.1l4.6-2.9A1 1 0 0 1 21.8 9.05v7.9a1 1 0 0 1-1.4.85l-4.6-2.9v-3.8z" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
-                        <rect class="bn-pn-body" x="2.2" y="6.5" width="13.6" height="13" rx="3" stroke="currentColor" stroke-width="1.45"/>
-                        <polygon class="bn-pn-play" points="7.3 10.3 11.7 13 7.3 15.7" fill="currentColor"/>
-                    </svg>
-                    <span class="bn-tab-label bn-pn-label-wrap">
-                        <span>Phim ngắn</span><span class="bn-pn-dot"></span>
-                    </span>
+                    ${NOEL_ICONS.phimNgan}
+                    <span class="bn-tab-label">Phim ngắn</span>
                 </a>
 
-                <!-- 2. Xem TV (Truyền hình trực tuyến HD — cùng chiều cao thân 13 & đường đáy 19.5) -->
+                <!-- 2. Xem TV (Festive TV + Gold Baubles & Holly) -->
                 <a href="/xem-tv" class="bn-tab ${active === 'xem-tv' ? 'active' : ''}" id="bn-tab-xem-tv" aria-label="Xem TV" title="Xem TV trực tuyến miễn phí 50 kênh HD">
-                    <svg class="bn-tab-icon bn-xem-tv-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path d="M8.5 3.5L12 6.5L15.5 3.5" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
-                        <rect x="2.5" y="6.5" width="19" height="13" rx="3" stroke="currentColor" stroke-width="1.45"/>
-                        <polygon class="bn-tv-play" points="10.2 10.3 15.0 13 10.2 15.7" fill="currentColor"/>
-                    </svg>
+                    ${NOEL_ICONS.xemTv}
                     <span class="bn-tab-label">Xem TV</span>
                 </a>
 
-                <!-- 3. Floating Center Home Medallion (Giữ icon Trang chủ mới, bỏ viền trắng) -->
+                <!-- 3. Floating Center Home Medallion (Home + Mini Santa Hat) -->
                 <a href="/" class="bn-tab-center ${active === 'home' ? 'active' : ''}" id="bn-tab-home" aria-label="Trang chủ">
                     <div class="bn-center-circle">
                         ${HOME_ICON_SVG}
@@ -337,21 +481,15 @@
                     <span class="bn-center-indicator" aria-hidden="true"></span>
                 </a>
 
-                <!-- 4. Lịch sử (Icon cũ giữ nguyên) -->
+                <!-- 4. Lịch sử (Wreath-Crown Rewind Clock) -->
                 <a href="/profile?tab=history" class="bn-tab ${active === 'history' ? 'active' : ''}" id="bn-tab-history" aria-label="Lịch sử" onclick="return handleHistoryTabClick(event)">
-                    <svg class="bn-tab-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
-                        <path d="M3 3v5h5M12 7v5l3 3" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
+                    ${NOEL_ICONS.history}
                     <span class="bn-tab-label">Lịch sử</span>
                 </a>
 
-                <!-- 5. Tài khoản (Icon cũ giữ nguyên) -->
+                <!-- 5. Tài khoản (Silhouette + Santa Hat & Pine Scarf) -->
                 <a href="/profile?tab=account" class="bn-tab ${active === 'account' ? 'active' : ''}" id="bn-tab-account" aria-label="Tài khoản" onclick="return handleAccountTabClick(event)">
-                    <svg class="bn-tab-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
-                        <circle cx="12" cy="7" r="4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
-                    </svg>
+                    ${NOEL_ICONS.account}
                     <span class="bn-tab-label">Tài khoản</span>
                 </a>
             </div>

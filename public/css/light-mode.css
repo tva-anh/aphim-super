@@ -4170,19 +4170,19 @@ html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab-label {
     font-weight: 600 !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon path,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon circle,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon rect,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon polygon {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon:not(.bn-noel-svg) path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon:not(.bn-noel-svg) circle,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon:not(.bn-noel-svg) rect,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon:not(.bn-noel-svg) polygon {
     stroke: #57534e !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-phim-ngan-icon path,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-phim-ngan-icon rect {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-phim-ngan-icon:not(.bn-noel-svg) path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-phim-ngan-icon:not(.bn-noel-svg) rect {
     stroke: #65a30d !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-phim-ngan-icon polygon {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-phim-ngan-icon:not(.bn-noel-svg) polygon {
     fill: #65a30d !important;
     stroke: none !important;
 }
@@ -4194,7 +4194,7 @@ html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan .bn-p
 
 html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan.active,
 html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-phim-ngan.active .bn-tab-label {
-    color: #4d7c0f !important;
+    color: #1f8a54 !important;
     font-weight: 700 !important;
 }
 
@@ -4205,20 +4205,20 @@ html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-
     text-shadow: none !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon path,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon circle,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon rect,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon polygon {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon:not(.bn-noel-svg) path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon:not(.bn-noel-svg) circle,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon:not(.bn-noel-svg) rect,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active:not(#bn-tab-phim-ngan):not(#bn-tab-xem-tv) .bn-tab-icon:not(.bn-noel-svg) polygon {
     stroke: #d97706 !important;
     stroke-width: 1.65 !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv .bn-xem-tv-icon path,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv .bn-xem-tv-icon rect {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv .bn-xem-tv-icon:not(.bn-noel-svg) path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv .bn-xem-tv-icon:not(.bn-noel-svg) rect {
     stroke: #e11d48 !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv .bn-xem-tv-icon polygon {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv .bn-xem-tv-icon:not(.bn-noel-svg) polygon {
     fill: #e11d48 !important;
     stroke: none !important;
 }
@@ -4229,13 +4229,13 @@ html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .
     font-weight: 700 !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-xem-tv-icon path,
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-xem-tv-icon rect {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-xem-tv-icon:not(.bn-noel-svg) path,
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-xem-tv-icon:not(.bn-noel-svg) rect {
     stroke: #be123c !important;
     stroke-width: 1.65 !important;
 }
 
-html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-xem-tv-icon polygon {
+html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) #bn-tab-xem-tv.active .bn-xem-tv-icon:not(.bn-noel-svg) polygon {
     fill: #be123c !important;
     stroke: none !important;
 }
@@ -4247,7 +4247,7 @@ html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active) .bn-tab-
     font-weight: 500 !important;
 }
 
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active) svg * {
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab:not(.active) svg:not(.bn-noel-svg) * {
     stroke: #64748b !important;
 }
 
@@ -4259,7 +4259,7 @@ html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-label 
 }
 
 html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-tab-icon,
-html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg * {
+html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active svg:not(.bn-noel-svg) * {
     color: #4d7c0f !important;
     stroke: #4d7c0f !important;
     stroke-width: 1.6 !important;
