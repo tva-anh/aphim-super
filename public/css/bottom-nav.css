@@ -767,36 +767,38 @@ html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-center-indicator {
     }
 }
 
-/* Shared Festive Palette — Dark Mode Default (CapCut Two-Tone Mint-Pine & Coral-Red Zigzag) */
+/* Shared Festive Palette — Dark Mode Default (Calm Velvet Cinema — Zero OLED Glare vs #111622)
+   Outline #94a3b8 (7.05:1) · Pine #1f8a52 (4.15:1 bg / 3.98:1 Play) · Ruby #be4444 (3.53:1 bg / 4.90:1 Play) */
 #bottom-nav-dock.bn-noel-icons {
-    --ni-outline: #b6c2d1;
-    --ni-fill-top: #58dc84;
-    --ni-fill-bot: #ff6262;
-    --ni-play: #ffffff;
-    --ni-head: rgba(182, 194, 209, 0.28);
-    --ni-leaf: #2eb872;
-    --ni-leaf-alt: #6ee79c;
-    --ni-berry: #ff6262;
-    --ni-gold: #fbbf24;
-    --ni-hat: #ff6262;
-    --ni-white: #ffffff;
+    --ni-outline: #94a3b8;
+    --ni-fill-top: #1f8a52;
+    --ni-fill-bot: #be4444;
+    --ni-play: #f1f5f9;
+    --ni-head: rgba(148, 163, 184, 0.30);
+    --ni-leaf: #208550;
+    --ni-leaf-alt: #38a86f;
+    --ni-berry: #cf4a4a;
+    --ni-gold: #e0a82e;
+    --ni-hat: #cf4a4a;
+    --ni-white: #e2e8f0;
     --ni-white-stroke: rgba(148, 163, 184, 0.35);
 }
 
-/* Shared Festive Palette — Light Mode (Exact CapCut Zoom Reference Harmony) */
+/* Shared Festive Palette — Light Mode (WCAG AA-Calibrated on Cream #fffdf9)
+   Outline #475569 (7.46:1 ≈ label #57534e 7.51:1) · Green #16a34a (3.30:1 vs white) · Red #dc2626 (4.83:1 vs white) */
 html.light-mode #bottom-nav-dock.bn-noel-icons {
-    --ni-outline: #7c8999;
-    --ni-fill-top: #58dc84;
-    --ni-fill-bot: #ff6262;
+    --ni-outline: #475569;
+    --ni-fill-top: #16a34a;
+    --ni-fill-bot: #dc2626;
     --ni-play: #ffffff;
-    --ni-head: #e2e8f0;
-    --ni-leaf: #2db872;
-    --ni-leaf-alt: #63dc8f;
-    --ni-berry: #f45b5b;
-    --ni-gold: #f59e0b;
-    --ni-hat: #f45b5b;
+    --ni-head: #cbd5e1;
+    --ni-leaf: #15803d;
+    --ni-leaf-alt: #22a559;
+    --ni-berry: #dc2626;
+    --ni-gold: #d97706;
+    --ni-hat: #dc2626;
     --ni-white: #ffffff;
-    --ni-white-stroke: rgba(124, 137, 153, 0.42);
+    --ni-white-stroke: #64748b;
 }
 
 /* Unified Two-Tone Parts — !important guards keep inner icons razor-sharp */
@@ -822,17 +824,17 @@ html.light-mode #bottom-nav-dock.bn-noel-icons {
 
 #bottom-nav-dock #bn-tab-phim-ngan .bn-noel-svg .bn-ni-play-pn,
 #bottom-nav-dock #bn-tab-xem-tv .bn-noel-svg .bn-ni-play-tv {
-    fill: #ffffff !important;
+    fill: var(--ni-play) !important;
     stroke: none !important;
 }
 
 #bottom-nav-dock .bn-noel-svg .bn-ni-hand-light {
-    stroke: #ffffff !important;
+    stroke: var(--ni-play) !important;
     fill: none !important;
 }
 
 #bottom-nav-dock .bn-noel-svg .bn-ni-pivot {
-    fill: #ffffff !important;
+    fill: var(--ni-play) !important;
     stroke: none !important;
 }
 
@@ -877,21 +879,34 @@ html.light-mode #bottom-nav-dock.bn-noel-icons {
     stroke: var(--ni-white-stroke) !important;
 }
 
-/* Active state: crisp deeper outline + vivid pop while preserving two-tone green/red interior */
+html.light-mode #bottom-nav-dock .bn-noel-svg .bn-ni-pom,
+html.light-mode #bottom-nav-dock .bn-noel-svg .bn-ni-brim {
+    stroke-width: 0.65px !important;
+}
+
+/* Active state: calm crisp lift without neon glare */
 #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active .bn-noel-svg .bn-ni-outline {
-    stroke: #f8fafc !important;
+    stroke: #e2e8f0 !important;
 }
 
 html.light-mode #bottom-nav-dock:not(.bn-phim-ngan-mode) .bn-tab.active .bn-noel-svg .bn-ni-outline {
-    stroke: #1e293b !important;
+    stroke: #0f172a !important;
 }
 
 #bottom-nav-dock .bn-tab.active .bn-noel-svg .bn-ni-fill-top {
-    fill: #4ade80 !important;
+    fill: #27a664 !important;
 }
 
 #bottom-nav-dock .bn-tab.active .bn-noel-svg .bn-ni-fill-bot {
-    fill: #f43f5e !important;
+    fill: #d64e4e !important;
+}
+
+html.light-mode #bottom-nav-dock .bn-tab.active .bn-noel-svg .bn-ni-fill-top {
+    fill: #15803d !important;
+}
+
+html.light-mode #bottom-nav-dock .bn-tab.active .bn-noel-svg .bn-ni-fill-bot {
+    fill: #b91c1c !important;
 }
 
 #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-noel-svg .bn-ni-outline {
@@ -902,7 +917,12 @@ html.light-mode #bottom-nav-dock.bn-phim-ngan-mode .bn-tab.active .bn-noel-svg .
     stroke: #1e293b !important;
 }
 
-/* Inactive label tone: calm unified slate matching outline family */
+/* Inactive label tone: calm brushed tone matching outline family */
+#bottom-nav-dock.bn-noel-icons:not(.bn-phim-ngan-mode) .bn-tab:not(.active),
+#bottom-nav-dock.bn-noel-icons:not(.bn-phim-ngan-mode) .bn-tab:not(.active) .bn-tab-label {
+    color: #cbd5e1;
+}
+
 html.light-mode #bottom-nav-dock.bn-noel-icons:not(.bn-phim-ngan-mode) .bn-tab:not(.active),
 html.light-mode #bottom-nav-dock.bn-noel-icons:not(.bn-phim-ngan-mode) .bn-tab:not(.active) .bn-tab-label {
     color: #57534e !important;
