@@ -298,6 +298,8 @@ function buildPhimNganSEO(type, params = {}) {
             canonicalUrl,
             ogImage,
             ogType: 'video.episode',
+            noindex: true,
+            robotsMeta: 'noindex, follow',
             schemaData
         };
     }
@@ -557,9 +559,22 @@ router.get(['/xem/:dramaId', '/phim/:dramaId', '/thong-tin/:dramaId'], async (re
             ? homeData.totalShelves
             : (Array.isArray(homeData.shelves) ? homeData.shelves.length : 0);
 
+        const isMissingDrama = !dramaDetail || !String(dramaDetail.title || '').trim();
         const seo = isDetailView
             ? buildPhimNganSEO('detail', { drama: dramaDetail, dramaId })
             : buildPhimNganSEO('watch', { drama: dramaDetail, epNo: episodeNo, dramaId });
+
+        if (isMissingDrama) {
+            res.status(404);
+            res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+            res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60');
+            seo.title = 'Không tìm thấy phim ngắn - APhim';
+            seo.pageTitle = 'Không tìm thấy phim ngắn';
+            seo.noindex = true;
+            seo.robotsMeta = 'noindex, nofollow';
+        } else if (!isDetailView) {
+            res.setHeader('X-Robots-Tag', 'noindex, follow');
+        }
 
         res.render('phim-ngan', Object.assign({
             heroDramas: homeData.hero || [],

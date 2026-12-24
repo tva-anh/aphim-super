@@ -390,7 +390,7 @@ title="Bình luận">
 (typeof slug !=='undefined' ? slug : '' ); var reviewUrl='/reels/review/' + reviewSlug
 + '?return=' + encodeURIComponent('/phim/' + reviewSlug); %>
 <div class="ml-auto flex-shrink-0">
-<a id="headerRatingBtn" href="<%= reviewUrl %>"
+<a id="headerRatingBtn" href="<%= reviewUrl %>" rel="nofollow"
 title="Xem video review tóm tắt phim <%= (typeof movie !=='undefined' && movie && movie.name) ? movie.name : '' %>"
 class="h-11 sm:h-12 px-5 sm:px-6 rounded-full text-white font-bold text-sm sm:text-base inline-flex items-center gap-2 shadow-lg transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer no-underline">
 <svg class="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" viewBox="0 0 24 24" aria-hidden="true">

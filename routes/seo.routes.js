@@ -18,7 +18,7 @@ const SITEMAP_CATALOG_FILE = path.join(__dirname, '../data/sitemap-catalog.json'
 const BILINGUAL_CATALOG_FILE = path.join(__dirname, '../data/bilingual_catalog.json');
 const SITEMAP_REFRESH_INTERVAL = 2 * 60 * 60 * 1000; // 2 tiếng làm mới cache ngầm (Stale-While-Revalidate)
 const MAX_URLS_PER_SITEMAP = 2500;
-const SITEMAP_SCHEMA_VERSION = 6; // v5: Sharded 2,500 URLs/file + embedded thumb images + deduplicated index + hash-stable lastmod + live phim-ngan
+const SITEMAP_SCHEMA_VERSION = 7; // v7: Sharded 2,500 URLs/file + deduped phim-ngan (/thong-tin only, skip missing titles) + robots 301-friendly
 
 // Bộ nhớ đệm Sitemaps Đa Tầng (RAM + Disk Cache)
 function createEmptySitemapCache() {
@@ -1632,7 +1632,9 @@ function generatePhimNganSitemap() {
             if (!dramaId || seenDramaIds.has(dramaId)) continue;
             seenDramaIds.add(dramaId);
 
-            const title = escapeXml(item.title || item.originalTitle || 'Phim Ngắn');
+            const rawTitle = String(item.title || item.originalTitle || '').trim();
+            if (!rawTitle || rawTitle.toLowerCase() === 'phim ngắn chọn lọc') continue;
+            const title = escapeXml(rawTitle);
             let poster = item.cover || item.coverVertical || '';
             if (poster && !poster.startsWith('http')) {
                 poster = `${BASE_URL}${poster.startsWith('/') ? '' : '/'}${poster}`;
@@ -1658,26 +1660,6 @@ function generatePhimNganSitemap() {
             dramaBlocks.push(infoXml);
             phimNganUrlCount++;
             dramaUrlCount++;
-
-            if (phimNganUrlCount < MAX_URLS_PER_SITEMAP) {
-                let watchXml =
-                    `  <url>\n` +
-                    `    <loc>${escapeXmlRaw(`${BASE_URL}/phim-ngan/xem/${encId}`)}</loc>\n` +
-                    `    <lastmod>${modDate}</lastmod>\n` +
-                    `    <changefreq>weekly</changefreq>\n` +
-                    `    <priority>0.85</priority>\n`;
-                if (poster) {
-                    watchXml +=
-                        `    <image:image>\n` +
-                        `      <image:loc>${escapeXmlRaw(poster)}</image:loc>\n` +
-                        `      <image:title>Xem phim ngắn ${title} tập 1 Vietsub Thuyết Minh - APhim</image:title>\n` +
-                        `    </image:image>\n`;
-                }
-                watchXml += `  </url>\n`;
-                dramaBlocks.push(watchXml);
-                phimNganUrlCount++;
-                dramaUrlCount++;
-            }
         }
 
         if (dramaUrlCount > 0) {
@@ -1793,7 +1775,6 @@ Disallow: /phim-ngan/thu-vien
 Disallow: /phim-ngan/tim-kiem
 Disallow: /search
 Disallow: /tim-kiem
-Disallow: /*/movie-detail.html
 Disallow: /*?*keyword=
 Disallow: /*?*q=
 Disallow: /*?*server=

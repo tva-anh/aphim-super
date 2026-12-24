@@ -344,11 +344,6 @@ function buildReelsSeoSchema({ title, description, canonicalUrl, featuredItem, i
             "hasPart": clips,
             "potentialAction": [
                 {
-                    "@type": "SeekToAction",
-                    "target": `${canonicalUrl}?t={seek_to_second_number}`,
-                    "startOffset-input": "required name=seek_to_second_number"
-                },
-                {
                     "@type": "WatchAction",
                     "target": `https://aphim.store/phim/${featuredItem.slug || 'phim'}`
                 }
