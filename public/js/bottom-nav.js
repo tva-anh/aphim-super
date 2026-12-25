@@ -295,47 +295,47 @@
                 <circle cx="12.55" cy="8.22" r="0.38" fill="#ffffff" fill-opacity="0.92"/>
             </svg>
         `,
-        // 3. Lịch sử — Rewind Clock with green/red zigzag face + razor-sharp white hands
+        // 3. Lịch sử — Rewind Clock (enlarged r=7.9 to match optical weight of Phim ngắn & Xem TV) + sharp white hands
         history: `
             <svg class="bn-tab-icon bn-noel-svg bn-noel-history" viewBox="0 0 26 26" fill="none" aria-hidden="true">
                 <defs>
                     <clipPath id="bn-cp-his">
-                        <circle cx="13" cy="14.5" r="6.5"/>
+                        <circle cx="13" cy="13.6" r="7.4"/>
                     </clipPath>
                 </defs>
                 <g clip-path="url(#bn-cp-his)">
-                    <rect class="bn-ni-fill-top" x="5.5" y="7.0" width="15.0" height="8.5" fill="#58dc84"/>
-                    <path class="bn-ni-fill-bot" d="M5.5 15.2L7.6 13.9L9.8 15.5L12.0 13.9L14.2 15.5L16.4 13.9L18.6 15.5L20.5 14.2V22.0H5.5Z" fill="#ff6262"/>
+                    <rect class="bn-ni-fill-top" x="4.8" y="5.4" width="16.4" height="9.4" fill="#58dc84"/>
+                    <path class="bn-ni-fill-bot" d="M4.8 14.3L7.0 12.9L9.4 14.7L11.8 12.9L14.2 14.7L16.6 12.9L19.0 14.7L21.2 13.2V22.2H4.8Z" fill="#ff6262"/>
                 </g>
-                <path class="bn-ni-outline" d="M6.0 14.5A7.0 7.0 0 1 0 13 7.5a7.3 7.3 0 0 0-5.1 2.05L6.0 11.4" stroke="#7c8999" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-                <path class="bn-ni-outline" d="M6.0 7.6v3.8h3.8" stroke="#7c8999" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-                <path class="bn-ni-hand-light" d="M13 10.4v4.1l2.8 1.85" stroke="#ffffff" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
-                <circle class="bn-ni-pivot" cx="13" cy="14.5" r="0.95" fill="#ffffff" stroke="none"/>
-                <path class="bn-ni-leaf" d="M16.9 8.2c-1.15-1.5-.75-3.0.65-3.4 1.15.85 1.25 2.35.25 3.55Z" fill="#2db872" stroke="none"/>
-                <path class="bn-ni-leaf-alt" d="M19.0 9.0c1.65-.65 3.0.15 2.9 1.55-1.05.8-2.55.5-3.3-.65Z" fill="#63dc8f" stroke="none"/>
-                <path class="bn-ni-berry" d="M18.0 8.55c-1.25-1.05-2.55-.5-2.4.6.1.85 1.25 1.05 2.4.35 1.15.7 2.3.5 2.4-.35.15-1.1-1.15-1.65-2.4-.6Z" fill="#f45b5b" stroke="none"/>
-                <circle cx="18.0" cy="8.9" r="0.82" fill="#fecaca"/>
+                <path class="bn-ni-outline" d="M5.1 13.6A7.9 7.9 0 1 0 13 5.7a8.15 8.15 0 0 0-5.7 2.3L5.1 10.1" stroke="#7c8999" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+                <path class="bn-ni-outline" d="M5.1 5.9v4.2h4.2" stroke="#7c8999" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+                <path class="bn-ni-hand-light" d="M13 9.2v4.4l3.15 2.05" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle class="bn-ni-pivot" cx="13" cy="13.6" r="1.05" fill="#ffffff" stroke="none"/>
+                <path class="bn-ni-leaf" d="M17.8 6.9c-1.15-1.5-.75-3.0.65-3.4 1.15.85 1.25 2.35.25 3.55Z" fill="#2db872" stroke="none"/>
+                <path class="bn-ni-leaf-alt" d="M19.9 7.75c1.65-.65 3.0.15 2.9 1.55-1.05.8-2.55.5-3.3-.65Z" fill="#63dc8f" stroke="none"/>
+                <path class="bn-ni-berry" d="M18.9 7.3c-1.25-1.05-2.55-.5-2.4.6.1.85 1.25 1.05 2.4.35 1.15.7 2.3.5 2.4-.35.15-1.1-1.15-1.65-2.4-.6Z" fill="#f45b5b" stroke="none"/>
+                <circle cx="18.9" cy="7.65" r="0.82" fill="#fecaca"/>
             </svg>
         `,
-        // 4. Tài khoản — Silhouette with green/red zigzag sweater inside shoulders + Santa Hat
+        // 4. Tài khoản — Balanced Silhouette (wider shoulders x=3.5..22.5, r=4.15 head) with green/red zigzag sweater + Santa Hat
         account: `
             <svg class="bn-tab-icon bn-noel-svg bn-noel-account" viewBox="0 0 26 26" fill="none" aria-hidden="true">
                 <defs>
                     <clipPath id="bn-cp-acc">
-                        <path d="M5.2 20.25c0-3.0 3.35-5.1 7.8-5.1s7.8 2.1 7.8 5.1a.8.8 0 0 1-.8.8H6.0a.8.8 0 0 1-.8-.8Z"/>
+                        <path d="M4.0 20.15c0-3.45 3.85-5.75 9.0-5.75s9.0 2.3 9.0 5.75a.85.85 0 0 1-.85.85H4.85a.85.85 0 0 1-.85-.85Z"/>
                     </clipPath>
                 </defs>
                 <g clip-path="url(#bn-cp-acc)">
-                    <rect class="bn-ni-fill-top" x="4.5" y="14.5" width="17.0" height="4.4" fill="#58dc84"/>
-                    <path class="bn-ni-fill-bot" d="M4.5 18.2L6.6 17.0L8.8 18.5L11.0 17.0L13.2 18.5L15.4 17.0L17.6 18.5L19.8 17.0L21.5 18.2V22.0H4.5Z" fill="#ff6262"/>
+                    <rect class="bn-ni-fill-top" x="3.2" y="13.8" width="19.6" height="4.7" fill="#58dc84"/>
+                    <path class="bn-ni-fill-bot" d="M3.2 17.8L5.5 16.5L7.9 18.1L10.3 16.5L12.7 18.1L15.1 16.5L17.5 18.1L19.9 16.5L22.8 17.9V22.0H3.2Z" fill="#ff6262"/>
                 </g>
-                <path class="bn-ni-outline" d="M4.8 20.3c0-3.3 3.65-5.6 8.2-5.6s8.2 2.3 8.2 5.6a1.15 1.15 0 0 1-1.15 1.15H5.95A1.15 1.15 0 0 1 4.8 20.3Z" stroke="#7c8999" stroke-width="1.65" stroke-linejoin="round"/>
-                <circle class="bn-ni-head-fill" cx="13" cy="11.45" r="3.65" fill="#e2e8f0"/>
-                <circle class="bn-ni-outline" cx="13" cy="11.45" r="3.75" stroke="#7c8999" stroke-width="1.65"/>
-                <path class="bn-ni-hat" d="M8.55 9.3C8.9 5.3 11.65 3.15 15.1 3.55c2.05.24 3.65 1.35 4.35 3.15l-1.95.95-8.95 1.65Z" fill="#f45b5b" stroke="none"/>
-                <path d="M11.1 5.95c1.35-1.1 2.95-1.45 4.4-1.0" stroke="#fecaca" stroke-width="0.85" stroke-linecap="round" stroke-opacity="0.78"/>
-                <circle class="bn-ni-pom" cx="19.55" cy="7.15" r="1.5" fill="#ffffff" stroke="rgba(124,137,153,0.42)" stroke-width="0.45"/>
-                <rect class="bn-ni-brim" x="7.8" y="8.25" width="9.8" height="2.65" rx="1.32" transform="rotate(-4 12.7 9.58)" fill="#ffffff" stroke="rgba(124,137,153,0.42)" stroke-width="0.45"/>
+                <path class="bn-ni-outline" d="M3.55 20.2c0-3.7 4.2-6.25 9.45-6.25s9.45 2.55 9.45 6.25a1.2 1.2 0 0 1-1.2 1.2H4.75a1.2 1.2 0 0 1-1.2-1.2Z" stroke="#7c8999" stroke-width="1.65" stroke-linejoin="round"/>
+                <circle class="bn-ni-head-fill" cx="13" cy="10.95" r="4.05" fill="#e2e8f0"/>
+                <circle class="bn-ni-outline" cx="13" cy="10.95" r="4.15" stroke="#7c8999" stroke-width="1.65"/>
+                <path class="bn-ni-hat" d="M8.15 8.65C8.55 4.9 11.55 2.9 15.25 3.35c2.2.26 3.95 1.35 4.7 3.0l-2.1 0.9-9.7 1.4Z" fill="#f45b5b" stroke="none"/>
+                <path d="M10.9 5.5c1.45-1.05 3.15-1.35 4.7-0.95" stroke="#fecaca" stroke-width="0.9" stroke-linecap="round" stroke-opacity="0.78"/>
+                <circle class="bn-ni-pom" cx="20.1" cy="6.6" r="1.55" fill="#ffffff" stroke="rgba(124,137,153,0.42)" stroke-width="0.45"/>
+                <rect class="bn-ni-brim" x="7.3" y="7.55" width="10.8" height="2.75" rx="1.37" transform="rotate(-4 12.7 8.92)" fill="#ffffff" stroke="rgba(124,137,153,0.42)" stroke-width="0.45"/>
             </svg>
         `,
         // Phim Ngắn sub-mode festive variants (matching CapCut two-tone zigzag folder exact!)

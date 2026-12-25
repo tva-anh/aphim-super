@@ -1,0 +1,436 @@
+/* ==========================================================================
+   APhim Seasonal 3D Greeting Widget (Homepage Only — Noel / Tết Reusable)
+   - Compact 3D Gift Icon tucked flush right edge (Desktop 50px / Mobile 40-42px)
+   - Smart clearance above #aphimAdCatfish + close button, smooth glide-down on close
+   - Clean 9:16 video framed by Noel pine garland, twinkling fairy bulbs, top bow & holly corners
+   - No progress bar, no audio-playing pill; freezes last clean frame at 8.69s & fades out
+     while audio continues uninterrupted offscreen until end (~22.08s)
+   ========================================================================== */
+
+#aphim-greeting-fab {
+    position: fixed;
+    right: 6px;
+    bottom: var(--apg-fab-bottom, 10px);
+    z-index: 9999;
+    width: 50px;
+    height: 50px;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+    outline: none;
+    transform: translate3d(0, 0, 0);
+    transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease, bottom 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.22s ease, height 0.22s ease, right 0.22s ease;
+    animation: apGreetFloat 3.4s ease-in-out infinite;
+    will-change: transform;
+}
+
+#aphim-greeting-fab img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    pointer-events: none;
+    filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.42));
+}
+
+html.light-mode #aphim-greeting-fab img {
+    filter: drop-shadow(0 5px 11px rgba(120, 40, 20, 0.26));
+}
+
+#aphim-greeting-fab::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(250, 204, 21, 0.30) 0%, rgba(239, 68, 68, 0.12) 54%, transparent 74%);
+    z-index: -1;
+    pointer-events: none;
+    opacity: 0.72;
+    transition: opacity 0.2s ease, transform 0.25s ease;
+}
+
+#aphim-greeting-fab:hover {
+    animation-play-state: paused;
+    transform: translate3d(0, -3px, 0) scale(1.10);
+}
+
+#aphim-greeting-fab:hover::before {
+    opacity: 1;
+    transform: scale(1.22);
+}
+
+#aphim-greeting-fab:active {
+    transform: translate3d(0, 0, 0) scale(0.92);
+}
+
+/* Desktop hover caption */
+#aphim-greeting-fab .apg-tooltip {
+    position: absolute;
+    right: calc(100% + 8px);
+    top: 50%;
+    transform: translateY(-50%) translateX(6px);
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.90);
+    border: 1px solid rgba(250, 204, 21, 0.40);
+    color: #fef3c7;
+    font-family: 'Be Vietnam Pro', sans-serif;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease, transform 0.22s ease;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+html.light-mode #aphim-greeting-fab .apg-tooltip {
+    background: rgba(255, 253, 249, 0.96);
+    border-color: rgba(220, 38, 38, 0.28);
+    color: #991b1b;
+    box-shadow: 0 6px 16px rgba(120, 40, 20, 0.14);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    #aphim-greeting-fab:hover .apg-tooltip {
+        opacity: 1;
+        transform: translateY(-50%) translateX(0);
+    }
+}
+
+@keyframes apGreetFloat {
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    50%      { transform: translate3d(0, -5px, 0); }
+}
+
+/* Mobile placement — compact, flush right edge, cleanly above #bottom-nav-dock */
+@media (max-width: 1023px) {
+    #aphim-greeting-fab {
+        right: 3px;
+        bottom: var(--apg-fab-bottom-mob, calc(66px + env(safe-area-inset-bottom, 0px)));
+        width: 42px;
+        height: 42px;
+    }
+    #aphim-greeting-fab.is-above-catfish {
+        right: 2px;
+        width: 38px;
+        height: 38px;
+    }
+    #aphim-greeting-fab .apg-tooltip {
+        display: none;
+    }
+}
+
+@media (max-width: 390px) {
+    #aphim-greeting-fab {
+        right: 2px;
+        bottom: var(--apg-fab-bottom-mob, calc(65px + env(safe-area-inset-bottom, 0px)));
+        width: 40px;
+        height: 40px;
+    }
+    #aphim-greeting-fab.is-above-catfish {
+        right: 2px;
+        width: 36px;
+        height: 36px;
+    }
+}
+
+/* ── Video Greeting Modal Backdrop (separate layer so exiting .is-audio-parked NEVER flashes!) ── */
+#aphim-greeting-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 100500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 28px 24px;
+    background: transparent;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.apg-backdrop {
+    position: absolute;
+    inset: 0;
+    /* Deep cinema vignette — hides busy ad/text layers behind cleanly with ZERO blur GPU readback! */
+    background: radial-gradient(circle at center, rgba(5, 7, 14, 0.90) 0%, rgba(3, 5, 10, 0.96) 100%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.24s ease;
+}
+
+#aphim-greeting-modal.is-open {
+    visibility: visible;
+    pointer-events: auto;
+}
+
+#aphim-greeting-modal.is-open .apg-backdrop {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+#aphim-greeting-modal.is-closing {
+    visibility: visible;
+    pointer-events: none;
+}
+
+#aphim-greeting-modal.is-closing .apg-backdrop {
+    opacity: 0;
+}
+
+/* Outer Noel Garland Wrapper (overflow: visible so bow, holly, fairy bulbs & corner X stay crisp) */
+.apg-frame {
+    position: relative;
+    z-index: 2;
+    width: min(352px, 84vw);
+    max-height: min(626px, 78vh);
+    aspect-ratio: 9 / 16;
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.92);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+}
+
+#aphim-greeting-modal.is-open .apg-frame {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+}
+
+#aphim-greeting-modal.is-closing .apg-frame {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.90);
+}
+
+/* Audio-only tail mode: ZERO DOM reparenting & ZERO backdrop repaint when audio ends! */
+#aphim-greeting-modal.is-audio-parked {
+    visibility: visible !important;
+    pointer-events: none !important;
+    background: transparent !important;
+}
+
+#aphim-greeting-modal.is-audio-parked .apg-backdrop {
+    display: none !important;
+    opacity: 0 !important;
+}
+
+#aphim-greeting-modal.is-audio-parked .apg-frame {
+    position: fixed !important;
+    left: -2px !important;
+    bottom: -2px !important;
+    width: 1px !important;
+    height: 1px !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    opacity: 0.001 !important;
+    pointer-events: none !important;
+    transform: none !important;
+    transition: none !important;
+}
+
+#aphim-greeting-modal.is-audio-parked .apg-close-corner,
+#aphim-greeting-modal.is-audio-parked .apg-unmute-pill,
+#aphim-greeting-modal.is-audio-parked .apg-garland,
+#aphim-greeting-modal.is-audio-parked .apg-garland-lights,
+#aphim-greeting-modal.is-audio-parked .apg-top-bow,
+#aphim-greeting-modal.is-audio-parked .apg-corner-holly {
+    display: none !important;
+}
+
+/* Inner Video Card — clean dark surface, NO thick yellow border */
+.apg-card {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 22px;
+    overflow: hidden;
+    background: #0b0f19;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+        0 26px 64px rgba(0, 0, 0, 0.68),
+        0 0 38px rgba(22, 163, 74, 0.22),
+        0 0 18px rgba(220, 38, 38, 0.18);
+}
+
+/* ── Noel Pine Garland Cord + 2-Layer GPU Fairy Lights + Top Bow + Holly Corners ── */
+.apg-garland {
+    position: absolute;
+    inset: -5px;
+    width: calc(100% + 10px);
+    height: calc(100% + 10px);
+    pointer-events: none;
+    z-index: 6;
+    overflow: visible;
+}
+
+.apg-garland-lights {
+    position: absolute;
+    inset: -6px;
+    pointer-events: none;
+    z-index: 7;
+}
+
+/* Only 2 GPU-composited opacity layers instead of 20 independent transform+shadow animations! */
+.apg-lights-group {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    will-change: opacity;
+}
+
+.apg-lights-group.is-odd  { animation: apgGroupTwinkle 1.9s ease-in-out infinite alternate; }
+.apg-lights-group.is-even { animation: apgGroupTwinkle 1.9s ease-in-out infinite alternate-reverse; }
+
+.apg-bulb {
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+}
+
+.apg-bulb.b-gold {
+    background: radial-gradient(circle at 38% 35%, #fffef0 0%, #fde047 46%, rgba(250, 204, 21, 0.35) 70%, transparent 100%);
+}
+.apg-bulb.b-red {
+    background: radial-gradient(circle at 38% 35%, #ffe4e6 0%, #f43f5e 46%, rgba(244, 63, 94, 0.35) 70%, transparent 100%);
+}
+.apg-bulb.b-green {
+    background: radial-gradient(circle at 38% 35%, #ecfdf5 0%, #34d399 46%, rgba(52, 211, 153, 0.35) 70%, transparent 100%);
+}
+.apg-bulb.b-white {
+    background: radial-gradient(circle at 38% 35%, #ffffff 0%, #e0f2fe 50%, rgba(186, 230, 253, 0.35) 72%, transparent 100%);
+}
+
+@keyframes apgGroupTwinkle {
+    0%   { opacity: 0.48; }
+    100% { opacity: 1; }
+}
+
+.apg-top-bow {
+    position: absolute;
+    top: -18px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 68px;
+    height: 36px;
+    pointer-events: none;
+    z-index: 8;
+}
+
+.apg-corner-holly {
+    position: absolute;
+    bottom: -10px;
+    width: 38px;
+    height: 34px;
+    pointer-events: none;
+    z-index: 8;
+}
+
+.apg-corner-holly.is-left  { left: -10px; }
+.apg-corner-holly.is-right { right: -10px; transform: scaleX(-1); }
+
+/* ── Video & Freeze-Frame Canvas (zero black flash on fade-out) ── */
+.apg-video-slot {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: #0b0f19;
+}
+
+#aphim-greeting-video {
+    position: relative;
+    z-index: 2;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #0b0f19;
+}
+
+#aphim-greeting-video.is-hidden-tail {
+    opacity: 0;
+}
+
+/* Kept opacity:1 BEHIND video so browser decodes & GPU-caches it well before 8.66s (ZERO black flash!) */
+.apg-freeze-frame {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 1;
+    pointer-events: none;
+    opacity: 1;
+}
+
+/* ── Single Close Button perched directly on top-right outer corner of the Noel garland frame ── */
+.apg-close-corner {
+    position: absolute;
+    top: -12px;
+    right: -12px;
+    z-index: 10;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1.5px solid #dc2626;
+    background: #ffffff;
+    color: #dc2626;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.50);
+    transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.16s ease, color 0.16s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.apg-close-corner:hover {
+    background: #dc2626;
+    color: #ffffff;
+    transform: scale(1.12) rotate(90deg);
+}
+
+.apg-close-corner:active {
+    transform: scale(0.92);
+}
+
+/* Tap-to-unmute fallback pill (only shown if a browser blocked unmuted autoplay) */
+.apg-unmute-pill {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 5;
+    padding: 10px 18px;
+    border-radius: 999px;
+    border: 1px solid rgba(250, 204, 21, 0.55);
+    background: rgba(15, 23, 42, 0.86);
+    color: #fef3c7;
+    font-family: 'Be Vietnam Pro', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    display: none;
+}
+
+.apg-unmute-pill.show {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #aphim-greeting-fab,
+    .apg-lights-group {
+        animation: none !important;
+    }
+}
