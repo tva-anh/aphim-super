@@ -609,8 +609,9 @@ async function getSecondaryEpisodes(slug) {
                     movie: {
                         name: json.movie.name,
                         origin_name: json.movie.original_name,
-                        thumb_url: json.movie.thumb_url,
-                        poster_url: json.movie.poster_url,
+                        // NguonC returns portrait 2:3 in thumb_url and landscape in poster_url (opposite of PhimAPI)
+                        thumb_url: json.movie.poster_url || json.movie.thumb_url,
+                        poster_url: json.movie.thumb_url || json.movie.poster_url,
                         content: json.movie.description,
                         quality: json.movie.quality,
                         lang: json.movie.language
@@ -778,11 +779,56 @@ function renderMovieDetail(movie) {
             }
         };
 
+        const tryFetchTmdbPortraitPoster = () => {
+            if (posterImg.dataset.tmdbPortraitTried) return;
+            posterImg.dataset.tmdbPortraitTried = '1';
+            if (movie.tmdb && movie.tmdb.id && typeof imageOptimizer !== 'undefined') {
+                imageOptimizer.getTMDBImageUrl({
+                    dataset: {
+                        tmdbSlug: movie.slug,
+                        tmdbId: movie.tmdb.id,
+                        tmdbName: movie.name,
+                        tmdbOriginName: movie.origin_name || '',
+                        tmdbYear: movie.year,
+                        tmdbType: 'poster',
+                        tmdbMediaType: movie.tmdb.type || (movie.type === 'series' ? 'tv' : 'movie')
+                    }
+                }).then(url => {
+                    if (url) {
+                        posterImg.src = _aphimDetailThumbUrl(url, 480, 85);
+                    }
+                    posterImg.style.opacity = '1';
+                }).catch(() => {
+                    posterImg.style.opacity = '1';
+                });
+            }
+        };
+
+        // Guard: auto-heal horizontal 16:9 image loaded into portrait 2:3 poster slot (e.g., SofaFlix -thumb.webp duplicates)
+        const handlePosterAspectCheck = () => {
+            posterImg.style.opacity = '1';
+            if (!posterImg.naturalWidth || !posterImg.naturalHeight) return;
+            if (posterImg.naturalWidth > posterImg.naturalHeight * 1.15) {
+                const curDirect = _aphimRawOriginUrl(posterImg.currentSrc || posterImg.src || '');
+                const altRaw = movie.thumb_url || '';
+                const altDirect = _aphimRawOriginUrl(altRaw);
+                if (!posterImg.dataset.landscapeSwapTried && altDirect && altDirect !== curDirect) {
+                    posterImg.dataset.landscapeSwapTried = '1';
+                    posterImg.dataset.fallback = altDirect;
+                    posterImg.src = _aphimDetailThumbUrl(altRaw, 480, 85);
+                    return;
+                }
+                tryFetchTmdbPortraitPoster();
+            }
+        };
+
+        posterImg.onload = handlePosterAspectCheck;
+        if (posterImg.complete && posterImg.naturalWidth > 0) {
+            handlePosterAspectCheck();
+        }
+
         if ((isPlaceholder || !hasValidMoviePoster) && targetPosterUrl) {
             posterImg.dataset.fallback = directPosterUrl;
-            posterImg.onload = () => {
-                posterImg.style.opacity = '1';
-            };
             posterImg.src = targetPosterUrl;
         } else {
             posterImg.style.opacity = '1';

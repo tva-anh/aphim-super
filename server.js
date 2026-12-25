@@ -3647,7 +3647,13 @@ async function fetchVsmovWithAltSlugs(primarySlug, { name = '', originName = '',
                 if (response.status < 200 || response.status >= 300 || !response.data || response.data.status === false) {
                     throw new Error(`VSMov HTTP ${response.status}`);
                 }
-                const candMovie = response.data.movie || null;
+                const rawCandMovie = response.data.movie || null;
+                // VSMov returns portrait 2:3 in thumb_url and landscape 16:9 in poster_url (opposite of PhimAPI)
+                const candMovie = rawCandMovie ? {
+                    ...rawCandMovie,
+                    poster_url: rawCandMovie.thumb_url || rawCandMovie.poster_url || '',
+                    thumb_url: rawCandMovie.poster_url || rawCandMovie.thumb_url || ''
+                } : null;
                 if (!isVsmovCandidateMatch({ candSlug, cleanSlug: clean, expectedName, expectedOriginName, expectedYear, vsmovMovie: candMovie })) {
                     throw new Error(`VSMov mismatch: ${candSlug} (${candMovie?.name || ''} ${candMovie?.year || ''}) != (${expectedName} ${expectedYear || ''})`);
                 }
@@ -7539,8 +7545,11 @@ async function fetchMovieMetadataLive(cleanSlug) {
                     .replace(/\s+/g, ' ')
                     .trim();
 
-                const thumbUrl = oItem.thumb_url ? (oItem.thumb_url.startsWith('http') ? oItem.thumb_url : `https://img.ophim.live/uploads/movies/${oItem.thumb_url}`) : '';
-                const posterUrl = oItem.poster_url ? (oItem.poster_url.startsWith('http') ? oItem.poster_url : `https://img.ophim.live/uploads/movies/${oItem.poster_url}`) : thumbUrl;
+                // OPhim returns portrait 2:3 in thumb_url and landscape 16:9 in poster_url (opposite of PhimAPI)
+                const oRawThumb = oItem.thumb_url ? (oItem.thumb_url.startsWith('http') ? oItem.thumb_url : `https://img.ophim.live/uploads/movies/${oItem.thumb_url}`) : '';
+                const oRawPoster = oItem.poster_url ? (oItem.poster_url.startsWith('http') ? oItem.poster_url : `https://img.ophim.live/uploads/movies/${oItem.poster_url}`) : '';
+                const posterUrl = oRawThumb || oRawPoster;
+                const thumbUrl = oRawPoster || oRawThumb;
 
                 const ophimMeta = {
                     slug: cleanSlug,
@@ -7812,8 +7821,9 @@ async function fetchMovieMetadataLive(cleanSlug) {
                     status: 'completed',
                     time: m.time || '',
                     content: cleanContent,
-                    thumb_url: m.thumb_url || m.thumb_url_webp || '',
-                    poster_url: m.poster_url || m.poster_url_webp || '',
+                    // NguonC returns portrait 2:3 in thumb_url and landscape 16:9/4:3 in poster_url (opposite of PhimAPI)
+                    poster_url: m.thumb_url || m.thumb_url_webp || m.poster_url || m.poster_url_webp || '',
+                    thumb_url: m.poster_url || m.poster_url_webp || m.thumb_url || m.thumb_url_webp || '',
                     actor: actors,
                     director: directors,
                     category: categories,
