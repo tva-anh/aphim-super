@@ -2806,6 +2806,21 @@ function cleanActorTitle(name) {
     return name.replace(/^(NSƯT|NSND|Nghệ sĩ|Đạo diễn|MC|Diễn viên)\s+/i, '').trim();
 }
 
+// Instant 0ms local SVG initials avatar (replaces slow ~528ms external ui-avatars.com requests)
+function _aphimInitialsSvgDataUrl(name) {
+    const clean = String(name || 'DV').trim();
+    const parts = clean.split(/\s+/).filter(Boolean);
+    let initials = 'DV';
+    if (parts.length >= 2) {
+        initials = (parts[0][0] || '') + (parts[parts.length - 1][0] || '');
+    } else if (parts.length === 1) {
+        initials = parts[0].slice(0, 2);
+    }
+    const safeText = initials.toUpperCase().replace(/[&<>"']/g, '');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="185" height="185" viewBox="0 0 185 185"><rect width="185" height="185" fill="#1e2130"/><text x="50%" y="53%" dominant-baseline="middle" text-anchor="middle" fill="#fcd576" font-family="Be Vietnam Pro,system-ui,sans-serif" font-size="72" font-weight="700">${safeText}</text></svg>`;
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
 // Helper to fetch complete cast data with photos & fallbacks (deduped + throttled concurrency)
 window.__aphimCastDataPromises = window.__aphimCastDataPromises || new Map();
 
@@ -2921,7 +2936,7 @@ async function fetchCastDataForMovie(movie) {
             }
 
             const charName = matched && matched.character ? matched.character : 'Diễn viên';
-            const fallbackUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanedName || actorName)}&background=1e2130&color=fcd576&size=185&bold=true`;
+            const fallbackUrl = _aphimInitialsSvgDataUrl(cleanedName || actorName);
 
             return {
                 name: actorName,
@@ -2992,7 +3007,7 @@ function renderCastMarkup(castData) {
             return `
                 <div class="ap-cast-card group cursor-pointer flex-shrink-0">
                     <div class="ap-cast-photo">
-                        <img src="${actor.photoUrl}" data-safe-fb="${safeFb}" data-fallback="${initialsFb}" alt="${safeName}" loading="lazy" decoding="async" onerror="if(!this.dataset.tried && this.dataset.safeFb && this.src!==this.dataset.safeFb){this.dataset.tried='1';this.src=this.dataset.safeFb;}else{this.onerror=null;this.src=this.dataset.fallback;}" />
+                        <img src="${actor.photoUrl}" data-safe-fb="${safeFb}" data-fallback="${initialsFb}" alt="${safeName}" loading="eager" decoding="async" onerror="if(!this.dataset.tried && this.dataset.safeFb && this.src!==this.dataset.safeFb){this.dataset.tried='1';this.src=this.dataset.safeFb;}else{this.onerror=null;this.src=this.dataset.fallback;}" />
                     </div>
                     <h3 class="ap-cast-name" title="${safeName}">${actor.name}</h3>
                     ${actor.character && actor.character.trim().toLowerCase() !== 'diễn viên' ? `<p class="ap-cast-role" title="${safeChar}">${actor.character}</p>` : ''}
@@ -3120,7 +3135,7 @@ async function populateMovieTabContents(movie) {
     if (rawActors.length > 0) {
         const placeholderCast = rawActors.map(actorName => {
             const cleanedName = typeof cleanActorTitle === 'function' ? cleanActorTitle(actorName) : String(actorName).trim();
-            const fallbackUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanedName || actorName)}&background=1e2130&color=fcd576&size=185&bold=true`;
+            const fallbackUrl = _aphimInitialsSvgDataUrl(cleanedName || actorName);
             return { name: actorName, character: 'Diễn viên', photoUrl: fallbackUrl, fallbackUrl };
         });
         renderCastMarkup(placeholderCast);
@@ -3148,8 +3163,8 @@ async function populateMovieTabContents(movie) {
     }
 
     const scheduleIdleCast = () => {
-        if ('requestIdleCallback' in window) requestIdleCallback(triggerCastHydration, { timeout: 2600 });
-        else setTimeout(triggerCastHydration, 1800);
+        if ('requestIdleCallback' in window) requestIdleCallback(triggerCastHydration, { timeout: 800 });
+        else setTimeout(triggerCastHydration, 600);
     };
     if (document.readyState === 'complete') scheduleIdleCast();
     else window.addEventListener('load', scheduleIdleCast, { once: true });

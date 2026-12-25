@@ -3011,7 +3011,7 @@ app.get('/api/actor-avatar', async (req, res) => {
                     api_key: TMDB_API_KEY,
                     query: cleanedName
                 },
-                timeout: 4000
+                timeout: 2500
             });
             const results = tmdbRes.data?.results || [];
             if (results.length > 0) {
@@ -3051,21 +3051,31 @@ app.get('/api/actor-avatar', async (req, res) => {
             return /diễn viên|nghệ sĩ|ca sĩ|người|sinh năm|đạo diễn|nhân vật|actor|actress|artist|director/.test(text);
         };
 
-        // 2. Try Wikipedia VI Direct Summary
-        try {
-            const wikiRes = await axios.get(`https://vi.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanedName)}`, {
-                timeout: 3500,
-                headers: { 'User-Agent': 'APhimSuper/2.0 (webmaster@aphim.com)' }
-            });
-            const imgUrl = wikiRes.data?.thumbnail?.source;
-            if (imgUrl && isValidWikiPhoto(imgUrl, wikiRes.data?.title, wikiRes.data)) {
-                actorAvatarCache.set(cacheKey, imgUrl);
-                res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
-                return res.json({ success: true, url: imgUrl });
+        // 2. Try Wikipedia VI & EN Direct Summaries in parallel (prefer VI over EN, cuts sequential wait in half)
+        const wikiHeaders = { 'User-Agent': 'APhimSuper/2.0 (webmaster@aphim.com)' };
+        const [wikiViSettled, wikiEnSettled] = await Promise.allSettled([
+            axios.get(`https://vi.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanedName)}`, {
+                timeout: 1800,
+                headers: wikiHeaders
+            }),
+            axios.get(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanedName)}`, {
+                timeout: 1800,
+                headers: wikiHeaders
+            })
+        ]);
+        for (const s of [wikiViSettled, wikiEnSettled]) {
+            if (s.status === 'fulfilled') {
+                const d = s.value?.data;
+                const imgUrl = d?.thumbnail?.source;
+                if (imgUrl && isValidWikiPhoto(imgUrl, d?.title, d)) {
+                    actorAvatarCache.set(cacheKey, imgUrl);
+                    res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
+                    return res.json({ success: true, url: imgUrl });
+                }
             }
-        } catch (e) { }
+        }
 
-        // 3. Try Wikipedia VI OpenSearch
+        // 3. Try Wikipedia VI OpenSearch (only when both direct summaries miss)
         try {
             const searchRes = await axios.get('https://vi.wikipedia.org/w/api.php', {
                 params: {
@@ -3074,8 +3084,8 @@ app.get('/api/actor-avatar', async (req, res) => {
                     limit: 3,
                     format: 'json'
                 },
-                timeout: 3500,
-                headers: { 'User-Agent': 'APhimSuper/2.0 (webmaster@aphim.com)' }
+                timeout: 1800,
+                headers: wikiHeaders
             });
             const titles = searchRes.data?.[1] || [];
             for (const title of titles) {
@@ -3083,8 +3093,8 @@ app.get('/api/actor-avatar', async (req, res) => {
                 if (tNorm === targetNorm || tNorm.includes(targetNorm)) {
                     try {
                         const sumRes = await axios.get(`https://vi.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`, {
-                            timeout: 3000,
-                            headers: { 'User-Agent': 'APhimSuper/2.0 (webmaster@aphim.com)' }
+                            timeout: 1600,
+                            headers: wikiHeaders
                         });
                         const imgUrl = sumRes.data?.thumbnail?.source;
                         if (imgUrl && isValidWikiPhoto(imgUrl, title, sumRes.data)) {
@@ -3094,20 +3104,6 @@ app.get('/api/actor-avatar', async (req, res) => {
                         }
                     } catch (e) { }
                 }
-            }
-        } catch (e) { }
-
-        // 4. Try Wikipedia EN Direct Summary
-        try {
-            const wikiEnRes = await axios.get(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(cleanedName)}`, {
-                timeout: 3500,
-                headers: { 'User-Agent': 'APhimSuper/2.0 (webmaster@aphim.com)' }
-            });
-            const imgUrl = wikiEnRes.data?.thumbnail?.source;
-            if (imgUrl && isValidWikiPhoto(imgUrl, wikiEnRes.data?.title, wikiEnRes.data)) {
-                actorAvatarCache.set(cacheKey, imgUrl);
-                res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
-                return res.json({ success: true, url: imgUrl });
             }
         } catch (e) { }
 
