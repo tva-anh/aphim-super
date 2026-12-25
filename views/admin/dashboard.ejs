@@ -36,9 +36,9 @@
         </div>
 
         <div class="dash-header-actions">
-          <button type="button" class="dash-btn-primary" onclick="AdminCore.openQuickSyncModal()" title="Kích hoạt quét & nạp dữ liệu phim mới từ các nguồn API">
+          <button type="button" class="dash-btn-primary" onclick="AdminCore.openQuickSyncModal()" title="Làm mới bộ nhớ đệm phim trên máy chủ và tải lại bảng điều khiển">
             <i data-lucide="zap"></i>
-            <span>Đồng Bộ Phim</span>
+            <span>Làm Mới Kho Phim</span>
           </button>
           <button type="button" class="dash-btn-secondary" onclick="AdminCore.purgeCdnCache()" title="Xóa bộ nhớ đệm SWR và làm mới CDN Edge Node">
             <i data-lucide="sparkles"></i>
@@ -58,15 +58,15 @@
       <!-- On-Demand Collapsible Infrastructure Status Drawer -->
       <div class="dash-infra-drawer" id="dashInfraDrawer">
         <div class="dash-infra-grid">
-          <div class="dash-infra-chip"><span class="dot-ok"></span> Node.js: <strong>v20 LTS</strong></div>
-          <div class="dash-infra-chip"><span class="dot-ok"></span> Supabase Cloud: <strong>Online</strong></div>
-          <div class="dash-infra-chip"><span class="dot-ok"></span> MongoDB Atlas: <strong>Cluster-0 Ready</strong></div>
-          <div class="dash-infra-chip"><span class="dot-ok"></span> HLS CDN: <strong>99.98% SLA (HN &amp; HCM)</strong></div>
-          <div class="dash-infra-chip"><span class="dot-ok"></span> SWR Cache: <strong>98.8% Hit</strong></div>
-          <div class="dash-infra-chip"><span class="dot-ok"></span> API Crawler: <strong>15p · 301,275 tập</strong></div>
+          <div class="dash-infra-chip"><span class="dot-ok"></span> Node.js: <strong id="infraNodeVersion">—</strong></div>
+          <div class="dash-infra-chip"><span class="dot-ok" id="infraSupabaseDot"></span> Supabase Cloud: <strong id="infraSupabaseStatus">Đang kiểm tra</strong></div>
+          <div class="dash-infra-chip"><span class="dot-ok" id="infraMongoDot"></span> MongoDB Atlas: <strong id="infraMongoStatus">Đang kiểm tra</strong></div>
+          <div class="dash-infra-chip"><span class="dot-ok"></span> HLS CDN: <strong>Multi-CDN</strong></div>
+          <div class="dash-infra-chip"><span class="dot-ok"></span> SWR Cache: <strong>RAM &amp; Edge</strong></div>
+          <div class="dash-infra-chip"><span class="dot-ok"></span> API Nguồn: <strong>Live Cache</strong></div>
           <a href="<%= prefix %>/security" class="dash-infra-chip" title="Mở Trung tâm An ninh & Nhật ký">
             <span class="dot-ok" id="tickerSecDot"></span>
-            An ninh: <strong id="tickerSecStatus" style="color:#047857;">Bảo vệ an toàn · 0 Khóa</strong>
+            An ninh: <strong id="tickerSecStatus" style="color:#047857;">Đang kiểm tra...</strong>
           </a>
         </div>
       </div>
@@ -82,9 +82,9 @@
           <div class="dash-kpi-value" id="kpiRevenue">—đ</div>
           <div class="dash-kpi-foot">
             <div class="dash-kpi-breakdown">
-              <span>Xu: <strong id="kpiXuRevenue">0đ</strong></span>
+              <span>Xu: <strong id="kpiXuRevenue">—đ</strong></span>
               <span class="sep">·</span>
-              <span>VIP: <strong id="kpiVipRevenue">0đ</strong></span>
+              <span>VIP: <strong id="kpiVipRevenue">—đ</strong></span>
             </div>
             <a href="<%= prefix %>/subscriptions" class="dash-kpi-link">Sổ cái <i data-lucide="arrow-right"></i></a>
           </div>
@@ -113,14 +113,11 @@
             <span class="dash-kpi-label">Lượt xem streaming hôm nay</span>
             <span class="dash-kpi-icon indigo"><i data-lucide="play-circle"></i></span>
           </div>
-          <div class="dash-kpi-value accent-indigo" id="kpiLiveViews">14,850+</div>
+          <div class="dash-kpi-value accent-indigo" id="kpiLiveViews">—</div>
           <div class="dash-kpi-foot">
             <div class="dash-kpi-breakdown">
-              <span>Đỉnh: <strong>~128 CCU</strong></span>
-              <span class="sep">·</span>
-              <span><strong>48.6 MB/s</strong></span>
+              <span>Chưa tích hợp bộ đếm lượt xem realtime</span>
             </div>
-            <span class="dash-delta-pill">+22.4%</span>
           </div>
         </div>
 
@@ -130,14 +127,10 @@
             <span class="dash-kpi-label">Kho nội dung Streaming</span>
             <span class="dash-kpi-icon sky"><i data-lucide="film"></i></span>
           </div>
-          <div class="dash-kpi-value" id="kpiTotalMovies">301,275 <span class="dash-kpi-unit">tập</span></div>
+          <div class="dash-kpi-value" id="kpiTotalMovies">Live API</div>
           <div class="dash-kpi-foot">
             <div class="dash-kpi-breakdown">
-              <span>Lẻ <strong>12.4K</strong></span>
-              <span class="sep">·</span>
-              <span>Bộ <strong>8.9K</strong></span>
-              <span class="sep">·</span>
-              <span>Anime <strong>4.2K</strong></span>
+              <span>Nguồn: <strong>PhimAPI · Ophim · NguonC</strong></span>
             </div>
             <a href="<%= prefix %>/movies" class="dash-kpi-link">Kho phim <i data-lucide="arrow-right"></i></a>
           </div>
@@ -169,9 +162,7 @@
           <div class="dash-kpi-value" id="kpiFeedbacks">0 <span class="dash-kpi-unit">báo cáo</span></div>
           <div class="dash-kpi-foot">
             <div class="dash-kpi-breakdown">
-              <span>Xử lý: <strong>100%</strong></span>
-              <span class="sep">·</span>
-              <span><strong>Tự động</strong></span>
+              <span>Nguồn: <strong>feedbacks.json</strong></span>
             </div>
             <a href="<%= prefix %>/security" class="dash-kpi-link">An ninh <i data-lucide="arrow-right"></i></a>
           </div>
@@ -218,18 +209,13 @@
           <!-- Compact Audience Platform Distribution -->
           <div class="dash-platform-strip">
             <div class="dash-platform-top">
-              <span class="dash-platform-title"><i data-lucide="smartphone"></i> Phân bố thiết bị xem phim (24h)</span>
-              <span style="color:#047857;font-weight:700;font-size:11.5px;">⚡ Độ trễ trung bình: 12ms</span>
-            </div>
-            <div class="dash-platform-bar">
-              <div class="dash-seg-mobile" title="Mobile Web & App: 68%"></div>
-              <div class="dash-seg-desktop" title="Desktop Web: 24%"></div>
-              <div class="dash-seg-tv" title="Smart TV / Tablet: 8%"></div>
+              <span class="dash-platform-title"><i data-lucide="smartphone"></i> Nền tảng phát hỗ trợ</span>
+              <span style="color:var(--text-muted);font-weight:600;font-size:11.5px;">Chưa có telemetry tỷ lệ thiết bị</span>
             </div>
             <div class="dash-platform-legend">
-              <span class="dash-legend-item"><span class="dash-legend-dot" style="background:#4f46e5;"></span><strong>Mobile:</strong> 68% (10,098)</span>
-              <span class="dash-legend-item"><span class="dash-legend-dot" style="background:#0284c7;"></span><strong>Desktop:</strong> 24% (3,564)</span>
-              <span class="dash-legend-item"><span class="dash-legend-dot" style="background:#d97706;"></span><strong>Smart TV / Tablet:</strong> 8% (1,188)</span>
+              <span class="dash-legend-item"><span class="dash-legend-dot" style="background:#4f46e5;"></span><strong>Mobile Web &amp; App</strong></span>
+              <span class="dash-legend-item"><span class="dash-legend-dot" style="background:#0284c7;"></span><strong>Desktop Web</strong></span>
+              <span class="dash-legend-item"><span class="dash-legend-dot" style="background:#d97706;"></span><strong>Smart TV / Tablet</strong></span>
             </div>
           </div>
         </div>
@@ -271,21 +257,11 @@
 
               <div class="dash-meter-item">
                 <div class="dash-meter-head">
-                  <span class="dash-meter-name">Độ trễ Cơ sở dữ liệu</span>
-                  <span class="dash-meter-val text-emerald">12ms Supabase · 20ms Mongo</span>
+                  <span class="dash-meter-name">Kết nối Cơ sở dữ liệu</span>
+                  <span class="dash-meter-val text-emerald" id="serverDbPairStatus">Đang kiểm tra...</span>
                 </div>
                 <div class="dash-meter-track">
-                  <div class="dash-meter-fill" style="width: 14%; background: #10b981;"></div>
-                </div>
-              </div>
-
-              <div class="dash-meter-item">
-                <div class="dash-meter-head">
-                  <span class="dash-meter-name">Băng thông CDN Streaming</span>
-                  <span class="dash-meter-val text-cyan">48.6 MB/s (Ổn định)</span>
-                </div>
-                <div class="dash-meter-track">
-                  <div class="dash-meter-fill" style="width: 38%; background: #4f46e5;"></div>
+                  <div class="dash-meter-fill" id="serverDbPairBar" style="width: 0%; background: #10b981;"></div>
                 </div>
               </div>
 
@@ -303,19 +279,19 @@
             <div class="dash-node-mini-grid">
               <div class="dash-node-tile">
                 <span class="dash-node-tile-label"><span class="dot"></span> Supabase Cloud</span>
-                <span class="dash-node-tile-val">Connected · 12ms</span>
+                <span class="dash-node-tile-val" id="tileSupabaseStatus">—</span>
               </div>
               <div class="dash-node-tile">
                 <span class="dash-node-tile-label"><span class="dot"></span> MongoDB Atlas</span>
-                <span class="dash-node-tile-val">Cluster-0 Ready</span>
+                <span class="dash-node-tile-val" id="tileMongoStatus">—</span>
               </div>
               <div class="dash-node-tile">
                 <span class="dash-node-tile-label"><span class="dot"></span> HLS Multi-CDN</span>
-                <span class="dash-node-tile-val">99.98% SLA</span>
+                <span class="dash-node-tile-val">Live Proxy</span>
               </div>
               <div class="dash-node-tile">
                 <span class="dash-node-tile-label"><span class="dot"></span> SWR RAM Cache</span>
-                <span class="dash-node-tile-val">98.8% Hit Ratio</span>
+                <span class="dash-node-tile-val">Active</span>
               </div>
             </div>
 
@@ -445,28 +421,23 @@
               <div style="width:36px;height:36px;border-radius:10px;background:#e0f2fe;border:1px solid #bae6fd;display:flex;align-items:center;justify-content:center;color:#0284c7;">
                 <i data-lucide="zap"></i>
               </div>
-              <h3 style="font-size:16px;font-weight:800;color:var(--text-primary);margin:0;">Đồng Bộ Nguồn Phim Nhanh</h3>
+              <h3 style="font-size:16px;font-weight:800;color:var(--text-primary);margin:0;">Làm Mới Cache Kho Phim &amp; Dashboard</h3>
             </div>
             <button type="button" onclick="AdminCore.closeQuickSyncModal()" style="background:var(--bg-secondary);border:1px solid var(--border-default);border-radius:8px;color:var(--text-secondary);cursor:pointer;font-size:16px;padding:4px 10px;">✕</button>
           </div>
 
           <div class="admin-modal-body">
+            <p style="font-size:13px;color:var(--text-secondary);margin:0 0 14px 0;line-height:1.5;">
+              Nguồn phim được lấy trực tiếp qua API. Thao tác này sẽ gọi <code>POST /api/admin/cache/clear</code> để xóa bộ nhớ đệm máy chủ và tải lại chỉ số KPI Dashboard.
+            </p>
             <div style="margin-bottom:16px;">
-              <label style="display:block;font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">Chọn Nguồn API Đối Tác:</label>
+              <label style="display:block;font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">Nguồn dữ liệu sẽ làm mới cache:</label>
               <select id="selectSyncSource" class="form-control" style="width:100%;">
-                <option value="phimapi">PhimAPI.com (Chính - Khuyên dùng)</option>
+                <option value="all">Toàn bộ cache máy chủ &amp; API phim</option>
+                <option value="phimapi">PhimAPI.com (Chính)</option>
                 <option value="ophim">Ophim1.com (Dự phòng)</option>
-                <option value="nguonc">Phim.NguonC.com (Đa dạng)</option>
+                <option value="nguonc">Phim.NguonC.com</option>
               </select>
-            </div>
-
-            <div style="margin-bottom:16px;">
-              <label style="display:block;font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">Số Lượng Trang Cần Quét (Page Limit):</label>
-              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
-                <button type="button" class="btn btn-outline sync-page-opt active" data-pages="1" onclick="AdminCore.selectSyncPages(1, this)" style="border-color:var(--primary);color:var(--primary);background:var(--primary-subtle);">1 Trang (Mới nhất)</button>
-                <button type="button" class="btn btn-outline sync-page-opt" data-pages="5" onclick="AdminCore.selectSyncPages(5, this)">5 Trang (~120 phim)</button>
-                <button type="button" class="btn btn-outline sync-page-opt" data-pages="10" onclick="AdminCore.selectSyncPages(10, this)">10 Trang (~240 phim)</button>
-              </div>
             </div>
 
             <div id="syncProgressWrap" style="display:none;background:var(--bg-secondary);padding:12px;border-radius:10px;border:1px solid var(--border-default);">
@@ -483,7 +454,7 @@
           <div class="admin-modal-footer">
             <button type="button" class="btn btn-outline" onclick="AdminCore.closeQuickSyncModal()">Hủy</button>
             <button type="button" class="btn btn-primary" id="btnStartSync" onclick="AdminCore.runQuickSync()">
-              <i data-lucide="play"></i> Bắt Đầu Đồng Bộ
+              <i data-lucide="refresh-cw"></i> Làm Mới Cache Ngay
             </button>
           </div>
         </div>

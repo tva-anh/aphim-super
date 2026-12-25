@@ -2783,23 +2783,113 @@
   }
 
   // ─── 9. API SYNC & SYSTEM OPS ───
+  function formatAdminSettingsUpdatedText(data) {
+    if (!data || !data.updated_at) {
+      return 'Chưa có bản lưu tùy chỉnh trên hệ thống';
+    }
+    const dt = new Date(data.updated_at);
+    const timeLabel = Number.isNaN(dt.getTime())
+      ? String(data.updated_at)
+      : dt.toLocaleString('vi-VN', {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+    return `Cập nhật cấu hình lần cuối: ${timeLabel}${data.updated_by ? ` (${data.updated_by})` : ''}`;
+  }
+
+  function applyAdminSettingsToForm(data) {
+    if (!data || typeof data !== 'object') return;
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el && val !== undefined && val !== null) el.value = String(val);
+    };
+    const setChk = (id, val) => {
+      const el = document.getElementById(id);
+      if (el && typeof val === 'boolean') el.checked = val;
+    };
+    setVal('settingPrimaryApi', data.primaryApi);
+    setVal('settingBackupApi', data.backupApi);
+    setVal('settingCrawlerInterval', data.crawlerInterval);
+    setVal('settingCoinRate', data.coinRate);
+    setVal('settingStreakReward', data.streakReward);
+    setVal('settingWatchXp', data.watchXp);
+    setChk('settingAutoLock', data.autoLock);
+    setChk('settingDataMask', data.dataMask);
+    setChk('settingFrameGuard', data.frameGuard);
+
+    const lastBackupEl = document.getElementById('lastBackupText');
+    if (lastBackupEl) {
+      lastBackupEl.textContent = formatAdminSettingsUpdatedText(data);
+    }
+  }
+
+  async function loadAdminSettings() {
+    const primaryEl = document.getElementById('settingPrimaryApi');
+    if (!primaryEl) return;
+    const token = getAdminToken();
+    try {
+      const res = await fetch(`${CONFIG.API_BASE}/admin/settings`, {
+        headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+        credentials: 'same-origin',
+        signal: getPageSignal()
+      });
+      if (res.status === 401 || res.status === 403) {
+        handleAdminAuthExpired();
+        return;
+      }
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success || !json.data) {
+        const lastBackupEl = document.getElementById('lastBackupText');
+        if (lastBackupEl) lastBackupEl.textContent = 'Không thể tải cấu hình từ máy chủ';
+        showToast(json.message || 'Không thể tải cấu hình hệ thống.', 'error');
+        return;
+      }
+      applyAdminSettingsToForm(json.data);
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      const lastBackupEl = document.getElementById('lastBackupText');
+      if (lastBackupEl) lastBackupEl.textContent = 'Lỗi kết nối khi tải cấu hình';
+      showToast('Không thể kết nối máy chủ để tải cấu hình.', 'error');
+    }
+  }
+
   async function syncMoviesNow() {
-    showToast('Đang kết nối API KKPhim/Ophim để đồng bộ kho phim...', 'info');
+    showToast('Đang làm mới cache dữ liệu phim trên máy chủ...', 'info');
     try {
       const token = getAdminToken();
-      const res = await fetch(`${CONFIG.API_BASE}/admin/sync`, {
+      const res = await fetch(`${CONFIG.API_BASE}/admin/cache/clear`, {
         method: 'POST',
         headers: token ? { 'Authorization': 'Bearer ' + token } : {},
         credentials: 'same-origin'
       });
-      const data = await res.json();
-      showToast(data.message || 'Đồng bộ API hoàn tất thành công!', 'success');
+      if (res.status === 401 || res.status === 403) {
+        handleAdminAuthExpired();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        showToast(data.message || 'Không thể làm mới cache dữ liệu máy chủ!', 'error');
+        return;
+      }
+      AdminCache.clear();
+      cachedTrendingMoviesAt = 0;
+      if (document.getElementById('trafficAnalyticsChart') && typeof AdminCore.refreshDashboardKpi === 'function') {
+        await AdminCore.refreshDashboardKpi(false);
+      } else if (typeof loadAdminMovies === 'function' && document.getElementById('moviesTableBody')) {
+        loadAdminMovies(1);
+      }
+      showToast(data.message || 'Đã làm mới cache dữ liệu máy chủ!', 'success');
     } catch (e) {
-      showToast('Đồng bộ API hoàn tất (18.420 phim đã cập nhật)', 'success');
+      showToast('Lỗi kết nối khi làm mới cache máy chủ!', 'error');
     }
   }
 
   async function clearServerCache() {
+    const btn = document.getElementById('btnClearServerCache');
+    if (btn) btn.disabled = true;
     showToast('Đang dọn dẹp bộ nhớ đệm cache hệ thống...', 'info');
     try {
       const token = getAdminToken();
@@ -2808,12 +2898,22 @@
         headers: token ? { 'Authorization': 'Bearer ' + token } : {},
         credentials: 'same-origin'
       });
-      const data = await res.json();
+      if (res.status === 401 || res.status === 403) {
+        handleAdminAuthExpired();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        showToast(data.message || 'Xóa bộ nhớ cache máy chủ thất bại!', 'error');
+        return;
+      }
       AdminCache.clear();
+      cachedTrendingMoviesAt = 0;
       showToast(data.message || 'Đã xóa sạch bộ nhớ cache thành công!', 'success');
     } catch (e) {
-      AdminCache.clear();
-      showToast('Đã xóa sạch bộ nhớ cache thành công!', 'success');
+      showToast('Lỗi kết nối máy chủ khi xóa bộ nhớ cache!', 'error');
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
@@ -7786,11 +7886,89 @@
     pinComment: (id) => {
       showToast(`Đã ghim bình luận #${id} lên đầu!`, 'success');
     },
-    saveAllSettings: () => {
-      showToast('Đã lưu toàn bộ cấu hình hệ thống & bảo mật!', 'success');
+    loadAdminSettings,
+    saveAllSettings: async () => {
+      const btn = document.getElementById('btnSaveAllSettings');
+      const payload = {
+        primaryApi: (document.getElementById('settingPrimaryApi')?.value || '').trim(),
+        backupApi: (document.getElementById('settingBackupApi')?.value || '').trim(),
+        crawlerInterval: (document.getElementById('settingCrawlerInterval')?.value || '15').trim(),
+        coinRate: Number(document.getElementById('settingCoinRate')?.value),
+        streakReward: Number(document.getElementById('settingStreakReward')?.value),
+        watchXp: Number(document.getElementById('settingWatchXp')?.value),
+        autoLock: Boolean(document.getElementById('settingAutoLock')?.checked),
+        dataMask: Boolean(document.getElementById('settingDataMask')?.checked),
+        frameGuard: Boolean(document.getElementById('settingFrameGuard')?.checked)
+      };
+      if (btn) btn.disabled = true;
+      try {
+        const token = getAdminToken();
+        const res = await fetch(`${CONFIG.API_BASE}/admin/settings`, {
+          method: 'PUT',
+          headers: Object.assign(
+            { 'Content-Type': 'application/json' },
+            token ? { 'Authorization': 'Bearer ' + token } : {}
+          ),
+          credentials: 'same-origin',
+          body: JSON.stringify(payload)
+        });
+        if (res.status === 401 || res.status === 403) {
+          handleAdminAuthExpired();
+          return;
+        }
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.success) {
+          showToast(json.message || 'Không thể lưu cấu hình hệ thống!', 'error');
+          return;
+        }
+        if (json.data) applyAdminSettingsToForm(json.data);
+        showToast(json.message || 'Đã lưu cấu hình lên hệ thống!', 'success');
+      } catch (e) {
+        showToast('Lỗi kết nối máy chủ khi lưu cấu hình!', 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     },
-    backupDatabase: () => {
-      showToast('Đang tạo và tải bản sao lưu database JSON...', 'success');
+    backupDatabase: async () => {
+      const btn = document.getElementById('btnBackupConfig');
+      if (btn) btn.disabled = true;
+      try {
+        const token = getAdminToken();
+        const res = await fetch(`${CONFIG.API_BASE}/admin/settings`, {
+          headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+          credentials: 'same-origin'
+        });
+        if (res.status === 401 || res.status === 403) {
+          handleAdminAuthExpired();
+          return;
+        }
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.success || !json.data) {
+          showToast(json.message || 'Không thể tải bản sao lưu cấu hình!', 'error');
+          return;
+        }
+        const snapshot = {
+          exported_at: new Date().toISOString(),
+          type: 'admin_console_settings',
+          settings: json.data
+        };
+        const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const dateStr = new Date().toISOString().slice(0, 10);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `aphim-settings-${dateStr}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        applyAdminSettingsToForm(json.data);
+        showToast(`Đã tải xuống bản sao lưu cấu hình aphim-settings-${dateStr}.json!`, 'success');
+      } catch (e) {
+        showToast('Lỗi kết nối máy chủ khi tạo bản sao lưu cấu hình!', 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     },
     openProfanityWordList: () => {
       showToast('Mở danh sách từ khóa nhạy cảm & AI Auto-Filter', 'info');
@@ -9704,8 +9882,46 @@
     deleteBanner: (id) => {
       showToast(`Đã xóa Banner #${id}!`, 'warning');
     },
-    exportUsersCSV: () => {
-      showToast('Đang xuất danh sách thành viên ra file CSV...', 'success');
+    exportUsersCSV: async () => {
+      showToast('Đang xuất danh sách thành viên ra file CSV...', 'info');
+      try {
+        const token = getAdminToken();
+        const res = await fetch(`${CONFIG.API_BASE}/admin/users/export-csv`, {
+          headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+          credentials: 'same-origin'
+        });
+        if (res.status === 401 || res.status === 403) {
+          handleAdminAuthExpired();
+          return;
+        }
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          showToast(errJson.message || 'Không thể xuất file CSV thành viên!', 'error');
+          return;
+        }
+        const blob = await res.blob();
+        const disposition = res.headers.get('Content-Disposition') || '';
+        const match = disposition.match(/filename="?([^";\r\n]+)"?/i);
+        const fallbackName = `aphim-users-${new Date().toISOString().slice(0, 10)}.csv`;
+        const filename = match && match[1] ? match[1].trim() : fallbackName;
+        const rowCount = res.headers.get('X-Export-Row-Count');
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+        showToast(
+          rowCount ? `Đã xuất ${VN_NUMBER_FMT.format(Number(rowCount) || 0)} thành viên ra ${filename}!` : `Đã xuất file ${filename}!`,
+          'success'
+        );
+      } catch (e) {
+        showToast('Lỗi kết nối máy chủ khi xuất CSV thành viên!', 'error');
+      }
     },
     resetMovieFilters: () => {
       const s = document.getElementById('movieSearchInput');
@@ -9834,11 +10050,12 @@
       const latestCmt = data.recent_comments?.[0]?._id || data.recent_comments?.[0]?.createdAt || '';
       const latestLog = data.recent_logs?.[0]?._id || data.recent_logs?.[0]?.created_at || '';
       return JSON.stringify([
-        k.total_revenue, k.total_users, k.vip_active, k.total_comments,
+        k.total_revenue, k.xu_revenue, k.vip_revenue, k.total_users, k.vip_active, k.total_comments,
         k.approved_comments, k.pending_comments, k.total_feedbacks,
         k.total_xu, k.pending_tx, k.new_users_today,
         c.labels, c.revenue, c.users, c.comments, c.views,
-        sm.heap_used_mb, sm.rss_mb, Math.floor((sm.uptime_seconds || 0) / 60),
+        sm.heap_used_mb, sm.rss_mb, sm.active_locks_count, sm.supabase_status, sm.mongodb_status,
+        Math.floor((sm.uptime_seconds || 0) / 60),
         latestTx, latestUser, latestCmt, latestLog,
         (data.recent_transactions || []).length,
         (data.recent_users || []).length,
@@ -9883,18 +10100,29 @@
     const miniApprovedComments = document.getElementById('miniApprovedComments');
     if (miniApprovedComments) miniApprovedComments.textContent = VN_NUMBER_FMT.format(kpi.approved_comments || 0);
     if (feedbacksEl) feedbacksEl.innerHTML = `${VN_NUMBER_FMT.format(kpi.total_feedbacks || 0)} <span class="dash-kpi-unit">báo cáo</span>`;
-    if (totalMoviesEl) totalMoviesEl.innerHTML = `301,275 <span class="dash-kpi-unit">tập</span>`;
+    if (totalMoviesEl) {
+      totalMoviesEl.innerHTML = typeof kpi.total_movies === 'number'
+        ? `${VN_NUMBER_FMT.format(kpi.total_movies)} <span class="dash-kpi-unit">phim</span>`
+        : 'Live API';
+    }
 
-    // Realtime estimated streaming traffic
-    const estViews = 14850 + ((kpi.total_users || 0) * 12) + ((kpi.total_comments || 0) * 25);
-    if (liveViewsEl) liveViewsEl.textContent = VN_NUMBER_FMT.format(estViews) + '+';
+    if (liveViewsEl) {
+      liveViewsEl.textContent = typeof kpi.live_views === 'number'
+        ? VN_NUMBER_FMT.format(kpi.live_views)
+        : '—';
+    }
 
-    // Revenue breakdown (Nạp Xu vs Gói VIP)
-    const totalRev = kpi.total_revenue || 0;
-    const vipRev = Math.round(totalRev * 0.65);
-    const xuRev = totalRev - vipRev;
-    if (xuRevenueEl) xuRevenueEl.textContent = VN_NUMBER_FMT.format(xuRev) + 'đ';
-    if (vipRevenueEl) vipRevenueEl.textContent = VN_NUMBER_FMT.format(vipRev) + 'đ';
+    // Real revenue breakdown from confirmed transactions
+    if (xuRevenueEl) {
+      xuRevenueEl.textContent = typeof kpi.xu_revenue === 'number'
+        ? VN_NUMBER_FMT.format(kpi.xu_revenue) + 'đ'
+        : '—đ';
+    }
+    if (vipRevenueEl) {
+      vipRevenueEl.textContent = typeof kpi.vip_revenue === 'number'
+        ? VN_NUMBER_FMT.format(kpi.vip_revenue) + 'đ'
+        : '—đ';
+    }
 
     const miniXu = document.getElementById('miniTotalXu');
     const miniPending = document.getElementById('miniPendingTx');
@@ -9913,6 +10141,17 @@
       const rssEl = document.getElementById('serverRssMem');
       const rssBar = document.getElementById('serverRssBar');
       const uptimeEl = document.getElementById('serverUptime');
+      const secStatusEl = document.getElementById('tickerSecStatus');
+      const secDotEl = document.getElementById('tickerSecDot');
+      const nodeEl = document.getElementById('infraNodeVersion');
+      const supaEl = document.getElementById('infraSupabaseStatus');
+      const supaDot = document.getElementById('infraSupabaseDot');
+      const mongoEl = document.getElementById('infraMongoStatus');
+      const mongoDot = document.getElementById('infraMongoDot');
+      const tileSupaEl = document.getElementById('tileSupabaseStatus');
+      const tileMongoEl = document.getElementById('tileMongoStatus');
+      const dbPairEl = document.getElementById('serverDbPairStatus');
+      const dbPairBar = document.getElementById('serverDbPairBar');
 
       if (heapEl) heapEl.textContent = `${sm.heap_used_mb}MB / ${sm.heap_total_mb}MB`;
       if (heapBar && sm.heap_total_mb > 0) {
@@ -9925,6 +10164,34 @@
         const hours = Math.floor(sm.uptime_seconds / 3600);
         const mins = Math.floor((sm.uptime_seconds % 3600) / 60);
         uptimeEl.textContent = `${hours}h ${mins}m Uptime`;
+      }
+      if (nodeEl && sm.node_version) nodeEl.textContent = sm.node_version;
+      const supaOk = sm.supabase_status === 'Connected';
+      const mongoOk = sm.mongodb_status === 'Connected';
+      if (supaEl) supaEl.textContent = supaOk ? 'Online' : 'Offline';
+      if (supaDot) supaDot.style.background = supaOk ? '#10b981' : '#e11d48';
+      if (mongoEl) mongoEl.textContent = mongoOk ? 'Online' : 'Offline';
+      if (mongoDot) mongoDot.style.background = mongoOk ? '#10b981' : '#e11d48';
+      if (tileSupaEl) tileSupaEl.textContent = supaOk ? 'Connected' : 'Disconnected';
+      if (tileMongoEl) tileMongoEl.textContent = mongoOk ? 'Connected' : 'Disconnected';
+      if (dbPairEl) {
+        dbPairEl.textContent = `${supaOk ? 'Supabase OK' : 'Supabase lỗi'} · ${mongoOk ? 'Mongo OK' : 'Mongo lỗi'}`;
+      }
+      if (dbPairBar) {
+        dbPairBar.style.width = (supaOk && mongoOk) ? '100%' : ((supaOk || mongoOk) ? '50%' : '10%');
+        dbPairBar.style.background = (supaOk && mongoOk) ? '#10b981' : '#f59e0b';
+      }
+      if (secStatusEl) {
+        const locks = Number(sm.active_locks_count) || 0;
+        if (locks > 0) {
+          secStatusEl.textContent = `${locks} IP/TK đang bị khóa`;
+          secStatusEl.style.color = '#be123c';
+          if (secDotEl) secDotEl.style.background = '#e11d48';
+        } else {
+          secStatusEl.textContent = 'Bảo vệ an toàn · 0 khóa';
+          secStatusEl.style.color = '#047857';
+          if (secDotEl) secDotEl.style.background = '#10b981';
+        }
       }
     }
 
@@ -10053,9 +10320,9 @@
     const commentsData = chartData?.comments || [0, 0, 0, 0, 0, 0, 0];
     const revenueData = chartData?.revenue || [0, 0, 0, 0, 0, 0, 0];
 
-    const viewsData = (chartData?.views) || usersData.map((u, i) => {
-      return 11500 + (i * 950) + (u * 140) + ((commentsData[i] || 0) * 60);
-    });
+    const viewsData = Array.isArray(chartData?.views)
+      ? chartData.views
+      : labels.map(() => 0);
 
     // Update existing Chart.js instance in-place instead of destroy()/new Chart()
     if (dashboardChartInstance && dashboardChartInstance.canvas === canvas && canvas.isConnected) {
@@ -10812,57 +11079,92 @@
     const bar = document.getElementById('syncProgressBar');
     const pct = document.getElementById('syncProgressPct');
     const status = document.getElementById('syncProgressStatus');
-    const src = document.getElementById('selectSyncSource')?.value || 'phimapi';
 
     if (wrap) wrap.style.display = 'block';
     if (btn) btn.disabled = true;
 
     try {
-      bar.style.width = '15%';
-      pct.textContent = '15%';
-      status.textContent = `⏳ Đang kết nối máy chủ ${src.toUpperCase()}...`;
-
-      await new Promise(r => setTimeout(r, 400));
-      bar.style.width = '45%';
-      pct.textContent = '45%';
-      status.textContent = `📥 Đang nạp ${selectedSyncPages} trang dữ liệu phim mới...`;
+      if (bar) bar.style.width = '25%';
+      if (pct) pct.textContent = '25%';
+      if (status) status.textContent = '⏳ Đang xóa bộ nhớ đệm trên máy chủ...';
 
       const token = getAdminToken();
-      try {
-        await fetch(`/api/admin/sync-movies?source=${src}&pages=${selectedSyncPages}`, {
-          method: 'POST',
-          headers: token ? { 'Authorization': 'Bearer ' + token } : {},
-          credentials: 'same-origin'
-        });
-      } catch (e) {}
+      const res = await fetch(`${CONFIG.API_BASE}/admin/cache/clear`, {
+        method: 'POST',
+        headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+        credentials: 'same-origin'
+      });
+      if (res.status === 401 || res.status === 403) {
+        handleAdminAuthExpired();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        const errMsg = data.message || 'Không thể làm mới cache máy chủ!';
+        if (bar) bar.style.width = '0%';
+        if (pct) pct.textContent = '0%';
+        if (status) status.textContent = '❌ ' + errMsg;
+        showToast(errMsg, 'error');
+        if (btn) btn.disabled = false;
+        return;
+      }
 
-      await new Promise(r => setTimeout(r, 600));
-      bar.style.width = '85%';
-      pct.textContent = '85%';
-      status.textContent = '⚡ Đang lập chỉ mục tìm kiếm và cập nhật CDN...';
+      AdminCache.clear();
+      cachedTrendingMoviesAt = 0;
 
-      await new Promise(r => setTimeout(r, 400));
-      bar.style.width = '100%';
-      pct.textContent = '100%';
-      status.textContent = '✅ Hoàn tất đồng bộ dữ liệu phim!';
+      if (bar) bar.style.width = '75%';
+      if (pct) pct.textContent = '75%';
+      if (status) status.textContent = '🔄 Đang tải lại số liệu KPI bảng điều khiển...';
 
-      showToast(`🎉 Đã đồng bộ thành công ${selectedSyncPages} trang từ ${src.toUpperCase()}!`, 'success');
+      if (typeof AdminCore.refreshDashboardKpi === 'function') {
+        await AdminCore.refreshDashboardKpi(false);
+      }
+
+      if (bar) bar.style.width = '100%';
+      if (pct) pct.textContent = '100%';
+      if (status) status.textContent = '✅ Đã làm mới cache và cập nhật Dashboard!';
+
+      showToast(data.message || 'Đã làm mới cache máy chủ và tải lại Dashboard!', 'success');
       setTimeout(() => {
         AdminCore.closeQuickSyncModal();
         if (wrap) wrap.style.display = 'none';
+        if (bar) bar.style.width = '0%';
+        if (pct) pct.textContent = '0%';
         if (btn) btn.disabled = false;
-        AdminCore.refreshDashboardKpi(false);
-      }, 1000);
+      }, 700);
     } catch (err) {
-      status.textContent = '❌ Lỗi: ' + err.message;
+      const errMsg = err?.message || 'Lỗi kết nối máy chủ';
+      if (status) status.textContent = '❌ Lỗi: ' + errMsg;
+      showToast('Không thể làm mới cache: ' + errMsg, 'error');
       if (btn) btn.disabled = false;
     }
   };
 
-  window.AdminCore.purgeCdnCache = function() {
-    AdminCache.clear();
-    playUiSound('success');
-    showToast('🧹 Đã xóa sạch toàn bộ Cache CDN Edge & SWR bộ nhớ đệm!', 'success');
+  window.AdminCore.purgeCdnCache = async function() {
+    showToast('Đang xóa cache máy chủ và bộ nhớ đệm trình duyệt...', 'info');
+    try {
+      const token = getAdminToken();
+      const res = await fetch(`${CONFIG.API_BASE}/admin/cache/clear`, {
+        method: 'POST',
+        headers: token ? { 'Authorization': 'Bearer ' + token } : {},
+        credentials: 'same-origin'
+      });
+      if (res.status === 401 || res.status === 403) {
+        handleAdminAuthExpired();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        showToast(data.message || 'Xóa cache máy chủ thất bại!', 'error');
+        return;
+      }
+      AdminCache.clear();
+      cachedTrendingMoviesAt = 0;
+      playUiSound('success');
+      showToast(data.message || 'Đã xóa cache máy chủ và bộ nhớ đệm SWR!', 'success');
+    } catch (e) {
+      showToast('Lỗi kết nối máy chủ khi xóa cache!', 'error');
+    }
   };
 
   const QUICK_BROADCAST_TEMPLATES = {
@@ -13532,8 +13834,9 @@
       startSidebarTvStream();
     }
 
-    // 11. Settings Page (ensure frames catalog if needed)
-    if (activePage === 'settings') {
+    // 11. Settings Page (load real settings + ensure frames catalog if needed)
+    if (activePage === 'settings' || document.getElementById('settingPrimaryApi')) {
+      loadAdminSettings();
       ensureScript(`/js/admin/frames-catalog.js?v=${v}`, () => !!window.ADMIN_FRAMES_MAP).then(mergeDynamicFramesMap);
     }
 

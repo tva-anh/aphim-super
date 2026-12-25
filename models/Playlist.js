@@ -5,10 +5,11 @@
 const { mongoose } = require('../lib/mongodb');
 
 const PlaylistItemSchema = new mongoose.Schema({
-    id:         { type: String, required: true },
-    name:       { type: String, required: true },
-    movies:     { type: [String], default: [] }, // slugs
-    created_at: { type: Date, default: Date.now }
+    id:          { type: String, required: true },
+    name:        { type: String, required: true },
+    description: { type: String, default: '' },
+    movies:      { type: [mongoose.Schema.Types.Mixed], default: [] }, // slugs or rich movie objects
+    created_at:  { type: Date, default: Date.now }
 }, { _id: false });
 
 const PlaylistSchema = new mongoose.Schema({

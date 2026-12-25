@@ -29,6 +29,7 @@ const { supabaseAdmin } = require('./lib/supabase');
 const authRoutes = require('./routes/auth.routes');
 const gamificationRoutes = require('./routes/gamification.routes');
 const historyRoutes = require('./routes/history.routes');
+const playlistsRoutes = require('./routes/playlists.routes');
 const movieRoutes = require('./routes/movie.routes');
 const paymentRoutes = require('./routes/payment.routes');
 const settingsRoutes = require('./routes/settings.routes');
@@ -1309,6 +1310,7 @@ app.use(async (req, res, next) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/gamification', gamificationRoutes);
 app.use('/api/history', historyRoutes);
+app.use('/api/playlists', playlistsRoutes);
 app.use('/api/movies', movieRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/subscriptions', paymentRoutes); // alias

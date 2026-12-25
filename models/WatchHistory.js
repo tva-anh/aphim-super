@@ -40,7 +40,7 @@ const ShortDramaPlaylistSchema = new mongoose.Schema({
 const WatchHistorySchema = new mongoose.Schema({
     user_id:  { type: String, required: true, unique: true },
     history:  { type: [HistoryItemSchema], default: [] },  // max 200 items (phim thường)
-    favorites:{ type: [String], default: [] },             // array of slugs (phim thường)
+    favorites:{ type: [mongoose.Schema.Types.Mixed], default: [] }, // slug strings or rich movie objects (phim thường)
     short_drama_history:   { type: [ShortDramaItemSchema], default: [] },     // max 200 phim ngắn đã xem
     short_drama_favorites: { type: [ShortDramaItemSchema], default: [] },     // phim ngắn yêu thích
     short_drama_playlists: { type: [ShortDramaPlaylistSchema], default: [] }, // danh sách phát phim ngắn

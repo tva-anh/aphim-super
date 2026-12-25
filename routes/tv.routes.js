@@ -3816,32 +3816,11 @@ router.delete('/history/:slug', requireAuth, async (req, res) => {
             });
         }
 
-        const mongoPromise = (async () => {
-            const doc = await WatchHistory.findOne({ user_id: userId }).maxTimeMS(3000);
-            if (doc && Array.isArray(doc.history)) {
-                doc.history = doc.history.filter(h => String(h?.slug || '').trim().toLowerCase() !== targetSlug);
-                await doc.save();
-            }
-        })();
-
-        const cloudPromise = syncUserMetadataCloud(userId, (meta) => {
-            const rawList = Array.isArray(meta.watchHistory)
-                ? meta.watchHistory
-                : (Array.isArray(meta.watch_history) ? meta.watch_history : []);
-            const filtered = rawList.filter(h => String(h?.slug || '').trim().toLowerCase() !== targetSlug);
-            meta.watchHistory = filtered;
-            meta.watch_history = filtered;
-
-            if (meta.watchProgress && typeof meta.watchProgress === 'object' && !Array.isArray(meta.watchProgress)) {
-                meta.watchProgress = removeSlugFromWatchProgress(meta.watchProgress, targetSlug);
-            }
-            if (meta.watch_progress && typeof meta.watch_progress === 'object' && !Array.isArray(meta.watch_progress)) {
-                meta.watch_progress = removeSlugFromWatchProgress(meta.watch_progress, targetSlug);
-            }
-            return meta;
-        });
-
-        await Promise.all([mongoPromise, cloudPromise]);
+        const doc = await WatchHistory.findOne({ user_id: userId }).maxTimeMS(3000);
+        if (doc && Array.isArray(doc.history)) {
+            doc.history = doc.history.filter(h => String(h?.slug || '').trim().toLowerCase() !== targetSlug);
+            await doc.save();
+        }
 
         return res.json({ success: true });
     } catch (err) {
@@ -3864,10 +3843,10 @@ router.delete('/history', requireAuth, async (req, res) => {
                 { $set: { history: [] } }
             ).maxTimeMS(3000),
             syncUserMetadataCloud(userId, (meta) => {
-                meta.watchHistory = [];
-                meta.watch_history = [];
-                meta.watchProgress = {};
-                meta.watch_progress = {};
+                const legacyKeys = ['watchHistory', 'watch_history', 'watchProgress', 'watch_progress'];
+                const hasAny = legacyKeys.some(k => meta[k] !== undefined && meta[k] !== null);
+                if (!hasAny) return false;
+                for (const k of legacyKeys) meta[k] = null;
                 return meta;
             })
         ]);

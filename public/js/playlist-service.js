@@ -29,12 +29,91 @@ class PlaylistService {
         }
         catch { return []; }
     }
+    _getAuthToken() {
+        const auth = (typeof authService !== 'undefined' && authService)
+            ? authService
+            : (typeof window !== 'undefined' ? window.authService : null);
+        if (!auth || typeof auth.isLoggedIn !== 'function' || !auth.isLoggedIn()) return '';
+        const token = typeof auth.getToken === 'function' ? String(auth.getToken() || '').trim() : '';
+        if (!token || token.startsWith('demo_') || token.startsWith('mock-')) return '';
+        return token;
+    }
+
+    _getApiBase() {
+        return (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL)
+            ? API_CONFIG.BACKEND_URL
+            : '/api';
+    }
+
+    _movieSlug(m) {
+        if (!m) return '';
+        if (typeof m === 'string') return m.trim().toLowerCase();
+        return String(m.slug || m.id || '').trim().toLowerCase();
+    }
+
+    _mergeWithLocalMeta(serverPlaylists, localPlaylists) {
+        const localById = new Map();
+        const localByName = new Map();
+        const localMovieMeta = new Map();
+
+        if (Array.isArray(localPlaylists)) {
+            localPlaylists.forEach(pl => {
+                if (!pl || typeof pl !== 'object') return;
+                if (pl.id) localById.set(String(pl.id), pl);
+                if (pl.name) localByName.set(String(pl.name).trim().toLowerCase(), pl);
+                if (Array.isArray(pl.movies)) {
+                    pl.movies.forEach(m => {
+                        if (m && typeof m === 'object') {
+                            const s = this._movieSlug(m);
+                            if (s && !localMovieMeta.has(s)) localMovieMeta.set(s, m);
+                        }
+                    });
+                }
+            });
+        }
+
+        return serverPlaylists
+            .filter(pl => pl && typeof pl === 'object')
+            .map(pl => {
+                const match = (pl.id && localById.get(String(pl.id)))
+                    || (pl.name && localByName.get(String(pl.name).trim().toLowerCase()))
+                    || null;
+                const localMoviesBySlug = new Map();
+                if (match && Array.isArray(match.movies)) {
+                    match.movies.forEach(m => {
+                        if (m && typeof m === 'object') {
+                            const s = this._movieSlug(m);
+                            if (s) localMoviesBySlug.set(s, m);
+                        }
+                    });
+                }
+                const normalizedMovies = Array.isArray(pl.movies)
+                    ? pl.movies.map(m => {
+                        if (m && typeof m === 'object') {
+                            const s = this._movieSlug(m);
+                            return s ? { ...m, slug: m.slug || s } : m;
+                        }
+                        const slug = this._movieSlug(m);
+                        if (!slug) return null;
+                        return localMoviesBySlug.get(slug)
+                            || localMovieMeta.get(slug)
+                            || { slug, name: slug.replace(/-/g, ' '), thumb_url: '', year: '' };
+                    }).filter(Boolean)
+                    : [];
+
+                return {
+                    ...pl,
+                    description: pl.description !== undefined ? pl.description : (match?.description || ''),
+                    createdAt: pl.createdAt || pl.created_at || match?.createdAt || new Date().toISOString(),
+                    movies: normalizedMovies
+                };
+            });
+    }
+
     _save(playlists) {
         localStorage.setItem(this._key, JSON.stringify(playlists));
-        // best-effort sync to backend
-        if (typeof authService !== 'undefined' && authService.isLoggedIn()) {
-            authService.updateProfile({ playlists }).catch(() => {});
-        }
+        // Đồng bộ trực tiếp lên MongoDB qua PUT /api/playlists (non-blocking)
+        this.syncWithServer('push', playlists).catch(() => {});
     }
     _uid() {
         return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -100,8 +179,10 @@ class PlaylistService {
         const playlists = this._load();
         const pl = playlists.find(p => p.id === playlistId);
         if (!pl) return false;
-        if (pl.movies.some(m => m.slug === movie.slug)) return false; // already in
-        pl.movies.push({ slug: movie.slug, name: movie.name, thumb_url: movie.thumb_url, year: movie.year, addedAt: new Date().toISOString() });
+        const targetSlug = this._movieSlug(movie);
+        if (!targetSlug) return false;
+        if (pl.movies.some(m => this._movieSlug(m) === targetSlug)) return false; // already in
+        pl.movies.push({ slug: movie.slug || targetSlug, name: movie.name, thumb_url: movie.thumb_url, year: movie.year, addedAt: new Date().toISOString() });
         this._save(playlists);
         try {
             window.dispatchEvent(new CustomEvent('ap:playlists-updated', { detail: playlists }));
@@ -114,7 +195,8 @@ class PlaylistService {
         const playlists = this._load();
         const pl = playlists.find(p => p.id === playlistId);
         if (!pl) return;
-        pl.movies = pl.movies.filter(m => m.slug !== slug);
+        const targetSlug = this._movieSlug(slug);
+        pl.movies = pl.movies.filter(m => this._movieSlug(m) !== targetSlug);
         this._save(playlists);
         try {
             window.dispatchEvent(new CustomEvent('ap:playlists-updated', { detail: playlists }));
@@ -124,16 +206,61 @@ class PlaylistService {
     /** Check if movie is in any playlist */
     isInPlaylist(playlistId, slug) {
         const pl = this.getById(playlistId);
-        return pl ? pl.movies.some(m => m.slug === slug) : false;
+        const targetSlug = this._movieSlug(slug);
+        return pl ? pl.movies.some(m => this._movieSlug(m) === targetSlug) : false;
     }
 
     /** Sync from backend profile data (call after login) */
     syncFromProfile(profilePlaylists) {
         if (!Array.isArray(profilePlaylists)) return;
-        localStorage.setItem(this._key, JSON.stringify(profilePlaylists));
+        const currentLocal = this._load();
+        // Không để mảng rỗng từ server ghi đè mất playlists local chưa kịp đồng bộ (khớp guard ở auth.js saveUser)
+        if (profilePlaylists.length === 0 && currentLocal.length > 0) return;
+        const merged = this._mergeWithLocalMeta(profilePlaylists, currentLocal);
+        localStorage.setItem(this._key, JSON.stringify(merged));
         try {
-            window.dispatchEvent(new CustomEvent('ap:playlists-updated', { detail: profilePlaylists }));
+            window.dispatchEvent(new CustomEvent('ap:playlists-updated', { detail: merged }));
         } catch (e) { }
+    }
+
+    /** Lightweight sync with /api/playlists (mode: 'pull' | 'push') */
+    async syncWithServer(mode = 'pull', playlistsOverride = null) {
+        try {
+            const token = this._getAuthToken();
+            if (!token) return { ok: false, skipped: true };
+
+            const url = `${this._getApiBase()}/playlists`;
+            if (mode === 'push') {
+                const payload = Array.isArray(playlistsOverride) ? playlistsOverride : this._load();
+                const res = await fetch(url, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ playlists: payload })
+                });
+                if (!res.ok) return { ok: false, status: res.status };
+                const json = await res.json().catch(() => null);
+                return { ok: Boolean(json && json.success), data: json?.data || null };
+            }
+
+            const res = await fetch(url, {
+                method: 'GET',
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+            if (!res.ok) return { ok: false, status: res.status };
+            const json = await res.json().catch(() => null);
+            if (json && json.success && Array.isArray(json.data)) {
+                this.syncFromProfile(json.data);
+                return { ok: true, data: json.data };
+            }
+            return { ok: false };
+        } catch (e) {
+            return { ok: false, error: e?.message || 'network_error' };
+        }
     }
 }
 

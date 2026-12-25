@@ -3,6 +3,75 @@ class UserService {
     constructor() {
         this.authService = typeof authService !== 'undefined' ? authService : (typeof window !== 'undefined' ? window.authService : null);
         this.lastProgressSyncTime = 0; // Kiểm soát tần suất đồng bộ cloud
+        this._lastHistorySyncTime = 0;
+        this._lastHistorySyncKey = '';
+    }
+
+    _getAuthToken() {
+        const auth = this.getAuth();
+        if (!auth || typeof auth.isLoggedIn !== 'function' || !auth.isLoggedIn()) return '';
+        const token = typeof auth.getToken === 'function' ? String(auth.getToken() || '').trim() : '';
+        if (!token || token.startsWith('demo_') || token.startsWith('mock-')) return '';
+        return token;
+    }
+
+    _getApiBase() {
+        return (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL)
+            ? API_CONFIG.BACKEND_URL
+            : '/api';
+    }
+
+    _syncHistoryToServer(payload, force = false) {
+        if (!payload || !payload.slug) return;
+        const token = this._getAuthToken();
+        if (!token) return;
+
+        const cleanSlug = String(payload.slug || '').trim().toLowerCase();
+        const cleanEpisode = String(payload.episodeSlug || payload.episode || '').trim();
+        const syncKey = `${cleanSlug}::${cleanEpisode}`;
+        const now = Date.now();
+        const lastSync = Math.max(this._lastHistorySyncTime || 0, this.lastProgressSyncTime || 0);
+
+        // Chống spam: tối thiểu 10s giữa 2 lần sync cùng phim/tập (trừ khi đổi phim/tập hoặc hoàn thành)
+        if (!force && this._lastHistorySyncKey === syncKey && (now - lastSync < 10000)) {
+            return;
+        }
+        this._lastHistorySyncKey = syncKey;
+        this._lastHistorySyncTime = now;
+        this.lastProgressSyncTime = now;
+
+        const body = {
+            slug: cleanSlug,
+            name: String(payload.name || '').trim() || cleanSlug,
+            thumb_url: String(payload.thumb_url || payload.poster_url || '').trim(),
+            poster_url: String(payload.poster_url || payload.thumb_url || '').trim(),
+            episode: cleanEpisode,
+            episode_name: String(payload.episode_name || payload.episode || cleanEpisode).trim(),
+            server_name: String(payload.server_name || '').trim(),
+            progress_seconds: Number.isFinite(Number(payload.progress_seconds)) ? Math.max(0, Math.floor(Number(payload.progress_seconds))) : 0,
+            duration_seconds: Number.isFinite(Number(payload.duration_seconds)) ? Math.max(0, Math.floor(Number(payload.duration_seconds))) : 0,
+            year: payload.year || ''
+        };
+
+        fetch(`${this._getApiBase()}/history/update`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify(body)
+        }).catch(() => {});
+    }
+
+    _clearHistoryOnServer() {
+        const token = this._getAuthToken();
+        if (!token) return;
+        fetch(`${this._getApiBase()}/history`, {
+            method: 'DELETE',
+            headers: {
+                'Authorization': `Bearer ${token}`
+            }
+        }).catch(() => {});
     }
 
     getAuth() {
@@ -141,14 +210,19 @@ class UserService {
             window.dispatchEvent(new CustomEvent('watchHistoryUpdated', { detail: limited }));
         } catch(e) {}
 
-        const auth = this.getAuth();
-        if (auth && typeof auth.isLoggedIn === 'function' && auth.isLoggedIn()) {
-            const now = Date.now();
-            if (!this._lastHistorySyncTime || (now - this._lastHistorySyncTime > 10000)) {
-                this._lastHistorySyncTime = now;
-                auth.updateProfile({ watchHistory: limited }).catch(()=>{});
-            }
-        }
+        this._syncHistoryToServer({
+            slug: item.slug,
+            name: item.name,
+            thumb_url: item.thumb_url,
+            poster_url: item.poster_url,
+            year: item.year,
+            episode: item.episodeSlug || (typeof item.episode === 'string' ? item.episode : (item.episode?.slug || '')),
+            episodeSlug: item.episodeSlug,
+            episode_name: extra.episode_name || (typeof item.episode === 'string' ? item.episode : (item.episode?.name || '')),
+            server_name: extra.server_name || '',
+            progress_seconds: item.currentTime || 0,
+            duration_seconds: item.duration || 0
+        });
     }
 
     // Clear watch history
@@ -157,10 +231,7 @@ class UserService {
         try {
             window.dispatchEvent(new CustomEvent('watchHistoryUpdated', { detail: [] }));
         } catch(e) {}
-        const auth = this.getAuth();
-        if (auth && typeof auth.isLoggedIn === 'function' && auth.isLoggedIn()) {
-            auth.updateProfile({ watchHistory: [] }).catch(()=>{});
-        }
+        this._clearHistoryOnServer();
     }
 
     // Get watch progress for a movie or specific episode
@@ -251,17 +322,26 @@ class UserService {
             this.addToHistory(movieInfo, episode, { currentTime, duration, episodeSlug: episode });
         }
 
-        // 2. Đồng bộ lên Server nếu đã đăng nhập
-        const auth = this.getAuth();
-        if (auth && typeof auth.isLoggedIn === 'function' && auth.isLoggedIn()) {
-            const now = Date.now();
-            if (!this.lastProgressSyncTime || (now - this.lastProgressSyncTime > 5000)) {
-                this.lastProgressSyncTime = now;
-                auth.updateProfile({ watchProgress: allProgress })
-                    .then(() => { console.log('☁️ [CloudSync] Watch progress backed up'); })
-                    .catch(() => {});
-            }
+        // 2. Đồng bộ trực tiếp lên MongoDB qua POST /api/history/update (tránh spam auth.updateProfile)
+        let histMeta = movieInfo;
+        if (!histMeta) {
+            try {
+                const hist = this.getWatchHistory();
+                histMeta = hist.find(m => m && m.slug === slug) || null;
+            } catch (e) {}
         }
+        this._syncHistoryToServer({
+            slug,
+            name: histMeta?.name || histMeta?.title || '',
+            thumb_url: histMeta?.thumb_url || histMeta?.poster_url || '',
+            poster_url: histMeta?.poster_url || histMeta?.thumb_url || '',
+            year: histMeta?.year || '',
+            episode: episode || histMeta?.episodeSlug || '',
+            episodeSlug: episode || histMeta?.episodeSlug || '',
+            episode_name: histMeta?.episode || episode || '',
+            progress_seconds: currentTime,
+            duration_seconds: duration
+        }, Boolean(isCompleted));
     }
 
     // Get subscription info

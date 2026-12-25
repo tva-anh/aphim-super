@@ -13,7 +13,88 @@ const logger = require('../lib/logger');
 const SecurityLog = require('../models/SecurityLog');
 const DeletedAccount = require('../models/DeletedAccount');
 const AdminLog = require('../models/AdminLog');
+const WatchHistory = require('../models/WatchHistory');
+const Playlist = require('../models/Playlist');
 const regAntiSpam = require('../lib/regAntiSpam.service');
+
+function extractSlugString(item) {
+    if (!item) return '';
+    if (typeof item === 'string') return item.trim().toLowerCase();
+    if (typeof item === 'object') {
+        return String(item.slug || item.id || '').trim().toLowerCase();
+    }
+    return '';
+}
+
+function normalizeRichMovieEntry(item, fallbackSlug) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return fallbackSlug;
+    const clean = { slug: fallbackSlug };
+    const copyStr = (k, max = 300) => {
+        if (typeof item[k] === 'string' && item[k].trim()) clean[k] = item[k].trim().slice(0, max);
+    };
+    copyStr('name', 200);
+    copyStr('origin_name', 200);
+    copyStr('thumb_url', 500);
+    copyStr('poster_url', 500);
+    copyStr('quality', 60);
+    copyStr('lang', 60);
+    copyStr('episode_current', 60);
+    copyStr('addedAt', 40);
+    if (item.year !== undefined && item.year !== null && item.year !== '') clean.year = item.year;
+    return clean;
+}
+
+function normalizeFavoriteSlugs(rawFavorites, maxLen = 200) {
+    if (!Array.isArray(rawFavorites)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of rawFavorites) {
+        const slug = extractSlugString(item);
+        if (!slug || seen.has(slug)) continue;
+        seen.add(slug);
+        out.push(normalizeRichMovieEntry(item, slug));
+        if (out.length >= maxLen) break;
+    }
+    return out;
+}
+
+function normalizePlaylistDocs(rawPlaylists, maxPlaylists = 50, maxMovies = 200) {
+    if (!Array.isArray(rawPlaylists)) return [];
+    const seenIds = new Set();
+    const out = [];
+    for (let i = 0; i < rawPlaylists.length && out.length < maxPlaylists; i++) {
+        const pl = rawPlaylists[i];
+        if (!pl || typeof pl !== 'object' || Array.isArray(pl)) continue;
+        const rawId = String(pl.id || '').trim().slice(0, 120);
+        const rawName = String(pl.name || '').trim().slice(0, 160);
+        if (!rawId && !rawName) continue;
+        const id = rawId || `pl_${Date.now()}_${i}`;
+        if (seenIds.has(id)) continue;
+        seenIds.add(id);
+
+        const description = typeof pl.description === 'string' ? pl.description.trim().slice(0, 500) : '';
+        const seenMovies = new Set();
+        const movies = [];
+        if (Array.isArray(pl.movies)) {
+            for (const m of pl.movies) {
+                const slug = extractSlugString(m);
+                if (!slug || seenMovies.has(slug)) continue;
+                seenMovies.add(slug);
+                movies.push(normalizeRichMovieEntry(m, slug));
+                if (movies.length >= maxMovies) break;
+            }
+        }
+        const parsedDate = (pl.created_at || pl.createdAt) ? new Date(pl.created_at || pl.createdAt) : null;
+        out.push({
+            id,
+            name: rawName || 'Danh sách phát',
+            description,
+            movies,
+            created_at: (parsedDate && !Number.isNaN(parsedDate.getTime())) ? parsedDate : new Date()
+        });
+    }
+    return out;
+}
 
 // Shared per-user in-process async mutex (coordinated with history.routes.js & tv.routes.js)
 async function withUserProfileLock(userId, fn) {
@@ -1244,6 +1325,41 @@ const handleUpdateProfile = async (req, res) => {
 
             const finalProfileVersion = Number(savedMongoDoc?.profile_version ?? profile?.profile_version ?? nextProfileVersion) || nextProfileVersion;
 
+            // 2b. Lưu favorites / playlists trực tiếp vào MongoDB (SSOT), KHÔNG ghi vào Supabase user_metadata
+            let favoritesMongoSaved = false;
+            if (favorites !== undefined) {
+                try {
+                    const favSlugs = normalizeFavoriteSlugs(favorites, 200);
+                    const favRes = await WatchHistory.findOneAndUpdate(
+                        { user_id: userId },
+                        { $set: { favorites: favSlugs, updated_at: new Date(nowIso) } },
+                        { upsert: true, returnDocument: 'after' }
+                    ).lean();
+                    if (favRes) {
+                        favoritesMongoSaved = true;
+                    }
+                } catch (favErr) {
+                    console.error('[Auth] MongoDB favorites sync error:', favErr.message);
+                }
+            }
+
+            let playlistsMongoSaved = false;
+            if (playlists !== undefined) {
+                try {
+                    const normalizedPlaylists = normalizePlaylistDocs(playlists, 50, 200);
+                    const plRes = await Playlist.findOneAndUpdate(
+                        { user_id: userId },
+                        { $set: { playlists: normalizedPlaylists, updated_at: new Date(nowIso) } },
+                        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+                    ).lean();
+                    if (plRes) {
+                        playlistsMongoSaved = true;
+                    }
+                } catch (plErr) {
+                    console.error('[Auth] MongoDB playlists sync error:', plErr.message);
+                }
+            }
+
             // 3. Đồng bộ user_metadata trên Supabase Auth bằng fresh existingMeta (chặn Base64 để JWT gọn nhẹ)
             let metaSaved = false;
             try {
@@ -1270,8 +1386,6 @@ const handleUpdateProfile = async (req, res) => {
                     ...(equipped_color !== undefined ? { equippedColor: equipped_color, equipped_color } : {}),
                     ...(equipped_badge !== undefined ? { equippedBadge: equipped_badge, equipped_badge } : {}),
                     ...(safeMetaCover !== undefined ? { profile_cover: safeMetaCover } : {}),
-                    ...(favorites !== undefined ? { favorites } : {}),
-                    ...(playlists !== undefined ? { playlists } : {}),
                     ...(bio !== undefined ? { bio } : {}),
                     ...(birthday !== undefined ? { birthday } : {}),
                     ...(gender !== undefined ? { gender } : {}),
@@ -1294,6 +1408,9 @@ const handleUpdateProfile = async (req, res) => {
                 metaPayload.watchProgress = null;
                 metaPayload.watch_progress = null;
                 metaPayload.notifications = null;
+                // Chỉ xóa favorites/playlists khỏi user_metadata sau khi đã xác nhận ghi thành công vào MongoDB
+                if (favoritesMongoSaved) metaPayload.favorites = null;
+                if (playlistsMongoSaved) metaPayload.playlists = null;
 
                 const updateMetaRes = await supabaseAdmin.auth.admin.updateUserById(userId, {
                     user_metadata: metaPayload
@@ -1328,7 +1445,9 @@ const handleUpdateProfile = async (req, res) => {
                 (hasVisualFieldWrite && !profilesSaved && !mongoSaved) ||
                 (hasCoreIdentityWrite && !profilesSaved && !metaSaved) ||
                 (hasExtendedOnlyWrite && !profilesExtendedSaved && !mongoSaved) ||
-                (avatar !== undefined && isBase64ImageDataUrl(avatar) && !profilesSaved)
+                (avatar !== undefined && isBase64ImageDataUrl(avatar) && !profilesSaved) ||
+                (favorites !== undefined && !favoritesMongoSaved) ||
+                (playlists !== undefined && !playlistsMongoSaved)
             );
 
             if (writeFailed) {
@@ -1427,7 +1546,10 @@ const handleUpdateProfile = async (req, res) => {
                 } catch (_) {}
             }
 
-            const userResponse = buildUserResponse(authUser, profile || req.user?.profile, subscription, savedMongoDoc);
+            const responseOverrides = {};
+            if (favorites !== undefined && favoritesMongoSaved) responseOverrides.favorites = favorites;
+            if (playlists !== undefined && playlistsMongoSaved) responseOverrides.playlists = playlists;
+            const userResponse = buildUserResponse(authUser, profile || req.user?.profile, subscription, savedMongoDoc, responseOverrides);
             const updatedAt = userResponse.updatedAt || nowIso;
             const profileVersion = userResponse.profileVersion || nextProfileVersion;
 
@@ -1639,7 +1761,7 @@ router.post('/refresh', async (req, res) => {
 });
 
 // ── Helper: Build user response object ──────────────────────────────────────
-function buildUserResponse(authUser, profile, subscription = null, mongoDoc = null) {
+function buildUserResponse(authUser, profile, subscription = null, mongoDoc = null, overrides = null) {
     const meta = authUser?.user_metadata || {};
     const mongoTs = mongoDoc?.updated_at ? (new Date(mongoDoc.updated_at).getTime() || 0) : 0;
     const profileTs = profile?.updated_at ? (new Date(profile.updated_at).getTime() || 0) : 0;
@@ -1741,10 +1863,14 @@ function buildUserResponse(authUser, profile, subscription = null, mongoDoc = nu
     const resolvedUpdatedAt = maxUpdatedTs > 0 ? new Date(maxUpdatedTs).toISOString() : new Date().toISOString();
     const resolvedProfileVersion = Number(mongoDoc?.profile_version ?? profile?.profile_version ?? meta.profile_version ?? 0) || 0;
 
-    const favorites = meta.favorites || [];
+    const favorites = (overrides && Array.isArray(overrides.favorites))
+        ? overrides.favorites
+        : (Array.isArray(meta.favorites) ? meta.favorites : []);
     const watchHistory = meta.watchHistory || meta.watch_history || [];
     const watchProgress = meta.watchProgress || meta.watch_progress || {};
-    const playlists = meta.playlists || [];
+    const playlists = (overrides && Array.isArray(overrides.playlists))
+        ? overrides.playlists
+        : (Array.isArray(meta.playlists) ? meta.playlists : []);
     const inventory = meta.inventory || { frames: [], banners: [] };
     const ownedFrames = meta.ownedFrames || meta.owned_frames || [];
     const ownedBanners = meta.ownedBanners || meta.owned_banners || [];

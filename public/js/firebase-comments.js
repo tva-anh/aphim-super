@@ -144,6 +144,51 @@
             this._syncingLocalIds = new Set();
             this._retryAttempts = new Map();
             this._refetchPending = false;
+            this._sseObserver = null;
+            this._sseWanted = false;
+            this._ssePausedForHidden = false;
+            this._sseHiddenTimer = null;
+            this._sseRetryTimer = null;
+            this._sseVisibilityHandler = null;
+            this._sseInitFn = null;
+            this._sseInteractCleanup = null;
+        }
+
+        _closeEventSource() {
+            if (this._sseRetryTimer) {
+                clearTimeout(this._sseRetryTimer);
+                this._sseRetryTimer = null;
+            }
+            if (this.eventSource) {
+                try { this.eventSource.close(); } catch(e) {}
+                this.eventSource = null;
+            }
+        }
+
+        _cleanupSseLifecycle() {
+            if (this._sseObserver) {
+                try { this._sseObserver.disconnect(); } catch(e) {}
+                this._sseObserver = null;
+            }
+            if (this._sseInteractCleanup) {
+                try { this._sseInteractCleanup(); } catch(e) {}
+                this._sseInteractCleanup = null;
+            }
+            if (this._sseHiddenTimer) {
+                clearTimeout(this._sseHiddenTimer);
+                this._sseHiddenTimer = null;
+            }
+            if (this._sseVisibilityHandler) {
+                document.removeEventListener('visibilitychange', this._sseVisibilityHandler);
+                this._sseVisibilityHandler = null;
+            }
+            this._ssePausedForHidden = false;
+        }
+
+        ensureSSE() {
+            if (typeof this._sseInitFn === 'function') {
+                this._sseInitFn();
+            }
         }
 
         _notifySynced(payload) {
@@ -241,6 +286,8 @@
             
             const user = getCurrentUser();
             if (!user) return { ok: false, msg: 'Vui lòng đăng nhập để bình luận!' };
+
+            this.ensureSSE();
 
             const userFrameInfo = typeof getEquippedFrameInfo === 'function' ? getEquippedFrameInfo(user) : { type: 'none', value: '' };
             const rawUserFrameId = (user.equippedFrame !== undefined ? user.equippedFrame : user.equipped_frame) || '';
@@ -556,15 +603,21 @@
             this.currentSlug = slug;
             this._lastCb = cb;
             this.fetchData(slug, cb);
+
+            // Clean up any previous SSE stream / observers / timers before attaching for this slug
+            this._cleanupSseLifecycle();
+            this._closeEventSource();
+            this._sseWanted = false;
+            this._sseInitFn = null;
             
-            // 1. Realtime Server-Sent Events (SSE) Stream (Non-blocking init)
+            // 1. Realtime Server-Sent Events (SSE) Stream (Lazy viewport init + hidden tab disconnect)
             if (typeof EventSource !== 'undefined') {
-                if (this.eventSource) {
-                    try { this.eventSource.close(); } catch(e) {}
-                    this.eventSource = null;
-                }
                 const connectSSE = () => {
-                    if (this.currentSlug !== slug) return;
+                    if (this.currentSlug !== slug || document.hidden || this.eventSource) return;
+                    if (this._sseRetryTimer) {
+                        clearTimeout(this._sseRetryTimer);
+                        this._sseRetryTimer = null;
+                    }
                     try {
                         this.eventSource = new EventSource(`/api/comments/stream/${encodeURIComponent(slug)}`);
                         this.eventSource.addEventListener('new_comment', () => {
@@ -586,11 +639,15 @@
                         this.eventSource.onerror = () => {
                             consecutiveErrors++;
                             if (consecutiveErrors >= 3) {
-                                try { if (this.eventSource) this.eventSource.close(); } catch(e) {}
-                                this.eventSource = null;
-                                setTimeout(() => {
-                                    if (this.currentSlug === slug) connectSSE();
-                                }, 15000);
+                                this._closeEventSource();
+                                if (!document.hidden && this.currentSlug === slug && this._sseWanted) {
+                                    this._sseRetryTimer = setTimeout(() => {
+                                        this._sseRetryTimer = null;
+                                        if (this.currentSlug === slug && this._sseWanted && !document.hidden) {
+                                            connectSSE();
+                                        }
+                                    }, 15000);
+                                }
                             }
                         };
                     } catch(e) {
@@ -598,10 +655,81 @@
                     }
                 };
 
-                if (document.readyState === 'complete') {
-                    setTimeout(connectSSE, 100);
+                const startSSE = () => {
+                    if (this.currentSlug !== slug) return;
+                    this._sseWanted = true;
+                    if (this._sseObserver) {
+                        try { this._sseObserver.disconnect(); } catch(e) {}
+                        this._sseObserver = null;
+                    }
+                    if (this._sseInteractCleanup) {
+                        try { this._sseInteractCleanup(); } catch(e) {}
+                        this._sseInteractCleanup = null;
+                    }
+                    if (!document.hidden && !this.eventSource && !this._sseRetryTimer) {
+                        connectSSE();
+                    }
+                };
+
+                this._sseInitFn = startSSE;
+
+                this._sseVisibilityHandler = () => {
+                    if (this.currentSlug !== slug) return;
+                    if (document.hidden) {
+                        if (this._sseHiddenTimer) clearTimeout(this._sseHiddenTimer);
+                        this._sseHiddenTimer = setTimeout(() => {
+                            this._sseHiddenTimer = null;
+                            if (document.hidden && this.currentSlug === slug && this.eventSource) {
+                                this._closeEventSource();
+                                this._ssePausedForHidden = true;
+                            }
+                        }, 30000);
+                    } else {
+                        if (this._sseHiddenTimer) {
+                            clearTimeout(this._sseHiddenTimer);
+                            this._sseHiddenTimer = null;
+                        }
+                        if (this._ssePausedForHidden) {
+                            this._ssePausedForHidden = false;
+                            this.fetchData(slug, cb);
+                            if (this._sseWanted) connectSSE();
+                        } else if (this._sseWanted && !this.eventSource && !this._sseRetryTimer) {
+                            connectSSE();
+                        }
+                    }
+                };
+                document.addEventListener('visibilitychange', this._sseVisibilityHandler);
+
+                const commentsSection = document.getElementById('comments-section');
+                if (typeof IntersectionObserver !== 'undefined' && commentsSection) {
+                    const onInteract = () => startSSE();
+                    commentsSection.addEventListener('pointerdown', onInteract, { once: true, passive: true });
+                    commentsSection.addEventListener('focusin', onInteract, { once: true });
+                    commentsSection.addEventListener('keydown', onInteract, { once: true });
+                    this._sseInteractCleanup = () => {
+                        commentsSection.removeEventListener('pointerdown', onInteract);
+                        commentsSection.removeEventListener('focusin', onInteract);
+                        commentsSection.removeEventListener('keydown', onInteract);
+                    };
+
+                    this._sseObserver = new IntersectionObserver(
+                        (entries) => {
+                            for (let i = 0; i < entries.length; i++) {
+                                if (entries[i].isIntersecting) {
+                                    startSSE();
+                                    return;
+                                }
+                            }
+                        },
+                        { rootMargin: '300px' }
+                    );
+                    this._sseObserver.observe(commentsSection);
                 } else {
-                    window.addEventListener('load', () => setTimeout(connectSSE, 100), { once: true });
+                    if (document.readyState === 'complete') {
+                        setTimeout(startSSE, 100);
+                    } else {
+                        window.addEventListener('load', () => setTimeout(startSSE, 100), { once: true });
+                    }
                 }
             }
 
@@ -635,10 +763,10 @@
         }
 
         stopListen() { 
-            if (this.eventSource) {
-                try { this.eventSource.close(); } catch(e) {}
-                this.eventSource = null;
-            }
+            this._cleanupSseLifecycle();
+            this._closeEventSource();
+            this._sseWanted = false;
+            this._sseInitFn = null;
             if (this._bc) {
                 try { this._bc.close(); } catch(e) {}
                 this._bc = null;

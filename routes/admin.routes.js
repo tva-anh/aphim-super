@@ -21,6 +21,7 @@ const Gamification = require('../models/Gamification');
 const CoinLedger   = require('../models/CoinLedger');
 const { COIN_LEDGER_SOURCES } = CoinLedger;
 const AdminLog     = require('../models/AdminLog');
+const SiteSetting  = require('../models/SiteSetting');
 const DeletedAccount = require('../models/DeletedAccount');
 const {
     LEADERBOARD_REWARDS,
@@ -277,7 +278,100 @@ async function verifyCloudflareTurnstile(token, clientIp) {
 
 // Fast server-side bounded in-memory SWR cache for admin API queries
 const MAX_ADMIN_CACHE_ENTRIES = 150;
-const ALLOWED_DASHBOARD_RANGES = new Set(['7d', '30d', 'month', 'year']);
+const ALLOWED_DASHBOARD_RANGES = new Set(['24h', '7d', '30d', 'month', 'year']);
+const COIN_LEDGER_KPI_CACHE_TTL_MS = 15 * 1000;
+const MAX_COIN_LEDGER_KPI_CACHE_ENTRIES = 200;
+const _coinLedgerKpiCache = new Map();
+
+const ADMIN_CONSOLE_SETTINGS_KEY = 'admin_console_settings';
+const ALLOWED_CRAWLER_INTERVALS = new Set(['5', '15', '60', 'manual']);
+const DEFAULT_ADMIN_CONSOLE_SETTINGS = Object.freeze({
+    primaryApi: 'https://phimapi.com',
+    backupApi: 'https://ophim1.com',
+    crawlerInterval: '15',
+    coinRate: 100,
+    streakReward: 50,
+    watchXp: 25,
+    autoLock: true,
+    dataMask: true,
+    frameGuard: true,
+    updated_at: null,
+    updated_by: null
+});
+
+function validateHttpUrl(raw) {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length > 300 || /\s/.test(trimmed)) return null;
+    try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+        return parsed.toString().replace(/\/+$/, '');
+    } catch (_) {
+        return null;
+    }
+}
+
+function normalizeAdminConsoleSettings(raw, fallbackUpdatedAt = null) {
+    const obj = raw && typeof raw === 'object' ? raw : {};
+    const primaryApi = validateHttpUrl(obj.primaryApi) || DEFAULT_ADMIN_CONSOLE_SETTINGS.primaryApi;
+    const backupApi = validateHttpUrl(obj.backupApi) || DEFAULT_ADMIN_CONSOLE_SETTINGS.backupApi;
+    const rawInterval = obj.crawlerInterval !== undefined && obj.crawlerInterval !== null
+        ? String(obj.crawlerInterval).trim()
+        : DEFAULT_ADMIN_CONSOLE_SETTINGS.crawlerInterval;
+    const crawlerInterval = ALLOWED_CRAWLER_INTERVALS.has(rawInterval)
+        ? rawInterval
+        : DEFAULT_ADMIN_CONSOLE_SETTINGS.crawlerInterval;
+    const coinRateParsed = parseStrictInteger(obj.coinRate);
+    const streakParsed = parseStrictInteger(obj.streakReward);
+    const watchXpParsed = parseStrictInteger(obj.watchXp);
+    const updatedAtRaw = obj.updated_at || fallbackUpdatedAt || null;
+    return {
+        primaryApi,
+        backupApi,
+        crawlerInterval,
+        coinRate: coinRateParsed !== null && coinRateParsed > 0 ? coinRateParsed : DEFAULT_ADMIN_CONSOLE_SETTINGS.coinRate,
+        streakReward: streakParsed !== null && streakParsed > 0 ? streakParsed : DEFAULT_ADMIN_CONSOLE_SETTINGS.streakReward,
+        watchXp: watchXpParsed !== null && watchXpParsed > 0 ? watchXpParsed : DEFAULT_ADMIN_CONSOLE_SETTINGS.watchXp,
+        autoLock: typeof obj.autoLock === 'boolean' ? obj.autoLock : DEFAULT_ADMIN_CONSOLE_SETTINGS.autoLock,
+        dataMask: typeof obj.dataMask === 'boolean' ? obj.dataMask : DEFAULT_ADMIN_CONSOLE_SETTINGS.dataMask,
+        frameGuard: typeof obj.frameGuard === 'boolean' ? obj.frameGuard : DEFAULT_ADMIN_CONSOLE_SETTINGS.frameGuard,
+        updated_at: updatedAtRaw ? String(updatedAtRaw) : null,
+        updated_by: obj.updated_by ? String(obj.updated_by) : null
+    };
+}
+
+function sanitizeCsvCell(val) {
+    let s = val === null || val === undefined ? '' : String(val);
+    if (/^(?:\s*[=+\-@]|[\t\r\n])/.test(s)) {
+        s = `'${s}`;
+    }
+    if (/[",\r\n]/.test(s)) {
+        return `"${s.replace(/"/g, '""')}"`;
+    }
+    return s;
+}
+
+async function fetchActiveVipDistinctCount(nowIso) {
+    const distinctIds = new Set();
+    const BATCH_SIZE = 1000;
+    const MAX_SCAN = 20000;
+    for (let offset = 0; offset < MAX_SCAN; offset += BATCH_SIZE) {
+        const { data: batch, error } = await supabaseAdmin
+            .from('vip_subscriptions')
+            .select('user_id')
+            .eq('status', 'active')
+            .gt('expires_at', nowIso)
+            .range(offset, offset + BATCH_SIZE - 1);
+        if (error || !Array.isArray(batch) || batch.length === 0) break;
+        for (const row of batch) {
+            if (row && row.user_id) distinctIds.add(String(row.user_id));
+        }
+        if (batch.length < BATCH_SIZE) break;
+    }
+    return distinctIds.size;
+}
+
 const adminServerCache = new Map();
 const backgroundRefreshInProgress = new Set();
 const adminSwrInFlight = new Map();
@@ -313,6 +407,7 @@ function invalidateAdminCache(pattern = '') {
         adminServerCache.clear();
         adminSwrInFlight.clear();
         backgroundRefreshInProgress.clear();
+        _coinLedgerKpiCache.clear();
     } else {
         for (const k of adminServerCache.keys()) {
             if (k.includes(cleanPattern)) adminServerCache.delete(k);
@@ -322,6 +417,9 @@ function invalidateAdminCache(pattern = '') {
         }
         for (const k of backgroundRefreshInProgress.keys()) {
             if (k.includes(cleanPattern)) backgroundRefreshInProgress.delete(k);
+        }
+        if (cleanPattern.includes('users') || cleanPattern.includes('transactions') || cleanPattern.includes('coin')) {
+            _coinLedgerKpiCache.clear();
         }
     }
 }
@@ -404,20 +502,27 @@ async function computeDashboardSummary(timeRange = '7d') {
     const AdminLog = require('../models/AdminLog');
     const fs = require('fs');
     const path = require('path');
-    const todayStart = new Date();
+    const now = new Date();
+    const todayStart = new Date(now);
     todayStart.setHours(0, 0, 0, 0);
 
-    let startDate = new Date();
-    if (timeRange === '30d') {
+    let startDate = new Date(now);
+    if (timeRange === '24h') {
+        startDate.setMinutes(0, 0, 0);
+        startDate.setHours(startDate.getHours() - 23);
+    } else if (timeRange === '30d') {
         startDate.setDate(startDate.getDate() - 30);
+        startDate.setHours(0, 0, 0, 0);
     } else if (timeRange === 'month') {
         startDate = new Date(startDate.getFullYear(), startDate.getMonth() - 11, 1);
+        startDate.setHours(0, 0, 0, 0);
     } else if (timeRange === 'year') {
         startDate = new Date(startDate.getFullYear() - 3, 0, 1);
+        startDate.setHours(0, 0, 0, 0);
     } else {
         startDate.setDate(startDate.getDate() - 7);
+        startDate.setHours(0, 0, 0, 0);
     }
-    startDate.setHours(0, 0, 0, 0);
 
     const feedbackFile = path.join(__dirname, '..', 'data', 'feedbacks.json');
     let totalFeedbacks = 0;
@@ -436,10 +541,12 @@ async function computeDashboardSummary(timeRange = '7d') {
         }
     };
 
+    const nowIso = now.toISOString();
+
     // Parallel optimized queries with timeout safety
     const [
         totalUsersRes,
-        vipActiveRes,
+        vipActiveDistinct,
         revenueRes,
         xuDataRes,
         pendingTxRes,
@@ -452,10 +559,10 @@ async function computeDashboardSummary(timeRange = '7d') {
         rangeCommentsRes,
         rangeUsersRes
     ] = await Promise.all([
-        safeSupabase(supabaseAdmin.from('profiles').select('*', { count: 'exact', head: true }), { count: 0 }),
-        safeSupabase(supabaseAdmin.from('vip_subscriptions').select('*', { count: 'exact', head: true }).eq('status', 'active').gt('expires_at', new Date().toISOString()), { count: 0 }),
-        safeSupabase(supabaseAdmin.from('transactions').select('amount_vnd, created_at').eq('status', 'confirmed').gt('amount_vnd', 0), { data: [] }),
-        safeSupabase(supabaseAdmin.from('profiles').select('xu').limit(2000), { data: [] }),
+        safeSupabase(supabaseAdmin.from('profiles').select('*', { count: 'exact', head: true }), { count: 0, error: true }),
+        fetchActiveVipDistinctCount(nowIso).catch(() => 0),
+        safeSupabase(supabaseAdmin.from('transactions').select('amount_vnd, type, created_at').eq('status', 'confirmed').gt('amount_vnd', 0), { data: [] }),
+        Gamification.aggregate([{ $group: { _id: null, total: { $sum: '$xu' } } }]).catch(() => []),
         safeSupabase(supabaseAdmin.from('transactions').select('*', { count: 'exact', head: true }).eq('status', 'pending'), { count: 0 }),
         safeSupabase(supabaseAdmin.from('profiles').select('*', { count: 'exact', head: true }).gte('created_at', todayStart.toISOString()), { count: 0 }),
         safeSupabase(supabaseAdmin.from('transactions').select('id, amount_vnd, type, status, created_at, user_id').order('created_at', { ascending: false }).limit(10), { data: [] }),
@@ -468,10 +575,14 @@ async function computeDashboardSummary(timeRange = '7d') {
     ]);
 
     const totalUsers = totalUsersRes?.count || 0;
-    const vipActive = vipActiveRes?.count || 0;
+    const vipActive = Number(vipActiveDistinct) || 0;
     const revenue = revenueRes?.data || [];
     const totalRevenue = revenue.reduce((sum, t) => sum + (t.amount_vnd || 0), 0);
-    const totalXu = (xuDataRes?.data || []).reduce((sum, p) => sum + (p.xu || 0), 0);
+    const vipRevenue = revenue
+        .filter(t => String(t.type || '').toLowerCase() === 'vip')
+        .reduce((sum, t) => sum + (t.amount_vnd || 0), 0);
+    const xuRevenue = Math.max(0, totalRevenue - vipRevenue);
+    const totalXu = Math.max(0, Number(xuDataRes?.[0]?.total) || 0);
     const pendingTx = pendingTxRes?.count || 0;
     const newUsersToday = newUsersTodayRes?.count || 0;
     const recentTx = recentTxRes?.data || [];
@@ -493,7 +604,23 @@ async function computeDashboardSummary(timeRange = '7d') {
     const commentsSeries = [];
     const usersSeries = [];
 
-    if (timeRange === 'year') {
+    if (timeRange === '24h') {
+        const currentHourStart = new Date(now);
+        currentHourStart.setMinutes(0, 0, 0);
+        for (let i = 23; i >= 0; i--) {
+            const d = new Date(currentHourStart.getTime() - i * 60 * 60 * 1000);
+            const endD = new Date(d.getTime() + 60 * 60 * 1000 - 1);
+            const hTx = revenue.filter(tx => { const t = new Date(tx.created_at); return t >= d && t <= endD; });
+            const hRev = hTx.reduce((sum, t) => sum + (t.amount_vnd || 0), 0);
+            const hCmts = rangeComments.filter(c => { const t = new Date(c.createdAt); return t >= d && t <= endD; }).length;
+            const hUsers = rangeUsers.filter(u => { const t = new Date(u.created_at); return t >= d && t <= endD; }).length;
+            const hh = String(d.getHours()).padStart(2, '0');
+            chartDays.push(`${hh}:00`);
+            revenueSeries.push(hRev);
+            commentsSeries.push(hCmts);
+            usersSeries.push(hUsers);
+        }
+    } else if (timeRange === 'year') {
         const currentYear = new Date().getFullYear();
         for (let y = currentYear - 3; y <= currentYear; y++) {
             const d = new Date(y, 0, 1, 0, 0, 0, 0);
@@ -562,15 +689,23 @@ async function computeDashboardSummary(timeRange = '7d') {
     }
 
     const mem = process.memoryUsage();
+    const nowMs = Date.now();
+    let activeLocksCount = 0;
+    for (const val of adminLoginAttempts.values()) {
+        if (val && val.lockedUntil && val.lockedUntil > nowMs) activeLocksCount++;
+    }
+    const supabaseConnected = Boolean(totalUsersRes && !totalUsersRes.error);
+    const mongoConnected = Boolean(Gamification && Gamification.db && Gamification.db.readyState === 1);
     const systemMetrics = {
         uptime_seconds: Math.floor(process.uptime()),
         heap_used_mb: Math.round(mem.heapUsed / 1024 / 1024),
         heap_total_mb: Math.round(mem.heapTotal / 1024 / 1024),
         rss_mb: Math.round(mem.rss / 1024 / 1024),
         node_version: process.version,
-        supabase_status: 'Connected',
-        mongodb_status: 'Connected',
-        api_status: 'Hoạt động ổn định'
+        supabase_status: supabaseConnected ? 'Connected' : 'Disconnected',
+        mongodb_status: mongoConnected ? 'Connected' : 'Disconnected',
+        active_locks_count: activeLocksCount,
+        api_status: (supabaseConnected && mongoConnected) ? 'Hoạt động ổn định' : 'Cần kiểm tra kết nối'
     };
 
     return {
@@ -578,6 +713,8 @@ async function computeDashboardSummary(timeRange = '7d') {
             total_users:       totalUsers,
             vip_active:        vipActive,
             total_revenue:     totalRevenue,
+            xu_revenue:        xuRevenue,
+            vip_revenue:       vipRevenue,
             total_xu:          totalXu,
             pending_tx:        pendingTx,
             new_users_today:   newUsersToday,
@@ -1238,6 +1375,252 @@ function syncOwnedItemsTransactionsAsync(userId, ownedItems, existingTxs) {
         }
     });
 }
+
+// ── GET /api/admin/settings — Cấu hình Admin Console (MongoDB SiteSetting) ───
+router.get('/settings', requireAdmin, async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store');
+        const doc = await SiteSetting.findOne({ key: ADMIN_CONSOLE_SETTINGS_KEY })
+            .maxTimeMS(4000)
+            .lean();
+        const data = normalizeAdminConsoleSettings(
+            doc && doc.value ? doc.value : null,
+            doc && doc.updated_at ? new Date(doc.updated_at).toISOString() : null
+        );
+        return res.json({ success: true, data });
+    } catch (err) {
+        console.error('[Admin Settings] GET error:', err);
+        return res.status(500).json({
+            success: false,
+            message: 'Không thể tải cấu hình hệ thống từ cơ sở dữ liệu.'
+        });
+    }
+});
+
+// ── PUT /api/admin/settings — Lưu cấu hình Admin Console (MongoDB SiteSetting) ───
+router.put('/settings', requireAdmin, async (req, res) => {
+    try {
+        const body = req.body && typeof req.body === 'object' ? req.body : {};
+        const primaryApi = validateHttpUrl(body.primaryApi);
+        if (!primaryApi) {
+            return res.status(400).json({
+                success: false,
+                message: 'API Phim Chính phải là URL http:// hoặc https:// hợp lệ.'
+            });
+        }
+        const backupApi = validateHttpUrl(body.backupApi);
+        if (!backupApi) {
+            return res.status(400).json({
+                success: false,
+                message: 'API Phim Phụ phải là URL http:// hoặc https:// hợp lệ.'
+            });
+        }
+        const crawlerInterval = String(body.crawlerInterval ?? '').trim();
+        if (!ALLOWED_CRAWLER_INTERVALS.has(crawlerInterval)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Chu kỳ đồng bộ không hợp lệ (chỉ chấp nhận 5, 15, 60 hoặc manual).'
+            });
+        }
+        const coinRate = parseStrictInteger(body.coinRate);
+        if (coinRate === null || coinRate <= 0 || coinRate > 1000000) {
+            return res.status(400).json({
+                success: false,
+                message: 'Tỷ giá nạp tiền phải là số nguyên dương hợp lệ (1 - 1.000.000).'
+            });
+        }
+        const streakReward = parseStrictInteger(body.streakReward);
+        if (streakReward === null || streakReward <= 0 || streakReward > 1000000) {
+            return res.status(400).json({
+                success: false,
+                message: 'Thưởng Streak 7 ngày phải là số nguyên dương hợp lệ (1 - 1.000.000).'
+            });
+        }
+        const watchXp = parseStrictInteger(body.watchXp);
+        if (watchXp === null || watchXp <= 0 || watchXp > 1000000) {
+            return res.status(400).json({
+                success: false,
+                message: 'XP mỗi tập xem xong phải là số nguyên dương hợp lệ (1 - 1.000.000).'
+            });
+        }
+        if (typeof body.autoLock !== 'boolean' || typeof body.dataMask !== 'boolean' || typeof body.frameGuard !== 'boolean') {
+            return res.status(400).json({
+                success: false,
+                message: 'Các tùy chọn bảo mật phải là giá trị bật/tắt (boolean) hợp lệ.'
+            });
+        }
+
+        if (!SiteSetting || !SiteSetting.db || SiteSetting.db.readyState !== 1) {
+            return res.status(503).json({
+                success: false,
+                message: 'Cơ sở dữ liệu MongoDB tạm thời chưa sẵn sàng.'
+            });
+        }
+
+        const actor = getAdminRequestActor(req);
+        const existingDoc = await SiteSetting.findOne({ key: ADMIN_CONSOLE_SETTINGS_KEY })
+            .maxTimeMS(4000)
+            .lean()
+            .catch(() => null);
+        const before = normalizeAdminConsoleSettings(
+            existingDoc && existingDoc.value ? existingDoc.value : null,
+            existingDoc && existingDoc.updated_at ? new Date(existingDoc.updated_at).toISOString() : null
+        );
+
+        const nowIso = new Date().toISOString();
+        const nextData = {
+            primaryApi,
+            backupApi,
+            crawlerInterval,
+            coinRate,
+            streakReward,
+            watchXp,
+            autoLock: body.autoLock,
+            dataMask: body.dataMask,
+            frameGuard: body.frameGuard,
+            updated_at: nowIso,
+            updated_by: actor.adminName
+        };
+
+        await SiteSetting.findOneAndUpdate(
+            { key: ADMIN_CONSOLE_SETTINGS_KEY },
+            { $set: { value: nextData } },
+            { upsert: true, new: true, setDefaultsOnInsert: true }
+        );
+
+        invalidateAdminCache('admin_logs');
+        logAuditNonBlocking(AdminLog, {
+            admin_id: actor.adminId,
+            admin_name: actor.adminName,
+            action: 'update_settings',
+            target_type: 'setting',
+            target_id: ADMIN_CONSOLE_SETTINGS_KEY,
+            target_name: 'Cấu hình Admin Console',
+            before,
+            after: nextData,
+            note: 'Cập nhật cấu hình hệ thống & bảo mật từ Admin Console',
+            ip: actor.ip
+        });
+
+        return res.json({
+            success: true,
+            data: nextData,
+            message: 'Đã lưu cấu hình lên hệ thống!'
+        });
+    } catch (err) {
+        console.error('[Admin Settings] PUT error:', err);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi máy chủ khi lưu cấu hình hệ thống.'
+        });
+    }
+});
+
+// ── GET /api/admin/users/export-csv — Xuất danh sách thành viên CSV (UTF-8 BOM) ──
+router.get('/users/export-csv', requireAdmin, async (req, res) => {
+    try {
+        const profiles = [];
+        const MAX_EXPORT_ROWS = 5000;
+        const BATCH_SIZE = 1000;
+
+        for (let offset = 0; offset < MAX_EXPORT_ROWS; offset += BATCH_SIZE) {
+            const { data: batch, error } = await supabaseAdmin
+                .from('profiles')
+                .select('id, name, email, phone, role, xu, xp, level, is_blocked, created_at')
+                .order('created_at', { ascending: false })
+                .order('id', { ascending: true })
+                .range(offset, offset + BATCH_SIZE - 1);
+            if (error) throw error;
+            if (!Array.isArray(batch) || batch.length === 0) break;
+            profiles.push(...batch);
+            if (batch.length < BATCH_SIZE) break;
+        }
+
+        const gamifMap = new Map();
+        const userIds = profiles.map(p => p && p.id).filter(Boolean).map(String);
+        for (let i = 0; i < userIds.length; i += 1000) {
+            const chunk = userIds.slice(i, i + 1000);
+            try {
+                const docs = await Gamification.find({ user_id: { $in: chunk } })
+                    .select('user_id xu xp level streak_current')
+                    .lean();
+                for (const g of (docs || [])) {
+                    if (g && g.user_id) gamifMap.set(String(g.user_id), g);
+                }
+            } catch (gErr) {
+                console.warn('[Admin Export CSV] Gamification fetch warning:', gErr.message);
+            }
+        }
+
+        const header = [
+            'ID',
+            'Họ và tên',
+            'Email',
+            'Số điện thoại',
+            'Vai trò',
+            'Trạng thái',
+            'Xu',
+            'XP',
+            'Cấp độ',
+            'Streak hiện tại',
+            'Ngày tạo'
+        ].map(sanitizeCsvCell).join(',');
+
+        const lines = [header];
+        for (const p of profiles) {
+            const g = gamifMap.get(String(p.id)) || {};
+            const xu = typeof g.xu === 'number' ? g.xu : (Number(p.xu) || 0);
+            const xp = typeof g.xp === 'number' ? g.xp : (Number(p.xp) || 0);
+            const level = typeof g.level === 'number' ? g.level : (Number(p.level) || 1);
+            const streak = typeof g.streak_current === 'number' ? g.streak_current : 0;
+            const createdIso = p.created_at ? new Date(p.created_at).toISOString() : '';
+
+            lines.push([
+                p.id || '',
+                p.name || '',
+                p.email || '',
+                p.phone || '',
+                p.role || 'user',
+                p.is_blocked ? 'blocked' : 'active',
+                xu,
+                xp,
+                level,
+                streak,
+                createdIso
+            ].map(sanitizeCsvCell).join(','));
+        }
+
+        const dateStr = new Date().toISOString().slice(0, 10);
+        const csvBody = '\uFEFF' + lines.join('\r\n');
+        const actor = getAdminRequestActor(req);
+
+        logAuditNonBlocking(AdminLog, {
+            admin_id: actor.adminId,
+            admin_name: actor.adminName,
+            action: 'export_users_csv',
+            target_type: 'user',
+            target_id: 'users_export',
+            target_name: `aphim-users-${dateStr}.csv`,
+            before: null,
+            after: { row_count: profiles.length },
+            note: `Xuất danh sách ${profiles.length} thành viên ra CSV`,
+            ip: actor.ip
+        });
+
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="aphim-users-${dateStr}.csv"`);
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Export-Row-Count', String(profiles.length));
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        return res.status(200).send(csvBody);
+    } catch (err) {
+        console.error('[Admin Export CSV] error:', err);
+        return res.status(500).json({
+            success: false,
+            message: 'Lỗi máy chủ khi xuất danh sách thành viên CSV.'
+        });
+    }
+});
 
 router.get('/users/:id/details', requireAdmin, async (req, res) => {
     try {
@@ -5032,14 +5415,15 @@ router.get('/coin-ledger', requireAdmin, async (req, res) => {
         }
 
         const skip = (page - 1) * limit;
-        const [items, total, kpiRows] = await Promise.all([
-            CoinLedger.find(filter)
-                .sort({ created_at: -1 })
-                .skip(skip)
-                .limit(limit)
-                .lean(),
-            CoinLedger.countDocuments(filter),
-            CoinLedger.aggregate([
+        const kpiCacheKey = JSON.stringify({ source, direction, user_id: userId, from, to, q });
+        const nowTs = Date.now();
+        const cachedKpiEntry = _coinLedgerKpiCache.get(kpiCacheKey);
+        const hasFreshKpi = Boolean(cachedKpiEntry && nowTs < cachedKpiEntry.expiresAt);
+
+        let aggregateOk = false;
+        const kpiPromise = hasFreshKpi
+            ? Promise.resolve(null)
+            : CoinLedger.aggregate([
                 { $match: filter },
                 {
                     $group: {
@@ -5054,19 +5438,48 @@ router.get('/coin-ledger', requireAdmin, async (req, res) => {
                         }
                     }
                 }
-            ]).catch(() => [])
+            ]).then((rows) => {
+                aggregateOk = true;
+                return rows;
+            }).catch(() => []);
+
+        const [items, total, kpiRows] = await Promise.all([
+            CoinLedger.find(filter)
+                .sort({ created_at: -1 })
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+            CoinLedger.countDocuments(filter),
+            kpiPromise
         ]);
 
-        const kpiDoc = (Array.isArray(kpiRows) && kpiRows[0]) ? kpiRows[0] : {};
-        return res.json({
-            success: true,
-            data: items,
-            kpi: {
+        let kpiPayload;
+        if (hasFreshKpi) {
+            kpiPayload = cachedKpiEntry.kpi;
+        } else {
+            const kpiDoc = (Array.isArray(kpiRows) && kpiRows[0]) ? kpiRows[0] : {};
+            kpiPayload = {
                 totalGrantedXu: Number(kpiDoc.totalGrantedXu) || 0,
                 totalDeductedXu: Number(kpiDoc.totalDeductedXu) || 0,
                 totalEntries: Number(kpiDoc.totalEntries) || 0,
                 totalChampionsPaid: Number(kpiDoc.totalChampionsPaid) || 0
-            },
+            };
+            if (aggregateOk) {
+                if (_coinLedgerKpiCache.size >= MAX_COIN_LEDGER_KPI_CACHE_ENTRIES && !_coinLedgerKpiCache.has(kpiCacheKey)) {
+                    const oldestKey = _coinLedgerKpiCache.keys().next().value;
+                    if (oldestKey !== undefined) _coinLedgerKpiCache.delete(oldestKey);
+                }
+                _coinLedgerKpiCache.set(kpiCacheKey, {
+                    kpi: kpiPayload,
+                    expiresAt: Date.now() + COIN_LEDGER_KPI_CACHE_TTL_MS
+                });
+            }
+        }
+
+        return res.json({
+            success: true,
+            data: items,
+            kpi: kpiPayload,
             pagination: {
                 page,
                 limit,

@@ -3042,7 +3042,11 @@
             }
             if (typeof authService.updateProfile === 'function') {
               try {
-                res = await authService.updateProfile(mergedPayload);
+                const numericPrice = Number(price) > 0 ? Math.round(Number(price)) : 0;
+                const requestPayload = numericPrice > 0
+                  ? Object.assign({}, mergedPayload, { transactionLog: { title: 'Mua: ' + vnName, amount: -numericPrice } })
+                  : mergedPayload;
+                res = await authService.updateProfile(requestPayload);
               } catch (err) {
                 console.warn('[ShopBuyEquip] updateProfile error:', err);
                 res = { success: false, savedLocalOnly: true, message: 'Lỗi kết nối máy chủ khi mua vật phẩm.' };
@@ -3170,7 +3174,25 @@
             }
             if (typeof authService.updateProfile === 'function') {
               try {
-                res = await authService.updateProfile({ xu: currentXu, coins: currentXu, shopPurchase: true });
+                let userItems = [];
+                try {
+                  const rawLocal = JSON.parse(localStorage.getItem('ap_user_items') || '[]');
+                  if (Array.isArray(rawLocal)) userItems = rawLocal.slice();
+                } catch (e) { }
+                const cloudOwned = Array.isArray(currentUser.ownedItems)
+                  ? currentUser.ownedItems
+                  : (Array.isArray(currentUser.owned_items) ? currentUser.owned_items : []);
+                cloudOwned.forEach(x => { if (x && !userItems.includes(x)) userItems.push(x); });
+                const numericPrice = Number(price) > 0 ? Math.round(Number(price)) : 0;
+                const shopPayload = {
+                  xu: currentXu,
+                  coins: currentXu,
+                  ownedItems: userItems,
+                  owned_items: userItems,
+                  shopPurchase: true,
+                  ...(numericPrice > 0 ? { transactionLog: { title: 'Mua: ' + vnTitle, amount: -numericPrice } } : {})
+                };
+                res = await authService.updateProfile(shopPayload);
               } catch (err) {
                 console.warn('[ShopBuy] updateProfile error:', err);
                 res = { success: false, savedLocalOnly: true, message: 'Lỗi kết nối máy chủ khi đổi vật phẩm.' };

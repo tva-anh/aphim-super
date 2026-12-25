@@ -1,88 +1,15 @@
 /**
  * routes/history.routes.js
- * Lịch sử xem phim (MongoDB WatchHistory SSOT) + Yêu thích (MongoDB + Cloud Sync Mirror sang Supabase user_metadata)
+ * Lịch sử xem phim & Yêu thích (MongoDB WatchHistory SSOT — không mirror vào Supabase user_metadata)
  */
 const express = require('express');
 const router  = express.Router();
 const { requireAuth } = require('../middleware/auth.middleware');
-const { supabaseAdmin } = require('../lib/supabase');
 const WatchHistory = require('../models/WatchHistory');
-const customStreams = require('../lib/customStreams');
 const tvFleet = require('../lib/tvFleet.service');
 
 const MAX_HISTORY = 200;
-const MAX_CLOUD_FAVORITES = 200;
-
-// Shared per-user in-process async mutex (coordinated with routes/tv.routes.js)
-function withUserMetaLock(userId, fn) {
-    const locks = (global.__aphimUserMetaLocks = global.__aphimUserMetaLocks || new Map());
-    const key = String(userId || '').trim();
-    if (!key) return Promise.resolve().then(fn);
-    const prev = locks.get(key) || Promise.resolve();
-    let release;
-    const current = new Promise(resolve => { release = resolve; });
-    const tail = prev.catch(() => {}).then(() => current);
-    locks.set(key, tail);
-    return prev.catch(() => {}).then(async () => {
-        try {
-            return await fn();
-        } finally {
-            release();
-            if (locks.get(key) === tail) {
-                locks.delete(key);
-            }
-        }
-    });
-}
-
-async function fetchSupabaseAuthUser(userId) {
-    const cleanId = String(userId || '').trim();
-    if (!cleanId) return null;
-    try {
-        const { data, error } = await supabaseAdmin.auth.admin.getUserById(cleanId);
-        if (error) return null;
-        return data?.user || null;
-    } catch (err) {
-        console.warn('[History CloudSync] getUserById warn:', err.message);
-        return null;
-    }
-}
-
-async function mirrorUserMetadataCloud(userId, patchFn) {
-    const cleanId = String(userId || '').trim();
-    if (!cleanId || typeof patchFn !== 'function') return false;
-    return withUserMetaLock(cleanId, async () => {
-        try {
-            // Luôn lấy snapshot MỚI NHẤT bên trong mutex để tránh ghi đè avatar/frame/bio mới
-            const sbUser = await fetchSupabaseAuthUser(cleanId);
-            if (!sbUser) return false;
-            const currentMeta = (sbUser.user_metadata && typeof sbUser.user_metadata === 'object' && !Array.isArray(sbUser.user_metadata))
-                ? { ...sbUser.user_metadata }
-                : {};
-            const patched = await patchFn(currentMeta);
-            if (patched === false) return false;
-            const nextMeta = (patched && typeof patched === 'object' && !Array.isArray(patched))
-                ? patched
-                : currentMeta;
-            const { error } = await supabaseAdmin.auth.admin.updateUserById(cleanId, {
-                user_metadata: nextMeta
-            });
-            if (error) {
-                console.warn('[History CloudSync] updateUserById warn:', error.message);
-                return false;
-            }
-            try {
-                if (typeof global.clearUserProfileCache === 'function') {
-                    global.clearUserProfileCache(cleanId);
-                }
-            } catch (_) {}
-            return true;
-        } catch (err) {
-            console.warn('[History CloudSync] mirrorUserMetadataCloud warn:', err.message);
-            return false;
-        }
-    });
-}
+const MAX_FAVORITES = 200;
 
 function extractFavoriteSlug(item) {
     if (!item) return '';
@@ -120,86 +47,6 @@ function normalizeLegacyHistoryItems(rawList) {
                 progress_percent: progressPct
             };
         });
-}
-
-function lookupRamMovieQuick(slug, docHistory = []) {
-    const clean = String(slug || '').trim().toLowerCase();
-    if (!clean) return null;
-
-    if (Array.isArray(docHistory)) {
-        const fromHist = docHistory.find(h => String(h?.slug || '').trim().toLowerCase() === clean);
-        if (fromHist && (fromHist.name || fromHist.thumb_url)) {
-            return {
-                name: String(fromHist.name || '').trim(),
-                thumb_url: String(fromHist.thumb_url || '').trim(),
-                poster_url: String(fromHist.thumb_url || '').trim(),
-                year: ''
-            };
-        }
-    }
-
-    try {
-        const custom = customStreams.getBySlug(clean, true);
-        if (custom) {
-            return {
-                name: String(custom.name || custom.title || '').trim(),
-                thumb_url: String(custom.thumb_url || custom.poster_url || '').trim(),
-                poster_url: String(custom.poster_url || custom.thumb_url || '').trim(),
-                year: custom.year || ''
-            };
-        }
-    } catch (_) {}
-
-    if (global.seoCatalogMap instanceof Map) {
-        const seoItem = global.seoCatalogMap.get(clean);
-        if (seoItem) {
-            return {
-                name: String(seoItem.name || '').trim(),
-                thumb_url: String(seoItem.thumb_url || seoItem.poster_url || '').trim(),
-                poster_url: String(seoItem.poster_url || seoItem.thumb_url || '').trim(),
-                year: seoItem.year || ''
-            };
-        }
-    } else if (Array.isArray(global.seoCatalogMovies)) {
-        const seoItem = global.seoCatalogMovies.find(m => m && String(m.slug || '').toLowerCase() === clean);
-        if (seoItem) {
-            return {
-                name: String(seoItem.name || '').trim(),
-                thumb_url: String(seoItem.thumb_url || seoItem.poster_url || '').trim(),
-                poster_url: String(seoItem.poster_url || seoItem.thumb_url || '').trim(),
-                year: seoItem.year || ''
-            };
-        }
-    }
-
-    return null;
-}
-
-function buildWebFavoriteItem(slug, body = {}, docHistory = []) {
-    const clean = String(slug || '').trim().toLowerCase();
-    let name = String(body?.name || body?.title || '').trim();
-    let thumbUrl = String(body?.thumb_url || body?.thumb || '').trim();
-    let posterUrl = String(body?.poster_url || body?.poster || '').trim();
-    let year = body?.year || '';
-
-    if (!name || !thumbUrl || !posterUrl) {
-        const ram = lookupRamMovieQuick(clean, docHistory);
-        if (ram) {
-            if (!name && ram.name) name = ram.name;
-            if (!thumbUrl && ram.thumb_url) thumbUrl = ram.thumb_url;
-            if (!posterUrl && ram.poster_url) posterUrl = ram.poster_url;
-            if (!year && ram.year) year = ram.year;
-        }
-    }
-
-    return {
-        slug: clean,
-        name: name || clean.replace(/-/g, ' '),
-        thumb_url: thumbUrl || posterUrl || '',
-        poster_url: posterUrl || thumbUrl || '',
-        year: year || '',
-        addedAt: new Date().toISOString()
-    };
 }
 
 // ── GET /api/history ─────────────────────────────────────────────────────────
@@ -358,7 +205,12 @@ router.delete('/', requireAuth, async (req, res) => {
 router.get('/favorites', requireAuth, async (req, res) => {
     try {
         const doc = await WatchHistory.findOne({ user_id: req.user.id }).select('favorites').lean();
-        return res.json({ success: true, data: doc?.favorites || [] });
+        if (doc) {
+            return res.json({ success: true, data: Array.isArray(doc.favorites) ? doc.favorites : [] });
+        }
+        // Read-only legacy fallback chỉ khi document MongoDB chưa tồn tại
+        const metaFavs = Array.isArray(req.user?.user_metadata?.favorites) ? req.user.user_metadata.favorites : [];
+        return res.json({ success: true, data: metaFavs.slice(0, MAX_FAVORITES) });
     } catch (err) {
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
     }
@@ -372,66 +224,36 @@ router.post('/favorites/toggle', requireAuth, async (req, res) => {
         if (!cleanSlug) return res.status(400).json({ success: false, message: 'Thiếu slug phim.' });
 
         const userId = String(req.user.id);
-        const [existingDoc, sbUser] = await Promise.all([
-            WatchHistory.findOne({ user_id: userId }).select('favorites history').lean(),
-            fetchSupabaseAuthUser(userId)
-        ]);
+        const existingDoc = await WatchHistory.findOne({ user_id: userId }).select('favorites').lean();
 
-        const mongoFavs = Array.isArray(existingDoc?.favorites) ? existingDoc.favorites : [];
-        const inMongo = mongoFavs.some(s => String(s || '').trim().toLowerCase() === cleanSlug);
+        const baseFavs = existingDoc
+            ? (Array.isArray(existingDoc.favorites) ? existingDoc.favorites : [])
+            : (Array.isArray(req.user?.user_metadata?.favorites) ? req.user.user_metadata.favorites.slice(0, MAX_FAVORITES) : []);
 
-        const metaFavs = Array.isArray(sbUser?.user_metadata?.favorites)
-            ? sbUser.user_metadata.favorites
-            : [];
-        const inMeta = metaFavs.some(item => extractFavoriteSlug(item) === cleanSlug);
+        const inList = baseFavs.some(item => extractFavoriteSlug(item) === cleanSlug);
+        const added = !inList;
 
-        const currentlyFavorited = inMongo || inMeta;
-        const added = !currentlyFavorited;
-
-        // Cập nhật MongoDB atomic tức thì (không doc.save() toàn bộ mảng history)
+        let nextFavs;
         if (added) {
-            await WatchHistory.findOneAndUpdate(
-                { user_id: userId },
-                { $addToSet: { favorites: cleanSlug } },
-                { upsert: true }
-            );
+            const incomingMovie = (req.body && req.body.movie && typeof req.body.movie === 'object')
+                ? { ...req.body.movie, slug: cleanSlug }
+                : cleanSlug;
+            nextFavs = [incomingMovie, ...baseFavs.filter(item => extractFavoriteSlug(item) !== cleanSlug)].slice(0, MAX_FAVORITES);
         } else {
-            await WatchHistory.updateOne(
-                { user_id: userId },
-                { $pull: { favorites: cleanSlug } }
-            );
+            nextFavs = baseFavs.filter(item => extractFavoriteSlug(item) !== cleanSlug);
         }
 
-        const nextMongoFavs = added
-            ? Array.from(new Set([...mongoFavs.map(s => String(s || '').trim().toLowerCase()).filter(Boolean), cleanSlug]))
-            : mongoFavs.map(s => String(s || '').trim().toLowerCase()).filter(s => s && s !== cleanSlug);
-
-        const favItemObj = added ? buildWebFavoriteItem(cleanSlug, req.body, existingDoc?.history || []) : null;
-
-        // Non-blocking background sync sang Supabase user_metadata (không chặn nút Tim 1200ms!)
-        mirrorUserMetadataCloud(userId, (meta) => {
-            const existing = Array.isArray(meta.favorites) ? meta.favorites : [];
-            const filtered = existing.filter(item => extractFavoriteSlug(item) !== cleanSlug);
-            if (added && favItemObj) {
-                meta.favorites = [favItemObj, ...filtered].slice(0, MAX_CLOUD_FAVORITES);
-            } else {
-                meta.favorites = filtered;
-            }
-            return meta;
-        }).catch(() => {});
-
-        const mergedSlugs = Array.from(new Set([
-            ...nextMongoFavs,
-            ...metaFavs
-                .map(extractFavoriteSlug)
-                .filter(s => Boolean(s) && (added || s !== cleanSlug))
-        ]));
+        await WatchHistory.findOneAndUpdate(
+            { user_id: userId },
+            { $set: { favorites: nextFavs, updated_at: new Date() } },
+            { upsert: true }
+        );
 
         return res.json({
             success: true,
             added,
             message: added ? 'Đã thêm vào yêu thích.' : 'Đã xóa khỏi yêu thích.',
-            favorites: mergedSlugs
+            favorites: nextFavs
         });
 
     } catch (err) {

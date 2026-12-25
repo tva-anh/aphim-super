@@ -18,7 +18,7 @@
           <p class="page-sub-title">Quản lý nguồn API phim, thiết lập thời gian tự động đồng bộ tập mới, khóa an toàn và sao lưu dữ liệu</p>
         </div>
         <div class="page-action-buttons">
-          <button class="btn btn-primary" onclick="AdminCore.saveAllSettings()">
+          <button class="btn btn-primary" id="btnSaveAllSettings" onclick="AdminCore.saveAllSettings()">
             <i data-lucide="save"></i> Lưu Cấu Hình
           </button>
         </div>
@@ -142,20 +142,20 @@
           <div class="form-body">
             <div class="action-card-row">
               <div>
-                <div class="font-medium">Xóa Cache Bộ Nhớ (Redis & Memory)</div>
+                <div class="font-medium">Xóa Cache Bộ Nhớ (Server Memory &amp; CDN)</div>
                 <div class="text-dim">Giải phóng RAM và làm mới dữ liệu API tức thì</div>
               </div>
-              <button class="btn btn-outline" onclick="AdminCore.clearServerCache()">
+              <button class="btn btn-outline" id="btnClearServerCache" onclick="AdminCore.clearServerCache()">
                 <i data-lucide="refresh-cw"></i> Xóa Cache
               </button>
             </div>
 
             <div class="action-card-row" style="margin-top: 16px;">
               <div>
-                <div class="font-medium">Sao Lưu Toàn Bộ Cấu Hình & Database (JSON)</div>
-                <div class="text-dim">Lần sao lưu gần nhất: 12/09/2026 14:00</div>
+                <div class="font-medium">Sao Lưu Cấu Hình Hệ Thống (JSON)</div>
+                <div class="text-dim" id="lastBackupText">Đang tải thông tin cập nhật...</div>
               </div>
-              <button class="btn btn-primary" onclick="AdminCore.backupDatabase()">
+              <button class="btn btn-primary" id="btnBackupConfig" onclick="AdminCore.backupDatabase()">
                 <i data-lucide="download"></i> Tải Bản Sao Lưu
               </button>
             </div>

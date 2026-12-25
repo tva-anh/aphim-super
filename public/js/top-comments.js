@@ -179,7 +179,8 @@
         expandedPromise: null,
         activeModalType: null,
         lastFocusedEl: null,
-        carouselUpdateFn: null
+        carouselUpdateFn: null,
+        backdropObserver: null
     };
 
     // -------------------------------------------------------------------------
@@ -241,6 +242,74 @@
             .replace(/"/g, '%22')
             .replace(/\(/g, '%28')
             .replace(/\)/g, '%29');
+    }
+
+    function downsizeTmdbUrl(raw, targetSize) {
+        if (typeof raw !== 'string' || !raw) return raw;
+        return raw.replace(
+            /^(https?:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w1280|w780|w500)\//i,
+            '$1' + targetSize + '/'
+        );
+    }
+
+    function hydrateBackdropEl(el) {
+        if (!el) return;
+        const bg = el.getAttribute('data-ap-bg');
+        if (!bg) return;
+        el.removeAttribute('data-ap-bg');
+        if (/^(?:https?:\/\/|\/(?!\/))/i.test(bg)) {
+            el.style.backgroundImage = 'url("' + bg + '")';
+        }
+    }
+
+    function hydrateVisibleBackdrops(track) {
+        if (!track) return;
+        const lazyEls = track.querySelectorAll('.tc-card-backdrop[data-ap-bg]');
+        if (!lazyEls.length) return;
+        const trackRect = track.getBoundingClientRect();
+        const pad = 180;
+        for (let i = 0; i < lazyEls.length; i++) {
+            const el = lazyEls[i];
+            const rect = el.getBoundingClientRect();
+            if (rect.right >= trackRect.left - pad && rect.left <= trackRect.right + pad) {
+                hydrateBackdropEl(el);
+                if (state.backdropObserver) {
+                    try { state.backdropObserver.unobserve(el); } catch (_) {}
+                }
+            }
+        }
+    }
+
+    function observeLazyBackdrops(track) {
+        if (state.backdropObserver) {
+            try { state.backdropObserver.disconnect(); } catch (_) {}
+            state.backdropObserver = null;
+        }
+        if (!track) return;
+        const lazyEls = track.querySelectorAll('.tc-card-backdrop[data-ap-bg]');
+        if (!lazyEls.length) return;
+
+        if (typeof IntersectionObserver === 'undefined') {
+            hydrateVisibleBackdrops(track);
+            return;
+        }
+
+        const obs = new IntersectionObserver(
+            (entries) => {
+                for (let i = 0; i < entries.length; i++) {
+                    const entry = entries[i];
+                    if (entry.isIntersecting) {
+                        hydrateBackdropEl(entry.target);
+                        obs.unobserve(entry.target);
+                    }
+                }
+            },
+            { root: track, rootMargin: '0px 180px 0px 180px', threshold: 0.01 }
+        );
+        state.backdropObserver = obs;
+        for (let i = 0; i < lazyEls.length; i++) {
+            obs.observe(lazyEls[i]);
+        }
     }
 
     function sanitizeFrameUrl(raw) {
@@ -864,12 +933,17 @@
                 const episodeName = typeof c.episodeName === 'string' ? c.episodeName.trim() : '';
 
                 const rawBackdrop = c.movieBackdrop || c.moviePoster || '';
-                const safeBackdropCss = sanitizeCssUrl(rawBackdrop);
-                const backdropStyle = safeBackdropCss
-                    ? ' style="background-image:url(\'' + escapeAttr(safeBackdropCss) + '\')"'
+                const sizedBackdrop = downsizeTmdbUrl(rawBackdrop, c.movieBackdrop ? 'w300' : 'w185');
+                const safeBackdropCss = sanitizeCssUrl(sizedBackdrop);
+                const backdropAttr = safeBackdropCss
+                    ? (idx < 4
+                        ? ' style="background-image:url(\'' + escapeAttr(safeBackdropCss) + '\')"'
+                        : ' data-ap-bg="' + escapeAttr(safeBackdropCss) + '"')
                     : '';
 
-                const safePoster = sanitizeUrl(c.moviePoster || c.movieBackdrop || '');
+                const rawPoster = c.moviePoster || c.movieBackdrop || '';
+                const sizedPoster = downsizeTmdbUrl(rawPoster, c.moviePoster ? 'w185' : 'w300');
+                const safePoster = sanitizeUrl(sizedPoster);
                 const posterSrc = safePoster || POSTER_PLACEHOLDER;
 
                 const rawContent = typeof c.content === 'string' ? c.content.trim() : '';
@@ -901,7 +975,7 @@
 
                 return (
                     '<article class="tc-comment-card' + (c.isReply ? ' is-reply-card' : '') + '">' +
-                        '<div class="tc-card-backdrop"' + backdropStyle + '></div>' +
+                        '<div class="tc-card-backdrop"' + backdropAttr + '></div>' +
                         '<div class="tc-card-scrim"></div>' +
                         '<div class="tc-card-inner">' +
                             '<div class="tc-card-head">' +
@@ -964,6 +1038,7 @@
             .join('');
 
         track.innerHTML = html;
+        observeLazyBackdrops(track);
         if (typeof state.carouselUpdateFn === 'function') {
             window.requestAnimationFrame(state.carouselUpdateFn);
         }
@@ -1324,6 +1399,7 @@
             if (prefersReducedMotion()) {
                 track.scrollLeft = to;
                 applyButtonsFromScroll(to);
+                hydrateVisibleBackdrops(track);
                 return;
             }
 
@@ -1345,6 +1421,7 @@
                     isGliding = false;
                     track.scrollLeft = to;
                     applyButtonsFromScroll(to);
+                    hydrateVisibleBackdrops(track);
                 }
             };
             animRafId = window.requestAnimationFrame(tick);
@@ -1378,6 +1455,7 @@
                     scrollSettleTimer = window.setTimeout(() => {
                         scrollSettleTimer = 0;
                         applyButtonsFromScroll(track.scrollLeft);
+                        hydrateVisibleBackdrops(track);
                     }, 90);
                     return;
                 }
@@ -1385,6 +1463,7 @@
                 scrollRaf = window.requestAnimationFrame(() => {
                     scrollRaf = 0;
                     applyButtonsFromScroll(track.scrollLeft);
+                    hydrateVisibleBackdrops(track);
                 });
             },
             { passive: true }
