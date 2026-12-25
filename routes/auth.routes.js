@@ -1309,8 +1309,6 @@ const handleUpdateProfile = async (req, res) => {
                     ...(equipped_badge !== undefined ? { equippedBadge: equipped_badge, equipped_badge } : {}),
                     ...(safeMetaCover !== undefined ? { profile_cover: safeMetaCover } : {}),
                     ...(favorites !== undefined ? { favorites } : {}),
-                    ...(watchHistory !== undefined ? { watchHistory, watch_history: watchHistory } : {}),
-                    ...(watchProgress !== undefined ? { watchProgress, watch_progress: watchProgress } : {}),
                     ...(playlists !== undefined ? { playlists } : {}),
                     ...(bio !== undefined ? { bio } : {}),
                     ...(birthday !== undefined ? { birthday } : {}),
@@ -1328,6 +1326,12 @@ const handleUpdateProfile = async (req, res) => {
                 // Ghi đè null lên key trùng lặp avatar/profileCover để Supabase Auth thực sự xóa Base64 cũ
                 if (safeMetaAvatar !== undefined) metaPayload.avatar = null;
                 if (safeMetaCover !== undefined) metaPayload.profileCover = null;
+                // Ghi đè null để Supabase Auth xóa hẳn các key phình JWT (dữ liệu đã lưu ở MongoDB WatchHistory & UserNotification)
+                metaPayload.watchHistory = null;
+                metaPayload.watch_history = null;
+                metaPayload.watchProgress = null;
+                metaPayload.watch_progress = null;
+                metaPayload.notifications = null;
 
                 const updateMetaRes = await supabaseAdmin.auth.admin.updateUserById(userId, {
                     user_metadata: metaPayload
@@ -1376,19 +1380,42 @@ const handleUpdateProfile = async (req, res) => {
             }
 
             // 4. Chỉ cho phép ghi log trừ xu mua vật phẩm (chặn client tự tạo giao dịch cộng xu giả)
-            if (hasNegativeTxLog) {
+            if (hasNegativeTxLog || (isExplicitShopPurchase && xu !== undefined && dbXu !== undefined && xu < dbXu)) {
+                const shopDelta = hasNegativeTxLog ? Math.round(txAmount) : (xu - dbXu);
+                const shopReason = String((body.transactionLog && body.transactionLog.title) || 'Mua vật phẩm Cửa Hàng').slice(0, 120);
                 try {
-                    await supabaseAdmin.from('transactions').insert({
+                    const { recordCoinLedgerEntry } = require('../lib/coinLedger.service');
+                    const finalXuAfter = xu !== undefined ? xu : (savedMongoDoc?.xu ?? profile?.xu ?? null);
+                    recordCoinLedgerEntry({
                         user_id: userId,
-                        type: 'shop_purchase',
-                        amount_vnd: 0,
-                        xu_amount: Math.round(txAmount),
-                        status: 'confirmed',
-                        transfer_content: String(body.transactionLog.title || 'Mua vật phẩm Cửa Hàng').slice(0, 120),
-                        created_at: nowIso
-                    });
-                } catch (tErr) {
-                    console.warn('[Auth] Record shop transaction error:', tErr.message);
+                        user_name: authUser?.user_metadata?.name || profile?.name || req.user?.profile?.name || '',
+                        user_email: authUser?.email || req.user?.email || '',
+                        source: 'shop_purchase',
+                        delta_xu: shopDelta,
+                        delta_xp: 0,
+                        vip_days: 0,
+                        balance_before: typeof dbXu === 'number' ? dbXu : null,
+                        balance_after: typeof finalXuAfter === 'number' ? finalXuAfter : null,
+                        reason: shopReason,
+                        actor_type: 'user',
+                        actor_id: userId,
+                        actor_name: authUser?.user_metadata?.name || profile?.name || ''
+                    }).catch(() => {});
+                } catch (_) {}
+                if (hasNegativeTxLog) {
+                    try {
+                        await supabaseAdmin.from('transactions').insert({
+                            user_id: userId,
+                            type: 'shop_purchase',
+                            amount_vnd: 0,
+                            xu_amount: shopDelta,
+                            status: 'confirmed',
+                            transfer_content: shopReason,
+                            created_at: nowIso
+                        });
+                    } catch (tErr) {
+                        console.warn('[Auth] Record shop transaction error:', tErr.message);
+                    }
                 }
             }
 

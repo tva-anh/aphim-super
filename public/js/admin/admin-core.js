@@ -408,11 +408,12 @@
       tasks.push(ensureStylesheet(`/css/admin-social-studio.css?v=${v}`));
       tasks.push(ensureScript(`/js/admin/social-studio.js?v=${v}`, () => !!window.SocialStudio));
     } else if (routeKey === 'users') {
-      tasks.push(ensureStylesheet(`/css/admin-users.css?v=${v}`));
+      tasks.push(ensureStylesheet('/css/admin-users.css?v=20261225ledger1'));
       tasks.push(
         ensureScript(`/js/admin/frames-catalog.js?v=${v}`, () => !!window.ADMIN_FRAMES_MAP)
           .then(() => mergeDynamicFramesMap())
       );
+      tasks.push(ensureScript('/js/admin/admin-coin-ledger.js?v=20261225ledger1', () => !!window.AdminCoinLedger));
     } else if (routeKey === 'banners') {
       tasks.push(ensureStylesheet(`/css/admin-banners.css?v=${v}`));
       tasks.push(ensureScript(`/js/admin/desktop-hero-admin.js?v=${v}`, () => !!window.DesktopHeroAdmin));
@@ -2203,7 +2204,8 @@
       user = window._loadedUsersMap ? window._loadedUsersMap[userOrId] : null;
     }
     const userId = user?.id || userOrId;
-    ensureStylesheet(`/css/admin-users.css?v=${getAdminAssetVersion()}`);
+    ensureStylesheet('/css/admin-users.css?v=20261225ledger1');
+    const ledgerScriptReady = ensureScript('/js/admin/admin-coin-ledger.js?v=20261225ledger1', () => !!window.AdminCoinLedger);
 
     openDrawer(`Quản Trị Thành Viên`, `ID: ${userId}`);
     const content = document.getElementById('drawerContent');
@@ -2233,7 +2235,8 @@
           headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/json' },
           credentials: 'same-origin',
           signal: getPageSignal()
-        }).catch(() => null)
+        }).catch(() => null),
+        ledgerScriptReady.catch(() => null)
       ]);
 
       if (resDetails && resDetails.ok) {
@@ -2276,6 +2279,8 @@
     const vipInfo = detailsData?.vip || {};
     const stats = detailsData?.stats || {};
     const transactions = txsData || [];
+    const coinLedger = Array.isArray(detailsData?.coin_ledger) ? detailsData.coin_ledger : [];
+    const safeUserIdAttr = sanitize(String(userId).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
     const targetRoleLower = String(liveUser.role || 'user').trim().toLowerCase();
     const isProtectedAdminTarget = ['admin', 'superadmin', 'super_admin'].includes(targetRoleLower);
 
@@ -2367,7 +2372,7 @@
           Hồ Sơ
         </button>
         <button type="button" class="insp-tab-btn" id="inspTabBtn_ledger" onclick="AdminCore.switchUserInspectorTab('ledger')">
-          Tiêu Xu (${transactions.length})
+          Xu &amp; Lộ Trình (${coinLedger.length > 0 ? coinLedger.length : transactions.length})
         </button>
         <button type="button" class="insp-tab-btn" id="inspTabBtn_inventory" onclick="AdminCore.switchUserInspectorTab('inventory')">
           Túi Đồ (${ownedItems.length})
@@ -2451,15 +2456,71 @@
         </div>
       </div>
 
-      <!-- TAB 2: LỊCH SỬ GIAO DỊCH & TIÊU XU -->
+      <!-- TAB 2: LỊCH SỬ GIAO DỊCH, LỘ TRÌNH XU & ĐIỀU CHỈNH XU -->
       <div class="insp-tab-pane" id="inspTabPane_ledger" style="display: none;">
+        <!-- Compact Adjust Xu with Reason Form -->
+        <div class="insp-xu-adjust-card">
+          <div class="insp-xu-adjust-header">
+            <span class="insp-xu-adjust-title">
+              <i data-lucide="coins"></i> Cộng / Trừ Xu có lý do
+            </span>
+            <span style="font-size: 11.5px; color: var(--text-muted, #78716c); font-variant-numeric: tabular-nums;">
+              Hiện có: <strong>${formatXu(liveUser.xu)} Xu</strong>
+            </span>
+          </div>
+          <div class="insp-xu-quick-row">
+            <button type="button" class="insp-xu-chip neg" onclick="document.getElementById('inspAdjXuAmount').value='-50'">-50</button>
+            <button type="button" class="insp-xu-chip neg" onclick="document.getElementById('inspAdjXuAmount').value='-10'">-10</button>
+            <button type="button" class="insp-xu-chip pos" onclick="document.getElementById('inspAdjXuAmount').value='10'">+10</button>
+            <button type="button" class="insp-xu-chip pos" onclick="document.getElementById('inspAdjXuAmount').value='50'">+50</button>
+            <button type="button" class="insp-xu-chip pos" onclick="document.getElementById('inspAdjXuAmount').value='100'">+100</button>
+          </div>
+          <form class="insp-xu-adjust-grid" onsubmit="event.preventDefault(); window.AdminCoinLedger && window.AdminCoinLedger.submitDrawerAdjustXu('${safeUserIdAttr}');">
+            <input type="number" id="inspAdjXuAmount" class="form-control" step="1" placeholder="+/- Xu" required style="font-weight:700;font-variant-numeric:tabular-nums;">
+            <input type="text" id="inspAdjXuReason" class="form-control" maxlength="250" placeholder="Lý do điều chỉnh (bắt buộc)..." required>
+            <button type="submit" id="inspAdjXuSubmitBtn" class="btn btn-primary" style="height:38px;padding:0 14px;white-space:nowrap;">
+              Áp Dụng
+            </button>
+          </form>
+          <div class="insp-xu-adjust-feedback" id="inspAdjXuFeedback" role="status"></div>
+        </div>
+
+        <!-- Compact CoinLedger Timeline -->
+        <div class="insp-cl-card">
+          <div class="insp-cl-header">
+            <span class="insp-cl-title">
+              <i data-lucide="scroll-text"></i> Lộ Trình Xu (CoinLedger)
+            </span>
+            <span style="font-size: 12px; color: var(--text-muted, #78716c); font-variant-numeric: tabular-nums;">${coinLedger.length} bản ghi gần nhất</span>
+          </div>
+          <div class="insp-cl-list">
+            ${window.AdminCoinLedger && typeof window.AdminCoinLedger.renderUserLedgerHtml === 'function'
+              ? window.AdminCoinLedger.renderUserLedgerHtml(coinLedger)
+              : (coinLedger.length === 0
+                  ? '<div class="insp-cl-empty">Chưa có biến động nào trong Lộ Trình Xu (CoinLedger).</div>'
+                  : coinLedger.map(e => `
+                    <div class="insp-cl-item">
+                      <div class="insp-cl-item-top">
+                        <span class="cl-source-badge cl-tone-slate">${sanitize(e.source || 'system')}</span>
+                        <span class="${(Number(e.delta_xu) || 0) >= 0 ? 'cl-delta-pos' : 'cl-delta-neg'}">${(Number(e.delta_xu) || 0) > 0 ? '+' : ''}${Number(e.delta_xu) || 0} Xu</span>
+                      </div>
+                      ${e.reason ? `<div class="insp-cl-item-reason">${sanitize(e.reason)}</div>` : ''}
+                      <div class="insp-cl-item-meta">
+                        <span>${sanitize(e.created_at ? new Date(e.created_at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '—')}</span>
+                        <span>${(e.balance_before !== undefined && e.balance_after !== undefined) ? `Số dư: ${formatXu(e.balance_before)} → ${formatXu(e.balance_after)}` : ''}</span>
+                      </div>
+                    </div>
+                  `).join(''))}
+          </div>
+        </div>
+
         <div style="background: #ffffff; border: 1px solid #e7e0d3; border-radius: 10px; overflow: hidden; margin-bottom: 14px;">
           <div style="padding: 12px 14px; background: #faf7f2; border-bottom: 1px solid #e7e0d3; display: flex; justify-content: space-between; align-items: center;">
-            <span style="font-size: 13px; font-weight: 700; color: #1c1917;">Sổ Cái Giao Dịch & Biến Động Xu</span>
+            <span style="font-size: 13px; font-weight: 700; color: #1c1917;">Sổ Cái Giao Dịch &amp; Tiêu Xu</span>
             <span style="font-size: 12px; color: #78716c;">${transactions.length} bản ghi</span>
           </div>
 
-          <div style="max-height: 400px; overflow-y: auto;">
+          <div style="max-height: 260px; overflow-y: auto;">
             <table class="ledger-history-table">
               <thead>
                 <tr>
@@ -13257,6 +13318,15 @@
       mergeDynamicFramesMap();
       loadUsers();
       loadUserPageKpis();
+      if (window.AdminCoinLedger && typeof window.AdminCoinLedger.init === 'function') {
+        window.AdminCoinLedger.init();
+      } else if (document.getElementById('usersTabPaneLeaderboard')) {
+        ensureScript('/js/admin/admin-coin-ledger.js?v=20261225ledger1', () => !!window.AdminCoinLedger).then(() => {
+          if (window.AdminCoinLedger && typeof window.AdminCoinLedger.init === 'function') {
+            window.AdminCoinLedger.init();
+          }
+        });
+      }
       const userSearchEl = document.getElementById('userSearchInput');
       if (userSearchEl) {
         userSearchEl.oninput = () => {

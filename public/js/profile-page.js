@@ -607,11 +607,11 @@
 
               <!-- Textarea Box -->
               <div style="background:${isLight ? '#f8fafc' : 'rgba(255,255,255,0.04)'};border:1.5px solid ${isLight ? '#e2e8f0' : 'rgba(255,255,255,0.1)'};border-radius:16px;padding:12px 14px 10px;position:relative;transition:border-color 0.2s ease, box-shadow 0.2s ease;" id="bioTextareaWrap">
-                <textarea id="bioModalInput" maxlength="160" placeholder="Ví dụ: Mê phim hoạt hình Ghibli & anime phép thuật ✨" style="width:100%;border:none !important;outline:none !important;box-shadow:none !important;-webkit-appearance:none;appearance:none;background:transparent !important;color:${isLight ? '#0f172a' : '#ffffff'};font-size:14px;font-family:inherit;line-height:1.5;resize:none;min-height:90px;box-sizing:border-box;display:block;padding:0;margin:0;" oninput="handleBioInput(this)">${currentBio}</textarea>
+                <textarea id="bioModalInput" maxlength="240" placeholder="Ví dụ: Mê phim hoạt hình Ghibli & anime phép thuật ✨" style="width:100%;border:none !important;outline:none !important;box-shadow:none !important;-webkit-appearance:none;appearance:none;background:transparent !important;color:${isLight ? '#0f172a' : '#ffffff'};font-size:14px;font-family:inherit;line-height:1.5;resize:none;min-height:90px;box-sizing:border-box;display:block;padding:0;margin:0;" oninput="handleBioInput(this)">${currentBio}</textarea>
                 
                 <!-- Bottom Toolbar inside input (Char Count) -->
                 <div style="display:flex;align-items:center;justify-content:flex-end;margin-top:8px;padding-top:6px;border-top:1px solid ${isLight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.06)'};">
-                  <span id="bioModalCharCount" style="font-size:11.5px;color:${isLight ? '#94a3b8' : '#64748b'};font-weight:700;letter-spacing:0.3px;">${currentBio.length}/160</span>
+                  <span id="bioModalCharCount" style="font-size:11.5px;color:${isLight ? '#94a3b8' : '#64748b'};font-weight:700;letter-spacing:0.3px;">${currentBio.length}/240</span>
                 </div>
               </div>
 
@@ -658,7 +658,7 @@
           if (!current) {
             input.value = text;
           } else if (!current.includes(text)) {
-            input.value = (current + ' • ' + text).slice(0, 160);
+            input.value = (current + ' • ' + text).slice(0, 240);
           }
           input.focus();
           handleBioInput(input);
@@ -673,7 +673,7 @@
 
         function handleBioInput(el) {
           const countEl = document.getElementById('bioModalCharCount');
-          if (countEl) countEl.textContent = `${el.value.length}/160`;
+          if (countEl) countEl.textContent = `${el.value.length}/240`;
           const saveBtn = document.getElementById('bioModalSaveBtn');
           if (saveBtn) {
             saveBtn.style.opacity = '1';

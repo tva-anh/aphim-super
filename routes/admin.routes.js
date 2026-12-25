@@ -18,8 +18,44 @@ const {
 const { supabase, supabaseAdmin, createStatelessSupabaseClient } = require('../lib/supabase');
 const { isBase64ImageDataUrl, uploadAvatarIfBase64 } = require('../lib/avatarStorage');
 const Gamification = require('../models/Gamification');
+const CoinLedger   = require('../models/CoinLedger');
 const AdminLog     = require('../models/AdminLog');
 const DeletedAccount = require('../models/DeletedAccount');
+const {
+    LEADERBOARD_REWARDS,
+    getVietnamWeekKey,
+    getVietnamMonthKey,
+    recordCoinLedgerEntry
+} = require('../lib/coinLedger.service');
+const { pickDefaultAnimeAvatar, isLegacyDicebearUrl } = require('../lib/defaultAvatars');
+
+const ADMIN_RANKS_DEF = [
+    { minLvl: 1, maxLvl: 5, rank: 'Tân Thủ APhim' },
+    { minLvl: 6, maxLvl: 15, rank: 'Người Khám Phá' },
+    { minLvl: 16, maxLvl: 30, rank: 'Tín Đồ Điện Ảnh' },
+    { minLvl: 31, maxLvl: 50, rank: 'Bậc Thầy Phim Ảnh' },
+    { minLvl: 51, maxLvl: 999, rank: 'Huyền Thoại VIP' }
+];
+const SEASON_KEY_REGEX = /^\d{4}-(W\d{2}|\d{2})$/;
+
+function calcAdminLevel(xp) {
+    let level = 1;
+    let needed = 0;
+    const safeXp = Math.max(0, Number(xp) || 0);
+    while (safeXp >= needed + level * 50) {
+        needed += level * 50;
+        level++;
+    }
+    return level;
+}
+
+function calcAdminRank(level) {
+    return ADMIN_RANKS_DEF.find(r => level >= r.minLvl && level <= r.maxLvl)?.rank || 'Tân Thủ APhim';
+}
+
+function escapeRegexSafe(str) {
+    return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 const framesMap    = require('../public/js/admin/frames-map.json');
 const trendsControl = require('../lib/trendsControl');
 const customStreams = require('../lib/customStreams');
@@ -1134,13 +1170,14 @@ router.get('/users/:id/details', requireAdmin, async (req, res) => {
     try {
         const { id } = req.params;
 
-        // ⚡ Parallelize all 5 independent reads into 1 RTT via Promise.all
+        // ⚡ Parallelize all 6 independent reads into 1 RTT via Promise.all
         const [
             profileRes,
             authUserRes,
             gamif,
             vipSubsRes,
-            txsRes
+            txsRes,
+            coinLedger
         ] = await Promise.all([
             supabaseAdmin
                 .from('profiles')
@@ -1168,7 +1205,8 @@ router.get('/users/:id/details', requireAdmin, async (req, res) => {
                 .eq('user_id', id)
                 .order('created_at', { ascending: false })
                 .limit(500)
-                .then(r => r, () => ({ data: [] }))
+                .then(r => r, () => ({ data: [] })),
+            CoinLedger.find({ user_id: id }).sort({ created_at: -1 }).limit(50).lean().catch(() => [])
         ]);
 
         const profile = profileRes?.data;
@@ -1256,6 +1294,7 @@ router.get('/users/:id/details', requireAdmin, async (req, res) => {
                 history: vipSubs
             },
             transactions: txs.slice(0, 50),
+            coin_ledger: coinLedger || [],
             tvCount,
             tvOnlineCount,
             stats: {
@@ -1833,6 +1872,22 @@ router.post('/users/:id/adjust-xu', requireAdmin, async (req, res) => {
             note: `Điều chỉnh ${parsedAmount > 0 ? '+' : ''}${parsedAmount} Xu. Lý do: ${reason}`, ip: req.ip
         });
 
+        await recordCoinLedgerEntry({
+            user_id: id,
+            user_name: profile.name || '',
+            user_email: profile.email || '',
+            source: 'admin_adjust',
+            delta_xu: newXu - baseXu,
+            delta_xp: 0,
+            balance_before: baseXu,
+            balance_after: newXu,
+            reason: reason || `Admin điều chỉnh ${parsedAmount >= 0 ? '+' : ''}${parsedAmount} Xu`,
+            actor_type: 'admin',
+            actor_id: req.admin.id,
+            actor_name: req.admin.profile?.name || 'Admin',
+            metadata: { requested_amount: parsedAmount }
+        });
+
         invalidateAdminCache('dashboard');
         invalidateAdminCache('users');
         invalidateAdminCache('transactions');
@@ -1872,8 +1927,9 @@ router.put('/users/:id/grant-vip', requireAdmin, async (req, res) => {
         ]);
         if (!profile) return res.status(404).json({ success: false, message: 'Không tìm thấy user.' });
 
+        const vipDays = parseInt(days, 10);
         const expires = new Date();
-        expires.setDate(expires.getDate() + parseInt(days));
+        expires.setDate(expires.getDate() + vipDays);
 
         await Promise.all([
             supabaseAdmin.from('profiles').update({ role: 'vip' }).eq('id', id),
@@ -1884,6 +1940,26 @@ router.put('/users/:id/grant-vip', requireAdmin, async (req, res) => {
                 payment_ref: `ADMIN_GRANT_${Date.now()}`
             })
         ]);
+
+        if (vipDays > 0) {
+            const currentXu = (gamif && typeof gamif.xu === 'number') ? gamif.xu : (Number(profile.xu) || 0);
+            await recordCoinLedgerEntry({
+                user_id: id,
+                user_name: profile.name || '',
+                user_email: profile.email || '',
+                source: 'grant_vip',
+                delta_xu: 0,
+                delta_xp: 0,
+                vip_days: vipDays,
+                balance_before: currentXu,
+                balance_after: currentXu,
+                reason: reason || `Admin cấp ${plan} ${vipDays} ngày`,
+                actor_type: 'admin',
+                actor_id: req.admin.id,
+                actor_name: req.admin.profile?.name || 'Admin',
+                metadata: { plan, expires_at: expires.toISOString() }
+            });
+        }
 
         invalidateAdminAuthCache(id);
         invalidateAdminCache('dashboard');
@@ -1962,11 +2038,15 @@ router.put('/users/:id/full-profile', requireAdmin, async (req, res) => {
             xu, xp, level, streak_current, is_blocked
         } = req.body;
 
-        const [{ data: profile }, authUserRes] = await Promise.all([
+        const [{ data: profile }, authUserRes, existingGamif] = await Promise.all([
             supabaseAdmin.from('profiles').select('*').eq('id', id).single(),
-            supabaseAdmin.auth.admin.getUserById(id).catch(() => ({ data: null }))
+            supabaseAdmin.auth.admin.getUserById(id).catch(() => ({ data: null })),
+            Gamification.findOne({ user_id: id }).lean().catch(() => null)
         ]);
         if (!profile) return res.status(404).json({ success: false, message: 'Không tìm thấy user.' });
+        const baseXuFull = (existingGamif && typeof existingGamif.xu === 'number')
+            ? existingGamif.xu
+            : (Number(profile.xu) || 0);
 
         let resolvedAvatarUrl = avatar_url;
         if (resolvedAvatarUrl && isBase64ImageDataUrl(resolvedAvatarUrl)) {
@@ -2105,6 +2185,26 @@ router.put('/users/:id/full-profile', requireAdmin, async (req, res) => {
             note: 'Admin cập nhật toàn bộ hồ sơ người dùng', ip: req.ip
         });
 
+        if (xu !== undefined && xu !== '') {
+            const targetXuFull = parseInt(xu, 10);
+            if (!Number.isNaN(targetXuFull) && targetXuFull !== baseXuFull) {
+                await recordCoinLedgerEntry({
+                    user_id: id,
+                    user_name: name || profile.name || '',
+                    user_email: profile.email || '',
+                    source: 'admin_gamification',
+                    delta_xu: targetXuFull - baseXuFull,
+                    delta_xp: 0,
+                    balance_before: baseXuFull,
+                    balance_after: targetXuFull,
+                    reason: 'Admin cập nhật toàn bộ hồ sơ',
+                    actor_type: 'admin',
+                    actor_id: req.admin.id,
+                    actor_name: req.admin.profile?.name || 'Admin'
+                });
+            }
+        }
+
         const numXu = (xu !== undefined && xu !== '') ? parseInt(xu, 10) : (typeof updatedGamif?.xu === 'number' ? updatedGamif.xu : profile.xu);
         const coinDiff = (xu !== undefined && xu !== '') ? (parseInt(xu, 10) - (profile.xu || 0)) : undefined;
         emitAdminUserRealtimeUpdate(
@@ -2168,11 +2268,15 @@ router.put('/users/:id/gamification', requireAdmin, async (req, res) => {
         const { id } = req.params;
         const { xu, level, streak_current } = req.body;
 
-        const [{ data: profile }, authUserRes] = await Promise.all([
+        const [{ data: profile }, authUserRes, existingGamifG] = await Promise.all([
             supabaseAdmin.from('profiles').select('*').eq('id', id).single(),
-            supabaseAdmin.auth.admin.getUserById(id).catch(() => ({ data: null }))
+            supabaseAdmin.auth.admin.getUserById(id).catch(() => ({ data: null })),
+            Gamification.findOne({ user_id: id }).lean().catch(() => null)
         ]);
         if (!profile) return res.status(404).json({ success: false, message: 'Không tìm thấy user.' });
+        const baseXuGamif = (existingGamifG && typeof existingGamifG.xu === 'number')
+            ? existingGamifG.xu
+            : (Number(profile.xu) || 0);
 
         const updateData = {};
         if (xu !== undefined) updateData.xu = parseInt(xu, 10);
@@ -2201,6 +2305,26 @@ router.put('/users/:id/gamification', requireAdmin, async (req, res) => {
             after: { xu, level, streak_current },
             note: 'Admin cập nhật gamification', ip: req.ip
         });
+
+        if (xu !== undefined && xu !== '') {
+            const targetXuGamif = parseInt(xu, 10);
+            if (!Number.isNaN(targetXuGamif) && targetXuGamif !== baseXuGamif) {
+                await recordCoinLedgerEntry({
+                    user_id: id,
+                    user_name: profile.name || '',
+                    user_email: profile.email || '',
+                    source: 'admin_gamification',
+                    delta_xu: targetXuGamif - baseXuGamif,
+                    delta_xp: 0,
+                    balance_before: baseXuGamif,
+                    balance_after: targetXuGamif,
+                    reason: 'Admin cập nhật gamification',
+                    actor_type: 'admin',
+                    actor_id: req.admin.id,
+                    actor_name: req.admin.profile?.name || 'Admin'
+                });
+            }
+        }
 
         invalidateAdminCache('dashboard');
         invalidateAdminCache('users');
@@ -4535,6 +4659,581 @@ router.put('/security/reg-abuse/alerts/:id', requireAdmin, async (req, res) => {
         }
         console.error('[Admin RegAntiSpam Update Alert API] Error:', err);
         return res.status(500).json({ success: false, message: msg });
+    }
+});
+
+// ── GET /api/admin/coin-ledger — Sổ cái Xu / XP / VIP bất biến ────────────────
+router.get('/coin-ledger', requireAdmin, async (req, res) => {
+    try {
+        const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 30));
+        const q = String(req.query.q || '').trim().slice(0, 120);
+        const source = String(req.query.source || '').trim();
+        const direction = String(req.query.direction || '').trim().toLowerCase();
+        const userId = String(req.query.user_id || '').trim();
+        const from = String(req.query.from || '').trim();
+        const to = String(req.query.to || '').trim();
+
+        const filter = {};
+        if (userId) filter.user_id = userId;
+        if (source) filter.source = source;
+        if (direction === 'in') {
+            filter.delta_xu = { $gt: 0 };
+        } else if (direction === 'out') {
+            filter.delta_xu = { $lt: 0 };
+        }
+
+        if (from || to) {
+            const dateRange = {};
+            if (from) {
+                const fromDate = new Date(from);
+                if (!Number.isNaN(fromDate.getTime())) dateRange.$gte = fromDate;
+            }
+            if (to) {
+                const toDate = new Date(to);
+                if (!Number.isNaN(toDate.getTime())) {
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+                        toDate.setUTCHours(23, 59, 59, 999);
+                    }
+                    dateRange.$lte = toDate;
+                }
+            }
+            if (Object.keys(dateRange).length > 0) filter.created_at = dateRange;
+        }
+
+        if (q) {
+            const safeRegex = new RegExp(escapeRegexSafe(q), 'i');
+            filter.$or = [
+                { user_name: safeRegex },
+                { user_email: safeRegex },
+                { user_id: safeRegex },
+                { reason: safeRegex },
+                { actor_name: safeRegex },
+                { season_key: safeRegex }
+            ];
+        }
+
+        const skip = (page - 1) * limit;
+        const [items, total, kpiRows] = await Promise.all([
+            CoinLedger.find(filter)
+                .sort({ created_at: -1 })
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+            CoinLedger.countDocuments(filter),
+            CoinLedger.aggregate([
+                { $match: filter },
+                {
+                    $group: {
+                        _id: null,
+                        totalGrantedXu: { $sum: { $cond: [{ $gt: ['$delta_xu', 0] }, '$delta_xu', 0] } },
+                        totalDeductedXu: { $sum: { $cond: [{ $lt: ['$delta_xu', 0] }, { $abs: '$delta_xu' }, 0] } },
+                        totalEntries: { $sum: 1 },
+                        totalChampionsPaid: {
+                            $sum: {
+                                $cond: [{ $in: ['$source', ['leaderboard_weekly', 'leaderboard_monthly']] }, 1, 0]
+                            }
+                        }
+                    }
+                }
+            ]).catch(() => [])
+        ]);
+
+        const kpiDoc = (Array.isArray(kpiRows) && kpiRows[0]) ? kpiRows[0] : {};
+        return res.json({
+            success: true,
+            data: items,
+            kpi: {
+                totalGrantedXu: Number(kpiDoc.totalGrantedXu) || 0,
+                totalDeductedXu: Number(kpiDoc.totalDeductedXu) || 0,
+                totalEntries: Number(kpiDoc.totalEntries) || 0,
+                totalChampionsPaid: Number(kpiDoc.totalChampionsPaid) || 0
+            },
+            pagination: {
+                page,
+                limit,
+                total,
+                pages: Math.max(1, Math.ceil(total / limit))
+            }
+        });
+    } catch (err) {
+        console.error('[Admin CoinLedger] GET error:', err);
+        return res.status(500).json({ success: false, message: 'Lỗi máy chủ khi tải sổ cái Xu.' });
+    }
+});
+
+// ── GET /api/admin/leaderboard — Bảng xếp hạng thật & lịch sử trao thưởng ─────
+router.get('/leaderboard', requireAdmin, async (req, res) => {
+    try {
+        const rawTimeframe = String(req.query.timeframe || 'weekly').trim().toLowerCase();
+        const timeframe = ['weekly', 'monthly', 'all'].includes(rawTimeframe) ? rawTimeframe : 'weekly';
+        const rawSeasonKey = String(req.query.season_key || '').trim();
+        const defaultSeasonKey = timeframe === 'weekly'
+            ? getVietnamWeekKey()
+            : timeframe === 'monthly'
+                ? getVietnamMonthKey()
+                : 'all';
+        const seasonKey = (timeframe !== 'all' && SEASON_KEY_REGEX.test(rawSeasonKey))
+            ? rawSeasonKey
+            : defaultSeasonKey;
+        const rewardConfig = timeframe === 'weekly'
+            ? LEADERBOARD_REWARDS.weekly
+            : timeframe === 'monthly'
+                ? LEADERBOARD_REWARDS.monthly
+                : null;
+
+        const { data: baseProfiles, error: profErr } = await supabaseAdmin
+            .from('profiles')
+            .select('id, name, email, avatar_url, role, xu, xp, level, equipped_frame')
+            .neq('role', 'admin')
+            .order('xp', { ascending: false })
+            .limit(100);
+
+        if (profErr) throw profErr;
+
+        const users = (baseProfiles || []).filter(p => String(p.role || '').toLowerCase() !== 'admin');
+        const userIdSet = new Set(users.map(u => u.id));
+
+        if (timeframe === 'weekly') {
+            const topWeekly = await Gamification.find({ week_key: seasonKey, xp_weekly: { $gt: 0 } })
+                .select('user_id')
+                .sort({ xp_weekly: -1 })
+                .limit(50)
+                .lean()
+                .catch(() => []);
+            const missingIds = topWeekly.map(g => g.user_id).filter(uid => uid && !userIdSet.has(uid));
+            if (missingIds.length > 0) {
+                const { data: extraProfs } = await supabaseAdmin
+                    .from('profiles')
+                    .select('id, name, email, avatar_url, role, xu, xp, level, equipped_frame')
+                    .in('id', missingIds);
+                for (const ep of (extraProfs || [])) {
+                    if (ep && String(ep.role || '').toLowerCase() !== 'admin' && !userIdSet.has(ep.id)) {
+                        users.push(ep);
+                        userIdSet.add(ep.id);
+                    }
+                }
+            }
+        } else if (timeframe === 'monthly') {
+            const topMonthly = await Gamification.find({ month_key: seasonKey, xp_monthly: { $gt: 0 } })
+                .select('user_id')
+                .sort({ xp_monthly: -1 })
+                .limit(50)
+                .lean()
+                .catch(() => []);
+            const missingIds = topMonthly.map(g => g.user_id).filter(uid => uid && !userIdSet.has(uid));
+            if (missingIds.length > 0) {
+                const { data: extraProfs } = await supabaseAdmin
+                    .from('profiles')
+                    .select('id, name, email, avatar_url, role, xu, xp, level, equipped_frame')
+                    .in('id', missingIds);
+                for (const ep of (extraProfs || [])) {
+                    if (ep && String(ep.role || '').toLowerCase() !== 'admin' && !userIdSet.has(ep.id)) {
+                        users.push(ep);
+                        userIdSet.add(ep.id);
+                    }
+                }
+            }
+        }
+
+        const candidateIds = users.map(u => u.id);
+        const WatchHistory = require('../models/WatchHistory');
+
+        const [gamifs, histories, seasonAwards, awardedHistory] = await Promise.all([
+            candidateIds.length > 0
+                ? Gamification.find({ user_id: { $in: candidateIds } })
+                    .select('user_id xu xp xp_weekly week_key xp_monthly month_key level streak_current gender')
+                    .lean()
+                    .catch(() => [])
+                : Promise.resolve([]),
+            candidateIds.length > 0
+                ? WatchHistory.find({ user_id: { $in: candidateIds } })
+                    .select('user_id history.progress_seconds')
+                    .lean()
+                    .catch(() => [])
+                : Promise.resolve([]),
+            rewardConfig
+                ? CoinLedger.find({ season_key: seasonKey, source: rewardConfig.source }).lean().catch(() => [])
+                : Promise.resolve([]),
+            CoinLedger.find({ source: { $in: ['leaderboard_weekly', 'leaderboard_monthly'] } })
+                .sort({ created_at: -1 })
+                .limit(30)
+                .lean()
+                .catch(() => [])
+        ]);
+
+        const gamifMap = new Map();
+        (gamifs || []).forEach(g => gamifMap.set(g.user_id, g));
+
+        const historyMap = new Map();
+        (histories || []).forEach(h => {
+            let totalSeconds = 0;
+            (h.history || []).forEach(item => {
+                totalSeconds += (Number(item?.progress_seconds) || 0);
+            });
+            historyMap.set(h.user_id, Math.round(totalSeconds / 3600));
+        });
+
+        const awardByUserMap = new Map();
+        (seasonAwards || []).forEach(aw => {
+            if (aw?.user_id) awardByUserMap.set(aw.user_id, aw);
+        });
+
+        const list = users.map(p => {
+            const g = gamifMap.get(p.id) || {};
+            const xpTotal = (g.xp !== undefined && g.xp !== null) ? Math.max(g.xp, p.xp || 0) : (p.xp || 0);
+            const weeklyXp = g.week_key === seasonKey ? (Number(g.xp_weekly) || 0) : 0;
+            const monthlyXp = g.month_key === seasonKey ? (Number(g.xp_monthly) || 0) : 0;
+            const xp = timeframe === 'weekly'
+                ? weeklyXp
+                : timeframe === 'monthly'
+                    ? monthlyXp
+                    : xpTotal;
+            const hours = historyMap.get(p.id) || Math.max(0, Math.round(xpTotal / 35));
+            const computedLevel = calcAdminLevel(xpTotal);
+            const level = Math.max(Number(p.level) || 1, Number(g.level) || 1, computedLevel);
+            const rankTitle = calcAdminRank(level);
+            const streak = Number(g.streak_current) || 0;
+            const xu = (typeof g.xu === 'number') ? g.xu : (Number(p.xu) || 0);
+            const name = p.name || 'Thành viên APhim';
+            const rawAva = p.avatar_url || '';
+            const avatar = (rawAva && !isLegacyDicebearUrl(rawAva))
+                ? rawAva
+                : pickDefaultAnimeAvatar(p.id || name, g.gender || '');
+            const awardDoc = awardByUserMap.get(p.id) || null;
+
+            return {
+                id: p.id,
+                name,
+                email: p.email || '',
+                avatar,
+                xp,
+                xpTotal,
+                hours,
+                level,
+                rankTitle,
+                streak,
+                xu,
+                awarded: Boolean(awardDoc),
+                awardedInfo: awardDoc
+                    ? {
+                        _id: awardDoc._id,
+                        rank: awardDoc.rank,
+                        delta_xu: awardDoc.delta_xu,
+                        vip_days: awardDoc.vip_days,
+                        season_key: awardDoc.season_key,
+                        actor_name: awardDoc.actor_name,
+                        reason: awardDoc.reason,
+                        created_at: awardDoc.created_at
+                    }
+                    : null
+            };
+        });
+
+        list.sort((a, b) => (b.xp - a.xp) || (b.xpTotal - a.xpTotal));
+        const items = list.slice(0, 20).map((item, idx) => ({
+            position: idx + 1,
+            ...item
+        }));
+
+        const hasSeasonalData = timeframe === 'all'
+            ? items.length > 0
+            : list.some(item => item.xp > 0);
+
+        return res.json({
+            success: true,
+            data: {
+                timeframe,
+                seasonKey,
+                rewardConfig,
+                hasSeasonalData,
+                items,
+                awardedHistory
+            }
+        });
+    } catch (err) {
+        console.error('[Admin Leaderboard] GET error:', err);
+        return res.status(500).json({ success: false, message: 'Lỗi máy chủ khi tải bảng xếp hạng.' });
+    }
+});
+
+// ── POST /api/admin/leaderboard/award — Trao thưởng BXH chống trùng tuyệt đối ──
+router.post('/leaderboard/award', requireAdmin, async (req, res) => {
+    try {
+        const {
+            timeframe,
+            season_key,
+            user_id,
+            rank = 1,
+            xu_amount,
+            vip_days,
+            note = ''
+        } = req.body || {};
+
+        const cleanTimeframe = String(timeframe || '').trim().toLowerCase();
+        if (cleanTimeframe !== 'weekly' && cleanTimeframe !== 'monthly') {
+            return res.status(400).json({
+                success: false,
+                message: 'Timeframe không hợp lệ (chỉ chấp nhận weekly hoặc monthly).'
+            });
+        }
+
+        const rewardConfig = LEADERBOARD_REWARDS[cleanTimeframe];
+        const cleanSeasonKey = String(season_key || '').trim() || (
+            cleanTimeframe === 'weekly' ? getVietnamWeekKey() : getVietnamMonthKey()
+        );
+        if (!SEASON_KEY_REGEX.test(cleanSeasonKey)) {
+            return res.status(400).json({
+                success: false,
+                message: 'season_key không hợp lệ (định dạng chuẩn: YYYY-Www hoặc YYYY-MM).'
+            });
+        }
+
+        const targetUserId = String(user_id || '').trim();
+        if (!targetUserId) {
+            return res.status(400).json({ success: false, message: 'Thiếu user_id người nhận thưởng.' });
+        }
+
+        const parsedRank = Number(rank);
+        if (!Number.isInteger(parsedRank) || ![1, 2, 3].includes(parsedRank)) {
+            return res.status(400).json({ success: false, message: 'Hạng trao thưởng chỉ chấp nhận 1, 2 hoặc 3.' });
+        }
+
+        const parsedXu = (xu_amount === undefined || xu_amount === null || xu_amount === '')
+            ? rewardConfig.xu
+            : Number(xu_amount);
+        if (!Number.isInteger(parsedXu) || parsedXu < 0 || parsedXu > 50000) {
+            return res.status(400).json({ success: false, message: 'xu_amount phải là số nguyên từ 0 đến 50000.' });
+        }
+
+        const parsedVipDays = (vip_days === undefined || vip_days === null || vip_days === '')
+            ? rewardConfig.vipDays
+            : Number(vip_days);
+        if (!Number.isInteger(parsedVipDays) || parsedVipDays < 0 || parsedVipDays > 365) {
+            return res.status(400).json({ success: false, message: 'vip_days phải là số nguyên từ 0 đến 365.' });
+        }
+
+        const cleanNote = String(note || '').trim().slice(0, 300);
+        const actor = getAdminRequestActor(req);
+
+        // Chốt chống trùng bước 1
+        const existingAward = await CoinLedger.findOne({
+            season_key: cleanSeasonKey,
+            source: rewardConfig.source,
+            rank: parsedRank
+        }).lean();
+        if (existingAward) {
+            return res.status(409).json({
+                success: false,
+                message: `Hạng #${parsedRank} mùa ${cleanSeasonKey} đã được trao thưởng trước đó!`
+            });
+        }
+
+        const [{ data: profile }, existingGamif] = await Promise.all([
+            supabaseAdmin.from('profiles').select('*').eq('id', targetUserId).maybeSingle(),
+            Gamification.findOne({ user_id: targetUserId }).lean().catch(() => null)
+        ]);
+        if (!profile) {
+            return res.status(404).json({ success: false, message: 'Không tìm thấy hồ sơ thành viên nhận thưởng.' });
+        }
+
+        const balanceBefore = (existingGamif && typeof existingGamif.xu === 'number')
+            ? existingGamif.xu
+            : (Number(profile.xu) || 0);
+        const expectedBalanceAfter = balanceBefore + parsedXu;
+        const awardReason = cleanNote || `Trao thưởng ${rewardConfig.label} Hạng #${parsedRank} (${cleanSeasonKey})`;
+
+        // Khóa nguyên tử bằng unique index: ghi sổ cái TRƯỚC khi cộng Xu / cấp VIP
+        const ledgerResult = await recordCoinLedgerEntry({
+            user_id: targetUserId,
+            user_name: profile.name || '',
+            user_email: profile.email || '',
+            source: rewardConfig.source,
+            delta_xu: parsedXu,
+            delta_xp: 0,
+            vip_days: parsedVipDays,
+            balance_before: balanceBefore,
+            balance_after: expectedBalanceAfter,
+            season_key: cleanSeasonKey,
+            rank: parsedRank,
+            reason: awardReason,
+            actor_type: 'admin',
+            actor_id: actor.adminId,
+            actor_name: actor.adminName,
+            metadata: {
+                timeframe: cleanTimeframe,
+                label: rewardConfig.label,
+                note: cleanNote
+            }
+        });
+
+        if (!ledgerResult.ok) {
+            if (ledgerResult.duplicate) {
+                return res.status(409).json({
+                    success: false,
+                    message: `Hạng #${parsedRank} mùa ${cleanSeasonKey} đã được trao thưởng trước đó!`
+                });
+            }
+            return res.status(500).json({
+                success: false,
+                message: 'Không thể khởi tạo bút toán sổ cái trao thưởng.'
+            });
+        }
+
+        const ledgerDoc = ledgerResult.doc;
+        const nowIso = new Date().toISOString();
+        const isTargetAdmin = String(profile.role || '').trim().toLowerCase() === 'admin';
+        let updatedGamif = existingGamif;
+        let newXu = balanceBefore;
+        let vipExpiresIso = null;
+        let gamifIncremented = false;
+
+        try {
+            if (parsedXu > 0) {
+                updatedGamif = await Gamification.findOneAndUpdate(
+                    { user_id: targetUserId },
+                    {
+                        $inc: { xu: parsedXu, xu_lifetime: parsedXu },
+                        $set: { updated_at: new Date(nowIso) }
+                    },
+                    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+                ).lean();
+                gamifIncremented = true;
+                newXu = (updatedGamif && typeof updatedGamif.xu === 'number')
+                    ? updatedGamif.xu
+                    : expectedBalanceAfter;
+            }
+
+            const profilePatch = { xu: newXu, updated_at: nowIso };
+            if (parsedVipDays > 0 && !isTargetAdmin) {
+                profilePatch.role = 'vip';
+            }
+            const { error: profUpdateErr } = await supabaseAdmin
+                .from('profiles')
+                .update(profilePatch)
+                .eq('id', targetUserId);
+            if (profUpdateErr) throw profUpdateErr;
+
+            if (parsedVipDays > 0) {
+                const expires = new Date();
+                expires.setDate(expires.getDate() + parsedVipDays);
+                vipExpiresIso = expires.toISOString();
+                const { error: vipInsertErr } = await supabaseAdmin
+                    .from('vip_subscriptions')
+                    .insert({
+                        user_id: targetUserId,
+                        plan: 'PREMIUM',
+                        status: 'active',
+                        started_at: nowIso,
+                        expires_at: vipExpiresIso,
+                        payment_ref: `LEADERBOARD_${cleanTimeframe.toUpperCase()}_${cleanSeasonKey}_R${parsedRank}_${Date.now()}`
+                    });
+                if (vipInsertErr) throw vipInsertErr;
+            }
+        } catch (mutationErr) {
+            if (gamifIncremented && parsedXu > 0) {
+                await Gamification.updateOne(
+                    { user_id: targetUserId },
+                    { $inc: { xu: -parsedXu, xu_lifetime: -parsedXu } }
+                ).catch(() => {});
+            }
+            await CoinLedger.deleteOne({ _id: ledgerDoc._id }).catch(() => {});
+            throw mutationErr;
+        }
+
+        const resolvedRole = (parsedVipDays > 0 && !isTargetAdmin) ? 'vip' : (profile.role || 'user');
+
+        invalidateAdminAuthCache(targetUserId);
+        invalidateAdminCache('dashboard');
+        invalidateAdminCache('users');
+        invalidateAdminCache('transactions');
+        invalidateAdminCache('admin_logs');
+        invalidateUserSyncCaches(targetUserId);
+        if (typeof global.invalidatePaymentCache === 'function') {
+            global.invalidatePaymentCache(targetUserId);
+        }
+
+        logAuditNonBlocking(AdminLog, {
+            admin_id: actor.adminId,
+            admin_name: actor.adminName,
+            action: 'leaderboard_award',
+            target_type: 'user',
+            target_id: targetUserId,
+            target_name: profile.name || '',
+            before: { xu: balanceBefore, role: profile.role },
+            after: {
+                xu: newXu,
+                delta_xu: parsedXu,
+                vip_days: parsedVipDays,
+                vip_expires: vipExpiresIso,
+                timeframe: cleanTimeframe,
+                season_key: cleanSeasonKey,
+                rank: parsedRank
+            },
+            note: awardReason,
+            ip: actor.ip
+        });
+
+        emitAdminUserRealtimeUpdate(
+            targetUserId,
+            { ...profile, xu: newXu, role: resolvedRole },
+            updatedGamif,
+            null,
+            {
+                type: 'leaderboard_award',
+                xu: newXu,
+                coins: newXu,
+                coinDiff: parsedXu,
+                role: resolvedRole,
+                ...(vipExpiresIso ? { vip_expires: vipExpiresIso } : {}),
+                message: `Chúc mừng! Bạn đã nhận thưởng ${rewardConfig.label} Hạng #${parsedRank} (${cleanSeasonKey}): +${parsedXu} Xu${parsedVipDays > 0 ? ` và +${parsedVipDays} ngày VIP` : ''}!`
+            }
+        );
+
+        try {
+            const UserNotification = require('../models/UserNotification');
+            const rewardParts = [];
+            if (parsedXu > 0) rewardParts.push(`+${parsedXu.toLocaleString('vi-VN')} Xu`);
+            if (parsedVipDays > 0) rewardParts.push(`+${parsedVipDays} ngày VIP`);
+            const rewardText = rewardParts.join(' & ') || 'vinh danh bảng xếp hạng';
+            const newNotif = {
+                id: `lb_award_${cleanSeasonKey}_${parsedRank}_${Date.now()}`,
+                title: `Vinh Danh ${rewardConfig.label} • Hạng #${parsedRank}`,
+                message: `Ban Quản Trị đã trao thưởng ${rewardText} cho thành tích Hạng #${parsedRank} mùa ${cleanSeasonKey}.`,
+                detail: `${awardReason}${vipExpiresIso ? ` • Hạn VIP mới: ${new Date(vipExpiresIso).toLocaleDateString('vi-VN')}` : ''}`,
+                type: 'reward',
+                badge_label: `Hạng #${parsedRank}`,
+                amount: parsedXu,
+                cta_label: 'Xem bảng xếp hạng',
+                link: '/profile?tab=leaderboard',
+                createdAt: nowIso,
+                read: false,
+                isRead: false
+            };
+            const io = req.app.get('io');
+            UserNotification.findOneAndUpdate(
+                { user_id: targetUserId },
+                { $push: { notifications: { $each: [newNotif], $position: 0, $slice: 100 } } },
+                { upsert: true }
+            ).then(() => {
+                if (io) io.to(`user:${targetUserId}`).emit('NEW_NOTIFICATION', newNotif);
+            }).catch((nErr) => {
+                console.warn('[Admin Leaderboard Award] UserNotification error:', nErr.message);
+            });
+        } catch (_) {}
+
+        return res.json({
+            success: true,
+            message: `Đã trao thưởng Hạng #${parsedRank} (${rewardConfig.label} • ${cleanSeasonKey}) cho ${profile.name || 'thành viên'}!`,
+            data: {
+                ledgerEntry: ledgerDoc,
+                new_xu: newXu,
+                vip_expires: vipExpiresIso
+            }
+        });
+    } catch (err) {
+        console.error('[Admin Leaderboard Award] POST error:', err);
+        return res.status(500).json({ success: false, message: 'Lỗi máy chủ khi trao thưởng bảng xếp hạng.' });
     }
 });
 

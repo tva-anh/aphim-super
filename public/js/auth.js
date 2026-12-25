@@ -172,7 +172,11 @@ class AuthService {
             const shouldForce = awayMs >= 20000 || (Date.now() - lastSync) >= 20000;
             if (shouldForce) {
                 if (this.isTokenExpiringSoon() && this.getRefreshToken() && !this._isDemoSession(this.getToken(), this.currentUser)) {
-                    this.refreshToken().then(() => this.syncProfile(true));
+                    this.refreshToken().then((refreshed) => {
+                        if (refreshed === true || !this._tokenExpired) {
+                            this.syncProfile(true);
+                        }
+                    });
                 } else {
                     this.syncProfile(true);
                 }
@@ -618,16 +622,10 @@ class AuthService {
                     return Array.from(map.values()).slice(0, 100);
                 };
 
-                // Merged Watch History
+                // Merged Watch History (kept locally; MongoDB /api/history is SSOT — avoid pushing watchHistory back into /auth/profile user_metadata)
                 const localHistStr = localStorage.getItem('cinestream_watch_history');
                 const localHist = localHistStr ? JSON.parse(localHistStr) : [];
-                const srvSlugs = new Set((serverUser.watchHistory || []).map(h => h && h.slug));
-                const newLocalMovies = localHist.filter(h => h && h.slug && !srvSlugs.has(h.slug));
                 const mergedHist = mergeHistory(localHist, serverUser.watchHistory);
-                if (newLocalMovies.length > 0) {
-                    pushPayload.watchHistory = mergedHist;
-                    needPush = true;
-                }
                 serverUser.watchHistory = mergedHist;
 
                 // Merged Favorites
@@ -1478,8 +1476,31 @@ class AuthService {
                     };
                 }
 
+                const contentType = (response.headers.get('content-type') || '').toLowerCase();
+                const isJson = contentType.includes('application/json');
+
+                if (!response.ok && !isJson) {
+                    let msg;
+                    if (response.status === 400 || response.status === 431) {
+                        msg = 'Phiên đăng nhập quá lớn hoặc lỗi header (' + response.status + '). Vui lòng đăng xuất rồi đăng nhập lại!';
+                    } else if (response.status === 413) {
+                        msg = 'Dữ liệu gửi lên vượt quá dung lượng cho phép (413).';
+                    } else {
+                        msg = 'Máy chủ tạm gián đoạn (' + response.status + '). Vui lòng thử lại sau ít phút.';
+                    }
+                    return {
+                        success: false,
+                        user: this.currentUser,
+                        tokenExpired: false,
+                        savedLocalOnly: false,
+                        message: msg
+                    };
+                }
+
                 let data = {};
-                try { data = await response.json(); } catch (e) { data = {}; }
+                if (isJson) {
+                    try { data = await response.json(); } catch (e) { data = {}; }
+                }
 
                 if (response.ok && data.success) {
                     this._tokenExpired = false;
@@ -1797,10 +1818,8 @@ class AuthService {
                     }
 
                     const rememberMe = this.getRememberMe();
+                    // Không gắn Authorization header vào /auth/refresh (endpoint chỉ đọc refresh_token trong body, tránh lỗi 400 header quá lớn)
                     const headers = { 'Content-Type': 'application/json' };
-                    if (currentToken && !this._isDemoSession(currentToken, user)) {
-                        headers['Authorization'] = `Bearer ${currentToken}`;
-                    }
 
                     console.log('🔄 Refreshing Supabase session token...');
 
@@ -1810,9 +1829,26 @@ class AuthService {
                         body: JSON.stringify({ refresh_token: refreshTokenVal, rememberMe })
                     });
 
-                    if (response.status === 401 || response.status === 400) {
-                        console.warn('⚠️ Refresh token expired or invalid');
+                    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+                    const isJson = contentType.includes('application/json');
+                    let data = null;
+
+                    if (response.status === 401) {
+                        console.warn('⚠️ Refresh token expired or invalid (401)');
                         this._markTokenExpired('refresh_401');
+                        return false;
+                    }
+
+                    if (response.status === 400) {
+                        if (isJson) {
+                            try { data = await response.json(); } catch (e) { data = null; }
+                            if (data && data.success === false) {
+                                console.warn('⚠️ Refresh token expired or invalid (400 JSON)');
+                                this._markTokenExpired('refresh_401');
+                                return false;
+                            }
+                        }
+                        console.warn('⚠️ Token refresh received HTTP 400 non-JSON/proxy response; session not marked expired');
                         return false;
                     }
 
@@ -1821,7 +1857,7 @@ class AuthService {
                         return false;
                     }
 
-                    const data = await response.json();
+                    data = await response.json();
 
                     if (data && data.success && data.token) {
                         this._tokenExpired = false;

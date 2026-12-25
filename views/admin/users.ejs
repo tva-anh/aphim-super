@@ -1,5 +1,5 @@
 <%- include('partials/head', { title: 'Quản Lý Thành Viên & Xu/XP', activePage: 'users' }) %>
-<link rel="stylesheet" href="/css/admin-users.css?v=20261205admin2">
+<link rel="stylesheet" href="/css/admin-users.css?v=20261225ledger1">
 
 <div class="admin-wrapper">
   <!-- Sidebar Navigation -->
@@ -28,173 +28,496 @@
         </div>
       </div>
 
-      <!-- Quick KPI Strip with Modern Color Block Accents -->
-      <div class="kpi-mini-grid">
-        <div class="kpi-mini-card color-tile-primary">
-          <div class="color-indicator-bar bar-indigo"></div>
-          <div class="mini-content">
-            <div class="mini-label">TỔNG THÀNH VIÊN</div>
-            <div class="mini-val-row">
-              <div class="mini-value" id="kpiTotalUsers">Đang tải...</div>
-              <span class="color-badge badge-indigo">PROFILES</span>
-            </div>
-          </div>
-        </div>
-        <div class="kpi-mini-card color-tile-gold">
-          <div class="color-indicator-bar bar-amber"></div>
-          <div class="mini-content">
-            <div class="mini-label">TỔNG XU LƯU THÔNG</div>
-            <div class="mini-val-row">
-              <div class="mini-value" id="kpiTotalXu">Đang tải...</div>
-              <span class="color-badge badge-amber">GAMIFICATION</span>
-            </div>
-          </div>
-        </div>
-        <div class="kpi-mini-card color-tile-emerald">
-          <div class="color-indicator-bar bar-emerald"></div>
-          <div class="mini-content">
-            <div class="mini-label">USER MỚI HÔM NAY</div>
-            <div class="mini-val-row">
-              <div class="mini-value" id="kpiNewUsers">Đang tải...</div>
-              <span class="color-badge badge-emerald">24H QUA</span>
-            </div>
-          </div>
-        </div>
-        <div class="kpi-mini-card color-tile-pink">
-          <div class="color-indicator-bar bar-rose"></div>
-          <div class="mini-content">
-            <div class="mini-label">GÓI VIP ĐANG HOẠT ĐỘNG</div>
-            <div class="mini-val-row">
-              <div class="mini-value" id="kpiVipActive">Đang tải...</div>
-              <span class="color-badge badge-rose">ACTIVE</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Quick Filter Chips Ribbon (Modern Colored Blocks) -->
-      <div class="quick-filter-ribbon" id="userQuickChips">
-        <button type="button" class="q-chip active" data-chip="all" onclick="AdminCore.applyUserQuickChip('all', this)">
-          <span class="chip-dot dot-slate"></span> Tất cả
-        </button>
-        <button type="button" class="q-chip" data-chip="vip_active" onclick="AdminCore.applyUserQuickChip('vip_active', this)">
-          <span class="chip-dot dot-purple"></span> VIP Đang Hoạt Động
-        </button>
-        <button type="button" class="q-chip" data-chip="xu_rich" onclick="AdminCore.applyUserQuickChip('xu_rich', this)">
-          <span class="chip-dot dot-amber"></span> Đại Gia Xu (≥500 Xu)
-        </button>
-        <button type="button" class="q-chip" data-chip="has_frame" onclick="AdminCore.applyUserQuickChip('has_frame', this)">
-          <span class="chip-dot dot-cyan"></span> Đang Đeo Khung Avatar
-        </button>
-        <button type="button" class="q-chip" data-chip="streak_high" onclick="AdminCore.applyUserQuickChip('streak_high', this)">
-          <span class="chip-dot dot-emerald"></span> Streak 7 Ngày Max
-        </button>
-        <button type="button" class="q-chip" data-chip="blocked" onclick="AdminCore.applyUserQuickChip('blocked', this)">
-          <span class="chip-dot dot-rose"></span> Tài Khoản Bị Khóa
-        </button>
-      </div>
-
-      <!-- Search & Advanced Filters (Clean Modern Controls) -->
-      <div class="glass-card filter-ribbon-card">
-        <div class="filter-row filter-row-multi">
-          <div class="search-input-wrap" style="flex: 1.6; min-width: 220px;">
-            <input type="text" id="userSearchInput" class="form-control filter-input" placeholder="Tìm theo tên, email, ID hoặc số điện thoại...">
-          </div>
-
-          <select id="userRoleFilter" class="form-control filter-select">
-            <option value="">Tất cả phân quyền</option>
-            <option value="admin">Quản Trị Viên (Admin)</option>
-            <option value="mod">Kiểm Duyệt Viên (Mod)</option>
-            <option value="vip">Thành Viên VIP</option>
-            <option value="member">Thành Viên Thường</option>
-          </select>
-
-          <select id="userXuTierFilter" class="form-control filter-select">
-            <option value="">Mức Xu (Tất cả)</option>
-            <option value="high">Đại Gia (≥ 500 Xu)</option>
-            <option value="mid">Tầm Trung (100 - 499 Xu)</option>
-            <option value="low">Tân Thủ (< 100 Xu)</option>
-            <option value="zero">Hết Xu (0 Xu)</option>
-          </select>
-
-          <select id="userFrameFilter" class="form-control filter-select">
-            <option value="">Khung Avatar (Tất cả)</option>
-            <option value="equipped">Đang Mang Khung Đẹp</option>
-            <option value="none">Khung Mặc Định / Trống</option>
-          </select>
-
-          <select id="userSortFilter" class="form-control filter-select">
-            <option value="newest">Sắp xếp: Mới nhất</option>
-            <option value="xu_desc">Xu nhiều nhất</option>
-            <option value="level_desc">Level cao nhất</option>
-            <option value="oldest">Cũ nhất (Đầu tiên)</option>
-          </select>
-
-          <select id="userStatusFilter" class="form-control filter-select">
-            <option value="">Trạng thái: Tất cả</option>
-            <option value="active">Đang Hoạt Động</option>
-            <option value="banned">Bị Khóa / Cấm</option>
-          </select>
-
-          <button class="btn btn-secondary btn-reset-filter" onclick="AdminCore.resetUserFilters()">
-            Đặt Lại
+      <!-- 3-Tab Suite Switcher -->
+      <nav class="u-tab-bar" aria-label="Phân khu quản lý thành viên và Xu">
+        <div class="u-tab-list" role="tablist">
+          <button type="button" role="tab" aria-selected="true" class="u-tab-btn active" id="uTabBtn_members" data-u-tab="members" onclick="window.AdminCoinLedger && window.AdminCoinLedger.switchTab('members')">
+            <i data-lucide="users"></i>
+            <span>Danh Sách Thành Viên</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" class="u-tab-btn" id="uTabBtn_leaderboard" data-u-tab="leaderboard" onclick="window.AdminCoinLedger && window.AdminCoinLedger.switchTab('leaderboard')">
+            <i data-lucide="trophy"></i>
+            <span>Bảng Vàng &amp; Trao Thưởng</span>
+            <span class="u-tab-badge" id="uTabBadgeLeaderboard">Top 20</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" class="u-tab-btn" id="uTabBtn_ledger" data-u-tab="ledger" onclick="window.AdminCoinLedger && window.AdminCoinLedger.switchTab('ledger')">
+            <i data-lucide="scroll-text"></i>
+            <span>Sổ Cái Lộ Trình Xu</span>
+            <span class="u-tab-badge" id="uTabBadgeLedger">0</span>
           </button>
         </div>
-      </div>
+      </nav>
 
-      <!-- Master Users Table -->
-      <div class="glass-card table-wrapper-card">
-        <div class="table-responsive">
-          <table class="data-table" id="usersMasterTable">
-            <thead>
-              <tr>
-                <th>Thành Viên</th>
-                <th>Phân Quyền / VIP</th>
-                <th class="num-col">Số Dư Xu</th>
-                <th class="num-col">Cấp Độ / XP</th>
-                <th>Khung Avatar</th>
-                <th class="num-col">Streak 7 Ngày</th>
-                <th>Trạng Thái</th>
-                <th class="num-col">Ngày Tham Gia</th>
-                <th style="text-align: right;">Hành Động</th>
-              </tr>
-            </thead>
-            <tbody id="usersTableBody">
-              <% for (let i = 0; i < 6; i++) { %>
-              <tr class="skeleton-row">
-                <td>
-                  <div style="display:flex;align-items:center;gap:10px;">
-                    <span class="skeleton-circle"></span>
-                    <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
-                      <span class="skeleton-bar lg"></span>
-                      <span class="skeleton-bar sm"></span>
+      <!-- ================================================================
+           TAB 1: DANH SÁCH THÀNH VIÊN (Giữ nguyên toàn bộ luồng hiện có)
+           ================================================================ -->
+      <section class="u-tab-pane active" id="usersTabPaneMembers" role="tabpanel" data-u-pane="members" aria-labelledby="uTabBtn_members">
+        <!-- Quick KPI Strip with Modern Color Block Accents -->
+        <div class="kpi-mini-grid">
+          <div class="kpi-mini-card color-tile-primary">
+            <div class="color-indicator-bar bar-indigo"></div>
+            <div class="mini-content">
+              <div class="mini-label">TỔNG THÀNH VIÊN</div>
+              <div class="mini-val-row">
+                <div class="mini-value" id="kpiTotalUsers">Đang tải...</div>
+                <span class="color-badge badge-indigo">PROFILES</span>
+              </div>
+            </div>
+          </div>
+          <div class="kpi-mini-card color-tile-gold">
+            <div class="color-indicator-bar bar-amber"></div>
+            <div class="mini-content">
+              <div class="mini-label">TỔNG XU LƯU THÔNG</div>
+              <div class="mini-val-row">
+                <div class="mini-value" id="kpiTotalXu">Đang tải...</div>
+                <span class="color-badge badge-amber">GAMIFICATION</span>
+              </div>
+            </div>
+          </div>
+          <div class="kpi-mini-card color-tile-emerald">
+            <div class="color-indicator-bar bar-emerald"></div>
+            <div class="mini-content">
+              <div class="mini-label">USER MỚI HÔM NAY</div>
+              <div class="mini-val-row">
+                <div class="mini-value" id="kpiNewUsers">Đang tải...</div>
+                <span class="color-badge badge-emerald">24H QUA</span>
+              </div>
+            </div>
+          </div>
+          <div class="kpi-mini-card color-tile-pink">
+            <div class="color-indicator-bar bar-rose"></div>
+            <div class="mini-content">
+              <div class="mini-label">GÓI VIP ĐANG HOẠT ĐỘNG</div>
+              <div class="mini-val-row">
+                <div class="mini-value" id="kpiVipActive">Đang tải...</div>
+                <span class="color-badge badge-rose">ACTIVE</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Filter Chips Ribbon (Modern Colored Blocks) -->
+        <div class="quick-filter-ribbon" id="userQuickChips">
+          <button type="button" class="q-chip active" data-chip="all" onclick="AdminCore.applyUserQuickChip('all', this)">
+            <span class="chip-dot dot-slate"></span> Tất cả
+          </button>
+          <button type="button" class="q-chip" data-chip="vip_active" onclick="AdminCore.applyUserQuickChip('vip_active', this)">
+            <span class="chip-dot dot-purple"></span> VIP Đang Hoạt Động
+          </button>
+          <button type="button" class="q-chip" data-chip="xu_rich" onclick="AdminCore.applyUserQuickChip('xu_rich', this)">
+            <span class="chip-dot dot-amber"></span> Đại Gia Xu (≥500 Xu)
+          </button>
+          <button type="button" class="q-chip" data-chip="has_frame" onclick="AdminCore.applyUserQuickChip('has_frame', this)">
+            <span class="chip-dot dot-cyan"></span> Đang Đeo Khung Avatar
+          </button>
+          <button type="button" class="q-chip" data-chip="streak_high" onclick="AdminCore.applyUserQuickChip('streak_high', this)">
+            <span class="chip-dot dot-emerald"></span> Streak 7 Ngày Max
+          </button>
+          <button type="button" class="q-chip" data-chip="blocked" onclick="AdminCore.applyUserQuickChip('blocked', this)">
+            <span class="chip-dot dot-rose"></span> Tài Khoản Bị Khóa
+          </button>
+        </div>
+
+        <!-- Search & Advanced Filters (Clean Modern Controls) -->
+        <div class="glass-card filter-ribbon-card">
+          <div class="filter-row filter-row-multi">
+            <div class="search-input-wrap" style="flex: 1.6; min-width: 220px;">
+              <input type="text" id="userSearchInput" class="form-control filter-input" placeholder="Tìm theo tên, email, ID hoặc số điện thoại...">
+            </div>
+
+            <select id="userRoleFilter" class="form-control filter-select">
+              <option value="">Tất cả phân quyền</option>
+              <option value="admin">Quản Trị Viên (Admin)</option>
+              <option value="mod">Kiểm Duyệt Viên (Mod)</option>
+              <option value="vip">Thành Viên VIP</option>
+              <option value="member">Thành Viên Thường</option>
+            </select>
+
+            <select id="userXuTierFilter" class="form-control filter-select">
+              <option value="">Mức Xu (Tất cả)</option>
+              <option value="high">Đại Gia (≥ 500 Xu)</option>
+              <option value="mid">Tầm Trung (100 - 499 Xu)</option>
+              <option value="low">Tân Thủ (< 100 Xu)</option>
+              <option value="zero">Hết Xu (0 Xu)</option>
+            </select>
+
+            <select id="userFrameFilter" class="form-control filter-select">
+              <option value="">Khung Avatar (Tất cả)</option>
+              <option value="equipped">Đang Mang Khung Đẹp</option>
+              <option value="none">Khung Mặc Định / Trống</option>
+            </select>
+
+            <select id="userSortFilter" class="form-control filter-select">
+              <option value="newest">Sắp xếp: Mới nhất</option>
+              <option value="xu_desc">Xu nhiều nhất</option>
+              <option value="level_desc">Level cao nhất</option>
+              <option value="oldest">Cũ nhất (Đầu tiên)</option>
+            </select>
+
+            <select id="userStatusFilter" class="form-control filter-select">
+              <option value="">Trạng thái: Tất cả</option>
+              <option value="active">Đang Hoạt Động</option>
+              <option value="banned">Bị Khóa / Cấm</option>
+            </select>
+
+            <button class="btn btn-secondary btn-reset-filter" onclick="AdminCore.resetUserFilters()">
+              Đặt Lại
+            </button>
+          </div>
+        </div>
+
+        <!-- Master Users Table -->
+        <div class="glass-card table-wrapper-card">
+          <div class="table-responsive">
+            <table class="data-table" id="usersMasterTable">
+              <thead>
+                <tr>
+                  <th>Thành Viên</th>
+                  <th>Phân Quyền / VIP</th>
+                  <th class="num-col">Số Dư Xu</th>
+                  <th class="num-col">Cấp Độ / XP</th>
+                  <th>Khung Avatar</th>
+                  <th class="num-col">Streak 7 Ngày</th>
+                  <th>Trạng Thái</th>
+                  <th class="num-col">Ngày Tham Gia</th>
+                  <th style="text-align: right;">Hành Động</th>
+                </tr>
+              </thead>
+              <tbody id="usersTableBody">
+                <% for (let i = 0; i < 6; i++) { %>
+                <tr class="skeleton-row">
+                  <td>
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <span class="skeleton-circle"></span>
+                      <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+                        <span class="skeleton-bar lg"></span>
+                        <span class="skeleton-bar sm"></span>
+                      </div>
                     </div>
-                  </div>
-                </td>
-                <td><span class="skeleton-bar sm"></span></td>
-                <td class="num-col"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>
-                <td class="num-col"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>
-                <td><span class="skeleton-bar md"></span></td>
-                <td class="num-col"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>
-                <td><span class="skeleton-bar sm"></span></td>
-                <td class="num-col"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>
-                <td style="text-align: right;"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>
-              </tr>
-              <% } %>
-            </tbody>
-          </table>
+                  </td>
+                  <td><span class="skeleton-bar sm"></span></td>
+                  <td class="num-col"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>
+                  <td class="num-col"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>
+                  <td><span class="skeleton-bar md"></span></td>
+                  <td class="num-col"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>
+                  <td><span class="skeleton-bar sm"></span></td>
+                  <td class="num-col"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>
+                  <td style="text-align: right;"><span class="skeleton-bar sm" style="margin-left:auto;"></span></td>
+                </tr>
+                <% } %>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Table Pagination -->
+          <div class="table-pagination users-pagination-footer" id="usersPaginationBar">
+            <div class="pagination-info" id="usersPaginationInfo">
+              Đang tải dữ liệu thành viên...
+            </div>
+            <div class="pagination-controls" id="usersPaginationControls">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           TAB 2: BẢNG VÀNG & TRAO THƯỞNG
+           ================================================================ -->
+      <section class="u-tab-pane" id="usersTabPaneLeaderboard" role="tabpanel" data-u-pane="leaderboard" aria-labelledby="uTabBtn_leaderboard">
+        <!-- Toolbar -->
+        <div class="glass-card lb-toolbar-card">
+          <div class="lb-toolbar-left">
+            <div class="lb-tf-group" role="group" aria-label="Chọn chu kỳ bảng vàng">
+              <button type="button" class="lb-tf-btn active" data-lb-tf="weekly" onclick="window.AdminCoinLedger && window.AdminCoinLedger.setLeaderboardTf('weekly')">
+                Tuần này
+              </button>
+              <button type="button" class="lb-tf-btn" data-lb-tf="monthly" onclick="window.AdminCoinLedger && window.AdminCoinLedger.setLeaderboardTf('monthly')">
+                Tháng này
+              </button>
+              <button type="button" class="lb-tf-btn" data-lb-tf="all" onclick="window.AdminCoinLedger && window.AdminCoinLedger.setLeaderboardTf('all')">
+                Mọi thời đại
+              </button>
+            </div>
+
+            <div class="lb-season-meta">
+              <span class="lb-season-pill">
+                <i data-lucide="calendar"></i>
+                Mùa: <code id="lbSeasonKeyBadge">—</code>
+              </span>
+              <span class="lb-reward-pill" id="lbRewardConfigBadge" style="display:none;">
+                <i data-lucide="gift"></i>
+                <span id="lbRewardConfigText">Thưởng #1: —</span>
+              </span>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-outline" id="btnLbRefresh" onclick="window.AdminCoinLedger && window.AdminCoinLedger.loadLeaderboard(true)">
+            <i data-lucide="refresh-cw"></i> Làm Mới
+          </button>
         </div>
 
-        <!-- Table Pagination -->
-        <div class="table-pagination users-pagination-footer" id="usersPaginationBar">
-          <div class="pagination-info" id="usersPaginationInfo">
-            Đang tải dữ liệu thành viên...
+        <!-- Notice when seasonal XP has not started yet -->
+        <div class="lb-notice-banner" id="lbNoSeasonalBanner" style="display:none;">
+          <i data-lucide="info"></i>
+          <span>Chưa có XP phát sinh trong mùa này — điểm XP mùa mới bắt đầu tính sau bản cập nhật.</span>
+        </div>
+
+        <!-- Top 20 Table -->
+        <div class="glass-card lb-table-card">
+          <div class="lb-section-header">
+            <h2 class="lb-section-title">
+              <i data-lucide="trophy"></i>
+              <span id="lbBoardHeading">Bảng Vàng Top 20 — Tuần này</span>
+            </h2>
+            <span class="lb-section-sub" id="lbBoardSub">Nhấp tên thành viên để mở hồ sơ chi tiết</span>
           </div>
-          <div class="pagination-controls" id="usersPaginationControls">
+
+          <div class="table-responsive">
+            <table class="data-table" id="lbRankingTable">
+              <thead>
+                <tr>
+                  <th>Hạng</th>
+                  <th>Thành Viên</th>
+                  <th class="num-col">XP Mùa / Tổng</th>
+                  <th class="num-col">Giờ Xem &amp; Streak</th>
+                  <th class="num-col">Xu Hiện Có</th>
+                  <th style="text-align: right;">Trạng Thái / Trao Thưởng</th>
+                </tr>
+              </thead>
+              <tbody id="lbTableBody">
+                <tr>
+                  <td colspan="6" class="text-center" style="padding: 28px; color: var(--text-muted);">
+                    Chọn tab để tải Bảng Vàng...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
-      </div>
+
+        <!-- Awarded Champions History -->
+        <div class="glass-card lb-table-card" style="margin-bottom: 0;">
+          <div class="lb-section-header">
+            <h2 class="lb-section-title">
+              <i data-lucide="history"></i>
+              Lịch Sử Đã Trao Quán Quân
+            </h2>
+            <span class="lb-section-sub" id="lbHistoryCount">0 lượt trao thưởng</span>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table" id="lbHistoryTable">
+              <thead>
+                <tr>
+                  <th>Thời Gian</th>
+                  <th>Thành Viên</th>
+                  <th>Mùa / Hạng</th>
+                  <th class="num-col">Phần Thưởng</th>
+                  <th>Ghi Chú</th>
+                  <th>Người Trao</th>
+                </tr>
+              </thead>
+              <tbody id="lbHistoryBody">
+                <tr>
+                  <td colspan="6" class="text-center" style="padding: 24px; color: var(--text-muted);">
+                    Chưa có lịch sử trao thưởng.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           TAB 3: SỔ CÁI LỘ TRÌNH XU (CoinLedger)
+           ================================================================ -->
+      <section class="u-tab-pane" id="usersTabPaneLedger" role="tabpanel" data-u-pane="ledger" aria-labelledby="uTabBtn_ledger">
+        <!-- 4 KPI Mini-Cards -->
+        <div class="kpi-mini-grid">
+          <div class="kpi-mini-card color-tile-emerald">
+            <div class="color-indicator-bar bar-emerald"></div>
+            <div class="mini-content">
+              <div class="mini-label">TỔNG XU ĐÃ CỘNG</div>
+              <div class="mini-val-row">
+                <div class="mini-value" id="clKpiGrantedXu">0 Xu</div>
+                <span class="color-badge badge-emerald">+ CREDIT</span>
+              </div>
+            </div>
+          </div>
+          <div class="kpi-mini-card color-tile-pink">
+            <div class="color-indicator-bar bar-rose"></div>
+            <div class="mini-content">
+              <div class="mini-label">TỔNG XU ĐÃ TRỪ</div>
+              <div class="mini-val-row">
+                <div class="mini-value" id="clKpiDeductedXu">0 Xu</div>
+                <span class="color-badge badge-rose">- DEBIT</span>
+              </div>
+            </div>
+          </div>
+          <div class="kpi-mini-card color-tile-primary">
+            <div class="color-indicator-bar bar-indigo"></div>
+            <div class="mini-content">
+              <div class="mini-label">TỔNG GIAO DỊCH</div>
+              <div class="mini-val-row">
+                <div class="mini-value" id="clKpiTotalEntries">0</div>
+                <span class="color-badge badge-indigo">LEDGER</span>
+              </div>
+            </div>
+          </div>
+          <div class="kpi-mini-card color-tile-gold">
+            <div class="color-indicator-bar bar-amber"></div>
+            <div class="mini-content">
+              <div class="mini-label">LƯỢT TRAO QUÁN QUÂN</div>
+              <div class="mini-val-row">
+                <div class="mini-value" id="clKpiChampionsPaid">0</div>
+                <span class="color-badge badge-amber">CHAMPIONS</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="glass-card cl-filter-card">
+          <div class="cl-filter-grid">
+            <input type="text" id="clSearchInput" class="form-control filter-input" placeholder="Tìm theo tên, email, user_id hoặc lý do...">
+
+            <select id="clSourceFilter" class="form-control filter-select" aria-label="Lọc theo nguồn biến động">
+              <option value="">Tất cả nguồn</option>
+              <option value="claim_streak">Điểm danh</option>
+              <option value="mission_claim">Nhiệm vụ</option>
+              <option value="watch_reward">Xem phim</option>
+              <option value="achievement">Thành tựu</option>
+              <option value="leaderboard_weekly">Quán Quân Tuần</option>
+              <option value="leaderboard_monthly">Quán Quân Tháng</option>
+              <option value="shop_purchase">Mua Shop</option>
+              <option value="redeem_vip">Đổi VIP</option>
+              <option value="xu_topup">Nạp Xu</option>
+              <option value="admin_adjust">Admin cộng/trừ</option>
+              <option value="admin_gamification">Admin sửa hồ sơ</option>
+              <option value="grant_vip">Cấp VIP</option>
+              <option value="system">Hệ thống</option>
+            </select>
+
+            <select id="clDirectionFilter" class="form-control filter-select" aria-label="Lọc theo chiều biến động">
+              <option value="">Tất cả chiều (+/-)</option>
+              <option value="in">Chỉ cộng (+)</option>
+              <option value="out">Chỉ trừ (-)</option>
+            </select>
+
+            <div class="cl-date-group">
+              <input type="date" id="clFromDate" class="form-control" title="Từ ngày" aria-label="Từ ngày">
+              <span class="cl-date-sep">→</span>
+              <input type="date" id="clToDate" class="form-control" title="Đến ngày" aria-label="Đến ngày">
+            </div>
+
+            <div class="cl-filter-actions">
+              <button type="button" class="btn btn-secondary btn-reset-filter" onclick="window.AdminCoinLedger && window.AdminCoinLedger.resetLedgerFilters()">
+                Đặt Lại
+              </button>
+              <button type="button" class="btn btn-outline" id="btnClExportCsv" onclick="window.AdminCoinLedger && window.AdminCoinLedger.exportLedgerCsv()">
+                <i data-lucide="download"></i> Xuất CSV
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ledger Table -->
+        <div class="glass-card cl-table-card">
+          <div class="table-responsive">
+            <table class="data-table" id="clLedgerTable">
+              <thead>
+                <tr>
+                  <th>Thời Gian</th>
+                  <th>Thành Viên</th>
+                  <th>Nguồn</th>
+                  <th class="num-col">±Xu</th>
+                  <th class="num-col">±XP</th>
+                  <th class="num-col">VIP</th>
+                  <th class="num-col">Số Dư (Trước → Sau)</th>
+                  <th>Lý Do / Mùa</th>
+                  <th>Người Thực Hiện</th>
+                </tr>
+              </thead>
+              <tbody id="clTableBody">
+                <tr>
+                  <td colspan="9" class="text-center" style="padding: 28px; color: var(--text-muted);">
+                    Chọn tab để tải Sổ Cái Lộ Trình Xu...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Pagination matching existing users-pagination-footer -->
+          <div class="table-pagination users-pagination-footer" id="clPaginationBar">
+            <div class="pagination-info" id="clPaginationInfo">
+              Chưa tải dữ liệu sổ cái.
+            </div>
+            <div class="pagination-controls" id="clPaginationControls">
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
+  </div>
+</div>
+
+<!-- Award Confirmation Modal (Direct child of <body> for PJAX modal sync) -->
+<div class="admin-modal-backdrop" id="lbAwardModal" role="dialog" aria-modal="true" aria-labelledby="lbAwardModalTitle">
+  <div class="admin-modal-light lb-modal-box">
+    <div class="admin-modal-header">
+      <div style="display:flex;align-items:center;gap:9px;">
+        <i data-lucide="trophy" style="color:#d97706;"></i>
+        <h3 id="lbAwardModalTitle" style="font-size:15.5px;font-weight:800;margin:0;">Xác Nhận Trao Thưởng Bảng Vàng</h3>
+      </div>
+      <button type="button" class="drawer-close-btn" aria-label="Đóng hộp thoại" onclick="window.AdminCoinLedger && window.AdminCoinLedger.closeAwardModal()">
+        <i data-lucide="x"></i>
+      </button>
+    </div>
+
+    <form id="lbAwardForm" onsubmit="event.preventDefault(); window.AdminCoinLedger && window.AdminCoinLedger.submitAward();">
+      <div class="admin-modal-body">
+        <div class="lb-modal-user-preview">
+          <img id="lbAwardAvatar" class="lb-avatar" src="https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=100&auto=format&fit=crop&q=80" alt="Avatar">
+          <div class="lb-modal-user-meta">
+            <div class="lb-modal-user-name" id="lbAwardUserName">—</div>
+            <div class="lb-modal-user-sub" id="lbAwardUserMeta">—</div>
+          </div>
+          <span class="lb-rank-badge lb-rank-1" id="lbAwardRankBadge">#1</span>
+        </div>
+
+        <div class="lb-modal-grid">
+          <div>
+            <label class="form-label" for="lbAwardXuInput" style="font-size:12px;font-weight:700;">Số Xu Trao Thưởng</label>
+            <input type="number" id="lbAwardXuInput" class="form-control" min="0" max="1000000" step="1" required>
+            <div class="lb-modal-hint">Có thể điều chỉnh trước khi trao.</div>
+          </div>
+          <div>
+            <label class="form-label" for="lbAwardVipInput" style="font-size:12px;font-weight:700;">Số Ngày VIP Tặng</label>
+            <input type="number" id="lbAwardVipInput" class="form-control" min="0" max="3650" step="1" required>
+            <div class="lb-modal-hint">Để 0 nếu chỉ thưởng Xu.</div>
+          </div>
+        </div>
+
+        <div>
+          <label class="form-label" for="lbAwardNoteInput" style="font-size:12px;font-weight:700;">Ghi Chú / Lời Chúc</label>
+          <textarea id="lbAwardNoteInput" class="form-control" rows="2" maxlength="300" placeholder="VD: Quán Quân Tuần — cảm ơn bạn đã đồng hành cùng APhim!"></textarea>
+        </div>
+
+        <div class="lb-modal-alert" id="lbAwardError" role="alert"></div>
+      </div>
+
+      <div class="admin-modal-footer">
+        <button type="button" class="btn btn-outline" onclick="window.AdminCoinLedger && window.AdminCoinLedger.closeAwardModal()">
+          Hủy
+        </button>
+        <button type="submit" class="lb-btn-award" id="lbAwardSubmitBtn" style="height:36px;padding:0 16px;">
+          <i data-lucide="award"></i>
+          <span>Xác Nhận Trao Thưởng</span>
+        </button>
+      </div>
+    </form>
   </div>
 </div>
 
@@ -202,4 +525,5 @@
 <%- include('partials/drawer') %>
 <%- include('partials/cmd_palette') %>
 <%- include('partials/lock_modal') %>
+<script src="/js/admin/admin-coin-ledger.js?v=20261225ledger1" defer></script>
 <%- include('partials/scripts') %>

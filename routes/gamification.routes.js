@@ -7,6 +7,14 @@ const router = express.Router();
 const { requireAuth } = require('../middleware/auth.middleware');
 const { supabaseAdmin } = require('../lib/supabase');
 const Gamification = require('../models/Gamification');
+const CoinLedger = require('../models/CoinLedger');
+const {
+    LEADERBOARD_REWARDS,
+    getVietnamWeekKey,
+    getVietnamMonthKey,
+    buildSeasonalXpUpdate,
+    recordCoinLedgerEntry
+} = require('../lib/coinLedger.service');
 
 // Config chuẩn
 const STREAK_REWARDS = [
@@ -167,6 +175,7 @@ router.post('/claim-streak', requireAuth, async (req, res) => {
 
         const newLevel = calcLevel(gamif.xp + reward.xp);
         const newRank = calcRank(newLevel);
+        const seasonal = buildSeasonalXpUpdate(gamif, reward.xp);
 
         // Atomic update: chỉ update khi streak_last_claimed CHƯA phải là today
         const updatedGamif = await Gamification.findOneAndUpdate(
@@ -177,12 +186,14 @@ router.post('/claim-streak', requireAuth, async (req, res) => {
                     streak_last_claimed: today,
                     streak_longest: Math.max(gamif.streak_longest || 0, newStreak),
                     level: newLevel,
-                    rank: newRank
+                    rank: newRank,
+                    ...seasonal.$set
                 },
                 $inc: {
                     xu: reward.xu,
                     xp: reward.xp,
-                    xu_lifetime: reward.xu
+                    xu_lifetime: reward.xu,
+                    ...seasonal.$inc
                 }
             },
             { returnDocument: 'after' }
@@ -205,6 +216,22 @@ router.post('/claim-streak', requireAuth, async (req, res) => {
         if (achNeedSave) {
             await updatedGamif.save();
         }
+
+        await recordCoinLedgerEntry({
+            user_id: userId,
+            user_name: req.user?.profile?.name || '',
+            user_email: req.user?.email || '',
+            source: 'claim_streak',
+            delta_xu: reward.xu,
+            delta_xp: reward.xp,
+            balance_before: updatedGamif.xu - reward.xu,
+            balance_after: updatedGamif.xu,
+            reason: `Điểm danh Ngày ${newStreak}/7`,
+            actor_type: 'user',
+            actor_id: userId,
+            actor_name: req.user?.profile?.name || '',
+            metadata: { streak: newStreak, luckyTicket: reward.luckyTicket || 0 }
+        });
 
         await syncToProfile(userId, updatedGamif.xu, updatedGamif.xp);
         syncUserCachesAndRealtime(userId, {
@@ -278,14 +305,45 @@ router.post('/mission/claim', requireAuth, async (req, res) => {
         if (!mission.completed) return res.status(400).json({ success: false, message: 'Nhiệm vụ chưa hoàn thành.' });
         if (mission.claimed) return res.status(400).json({ success: false, message: 'Đã nhận thưởng rồi!' });
 
+        const xuBefore = Number(gamif.xu) || 0;
+        const curWeekKey = getVietnamWeekKey();
+        const curMonthKey = getVietnamMonthKey();
+
         mission.claimed = true;
         gamif.xu += def.xu;
         gamif.xp += def.xp;
         gamif.xu_lifetime += def.xu;
+        if (gamif.week_key === curWeekKey) {
+            gamif.xp_weekly = (Number(gamif.xp_weekly) || 0) + def.xp;
+        } else {
+            gamif.week_key = curWeekKey;
+            gamif.xp_weekly = def.xp;
+        }
+        if (gamif.month_key === curMonthKey) {
+            gamif.xp_monthly = (Number(gamif.xp_monthly) || 0) + def.xp;
+        } else {
+            gamif.month_key = curMonthKey;
+            gamif.xp_monthly = def.xp;
+        }
         gamif.level = calcLevel(gamif.xp);
         gamif.rank = calcRank(gamif.level);
 
         await gamif.save();
+        await recordCoinLedgerEntry({
+            user_id: userId,
+            user_name: req.user?.profile?.name || '',
+            user_email: req.user?.email || '',
+            source: 'mission_claim',
+            delta_xu: def.xu,
+            delta_xp: def.xp,
+            balance_before: xuBefore,
+            balance_after: gamif.xu,
+            reason: `Nhận thưởng nhiệm vụ: ${def.title}`,
+            actor_type: 'user',
+            actor_id: userId,
+            actor_name: req.user?.profile?.name || '',
+            metadata: { mission_id: def.id }
+        });
         await syncToProfile(userId, gamif.xu, gamif.xp);
         syncUserCachesAndRealtime(userId, {
             type: 'gamification_updated',
@@ -372,6 +430,23 @@ router.post('/redeem-vip', requireAuth, async (req, res) => {
             transfer_content: `Dùng ${pack.xuCost} Xu đổi ${pack.title}`
         });
 
+        await recordCoinLedgerEntry({
+            user_id: userId,
+            user_name: req.user?.profile?.name || '',
+            user_email: req.user?.email || '',
+            source: 'redeem_vip',
+            delta_xu: -pack.xuCost,
+            delta_xp: 0,
+            vip_days: pack.days,
+            balance_before: updatedGamif.xu + pack.xuCost,
+            balance_after: updatedGamif.xu,
+            reason: `Dùng ${pack.xuCost} Xu đổi ${pack.title}`,
+            actor_type: 'user',
+            actor_id: userId,
+            actor_name: req.user?.profile?.name || '',
+            metadata: { days: pack.days, title: pack.title, vip_expires: expiresAt.toISOString() }
+        });
+
         try {
             const paymentRoutes = require('./payment.routes');
             if (paymentRoutes && typeof paymentRoutes.invalidatePaymentCache === 'function') {
@@ -439,8 +514,17 @@ async function _resolveLbAuthMeta(userId) {
 
 router.get('/leaderboard', async (req, res) => {
     try {
-        const timeframe = req.query.timeframe || 'weekly';
+        const rawTimeframe = String(req.query.timeframe || 'weekly').trim().toLowerCase();
+        const timeframe = ['weekly', 'monthly', 'all'].includes(rawTimeframe) ? rawTimeframe : 'weekly';
         const currentUserId = req.query.userId || (req.user ? req.user.id : null);
+        const curWeekKey = getVietnamWeekKey();
+        const curMonthKey = getVietnamMonthKey();
+        const seasonKey = timeframe === 'weekly' ? curWeekKey : timeframe === 'monthly' ? curMonthKey : 'all';
+        const rewardConfig = timeframe === 'weekly'
+            ? LEADERBOARD_REWARDS.weekly
+            : timeframe === 'monthly'
+                ? LEADERBOARD_REWARDS.monthly
+                : null;
 
         // Lấy danh sách thành viên thực tế từ Supabase profiles
         const { data: profiles, error } = await supabaseAdmin
@@ -456,21 +540,72 @@ router.get('/leaderboard', async (req, res) => {
 
         // Lọc bỏ tài khoản role admin để bảng xếp hạng thuần người dùng thực
         const regularUsers = (profiles || []).filter(p => p.role !== 'admin');
+        const profileIdSet = new Set(regularUsers.map(p => p.id));
+
+        // Bổ sung user có điểm XP tuần/tháng cao nhưng chưa nằm trong Top 50 tổng
+        let seasonalGamifs = [];
+        if (timeframe === 'weekly') {
+            seasonalGamifs = await Gamification.find({ week_key: curWeekKey, xp_weekly: { $gt: 0 } })
+                .sort({ xp_weekly: -1 })
+                .limit(50)
+                .lean()
+                .catch(() => []);
+        } else if (timeframe === 'monthly') {
+            seasonalGamifs = await Gamification.find({ month_key: curMonthKey, xp_monthly: { $gt: 0 } })
+                .sort({ xp_monthly: -1 })
+                .limit(50)
+                .lean()
+                .catch(() => []);
+        }
+        const extraIds = seasonalGamifs
+            .map(g => g.user_id)
+            .filter(uid => uid && !profileIdSet.has(uid));
+        if (extraIds.length > 0) {
+            try {
+                const { data: extraProfiles } = await supabaseAdmin
+                    .from('profiles')
+                    .select('*')
+                    .in('id', extraIds);
+                for (const ep of (extraProfiles || [])) {
+                    if (ep && ep.role !== 'admin' && !profileIdSet.has(ep.id)) {
+                        regularUsers.push(ep);
+                        profileIdSet.add(ep.id);
+                    }
+                }
+            } catch (e) {
+                console.warn('[Leaderboard] extra seasonal profiles warn:', e.message);
+            }
+        }
+
         const userIds = regularUsers.map(p => p.id);
 
         let gamifs = [];
         let histories = [];
+        let seasonRewardedDoc = null;
         try {
-            gamifs = await Gamification.find({ user_id: { $in: userIds } });
+            const [gRes, hRes, rewardedRes] = await Promise.all([
+                Gamification.find({ user_id: { $in: userIds } }).catch((e) => {
+                    console.warn('[Leaderboard] Gamification find warn:', e.message);
+                    return [];
+                }),
+                (async () => {
+                    try {
+                        const WatchHistory = require('../models/WatchHistory');
+                        return await WatchHistory.find({ user_id: { $in: userIds } });
+                    } catch (e) {
+                        console.warn('[Leaderboard] WatchHistory find warn:', e.message);
+                        return [];
+                    }
+                })(),
+                rewardConfig
+                    ? CoinLedger.exists({ season_key: seasonKey, source: rewardConfig.source, rank: 1 }).catch(() => null)
+                    : Promise.resolve(null)
+            ]);
+            gamifs = gRes || [];
+            histories = hRes || [];
+            seasonRewardedDoc = rewardedRes;
         } catch (e) {
-            console.warn('[Leaderboard] Gamification find warn:', e.message);
-        }
-
-        try {
-            const WatchHistory = require('../models/WatchHistory');
-            histories = await WatchHistory.find({ user_id: { $in: userIds } });
-        } catch (e) {
-            console.warn('[Leaderboard] WatchHistory find warn:', e.message);
+            console.warn('[Leaderboard] Parallel enrichment warn:', e.message);
         }
 
         const gamifMap = new Map();
@@ -488,6 +623,13 @@ router.get('/leaderboard', async (req, res) => {
         let fullList = regularUsers.map(p => {
             const g = gamifMap.get(p.id) || {};
             const realXP = (g.xp !== undefined && g.xp !== null) ? Math.max(g.xp, p.xp || 0) : (p.xp || 0);
+            const weeklyXP = g.week_key === curWeekKey ? (Number(g.xp_weekly) || 0) : 0;
+            const monthlyXP = g.month_key === curMonthKey ? (Number(g.xp_monthly) || 0) : 0;
+            const displayXP = timeframe === 'weekly'
+                ? weeklyXP
+                : timeframe === 'monthly'
+                    ? monthlyXP
+                    : realXP;
             const watchHours = historyMap.get(p.id) || Math.max(0, Math.round(realXP / 35));
             const streak = g.streak_current || 1;
             const computedLevel = calcLevel(realXP);
@@ -528,7 +670,8 @@ router.get('/leaderboard', async (req, res) => {
                 id: p.id,
                 name,
                 avatar,
-                xp: realXP,
+                xp: displayXP,
+                xpTotal: realXP,
                 hours: watchHours,
                 rank,
                 level,
@@ -545,11 +688,15 @@ router.get('/leaderboard', async (req, res) => {
             };
         });
 
-        // Sắp xếp giảm dần theo điểm kinh nghiệm thực tế
-        fullList.sort((a, b) => b.xp - a.xp);
+        // Sắp xếp giảm dần theo XP mùa (tie-break bằng tổng XP trọn đời)
+        fullList.sort((a, b) => (b.xp - a.xp) || (b.xpTotal - a.xpTotal));
         fullList.forEach((item, index) => {
             item.position = index + 1;
         });
+
+        const hasSeasonalData = timeframe === 'all'
+            ? fullList.length > 0
+            : fullList.some(item => item.xp > 0);
 
         // Enrich Top 10 với màu tên, danh hiệu, icon & giới tính từ auth metadata CHỈ khi MongoDB Gamification chưa có dữ liệu live
         const top10 = fullList.slice(0, 10);
@@ -595,6 +742,10 @@ router.get('/leaderboard', async (req, res) => {
             success: true,
             data: {
                 timeframe,
+                seasonKey,
+                hasSeasonalData,
+                rewardConfig,
+                seasonRewarded: Boolean(seasonRewardedDoc),
                 top3,
                 rest,
                 myRank: myRankItem ? myRankItem.position : (fullList.length ? fullList.length + 1 : 1),

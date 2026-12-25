@@ -10,6 +10,7 @@ const { requireAdmin } = require('../middleware/adminAuth.middleware');
 const { supabaseAdmin } = require('../lib/supabase');
 const Gamification = require('../models/Gamification');
 const AdminLog     = require('../models/AdminLog');
+const { recordCoinLedgerEntry } = require('../lib/coinLedger.service');
 
 const PAYMENT_CACHE_TTL_MS = 20 * 1000;
 const PAYMENT_CACHE_STALE_MS = 120 * 1000;
@@ -286,15 +287,46 @@ router.put('/:id/confirm', requireAdmin, async (req, res) => {
                         { $inc: { xu: tx.xu_amount, xu_lifetime: tx.xu_amount }, $set: { updated_at: new Date(nowIso) } },
                         { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
                     ).lean();
+                    let balanceBefore = null;
+                    let balanceAfter = null;
                     if (updatedGamif && updatedGamif.xu !== undefined) {
                         updatedXuValue = updatedGamif.xu;
+                        balanceAfter = Number(updatedGamif.xu);
+                        balanceBefore = balanceAfter - Number(tx.xu_amount);
                         await supabaseAdmin.from('profiles').update({ xu: updatedGamif.xu, updated_at: nowIso }).eq('id', tx.user_id);
                     } else {
                         const { data: prof } = await supabaseAdmin.from('profiles').select('xu').eq('id', tx.user_id).single();
-                        const newXu = (prof?.xu || 0) + tx.xu_amount;
+                        balanceBefore = Number(prof?.xu || 0);
+                        const newXu = balanceBefore + Number(tx.xu_amount);
                         updatedXuValue = newXu;
+                        balanceAfter = newXu;
                         await supabaseAdmin.from('profiles').update({ xu: newXu, updated_at: nowIso }).eq('id', tx.user_id);
                     }
+                    const { data: profMeta } = await supabaseAdmin
+                        .from('profiles')
+                        .select('name, email')
+                        .eq('id', tx.user_id)
+                        .maybeSingle();
+                    await recordCoinLedgerEntry({
+                        user_id: tx.user_id,
+                        user_name: profMeta?.name || '',
+                        user_email: profMeta?.email || '',
+                        source: 'xu_topup',
+                        delta_xu: Number(tx.xu_amount),
+                        delta_xp: 0,
+                        balance_before: balanceBefore,
+                        balance_after: balanceAfter,
+                        reason: note || tx.transfer_content || `Nạp +${tx.xu_amount} Xu (${tx.plan_code || 'TOPUP'})`,
+                        actor_type: 'admin',
+                        actor_id: req.admin?.id || '',
+                        actor_name: req.admin?.profile?.name || 'Admin',
+                        metadata: {
+                            tx_id: id,
+                            plan_code: tx.plan_code || '',
+                            amount_vnd: Number(tx.amount_vnd) || 0,
+                            transfer_content: tx.transfer_content || ''
+                        }
+                    });
                 })()
             );
         }

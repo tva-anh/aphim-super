@@ -24,6 +24,10 @@ const GamificationSchema = new mongoose.Schema({
     xu:               { type: Number, default: 20, min: 0 },
     xu_lifetime:      { type: Number, default: 20 },  // tổng xu kiếm được
     xp:               { type: Number, default: 100, min: 0 },
+    xp_weekly:        { type: Number, default: 0, min: 0 },
+    week_key:         { type: String, default: '' },
+    xp_monthly:       { type: Number, default: 0, min: 0 },
+    month_key:        { type: String, default: '' },
     level:            { type: Number, default: 1, min: 1 },
     rank:             { type: String, default: 'Tân Thủ APhim' },
 
