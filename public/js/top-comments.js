@@ -1521,23 +1521,25 @@
             ].join('|');
         };
         let lastOwnProfileSig = getOwnProfileSig();
-        const rerenderOwnComments = () => {
-            if (state.hubData && Array.isArray(state.hubData.recentComments)) {
-                renderRecentComments(state.hubData.recentComments);
-            }
-        };
-        window.addEventListener('userProfileUpdated', rerenderOwnComments);
-        window.addEventListener('auth:profileSynced', rerenderOwnComments);
-        window.addEventListener('ap:user-updated', () => {
-            rerenderOwnComments();
-            const nextSig = getOwnProfileSig();
-            if (nextSig !== lastOwnProfileSig) {
+        let ownProfileDebounceTimer = 0;
+        const scheduleOwnProfileSync = (allowServerSync) => {
+            if (ownProfileDebounceTimer) window.clearTimeout(ownProfileDebounceTimer);
+            ownProfileDebounceTimer = window.setTimeout(() => {
+                ownProfileDebounceTimer = 0;
+                const nextSig = getOwnProfileSig();
+                if (nextSig === lastOwnProfileSig) return;
                 lastOwnProfileSig = nextSig;
-                if (state.hubLoaded) {
+                if (state.hubData && Array.isArray(state.hubData.recentComments)) {
+                    renderRecentComments(state.hubData.recentComments);
+                }
+                if (allowServerSync && state.hubLoaded) {
                     scheduleSilentSync(350, true);
                 }
-            }
-        });
+            }, 80);
+        };
+        window.addEventListener('userProfileUpdated', () => scheduleOwnProfileSync(false));
+        window.addEventListener('auth:profileSynced', () => scheduleOwnProfileSync(false));
+        window.addEventListener('ap:user-updated', () => scheduleOwnProfileSync(true));
 
         measureAndUpdate();
     }

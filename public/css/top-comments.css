@@ -570,6 +570,7 @@ html.light-mode .tc-carousel-track:not(.is-dragging):not(.is-smooth-dragging) .t
     overflow: visible;
     padding: 0;
     margin: 2px;
+    contain: layout style;
 }
 
 .tc-avatar {
@@ -638,7 +639,9 @@ html.light-mode .tc-carousel-track:not(.is-dragging):not(.is-smooth-dragging) .t
     position: absolute;
     top: 50%;
     left: 50%;
-    transform: translate(-50%, -50%);
+    transform: translate3d(-50%, -50%, 0);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
     width: 128%;
     height: 128%;
     max-width: none;
@@ -2179,6 +2182,10 @@ html.light-mode #tcRankModal h3.tc-modal-title {
         min-width: 266px;
         max-width: 312px;
         min-height: 168px;
+    }
+
+    .tc-card-backdrop {
+        filter: saturate(1.16) brightness(0.95);
     }
 
     .tc-hub-divider {
