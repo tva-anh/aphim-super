@@ -15,6 +15,7 @@ const {
     buildSeasonalXpUpdate,
     recordCoinLedgerEntry
 } = require('../lib/coinLedger.service');
+const { grantOrExtendVip } = require('../lib/vip.service');
 
 // Config chuẩn
 const STREAK_REWARDS = [
@@ -75,22 +76,12 @@ async function syncToProfile(userId, xu, xp) {
     return { level, rank };
 }
 
-// Helper: xóa đồng loạt cache liên quan đến user + phát realtime tới các thiết bị/tab khác
+// Helper: xóa cache user/leaderboard + phát realtime (KHÔNG xóa CommunityHubCache để tránh cache storm trên bình luận trang chủ)
 function syncUserCachesAndRealtime(userId, realtimePayload) {
     try { if (typeof global.clearUserProfileCache === 'function') global.clearUserProfileCache(userId); } catch (_) {}
     try { if (typeof global.clearCommentProfileCache === 'function') global.clearCommentProfileCache(userId); } catch (_) {}
     try { if (typeof global.invalidateHomeShowcaseCommentsCache === 'function') global.invalidateHomeShowcaseCommentsCache(); } catch (_) {}
     try { if (typeof global.clearLeaderboardMetaCache === 'function') global.clearLeaderboardMetaCache(userId); } catch (_) {}
-    try {
-        if (typeof global.invalidateCommunityHubCache === 'function') {
-            global.invalidateCommunityHubCache();
-        } else {
-            const communityHub = require('../lib/communityHub.service');
-            if (communityHub && typeof communityHub.invalidateCommunityHubCache === 'function') {
-                communityHub.invalidateCommunityHubCache();
-            }
-        }
-    } catch (_) {}
     if (realtimePayload) {
         try {
             if (typeof global.emitUserRealtimeUpdate === 'function') {
@@ -262,8 +253,18 @@ router.post('/claim-streak', requireAuth, async (req, res) => {
 // ── POST /api/gamification/mission/complete ──────────────────────────────────
 router.post('/mission/complete', requireAuth, async (req, res) => {
     try {
-        const { mission_id, progress_delta = 1 } = req.body;
+        const { mission_id, progress_delta = 1 } = req.body || {};
         const userId = req.user.id;
+
+        if (typeof mission_id !== 'string' || !mission_id.trim()) {
+            return res.status(400).json({ success: false, message: 'Nhiệm vụ không tồn tại.' });
+        }
+
+        const parsedDelta = Number(progress_delta);
+        if (!Number.isFinite(parsedDelta) || !Number.isInteger(parsedDelta) || parsedDelta < 1) {
+            return res.status(400).json({ success: false, message: 'progress_delta phải là số nguyên dương.' });
+        }
+        const safeDelta = Math.min(Math.max(parsedDelta, 1), 60);
 
         let gamif = await Gamification.findOne({ user_id: userId });
         if (!gamif) gamif = await Gamification.create({ user_id: userId });
@@ -276,7 +277,7 @@ router.post('/mission/complete', requireAuth, async (req, res) => {
         }
 
         if (!mission.completed) {
-            mission.progress = Math.min(mission.progress + progress_delta, def.target);
+            mission.progress = Math.min(mission.progress + safeDelta, def.target);
             if (mission.progress >= def.target) mission.completed = true;
         }
 
@@ -292,43 +293,67 @@ router.post('/mission/complete', requireAuth, async (req, res) => {
 // ── POST /api/gamification/mission/claim ────────────────────────────────────
 router.post('/mission/claim', requireAuth, async (req, res) => {
     try {
-        const { mission_id } = req.body;
+        const { mission_id } = req.body || {};
         const userId = req.user.id;
+        const today = getTodayString();
 
-        let gamif = await Gamification.findOne({ user_id: userId });
+        const def = typeof mission_id === 'string'
+            ? MISSIONS_DEF.find(d => d.id === mission_id)
+            : null;
+        if (!def) return res.status(400).json({ success: false, message: 'Không tìm thấy nhiệm vụ.' });
+
+        const gamif = await Gamification.findOne({ user_id: userId }).lean();
         if (!gamif) return res.status(404).json({ success: false, message: 'Không tìm thấy dữ liệu.' });
-        ensureMissionsReset(gamif);
 
-        const mission = gamif.missions.find(m => m.id === mission_id);
-        const def = MISSIONS_DEF.find(d => d.id === mission_id);
-        if (!mission || !def) return res.status(400).json({ success: false, message: 'Không tìm thấy nhiệm vụ.' });
-        if (!mission.completed) return res.status(400).json({ success: false, message: 'Nhiệm vụ chưa hoàn thành.' });
-        if (mission.claimed) return res.status(400).json({ success: false, message: 'Đã nhận thưởng rồi!' });
-
-        const xuBefore = Number(gamif.xu) || 0;
-        const curWeekKey = getVietnamWeekKey();
-        const curMonthKey = getVietnamMonthKey();
-
-        mission.claimed = true;
-        gamif.xu += def.xu;
-        gamif.xp += def.xp;
-        gamif.xu_lifetime += def.xu;
-        if (gamif.week_key === curWeekKey) {
-            gamif.xp_weekly = (Number(gamif.xp_weekly) || 0) + def.xp;
-        } else {
-            gamif.week_key = curWeekKey;
-            gamif.xp_weekly = def.xp;
+        if (gamif.missions_date !== today) {
+            return res.status(400).json({ success: false, message: 'Nhiệm vụ chưa hoàn thành.' });
         }
-        if (gamif.month_key === curMonthKey) {
-            gamif.xp_monthly = (Number(gamif.xp_monthly) || 0) + def.xp;
-        } else {
-            gamif.month_key = curMonthKey;
-            gamif.xp_monthly = def.xp;
-        }
-        gamif.level = calcLevel(gamif.xp);
-        gamif.rank = calcRank(gamif.level);
 
-        await gamif.save();
+        const existingMission = Array.isArray(gamif.missions)
+            ? gamif.missions.find(m => m && m.id === mission_id)
+            : null;
+        if (!existingMission) return res.status(400).json({ success: false, message: 'Không tìm thấy nhiệm vụ.' });
+        if (!existingMission.completed) return res.status(400).json({ success: false, message: 'Nhiệm vụ chưa hoàn thành.' });
+        if (existingMission.claimed) return res.status(400).json({ success: false, message: 'Đã nhận thưởng rồi!' });
+
+        const seasonal = buildSeasonalXpUpdate(gamif, def.xp);
+        const newLevel = calcLevel((Number(gamif.xp) || 0) + def.xp);
+        const newRank = calcRank(newLevel);
+
+        // Cập nhật nguyên tử (atomic) chống spam claim trùng nhiệm vụ
+        const updatedGamif = await Gamification.findOneAndUpdate(
+            {
+                user_id: userId,
+                missions_date: today,
+                missions: {
+                    $elemMatch: { id: mission_id, completed: true, claimed: false }
+                }
+            },
+            {
+                $set: {
+                    'missions.$.claimed': true,
+                    level: newLevel,
+                    rank: newRank,
+                    updated_at: new Date(),
+                    ...seasonal.$set
+                },
+                $inc: {
+                    xu: def.xu,
+                    xp: def.xp,
+                    xu_lifetime: def.xu,
+                    ...seasonal.$inc
+                }
+            },
+            { returnDocument: 'after' }
+        );
+
+        if (!updatedGamif) {
+            return res.status(400).json({ success: false, message: 'Đã nhận thưởng rồi!' });
+        }
+
+        const balanceAfter = Number(updatedGamif.xu) || 0;
+        const balanceBefore = balanceAfter - def.xu;
+
         await recordCoinLedgerEntry({
             user_id: userId,
             user_name: req.user?.profile?.name || '',
@@ -336,28 +361,28 @@ router.post('/mission/claim', requireAuth, async (req, res) => {
             source: 'mission_claim',
             delta_xu: def.xu,
             delta_xp: def.xp,
-            balance_before: xuBefore,
-            balance_after: gamif.xu,
+            balance_before: balanceBefore,
+            balance_after: balanceAfter,
             reason: `Nhận thưởng nhiệm vụ: ${def.title}`,
             actor_type: 'user',
             actor_id: userId,
             actor_name: req.user?.profile?.name || '',
             metadata: { mission_id: def.id }
         });
-        await syncToProfile(userId, gamif.xu, gamif.xp);
+        await syncToProfile(userId, updatedGamif.xu, updatedGamif.xp);
         syncUserCachesAndRealtime(userId, {
             type: 'gamification_updated',
             source: 'mission_claim',
-            xu: gamif.xu,
-            coins: gamif.xu,
-            xp: gamif.xp,
-            level: gamif.level
+            xu: updatedGamif.xu,
+            coins: updatedGamif.xu,
+            xp: updatedGamif.xp,
+            level: updatedGamif.level
         });
 
         return res.json({
             success: true,
             message: `Nhận thưởng "${def.title}" thành công! +${def.xu} Xu, +${def.xp} XP`,
-            xu: gamif.xu, xp: gamif.xp, level: gamif.level
+            xu: updatedGamif.xu, xp: updatedGamif.xp, level: updatedGamif.level
         });
 
     } catch (err) {
@@ -369,7 +394,7 @@ router.post('/mission/claim', requireAuth, async (req, res) => {
 // ── POST /api/gamification/redeem-vip ───────────────────────────────────────
 router.post('/redeem-vip', requireAuth, async (req, res) => {
     try {
-        const { days } = req.body;
+        const { days } = req.body || {};
         const userId = req.user.id;
 
         const VIP_PACKAGES = {
@@ -379,7 +404,10 @@ router.post('/redeem-vip', requireAuth, async (req, res) => {
             30: { days: 30, xuCost: 1800, title: 'VIP 30 Ngày' }
         };
 
-        const pack = VIP_PACKAGES[days];
+        const dayKey = String(days ?? '');
+        const pack = Object.prototype.hasOwnProperty.call(VIP_PACKAGES, dayKey)
+            ? VIP_PACKAGES[dayKey]
+            : null;
         if (!pack) return res.status(400).json({ success: false, message: 'Gói VIP không hợp lệ.' });
 
         // Trừ xu nguyên tử (atomic) chống double-spend race condition
@@ -401,34 +429,50 @@ router.post('/redeem-vip', requireAuth, async (req, res) => {
         }
 
         const nowIso = new Date().toISOString();
-        const isAdmin = req.user?.profile?.role === 'admin';
-        const profileUpdate = {
-            xu: updatedGamif.xu,
-            updated_at: nowIso
-        };
-        if (!isAdmin) {
-            profileUpdate.role = 'vip';
-        }
-        await supabaseAdmin.from('profiles').update(profileUpdate).eq('id', userId);
+        const paymentRef = `XU_REDEEM_${pack.title.replace(/\s+/g, '_').toUpperCase()}_${Date.now()}`;
 
-        // Tạo subscription Supabase
-        const expiresAt = new Date();
-        expiresAt.setDate(expiresAt.getDate() + pack.days);
-
-        await supabaseAdmin.from('vip_subscriptions').insert({
-            user_id: userId, plan: 'PREMIUM', status: 'active',
-            started_at: nowIso,
-            expires_at: expiresAt.toISOString(),
-            payment_ref: `XU_REDEEM_${pack.title.replace(' ', '_').toUpperCase()}_${Date.now()}`
+        // Cộng dồn hạn VIP & bảo toàn role admin/mod qua helper dùng chung
+        const vipRes = await grantOrExtendVip(supabaseAdmin, {
+            userId,
+            plan: 'PREMIUM',
+            days: pack.days,
+            paymentRef,
+            preserveRoles: ['admin', 'mod'],
+            currentRole: req.user?.profile?.role || null,
+            startedAtIso: nowIso
         });
+
+        if (!vipRes || !vipRes.ok) {
+            // Hoàn xu nguyên tử nếu kích hoạt/gia hạn VIP trên Supabase thất bại
+            await Gamification.findOneAndUpdate(
+                { user_id: userId },
+                { $inc: { xu: pack.xuCost }, $set: { updated_at: new Date() } }
+            ).catch((refErr) => console.error('[Gamification] redeem-vip refund error:', refErr.message));
+            console.error('[Gamification] redeem-vip grantOrExtendVip failed:', vipRes?.error?.message || vipRes?.error);
+            return res.status(500).json({
+                success: false,
+                message: 'Không thể kích hoạt VIP lúc này. Xu đã được hoàn lại.'
+            });
+        }
+
+        const { error: xuSyncErr } = await supabaseAdmin
+            .from('profiles')
+            .update({ xu: updatedGamif.xu, updated_at: nowIso })
+            .eq('id', userId);
+        if (xuSyncErr) {
+            console.warn('[Gamification] redeem-vip sync xu warning:', xuSyncErr.message);
+        }
 
         // Log transaction
-        await supabaseAdmin.from('transactions').insert({
+        const { error: txErr } = await supabaseAdmin.from('transactions').insert({
             user_id: userId, type: 'xu_redeem_vip',
             amount_vnd: 0, xu_amount: -pack.xuCost,
-            plan_code: `VIP_${days}D`, status: 'confirmed',
+            plan_code: `VIP_${pack.days}D`, status: 'confirmed',
             transfer_content: `Dùng ${pack.xuCost} Xu đổi ${pack.title}`
         });
+        if (txErr) {
+            console.warn('[Gamification] redeem-vip insert transaction warning:', txErr.message);
+        }
 
         await recordCoinLedgerEntry({
             user_id: userId,
@@ -444,13 +488,22 @@ router.post('/redeem-vip', requireAuth, async (req, res) => {
             actor_type: 'user',
             actor_id: userId,
             actor_name: req.user?.profile?.name || '',
-            metadata: { days: pack.days, title: pack.title, vip_expires: expiresAt.toISOString() }
+            metadata: {
+                days: pack.days,
+                title: pack.title,
+                vip_expires: vipRes.expiresAtIso,
+                previous_vip_expires: vipRes.previousExpiresAtIso
+            }
         });
 
         try {
-            const paymentRoutes = require('./payment.routes');
-            if (paymentRoutes && typeof paymentRoutes.invalidatePaymentCache === 'function') {
-                paymentRoutes.invalidatePaymentCache();
+            if (typeof global.invalidatePaymentCache === 'function') {
+                global.invalidatePaymentCache();
+            } else {
+                const paymentRoutes = require('./payment.routes');
+                if (paymentRoutes && typeof paymentRoutes.invalidatePaymentCache === 'function') {
+                    paymentRoutes.invalidatePaymentCache();
+                }
             }
         } catch (_) {}
         try {
@@ -467,14 +520,27 @@ router.post('/redeem-vip', requireAuth, async (req, res) => {
             source: 'redeem_vip',
             xu: updatedGamif.xu,
             coins: updatedGamif.xu,
-            role: isAdmin ? 'admin' : 'vip',
-            vip_expires: expiresAt.toISOString()
+            role: vipRes.role || 'vip',
+            vip_expires: vipRes.expiresAtIso
         });
 
         return res.json({
             success: true,
-            message: `Đổi ${pack.title} thành công! Hạn dùng đến ${expiresAt.toLocaleDateString('vi-VN')}.`,
-            xu: updatedGamif.xu, vip_expires: expiresAt.toISOString()
+            message: `Đổi ${pack.title} thành công! Hạn dùng đến ${vipRes.expiresAt.toLocaleDateString('vi-VN')}.`,
+            xu: updatedGamif.xu,
+            vip_expires: vipRes.expiresAtIso,
+            previous_vip_expires: vipRes.previousExpiresAtIso,
+            subscription: vipRes.subscription ? {
+                plan: vipRes.subscription.plan,
+                status: vipRes.subscription.status,
+                expires_at: vipRes.expiresAtIso,
+                endDate: vipRes.expiresAtIso
+            } : {
+                plan: 'PREMIUM',
+                status: 'active',
+                expires_at: vipRes.expiresAtIso,
+                endDate: vipRes.expiresAtIso
+            }
         });
 
     } catch (err) {
@@ -526,10 +592,11 @@ router.get('/leaderboard', async (req, res) => {
                 ? LEADERBOARD_REWARDS.monthly
                 : null;
 
-        // Lấy danh sách thành viên thực tế từ Supabase profiles
+        // Lấy danh sách thành viên thực tế từ Supabase profiles (loại admin trước khi limit)
         const { data: profiles, error } = await supabaseAdmin
             .from('profiles')
             .select('*')
+            .neq('role', 'admin')
             .order('xp', { ascending: false })
             .limit(50);
 
@@ -581,7 +648,7 @@ router.get('/leaderboard', async (req, res) => {
 
         let gamifs = [];
         let histories = [];
-        let seasonRewardedDoc = null;
+        let awardedRankDocs = [];
         try {
             const [gRes, hRes, rewardedRes] = await Promise.all([
                 Gamification.find({ user_id: { $in: userIds } }).catch((e) => {
@@ -598,15 +665,22 @@ router.get('/leaderboard', async (req, res) => {
                     }
                 })(),
                 rewardConfig
-                    ? CoinLedger.exists({ season_key: seasonKey, source: rewardConfig.source, rank: 1 }).catch(() => null)
-                    : Promise.resolve(null)
+                    ? CoinLedger.find({
+                        season_key: seasonKey,
+                        source: rewardConfig.source,
+                        rank: { $in: [1, 2, 3] }
+                    }).select('rank -_id').lean().catch(() => [])
+                    : Promise.resolve([])
             ]);
             gamifs = gRes || [];
             histories = hRes || [];
-            seasonRewardedDoc = rewardedRes;
+            awardedRankDocs = rewardedRes || [];
         } catch (e) {
             console.warn('[Leaderboard] Parallel enrichment warn:', e.message);
         }
+        const awardedRanks = Array.from(
+            new Set((awardedRankDocs || []).map(d => Number(d?.rank)).filter(r => [1, 2, 3].includes(r)))
+        ).sort((a, b) => a - b);
 
         const gamifMap = new Map();
         (gamifs || []).forEach(g => gamifMap.set(g.user_id, g));
@@ -630,8 +704,8 @@ router.get('/leaderboard', async (req, res) => {
                 : timeframe === 'monthly'
                     ? monthlyXP
                     : realXP;
-            const watchHours = historyMap.get(p.id) || Math.max(0, Math.round(realXP / 35));
-            const streak = g.streak_current || 1;
+            const watchHours = historyMap.get(p.id) ?? Math.max(0, Math.round(realXP / 35));
+            const streak = g.streak_current || 0;
             const computedLevel = calcLevel(realXP);
             const level = Math.max(Number(p.level) || 1, Number(g.level) || 1, computedLevel);
             const rank = calcRank(level);
@@ -745,7 +819,8 @@ router.get('/leaderboard', async (req, res) => {
                 seasonKey,
                 hasSeasonalData,
                 rewardConfig,
-                seasonRewarded: Boolean(seasonRewardedDoc),
+                seasonRewarded: awardedRanks.length > 0,
+                awardedRanks,
                 top3,
                 rest,
                 myRank: myRankItem ? myRankItem.position : (fullList.length ? fullList.length + 1 : 1),

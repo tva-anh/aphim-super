@@ -607,7 +607,7 @@
 
               <!-- Textarea Box -->
               <div style="background:${isLight ? '#f8fafc' : 'rgba(255,255,255,0.04)'};border:1.5px solid ${isLight ? '#e2e8f0' : 'rgba(255,255,255,0.1)'};border-radius:16px;padding:12px 14px 10px;position:relative;transition:border-color 0.2s ease, box-shadow 0.2s ease;" id="bioTextareaWrap">
-                <textarea id="bioModalInput" maxlength="240" placeholder="Ví dụ: Mê phim hoạt hình Ghibli & anime phép thuật ✨" style="width:100%;border:none !important;outline:none !important;box-shadow:none !important;-webkit-appearance:none;appearance:none;background:transparent !important;color:${isLight ? '#0f172a' : '#ffffff'};font-size:14px;font-family:inherit;line-height:1.5;resize:none;min-height:90px;box-sizing:border-box;display:block;padding:0;margin:0;" oninput="handleBioInput(this)">${currentBio}</textarea>
+                <textarea id="bioModalInput" maxlength="240" placeholder="Ví dụ: Mê phim hoạt hình Ghibli & anime phép thuật ✨" style="width:100%;border:none !important;outline:none !important;box-shadow:none !important;-webkit-appearance:none;appearance:none;background:transparent !important;color:${isLight ? '#0f172a' : '#ffffff'};font-size:14px;font-family:inherit;line-height:1.5;resize:none;min-height:90px;box-sizing:border-box;display:block;padding:0;margin:0;" oninput="handleBioInput(this)">${_escHtml(currentBio)}</textarea>
                 
                 <!-- Bottom Toolbar inside input (Char Count) -->
                 <div style="display:flex;align-items:center;justify-content:flex-end;margin-top:8px;padding-top:6px;border-top:1px solid ${isLight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.06)'};">
@@ -3722,84 +3722,102 @@
             }
           }
 
+          const origBtnHtml = btn ? btn.innerHTML : '';
           window._isClaimingCheckinLock = true;
           if (btn) {
             btn.disabled = true;
             btn.classList.remove('is-ready');
-            btn.classList.add('is-claimed');
-            btn.innerHTML = `
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-              <span>Hôm nay bạn đã điểm danh rồi</span>
-            `;
-          }
-
-          const activeCard = document.querySelector('.ap-streak-card[data-current="true"]') || document.querySelector('.ap-streak-card-active');
-          if (activeCard) {
-            activeCard.setAttribute('data-current', 'false');
-            activeCard.classList.remove('ap-streak-card-active', 'is-current', 'is-upcoming');
-            activeCard.classList.add('is-claimed');
-
-            const liveDot = activeCard.querySelector('.ap-streak-live-dot');
-            if (liveDot) liveDot.remove();
-
-            const stateTag = activeCard.querySelector('.ap-streak-state-tag');
-            if (stateTag) stateTag.textContent = 'Đã nhận';
-
-            const iconWrap = activeCard.querySelector('.ap-streak-icon-wrap');
-            if (iconWrap) {
-              iconWrap.innerHTML = `
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" class="ap-gamify-svg-check">
-                  <defs><linearGradient id="gCK_dyn" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse"><stop stop-color="#34d399"/><stop offset="1" stop-color="#059669"/></linearGradient></defs>
-                  <circle cx="12" cy="12" r="10" fill="url(#gCK_dyn)" stroke="#4ade80" stroke-width="1.2"/>
-                  <polyline points="7.5 12 10.5 15 16.5 9" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-              `;
-            }
-          }
-
-          const summaryStatus = modal.querySelector('.ap-streak-summary-status');
-          if (summaryStatus) {
-            summaryStatus.classList.remove('is-ready');
-            summaryStatus.classList.add('is-done');
-            summaryStatus.textContent = '✓ Đã điểm danh hôm nay';
+            btn.innerHTML = `<span>Đang điểm danh...</span>`;
           }
 
           if (window.GamificationCore && typeof window.GamificationCore.claimDailyCheckin === 'function') {
-            const ok = window.GamificationCore.claimDailyCheckin();
-            if (ok) {
-              const xuEl = document.getElementById('modalChipXuVal');
-              const xpEl = document.getElementById('modalChipXpVal');
-              const xpLbl = document.getElementById('modalXpLvlLabel');
-              const xpBar = document.getElementById('modalXpBarFill');
-
-              if (xuEl && window.GamificationCore.getXu) {
-                xuEl.textContent = `${window.GamificationCore.getXu().toLocaleString()} Xu`;
-              }
-              if (xpEl && window.GamificationCore.getXP) {
-                const newXpVal = window.GamificationCore.getXP();
-                xpEl.textContent = `${newXpVal.toLocaleString()} XP`;
-                if (window.GamificationCore.calculateLevel) {
-                  const nLvl = window.GamificationCore.calculateLevel(newXpVal);
-                  if (xpLbl) xpLbl.textContent = `Cấp ${nLvl.level} (${nLvl.currentLvlXP}/${nLvl.nextLvlXP})`;
-                  if (xpBar) xpBar.style.width = `${Math.max(4, nLvl.progressPct)}%`;
+            Promise.resolve(window.GamificationCore.claimDailyCheckin()).then((ok) => {
+              if (ok) {
+                if (btn) {
+                  btn.disabled = true;
+                  btn.classList.remove('is-ready');
+                  btn.classList.add('is-claimed');
+                  btn.innerHTML = `
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span>Hôm nay bạn đã điểm danh rồi</span>
+                  `;
                 }
-              }
 
-              const streakPill = document.getElementById('gamifyStreakTabPill');
-              const sData = window.GamificationCore.getDailyStreakData();
-              if (streakPill && sData) {
-                streakPill.textContent = `${sData.streak}N`;
-              }
-              const summaryStrong = modal.querySelector('.ap-streak-summary-label strong');
-              if (summaryStrong && sData) {
-                summaryStrong.textContent = `${sData.streak} ngày`;
-              }
+                const activeCard = document.querySelector('.ap-streak-card[data-current="true"]') || document.querySelector('.ap-streak-card-active');
+                if (activeCard) {
+                  activeCard.setAttribute('data-current', 'false');
+                  activeCard.classList.remove('ap-streak-card-active', 'is-current', 'is-upcoming');
+                  activeCard.classList.add('is-claimed');
 
-              if (typeof currentTab !== 'undefined' && currentTab === 'achievements' && typeof renderTab === 'function') {
-                renderTab('achievements');
+                  const liveDot = activeCard.querySelector('.ap-streak-live-dot');
+                  if (liveDot) liveDot.remove();
+
+                  const stateTag = activeCard.querySelector('.ap-streak-state-tag');
+                  if (stateTag) stateTag.textContent = 'Đã nhận';
+
+                  const iconWrap = activeCard.querySelector('.ap-streak-icon-wrap');
+                  if (iconWrap) {
+                    iconWrap.innerHTML = `
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" class="ap-gamify-svg-check">
+                        <defs><linearGradient id="gCK_dyn" x1="2" y1="2" x2="22" y2="22" gradientUnits="userSpaceOnUse"><stop stop-color="#34d399"/><stop offset="1" stop-color="#059669"/></linearGradient></defs>
+                        <circle cx="12" cy="12" r="10" fill="url(#gCK_dyn)" stroke="#4ade80" stroke-width="1.2"/>
+                        <polyline points="7.5 12 10.5 15 16.5 9" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                      </svg>
+                    `;
+                  }
+                }
+
+                const summaryStatus = modal.querySelector('.ap-streak-summary-status');
+                if (summaryStatus) {
+                  summaryStatus.classList.remove('is-ready');
+                  summaryStatus.classList.add('is-done');
+                  summaryStatus.textContent = '✓ Đã điểm danh hôm nay';
+                }
+
+                const xuEl = document.getElementById('modalChipXuVal');
+                const xpEl = document.getElementById('modalChipXpVal');
+                const xpLbl = document.getElementById('modalXpLvlLabel');
+                const xpBar = document.getElementById('modalXpBarFill');
+
+                if (xuEl && window.GamificationCore.getXu) {
+                  xuEl.textContent = `${window.GamificationCore.getXu().toLocaleString()} Xu`;
+                }
+                if (xpEl && window.GamificationCore.getXP) {
+                  const newXpVal = window.GamificationCore.getXP();
+                  xpEl.textContent = `${newXpVal.toLocaleString()} XP`;
+                  if (window.GamificationCore.calculateLevel) {
+                    const nLvl = window.GamificationCore.calculateLevel(newXpVal);
+                    if (xpLbl) xpLbl.textContent = `Cấp ${nLvl.level} (${nLvl.currentLvlXP}/${nLvl.nextLvlXP})`;
+                    if (xpBar) xpBar.style.width = `${Math.max(4, nLvl.progressPct)}%`;
+                  }
+                }
+
+                const streakPill = document.getElementById('gamifyStreakTabPill');
+                const sData = window.GamificationCore.getDailyStreakData();
+                if (streakPill && sData) {
+                  streakPill.textContent = `${sData.streak}N`;
+                }
+                const summaryStrong = modal.querySelector('.ap-streak-summary-label strong');
+                if (summaryStrong && sData) {
+                  summaryStrong.textContent = `${sData.streak} ngày`;
+                }
+
+                if (typeof currentTab !== 'undefined' && currentTab === 'achievements' && typeof renderTab === 'function') {
+                  renderTab('achievements');
+                }
+                if (typeof initSidebar === 'function') initSidebar();
+              } else if (btn) {
+                btn.disabled = false;
+                btn.classList.add('is-ready');
+                btn.innerHTML = origBtnHtml;
               }
-              if (typeof initSidebar === 'function') initSidebar();
-            }
+            }).catch(() => {
+              if (btn) {
+                btn.disabled = false;
+                btn.classList.add('is-ready');
+                btn.innerHTML = origBtnHtml;
+              }
+            });
           }
 
           setTimeout(() => {
@@ -3835,14 +3853,15 @@
             cancelText: 'Hủy',
             onConfirm: function () {
               if (window.GamificationCore && typeof window.GamificationCore.redeemVipDays === 'function') {
-                const ok = window.GamificationCore.redeemVipDays(days, cost);
-                if (ok) {
-                  openGamificationModal('vip');
-                  if (typeof currentTab !== 'undefined' && typeof renderTab === 'function') {
-                    renderTab(currentTab);
+                Promise.resolve(window.GamificationCore.redeemVipDays(days, cost)).then((ok) => {
+                  if (ok) {
+                    openGamificationModal('vip');
+                    if (typeof currentTab !== 'undefined' && typeof renderTab === 'function') {
+                      renderTab(currentTab);
+                    }
+                    if (typeof initSidebar === 'function') initSidebar();
                   }
-                  if (typeof initSidebar === 'function') initSidebar();
-                }
+                }).catch(() => {});
               } else {
                 let curXuLocal = Number(localStorage.getItem('cinestream_xu') || 0);
                 if (curXuLocal < cost) { showCustomAlert('Không đủ Xu!', 'error'); return; }
@@ -3904,11 +3923,12 @@
 
       function redeemVipInProfile(days, xuCost) {
         if (window.GamificationCore && typeof window.GamificationCore.redeemVipDays === 'function') {
-          const success = window.GamificationCore.redeemVipDays(days, xuCost);
-          if (success) {
-            renderTab(currentTab || 'shop');
-            initSidebar();
-          }
+          Promise.resolve(window.GamificationCore.redeemVipDays(days, xuCost)).then((success) => {
+            if (success) {
+              renderTab(currentTab || 'shop');
+              initSidebar();
+            }
+          }).catch(() => {});
         }
       }
 
@@ -6184,6 +6204,33 @@
         `;
       }
 
+      // Helper: Gọi API cần xác thực với tự động refresh token khi gặp 401
+      async function _profileAuthedFetch(url, options = {}) {
+        let token = await _pncResolveToken(true);
+        if (!token) return null;
+        const doReq = (bearer) => fetch(url, {
+          ...options,
+          headers: {
+            ...(options.headers || {}),
+            'Authorization': 'Bearer ' + bearer
+          },
+          cache: 'no-store'
+        });
+        let res = await doReq(token);
+        if (res.status === 401 && window.authService && typeof window.authService.refreshToken === 'function') {
+          try {
+            const refreshed = await window.authService.refreshToken(token);
+            if (refreshed) {
+              const nextToken = await _pncResolveToken(false);
+              if (nextToken) {
+                res = await doReq(nextToken);
+              }
+            }
+          } catch (e) { }
+        }
+        return res;
+      }
+
       // ─── ACTION HANDLERS ───
       function removeFav(slug) {
         let favs = [];
@@ -6198,9 +6245,9 @@
           try { favs = JSON.parse(localStorage.getItem('cinestream_favorites') || '[]'); } catch (e) { favs = []; }
           favs = favs.filter(f => (f.slug || f.id) !== slug);
           localStorage.setItem('cinestream_favorites', JSON.stringify(favs));
-        }
-        if (typeof authService !== 'undefined' && authService.isLoggedIn()) {
-          authService.updateProfile({ favorites: favs }).catch(() => { });
+          if (typeof authService !== 'undefined' && authService.isLoggedIn()) {
+            authService.updateProfile({ favorites: favs }).catch(() => { });
+          }
         }
         try { window.dispatchEvent(new CustomEvent('favoritesUpdated', { detail: favs })); } catch (e) { }
         switchTab('favorites');
@@ -6211,8 +6258,10 @@
         try { hist = JSON.parse(localStorage.getItem('cinestream_watch_history') || '[]'); } catch (e) { }
         hist = hist.filter(h => (h.slug || h.id) !== slug);
         localStorage.setItem('cinestream_watch_history', JSON.stringify(hist));
-        if (typeof authService !== 'undefined' && authService.isLoggedIn()) {
-          authService.updateProfile({ watchHistory: hist }).catch(() => { });
+        if (slug && typeof authService !== 'undefined' && authService.isLoggedIn()) {
+          _profileAuthedFetch(`/api/history/${encodeURIComponent(slug)}`, {
+            method: 'DELETE'
+          }).catch(() => { });
         }
         try { window.dispatchEvent(new CustomEvent('watchHistoryUpdated', { detail: hist })); } catch (e) { }
         switchTab('history');
@@ -6231,7 +6280,9 @@
         if (ok) {
           localStorage.setItem('cinestream_watch_history', '[]');
           if (typeof authService !== 'undefined' && authService.isLoggedIn()) {
-            authService.updateProfile({ watchHistory: [] }).catch(() => { });
+            _profileAuthedFetch('/api/history', {
+              method: 'DELETE'
+            }).catch(() => { });
           }
           try { window.dispatchEvent(new CustomEvent('watchHistoryUpdated', { detail: [] })); } catch (e) { }
           if (typeof showToast === 'function') showToast('Đã xóa toàn bộ lịch sử xem phim', 'info');
@@ -6268,12 +6319,21 @@
       }
 
       function markAllRead() {
-        let notifs = [];
-        try { notifs = JSON.parse(localStorage.getItem('cinestream_notifications') || '[]'); } catch (e) { }
-        notifs.forEach(n => n.read = true);
-        localStorage.setItem('cinestream_notifications', JSON.stringify(notifs));
+        const notifs = getStoredProfileNotifications();
+        notifs.forEach(n => {
+          n.read = true;
+          n.isRead = true;
+          const nid = String(n.id || n._id || '');
+          if (nid) {
+            _pncRecordReadOp(nid, true);
+            try { localStorage.setItem(`ap_toast_seen_${nid}`, 'true'); } catch (e) { }
+          }
+        });
+        saveStoredProfileNotifications(notifs);
         if (typeof authService !== 'undefined' && authService.isLoggedIn()) {
-          authService.updateProfile({ notifications: notifs }).catch(() => { });
+          _profileAuthedFetch('/api/notifications/read-all', {
+            method: 'PUT'
+          }).catch(() => { });
         }
         switchTab('notifications');
       }

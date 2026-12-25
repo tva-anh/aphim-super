@@ -60,21 +60,13 @@ thumb_url: _optMobileHeroUrl(m.thumb_url || m.poster_url || '')
 })
 : null;
 const _mob0Poster = _mobileList ? (_mobileList[0].poster_url || _mobileList[0].thumb_url) : null;
-const _mob1Poster = (_mobileList && _mobileList[1]) ? (_mobileList[1].poster_url || _mobileList[1].thumb_url) : null;
-const _mobLastPoster = (_mobileList && _mobileList.length > 2) ? (_mobileList[_mobileList.length - 1].poster_url || _mobileList[_mobileList.length - 1].thumb_url) : null;
 if (_mob0Poster) { %>
-<link rel="preload" as="image" href="<%= _mob0Poster %>" media="(max-width: 768px)" fetchpriority="high">
-<% } %>
-<% if (_mob1Poster) { %>
-<link rel="preload" as="image" href="<%= _mob1Poster %>" media="(max-width: 768px)" fetchpriority="low">
-<% } %>
-<% if (_mobLastPoster) { %>
-<link rel="preload" as="image" href="<%= _mobLastPoster %>" media="(max-width: 768px)" fetchpriority="low">
+<link rel="preload" as="image" href="<%= _mob0Poster %>" media="(max-width: 1023px)" fetchpriority="high">
 <% } %>
 <link rel="preconnect" href="https://i0.wp.com" crossorigin>
 <link rel="preconnect" href="https://static-cgv.vncdn.vn" crossorigin>
-<style>@media (min-width: 769px){#mobile3DShowcaseSection{display:none!important}} @media (max-width: 1023px){#desktopHeroShowcase{display:none!important}}</style>
-<link rel="stylesheet" href="/css/mobile-3d-showcase.css?v=43" media="(max-width: 768px)">
+<style>@media (min-width: 1024px){#mobile3DShowcaseSection{display:none!important}} @media (max-width: 1023px){#desktopHeroShowcase{display:none!important}}</style>
+<link rel="stylesheet" href="/css/mobile-3d-showcase.css?v=44" media="(max-width: 1023px)">
 <link rel="stylesheet" href="/css/hero-banner.css?v=20261218ui1" media="(min-width: 1024px)">
 <link rel="stylesheet" href="/css/interests-section.css?v=173" media="(min-width: 1024px)">
 <link rel="stylesheet" href="/css/home-layout.css?v=20261217sn4">
@@ -184,9 +176,12 @@ APhim - Xem Phim Online Miễn Phí Full HD Vietsub Song Ngữ Mới Nhất 2026
 <!-- Background Image & Clean Vignettes (Zero Foggy Overlay, Dual-Layer 60fps Cinema Transitions) -->
 <div class="hero-bg-holder absolute inset-0 z-0 overflow-hidden">
 <!-- Dual Layer Hero Images for Flawless Cinematic Crossfade & Slide Transitions (lazy-hydrated on mobile <1024px so mobile never downloads desktop hero) -->
+<picture style="display:contents;">
+<source media="(max-width: 1023px)" srcset="<%= _TRANSPARENT_1PX %>">
 <img id="heroImageLayerA" class="hero-bg-layer is-active" alt="Xem phim <%= String(ssrTitle) %> Vietsub Full HD"
-src="<%= _TRANSPARENT_1PX %>" data-desktop-src="<%= ssrBgImg %>" data-original-src="<%= rawBgImg %>" data-movie-slug="<%= ssrSlug %>"
+src="<%= ssrBgImg %>" data-desktop-src="<%= ssrBgImg %>" data-original-src="<%= rawBgImg %>" data-movie-slug="<%= ssrSlug %>"
 loading="eager" fetchpriority="high" decoding="sync" />
+</picture>
 <img id="heroImageLayerB" class="hero-bg-layer" alt="Xem phim <%= String(ssrTitle1 || ssrTitle) %> Vietsub Full HD" src="<%= _TRANSPARENT_1PX %>"
 data-desktop-src="<%= rawBgImg1 %>" data-original-src="<%= rawBgImg1 %>" data-movie-slug="<%= ssrSlug1 %>"
 style="opacity: 0; visibility: hidden;" loading="lazy" decoding="async" />
@@ -693,16 +688,23 @@ cardClass += ' is-hidden';
 }
 %>
 <div class="<%= cardClass %>" data-index="<%= idx %>" onclick="handle3DCardClick(<%= idx %>)" role="button" aria-label="Xem phim <%= String(item.name || 'Phim Mới') %>">
-<img src="<%= _TRANSPARENT_1PX %>" data-mobile-src="<%= rawImg %>" data-original-src="<%= rawImg %>" data-fallback="<%= fallbackImg %>" alt="Xem phim <%= String(item.name || 'Phim Mới') %> Vietsub Full HD" loading="<%= idx === 0 ? 'eager' : loadingMode %>" fetchpriority="<%= priority %>" decoding="<%= idx === 0 ? 'sync' : decodingMode %>" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
+<% if (idx === 0) { %>
+<picture style="display:contents;">
+<source media="(min-width: 1024px)" srcset="<%= _TRANSPARENT_1PX %>">
+<img src="<%= rawImg %>" data-mobile-src="<%= rawImg %>" data-original-src="<%= rawImg %>" data-fallback="<%= fallbackImg %>" alt="Xem phim <%= String(item.name || 'Phim Mới') %> Vietsub Full HD" loading="eager" fetchpriority="high" decoding="sync" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
+</picture>
+<% } else { %>
+<img src="<%= _TRANSPARENT_1PX %>" data-mobile-src="<%= rawImg %>" data-original-src="<%= rawImg %>" data-fallback="<%= fallbackImg %>" alt="Xem phim <%= String(item.name || 'Phim Mới') %> Vietsub Full HD" loading="<%= loadingMode %>" fetchpriority="<%= priority %>" decoding="<%= decodingMode %>" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
+<% } %>
 </div>
 <% }); } %>
 </div>
 </div>
 <script>
-// Hydrate mobile 3D hero posters immediately ONLY on mobile/tablet (<769px) so Desktop (1440px) downloads 0 bytes for hidden mobile showcase
+// Hydrate mobile 3D hero posters immediately ONLY on mobile/tablet (<1024px) so Desktop (1440px) downloads 0 bytes for hidden mobile showcase
 (function hydrateMobile3DHero() {
 function applyMobile3D() {
-if (window.innerWidth > 768) return;
+if (window.innerWidth >= 1024) return;
 var cards = document.querySelectorAll('#showcase3DTrack .showcase-3d-card');
 var deferredImgs = [];
 for (var i = 0; i < cards.length; i++) {
@@ -717,7 +719,7 @@ deferredImgs.push(img);
 }
 if (deferredImgs.length > 0) {
 var hydrateHiddenMobile = function() {
-if (window.innerWidth > 768) return;
+if (window.innerWidth >= 1024) return;
 for (var j = 0; j < deferredImgs.length; j++) {
 var dImg = deferredImgs[j];
 if (dImg && dImg.dataset.mobileSrc && dImg.getAttribute('src') !== dImg.dataset.mobileSrc) {
@@ -736,7 +738,7 @@ setTimeout(hydrateHiddenMobile, 700);
 applyMobile3D();
 if (!window.__aphimMobile3DHydrateBound && window.matchMedia) {
 window.__aphimMobile3DHydrateBound = true;
-var mq = window.matchMedia('(max-width: 768px)');
+var mq = window.matchMedia('(max-width: 1023px)');
 if (mq.addEventListener) mq.addEventListener('change', function(e){ if (e.matches) applyMobile3D(); });
 else if (mq.addListener) mq.addListener(function(e){ if (e.matches) applyMobile3D(); });
 }
@@ -1672,9 +1674,9 @@ SECTION 7: CÂU HỎI THƯỜNG GẶP (FAQ)
 <link rel="preconnect" href="https://pub-8f3b918d77aa4174a8b7af09fda29a8a.r2.dev">
 <link rel="stylesheet" href="/css/aphim-greeting.css?v=20261225g8" media="print" onload="this.media='all'" data-defer-css="1">
 <noscript><link rel="stylesheet" href="/css/aphim-greeting.css?v=20261225g8"></noscript>
-<script src="/js/home-page-core.js?v=20261221sn3" defer></script>
+<script src="/js/home-page-core.js?v=20261225opt1" defer></script>
 <script src="/js/hero-banner.js?v=20261217a" defer></script>
-<script src="/js/top-comments.js?v=20261217a" defer></script>
-<script src="/js/aphim-greeting.js?v=20261225g8" defer></script>
+<script src="/js/top-comments.js?v=20261225opt1" defer></script>
+<script src="/js/aphim-greeting.js?v=20261225g9" defer></script>
 </body>
 </html>

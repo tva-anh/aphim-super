@@ -1942,7 +1942,7 @@ function ensureCommentSseHeartbeat() {
             _commentSseHeartbeatTimer = null;
             return;
         }
-        for (const client of Array.from(commentSSEAllClients)) {
+        for (const client of commentSSEAllClients) {
             writeCommentSsePayload(client, ': ping\n\n');
         }
     }, COMMENT_SSE_HEARTBEAT_MS);
@@ -2041,8 +2041,21 @@ const COMMENT_PROFILE_TTL_MS = 5 * 60 * 1000;
 const MAX_COMMENT_PROFILE_CACHE = 3000;
 
 global.clearCommentProfileCache = function (userId) {
-    if (userId) commentAuthorProfileCache.delete(String(userId));
-    else commentAuthorProfileCache.clear();
+    if (userId) {
+        const targetUid = String(userId).trim();
+        commentAuthorProfileCache.delete(targetUid);
+        if (targetUid) {
+            for (const [slug, entry] of movieCommentsCache.entries()) {
+                const list = entry && Array.isArray(entry.data) ? entry.data : null;
+                if (list && list.some((c) => c && c.user && String(c.user.id || '').trim() === targetUid)) {
+                    movieCommentsCache.delete(slug);
+                    movieCommentsInflight.delete(slug);
+                }
+            }
+        }
+        return;
+    }
+    commentAuthorProfileCache.clear();
     invalidateMovieCommentsCache();
 };
 
@@ -2242,7 +2255,7 @@ async function enrichCommentsWithLiveProfiles(list) {
             }
         }
 
-        const idsToFetch = Array.from(missingIds).slice(0, 20);
+        const idsToFetch = Array.from(missingIds).slice(0, 60);
         const { pickDefaultAnimeAvatar, isLegacyDicebearUrl } = require('./lib/defaultAvatars');
         const freshById = new Map();
 
@@ -2487,7 +2500,7 @@ app.get('/api/comments/movie/:slug', async (req, res) => {
                 let dbOk = true;
                 try {
                     if (Comment) {
-                        const newestDocs = await Comment.find({ movieSlug: slug, status: { $ne: 'hidden' } })
+                        const newestDocs = await Comment.find({ movieSlug: slug, status: { $in: ['approved', 'pending'] } })
                             .maxTimeMS(2500)
                             .sort({ createdAt: -1 })
                             .limit(MOVIE_COMMENTS_LIMIT)

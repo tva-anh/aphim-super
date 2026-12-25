@@ -7,8 +7,7 @@ const { mongoose } = require('../lib/mongodb');
 const CommentSchema = new mongoose.Schema({
     movieSlug: {
         type: String,
-        required: true,
-        index: true
+        required: true
     },
     movieId: {
         type: String,
@@ -71,6 +70,11 @@ const CommentSchema = new mongoose.Schema({
 
 // Index for high performance query
 CommentSchema.index({ movieSlug: 1, createdAt: -1 });
+CommentSchema.index({ movieSlug: 1, status: 1, createdAt: -1 });
+CommentSchema.index(
+    { parentId: 1, status: 1 },
+    { partialFilterExpression: { parentId: { $type: 'string' } } }
+);
 CommentSchema.index({ createdAt: -1 });
 CommentSchema.index({ status: 1, createdAt: -1 });
 

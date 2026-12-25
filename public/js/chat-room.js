@@ -466,12 +466,25 @@ class APFilmChat {
         if (!token || token.startsWith('demo_token_')) return;
         try {
             const apiBase = (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL) ? API_CONFIG.BACKEND_URL : '/api';
-            const response = await fetch(`${apiBase}/auth/me`, {
+            const doFetchMe = (bearer) => fetch(`${apiBase}/auth/me`, {
                 headers: {
-                    'Authorization': `Bearer ${token}`,
+                    'Authorization': `Bearer ${bearer}`,
                     'Content-Type': 'application/json'
                 }
             });
+
+            let activeToken = token;
+            let response = await doFetchMe(activeToken);
+
+            if (response.status === 401 && window.authService && typeof window.authService.refreshToken === 'function') {
+                const refreshed = await window.authService.refreshToken(activeToken);
+                if (refreshed) {
+                    activeToken = (typeof window.authService.getToken === 'function' ? window.authService.getToken() : '') || localStorage.getItem('cinestream_token') || '';
+                    if (activeToken) {
+                        response = await doFetchMe(activeToken);
+                    }
+                }
+            }
 
             if (response.ok) {
                 const result = await response.json();
@@ -490,9 +503,7 @@ class APFilmChat {
                     }
                 }
             } else if (response.status === 401) {
-                // Token invalid or expired - clean up quietly
-                localStorage.removeItem('cinestream_token');
-                localStorage.removeItem('cinestream_user');
+                console.warn('[APFilmChat] Token unauthorized after refresh attempt; keeping storage managed by authService.');
             }
         } catch (error) {
             console.warn('[APFilmChat] Error fetching user from API:', error.message || error);
@@ -1862,12 +1873,22 @@ class APFilmChat {
         // Auto-refresh user role to detect if they were promoted to admin
         if (this.user && this.user.id) {
             try {
-                const token = localStorage.getItem('cinestream_token');
+                let token = localStorage.getItem('cinestream_token');
                 if (token && !token.startsWith('demo_token_')) {
                     const apiBase = (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL) ? API_CONFIG.BACKEND_URL : '/api';
-                    const res = await fetch(`${apiBase}/auth/me`, {
-                        headers: { 'Authorization': `Bearer ${token}` }
+                    const doRefreshMe = (bearer) => fetch(`${apiBase}/auth/me`, {
+                        headers: { 'Authorization': `Bearer ${bearer}` }
                     });
+                    let res = await doRefreshMe(token);
+                    if (res.status === 401 && window.authService && typeof window.authService.refreshToken === 'function') {
+                        const refreshed = await window.authService.refreshToken(token);
+                        if (refreshed) {
+                            token = (typeof window.authService.getToken === 'function' ? window.authService.getToken() : '') || localStorage.getItem('cinestream_token') || '';
+                            if (token) {
+                                res = await doRefreshMe(token);
+                            }
+                        }
+                    }
                     if (res.ok) {
                         const data = await res.json();
                         if (data.success && data.data) {
@@ -1878,7 +1899,7 @@ class APFilmChat {
                             this._syncUserUI();
                         }
                     } else if (res.status === 401) {
-                        localStorage.removeItem('cinestream_token');
+                        console.warn('[APFilmChat] Profile refresh 401 after refresh attempt; keeping storage managed by authService.');
                     }
                 }
             } catch (e) {

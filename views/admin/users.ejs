@@ -1,5 +1,5 @@
 <%- include('partials/head', { title: 'Quản Lý Thành Viên & Xu/XP', activePage: 'users' }) %>
-<link rel="stylesheet" href="/css/admin-users.css?v=20261225ledger1">
+<link rel="stylesheet" href="/css/admin-users.css?v=20261225sec2">
 
 <div class="admin-wrapper">
   <!-- Sidebar Navigation -->
@@ -130,7 +130,7 @@
               <option value="admin">Quản Trị Viên (Admin)</option>
               <option value="mod">Kiểm Duyệt Viên (Mod)</option>
               <option value="vip">Thành Viên VIP</option>
-              <option value="member">Thành Viên Thường</option>
+              <option value="user">Thành Viên Thường</option>
             </select>
 
             <select id="userXuTierFilter" class="form-control filter-select">
@@ -490,12 +490,12 @@
         <div class="lb-modal-grid">
           <div>
             <label class="form-label" for="lbAwardXuInput" style="font-size:12px;font-weight:700;">Số Xu Trao Thưởng</label>
-            <input type="number" id="lbAwardXuInput" class="form-control" min="0" max="1000000" step="1" required>
+            <input type="number" id="lbAwardXuInput" class="form-control" min="0" max="50000" step="1" required>
             <div class="lb-modal-hint">Có thể điều chỉnh trước khi trao.</div>
           </div>
           <div>
             <label class="form-label" for="lbAwardVipInput" style="font-size:12px;font-weight:700;">Số Ngày VIP Tặng</label>
-            <input type="number" id="lbAwardVipInput" class="form-control" min="0" max="3650" step="1" required>
+            <input type="number" id="lbAwardVipInput" class="form-control" min="0" max="365" step="1" required>
             <div class="lb-modal-hint">Để 0 nếu chỉ thưởng Xu.</div>
           </div>
         </div>
@@ -525,5 +525,5 @@
 <%- include('partials/drawer') %>
 <%- include('partials/cmd_palette') %>
 <%- include('partials/lock_modal') %>
-<script src="/js/admin/admin-coin-ledger.js?v=20261225ledger1" defer></script>
+<script src="/js/admin/admin-coin-ledger.js?v=20261225sec2" defer></script>
 <%- include('partials/scripts') %>

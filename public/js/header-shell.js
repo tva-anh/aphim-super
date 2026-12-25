@@ -1176,25 +1176,30 @@
                             var api = window.APHeaderBellNotif;
                             if (!api) return Promise.resolve([]);
 
-                            // Optimistic instant paint from sessionStorage, then revalidate unless fetched < 3s ago
+                            var COOLDOWN_MS = 30000;
+                            // Optimistic instant paint from sessionStorage; dedupe via shared in-flight promise + 30s cooldown
                             var cached = api.readGuestPublicCache();
                             if (cached && Array.isArray(cached.items)) {
                                 window.renderGuestNotifications();
-                                if (!force && (Date.now() - cached.ts < 3000)) {
-                                    return Promise.resolve(api.buildGuestNotifications(cached.items));
+                                if (cached.ts) {
+                                    window.__apGuestNotifLastTs = Math.max(window.__apGuestNotifLastTs || 0, cached.ts);
                                 }
                             }
-                            if (window._apGuestNotifInFlight) {
+                            if (!force && window.__apGuestNotifLastTs && (Date.now() - window.__apGuestNotifLastTs < COOLDOWN_MS)) {
+                                return Promise.resolve(api.buildGuestNotifications(cached && Array.isArray(cached.items) ? cached.items : undefined));
+                            }
+                            var inFlight = window.__apGuestNotifInFlight || window._apGuestNotifInFlight;
+                            if (inFlight) {
                                 if (force && !window._apGuestNotifInFlightForced) {
                                     window._guestNotifPendingForce = true;
                                 }
-                                return window._apGuestNotifInFlight;
+                                return inFlight;
                             }
 
                             var backendUrl = (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL) ? API_CONFIG.BACKEND_URL : '/api';
                             var reqUrl = backendUrl + '/notifications/public' + (force ? ('?_t=' + Date.now()) : '');
                             window._apGuestNotifInFlightForced = Boolean(force);
-                            window._apGuestNotifInFlight = fetch(reqUrl, {
+                            var reqPromise = fetch(reqUrl, {
                                 cache: 'no-store'
                             })
                                 .then(function (res) { return res && res.ok ? res.json() : null; })
@@ -1211,6 +1216,7 @@
                                         api.writeGuestPublicCache(payload.data, 0);
                                     } else {
                                         api.writeGuestPublicCache(payload.data);
+                                        window.__apGuestNotifLastTs = Date.now();
                                     }
                                     if (window.__apNotifMode === 'guest' && !_hasStoredAuthSession()) {
                                         window.renderGuestNotifications();
@@ -1220,6 +1226,7 @@
                                 })
                                 .catch(function () { return cached ? api.buildGuestNotifications(cached.items) : []; })
                                 .finally(function () {
+                                    window.__apGuestNotifInFlight = null;
                                     window._apGuestNotifInFlight = null;
                                     window._apGuestNotifInFlightForced = false;
                                     if (window._guestNotifPendingForce) {
@@ -1232,7 +1239,9 @@
                                     }
                                 });
 
-                            return window._apGuestNotifInFlight;
+                            window.__apGuestNotifInFlight = reqPromise;
+                            window._apGuestNotifInFlight = reqPromise;
+                            return reqPromise;
                         };
 
                         window.toggleGuestNotifDetail = function (id, e) {

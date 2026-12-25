@@ -1569,7 +1569,7 @@ router.get('/trending-24h', async (req, res) => {
         // 1. Nếu cache còn hạn: Phản hồi tức thì < 5ms
         if (isFresh) {
             res.setHeader('X-Trends-Cache', 'HIT');
-            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
             return res.json({ success: true, source: 'cached', items: trending24hCache });
         }
 
@@ -1577,18 +1577,19 @@ router.get('/trending-24h', async (req, res) => {
         if (trending24hCache && trending24hCache.length > 0) {
             refreshTrending24hInBackground(); // Kích hoạt chạy ngầm
             res.setHeader('X-Trends-Cache', 'STALE');
-            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
             return res.json({ success: true, source: 'stale_cached', items: trending24hCache });
         }
 
         // 3. Nếu server vừa khởi động chưa có cache:
         await refreshTrending24hInBackground();
         if (trending24hCache && trending24hCache.length > 0) {
-            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
             return res.json({ success: true, source: 'live', items: trending24hCache });
         }
 
         const fastMovies = await fetchFastLatestMovies();
+        res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
         return res.json({ success: true, source: 'fast_fallback', items: fastMovies || [] });
     } catch (err) {
         if (trending24hCache) {

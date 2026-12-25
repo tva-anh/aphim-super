@@ -620,9 +620,18 @@
                 } catch(e) {}
             }
 
-            // 3. Relaxed background sync interval (every 25 seconds)
+            // 3. Relaxed fallback poll (every 90s) — skipped when SSE is OPEN or tab is hidden
             if (this.pollInterval) clearInterval(this.pollInterval);
-            this.pollInterval = setInterval(() => this.fetchData(slug, cb), 25000);
+            this.pollInterval = setInterval(() => {
+                if (document.hidden) return;
+                const sseOpen = Boolean(
+                    typeof EventSource !== 'undefined' &&
+                    this.eventSource &&
+                    this.eventSource.readyState === EventSource.OPEN
+                );
+                if (sseOpen) return;
+                this.fetchData(slug, cb);
+            }, 90000);
         }
 
         stopListen() { 
@@ -4000,9 +4009,9 @@
                     }
                 }
             };
-            window.addEventListener('auth:profileSynced', () => handleProfileSyncVisuals(true));
+            window.addEventListener('auth:profileSynced', () => handleProfileSyncVisuals(false));
             window.addEventListener('ap:user-updated', () => handleProfileSyncVisuals(false));
-            window.addEventListener('userProfileUpdated', () => handleProfileSyncVisuals(false));
+            window.addEventListener('userProfileUpdated', () => handleProfileSyncVisuals(true));
             window.addEventListener('auth:login', () => handleProfileSyncVisuals(true));
             window.addEventListener('auth:logout', () => handleProfileSyncVisuals(false));
         }

@@ -92,26 +92,21 @@ class RealtimeSync {
         window.addEventListener('userLogin', handleAuthEvent);
         window.addEventListener('auth:profileSynced', handleAuthEvent);
 
-        // Tear down auth socket cleanly on logout, then resume lightweight guest broadcast socket
+        // Tear down auth socket cleanly on logout (guests receive announcements via /api/notifications/public)
         window.addEventListener('auth:logout', () => {
             this.disconnect();
-            this._scheduleGuestConnect(1200);
         });
 
-        // Self-heal immediately on tab return or network recovery (both Member and Guest)
+        // Self-heal immediately on tab return or network recovery (authenticated sessions only)
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) return;
             if (this._isLoggedInSafe()) {
                 this.ensureConnectedWithLatestToken();
-            } else {
-                this.ensureGuestConnected();
             }
         });
         window.addEventListener('online', () => {
             if (this._isLoggedInSafe()) {
                 this.ensureConnectedWithLatestToken();
-            } else {
-                this.ensureGuestConnected();
             }
         });
 
@@ -164,10 +159,11 @@ class RealtimeSync {
             } catch (_) {}
         }
 
-        if (this._isLoggedInSafe()) {
+        // Connect Socket.IO ONLY when a valid authenticated session/token exists.
+        // Logged-out guests never download /socket.io/socket.io.js or open a WebSocket;
+        // they receive announcements via /api/notifications/public.
+        if (this._isLoggedInSafe() && this._getAuthToken()) {
             this.init();
-        } else {
-            this._scheduleGuestConnect(800);
         }
     }
 
@@ -294,60 +290,17 @@ class RealtimeSync {
     }
 
     async ensureGuestConnected() {
-        if (this._isLoggedInSafe()) {
+        // Guests must NOT load /socket.io/socket.io.js or open a WebSocket;
+        // delegate only when an authenticated session is active.
+        if (this._isLoggedInSafe() && this._getAuthToken()) {
             return this.ensureConnectedWithLatestToken();
         }
-        if (this.socket && this.socketMode === 'guest') {
-            if (!this.socket.connected && !this.socket.active) {
-                try { this.socket.connect(); } catch (_) {}
-            }
-            return;
-        }
-        if (this._guestInitPromise) return this._guestInitPromise;
-        this._guestInitPromise = this._doInitGuest().finally(() => {
-            this._guestInitPromise = null;
-        });
-        return this._guestInitPromise;
+        return;
     }
 
     async _doInitGuest() {
-        if (this._isLoggedInSafe()) return;
-        if (this.socket && this.socketMode === 'guest' && (this.socket.connected || this.socket.active)) {
-            return;
-        }
-
-        const loaded = await this._ensureSocketIoLoaded();
-        if (!loaded || this._isLoggedInSafe()) return;
-
-        if (this.socket) {
-            this.disconnect();
-        }
-
-        this.socketMode = 'guest';
-        this.currentToken = '';
-        this.currentUserId = '';
-        this._hadGuestConnectedOnce = false;
-
-        this.socket = io(this.backendUrl, {
-            path: '/socket.io/',
-            transports: ['websocket', 'polling'],
-            reconnection: true,
-            reconnectionDelay: 3000,
-            reconnectionDelayMax: 60000,
-            timeout: 10000
-        });
-
-        this.socket.on('connect', () => {
-            const isReconnect = this._hadGuestConnectedOnce;
-            this._hadGuestConnectedOnce = true;
-            if (isReconnect && !this._isLoggedInSafe() && typeof window.syncGuestNotifications === 'function') {
-                try { window.syncGuestNotifications(true); } catch (_) {}
-            }
-        });
-
-        this.socket.on('SYSTEM_NOTIFICATION', (data) => {
-            this._handleSystemNotification(data);
-        });
+        // Disabled for logged-out guests (announcements arrive via /api/notifications/public).
+        return;
     }
 
     async ensureConnectedWithLatestToken() {

@@ -53,6 +53,7 @@
     clLoading: false,
     clLastMeta: { pages: 1, total: 0, page: 1 },
     clSearchTimer: null,
+    lastFocusedBeforeModal: null,
     eventsBound: false,
     globalKeyBound: false
   };
@@ -113,6 +114,9 @@
   async function adminFetch(url, options) {
     const token = getAuthToken();
     const opts = Object.assign({ credentials: 'same-origin' }, options || {});
+    if (opts.signal === undefined && window.AdminCore && typeof window.AdminCore.getPageSignal === 'function') {
+      opts.signal = window.AdminCore.getPageSignal();
+    }
     const headers = Object.assign({ Accept: 'application/json' }, opts.headers || {});
     if (token) headers.Authorization = 'Bearer ' + token;
     if (opts.body && !headers['Content-Type']) {
@@ -334,6 +338,7 @@
 
       renderLeaderboard(data);
     } catch (err) {
+      if (err && err.name === 'AbortError') return;
       tbody.innerHTML = `<tr><td colspan="6" class="cl-empty-state"><div class="cl-empty-title">Không thể kết nối máy chủ</div><div class="cl-empty-desc">Hãy thử tải lại sau ít giây.</div></td></tr>`;
       notify('Lỗi kết nối khi tải Bảng Vàng.', 'error');
     } finally {
@@ -591,6 +596,7 @@
 
     const modal = document.getElementById('lbAwardModal');
     if (modal) {
+      state.lastFocusedBeforeModal = document.activeElement || null;
       modal.classList.add('open');
       renderIcons(modal);
       setTimeout(() => { try { if (xuEl) xuEl.focus(); } catch (_) {} }, 50);
@@ -606,6 +612,11 @@
     if (errEl) {
       errEl.textContent = '';
       errEl.classList.remove('show');
+    }
+    const restoreEl = state.lastFocusedBeforeModal;
+    state.lastFocusedBeforeModal = null;
+    if (restoreEl && typeof restoreEl.focus === 'function' && document.contains(restoreEl)) {
+      try { restoreEl.focus(); } catch (_) {}
     }
   }
 
@@ -623,16 +634,27 @@
     const noteEl = document.getElementById('lbAwardNoteInput');
     const btn = document.getElementById('lbAwardSubmitBtn');
 
-    const xuAmount = parseInt(xuEl ? xuEl.value : '0', 10);
-    const vipDays = parseInt(vipEl ? vipEl.value : '0', 10);
+    const rawXu = String(xuEl ? xuEl.value : '').trim();
+    const rawVip = String(vipEl ? vipEl.value : '').trim();
     const note = (noteEl ? noteEl.value : '').trim();
 
-    if (Number.isNaN(xuAmount) || xuAmount < 0) {
-      showAwardError('Số Xu trao thưởng phải là số nguyên ≥ 0.');
+    if (!/^\d+$/.test(rawXu)) {
+      showAwardError('Số Xu trao thưởng phải là số nguyên từ 0 đến 50.000.');
       return;
     }
-    if (Number.isNaN(vipDays) || vipDays < 0) {
-      showAwardError('Số ngày VIP phải là số nguyên ≥ 0.');
+    if (!/^\d+$/.test(rawVip)) {
+      showAwardError('Số ngày VIP phải là số nguyên từ 0 đến 365.');
+      return;
+    }
+    const xuAmount = Number(rawXu);
+    const vipDays = Number(rawVip);
+
+    if (!Number.isSafeInteger(xuAmount) || xuAmount < 0 || xuAmount > 50000) {
+      showAwardError('Số Xu trao thưởng phải là số nguyên từ 0 đến 50.000.');
+      return;
+    }
+    if (!Number.isSafeInteger(vipDays) || vipDays < 0 || vipDays > 365) {
+      showAwardError('Số ngày VIP phải là số nguyên từ 0 đến 365.');
       return;
     }
     if (xuAmount === 0 && vipDays === 0) {
@@ -664,7 +686,7 @@
       const json = await res.json().catch(() => null);
 
       if (res.status === 409) {
-        const dupMsg = (json && json.message) || 'Thành viên này đã được trao thưởng trong mùa hiện tại.';
+        const dupMsg = (json && json.message) || 'Hạng hoặc thành viên này đã được trao thưởng trong mùa này.';
         showAwardError(dupMsg);
         notify(dupMsg, 'warning');
         await loadLeaderboard(true);
@@ -680,10 +702,16 @@
       closeAwardModal();
       state.clLoadedOnce = false; // ensure ledger reloads fresh next visit
       await loadLeaderboard(true);
-      if (window.AdminCore && typeof window.AdminCore.loadUsers === 'function') {
-        try { window.AdminCore.loadUsers(); } catch (_) {}
+      if (window.AdminCore) {
+        if (typeof window.AdminCore.clearCache === 'function') {
+          try { window.AdminCore.clearCache(); } catch (_) {}
+        }
+        if (typeof window.AdminCore.loadUsers === 'function') {
+          try { window.AdminCore.loadUsers(); } catch (_) {}
+        }
       }
-    } catch (_) {
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
       showAwardError('Lỗi kết nối tới máy chủ. Vui lòng thử lại.');
     } finally {
       state.awardSubmitting = false;
@@ -763,7 +791,8 @@
       renderLedgerKpi(json.kpi || {});
       renderLedgerTable(Array.isArray(json.data) ? json.data : []);
       renderLedgerPagination(json.pagination || { page: params.page, limit: params.limit, total: 0, pages: 1 });
-    } catch (_) {
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
       tbody.innerHTML = `<tr><td colspan="9" class="cl-empty-state"><div class="cl-empty-title">Không thể kết nối máy chủ</div><div class="cl-empty-desc">Vui lòng thử lại sau ít giây.</div></td></tr>`;
       notify('Lỗi kết nối khi tải Sổ Cái Xu.', 'error');
     } finally {
@@ -917,7 +946,7 @@
 
   function csvCell(val, protectFormula) {
     let s = val === null || val === undefined ? '' : String(val);
-    if (protectFormula && /^[=+\-@\t\r]/.test(s)) {
+    if (protectFormula && /^(?:\s*[=+\-@]|[\t\r\n])/.test(s)) {
       s = "'" + s;
     }
     if (/[",\r\n]/.test(s)) {
@@ -933,8 +962,9 @@
     try {
       const params = readLedgerFilters(1);
       const allRows = [];
-      const maxPages = 10; // Cap at 2000 rows client-side
-      const perPage = 200;
+      const maxPages = 10; // Cap at 1000 rows client-side (matching server cap 100/page)
+      const perPage = 100;
+      let totalRows = 0;
 
       for (let p = 1; p <= maxPages; p++) {
         const qs = new URLSearchParams({ page: String(p), limit: String(perPage) });
@@ -951,6 +981,7 @@
         }
         const chunk = Array.isArray(json.data) ? json.data : [];
         allRows.push(...chunk);
+        totalRows = Number(json.pagination && json.pagination.total) || allRows.length;
         const pages = (json.pagination && json.pagination.pages) || 1;
         if (p >= pages || chunk.length === 0) break;
       }
@@ -992,8 +1023,13 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notify(`Đã xuất ${fmtNum(allRows.length)} dòng sổ cái ra CSV!`, 'success');
+      if (totalRows > allRows.length) {
+        notify(`Đã xuất ${fmtNum(allRows.length)}/${fmtNum(totalRows)} dòng (giới hạn ${fmtNum(maxPages * perPage)} dòng mỗi lần). Hãy thu hẹp khoảng ngày để xuất đầy đủ.`, 'warning');
+      } else {
+        notify(`Đã xuất ${fmtNum(allRows.length)} dòng sổ cái ra CSV!`, 'success');
+      }
     } catch (err) {
+      if (err && err.name === 'AbortError') return;
       notify((err && err.message) || 'Lỗi khi xuất CSV sổ cái.', 'error');
     } finally {
       if (btn) btn.disabled = false;
@@ -1039,11 +1075,12 @@
   async function adjustUserXuPromptOrForm(userId, opts) {
     if (!userId) return { success: false };
     const options = opts || {};
-    const amount = parseInt(options.amount, 10);
-    const reason = String(options.reason || '').trim();
+    const rawAmount = String(options.amount ?? '').trim();
+    const amount = /^-?\d+$/.test(rawAmount) ? Number(rawAmount) : NaN;
+    const reason = String(options.reason || '').trim().slice(0, 200);
 
-    if (Number.isNaN(amount) || amount === 0) {
-      return { success: false, message: 'Số Xu điều chỉnh phải là số nguyên khác 0 (VD: 50 hoặc -20).' };
+    if (!Number.isSafeInteger(amount) || amount === 0 || amount < -1000000 || amount > 1000000) {
+      return { success: false, message: 'Số Xu điều chỉnh phải là số nguyên khác 0 (-1.000.000 đến 1.000.000).' };
     }
     if (!reason) {
       return { success: false, message: 'Vui lòng nhập lý do cộng/trừ Xu để lưu vết Sổ Cái.' };
@@ -1097,14 +1134,23 @@
       if (xuInput && result.new_xu !== undefined) xuInput.value = String(result.new_xu);
       state.clLoadedOnce = false;
 
-      if (window.AdminCore && typeof window.AdminCore.inspectUser === 'function') {
-        await window.AdminCore.inspectUser(String(userId));
-        if (typeof window.AdminCore.switchUserInspectorTab === 'function') {
-          window.AdminCore.switchUserInspectorTab('ledger');
+      if (window.AdminCore) {
+        if (typeof window.AdminCore.clearCache === 'function') {
+          try { window.AdminCore.clearCache(); } catch (_) {}
+        }
+        if (typeof window.AdminCore.loadUsers === 'function') {
+          try { window.AdminCore.loadUsers(); } catch (_) {}
+        }
+        if (typeof window.AdminCore.inspectUser === 'function') {
+          await window.AdminCore.inspectUser(String(userId));
+          if (typeof window.AdminCore.switchUserInspectorTab === 'function') {
+            window.AdminCore.switchUserInspectorTab('ledger');
+          }
         }
       }
       if (state.activeTab === 'ledger') loadLedger(1);
-    } catch (_) {
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
       showFb('Lỗi kết nối tới máy chủ.', false);
       notify('Lỗi kết nối khi điều chỉnh Xu.', 'error');
     } finally {
@@ -1197,10 +1243,13 @@
         if (e.key === 'Escape') {
           const m = document.getElementById('lbAwardModal');
           if (m && m.classList.contains('open')) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
             closeAwardModal();
           }
         }
-      });
+      }, true);
     }
   }
 

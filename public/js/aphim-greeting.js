@@ -161,7 +161,8 @@
     video.id = 'aphim-greeting-video';
     video.setAttribute('playsinline', '');
     video.setAttribute('webkit-playsinline', '');
-    video.setAttribute('preload', 'auto');
+    video.setAttribute('preload', 'none');
+    video.preload = 'none';
     video.playsInline = true;
     if (cfg.posterUrl) video.poster = cfg.posterUrl;
 
@@ -190,7 +191,7 @@
         }
     }
 
-    // ── Idle Pre-Warm from Cloudflare R2 (0ms LCP cost, instant tap-to-play) ──
+    // ── Pre-Warm from Cloudflare R2 ONLY on first user interaction (0 bytes on initial load) ──
     function warmMedia() {
         if (state.warmed) return;
         state.warmed = true;
@@ -199,29 +200,10 @@
         primeFreezeImg();
     }
 
-    function scheduleWarm() {
-        // Respect Save-Data / 2G connections — still warms instantaneously on hover / touchstart / click
-        try {
-            var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-            if (conn && (conn.saveData || /2g/i.test(conn.effectiveType || ''))) return;
-        } catch (_) {}
-        var trigger = function () {
-            if ('requestIdleCallback' in window) {
-                requestIdleCallback(warmMedia, { timeout: 1200 });
-            } else {
-                setTimeout(warmMedia, 600);
-            }
-        };
-        if (document.readyState === 'complete') {
-            setTimeout(trigger, 500);
-        } else {
-            window.addEventListener('load', function () { setTimeout(trigger, 500); }, { once: true });
-        }
-    }
-    scheduleWarm();
-
     fab.addEventListener('pointerenter', warmMedia, { passive: true, once: true });
     fab.addEventListener('touchstart', warmMedia, { passive: true, once: true });
+    fab.addEventListener('focus', warmMedia, { passive: true, once: true });
+    fab.addEventListener('click', warmMedia, { passive: true, once: true });
 
     function clearTimers() {
         if (state.watchTimer) {

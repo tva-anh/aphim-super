@@ -16,9 +16,10 @@ const {
     extractCookieValue
 } = require('../middleware/adminAuth.middleware');
 const { supabase, supabaseAdmin, createStatelessSupabaseClient } = require('../lib/supabase');
-const { isBase64ImageDataUrl, uploadAvatarIfBase64 } = require('../lib/avatarStorage');
+const { isBase64ImageDataUrl, uploadAvatarIfBase64, stripBase64FromMetadata } = require('../lib/avatarStorage');
 const Gamification = require('../models/Gamification');
 const CoinLedger   = require('../models/CoinLedger');
+const { COIN_LEDGER_SOURCES } = CoinLedger;
 const AdminLog     = require('../models/AdminLog');
 const DeletedAccount = require('../models/DeletedAccount');
 const {
@@ -27,7 +28,33 @@ const {
     getVietnamMonthKey,
     recordCoinLedgerEntry
 } = require('../lib/coinLedger.service');
+const { grantOrExtendVip } = require('../lib/vip.service');
 const { pickDefaultAnimeAvatar, isLegacyDicebearUrl } = require('../lib/defaultAvatars');
+
+const ADMIN_ROLE_ALLOWLIST = new Set(['user', 'vip', 'mod', 'admin']);
+const COIN_LEDGER_SOURCE_SET = new Set(Array.isArray(COIN_LEDGER_SOURCES) ? COIN_LEDGER_SOURCES : []);
+
+function parseStrictInteger(val) {
+    if (typeof val === 'number') {
+        return Number.isSafeInteger(val) ? val : null;
+    }
+    if (typeof val === 'string') {
+        const trimmed = val.trim();
+        if (!/^-?\d+$/.test(trimmed)) return null;
+        const n = Number(trimmed);
+        return Number.isSafeInteger(n) ? n : null;
+    }
+    return null;
+}
+
+function safeInvalidatePaymentCache() {
+    try {
+        const paymentRoutes = require('./payment.routes');
+        if (paymentRoutes && typeof paymentRoutes.invalidatePaymentCache === 'function') {
+            paymentRoutes.invalidatePaymentCache();
+        }
+    } catch (_) {}
+}
 
 const ADMIN_RANKS_DEF = [
     { minLvl: 1, maxLvl: 5, rank: 'Tân Thủ APhim' },
@@ -1017,6 +1044,60 @@ router.get('/users', requireAdmin, async (req, res) => {
                 }
             }
 
+            // Lọc theo streak từ MongoDB Gamification TRƯỚC khi phân trang Supabase
+            if (streak === '7' || streak === '3' || streak === '0') {
+                if (streak === '7' || streak === '3') {
+                    const streakFilter = streak === '7'
+                        ? { streak_current: { $gte: 7 } }
+                        : { streak_current: { $gte: 3, $lt: 7 } };
+                    const matchingGamifs = await Gamification.find(streakFilter)
+                        .select('user_id')
+                        .lean();
+                    const matchingIds = [...new Set(
+                        (matchingGamifs || [])
+                            .map(g => String(g.user_id || '').trim())
+                            .filter(Boolean)
+                    )];
+                    if (matchingIds.length === 0) {
+                        return {
+                            success: true,
+                            data: [],
+                            pagination: { total: 0, page: pageNum, limit: limitNum }
+                        };
+                    }
+                    query = query.in('id', matchingIds);
+                } else if (streak === '0') {
+                    const nonZeroGamifs = await Gamification.find({ streak_current: { $gt: 0 } })
+                        .select('user_id')
+                        .lean();
+                    const nonZeroIds = [...new Set(
+                        (nonZeroGamifs || [])
+                            .map(g => String(g.user_id || '').trim())
+                            .filter(uid => UUID_V4_REGEX.test(uid))
+                    )];
+                    if (nonZeroIds.length > 0 && nonZeroIds.length <= 500) {
+                        query = query.not('id', 'in', `(${nonZeroIds.join(',')})`);
+                    } else if (nonZeroIds.length > 500) {
+                        const zeroGamifs = await Gamification.find({
+                            $or: [{ streak_current: 0 }, { streak_current: { $exists: false } }]
+                        }).select('user_id').lean();
+                        const zeroIds = [...new Set(
+                            (zeroGamifs || [])
+                                .map(g => String(g.user_id || '').trim())
+                                .filter(Boolean)
+                        )];
+                        if (zeroIds.length === 0) {
+                            return {
+                                success: true,
+                                data: [],
+                                pagination: { total: 0, page: pageNum, limit: limitNum }
+                            };
+                        }
+                        query = query.in('id', zeroIds);
+                    }
+                }
+            }
+
             query = query.range(offset, offset + limitNum - 1);
 
             const { data: users, count, error } = await query;
@@ -1049,15 +1130,7 @@ router.get('/users', requireAdmin, async (req, res) => {
                 }
             }
 
-            // Streak in-memory filter if specified
-            let finalUsers = users || [];
-            if (streak === '7') {
-                finalUsers = finalUsers.filter(u => (u.streak_current || 0) >= 7);
-            } else if (streak === '3') {
-                finalUsers = finalUsers.filter(u => (u.streak_current || 0) >= 3 && (u.streak_current || 0) < 7);
-            } else if (streak === '0') {
-                finalUsers = finalUsers.filter(u => (u.streak_current || 0) === 0);
-            }
+            const finalUsers = users || [];
 
             // Bổ sung tên tiếng Việt chuẩn của khung avatar đang mang cho từng user
             for (const u of finalUsers) {
@@ -1257,10 +1330,7 @@ router.get('/users/:id/details', requireAdmin, async (req, res) => {
             }
         }
 
-        // Chạy đồng bộ owned_items ngoài luồng đồng bộ GET để không gây N+1 write waterfall
-        if (profile.owned_items.length > 0) {
-            syncOwnedItemsTransactionsAsync(id, profile.owned_items, txs);
-        }
+        // Đã gỡ bỏ gọi syncOwnedItemsTransactionsAsync trong luồng GET để tránh tự ý chèn bản ghi giả (-500 Xu) vào lịch sử transactions của user.
 
         // Thống kê Smart TV đang gắn của user (non-fatal)
         let tvCount = 0;
@@ -1419,7 +1489,15 @@ router.put('/users/:id/block', requireAdmin, async (req, res) => {
         const { data: profile } = await supabaseAdmin.from('profiles').select('*').eq('id', id).single();
         if (!profile) return res.status(404).json({ success: false, message: 'Không tìm thấy user.' });
 
-        await supabaseAdmin.from('profiles').update({ is_blocked: !!blocked }).eq('id', id);
+        const nowIso = new Date().toISOString();
+        const { error: blockErr } = await supabaseAdmin
+            .from('profiles')
+            .update({ is_blocked: !!blocked, updated_at: nowIso })
+            .eq('id', id);
+        if (blockErr) {
+            console.error('[Admin Block User] Profile update error:', blockErr.message);
+            return res.status(500).json({ success: false, message: 'Không thể cập nhật trạng thái tài khoản.' });
+        }
 
         if (blocked) {
             try {
@@ -1832,11 +1910,15 @@ router.delete('/users/:id', requireAdmin, async (req, res) => {
 router.post('/users/:id/adjust-xu', requireAdmin, async (req, res) => {
     try {
         const { id } = req.params;
-        const { amount, reason = '' } = req.body; // amount có thể âm
-        const parsedAmount = parseInt(amount, 10);
-        if (Number.isNaN(parsedAmount)) {
-            return res.status(400).json({ success: false, message: 'Số lượng Xu không hợp lệ.' });
+        const { amount, reason = '' } = req.body || {}; // amount có thể âm
+        const parsedAmount = parseStrictInteger(amount);
+        if (parsedAmount === null || parsedAmount === 0 || parsedAmount < -1000000 || parsedAmount > 1000000) {
+            return res.status(400).json({
+                success: false,
+                message: 'Số lượng Xu không hợp lệ (phải là số nguyên khác 0, trong khoảng -1.000.000 đến 1.000.000).'
+            });
         }
+        const cleanReason = String(reason || '').trim().slice(0, 200);
 
         const [{ data: profile }, existingGamif] = await Promise.all([
             supabaseAdmin.from('profiles').select('*').eq('id', id).single(),
@@ -1846,30 +1928,55 @@ router.post('/users/:id/adjust-xu', requireAdmin, async (req, res) => {
 
         const baseXu = (existingGamif && typeof existingGamif.xu === 'number')
             ? existingGamif.xu
-            : (profile.xu || 0);
+            : (Number(profile.xu) || 0);
         const newXu = Math.max(0, baseXu + parsedAmount);
+        const actualDelta = newXu - baseXu;
+        const nowIso = new Date().toISOString();
 
-        const [, updatedGamif] = await Promise.all([
-            supabaseAdmin.from('profiles').update({ xu: newXu }).eq('id', id),
+        const gamifUpdateOp = {
+            $set: { xu: newXu, updated_at: new Date(nowIso) }
+        };
+        if (actualDelta > 0) {
+            gamifUpdateOp.$inc = { xu_lifetime: actualDelta };
+        }
+
+        const [profUpdateRes, updatedGamif] = await Promise.all([
+            supabaseAdmin.from('profiles').update({ xu: newXu, updated_at: nowIso }).eq('id', id),
             Gamification.findOneAndUpdate(
                 { user_id: id },
-                { $set: { xu: newXu, updated_at: new Date() } },
-                { upsert: true, returnDocument: 'after' }
-            ).lean(),
-            supabaseAdmin.from('transactions').insert({
-                user_id: id, type: 'admin_adjust',
-                amount_vnd: 0, xu_amount: parsedAmount,
-                plan_code: '', transfer_content: `Admin điều chỉnh: ${reason}`,
-                status: 'confirmed',
-                confirmed_by: req.admin.id, confirmed_at: new Date().toISOString(), note: reason
-            })
+                gamifUpdateOp,
+                { upsert: true, returnDocument: 'after', runValidators: true }
+            ).lean()
         ]);
+
+        if (profUpdateRes && profUpdateRes.error) {
+            console.error('[Admin Adjust Xu] Profile update error:', profUpdateRes.error.message);
+            await Gamification.updateOne(
+                { user_id: id },
+                {
+                    $set: { xu: baseXu },
+                    ...(actualDelta > 0 ? { $inc: { xu_lifetime: -actualDelta } } : {})
+                }
+            ).catch(() => {});
+            return res.status(500).json({ success: false, message: 'Không thể cập nhật số dư hồ sơ.' });
+        }
+
+        const { error: txErr } = await supabaseAdmin.from('transactions').insert({
+            user_id: id, type: 'admin_adjust',
+            amount_vnd: 0, xu_amount: actualDelta,
+            plan_code: '', transfer_content: `Admin điều chỉnh: ${cleanReason}`,
+            status: 'confirmed',
+            confirmed_by: req.admin.id, confirmed_at: nowIso, note: cleanReason
+        });
+        if (txErr) {
+            console.warn('[Admin Adjust Xu] Transaction insert warning:', txErr.message);
+        }
 
         logAuditNonBlocking(AdminLog, {
             admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
             action: 'adjust_xu', target_type: 'user', target_id: id, target_name: profile.name,
-            before: { xu: baseXu }, after: { xu: newXu },
-            note: `Điều chỉnh ${parsedAmount > 0 ? '+' : ''}${parsedAmount} Xu. Lý do: ${reason}`, ip: req.ip
+            before: { xu: baseXu }, after: { xu: newXu, delta_xu: actualDelta, requested_amount: parsedAmount },
+            note: `Điều chỉnh ${actualDelta >= 0 ? '+' : ''}${actualDelta} Xu (yêu cầu: ${parsedAmount >= 0 ? '+' : ''}${parsedAmount}). Lý do: ${cleanReason}`, ip: req.ip
         });
 
         await recordCoinLedgerEntry({
@@ -1877,11 +1984,11 @@ router.post('/users/:id/adjust-xu', requireAdmin, async (req, res) => {
             user_name: profile.name || '',
             user_email: profile.email || '',
             source: 'admin_adjust',
-            delta_xu: newXu - baseXu,
+            delta_xu: actualDelta,
             delta_xp: 0,
             balance_before: baseXu,
             balance_after: newXu,
-            reason: reason || `Admin điều chỉnh ${parsedAmount >= 0 ? '+' : ''}${parsedAmount} Xu`,
+            reason: cleanReason || `Admin điều chỉnh ${actualDelta >= 0 ? '+' : ''}${actualDelta} Xu`,
             actor_type: 'admin',
             actor_id: req.admin.id,
             actor_name: req.admin.profile?.name || 'Admin',
@@ -1903,14 +2010,15 @@ router.post('/users/:id/adjust-xu', requireAdmin, async (req, res) => {
                 type: 'admin_adjust_xu',
                 xu: newXu,
                 coins: newXu,
-                coinDiff: parsedAmount,
-                message: `Quản trị viên đã ${parsedAmount >= 0 ? 'cộng +' : 'trừ -'}${Math.abs(parsedAmount).toLocaleString()} Xu${reason ? ` (${reason})` : ''}.`
+                coinDiff: actualDelta,
+                message: `Quản trị viên đã ${actualDelta >= 0 ? 'cộng +' : 'trừ -'}${Math.abs(actualDelta).toLocaleString()} Xu${cleanReason ? ` (${cleanReason})` : ''}.`
             }
         );
 
-        return res.json({ success: true, message: `Đã điều chỉnh Xu cho ${profile.name}. Xu mới: ${newXu}`, new_xu: newXu });
+        return res.json({ success: true, message: `Đã điều chỉnh Xu cho ${profile.name}. Xu mới: ${newXu}`, new_xu: newXu, actual_delta: actualDelta });
 
     } catch (err) {
+        console.error('[Admin Adjust Xu] Error:', err);
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
     }
 });
@@ -1919,7 +2027,17 @@ router.post('/users/:id/adjust-xu', requireAdmin, async (req, res) => {
 router.put('/users/:id/grant-vip', requireAdmin, async (req, res) => {
     try {
         const { id } = req.params;
-        const { plan = 'PREMIUM', days = 30, reason = '' } = req.body;
+        const { plan = 'PREMIUM', days = 30, reason = '' } = req.body || {};
+
+        const vipDays = parseStrictInteger(days);
+        if (vipDays === null || vipDays < 1 || vipDays > 3650) {
+            return res.status(400).json({
+                success: false,
+                message: 'Số ngày VIP phải là số nguyên từ 1 đến 3650.'
+            });
+        }
+        const cleanPlan = String(plan || 'PREMIUM').trim().slice(0, 40) || 'PREMIUM';
+        const cleanReason = String(reason || '').trim().slice(0, 300);
 
         const [{ data: profile }, gamif] = await Promise.all([
             supabaseAdmin.from('profiles').select('*').eq('id', id).single(),
@@ -1927,70 +2045,86 @@ router.put('/users/:id/grant-vip', requireAdmin, async (req, res) => {
         ]);
         if (!profile) return res.status(404).json({ success: false, message: 'Không tìm thấy user.' });
 
-        const vipDays = parseInt(days, 10);
-        const expires = new Date();
-        expires.setDate(expires.getDate() + vipDays);
-
-        await Promise.all([
-            supabaseAdmin.from('profiles').update({ role: 'vip' }).eq('id', id),
-            supabaseAdmin.from('vip_subscriptions').insert({
-                user_id: id, plan, status: 'active',
-                started_at: new Date().toISOString(),
-                expires_at: expires.toISOString(),
-                payment_ref: `ADMIN_GRANT_${Date.now()}`
-            })
-        ]);
-
-        if (vipDays > 0) {
-            const currentXu = (gamif && typeof gamif.xu === 'number') ? gamif.xu : (Number(profile.xu) || 0);
-            await recordCoinLedgerEntry({
-                user_id: id,
-                user_name: profile.name || '',
-                user_email: profile.email || '',
-                source: 'grant_vip',
-                delta_xu: 0,
-                delta_xp: 0,
-                vip_days: vipDays,
-                balance_before: currentXu,
-                balance_after: currentXu,
-                reason: reason || `Admin cấp ${plan} ${vipDays} ngày`,
-                actor_type: 'admin',
-                actor_id: req.admin.id,
-                actor_name: req.admin.profile?.name || 'Admin',
-                metadata: { plan, expires_at: expires.toISOString() }
+        const nowIso = new Date().toISOString();
+        const vipResult = await grantOrExtendVip(supabaseAdmin, {
+            userId: id,
+            plan: cleanPlan,
+            days: vipDays,
+            paymentRef: `ADMIN_GRANT_${Date.now()}`,
+            preserveRoles: ['admin', 'mod'],
+            currentRole: profile.role
+        });
+        if (!vipResult || !vipResult.ok) {
+            console.error('[Admin Grant VIP] Error:', vipResult?.error);
+            return res.status(500).json({
+                success: false,
+                message: vipResult?.error || 'Không thể kích hoạt hoặc gia hạn gói VIP.'
             });
         }
+
+        const expiresIso = vipResult.expiresAtIso || new Date(vipResult.expiresAt).toISOString();
+        const resolvedRole = vipResult.roleUpdated ? 'vip' : (profile.role || 'user');
+        const { error: profTouchErr } = await supabaseAdmin
+            .from('profiles')
+            .update({ updated_at: nowIso })
+            .eq('id', id);
+        if (profTouchErr) {
+            console.warn('[Admin Grant VIP] Profile updated_at warning:', profTouchErr.message);
+        }
+
+        const currentXu = (gamif && typeof gamif.xu === 'number') ? gamif.xu : (Number(profile.xu) || 0);
+        await recordCoinLedgerEntry({
+            user_id: id,
+            user_name: profile.name || '',
+            user_email: profile.email || '',
+            source: 'grant_vip',
+            delta_xu: 0,
+            delta_xp: 0,
+            vip_days: vipDays,
+            balance_before: currentXu,
+            balance_after: currentXu,
+            reason: cleanReason || `Admin cấp ${cleanPlan} ${vipDays} ngày`,
+            actor_type: 'admin',
+            actor_id: req.admin.id,
+            actor_name: req.admin.profile?.name || 'Admin',
+            metadata: {
+                plan: cleanPlan,
+                previous_expires_at: vipResult.previousExpiresAtIso || null,
+                expires_at: expiresIso
+            }
+        });
 
         invalidateAdminAuthCache(id);
         invalidateAdminCache('dashboard');
         invalidateAdminCache('users');
         invalidateAdminCache('admin_logs');
         invalidateUserSyncCaches(id);
-        if (typeof global.invalidatePaymentCache === 'function') global.invalidatePaymentCache(id);
+        safeInvalidatePaymentCache();
 
         emitAdminUserRealtimeUpdate(
             id,
-            { ...profile, role: 'vip' },
+            { ...profile, role: resolvedRole },
             gamif,
             null,
             {
                 type: 'vip_granted',
-                role: 'vip',
+                role: resolvedRole,
                 subscription: {
-                    plan,
+                    plan: cleanPlan,
                     status: 'active',
-                    expiresAt: expires.toISOString(),
-                    endDate: expires.toISOString()
+                    expiresAt: expiresIso,
+                    endDate: expiresIso
                 },
-                message: `Bạn vừa được Ban Quản Trị kích hoạt gói VIP ${plan} (${days} ngày)!`
+                message: `Bạn vừa được Ban Quản Trị kích hoạt gói VIP ${cleanPlan} (${vipDays} ngày)!`
             }
         );
 
         logAuditNonBlocking(AdminLog, {
             admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
             action: 'grant_vip', target_type: 'user', target_id: id, target_name: profile.name,
-            after: { plan, days, expires: expires.toISOString() },
-            note: reason || `Admin cấp ${plan} ${days} ngày`, ip: req.ip
+            before: { role: profile.role, expires: vipResult.previousExpiresAtIso || null },
+            after: { plan: cleanPlan, days: vipDays, role: resolvedRole, expires: expiresIso },
+            note: cleanReason || `Admin cấp ${cleanPlan} ${vipDays} ngày`, ip: req.ip
         });
 
         // 🔔 Tạo thông báo Cloud lưu vĩnh viễn cho User (non-blocking)
@@ -1998,13 +2132,13 @@ router.put('/users/:id/grant-vip', requireAdmin, async (req, res) => {
             const UserNotification = require('../models/UserNotification');
             const newNotif = {
                 id: 'admin_vip_' + Date.now(),
-                title: `Kích Hoạt Gói VIP ${plan}`,
-                message: `Ban Quản Trị đã kích hoạt gói VIP ${plan} (${days} ngày) cho tài khoản của bạn.`,
-                detail: `Gói VIP: ${plan} • Thời hạn: ${days} ngày • Kích hoạt lúc: ${new Date().toLocaleString('vi-VN')}. Chúc bạn xem phim 4K UltraHD mượt mà!`,
+                title: `Kích Hoạt Gói VIP ${cleanPlan}`,
+                message: `Ban Quản Trị đã kích hoạt gói VIP ${cleanPlan} (${vipDays} ngày) cho tài khoản của bạn.`,
+                detail: `Gói VIP: ${cleanPlan} • Thời hạn: ${vipDays} ngày • Hạn mới: ${new Date(expiresIso).toLocaleString('vi-VN')}. Chúc bạn xem phim 4K UltraHD mượt mà!`,
                 type: 'vip',
                 cta_label: 'Xem quyền lợi VIP',
                 link: '/mua-vip',
-                createdAt: new Date().toISOString(),
+                createdAt: nowIso,
                 read: false,
                 isRead: false
             };
@@ -2020,9 +2154,15 @@ router.put('/users/:id/grant-vip', requireAdmin, async (req, res) => {
             });
         } catch (nErr) {}
 
-        return res.json({ success: true, message: `Đã cấp ${plan} ${days} ngày cho ${profile.name}.` });
+        return res.json({
+            success: true,
+            message: `Đã cấp ${cleanPlan} ${vipDays} ngày cho ${profile.name}.`,
+            expires_at: expiresIso,
+            role: resolvedRole
+        });
 
     } catch (err) {
+        console.error('[Admin Grant VIP] Error:', err);
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
     }
 });
@@ -2036,7 +2176,43 @@ router.put('/users/:id/full-profile', requireAdmin, async (req, res) => {
             equipped_frame, equipped_frame_url, equipped_frame_class,
             equipped_banner, equipped_color, equipped_badge, name_icon, gender,
             xu, xp, level, streak_current, is_blocked
-        } = req.body;
+        } = req.body || {};
+
+        let cleanRole;
+        if (role !== undefined) {
+            cleanRole = String(role).trim().toLowerCase();
+            if (!ADMIN_ROLE_ALLOWLIST.has(cleanRole)) {
+                return res.status(400).json({ success: false, message: 'Phân quyền (role) không hợp lệ.' });
+            }
+        }
+        let parsedXu;
+        if (xu !== undefined && xu !== '' && xu !== null) {
+            parsedXu = parseStrictInteger(xu);
+            if (parsedXu === null || parsedXu < 0) {
+                return res.status(400).json({ success: false, message: 'Số Xu phải là số nguyên không âm.' });
+            }
+        }
+        let parsedXp;
+        if (xp !== undefined && xp !== '' && xp !== null) {
+            parsedXp = parseStrictInteger(xp);
+            if (parsedXp === null || parsedXp < 0) {
+                return res.status(400).json({ success: false, message: 'Điểm XP phải là số nguyên không âm.' });
+            }
+        }
+        let parsedLevel;
+        if (level !== undefined && level !== '' && level !== null) {
+            parsedLevel = parseStrictInteger(level);
+            if (parsedLevel === null || parsedLevel < 1) {
+                return res.status(400).json({ success: false, message: 'Level phải là số nguyên >= 1.' });
+            }
+        }
+        let parsedStreak;
+        if (streak_current !== undefined && streak_current !== '' && streak_current !== null) {
+            parsedStreak = parseStrictInteger(streak_current);
+            if (parsedStreak === null || parsedStreak < 0 || parsedStreak > 7) {
+                return res.status(400).json({ success: false, message: 'Streak phải là số nguyên từ 0 đến 7.' });
+            }
+        }
 
         const [{ data: profile }, authUserRes, existingGamif] = await Promise.all([
             supabaseAdmin.from('profiles').select('*').eq('id', id).single(),
@@ -2060,29 +2236,43 @@ router.put('/users/:id/full-profile', requireAdmin, async (req, res) => {
             }
         }
 
+        let resolvedProfileCover = profile_cover;
+        if (resolvedProfileCover && isBase64ImageDataUrl(resolvedProfileCover)) {
+            try {
+                const uploadedCover = await uploadAvatarIfBase64(`cover_${id}`, resolvedProfileCover);
+                if (uploadedCover && uploadedCover.uploaded && uploadedCover.url) {
+                    resolvedProfileCover = uploadedCover.url;
+                }
+            } catch (covErr) {
+                console.warn('[Admin] Profile cover cloud upload warning:', covErr.message);
+            }
+        }
+
+        const nowIso = new Date().toISOString();
         const updateData = {};
         if (name !== undefined) updateData.name = name;
         if (phone !== undefined) updateData.phone = phone;
-        if (role !== undefined) updateData.role = role;
+        if (cleanRole !== undefined) updateData.role = cleanRole;
         if (resolvedAvatarUrl !== undefined) updateData.avatar_url = resolvedAvatarUrl;
-        if (profile_cover !== undefined) updateData.profile_cover = profile_cover;
+        if (resolvedProfileCover !== undefined) updateData.profile_cover = resolvedProfileCover;
         if (equipped_frame !== undefined) updateData.equipped_frame = equipped_frame;
         if (equipped_banner !== undefined) updateData.equipped_banner = equipped_banner;
-        if (xu !== undefined && xu !== '') updateData.xu = parseInt(xu, 10);
-        if (xp !== undefined && xp !== '') updateData.xp = parseInt(xp, 10);
-        if (level !== undefined && level !== '') updateData.level = parseInt(level, 10);
+        if (parsedXu !== undefined) updateData.xu = parsedXu;
+        if (parsedXp !== undefined) updateData.xp = parsedXp;
+        if (parsedLevel !== undefined) updateData.level = parsedLevel;
         if (is_blocked !== undefined) updateData.is_blocked = !!is_blocked;
+        if (Object.keys(updateData).length > 0) updateData.updated_at = nowIso;
 
         const existingMeta = authUserRes?.data?.user?.user_metadata || {};
         const mergedProfile = { ...profile, ...updateData };
 
-        const gamifUpdate = { updated_at: new Date() };
-        if (xu !== undefined && xu !== '') gamifUpdate.xu = parseInt(xu, 10);
-        if (xp !== undefined && xp !== '') gamifUpdate.xp = parseInt(xp, 10);
-        if (level !== undefined && level !== '') gamifUpdate.level = parseInt(level, 10);
-        if (streak_current !== undefined && streak_current !== '') gamifUpdate.streak_current = parseInt(streak_current, 10);
+        const gamifUpdate = { updated_at: new Date(nowIso) };
+        if (parsedXu !== undefined) gamifUpdate.xu = parsedXu;
+        if (parsedXp !== undefined) gamifUpdate.xp = parsedXp;
+        if (parsedLevel !== undefined) gamifUpdate.level = parsedLevel;
+        if (parsedStreak !== undefined) gamifUpdate.streak_current = parsedStreak;
         if (equipped_banner !== undefined) gamifUpdate.equipped_banner = equipped_banner;
-        if (profile_cover !== undefined) gamifUpdate.profile_cover = profile_cover;
+        if (resolvedProfileCover !== undefined) gamifUpdate.profile_cover = resolvedProfileCover;
         if (equipped_color !== undefined) gamifUpdate.equipped_color = equipped_color;
         if (equipped_badge !== undefined) gamifUpdate.equipped_badge = equipped_badge;
         if (name_icon !== undefined) gamifUpdate.name_icon = name_icon;
@@ -2102,75 +2292,84 @@ router.put('/users/:id/full-profile', requireAdmin, async (req, res) => {
             gamifUpdate.equipped_frame_class = resolvedFrameMeta.equippedFrameClass;
         }
 
-        const updatedMeta = { ...existingMeta, updated_at: new Date().toISOString() };
+        const rawMeta = { ...existingMeta, updated_at: nowIso };
         let shouldUpdateAuthMeta = false;
-        if (name !== undefined) { updatedMeta.name = name; shouldUpdateAuthMeta = true; }
-        if (role !== undefined) { updatedMeta.role = role; shouldUpdateAuthMeta = true; }
+        if (name !== undefined) { rawMeta.name = name; shouldUpdateAuthMeta = true; }
+        if (cleanRole !== undefined) { rawMeta.role = cleanRole; shouldUpdateAuthMeta = true; }
         if (resolvedAvatarUrl !== undefined && !isBase64ImageDataUrl(resolvedAvatarUrl)) {
-            updatedMeta.avatar_url = resolvedAvatarUrl;
-            updatedMeta.avatar = resolvedAvatarUrl;
+            rawMeta.avatar_url = resolvedAvatarUrl;
             shouldUpdateAuthMeta = true;
         }
         if (equipped_banner !== undefined) {
-            updatedMeta.equipped_banner = equipped_banner;
-            updatedMeta.equippedBanner = equipped_banner;
+            rawMeta.equipped_banner = equipped_banner;
+            rawMeta.equippedBanner = equipped_banner;
             shouldUpdateAuthMeta = true;
         }
-        if (profile_cover !== undefined && !isBase64ImageDataUrl(profile_cover)) {
-            updatedMeta.profile_cover = profile_cover;
-            updatedMeta.profileCover = profile_cover;
+        if (resolvedProfileCover !== undefined && !isBase64ImageDataUrl(resolvedProfileCover)) {
+            rawMeta.profile_cover = resolvedProfileCover;
             shouldUpdateAuthMeta = true;
         }
         if (resolvedFrameMeta) {
-            updatedMeta.equipped_frame = resolvedFrameMeta.equippedFrame;
-            updatedMeta.equippedFrame = resolvedFrameMeta.equippedFrame;
-            updatedMeta.equipped_frame_url = resolvedFrameMeta.equippedFrameUrl;
-            updatedMeta.equippedFrameUrl = resolvedFrameMeta.equippedFrameUrl;
-            updatedMeta.equipped_frame_class = resolvedFrameMeta.equippedFrameClass;
-            updatedMeta.equippedFrameClass = resolvedFrameMeta.equippedFrameClass;
+            rawMeta.equipped_frame = resolvedFrameMeta.equippedFrame;
+            rawMeta.equippedFrame = resolvedFrameMeta.equippedFrame;
+            rawMeta.equipped_frame_url = resolvedFrameMeta.equippedFrameUrl;
+            rawMeta.equippedFrameUrl = resolvedFrameMeta.equippedFrameUrl;
+            rawMeta.equipped_frame_class = resolvedFrameMeta.equippedFrameClass;
+            rawMeta.equippedFrameClass = resolvedFrameMeta.equippedFrameClass;
             shouldUpdateAuthMeta = true;
         }
         if (equipped_color !== undefined) {
-            updatedMeta.equipped_color = equipped_color;
-            updatedMeta.equippedColor = equipped_color;
+            rawMeta.equipped_color = equipped_color;
+            rawMeta.equippedColor = equipped_color;
             shouldUpdateAuthMeta = true;
         }
         if (equipped_badge !== undefined) {
-            updatedMeta.equipped_badge = equipped_badge;
-            updatedMeta.equippedBadge = equipped_badge;
+            rawMeta.equipped_badge = equipped_badge;
+            rawMeta.equippedBadge = equipped_badge;
             shouldUpdateAuthMeta = true;
         }
         if (name_icon !== undefined) {
-            updatedMeta.name_icon = name_icon;
-            updatedMeta.nameIcon = name_icon;
+            rawMeta.name_icon = name_icon;
+            rawMeta.nameIcon = name_icon;
             shouldUpdateAuthMeta = true;
         }
         if (gender !== undefined) {
-            updatedMeta.gender = gender;
+            rawMeta.gender = gender;
             shouldUpdateAuthMeta = true;
         }
 
-        const writeTasks = [
+        const updatedMeta = stripBase64FromMetadata(rawMeta);
+        // Xóa hẳn các key trùng lặp / legacy gây phình JWT trong Supabase Auth user_metadata
+        updatedMeta.avatar = null;
+        updatedMeta.profileCover = null;
+        updatedMeta.watchHistory = null;
+        updatedMeta.watch_history = null;
+        updatedMeta.watchProgress = null;
+        updatedMeta.watch_progress = null;
+        updatedMeta.notifications = null;
+
+        const [updatedGamif, profUpdateRes] = await Promise.all([
             Gamification.findOneAndUpdate(
                 { user_id: id },
                 { $set: gamifUpdate },
-                { upsert: true, returnDocument: 'after' }
-            ).lean()
-        ];
-        if (Object.keys(updateData).length > 0) {
-            writeTasks.push(supabaseAdmin.from('profiles').update(updateData).eq('id', id));
-        }
-        if (shouldUpdateAuthMeta) {
-            writeTasks.push(
-                Promise.resolve(
+                { upsert: true, returnDocument: 'after', runValidators: true }
+            ).lean(),
+            Object.keys(updateData).length > 0
+                ? supabaseAdmin.from('profiles').update(updateData).eq('id', id)
+                : Promise.resolve({ error: null }),
+            shouldUpdateAuthMeta
+                ? Promise.resolve(
                     supabaseAdmin.auth.admin.updateUserById(id, { user_metadata: updatedMeta })
                 ).catch((metaErr) => {
                     console.warn('[Admin] Full Profile auth metadata sync warning:', metaErr.message);
                     return null;
                 })
-            );
+                : Promise.resolve(null)
+        ]);
+        if (profUpdateRes && profUpdateRes.error) {
+            console.error('[Admin Full Profile] Profile update error:', profUpdateRes.error.message);
+            return res.status(500).json({ success: false, message: 'Không thể cập nhật hồ sơ Supabase.' });
         }
-        const [updatedGamif] = await Promise.all(writeTasks);
 
         invalidateAdminAuthCache(id);
         invalidateAdminCache('dashboard');
@@ -2185,28 +2384,25 @@ router.put('/users/:id/full-profile', requireAdmin, async (req, res) => {
             note: 'Admin cập nhật toàn bộ hồ sơ người dùng', ip: req.ip
         });
 
-        if (xu !== undefined && xu !== '') {
-            const targetXuFull = parseInt(xu, 10);
-            if (!Number.isNaN(targetXuFull) && targetXuFull !== baseXuFull) {
-                await recordCoinLedgerEntry({
-                    user_id: id,
-                    user_name: name || profile.name || '',
-                    user_email: profile.email || '',
-                    source: 'admin_gamification',
-                    delta_xu: targetXuFull - baseXuFull,
-                    delta_xp: 0,
-                    balance_before: baseXuFull,
-                    balance_after: targetXuFull,
-                    reason: 'Admin cập nhật toàn bộ hồ sơ',
-                    actor_type: 'admin',
-                    actor_id: req.admin.id,
-                    actor_name: req.admin.profile?.name || 'Admin'
-                });
-            }
+        if (parsedXu !== undefined && parsedXu !== baseXuFull) {
+            await recordCoinLedgerEntry({
+                user_id: id,
+                user_name: name || profile.name || '',
+                user_email: profile.email || '',
+                source: 'admin_gamification',
+                delta_xu: parsedXu - baseXuFull,
+                delta_xp: 0,
+                balance_before: baseXuFull,
+                balance_after: parsedXu,
+                reason: 'Admin cập nhật toàn bộ hồ sơ',
+                actor_type: 'admin',
+                actor_id: req.admin.id,
+                actor_name: req.admin.profile?.name || 'Admin'
+            });
         }
 
-        const numXu = (xu !== undefined && xu !== '') ? parseInt(xu, 10) : (typeof updatedGamif?.xu === 'number' ? updatedGamif.xu : profile.xu);
-        const coinDiff = (xu !== undefined && xu !== '') ? (parseInt(xu, 10) - (profile.xu || 0)) : undefined;
+        const numXu = parsedXu !== undefined ? parsedXu : (typeof updatedGamif?.xu === 'number' ? updatedGamif.xu : baseXuFull);
+        const coinDiff = parsedXu !== undefined ? (parsedXu - baseXuFull) : undefined;
         emitAdminUserRealtimeUpdate(
             id,
             mergedProfile,
@@ -2223,12 +2419,12 @@ router.put('/users/:id/full-profile', requireAdmin, async (req, res) => {
 
         // 🔔 Tạo thông báo Cloud khi thay đổi Xu từ Admin (non-blocking)
         const io = req.app.get('io');
-        if (xu !== undefined && xu !== '' && parseInt(xu, 10) !== profile.xu) {
-            const diff = parseInt(xu, 10) - profile.xu;
+        if (parsedXu !== undefined && parsedXu !== baseXuFull) {
+            const diff = parsedXu - baseXuFull;
             try {
                 const UserNotification = require('../models/UserNotification');
                 const notifTitle = diff > 0 ? `Cộng +${Math.abs(diff).toLocaleString('vi-VN')} Xu` : `Điều Chỉnh Số Dư Xu`;
-                const notifMsg = `Ban Quản Trị đã ${diff > 0 ? 'cộng +' : 'trừ -'}${Math.abs(diff).toLocaleString('vi-VN')} Xu. Số dư hiện tại: ${parseInt(xu, 10).toLocaleString('vi-VN')} Xu.`;
+                const notifMsg = `Ban Quản Trị đã ${diff > 0 ? 'cộng +' : 'trừ -'}${Math.abs(diff).toLocaleString('vi-VN')} Xu. Số dư hiện tại: ${parsedXu.toLocaleString('vi-VN')} Xu.`;
                 const newNotif = {
                     id: 'admin_xu_' + Date.now(),
                     title: notifTitle,
@@ -2238,7 +2434,7 @@ router.put('/users/:id/full-profile', requireAdmin, async (req, res) => {
                     amount: diff,
                     cta_label: 'Mở cửa hàng',
                     link: '/profile?tab=shop',
-                    createdAt: new Date().toISOString(),
+                    createdAt: nowIso,
                     read: false,
                     isRead: false
                 };
@@ -2266,7 +2462,36 @@ router.put('/users/:id/full-profile', requireAdmin, async (req, res) => {
 router.put('/users/:id/gamification', requireAdmin, async (req, res) => {
     try {
         const { id } = req.params;
-        const { xu, level, streak_current } = req.body;
+        const { xu, xp, level, streak_current } = req.body || {};
+
+        let parsedXu;
+        if (xu !== undefined && xu !== '' && xu !== null) {
+            parsedXu = parseStrictInteger(xu);
+            if (parsedXu === null || parsedXu < 0) {
+                return res.status(400).json({ success: false, message: 'Số Xu phải là số nguyên không âm.' });
+            }
+        }
+        let parsedXp;
+        if (xp !== undefined && xp !== '' && xp !== null) {
+            parsedXp = parseStrictInteger(xp);
+            if (parsedXp === null || parsedXp < 0) {
+                return res.status(400).json({ success: false, message: 'Điểm XP phải là số nguyên không âm.' });
+            }
+        }
+        let parsedLevel;
+        if (level !== undefined && level !== '' && level !== null) {
+            parsedLevel = parseStrictInteger(level);
+            if (parsedLevel === null || parsedLevel < 1) {
+                return res.status(400).json({ success: false, message: 'Level phải là số nguyên >= 1.' });
+            }
+        }
+        let parsedStreak;
+        if (streak_current !== undefined && streak_current !== '' && streak_current !== null) {
+            parsedStreak = parseStrictInteger(streak_current);
+            if (parsedStreak === null || parsedStreak < 0 || parsedStreak > 7) {
+                return res.status(400).json({ success: false, message: 'Streak phải là số nguyên từ 0 đến 7.' });
+            }
+        }
 
         const [{ data: profile }, authUserRes, existingGamifG] = await Promise.all([
             supabaseAdmin.from('profiles').select('*').eq('id', id).single(),
@@ -2278,61 +2503,66 @@ router.put('/users/:id/gamification', requireAdmin, async (req, res) => {
             ? existingGamifG.xu
             : (Number(profile.xu) || 0);
 
+        const nowIso = new Date().toISOString();
         const updateData = {};
-        if (xu !== undefined) updateData.xu = parseInt(xu, 10);
-        if (level !== undefined) updateData.level = parseInt(level, 10);
+        if (parsedXu !== undefined) updateData.xu = parsedXu;
+        if (parsedXp !== undefined) updateData.xp = parsedXp;
+        if (parsedLevel !== undefined) updateData.level = parsedLevel;
+        if (Object.keys(updateData).length > 0) updateData.updated_at = nowIso;
 
-        const gamifUpdate = { updated_at: new Date() };
-        if (xu !== undefined) gamifUpdate.xu = parseInt(xu, 10);
-        if (level !== undefined) gamifUpdate.level = parseInt(level, 10);
-        if (streak_current !== undefined) gamifUpdate.streak_current = parseInt(streak_current, 10);
+        const gamifUpdate = { updated_at: new Date(nowIso) };
+        if (parsedXu !== undefined) gamifUpdate.xu = parsedXu;
+        if (parsedXp !== undefined) gamifUpdate.xp = parsedXp;
+        if (parsedLevel !== undefined) gamifUpdate.level = parsedLevel;
+        if (parsedStreak !== undefined) gamifUpdate.streak_current = parsedStreak;
 
-        const writeTasks = [
+        const [updatedGamif, profUpdateRes] = await Promise.all([
             Gamification.findOneAndUpdate(
                 { user_id: id },
                 { $set: gamifUpdate },
-                { upsert: true, returnDocument: 'after' }
-            ).lean()
-        ];
-        if (Object.keys(updateData).length > 0) {
-            writeTasks.push(supabaseAdmin.from('profiles').update(updateData).eq('id', id));
+                { upsert: true, returnDocument: 'after', runValidators: true }
+            ).lean(),
+            Object.keys(updateData).length > 0
+                ? supabaseAdmin.from('profiles').update(updateData).eq('id', id)
+                : Promise.resolve({ error: null })
+        ]);
+        if (profUpdateRes && profUpdateRes.error) {
+            console.error('[Admin Gamification] Profile update error:', profUpdateRes.error.message);
+            return res.status(500).json({ success: false, message: 'Không thể cập nhật dữ liệu hồ sơ Supabase.' });
         }
-        const [updatedGamif] = await Promise.all(writeTasks);
 
         logAuditNonBlocking(AdminLog, {
             admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
             action: 'update_gamification', target_type: 'user', target_id: id, target_name: profile.name,
-            after: { xu, level, streak_current },
+            after: { xu: parsedXu, xp: parsedXp, level: parsedLevel, streak_current: parsedStreak },
             note: 'Admin cập nhật gamification', ip: req.ip
         });
 
-        if (xu !== undefined && xu !== '') {
-            const targetXuGamif = parseInt(xu, 10);
-            if (!Number.isNaN(targetXuGamif) && targetXuGamif !== baseXuGamif) {
-                await recordCoinLedgerEntry({
-                    user_id: id,
-                    user_name: profile.name || '',
-                    user_email: profile.email || '',
-                    source: 'admin_gamification',
-                    delta_xu: targetXuGamif - baseXuGamif,
-                    delta_xp: 0,
-                    balance_before: baseXuGamif,
-                    balance_after: targetXuGamif,
-                    reason: 'Admin cập nhật gamification',
-                    actor_type: 'admin',
-                    actor_id: req.admin.id,
-                    actor_name: req.admin.profile?.name || 'Admin'
-                });
-            }
+        if (parsedXu !== undefined && parsedXu !== baseXuGamif) {
+            await recordCoinLedgerEntry({
+                user_id: id,
+                user_name: profile.name || '',
+                user_email: profile.email || '',
+                source: 'admin_gamification',
+                delta_xu: parsedXu - baseXuGamif,
+                delta_xp: 0,
+                balance_before: baseXuGamif,
+                balance_after: parsedXu,
+                reason: 'Admin cập nhật gamification',
+                actor_type: 'admin',
+                actor_id: req.admin.id,
+                actor_name: req.admin.profile?.name || 'Admin'
+            });
         }
 
+        invalidateAdminAuthCache(id);
         invalidateAdminCache('dashboard');
         invalidateAdminCache('users');
         invalidateAdminCache('admin_logs');
         invalidateUserSyncCaches(id);
 
-        const numXu = xu !== undefined ? parseInt(xu, 10) : profile.xu;
-        const coinDiff = xu !== undefined ? (parseInt(xu, 10) - (profile.xu || 0)) : undefined;
+        const numXu = parsedXu !== undefined ? parsedXu : baseXuGamif;
+        const coinDiff = parsedXu !== undefined ? (parsedXu - baseXuGamif) : undefined;
         emitAdminUserRealtimeUpdate(
             id,
             { ...profile, ...updateData },
@@ -2342,8 +2572,8 @@ router.put('/users/:id/gamification', requireAdmin, async (req, res) => {
                 type: 'admin_gamification_update',
                 xu: numXu,
                 coins: numXu,
-                ...(level !== undefined ? { level: parseInt(level, 10) } : {}),
-                ...(streak_current !== undefined ? { streak_current: parseInt(streak_current, 10) } : {}),
+                ...(parsedLevel !== undefined ? { level: parsedLevel } : {}),
+                ...(parsedStreak !== undefined ? { streak_current: parsedStreak } : {}),
                 ...(coinDiff !== undefined && coinDiff !== 0 ? { coinDiff } : {}),
                 message: 'Quản trị viên đã cập nhật điểm thưởng tài khoản của bạn.'
             }
@@ -2351,12 +2581,12 @@ router.put('/users/:id/gamification', requireAdmin, async (req, res) => {
 
         // 🔔 Tạo thông báo Cloud khi thay đổi Xu từ Admin Gamification (non-blocking)
         const io = req.app.get('io');
-        if (xu !== undefined && parseInt(xu, 10) !== profile.xu) {
-            const diff = parseInt(xu, 10) - profile.xu;
+        if (parsedXu !== undefined && parsedXu !== baseXuGamif) {
+            const diff = parsedXu - baseXuGamif;
             try {
                 const UserNotification = require('../models/UserNotification');
                 const notifTitle = diff > 0 ? `Cộng +${Math.abs(diff).toLocaleString('vi-VN')} Xu` : `Điều Chỉnh Số Dư Xu`;
-                const notifMsg = `Ban Quản Trị đã ${diff > 0 ? 'cộng +' : 'trừ -'}${Math.abs(diff).toLocaleString('vi-VN')} Xu. Số dư hiện tại: ${parseInt(xu, 10).toLocaleString('vi-VN')} Xu.`;
+                const notifMsg = `Ban Quản Trị đã ${diff > 0 ? 'cộng +' : 'trừ -'}${Math.abs(diff).toLocaleString('vi-VN')} Xu. Số dư hiện tại: ${parsedXu.toLocaleString('vi-VN')} Xu.`;
                 const newNotif = {
                     id: 'admin_xu_' + Date.now(),
                     title: notifTitle,
@@ -2366,7 +2596,7 @@ router.put('/users/:id/gamification', requireAdmin, async (req, res) => {
                     amount: diff,
                     cta_label: 'Mở cửa hàng',
                     link: '/profile?tab=shop',
-                    createdAt: new Date().toISOString(),
+                    createdAt: nowIso,
                     read: false,
                     isRead: false
                 };
@@ -2385,6 +2615,7 @@ router.put('/users/:id/gamification', requireAdmin, async (req, res) => {
         return res.json({ success: true, message: `Đã cập nhật Gamification cho ${profile.name}.` });
 
     } catch (err) {
+        console.error('[Admin Gamification] Error:', err);
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
     }
 });
@@ -2400,29 +2631,43 @@ router.put('/users/:id/revoke-vip', requireAdmin, async (req, res) => {
         ]);
         if (!profile) return res.status(404).json({ success: false, message: 'Không tìm thấy user.' });
 
-        await Promise.all([
-            supabaseAdmin.from('profiles').update({ role: 'user' }).eq('id', id),
+        const currentRole = String(profile.role || 'user').trim().toLowerCase();
+        const shouldDowngradeRole = currentRole === 'vip';
+        const nextRole = shouldDowngradeRole ? 'user' : currentRole;
+        const nowIso = new Date().toISOString();
+        const profPatch = shouldDowngradeRole ? { role: 'user', updated_at: nowIso } : { updated_at: nowIso };
+
+        const [profRes, subRes] = await Promise.all([
+            supabaseAdmin.from('profiles').update(profPatch).eq('id', id),
             supabaseAdmin.from('vip_subscriptions')
                 .update({ status: 'cancelled' })
                 .eq('user_id', id)
                 .eq('status', 'active')
         ]);
+        if (profRes && profRes.error) {
+            console.error('[Admin Revoke VIP] Profile update error:', profRes.error.message);
+            return res.status(500).json({ success: false, message: 'Không thể cập nhật phân quyền hồ sơ.' });
+        }
+        if (subRes && subRes.error) {
+            console.error('[Admin Revoke VIP] Subscription cancel error:', subRes.error.message);
+            return res.status(500).json({ success: false, message: 'Không thể hủy gói VIP hiện tại.' });
+        }
 
         invalidateAdminAuthCache(id);
         invalidateAdminCache('dashboard');
         invalidateAdminCache('users');
         invalidateAdminCache('admin_logs');
         invalidateUserSyncCaches(id);
-        if (typeof global.invalidatePaymentCache === 'function') global.invalidatePaymentCache(id);
+        safeInvalidatePaymentCache();
 
         emitAdminUserRealtimeUpdate(
             id,
-            { ...profile, role: 'user' },
+            { ...profile, role: nextRole },
             gamif,
             null,
             {
                 type: 'vip_revoked',
-                role: 'user',
+                role: nextRole,
                 subscription: { plan: 'FREE', status: 'cancelled' },
                 message: 'Quyền VIP của bạn đã được cập nhật bởi Quản Trị Viên.'
             }
@@ -2431,12 +2676,15 @@ router.put('/users/:id/revoke-vip', requireAdmin, async (req, res) => {
         logAuditNonBlocking(AdminLog, {
             admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
             action: 'revoke_vip', target_type: 'user', target_id: id, target_name: profile.name,
+            before: { role: profile.role },
+            after: { role: nextRole },
             note: 'Admin hủy quyền VIP', ip: req.ip
         });
 
-        return res.json({ success: true, message: `Đã hủy quyền VIP của ${profile.name}.` });
+        return res.json({ success: true, message: `Đã hủy quyền VIP của ${profile.name}.`, role: nextRole });
 
     } catch (err) {
+        console.error('[Admin Revoke VIP] Error:', err);
         return res.status(500).json({ success: false, message: 'Lỗi server.' });
     }
 });
@@ -2444,14 +2692,48 @@ router.put('/users/:id/revoke-vip', requireAdmin, async (req, res) => {
 // ── POST /api/admin/users — Tạo tài khoản mới ──────────────────────────────
 router.post('/users', requireAdmin, async (req, res) => {
     try {
-        const { name, email, password, vipDays, coins } = req.body;
+        const { name, email, password, vipDays, coins } = req.body || {};
+        const cleanEmail = String(email || '').trim().toLowerCase();
+        const cleanPassword = String(password || '');
+        const cleanName = String(name || '').trim().slice(0, 120);
+
+        if (!cleanEmail || !cleanEmail.includes('@') || cleanPassword.length < 6) {
+            return res.status(400).json({
+                success: false,
+                message: 'Email không hợp lệ hoặc mật khẩu ngắn hơn 6 ký tự.'
+            });
+        }
+
+        let initialXu = 0;
+        if (coins !== undefined && coins !== '' && coins !== null) {
+            const parsedCoins = parseStrictInteger(coins);
+            if (parsedCoins === null || parsedCoins < 0 || parsedCoins > 1000000) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Số Xu ban đầu phải là số nguyên từ 0 đến 1.000.000.'
+                });
+            }
+            initialXu = parsedCoins;
+        }
+
+        let parsedVipDays = 0;
+        if (vipDays !== undefined && vipDays !== null && vipDays !== '' && vipDays !== 'none') {
+            const v = parseStrictInteger(vipDays);
+            if (v === null || v < 0 || v > 3650) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Số ngày VIP ban đầu phải là số nguyên từ 0 đến 3650.'
+                });
+            }
+            parsedVipDays = v;
+        }
 
         // 1. Tạo user qua Supabase Admin API
         const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.createUser({
-            email,
-            password,
+            email: cleanEmail,
+            password: cleanPassword,
             email_confirm: true,
-            user_metadata: { name }
+            user_metadata: { name: cleanName }
         });
 
         if (authErr) {
@@ -2459,29 +2741,30 @@ router.post('/users', requireAdmin, async (req, res) => {
         }
 
         const newUserId = authData.user.id;
-        const role = (vipDays && vipDays !== 'none') ? 'vip' : 'user';
-        const initialXu = parseInt(coins) || 0;
+        const role = parsedVipDays > 0 ? 'vip' : 'user';
+        const nowIso = new Date().toISOString();
 
         // 2, 3, 4. Chạy song song cập nhật profile + khởi tạo Gamification + cấp VIP
         const createTasks = [
-            supabaseAdmin.from('profiles').update({ role, xu: initialXu }).eq('id', newUserId),
+            supabaseAdmin.from('profiles').update({ role, xu: initialXu, updated_at: nowIso }).eq('id', newUserId),
             Gamification.create({
                 user_id: newUserId,
                 xu: initialXu,
+                xu_lifetime: initialXu,
                 level: 1,
                 xp: 0,
                 streak_current: 0
             })
         ];
-        if (vipDays && vipDays !== 'none') {
+        if (parsedVipDays > 0) {
             const expires = new Date();
-            expires.setDate(expires.getDate() + parseInt(vipDays));
+            expires.setDate(expires.getDate() + parsedVipDays);
             createTasks.push(
                 supabaseAdmin.from('vip_subscriptions').insert({
                     user_id: newUserId,
                     plan: 'PREMIUM',
                     status: 'active',
-                    started_at: new Date().toISOString(),
+                    started_at: nowIso,
                     expires_at: expires.toISOString(),
                     payment_ref: `ADMIN_CREATE_${Date.now()}`
                 })
@@ -2489,12 +2772,30 @@ router.post('/users', requireAdmin, async (req, res) => {
         }
         await Promise.all(createTasks);
 
+        if (initialXu > 0 || parsedVipDays > 0) {
+            await recordCoinLedgerEntry({
+                user_id: newUserId,
+                user_name: cleanName,
+                user_email: cleanEmail,
+                source: initialXu > 0 ? 'admin_adjust' : 'grant_vip',
+                delta_xu: initialXu,
+                delta_xp: 0,
+                vip_days: parsedVipDays,
+                balance_before: 0,
+                balance_after: initialXu,
+                reason: `Khởi tạo tài khoản từ Admin${initialXu > 0 ? ` (+${initialXu} Xu)` : ''}${parsedVipDays > 0 ? ` (+${parsedVipDays} ngày VIP)` : ''}`,
+                actor_type: 'admin',
+                actor_id: req.admin.id,
+                actor_name: req.admin.profile?.name || 'Admin'
+            });
+        }
+
         // 5. Ghi log (non-blocking)
         logAuditNonBlocking(AdminLog, {
             admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
-            action: 'create_user', target_type: 'user', target_id: newUserId, target_name: name,
-            after: { email, role, xu: initialXu, vipDays },
-            note: `Admin tạo tài khoản mới: ${email}`, ip: req.ip
+            action: 'create_user', target_type: 'user', target_id: newUserId, target_name: cleanName,
+            after: { email: cleanEmail, role, xu: initialXu, vipDays: parsedVipDays },
+            note: `Admin tạo tài khoản mới: ${cleanEmail}`, ip: req.ip
         });
 
         invalidateAdminCache('dashboard');
@@ -2574,13 +2875,16 @@ router.get('/comments', requireAdmin, async (req, res) => {
                 filter.status = status;
             }
             if (search) {
-                filter.$or = [
-                    { content: { $regex: search, $options: 'i' } },
-                    { 'user.name': { $regex: search, $options: 'i' } },
-                    { 'user.displayName': { $regex: search, $options: 'i' } },
-                    { 'user.email': { $regex: search, $options: 'i' } },
-                    { movieSlug: { $regex: search, $options: 'i' } }
-                ];
+                const safeSearch = escapeRegexSafe(String(search).trim().slice(0, 120));
+                if (safeSearch) {
+                    filter.$or = [
+                        { content: { $regex: safeSearch, $options: 'i' } },
+                        { 'user.name': { $regex: safeSearch, $options: 'i' } },
+                        { 'user.displayName': { $regex: safeSearch, $options: 'i' } },
+                        { 'user.email': { $regex: safeSearch, $options: 'i' } },
+                        { movieSlug: { $regex: safeSearch, $options: 'i' } }
+                    ];
+                }
             }
 
             const [comments, total, statusAgg] = await Promise.all([
@@ -2718,7 +3022,7 @@ router.delete('/comments/:id', requireAdmin, async (req, res) => {
 router.post('/comments/approve-all', requireAdmin, async (req, res) => {
     try {
         const Comment = require('../models/Comment');
-        const result = await Comment.updateMany({ status: { $ne: 'approved' } }, { status: 'approved' });
+        const result = await Comment.updateMany({ status: 'pending' }, { status: 'approved' });
 
         logAuditNonBlocking(AdminLog, {
             admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
@@ -3700,14 +4004,17 @@ router.get('/security/logs', requireAdmin, async (req, res) => {
             }
 
             if (search) {
-                query.$and = query.$and || [];
-                query.$and.push({
-                    $or: [
-                        { email: { $regex: search, $options: 'i' } },
-                        { ip_address: { $regex: search, $options: 'i' } },
-                        { note: { $regex: search, $options: 'i' } }
-                    ]
-                });
+                const safeSearch = escapeRegexSafe(String(search).trim().slice(0, 120));
+                if (safeSearch) {
+                    query.$and = query.$and || [];
+                    query.$and.push({
+                        $or: [
+                            { email: { $regex: safeSearch, $options: 'i' } },
+                            { ip_address: { $regex: safeSearch, $options: 'i' } },
+                            { note: { $regex: safeSearch, $options: 'i' } }
+                        ]
+                    });
+                }
             }
 
             const todayStart = new Date();
@@ -4676,7 +4983,15 @@ router.get('/coin-ledger', requireAdmin, async (req, res) => {
 
         const filter = {};
         if (userId) filter.user_id = userId;
-        if (source) filter.source = source;
+        if (source) {
+            if (!COIN_LEDGER_SOURCE_SET.has(source)) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Nguồn biến động (source) không hợp lệ.'
+                });
+            }
+            filter.source = source;
+        }
         if (direction === 'in') {
             filter.delta_xu = { $gt: 0 };
         } else if (direction === 'out') {
@@ -4686,15 +5001,18 @@ router.get('/coin-ledger', requireAdmin, async (req, res) => {
         if (from || to) {
             const dateRange = {};
             if (from) {
-                const fromDate = new Date(from);
+                const fromIso = /^\d{4}-\d{2}-\d{2}$/.test(from)
+                    ? `${from}T00:00:00.000+07:00`
+                    : from;
+                const fromDate = new Date(fromIso);
                 if (!Number.isNaN(fromDate.getTime())) dateRange.$gte = fromDate;
             }
             if (to) {
-                const toDate = new Date(to);
+                const toIso = /^\d{4}-\d{2}-\d{2}$/.test(to)
+                    ? `${to}T23:59:59.999+07:00`
+                    : to;
+                const toDate = new Date(toIso);
                 if (!Number.isNaN(toDate.getTime())) {
-                    if (/^\d{4}-\d{2}-\d{2}$/.test(to)) {
-                        toDate.setUTCHours(23, 59, 59, 999);
-                    }
                     dateRange.$lte = toDate;
                 }
             }
@@ -4875,8 +5193,12 @@ router.get('/leaderboard', requireAdmin, async (req, res) => {
         });
 
         const awardByUserMap = new Map();
+        const awardByRankMap = new Map();
         (seasonAwards || []).forEach(aw => {
             if (aw?.user_id) awardByUserMap.set(aw.user_id, aw);
+            if (aw?.rank !== undefined && aw?.rank !== null) {
+                awardByRankMap.set(Number(aw.rank), aw);
+            }
         });
 
         const list = users.map(p => {
@@ -4889,7 +5211,7 @@ router.get('/leaderboard', requireAdmin, async (req, res) => {
                 : timeframe === 'monthly'
                     ? monthlyXp
                     : xpTotal;
-            const hours = historyMap.get(p.id) || Math.max(0, Math.round(xpTotal / 35));
+            const hours = historyMap.get(p.id) ?? 0;
             const computedLevel = calcAdminLevel(xpTotal);
             const level = Math.max(Number(p.level) || 1, Number(g.level) || 1, computedLevel);
             const rankTitle = calcAdminRank(level);
@@ -4931,10 +5253,16 @@ router.get('/leaderboard', requireAdmin, async (req, res) => {
         });
 
         list.sort((a, b) => (b.xp - a.xp) || (b.xpTotal - a.xpTotal));
-        const items = list.slice(0, 20).map((item, idx) => ({
-            position: idx + 1,
-            ...item
-        }));
+        const items = list.slice(0, 20).map((item, idx) => {
+            const position = idx + 1;
+            const rankAwardDoc = awardByRankMap.get(position) || null;
+            return {
+                position,
+                ...item,
+                rankAwarded: Boolean(rankAwardDoc)
+            };
+        });
+        const awardedRanks = Array.from(awardByRankMap.keys()).filter(r => Number.isFinite(r)).sort((a, b) => a - b);
 
         const hasSeasonalData = timeframe === 'all'
             ? items.length > 0
@@ -4947,6 +5275,7 @@ router.get('/leaderboard', requireAdmin, async (req, res) => {
                 seasonKey,
                 rewardConfig,
                 hasSeasonalData,
+                awardedRanks,
                 items,
                 awardedHistory
             }
@@ -5016,16 +5345,16 @@ router.post('/leaderboard/award', requireAdmin, async (req, res) => {
         const cleanNote = String(note || '').trim().slice(0, 300);
         const actor = getAdminRequestActor(req);
 
-        // Chốt chống trùng bước 1
+        // Chốt chống trùng bước 1: kiểm tra CẢ (season_key, source, rank) VÀ (season_key, source, user_id)
         const existingAward = await CoinLedger.findOne({
             season_key: cleanSeasonKey,
             source: rewardConfig.source,
-            rank: parsedRank
+            $or: [{ rank: parsedRank }, { user_id: targetUserId }]
         }).lean();
         if (existingAward) {
             return res.status(409).json({
                 success: false,
-                message: `Hạng #${parsedRank} mùa ${cleanSeasonKey} đã được trao thưởng trước đó!`
+                message: 'Hạng hoặc thành viên này đã được trao thưởng trong mùa này.'
             });
         }
 
@@ -5071,7 +5400,7 @@ router.post('/leaderboard/award', requireAdmin, async (req, res) => {
             if (ledgerResult.duplicate) {
                 return res.status(409).json({
                     success: false,
-                    message: `Hạng #${parsedRank} mùa ${cleanSeasonKey} đã được trao thưởng trước đó!`
+                    message: 'Hạng hoặc thành viên này đã được trao thưởng trong mùa này.'
                 });
             }
             return res.status(500).json({
@@ -5082,11 +5411,15 @@ router.post('/leaderboard/award', requireAdmin, async (req, res) => {
 
         const ledgerDoc = ledgerResult.doc;
         const nowIso = new Date().toISOString();
-        const isTargetAdmin = String(profile.role || '').trim().toLowerCase() === 'admin';
+        const previousProfileXu = Number(profile.xu) || 0;
+        const previousProfileRole = profile.role || 'user';
         let updatedGamif = existingGamif;
+        let actualBalanceBefore = balanceBefore;
         let newXu = balanceBefore;
         let vipExpiresIso = null;
+        let resolvedRole = previousProfileRole;
         let gamifIncremented = false;
+        let profileUpdated = false;
 
         try {
             if (parsedXu > 0) {
@@ -5096,39 +5429,48 @@ router.post('/leaderboard/award', requireAdmin, async (req, res) => {
                         $inc: { xu: parsedXu, xu_lifetime: parsedXu },
                         $set: { updated_at: new Date(nowIso) }
                     },
-                    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
+                    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, runValidators: true }
                 ).lean();
                 gamifIncremented = true;
-                newXu = (updatedGamif && typeof updatedGamif.xu === 'number')
-                    ? updatedGamif.xu
-                    : expectedBalanceAfter;
+                if (updatedGamif && typeof updatedGamif.xu === 'number') {
+                    newXu = updatedGamif.xu;
+                    actualBalanceBefore = newXu - parsedXu;
+                } else {
+                    newXu = expectedBalanceAfter;
+                }
+
+                // Đồng bộ lại balance_before / balance_after thực tế từ doc $inc trả về
+                await CoinLedger.updateOne(
+                    { _id: ledgerDoc._id },
+                    { $set: { balance_before: actualBalanceBefore, balance_after: newXu } }
+                ).catch(() => {});
+                if (ledgerDoc && typeof ledgerDoc === 'object') {
+                    ledgerDoc.balance_before = actualBalanceBefore;
+                    ledgerDoc.balance_after = newXu;
+                }
             }
 
-            const profilePatch = { xu: newXu, updated_at: nowIso };
-            if (parsedVipDays > 0 && !isTargetAdmin) {
-                profilePatch.role = 'vip';
-            }
             const { error: profUpdateErr } = await supabaseAdmin
                 .from('profiles')
-                .update(profilePatch)
+                .update({ xu: newXu, updated_at: nowIso })
                 .eq('id', targetUserId);
             if (profUpdateErr) throw profUpdateErr;
+            profileUpdated = true;
 
             if (parsedVipDays > 0) {
-                const expires = new Date();
-                expires.setDate(expires.getDate() + parsedVipDays);
-                vipExpiresIso = expires.toISOString();
-                const { error: vipInsertErr } = await supabaseAdmin
-                    .from('vip_subscriptions')
-                    .insert({
-                        user_id: targetUserId,
-                        plan: 'PREMIUM',
-                        status: 'active',
-                        started_at: nowIso,
-                        expires_at: vipExpiresIso,
-                        payment_ref: `LEADERBOARD_${cleanTimeframe.toUpperCase()}_${cleanSeasonKey}_R${parsedRank}_${Date.now()}`
-                    });
-                if (vipInsertErr) throw vipInsertErr;
+                const vipResult = await grantOrExtendVip(supabaseAdmin, {
+                    userId: targetUserId,
+                    plan: 'PREMIUM',
+                    days: parsedVipDays,
+                    paymentRef: `LEADERBOARD_${cleanTimeframe.toUpperCase()}_${cleanSeasonKey}_R${parsedRank}_${Date.now()}`,
+                    preserveRoles: ['admin', 'mod'],
+                    currentRole: previousProfileRole
+                });
+                if (!vipResult || !vipResult.ok) {
+                    throw new Error(vipResult?.error || 'Không thể cấp hoặc gia hạn VIP cho quán quân.');
+                }
+                vipExpiresIso = vipResult.expiresAtIso || new Date(vipResult.expiresAt).toISOString();
+                if (vipResult.roleUpdated) resolvedRole = 'vip';
             }
         } catch (mutationErr) {
             if (gamifIncremented && parsedXu > 0) {
@@ -5137,11 +5479,20 @@ router.post('/leaderboard/award', requireAdmin, async (req, res) => {
                     { $inc: { xu: -parsedXu, xu_lifetime: -parsedXu } }
                 ).catch(() => {});
             }
+            if (profileUpdated) {
+                await supabaseAdmin
+                    .from('profiles')
+                    .update({
+                        xu: previousProfileXu,
+                        role: previousProfileRole,
+                        updated_at: new Date().toISOString()
+                    })
+                    .eq('id', targetUserId)
+                    .catch(() => {});
+            }
             await CoinLedger.deleteOne({ _id: ledgerDoc._id }).catch(() => {});
             throw mutationErr;
         }
-
-        const resolvedRole = (parsedVipDays > 0 && !isTargetAdmin) ? 'vip' : (profile.role || 'user');
 
         invalidateAdminAuthCache(targetUserId);
         invalidateAdminCache('dashboard');
@@ -5149,9 +5500,7 @@ router.post('/leaderboard/award', requireAdmin, async (req, res) => {
         invalidateAdminCache('transactions');
         invalidateAdminCache('admin_logs');
         invalidateUserSyncCaches(targetUserId);
-        if (typeof global.invalidatePaymentCache === 'function') {
-            global.invalidatePaymentCache(targetUserId);
-        }
+        safeInvalidatePaymentCache();
 
         logAuditNonBlocking(AdminLog, {
             admin_id: actor.adminId,
@@ -5160,9 +5509,10 @@ router.post('/leaderboard/award', requireAdmin, async (req, res) => {
             target_type: 'user',
             target_id: targetUserId,
             target_name: profile.name || '',
-            before: { xu: balanceBefore, role: profile.role },
+            before: { xu: actualBalanceBefore, role: previousProfileRole },
             after: {
                 xu: newXu,
+                role: resolvedRole,
                 delta_xu: parsedXu,
                 vip_days: parsedVipDays,
                 vip_expires: vipExpiresIso,

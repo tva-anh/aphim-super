@@ -450,7 +450,7 @@ class AuthService {
                     return;
                 }
                 if (response.status === 431) {
-                    this.eraseCookie(STORAGE_KEYS.USER);
+                    this.eraseCookie(STORAGE_KEYS.TOKEN);
                 }
                 return;
             }
@@ -1140,8 +1140,6 @@ class AuthService {
                         window.dispatchEvent(new CustomEvent('userLogin', { detail: data.user }));
                     } catch (e) { }
 
-                    // Force background sync profile from server to guarantee fresh cloud metadata (frames, banners, xu, xp)
-                    this.syncProfile(true);
                     if (typeof window.syncNotifications === 'function') {
                         try { window.syncNotifications(true); } catch (e) { }
                     }
@@ -1482,6 +1480,7 @@ class AuthService {
                 if (!response.ok && !isJson) {
                     let msg;
                     if (response.status === 400 || response.status === 431) {
+                        this.eraseCookie(STORAGE_KEYS.TOKEN);
                         msg = 'Phiên đăng nhập quá lớn hoặc lỗi header (' + response.status + '). Vui lòng đăng xuất rồi đăng nhập lại!';
                     } else if (response.status === 413) {
                         msg = 'Dữ liệu gửi lên vượt quá dung lượng cho phép (413).';
@@ -1603,14 +1602,26 @@ class AuthService {
                 });
             };
             try {
-                let token = localStorage.getItem(STORAGE_KEYS.TOKEN);
+                let token = this.getToken() || localStorage.getItem(STORAGE_KEYS.TOKEN) || '';
+                if (!token && this.getRefreshToken() && typeof this.refreshToken === 'function') {
+                    const recovered = await this.refreshToken('');
+                    if (recovered) {
+                        token = this.getToken() || localStorage.getItem(STORAGE_KEYS.TOKEN) || '';
+                    }
+                }
+                if (!token) {
+                    return { success: false, message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.' };
+                }
+
                 let response = await doUpdate(token);
 
                 if (response.status === 401 && typeof this.refreshToken === 'function') {
-                    const refreshed = await this.refreshToken();
+                    const refreshed = await this.refreshToken(token);
                     if (refreshed) {
-                        token = localStorage.getItem(STORAGE_KEYS.TOKEN);
-                        response = await doUpdate(token);
+                        token = this.getToken() || localStorage.getItem(STORAGE_KEYS.TOKEN) || '';
+                        if (token) {
+                            response = await doUpdate(token);
+                        }
                     }
                 }
 
@@ -1738,7 +1749,7 @@ class AuthService {
         // Fallback cross-tab lock using localStorage timestamp
         const LOCK_KEY = 'aphim_token_refresh_lock_ts';
         const LOCK_TTL_MS = 8000;
-        const deadline = Date.now() + 4500;
+        const deadline = Date.now() + 9000;
         while (Date.now() < deadline) {
             let existing = null;
             try {
@@ -1789,8 +1800,7 @@ class AuthService {
         this._refreshPromise = (async () => {
             try {
                 return await this._withCrossTabRefreshLock(async () => {
-                    // Check if another tab JUST refreshed cinestream_token within the last 5 seconds
-                    const refreshedAt = Number(localStorage.getItem('ap_token_refreshed_at') || 0);
+                    // Check if another tab already rotated cinestream_token while waiting on the lock
                     const currentToken = this.getToken();
                     const currentExp = this.getTokenExpiry();
                     const isFreshEnough = !currentExp || (currentExp - Date.now()) > 60 * 1000;
@@ -1798,7 +1808,6 @@ class AuthService {
                         currentToken &&
                         !this._isDemoSession(currentToken, user) &&
                         isFreshEnough &&
-                        (Date.now() - refreshedAt) < 5000 &&
                         (!tokenAtCall || currentToken !== tokenAtCall)
                     );
                     if (justRefreshedInOtherTab) {
@@ -1817,7 +1826,6 @@ class AuthService {
                         return false;
                     }
 
-                    const rememberMe = this.getRememberMe();
                     // Không gắn Authorization header vào /auth/refresh (endpoint chỉ đọc refresh_token trong body, tránh lỗi 400 header quá lớn)
                     const headers = { 'Content-Type': 'application/json' };
 
@@ -1826,14 +1834,31 @@ class AuthService {
                     const response = await fetch(`${this.backendURL}/auth/refresh`, {
                         method: 'POST',
                         headers,
-                        body: JSON.stringify({ refresh_token: refreshTokenVal, rememberMe })
+                        body: JSON.stringify({ refresh_token: refreshTokenVal })
                     });
 
                     const contentType = (response.headers.get('content-type') || '').toLowerCase();
                     const isJson = contentType.includes('application/json');
                     let data = null;
 
+                    const adoptRotatedTokenIfChanged = () => {
+                        const latestRefreshToken = this.getRefreshToken();
+                        if (latestRefreshToken && latestRefreshToken !== refreshTokenVal) {
+                            const latestToken = this.getToken();
+                            this._tokenExpired = false;
+                            try {
+                                window.dispatchEvent(new CustomEvent('auth:tokenRefreshed', {
+                                    detail: { token: latestToken, reused: true }
+                                }));
+                            } catch (e) { }
+                            return Boolean(latestToken);
+                        }
+                        return null;
+                    };
+
                     if (response.status === 401) {
+                        const adopted = adoptRotatedTokenIfChanged();
+                        if (adopted !== null) return adopted;
                         console.warn('⚠️ Refresh token expired or invalid (401)');
                         this._markTokenExpired('refresh_401');
                         return false;
@@ -1843,6 +1868,8 @@ class AuthService {
                         if (isJson) {
                             try { data = await response.json(); } catch (e) { data = null; }
                             if (data && data.success === false) {
+                                const adopted = adoptRotatedTokenIfChanged();
+                                if (adopted !== null) return adopted;
                                 console.warn('⚠️ Refresh token expired or invalid (400 JSON)');
                                 this._markTokenExpired('refresh_401');
                                 return false;

@@ -2331,10 +2331,10 @@
     const isFrameInPresets = FRAME_PRESETS.some(f => f.id === equippedFrame);
     let frameOptionsHtml = '';
     if (!isFrameInPresets && equippedFrame && equippedFrame !== 'none' && equippedFrame !== 'frame_none') {
-      frameOptionsHtml += `<option value="${equippedFrame}" selected>✨ ${frameDisplayName} (Đang dùng)</option>`;
+      frameOptionsHtml += `<option value="${sanitize(equippedFrame)}" selected>✨ ${sanitize(frameDisplayName)} (Đang dùng)</option>`;
     }
     frameOptionsHtml += FRAME_PRESETS.map(f => `
-      <option value="${f.id}" ${equippedFrame === f.id ? 'selected' : ''}>${f.name}</option>
+      <option value="${sanitize(f.id)}" ${equippedFrame === f.id ? 'selected' : ''}>${sanitize(f.name)}</option>
     `).join('');
 
     content.innerHTML = `
@@ -2349,7 +2349,7 @@
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <h3 style="font-size: 16px; font-weight: 800; color: #1c1917; margin: 0;">${sanitize(liveUser.name || 'Người dùng')}</h3>
               <span class="tag-block ${liveUser.role === 'admin' ? 'tag-admin' : (liveUser.role === 'vip' ? 'tag-vip' : 'tag-user')}">
-                ${(liveUser.role || 'USER').toUpperCase()}
+                ${sanitize((liveUser.role || 'USER').toUpperCase())}
               </span>
               ${liveUser.is_blocked ? '<span class="tag-block tag-admin">BỊ KHÓA</span>' : '<span class="status-pill active" style="font-size: 11px;"><span class="dot"></span> Hoạt Động</span>'}
             </div>
@@ -2358,9 +2358,9 @@
             </div>
             <div style="display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap;">
               <span class="tag-xu-block">${formatXu(liveUser.xu)} Xu</span>
-              <span class="tag-level-block">Lv.${liveUser.level || 1} (${liveUser.xp || 0} XP)</span>
-              <span class="tag-frame-block">${frameDisplayName}</span>
-              <span class="tag-streak-block ${liveUser.streak_current > 0 ? 'tag-streak-active' : 'tag-streak-zero'}">Streak: ${liveUser.streak_current || 0}/7 Ngày</span>
+              <span class="tag-level-block">Lv.${sanitize(liveUser.level || 1)} (${sanitize(liveUser.xp || 0)} XP)</span>
+              <span class="tag-frame-block">${sanitize(frameDisplayName)}</span>
+              <span class="tag-streak-block ${liveUser.streak_current > 0 ? 'tag-streak-active' : 'tag-streak-zero'}">Streak: ${sanitize(liveUser.streak_current || 0)}/7 Ngày</span>
             </div>
           </div>
         </div>
@@ -2403,7 +2403,7 @@
           </div>
           <div class="stat-tile-card">
             <div class="stat-tile-title">GÓI VIP HIỆN TẠI</div>
-            <div class="stat-tile-val" style="color: #7c3aed; font-size: 14px;">${vipStatusText}</div>
+            <div class="stat-tile-val" style="color: #7c3aed; font-size: 14px;">${sanitize(vipStatusText)}</div>
           </div>
         </div>
 
@@ -2581,7 +2581,7 @@
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             ${ownedItems.length === 0 ? '<span style="font-size: 12px; color: #78716c;">Chưa có vật phẩm nào</span>' : ownedItems.map(it => `
               <span class="tag-block ${it === equippedFrame ? 'tag-vip' : 'tag-mod'}" style="font-size: 12px; padding: 6px 12px;">
-                ${FRAME_LABEL_MAP[it] || it} ${it === equippedFrame ? '• Đang Dùng' : ''}
+                ${sanitize(FRAME_LABEL_MAP[it] || it)} ${it === equippedFrame ? '• Đang Dùng' : ''}
               </span>
             `).join('')}
           </div>
@@ -2600,7 +2600,7 @@
           <div>
             <select id="userBannerSelect" class="form-control" style="font-weight: 600;">
               ${BANNER_PRESETS.map(b => `
-                <option value="${b.id}" ${equippedBanner === b.id ? 'selected' : ''}>${b.name}</option>
+                <option value="${sanitize(b.id)}" ${equippedBanner === b.id ? 'selected' : ''}>${sanitize(b.name)}</option>
               `).join('')}
             </select>
           </div>
@@ -2609,11 +2609,15 @@
         <div style="background: #faf7f2; border: 1px solid #e7e0d3; border-radius: 10px; padding: 14px;">
           <div style="font-size: 12.5px; font-weight: 700; color: #44403c; margin-bottom: 6px;">Kho Khung Avatar Hệ Thống (Gợi ý cấp nhanh):</div>
           <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-            ${FRAME_PRESETS.slice(0, 8).map(f => `
-              <button type="button" class="btn btn-xs btn-outline" onclick="document.getElementById('userFrameSelect').value = '${f.id}'; showToast('Đã chọn khung: ${f.name}', 'info');">
-                ${f.name}
+            ${FRAME_PRESETS.slice(0, 8).map(f => {
+              const safeFIdAttr = sanitize(String(f.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+              const safeFNameAttr = sanitize(String(f.name).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+              return `
+              <button type="button" class="btn btn-xs btn-outline" onclick="document.getElementById('userFrameSelect').value = '${safeFIdAttr}'; showToast('Đã chọn khung: ${safeFNameAttr}', 'info');">
+                ${sanitize(f.name)}
               </button>
-            `).join('')}
+            `;
+            }).join('')}
           </div>
         </div>
       </div>
@@ -2663,21 +2667,21 @@
         <div style="background: #ffffff; border: 1px solid #e7e0d3; border-radius: 10px; padding: 14px; margin-bottom: 14px;">
           <div style="font-size: 13px; font-weight: 700; color: #7c3aed; margin-bottom: 8px;">Quản Trị Gói VIP</div>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
-            <button type="button" class="btn btn-outline" onclick="AdminCore.grantVip('${userId}', 30)">Cấp VIP 30 Ngày</button>
-            <button type="button" class="btn btn-outline" onclick="AdminCore.grantVip('${userId}', 90)">Cấp VIP 90 Ngày</button>
+            <button type="button" class="btn btn-outline" onclick="AdminCore.grantVip('${safeUserIdAttr}', 30)">Cấp VIP 30 Ngày</button>
+            <button type="button" class="btn btn-outline" onclick="AdminCore.grantVip('${safeUserIdAttr}', 90)">Cấp VIP 90 Ngày</button>
           </div>
-          <button type="button" class="btn btn-danger btn-block" onclick="AdminCore.revokeVip('${userId}')">Hủy Quyền VIP Của User</button>
+          <button type="button" class="btn btn-danger btn-block" onclick="AdminCore.revokeVip('${safeUserIdAttr}')">Hủy Quyền VIP Của User</button>
         </div>
 
         <!-- KHÓA / MỞ KHÓA -->
         <div style="background: #ffffff; border: 1px solid #e7e0d3; border-radius: 10px; padding: 14px;">
           <div style="font-size: 13px; font-weight: 700; color: #be123c; margin-bottom: 8px;">Trạng Thái Hoạt Động</div>
           ${liveUser.is_blocked ? `
-            <button type="button" class="btn btn-account-blocked btn-block" onclick="AdminCore.toggleBanUser('${userId}', true)">
+            <button type="button" class="btn btn-account-blocked btn-block" onclick="AdminCore.toggleBanUser('${safeUserIdAttr}', true)">
               TÀI KHOẢN ĐANG BỊ KHÓA (Bấm Để Mở Khóa)
             </button>
           ` : `
-            <button type="button" class="btn btn-account-active btn-block" onclick="AdminCore.toggleBanUser('${userId}', false)">
+            <button type="button" class="btn btn-account-active btn-block" onclick="AdminCore.toggleBanUser('${safeUserIdAttr}', false)">
               TÀI KHOẢN HOẠT ĐỘNG (Bấm Để Khóa)
             </button>
           `}
@@ -2705,7 +2709,7 @@
               <span>Tài khoản Quản Trị (Admin/SuperAdmin) được bảo vệ nghiêm ngặt — không thể xóa trực tiếp.</span>
             </div>
           ` : `
-            <button type="button" class="btn-account-delete-danger" id="btnOpenDeleteUserPinModal" onclick="AdminCore.openDeleteUserPinModal('${sanitize(String(userId))}')">
+            <button type="button" class="btn-account-delete-danger" id="btnOpenDeleteUserPinModal" onclick="AdminCore.openDeleteUserPinModal('${safeUserIdAttr}')">
               <i data-lucide="trash-2"></i>
               Xóa Vĩnh Viễn Tài Khoản...
             </button>
@@ -13772,6 +13776,8 @@
   AdminCore.getToken = getAdminToken;
   AdminCore.logout = logoutAdmin;
   AdminCore.clearAllAdminAuthStorage = clearAllAdminAuthStorage;
+  AdminCore.loadUsers = loadUsers;
+  AdminCore.clearCache = (prefix = '') => AdminCache.clear(prefix);
 
   // ─── INITIALIZATION ON DOM READY (SUPPORTS BOTH SYNC AND DEFER LOADING) ───
   function bootAdminCore() {

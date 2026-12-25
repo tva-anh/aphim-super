@@ -48,12 +48,13 @@ async function fetchSupabaseAuthUser(userId) {
     }
 }
 
-async function mirrorUserMetadataCloud(userId, patchFn, prefetchedUser = null) {
+async function mirrorUserMetadataCloud(userId, patchFn) {
     const cleanId = String(userId || '').trim();
     if (!cleanId || typeof patchFn !== 'function') return false;
     return withUserMetaLock(cleanId, async () => {
         try {
-            const sbUser = prefetchedUser || await fetchSupabaseAuthUser(cleanId);
+            // Luôn lấy snapshot MỚI NHẤT bên trong mutex để tránh ghi đè avatar/frame/bio mới
+            const sbUser = await fetchSupabaseAuthUser(cleanId);
             if (!sbUser) return false;
             const currentMeta = (sbUser.user_metadata && typeof sbUser.user_metadata === 'object' && !Array.isArray(sbUser.user_metadata))
                 ? { ...sbUser.user_metadata }
@@ -371,11 +372,9 @@ router.post('/favorites/toggle', requireAuth, async (req, res) => {
         if (!cleanSlug) return res.status(400).json({ success: false, message: 'Thiếu slug phim.' });
 
         const userId = String(req.user.id);
-        // Bỏ gọi thừa fetchSupabaseAuthUser khi req.user.user_metadata đã có sẵn từ requireAuth
-        const hasReqUserMeta = Boolean(req.user && req.user.user_metadata && typeof req.user.user_metadata === 'object' && !req.user.isTvSession);
         const [existingDoc, sbUser] = await Promise.all([
             WatchHistory.findOne({ user_id: userId }).select('favorites history').lean(),
-            hasReqUserMeta ? Promise.resolve(req.user) : fetchSupabaseAuthUser(userId)
+            fetchSupabaseAuthUser(userId)
         ]);
 
         const mongoFavs = Array.isArray(existingDoc?.favorites) ? existingDoc.favorites : [];
@@ -419,7 +418,7 @@ router.post('/favorites/toggle', requireAuth, async (req, res) => {
                 meta.favorites = filtered;
             }
             return meta;
-        }, sbUser).catch(() => {});
+        }).catch(() => {});
 
         const mergedSlugs = Array.from(new Set([
             ...nextMongoFavs,

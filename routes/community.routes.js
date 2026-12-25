@@ -36,8 +36,8 @@ router.get('/hub', async (req, res) => {
         if (preferFresh) {
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         } else {
-            // Short edge TTL + browser revalidation; server RAM cache (60s + instant write invalidation) keeps hits < 2ms
-            res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=10, stale-while-revalidate=20, must-revalidate');
+            // Browser + Edge SWR caching; server RAM cache (60s + SWR stale-mark invalidation) keeps hits < 2ms
+            res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=300');
         }
         return res.json(payload);
     } catch (err) {

@@ -8,12 +8,14 @@
 
     const HUB_ENDPOINT = '/api/community/hub';
     const HUB_EXPANDED_ENDPOINT = '/api/community/hub?expanded=1';
+    const HUB_CACHE_KEY = 'aphim_community_hub_v1';
+    const HUB_CACHE_TTL_MS = 10 * 60 * 1000;
     const COMMENTS_DIRTY_KEY = 'ap_comments_dirty_at';
     const COMMENTS_DIRTY_WINDOW_MS = 2 * 60 * 1000;
     const BG_SYNC_INTERVAL_MS = 45000;
     const VISIBILITY_REFRESH_MS = 30000;
     const FETCH_TIMEOUT_MS = 12000;
-    const IDLE_FALLBACK_MS = 1200;
+    const IDLE_FALLBACK_MS = 150;
 
     // Clean static dark cinema poster placeholder (never triggers network requests)
     const POSTER_PLACEHOLDER =
@@ -470,6 +472,40 @@
         return (Date.now() - dirtyAt) <= COMMENTS_DIRTY_WINDOW_MS;
     }
 
+    function clearCommentsDirtyIfUnchanged(seenTs) {
+        try {
+            const current = getCommentsDirtyAt();
+            if (current && (!seenTs || current <= seenTs)) {
+                localStorage.removeItem(COMMENTS_DIRTY_KEY);
+            }
+        } catch (_) {}
+    }
+
+    function readHubLocalCache() {
+        try {
+            const raw = localStorage.getItem(HUB_CACHE_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object' || !parsed.data || typeof parsed.data !== 'object') {
+                return null;
+            }
+            const savedAt = Number(parsed.savedAt) || 0;
+            if (!savedAt || (Date.now() - savedAt) >= HUB_CACHE_TTL_MS) {
+                return null;
+            }
+            return { savedAt, data: parsed.data };
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function writeHubLocalCache(data) {
+        if (!data || typeof data !== 'object') return;
+        try {
+            localStorage.setItem(HUB_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
+        } catch (_) {}
+    }
+
     function computeCommentsSignature(list) {
         if (!Array.isArray(list) || list.length === 0) return 'empty';
         return list
@@ -671,8 +707,9 @@
         );
 
         const html = list
-            .map((rawItem) => {
+            .map((rawItem, idx) => {
                 if (!rawItem || typeof rawItem !== 'object') return '';
+                const imgLoading = idx < 4 ? 'eager' : 'lazy';
                 // Instant 0ms local aesthetic sync ONLY when the signed-in user has an active non-expired token
                 let c = rawItem;
                 const itemUid = typeof rawItem.userId === 'string' ? rawItem.userId.trim() : '';
@@ -761,7 +798,7 @@
                     escapeAttr(safeAvatar) +
                     '" alt="' +
                     escapeAttr(userName) +
-                    '" width="38" height="38" loading="eager" decoding="async" referrerpolicy="no-referrer" data-tc-fallback="' +
+                    '" width="38" height="38" loading="' + imgLoading + '" decoding="async" referrerpolicy="no-referrer" data-tc-fallback="' +
                     escapeAttr(initial) +
                     '">';
 
@@ -775,7 +812,7 @@
                             '</div>' +
                             '<img class="tc-avatar-frame-overlay" src="' +
                                 escapeAttr(frameInfo.value) +
-                                '" alt="" loading="eager" decoding="async" referrerpolicy="no-referrer">' +
+                                '" alt="" loading="' + imgLoading + '" decoding="async" referrerpolicy="no-referrer">' +
                         '</div>';
                 } else if (frameInfo.type === 'class') {
                     avatarWrapHtml =
@@ -890,13 +927,13 @@
                                         '<p class="tc-card-text">' +
                                             replyPrefixHtml +
                                             (typeof window.renderAnimatedTextEmojis === 'function'
-                                                ? window.renderAnimatedTextEmojis(escapeHtml(displayContent), { eager: true })
+                                                ? window.renderAnimatedTextEmojis(escapeHtml(displayContent), { eager: idx < 4 })
                                                 : escapeHtml(displayContent)) +
                                         '</p>' +
                                     '</a>' +
                                 '</div>' +
                                 '<a class="tc-card-poster-link" href="' + escapeAttr(movieHref) + '" title="' + escapeAttr(movieName) + '">' +
-                                    '<img class="tc-card-poster" src="' + escapeAttr(posterSrc) + '" alt="' + escapeAttr(movieName) + '" width="58" height="84" loading="eager" decoding="async" referrerpolicy="no-referrer">' +
+                                    '<img class="tc-card-poster" src="' + escapeAttr(posterSrc) + '" alt="' + escapeAttr(movieName) + '" width="58" height="84" loading="' + imgLoading + '" decoding="async" referrerpolicy="no-referrer">' +
                                 '</a>' +
                             '</div>' +
                             '<a class="tc-card-movie-pill" href="' + escapeAttr(movieHref) + '" title="' + escapeAttr(movieName) + '">' +
@@ -1585,6 +1622,7 @@
     // -------------------------------------------------------------------------
     async function loadHubData(opts) {
         const silent = Boolean(opts && opts.silent);
+        const dirtyAtBefore = getCommentsDirtyAt();
         const preferFresh = Boolean(opts && opts.preferFresh) || hasRecentDirtyComment();
 
         if (!silent) {
@@ -1608,6 +1646,10 @@
 
         if (data) {
             state.lastFetchedAt = Date.now();
+            if (preferFresh) {
+                clearCommentsDirtyIfUnchanged(dirtyAtBefore);
+            }
+            writeHubLocalCache(data);
             const nextCommentsSig = computeCommentsSignature(data.recentComments);
             const nextStatsSig = computeStatsSignature(data.statsSummary);
 
@@ -1830,6 +1872,17 @@
         setupModalEvents(rootEl);
         setupLiveCommentSync();
 
+        // 0ms SWR instant hydrate from localStorage cache (10-min TTL) before silent revalidation
+        const cachedHub = readHubLocalCache();
+        if (cachedHub && cachedHub.data) {
+            state.hubLoaded = true;
+            state.hubData = cachedHub.data;
+            state.lastFetchedAt = cachedHub.savedAt || 0;
+            state.lastCommentsSig = computeCommentsSignature(cachedHub.data.recentComments);
+            state.lastStatsSig = computeStatsSignature(cachedHub.data.statsSummary);
+            renderHub(cachedHub.data);
+        }
+
         let triggered = false;
         let observer = null;
         let fallbackTimer = null;
@@ -1845,7 +1898,7 @@
                 window.clearTimeout(fallbackTimer);
                 fallbackTimer = null;
             }
-            loadHubData();
+            loadHubData({ silent: Boolean(state.hubLoaded), preferFresh: hasRecentDirtyComment() });
         };
 
         if (typeof IntersectionObserver !== 'undefined' && rootEl) {
@@ -1858,11 +1911,11 @@
                         }
                     }
                 },
-                { rootMargin: '400px 0px', threshold: 0.01 }
+                { rootMargin: '1000px 0px', threshold: 0.01 }
             );
             observer.observe(rootEl);
 
-            // 1200ms idle fallback so data is ready rapidly without competing with initial LCP
+            // 150ms idle fallback so fresh data starts loading promptly
             fallbackTimer = window.setTimeout(() => {
                 if (typeof window.requestIdleCallback === 'function') {
                     window.requestIdleCallback(triggerLoad, { timeout: 300 });
@@ -1871,7 +1924,7 @@
                 }
             }, IDLE_FALLBACK_MS);
         } else {
-            fallbackTimer = window.setTimeout(triggerLoad, 300);
+            fallbackTimer = window.setTimeout(triggerLoad, 150);
         }
     }
 

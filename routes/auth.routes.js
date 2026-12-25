@@ -15,22 +15,23 @@ const DeletedAccount = require('../models/DeletedAccount');
 const AdminLog = require('../models/AdminLog');
 const regAntiSpam = require('../lib/regAntiSpam.service');
 
-// Per-user in-process async mutex để tránh race condition khi nhiều thiết bị/tab cùng ghi hồ sơ
-const userProfileLocks = new Map();
+// Shared per-user in-process async mutex (coordinated with history.routes.js & tv.routes.js)
 async function withUserProfileLock(userId, fn) {
-    const key = String(userId);
-    const prev = userProfileLocks.get(key) || Promise.resolve();
+    const locks = (global.__aphimUserMetaLocks = global.__aphimUserMetaLocks || new Map());
+    const key = String(userId || '').trim();
+    if (!key) return Promise.resolve().then(fn);
+    const prev = locks.get(key) || Promise.resolve();
     let release;
     const current = new Promise(resolve => { release = resolve; });
     const tail = prev.catch(() => {}).then(() => current);
-    userProfileLocks.set(key, tail);
+    locks.set(key, tail);
     await prev.catch(() => {});
     try {
         return await fn();
     } finally {
         release();
-        if (userProfileLocks.get(key) === tail) {
-            userProfileLocks.delete(key);
+        if (locks.get(key) === tail) {
+            locks.delete(key);
         }
     }
 }
@@ -1080,69 +1081,30 @@ const handleUpdateProfile = async (req, res) => {
                 };
             }
 
-            // Chống thiết bị cũ ghi đè xu/xp/level trong các lệnh lưu hồ sơ thông thường, nhưng vẫn giữ nguyên luồng mua Shop hợp lệ
+            // Chống client tự bơm Xu/XP/Level qua PUT /api/auth/profile & /updatedetails; chỉ cho phép trừ Xu trong luồng mua Shop hợp lệ
             const rawXu = pickDefined(body, 'xu', 'coins');
             const parsedXu = (rawXu !== undefined && rawXu !== null && rawXu !== '' && Number.isFinite(Number(rawXu)))
                 ? Math.max(0, Math.round(Number(rawXu)))
                 : undefined;
-            const parsedXp = (body.xp !== undefined && body.xp !== null && body.xp !== '' && Number.isFinite(Number(body.xp)))
-                ? Math.max(0, Math.round(Number(body.xp)))
-                : undefined;
-            const parsedLevel = (body.level !== undefined && body.level !== null && body.level !== '' && Number.isFinite(Number(body.level)))
-                ? Math.max(1, Math.round(Number(body.level)))
-                : undefined;
 
-            const dbXu = existingGamif?.xu ?? req.user?.profile?.xu;
-            const dbXp = existingGamif?.xp ?? req.user?.profile?.xp;
-            const dbLevel = existingGamif?.level ?? req.user?.profile?.level;
+            const rawDbXu = existingGamif?.xu ?? req.user?.profile?.xu;
+            const dbXu = (rawDbXu !== undefined && rawDbXu !== null && Number.isFinite(Number(rawDbXu)))
+                ? Number(rawDbXu)
+                : undefined;
 
             const txAmount = Number(body.transactionLog && body.transactionLog.amount);
             const hasNegativeTxLog = Number.isFinite(txAmount) && txAmount < 0 && txAmount >= -500000;
             const isExplicitShopPurchase = body.shopPurchase === true || ownedGrew || hasNegativeTxLog;
 
-            const hasGeneralProfileOrCosmeticWrite = (
-                name !== undefined || phone !== undefined || bio !== undefined || birthday !== undefined ||
-                gender !== undefined || name_icon !== undefined || isPublic !== undefined ||
-                avatar !== undefined || profile_cover !== undefined ||
-                equipped_frame !== undefined || equipped_frame_url !== undefined || equipped_frame_class !== undefined ||
-                equipped_banner !== undefined || equipped_color !== undefined || equipped_badge !== undefined ||
-                banner_aura !== undefined || profile_aura !== undefined ||
-                favorites !== undefined || watchHistory !== undefined || watchProgress !== undefined ||
-                playlists !== undefined || settings !== undefined
-            );
-
             let xu;
             let xp;
             let level;
 
-            if (isExplicitShopPurchase) {
-                // Luồng mua vật phẩm Shop hợp lệ: cho phép trừ Xu (không cho tự bơm Xu cao hơn số dư DB)
-                if (parsedXu !== undefined && (dbXu === undefined || parsedXu <= dbXu)) {
-                    xu = parsedXu;
-                }
-                if (parsedXp !== undefined && (dbXp === undefined || parsedXp > dbXp)) {
-                    xp = parsedXp;
-                }
-                if (parsedLevel !== undefined && (dbLevel === undefined || parsedLevel > dbLevel)) {
-                    level = parsedLevel;
-                }
-            } else if (!hasGeneralProfileOrCosmeticWrite) {
-                // Payload thuần gamification (ví dụ addReward/setXP): chỉ cho phép tăng tiến, không cho thiết bị cũ hạ Xu/XP/Level
-                if (parsedXp !== undefined && (dbXp === undefined || parsedXp > dbXp)) {
-                    xp = parsedXp;
-                }
-                if (parsedLevel !== undefined && (dbLevel === undefined || parsedLevel > dbLevel)) {
-                    level = parsedLevel;
-                }
-                if (parsedXu !== undefined) {
-                    if (dbXu === undefined) {
-                        xu = parsedXu;
-                    } else if (xp !== undefined && parsedXu >= dbXu && parsedXu <= dbXu + 500) {
-                        xu = parsedXu;
-                    }
-                }
+            if (isExplicitShopPurchase && parsedXu !== undefined && dbXu !== undefined && parsedXu <= dbXu) {
+                // Chỉ cho phép giảm Xu (không cho tự bơm Xu cao hơn số dư DB, chặn mọi thao tác ghi xp/level từ client)
+                xu = parsedXu;
             }
-            // Nếu là lệnh lưu hồ sơ/avatar/equip thông thường (không phải shopPurchase): bỏ qua xu/xp/level để không bị thiết bị cũ clobber
+            // Mọi nỗ lực gửi xu > dbXu, xp hoặc level từ client đều bị chặn hoàn toàn.
 
             const nowIso = new Date().toISOString();
             const updates = { updated_at: nowIso };
@@ -1404,7 +1366,7 @@ const handleUpdateProfile = async (req, res) => {
                 } catch (_) {}
                 if (hasNegativeTxLog) {
                     try {
-                        await supabaseAdmin.from('transactions').insert({
+                        const { error: txErr } = await supabaseAdmin.from('transactions').insert({
                             user_id: userId,
                             type: 'shop_purchase',
                             amount_vnd: 0,
@@ -1413,6 +1375,9 @@ const handleUpdateProfile = async (req, res) => {
                             transfer_content: shopReason,
                             created_at: nowIso
                         });
+                        if (txErr) {
+                            console.warn('[Auth] Record shop transaction warning:', txErr.message);
+                        }
                     } catch (tErr) {
                         console.warn('[Auth] Record shop transaction error:', tErr.message);
                     }
@@ -1437,7 +1402,8 @@ const handleUpdateProfile = async (req, res) => {
                 equipped_frame_url !== undefined || equipped_frame_class !== undefined ||
                 equipped_color !== undefined || equipped_badge !== undefined || gender !== undefined ||
                 name_icon !== undefined || equipped_banner !== undefined || profile_cover !== undefined ||
-                banner_aura !== undefined || profile_aura !== undefined || level !== undefined
+                banner_aura !== undefined || profile_aura !== undefined || level !== undefined ||
+                xp !== undefined || xu !== undefined || bio !== undefined || isPublic !== undefined
             );
             if (hasPublicVisualChange) {
                 try { if (typeof global.clearCommentProfileCache === 'function') global.clearCommentProfileCache(userId); } catch (_) {}

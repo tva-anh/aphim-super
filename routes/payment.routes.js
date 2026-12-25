@@ -11,6 +11,59 @@ const { supabaseAdmin } = require('../lib/supabase');
 const Gamification = require('../models/Gamification');
 const AdminLog     = require('../models/AdminLog');
 const { recordCoinLedgerEntry } = require('../lib/coinLedger.service');
+const { grantOrExtendVip } = require('../lib/vip.service');
+
+const ALLOWED_TX_TYPES = new Set(['vip_purchase', 'xu_topup']);
+const MIN_AMOUNT_VND = 1000;
+const MAX_AMOUNT_VND = 50000000;
+const XU_PER_1000_VND_DEFAULT = 10; // Tỷ giá chuẩn: 1.000đ = 10 Xu
+
+const XU_TOPUP_PACKS = {
+    XU20K:  { amount_vnd: 20000,  xu_amount: 1000 },
+    XU100K: { amount_vnd: 100000, xu_amount: 7000 },
+    XU500K: { amount_vnd: 500000, xu_amount: 40000 }
+};
+
+const VIP_PLAN_MAP = {
+    PREMIUM:       { days: 30,  subscriptionPlan: 'PREMIUM' },
+    VIP_1M:        { days: 30,  subscriptionPlan: 'PREMIUM' },
+    VIP_30D:       { days: 30,  subscriptionPlan: 'PREMIUM' },
+    'VIP-1-MONTH': { days: 30,  subscriptionPlan: 'PREMIUM' },
+    VIP_1_MONTH:   { days: 30,  subscriptionPlan: 'PREMIUM' },
+    VIP_3M:        { days: 90,  subscriptionPlan: 'PREMIUM' },
+    VIP_90D:       { days: 90,  subscriptionPlan: 'PREMIUM' },
+    'VIP-3-MONTH': { days: 90,  subscriptionPlan: 'PREMIUM' },
+    VIP_3_MONTH:   { days: 90,  subscriptionPlan: 'PREMIUM' },
+    GOLD:          { days: 90,  subscriptionPlan: 'PREMIUM' },
+    QUARTERLY:     { days: 90,  subscriptionPlan: 'PREMIUM' },
+    FAMILY:        { days: 365, subscriptionPlan: 'FAMILY' },
+    VIP_12M:       { days: 365, subscriptionPlan: 'FAMILY' },
+    VIP_365D:      { days: 365, subscriptionPlan: 'FAMILY' },
+    VIP_1Y:        { days: 365, subscriptionPlan: 'FAMILY' },
+    'VIP-12-MONTH':{ days: 365, subscriptionPlan: 'FAMILY' },
+    VIP_12_MONTH:  { days: 365, subscriptionPlan: 'FAMILY' },
+    DIAMOND:       { days: 365, subscriptionPlan: 'FAMILY' },
+    YEARLY:        { days: 365, subscriptionPlan: 'FAMILY' },
+    VIP_1D:        { days: 1,   subscriptionPlan: 'PREMIUM' },
+    VIP_3D:        { days: 3,   subscriptionPlan: 'PREMIUM' },
+    VIP_7D:        { days: 7,   subscriptionPlan: 'PREMIUM' }
+};
+
+function resolveVipPlan(rawCode) {
+    const code = String(rawCode || 'PREMIUM').trim().toUpperCase();
+    if (!code) return { code: 'PREMIUM', days: 30, subscriptionPlan: 'PREMIUM' };
+    if (Object.prototype.hasOwnProperty.call(VIP_PLAN_MAP, code)) {
+        return { code, ...VIP_PLAN_MAP[code] };
+    }
+    const dayMatch = code.match(/^VIP_(\d{1,4})D$/);
+    if (dayMatch) {
+        const d = parseInt(dayMatch[1], 10);
+        if (d >= 1 && d <= 3650) {
+            return { code, days: d, subscriptionPlan: d >= 365 ? 'FAMILY' : 'PREMIUM' };
+        }
+    }
+    return null;
+}
 
 const PAYMENT_CACHE_TTL_MS = 20 * 1000;
 const PAYMENT_CACHE_STALE_MS = 120 * 1000;
@@ -182,16 +235,64 @@ router.get('/all', requireAdmin, async (req, res) => {
 // ── POST /api/transactions ── Tạo giao dịch pending ─────────────────────────
 router.post('/', requireAuth, async (req, res) => {
     try {
-        const { type, amount_vnd = 0, xu_amount = 0, plan_code = '', transfer_content = '' } = req.body;
+        const { type, amount_vnd, plan_code = '', transfer_content = '' } = req.body || {};
+        const cleanType = String(type || '').trim();
 
-        if (!type) return res.status(400).json({ success: false, message: 'Thiếu loại giao dịch.' });
+        if (!ALLOWED_TX_TYPES.has(cleanType)) {
+            return res.status(400).json({ success: false, message: 'Loại giao dịch không hợp lệ.' });
+        }
+
+        const parsedAmount = Number(amount_vnd);
+        if (!Number.isFinite(parsedAmount) || !Number.isInteger(parsedAmount) || parsedAmount < MIN_AMOUNT_VND || parsedAmount > MAX_AMOUNT_VND) {
+            return res.status(400).json({
+                success: false,
+                message: `Số tiền giao dịch phải là số nguyên từ ${MIN_AMOUNT_VND.toLocaleString('vi-VN')}đ đến ${MAX_AMOUNT_VND.toLocaleString('vi-VN')}đ.`
+            });
+        }
+
+        const cleanPlanCode = String(plan_code || '').trim().toUpperCase().slice(0, 40);
+        const cleanTransferContent = String(transfer_content || '').trim().slice(0, 200);
+        let finalPlanCode = cleanPlanCode;
+        let finalXuAmount = 0;
+
+        if (cleanType === 'vip_purchase') {
+            const vipSpec = resolveVipPlan(cleanPlanCode || 'PREMIUM');
+            if (!vipSpec) {
+                return res.status(400).json({ success: false, message: 'Mã gói VIP không hợp lệ.' });
+            }
+            finalPlanCode = vipSpec.code;
+            finalXuAmount = 0;
+        } else {
+            // xu_topup: luôn suy ra xu_amount từ gói chuẩn/tỷ giá server (không tin xu_amount client gửi)
+            if (Object.prototype.hasOwnProperty.call(XU_TOPUP_PACKS, cleanPlanCode)) {
+                const pack = XU_TOPUP_PACKS[cleanPlanCode];
+                if (parsedAmount !== pack.amount_vnd) {
+                    return res.status(400).json({
+                        success: false,
+                        message: `Số tiền không khớp gói ${cleanPlanCode} (${pack.amount_vnd.toLocaleString('vi-VN')}đ).`
+                    });
+                }
+                finalPlanCode = cleanPlanCode;
+                finalXuAmount = pack.xu_amount;
+            } else {
+                finalXuAmount = Math.floor((parsedAmount / 1000) * XU_PER_1000_VND_DEFAULT);
+                if (finalXuAmount <= 0) {
+                    return res.status(400).json({ success: false, message: 'Số tiền nạp Xu không hợp lệ.' });
+                }
+                finalPlanCode = cleanPlanCode || 'XU_CUSTOM';
+            }
+        }
 
         const { data: tx, error } = await supabaseAdmin
             .from('transactions')
             .insert({
                 user_id: req.user.id,
-                type, amount_vnd, xu_amount, plan_code,
-                transfer_content, status: 'pending'
+                type: cleanType,
+                amount_vnd: parsedAmount,
+                xu_amount: finalXuAmount,
+                plan_code: finalPlanCode,
+                transfer_content: cleanTransferContent,
+                status: 'pending'
             })
             .select()
             .single();
@@ -215,7 +316,7 @@ router.post('/', requireAuth, async (req, res) => {
 router.put('/:id/confirm', requireAdmin, async (req, res) => {
     try {
         const { id }  = req.params;
-        const { note = '' } = req.body;
+        const { note = '' } = req.body || {};
 
         // Lấy transaction
         const { data: tx } = await supabaseAdmin
@@ -225,11 +326,13 @@ router.put('/:id/confirm', requireAdmin, async (req, res) => {
             .single();
 
         if (!tx) return res.status(404).json({ success: false, message: 'Không tìm thấy giao dịch.' });
-        if (tx.status === 'confirmed') return res.status(400).json({ success: false, message: 'Giao dịch đã được xác nhận trước đó.' });
+        if (tx.status !== 'pending') {
+            return res.status(409).json({ success: false, message: 'Giao dịch đã được xử lý trước đó.' });
+        }
 
         const nowIso = new Date().toISOString();
 
-        // Cập nhật trạng thái nguyên tử chống Admin bấm xác nhận trùng đồng thời
+        // Cập nhật trạng thái nguyên tử chống Admin bấm xác nhận/từ chối trùng đồng thời
         const { data: confirmedTx, error: confirmErr } = await supabaseAdmin
             .from('transactions')
             .update({
@@ -238,100 +341,157 @@ router.put('/:id/confirm', requireAdmin, async (req, res) => {
                 confirmed_at: nowIso
             })
             .eq('id', id)
-            .neq('status', 'confirmed')
+            .eq('status', 'pending')
             .select()
             .single();
 
         if (confirmErr || !confirmedTx) {
-            return res.status(400).json({ success: false, message: 'Giao dịch đã được xác nhận trước đó.' });
+            return res.status(409).json({ success: false, message: 'Giao dịch đã được xử lý trước đó.' });
         }
 
-        const parallelTasks = [];
         let updatedXuValue;
         let vipExpiresIso = null;
         let targetRole = null;
 
-        // Nếu là mua VIP → tạo subscription + nâng role profiles lên 'vip' (giữ nguyên nếu là admin)
+        // Nếu là mua VIP → cộng dồn hạn VIP & bảo toàn admin/mod + ghi CoinLedger
         if (tx.type === 'vip_purchase') {
-            const planDays = tx.plan_code === 'PREMIUM' ? 30 : tx.plan_code === 'FAMILY' ? 365 : 30;
-            const expires  = new Date();
-            expires.setDate(expires.getDate() + planDays);
-            vipExpiresIso = expires.toISOString();
+            const vipSpec = resolveVipPlan(tx.plan_code) || { code: 'PREMIUM', days: 30, subscriptionPlan: 'PREMIUM' };
+            const vipRes = await grantOrExtendVip(supabaseAdmin, {
+                userId: tx.user_id,
+                plan: vipSpec.subscriptionPlan,
+                days: vipSpec.days,
+                paymentRef: tx.transfer_content || `TX_${id}`,
+                preserveRoles: ['admin', 'mod'],
+                startedAtIso: nowIso
+            });
 
-            parallelTasks.push(
-                supabaseAdmin.from('vip_subscriptions').insert({
-                    user_id: tx.user_id, plan: tx.plan_code || 'PREMIUM',
-                    status: 'active',
-                    started_at: nowIso,
-                    expires_at: vipExpiresIso,
-                    payment_ref: tx.transfer_content
-                })
-            );
-            parallelTasks.push(
-                (async () => {
-                    const { data: prof } = await supabaseAdmin.from('profiles').select('role').eq('id', tx.user_id).single();
-                    targetRole = prof?.role === 'admin' ? 'admin' : 'vip';
-                    const patch = { updated_at: nowIso };
-                    if (prof?.role !== 'admin') patch.role = 'vip';
-                    await supabaseAdmin.from('profiles').update(patch).eq('id', tx.user_id);
-                })()
-            );
+            if (!vipRes || !vipRes.ok) {
+                // Rollback trạng thái về pending để Admin có thể xác nhận lại
+                await supabaseAdmin
+                    .from('transactions')
+                    .update({ status: 'pending', confirmed_by: null, confirmed_at: null })
+                    .eq('id', id)
+                    .eq('status', 'confirmed');
+                console.error('[Transaction] confirm grantOrExtendVip error:', vipRes?.error?.message || vipRes?.error);
+                return res.status(500).json({ success: false, message: 'Không thể kích hoạt VIP lúc này, vui lòng thử lại.' });
+            }
+
+            vipExpiresIso = vipRes.expiresAtIso;
+            targetRole = vipRes.role || 'vip';
+
+            const [{ data: profMeta }, existingGamif] = await Promise.all([
+                supabaseAdmin.from('profiles').select('name, email, xu').eq('id', tx.user_id).maybeSingle(),
+                Gamification.findOne({ user_id: tx.user_id }).select('xu').lean().catch(() => null)
+            ]);
+            const curXu = (existingGamif && typeof existingGamif.xu === 'number')
+                ? existingGamif.xu
+                : (Number(profMeta?.xu) || 0);
+
+            await recordCoinLedgerEntry({
+                user_id: tx.user_id,
+                user_name: profMeta?.name || '',
+                user_email: profMeta?.email || '',
+                source: 'grant_vip',
+                delta_xu: 0,
+                delta_xp: 0,
+                vip_days: vipSpec.days,
+                balance_before: curXu,
+                balance_after: curXu,
+                reason: note || tx.transfer_content || `Xác nhận mua ${vipSpec.code} (${vipSpec.days} ngày)`,
+                actor_type: 'admin',
+                actor_id: req.admin?.id || '',
+                actor_name: req.admin?.profile?.name || 'Admin',
+                metadata: {
+                    tx_id: id,
+                    plan_code: tx.plan_code || vipSpec.code,
+                    subscription_plan: vipSpec.subscriptionPlan,
+                    amount_vnd: Number(tx.amount_vnd) || 0,
+                    expires_at: vipRes.expiresAtIso,
+                    previous_expires_at: vipRes.previousExpiresAtIso
+                }
+            });
         }
 
-        // Nếu là nạp Xu → cộng nguyên tử MongoDB Gamification rồi đồng bộ số dư chuẩn sang Supabase profiles
-        if (tx.type === 'xu_topup' && tx.xu_amount > 0) {
-            parallelTasks.push(
-                (async () => {
-                    const updatedGamif = await Gamification.findOneAndUpdate(
-                        { user_id: tx.user_id },
-                        { $inc: { xu: tx.xu_amount, xu_lifetime: tx.xu_amount }, $set: { updated_at: new Date(nowIso) } },
-                        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
-                    ).lean();
-                    let balanceBefore = null;
-                    let balanceAfter = null;
-                    if (updatedGamif && updatedGamif.xu !== undefined) {
-                        updatedXuValue = updatedGamif.xu;
-                        balanceAfter = Number(updatedGamif.xu);
-                        balanceBefore = balanceAfter - Number(tx.xu_amount);
-                        await supabaseAdmin.from('profiles').update({ xu: updatedGamif.xu, updated_at: nowIso }).eq('id', tx.user_id);
-                    } else {
-                        const { data: prof } = await supabaseAdmin.from('profiles').select('xu').eq('id', tx.user_id).single();
-                        balanceBefore = Number(prof?.xu || 0);
-                        const newXu = balanceBefore + Number(tx.xu_amount);
-                        updatedXuValue = newXu;
-                        balanceAfter = newXu;
-                        await supabaseAdmin.from('profiles').update({ xu: newXu, updated_at: nowIso }).eq('id', tx.user_id);
-                    }
-                    const { data: profMeta } = await supabaseAdmin
-                        .from('profiles')
-                        .select('name, email')
-                        .eq('id', tx.user_id)
-                        .maybeSingle();
-                    await recordCoinLedgerEntry({
+        // Nếu là nạp Xu → seed Gamification từ profiles nếu chưa có để không reset số dư về 20, rồi $inc nguyên tử
+        if (tx.type === 'xu_topup' && Number(tx.xu_amount) > 0) {
+            const addXu = Number(tx.xu_amount);
+            const { data: profMeta } = await supabaseAdmin
+                .from('profiles')
+                .select('name, email, xu, xp, level')
+                .eq('id', tx.user_id)
+                .maybeSingle();
+
+            const seedXu = (profMeta?.xu != null && Number.isFinite(Number(profMeta.xu))) ? Number(profMeta.xu) : 20;
+            const seedXp = (profMeta?.xp != null && Number.isFinite(Number(profMeta.xp))) ? Number(profMeta.xp) : 100;
+            const seedLvl = (profMeta?.level != null && Number.isFinite(Number(profMeta.level))) ? Number(profMeta.level) : 1;
+
+            const existingGamif = await Gamification.findOne({ user_id: tx.user_id }).select('_id').lean();
+            if (!existingGamif) {
+                try {
+                    await Gamification.create({
                         user_id: tx.user_id,
-                        user_name: profMeta?.name || '',
-                        user_email: profMeta?.email || '',
-                        source: 'xu_topup',
-                        delta_xu: Number(tx.xu_amount),
-                        delta_xp: 0,
-                        balance_before: balanceBefore,
-                        balance_after: balanceAfter,
-                        reason: note || tx.transfer_content || `Nạp +${tx.xu_amount} Xu (${tx.plan_code || 'TOPUP'})`,
-                        actor_type: 'admin',
-                        actor_id: req.admin?.id || '',
-                        actor_name: req.admin?.profile?.name || 'Admin',
-                        metadata: {
-                            tx_id: id,
-                            plan_code: tx.plan_code || '',
-                            amount_vnd: Number(tx.amount_vnd) || 0,
-                            transfer_content: tx.transfer_content || ''
-                        }
+                        xu: seedXu,
+                        xu_lifetime: seedXu,
+                        xp: seedXp,
+                        level: seedLvl
                     });
-                })()
-            );
+                } catch (createErr) {
+                    const isDup = createErr && (createErr.code === 11000 || createErr.code === 11001);
+                    if (!isDup) throw createErr;
+                }
+            }
+
+            const updatedGamif = await Gamification.findOneAndUpdate(
+                { user_id: tx.user_id },
+                { $inc: { xu: addXu, xu_lifetime: addXu }, $set: { updated_at: new Date(nowIso) } },
+                { returnDocument: 'after' }
+            ).lean();
+
+            let balanceBefore = null;
+            let balanceAfter = null;
+            if (updatedGamif && updatedGamif.xu !== undefined) {
+                updatedXuValue = updatedGamif.xu;
+                balanceAfter = Number(updatedGamif.xu);
+                balanceBefore = balanceAfter - addXu;
+                const { error: syncErr } = await supabaseAdmin
+                    .from('profiles')
+                    .update({ xu: updatedGamif.xu, updated_at: nowIso })
+                    .eq('id', tx.user_id);
+                if (syncErr) console.warn('[Transaction] sync profiles.xu warn:', syncErr.message);
+            } else {
+                balanceBefore = seedXu;
+                const newXu = balanceBefore + addXu;
+                updatedXuValue = newXu;
+                balanceAfter = newXu;
+                const { error: syncErr } = await supabaseAdmin
+                    .from('profiles')
+                    .update({ xu: newXu, updated_at: nowIso })
+                    .eq('id', tx.user_id);
+                if (syncErr) console.warn('[Transaction] fallback sync profiles.xu warn:', syncErr.message);
+            }
+
+            await recordCoinLedgerEntry({
+                user_id: tx.user_id,
+                user_name: profMeta?.name || '',
+                user_email: profMeta?.email || '',
+                source: 'xu_topup',
+                delta_xu: addXu,
+                delta_xp: 0,
+                balance_before: balanceBefore,
+                balance_after: balanceAfter,
+                reason: note || tx.transfer_content || `Nạp +${addXu} Xu (${tx.plan_code || 'TOPUP'})`,
+                actor_type: 'admin',
+                actor_id: req.admin?.id || '',
+                actor_name: req.admin?.profile?.name || 'Admin',
+                metadata: {
+                    tx_id: id,
+                    plan_code: tx.plan_code || '',
+                    amount_vnd: Number(tx.amount_vnd) || 0,
+                    transfer_content: tx.transfer_content || ''
+                }
+            });
         }
 
-        await Promise.all(parallelTasks);
         invalidatePaymentCache();
 
         // Xóa cache profile/comments/hub/leaderboard & phát realtime cho user ngay lập tức
@@ -394,15 +554,55 @@ router.put('/:id/confirm', requireAdmin, async (req, res) => {
 router.put('/:id/reject', requireAdmin, async (req, res) => {
     try {
         const { id } = req.params;
-        const { note = '' } = req.body;
+        const { note = '' } = req.body || {};
 
-        await supabaseAdmin.from('transactions').update({
-            status: 'rejected', note,
-            confirmed_by: req.admin.id,
-            confirmed_at: new Date().toISOString()
-        }).eq('id', id);
+        const { data: existingTx } = await supabaseAdmin
+            .from('transactions')
+            .select('id, user_id, type, status')
+            .eq('id', id)
+            .single();
+
+        if (!existingTx) {
+            return res.status(404).json({ success: false, message: 'Không tìm thấy giao dịch.' });
+        }
+        if (existingTx.status !== 'pending') {
+            return res.status(409).json({ success: false, message: 'Giao dịch đã được xử lý trước đó.' });
+        }
+
+        const { data: rejectedTx, error: rejectErr } = await supabaseAdmin
+            .from('transactions')
+            .update({
+                status: 'rejected', note,
+                confirmed_by: req.admin.id,
+                confirmed_at: new Date().toISOString()
+            })
+            .eq('id', id)
+            .eq('status', 'pending')
+            .select()
+            .single();
+
+        if (rejectErr || !rejectedTx) {
+            return res.status(409).json({ success: false, message: 'Giao dịch đã được xử lý trước đó.' });
+        }
 
         invalidatePaymentCache();
+
+        try {
+            if (typeof global.clearUserProfileCache === 'function') {
+                global.clearUserProfileCache(rejectedTx.user_id);
+            }
+        } catch (_) {}
+        try {
+            if (typeof global.emitUserRealtimeUpdate === 'function') {
+                global.emitUserRealtimeUpdate(rejectedTx.user_id, {
+                    type: 'payment_rejected',
+                    source: 'payment_reject',
+                    txId: id,
+                    txType: rejectedTx.type,
+                    note
+                });
+            }
+        } catch (_) {}
 
         try {
             const adminRoutes = require('./admin.routes');
@@ -416,6 +616,7 @@ router.put('/:id/reject', requireAdmin, async (req, res) => {
             AdminLog.create({
                 admin_id: req.admin.id, admin_name: req.admin.profile?.name || 'Admin',
                 action: 'reject_payment', target_type: 'transaction', target_id: id,
+                before: { status: 'pending' },
                 after: { status: 'rejected', note }, note, ip: req.ip
             }).catch(() => {});
         }
@@ -426,5 +627,6 @@ router.put('/:id/reject', requireAdmin, async (req, res) => {
     }
 });
 
+global.invalidatePaymentCache = invalidatePaymentCache;
 router.invalidatePaymentCache = invalidatePaymentCache;
 module.exports = router;

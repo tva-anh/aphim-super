@@ -21,10 +21,10 @@ const COIN_LEDGER_SOURCES = [
 ];
 
 const CoinLedgerSchema = new mongoose.Schema({
-    user_id:        { type: String, required: true, index: true },
+    user_id:        { type: String, required: true },
     user_name:      { type: String, default: '' },
     user_email:     { type: String, default: '' },
-    source:         { type: String, enum: COIN_LEDGER_SOURCES, required: true, index: true },
+    source:         { type: String, enum: COIN_LEDGER_SOURCES, required: true },
     delta_xu:       { type: Number, default: 0 },
     delta_xp:       { type: Number, default: 0 },
     vip_days:       { type: Number, default: 0 },
@@ -37,7 +37,7 @@ const CoinLedgerSchema = new mongoose.Schema({
     actor_id:       { type: String, default: '' },
     actor_name:     { type: String, default: '' },
     metadata:       { type: mongoose.Schema.Types.Mixed, default: {} },
-    created_at:     { type: Date, default: Date.now, index: true }
+    created_at:     { type: Date, default: Date.now }
 }, {
     timestamps: false,
     versionKey: false
@@ -52,6 +52,15 @@ CoinLedgerSchema.index(
         unique: true,
         partialFilterExpression: {
             rank: { $in: [1, 2, 3] },
+            source: { $in: ['leaderboard_weekly', 'leaderboard_monthly'] }
+        }
+    }
+);
+CoinLedgerSchema.index(
+    { season_key: 1, source: 1, user_id: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
             source: { $in: ['leaderboard_weekly', 'leaderboard_monthly'] }
         }
     }

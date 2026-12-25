@@ -90,4 +90,8 @@ const GamificationSchema = new mongoose.Schema({
     timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }
 });
 
+// Compound indexes for weekly/monthly leaderboard sorting
+GamificationSchema.index({ week_key: 1, xp_weekly: -1 });
+GamificationSchema.index({ month_key: 1, xp_monthly: -1 });
+
 module.exports = mongoose.model('Gamification', GamificationSchema);

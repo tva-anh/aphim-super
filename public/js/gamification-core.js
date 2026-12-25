@@ -127,12 +127,43 @@
     return localXP;
   }
 
+  async function _authFetchWithRefresh(url, options = {}) {
+    let token = (window.authService && typeof window.authService.getToken === 'function')
+      ? window.authService.getToken()
+      : (localStorage.getItem('cinestream_token') || '');
+    if (!token && window.authService && typeof window.authService.getRefreshToken === 'function' && window.authService.getRefreshToken()) {
+      const recovered = await window.authService.refreshToken('');
+      if (recovered) {
+        token = window.authService.getToken() || localStorage.getItem('cinestream_token') || '';
+      }
+    }
+    if (!token) return null;
+
+    const buildHeaders = (bearer) => ({
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+      'Authorization': `Bearer ${bearer}`
+    });
+
+    let res = await fetch(url, { ...options, headers: buildHeaders(token) });
+    if (res.status === 401 && window.authService && typeof window.authService.refreshToken === 'function') {
+      const refreshed = await window.authService.refreshToken(token);
+      if (refreshed) {
+        const nextToken = window.authService.getToken() || localStorage.getItem('cinestream_token') || '';
+        if (nextToken) {
+          res = await fetch(url, { ...options, headers: buildHeaders(nextToken) });
+        }
+      }
+    }
+    return res;
+  }
+
   function setXP(newXP, skipServerSync = false) {
     if (!isUserLoggedIn()) {
       return 0;
     }
     const val = Math.max(0, Math.round(newXP));
-    const computedLevel = Math.floor(val / 150) + 1;
+    const computedLevel = calculateLevel(val).level;
     localStorage.setItem('cinestream_xp', val);
     localStorage.setItem('ap_last_xu_change_ts', String(Date.now()));
     const u = getUser();
@@ -207,25 +238,30 @@
 
   function calculateLevel(xp) {
     const safeXP = Math.max(0, Number(xp) || 0);
-    let lvl = Math.floor(safeXP / 150) + 1;
-    let currentLvlXP = safeXP % 150;
-    let nextLvlXP = 150;
-    let progressPct = Math.min(100, Math.round((currentLvlXP / nextLvlXP) * 100));
+    let level = 1;
+    let needed = 0;
+    while (safeXP >= needed + level * 50) {
+      needed += level * 50;
+      level++;
+    }
+    const currentLvlXP = safeXP - needed;
+    const nextLvlXP = level * 50;
+    const progressPct = Math.min(100, Math.round((currentLvlXP / nextLvlXP) * 100));
 
     let rankInfo = RANKS_DEF[0];
     for (let r of RANKS_DEF) {
-      if (lvl >= r.minLvl && lvl <= r.maxLvl) {
+      if (level >= r.minLvl && level <= r.maxLvl) {
         rankInfo = r;
         break;
       }
     }
 
     return {
-      level: lvl,
+      level: level,
       currentLvlXP: currentLvlXP,
       nextLvlXP: nextLvlXP,
       progressPct: progressPct,
-      totalXP: xp,
+      totalXP: safeXP,
       rankTitle: rankInfo.rank,
       rankTier: rankInfo.tier,
       rankIcon: rankInfo.icon,
@@ -343,7 +379,7 @@
     };
   }
 
-  function claimDailyCheckin() {
+  async function claimDailyCheckin() {
     if (isClaimingStreak) return false;
 
     if (!isUserLoggedIn()) {
@@ -364,10 +400,26 @@
 
     isClaimingStreak = true;
     try {
+      const res = await _authFetchWithRefresh('/api/gamification/claim-streak', {
+        method: 'POST'
+      });
+
+      if (!res) {
+        showGamificationToast('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại!', 'error');
+        return false;
+      }
+
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json || !json.success) {
+        const errMsg = (json && json.message) || 'Không thể điểm danh lúc này. Vui lòng thử lại sau!';
+        showGamificationToast(errMsg, res.status === 400 ? 'info' : 'error');
+        return false;
+      }
+
       const today = getTodayString();
-      const newStreak = (data.streak || 0) + 1;
-      const dayIndex = ((newStreak - 1) % 7);
-      const reward = STREAK_REWARDS[dayIndex] || STREAK_REWARDS[0];
+      const newStreak = Number(json.streak) || ((data.streak || 0) + 1);
+      const dayIndex = Math.max(0, Math.min((newStreak - 1) % 7, STREAK_REWARDS.length - 1));
+      const reward = json.reward || STREAK_REWARDS[dayIndex] || STREAK_REWARDS[0];
 
       const updatedData = {
         streak: newStreak,
@@ -376,16 +428,17 @@
         claimedDates: [...(data.claimedDates || []).filter(d => d !== today), today].slice(-30)
       };
 
-      // 1. Lưu đồng thời vào cả 2 storage keys
       localStorage.setItem('ap_daily_streak_v2', JSON.stringify(updatedData));
       localStorage.setItem('ap_daily_streak', JSON.stringify(updatedData));
 
-      // 2. Cập nhật ngay vào User Object và AuthService để tránh bị saveUser đè mất
       const u = getUser();
       if (u) {
         u.streak_current = newStreak;
         u.streak_last_claimed = today;
         u.streakData = updatedData;
+        if (json.xu != null) { u.xu = Number(json.xu); u.coins = Number(json.xu); }
+        if (json.xp != null) { u.xp = Number(json.xp); }
+        if (json.level != null) { u.level = Number(json.level); }
         try { localStorage.setItem('cinestream_user', JSON.stringify(u)); } catch (e) { }
       }
       if (typeof authService !== 'undefined' && authService.currentUser) {
@@ -394,71 +447,42 @@
         authService.currentUser.streakData = updatedData;
       }
 
-      // 3. Thưởng Xu & XP (đồng bộ qua /api/gamification/claim-streak bên dưới để tránh bắn trùng request)
-      const extraReason = `Điểm danh Ngày ${dayIndex + 1}/7 chuỗi`;
-      if (newStreak % 30 === 0) {
-        addReward(150, 50, '🎁 Thưởng mốc 30 Ngày Điểm Danh Liên Tục!', true);
-      }
-      addReward(reward.xp, reward.xu, extraReason, true);
+      if (json.xu != null) setXu(json.xu, true);
+      if (json.xp != null) setXP(json.xp, true);
 
-      // 3.1 Ghi thông báo hoạt động vào hệ thống Thông Báo
+      showGamificationToast(
+        json.message || `Điểm danh Ngày ${newStreak}/7 thành công! +${reward.xu} Xu, +${reward.xp} XP`,
+        'reward',
+        'Nhận thưởng'
+      );
+
       if (typeof window.createUserNotification === 'function') {
         window.createUserNotification({
           title: 'Điểm Danh Hàng Ngày Thành Công',
-          message: `Điểm danh Ngày ${dayIndex + 1}/7 chuỗi: +${reward.xu} Xu & +${reward.xp} XP`,
-          detail: `Bạn đã hoàn thành điểm danh Ngày ${dayIndex + 1}/7 trong chuỗi liên tục (Tổng chuỗi: ${newStreak} ngày). Phần thưởng nhận được: +${reward.xu} Xu và +${reward.xp} XP đã được cộng vào tài khoản. Hãy duy trì điểm danh mỗi ngày để nhận các mốc quà tuần & rương thần tài nhé!`,
+          message: `Điểm danh Ngày ${newStreak}/7 chuỗi: +${reward.xu} Xu & +${reward.xp} XP`,
+          detail: `Bạn đã hoàn thành điểm danh Ngày ${newStreak}/7 trong chuỗi liên tục. Phần thưởng nhận được: +${reward.xu} Xu và +${reward.xp} XP đã được cộng vào tài khoản.`,
           type: 'reward',
           amount: reward.xu,
           link: '/profile?tab=notifications'
         });
       }
 
-      // 4. Đồng bộ lên Server Backend
-      const token = localStorage.getItem('cinestream_token');
-      if (token) {
-        fetch('/api/gamification/claim-streak', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          }
-        }).then(r => r.json()).then(res => {
-          if (res && res.success) {
-            console.log('[Gamification] Cloud streak synced successfully:', res);
-
-            if (res.xu != null) setXu(res.xu, true);
-            if (res.xp != null) setXP(res.xp, true);
-            updateHeaderChips();
-          } else if (res && !res.success) {
-            console.warn('[Gamification] Cloud streak response:', res.message);
-          }
-        }).catch(err => {
-          if (typeof authService !== 'undefined' && typeof authService.updateProfile === 'function') {
-            authService.updateProfile({
-              streak_current: newStreak,
-              streak_last_claimed: today,
-              streakData: updatedData,
-              xu: getXu(),
-              xp: getXP()
-            }).catch(() => { });
-          }
-        });
-      }
-
-      // 5. Phát sự kiện cập nhật toàn hệ thống
       window.dispatchEvent(new CustomEvent('dailyStreakClaimed', { detail: updatedData }));
       window.dispatchEvent(new CustomEvent('ap:user-updated', { detail: getUser() }));
       updateHeaderChips();
 
       return true;
+    } catch (err) {
+      console.warn('[Gamification] claimDailyCheckin error:', err);
+      showGamificationToast('Không thể kết nối máy chủ để điểm danh. Vui lòng thử lại!', 'error');
+      return false;
     } finally {
       setTimeout(() => {
         const check = getDailyStreakData();
-        // Nếu đã điểm danh hôm nay rồi thì giữ nguyên khóa, không mở lại để chống spam
         if (!check.isClaimedToday) {
           isClaimingStreak = false;
         }
-      }, 1500);
+      }, 800);
     }
   }
 
@@ -806,9 +830,12 @@
     if (overlay && !overlay.classList.contains('is-hidden') && overlay.style.display !== 'none' && overlay.offsetParent !== null) {
       return false;
     }
-    // Nếu trình phát là thẻ <video> trực tiếp và đang bị tạm dừng (pause) thì không đếm
+    // Chỉ tính khi có thẻ <video> thực sự tồn tại và đang phát
     const videoEl = document.querySelector('#playerContainer video, #videoPlayer video');
-    if (videoEl && videoEl.readyState > 0 && videoEl.paused) {
+    if (!videoEl) {
+      return false;
+    }
+    if (videoEl.readyState > 0 && videoEl.paused) {
       return false;
     }
     return true;
@@ -879,56 +906,99 @@
   }
 
   // ─── 8. ĐỔI NGÀY VIP BẰNG XU ───
-  function redeemVipDays(days, xuCost) {
+  async function redeemVipDays(days, xuCost) {
+    if (!isUserLoggedIn()) {
+      showGamificationToast('Vui lòng đăng nhập để đổi gói VIP!', 'error');
+      return false;
+    }
+
     const curXu = getXu();
     if (curXu < xuCost) {
       showGamificationToast(`Bạn cần thêm ${(xuCost - curXu).toLocaleString()} Xu để đổi gói VIP ${days} ngày!`, 'error');
       return false;
     }
 
-    setXu(curXu - xuCost);
-
-    let u = getUser() || { email: 'user@aphim.vn', displayName: 'Người dùng', isVip: true };
-    u.isVip = true;
-
-    // Gia hạn thêm ngày VIP
-    let curExpires = u.vipExpires ? new Date(u.vipExpires) : new Date();
-    if (curExpires < new Date()) curExpires = new Date();
-    curExpires.setDate(curExpires.getDate() + days);
-    u.vipExpires = curExpires.toISOString();
-
     try {
-      localStorage.setItem('cinestream_user', JSON.stringify(u));
-      localStorage.setItem('ap_vip_expires', u.vipExpires);
-      const token = localStorage.getItem('cinestream_token');
-      if (token) {
-        fetch('/api/gamification/redeem-vip', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-          body: JSON.stringify({ days, xuCost })
-        }).catch(() => {});
-      }
-    } catch (e) { }
-
-    showGamificationToast(
-      `+${days} Ngày VIP kích hoạt. Hạn dùng: ${curExpires.toLocaleDateString('vi-VN')}`,
-      'reward',
-      'Đổi VIP thành công'
-    );
-
-    if (typeof window.createUserNotification === 'function') {
-      window.createUserNotification({
-        title: 'Đổi Gói VIP Thành Công',
-        message: `Kích hoạt thành công gói VIP ${days} Ngày (-${xuCost.toLocaleString()} Xu)`,
-        detail: `Bạn đã đổi thành công gói thành viên VIP ${days} ngày với chi phí ${xuCost.toLocaleString()} Xu. Tài khoản của bạn đã được kích hoạt đầy đủ đặc quyền VIP (Xem phim không quảng cáo, độ phân giải sắc nét 4K/Full HD, mở khóa toàn bộ kho phim rạp). Hạn sử dụng: ${curExpires.toLocaleDateString('vi-VN')}.`,
-        type: 'vip',
-        amount: -xuCost,
-        link: '/profile?tab=notifications'
+      const res = await _authFetchWithRefresh('/api/gamification/redeem-vip', {
+        method: 'POST',
+        body: JSON.stringify({ days })
       });
-    }
 
-    window.dispatchEvent(new CustomEvent('gamificationUpdated'));
-    return true;
+      if (!res) {
+        showGamificationToast('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại!', 'error');
+        return false;
+      }
+
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json || !json.success) {
+        showGamificationToast(
+          (json && json.message) || 'Không thể đổi gói VIP lúc này. Vui lòng thử lại!',
+          'error'
+        );
+        return false;
+      }
+
+      const expiresIso = json.vip_expires || (json.subscription && (json.subscription.expires_at || json.subscription.endDate)) || '';
+      const serverXu = json.xu != null ? Number(json.xu) : Math.max(0, curXu - xuCost);
+
+      setXu(serverXu, true);
+
+      const u = getUser() || {};
+      u.xu = serverXu;
+      u.coins = serverXu;
+      u.isVip = true;
+      if (expiresIso) u.vipExpires = expiresIso;
+      if (json.subscription) {
+        u.subscription = {
+          ...json.subscription,
+          expires_at: json.subscription.expires_at || expiresIso,
+          endDate: json.subscription.endDate || json.subscription.expires_at || expiresIso
+        };
+      } else if (expiresIso) {
+        u.subscription = {
+          ...(u.subscription || {}),
+          plan: 'PREMIUM',
+          status: 'active',
+          expires_at: expiresIso,
+          endDate: expiresIso
+        };
+      }
+
+      try {
+        localStorage.setItem('cinestream_user', JSON.stringify(u));
+        if (expiresIso) localStorage.setItem('ap_vip_expires', expiresIso);
+        if (typeof authService !== 'undefined' && typeof authService.saveUser === 'function') {
+          authService.saveUser(u);
+        }
+      } catch (e) { }
+
+      const expiresLabel = expiresIso ? new Date(expiresIso).toLocaleDateString('vi-VN') : '';
+      showGamificationToast(
+        json.message || `+${days} Ngày VIP kích hoạt.${expiresLabel ? ' Hạn dùng: ' + expiresLabel : ''}`,
+        'reward',
+        'Đổi VIP thành công'
+      );
+
+      if (typeof window.createUserNotification === 'function') {
+        window.createUserNotification({
+          title: 'Đổi Gói VIP Thành Công',
+          message: `Kích hoạt thành công gói VIP ${days} Ngày (-${Number(xuCost).toLocaleString()} Xu)`,
+          detail: json.message || `Bạn đã đổi thành công gói VIP ${days} ngày.${expiresLabel ? ' Hạn sử dụng: ' + expiresLabel + '.' : ''}`,
+          type: 'vip',
+          amount: -xuCost,
+          link: '/profile?tab=notifications'
+        });
+      }
+
+      window.dispatchEvent(new CustomEvent('gamificationUpdated', { detail: { xu: serverXu, vipExpires: expiresIso } }));
+      window.dispatchEvent(new CustomEvent('ap:user-updated', { detail: u }));
+      updateHeaderChips();
+      return true;
+    } catch (err) {
+      console.warn('[Gamification] redeemVipDays error:', err);
+      showGamificationToast('Không thể kết nối máy chủ để đổi VIP. Vui lòng thử lại!', 'error');
+      return false;
+    }
   }
 
   // ─── 9. TOAST NOTIFICATION GAMIFIED UI ───
@@ -1094,7 +1164,14 @@
       rank: myLvl.rankTitle,
       tier: myLvl.level >= 51 ? 'diamond' : (myLvl.level >= 31 ? 'platinum' : (myLvl.level >= 16 ? 'gold' : (myLvl.level >= 6 ? 'silver' : 'bronze'))),
       level: myLvl.level,
-      streak: Number(localStorage.getItem('cinestream_streak') || 1),
+      streak: (() => {
+        try {
+          const st = JSON.parse(localStorage.getItem('ap_daily_streak_v2') || localStorage.getItem('ap_daily_streak') || '{}');
+          if (st && st.streak != null) return Number(st.streak) || 0;
+          if (st && st.current != null) return Number(st.current) || 0;
+        } catch (e) { }
+        return Number(localStorage.getItem('cinestream_streak') || 0);
+      })(),
       equippedColor: u.equippedColor || u.equipped_color || localStorage.getItem('ap_equipped_color') || 'color_default',
       equippedBadge: u.equippedBadge || u.equipped_badge || localStorage.getItem('ap_equipped_badge') || '',
       gender: u.gender || localStorage.getItem('ap_user_gender') || '',

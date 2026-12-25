@@ -5,12 +5,12 @@
  * Các mục thông tin bên dưới (Nút Xem Phim, Thông Tin, Badges, Tóm tắt, Dots) giữ màu chuẩn, không bị ánh xạ
  */
 
-/* 1. Chỉ hiển thị trên Mobile (< 769px), Desktop ẩn hoàn toàn */
+/* 1. Chỉ hiển thị trên Mobile & Tablet (< 1024px), Desktop ẩn hoàn toàn */
 #mobile3DShowcaseSection {
     display: none;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1023px) {
     #mobile3DShowcaseSection {
         display: block !important;
         position: relative;

@@ -3808,26 +3808,32 @@ window.syncGuestNotifications = async function (force = false) {
     const api = window.APHeaderBellNotif;
     if (!api) return [];
 
-    // Optimistic instant paint from sessionStorage, then ALWAYS revalidate unless fetched < 3s ago
+    const COOLDOWN_MS = 30000;
+    // Optimistic instant paint from sessionStorage; dedupe via shared in-flight promise + 30s cooldown
     const cached = api.readGuestPublicCache();
     if (cached && Array.isArray(cached.items)) {
         window.renderGuestNotifications();
-        if (!force && (Date.now() - cached.ts < 3000)) {
-            return api.buildGuestNotifications(cached.items);
+        if (cached.ts) {
+            window.__apGuestNotifLastTs = Math.max(window.__apGuestNotifLastTs || 0, cached.ts);
         }
     }
 
-    if (window._apGuestNotifInFlight) {
+    if (!force && window.__apGuestNotifLastTs && (Date.now() - window.__apGuestNotifLastTs < COOLDOWN_MS)) {
+        return api.buildGuestNotifications(cached && Array.isArray(cached.items) ? cached.items : undefined);
+    }
+
+    const inFlight = window.__apGuestNotifInFlight || window._apGuestNotifInFlight;
+    if (inFlight) {
         if (force && !window._apGuestNotifInFlightForced) {
             window._guestNotifPendingForce = true;
         }
-        return window._apGuestNotifInFlight;
+        return inFlight;
     }
 
     const backendUrl = (typeof API_CONFIG !== 'undefined' && API_CONFIG.BACKEND_URL) ? API_CONFIG.BACKEND_URL : '/api';
     const reqUrl = `${backendUrl}/notifications/public${force ? `?_t=${Date.now()}` : ''}`;
     window._apGuestNotifInFlightForced = Boolean(force);
-    window._apGuestNotifInFlight = fetch(reqUrl, {
+    const reqPromise = fetch(reqUrl, {
         cache: 'no-store'
     })
         .then(res => (res && res.ok ? res.json() : null))
@@ -3844,6 +3850,7 @@ window.syncGuestNotifications = async function (force = false) {
                 api.writeGuestPublicCache(payload.data, 0);
             } else {
                 api.writeGuestPublicCache(payload.data);
+                window.__apGuestNotifLastTs = Date.now();
             }
             if (window.__apNotifMode === 'guest' && !_isCurrentClientLoggedIn()) {
                 window.renderGuestNotifications();
@@ -3853,6 +3860,7 @@ window.syncGuestNotifications = async function (force = false) {
         })
         .catch(() => (cached ? api.buildGuestNotifications(cached.items) : []))
         .finally(() => {
+            window.__apGuestNotifInFlight = null;
             window._apGuestNotifInFlight = null;
             window._apGuestNotifInFlightForced = false;
             if (window._guestNotifPendingForce) {
@@ -3865,7 +3873,9 @@ window.syncGuestNotifications = async function (force = false) {
             }
         });
 
-    return window._apGuestNotifInFlight;
+    window.__apGuestNotifInFlight = reqPromise;
+    window._apGuestNotifInFlight = reqPromise;
+    return reqPromise;
 };
 
 window.toggleGuestNotifDetail = function (id, e) {
@@ -4686,7 +4696,11 @@ setTimeout(() => {
     try {
         if (!_isCurrentClientLoggedIn()) {
             window.__apNotifMode = 'guest';
-            if (typeof window.syncGuestNotifications === 'function') window.syncGuestNotifications(false);
+            const recentlySynced = Boolean(window.__apGuestNotifLastTs && (Date.now() - window.__apGuestNotifLastTs < 30000));
+            const hasInFlight = Boolean(window.__apGuestNotifInFlight || window._apGuestNotifInFlight);
+            if (!recentlySynced && !hasInFlight && typeof window.syncGuestNotifications === 'function') {
+                window.syncGuestNotifications(false);
+            }
         } else {
             window.__apNotifMode = 'auth';
             if (typeof window.renderNotifications === 'function') window.renderNotifications();

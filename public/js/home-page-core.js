@@ -1522,11 +1522,11 @@
                             } catch (e) { }
 
                             try {
-                                // 1. Ưu tiên nạp danh sách từ Google Trends 24h (tự động cập nhật tức thì, chống cache trình duyệt)
+                                // 1. Ưu tiên nạp danh sách từ Google Trends 24h (cho phép CDN/browser cache theo Cache-Control của server)
                                 let resp = null;
                                 for (let attempt = 0; attempt < 3; attempt++) {
                                     try {
-                                        resp = await fetch('/api/movies/trending-24h?_t=' + Date.now(), { cache: 'no-store' });
+                                        resp = await fetch('/api/movies/trending-24h');
                                         if (resp && resp.ok) break;
                                     } catch (fetchErr) {
                                         if (attempt < 2) await new Promise(r => setTimeout(r, 600));
@@ -2320,7 +2320,7 @@
                         }
 
                         function syncShowcase3DMetrics(instantSnap = false) {
-                            if (typeof window === 'undefined' || window.innerWidth > 768) return;
+                            if (typeof window === 'undefined' || window.innerWidth >= 1024) return;
                             const section = (scDom && scDom.section) || document.getElementById('mobile3DShowcaseSection');
                             const track = (scDom && scDom.track) || document.getElementById('showcase3DTrack');
                             if (!section || !track) return;
@@ -2486,7 +2486,7 @@
                                     let mStartX = 0;
                                     let mStartY = 0;
                                     stageEl.addEventListener('mousedown', (e) => {
-                                        if (e.button !== 0 || window.innerWidth > 768) return;
+                                        if (e.button !== 0 || window.innerWidth >= 1024) return;
                                         if (isInteractiveControl(e.target)) return;
                                         mouseDown = true;
                                         mStartX = e.clientX;
@@ -2545,7 +2545,7 @@
                         }
 
                         function fitShowcase3DTitle(el) {
-                            if (!el || window.innerWidth > 768) return;
+                            if (!el || window.innerWidth >= 1024) return;
                             // Dùng showcase3DTitleMaxW đã cache sẵn từ init/resize -> 0 forced layout reflow khi lướt!
                             const textLen = (el.textContent || '').trim().length;
                             const maxW = showcase3DTitleMaxW || 310;
@@ -2563,7 +2563,7 @@
                         if (typeof window !== 'undefined') {
                             let _fitResizeTimer = null;
                             window.addEventListener('resize', () => {
-                                if (window.innerWidth > 768) return;
+                                if (window.innerWidth >= 1024) return;
                                 if (!showcase3DInitialized) loadMobile3DShowcase();
                                 syncShowcase3DMetrics(true);
                                 clearTimeout(_fitResizeTimer);
@@ -2573,7 +2573,7 @@
                                     if (t) fitShowcase3DTitle(t);
                                 }, 90);
                             }, { passive: true });
-                            if (window.innerWidth <= 768) {
+                            if (window.innerWidth < 1024) {
                                 requestAnimationFrame(() => {
                                     syncShowcase3DMetrics(true);
                                     const t = document.getElementById('showcase3DTitle');
@@ -2817,21 +2817,30 @@
                         }
 
                         // Load the first row immediately after Splash; defer lower rows until the user is approaching them.
+                        let _homePageCoreBooted = false;
                         function bootHomePageCore() {
+                            if (_homePageCoreBooted) return;
+                            _homePageCoreBooted = true;
                             var scheduleInit = function (fn) {
-                                if (typeof window.__afterAphimSplash === 'function') {
-                                    window.__afterAphimSplash(fn);
-                                } else {
+                                try {
+                                    if (typeof window.__afterAphimSplash === 'function') {
+                                        window.__afterAphimSplash(fn);
+                                    } else {
+                                        fn();
+                                    }
+                                } catch (_) {
                                     fn();
                                 }
                             };
 
                             scheduleInit(function () {
-                                if (window.innerWidth >= 1024) {
-                                    if (typeof loadHeroBanner === 'function') loadHeroBanner();
-                                } else {
-                                    loadMobile3DShowcase();
-                                }
+                                try {
+                                    if (window.innerWidth >= 1024) {
+                                        if (typeof loadHeroBanner === 'function') loadHeroBanner();
+                                    } else {
+                                        loadMobile3DShowcase();
+                                    }
+                                } catch (e) {}
 
                                 // ✅ Các section dưới màn dùng IntersectionObserver + hard-timeout
                                 setTimeout(function () {

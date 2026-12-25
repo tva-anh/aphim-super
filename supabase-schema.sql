@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS vip_subscriptions (
 CREATE TABLE IF NOT EXISTS transactions (
   id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id          UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  type             TEXT NOT NULL CHECK (type IN ('vip_purchase','xu_topup','xu_redeem_vip','admin_adjust')),
+  type             TEXT NOT NULL CHECK (type IN ('vip_purchase','xu_topup','xu_redeem_vip','admin_adjust','shop_purchase')),
   amount_vnd       INTEGER NOT NULL DEFAULT 0,
   xu_amount        INTEGER NOT NULL DEFAULT 0,
   plan_code        TEXT DEFAULT '',
