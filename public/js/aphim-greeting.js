@@ -128,7 +128,7 @@
     fab.id = 'aphim-greeting-fab';
     fab.setAttribute('aria-label', cfg.tooltipText);
     fab.innerHTML =
-        '<img src="' + cfg.iconUrl + '" alt="' + cfg.tooltipText + '" width="50" height="50" decoding="async">' +
+        '<img src="' + cfg.iconUrl + '" alt="' + cfg.tooltipText + '" width="42" height="42" decoding="async">' +
         '<span class="apg-tooltip">' + cfg.tooltipText + '</span>';
 
     // ── Build Clean Garland-Framed Video Modal (NO badge, NO mute button, NO progress bar; single corner X) ──
@@ -219,69 +219,6 @@
         }
     }
     scheduleWarm();
-
-    // ── Smart Catfish Clearance: keeps compact 3D icon clear of #aphimAdCatfish + close button ──
-    function syncCatfishClearance() {
-        var root = document.documentElement;
-        var cat = document.getElementById('aphimAdCatfish');
-        var isVisible = false;
-        var safeTop = window.innerHeight;
-
-        if (cat && !cat.classList.contains('is-hidden')) {
-            var cs = window.getComputedStyle(cat);
-            var rect = cat.getBoundingClientRect();
-            if (cs.display !== 'none' && cs.visibility !== 'hidden' && rect.height > 10 && rect.top < window.innerHeight) {
-                isVisible = true;
-                safeTop = rect.top;
-                var closeEl = document.getElementById('aphimAdCatfishCloseBtn');
-                if (closeEl) {
-                    var cRect = closeEl.getBoundingClientRect();
-                    if (cRect.height > 0 && cRect.top < safeTop) {
-                        safeTop = cRect.top;
-                    }
-                }
-            }
-        }
-
-        if (isVisible) {
-            var lift = Math.max(0, Math.ceil(window.innerHeight - safeTop));
-            var isMob = window.innerWidth < 1024;
-            if (isMob) {
-                root.style.setProperty('--apg-fab-bottom-mob', (lift + 4) + 'px');
-                fab.classList.add('is-above-catfish');
-            } else {
-                root.style.setProperty('--apg-fab-bottom', Math.max(10, lift + 5) + 'px');
-                fab.classList.remove('is-above-catfish');
-            }
-        } else {
-            root.style.removeProperty('--apg-fab-bottom');
-            root.style.removeProperty('--apg-fab-bottom-mob');
-            fab.classList.remove('is-above-catfish');
-        }
-    }
-
-    syncCatfishClearance();
-    window.addEventListener('resize', syncCatfishClearance, { passive: true });
-    window.addEventListener('load', function () {
-        syncCatfishClearance();
-        setTimeout(syncCatfishClearance, 400);
-        setTimeout(syncCatfishClearance, 1400);
-    }, { once: true });
-
-    if ('MutationObserver' in window) {
-        var catTarget = document.getElementById('aphimAdCatfish');
-        if (catTarget) {
-            new MutationObserver(syncCatfishClearance).observe(catTarget, { attributes: true, attributeFilter: ['class', 'style'] });
-        } else {
-            setTimeout(function () {
-                var lateCat = document.getElementById('aphimAdCatfish');
-                if (lateCat) {
-                    new MutationObserver(syncCatfishClearance).observe(lateCat, { attributes: true, attributeFilter: ['class', 'style'] });
-                    syncCatfishClearance();
-                }
-            }, 600);
-        }
-    }
 
     fab.addEventListener('pointerenter', warmMedia, { passive: true, once: true });
     fab.addEventListener('touchstart', warmMedia, { passive: true, once: true });
