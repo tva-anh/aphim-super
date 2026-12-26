@@ -516,6 +516,7 @@
         @media (min-width: 768px) {
             #slider-de-cu,
             .de-cu-slider,
+            .sn-track,
             #slider-cinema-hot,
             .cinema-hot-slider,
             #homeCommentsTrack,
@@ -582,15 +583,22 @@
             .is-smooth-dragging .tc-comment-card,
             .is-smooth-dragging .de-cu-poster-wrap,
             .is-smooth-dragging .cinema-hot-poster-wrap,
-            .is-smooth-dragging .sn-row-card .landscape-poster-wrap {
+            .is-smooth-dragging .sn-row-card .landscape-poster-wrap,
+            .sn-track.is-scrolling .sn-row-card,
+            .sn-track.is-scrolling .sn-row-card .landscape-poster-wrap,
+            .sn-track.is-scrolling .sn-row-card .landscape-poster-wrap img {
                 transition: none !important;
                 pointer-events: none !important;
             }
 
             .is-smooth-dragging .de-cu-card:hover .de-cu-poster-wrap,
             .is-smooth-dragging .cinema-hot-card:hover .cinema-hot-poster-wrap img,
+            .is-smooth-dragging .sn-row-card:hover,
             .is-smooth-dragging .sn-row-card:hover .landscape-poster-wrap,
-            .is-smooth-dragging .sn-row-card:hover .landscape-poster-wrap img {
+            .is-smooth-dragging .sn-row-card:hover .landscape-poster-wrap img,
+            .sn-track.is-scrolling .sn-row-card:hover,
+            .sn-track.is-scrolling .sn-row-card:hover .landscape-poster-wrap,
+            .sn-track.is-scrolling .sn-row-card:hover .landscape-poster-wrap img {
                 transform: none !important;
                 box-shadow: none !important;
                 border-color: rgba(255, 255, 255, 0.08) !important;

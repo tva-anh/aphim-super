@@ -2006,17 +2006,16 @@
 
                         function createSnCountryCardHTML(movie, idx) {
                             const watchUrl = '/phim/' + movie.slug;
-                            // Ảnh ngang TMDB: desktop thẻ 268-324px (DPR 2 ~650px) lấy w780,
-                            // mobile thẻ 222px (DPR 2 ~444px) lấy 480/w500 cho nét căng Retina.
+                            // Ảnh ngang TMDB: desktop thẻ 268-324px dùng w500 (đủ nét Retina, giảm ~2.4x pixel decode so với w780),
+                            // mobile thẻ ~162-188px dùng proxy 420 cho lướt siêu mượt.
                             const snNarrow = snIsNarrow();
-                            const snW = snNarrow ? 480 : 520;
+                            const snW = snNarrow ? 420 : 480;
                             const snImg = function (u, isDirect) {
                                 if (!u || /\/example\.(?:jpe?g|png|webp)(?:$|\?)/i.test(String(u))) {
                                     return '';
                                 }
                                 if (isDirect) return getImgUrl(u, null, 0, 82, { direct: true });
-                                const src = getImgUrl(u, null, snW, 82);
-                                return (!snNarrow && src.includes('image.tmdb.org/t/p/w500/')) ? src.replace('/t/p/w500/', '/t/p/w780/') : src;
+                                return getImgUrl(u, null, snW, 82);
                             };
                             const directThumb = snImg(movie.thumb_url, true);
                             const directPoster = snImg(movie.poster_url, true);
@@ -2041,17 +2040,12 @@
                         <div class="landscape-poster-wrap">
                             ${badgesHeaderHTML}
 
-                            <img src="${imgInitialSrc}" data-original-src="${directOriginalSrc}" data-fallback="${fallbackImg}" data-slug="${escSn(movie.slug)}" data-title="${escSn(rawName)}" data-origin="${escSn(rawOrigin)}" alt="Xem phim ${escSn(rawName || 'APhim')} Vietsub Song Ngữ Full HD" loading="${idx < (snNarrow ? 4 : 5) ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer" onload="window.handleSnCardLoad&&window.handleSnCardLoad(this,${needsAutoRepair ? 'true' : 'false'})" onerror="window.handleCardImgError(this)" />
+                            <img src="${imgInitialSrc}" data-original-src="${directOriginalSrc}" data-fallback="${fallbackImg}" data-slug="${escSn(movie.slug)}" data-title="${escSn(rawName)}" data-origin="${escSn(rawOrigin)}" alt="Xem phim ${escSn(rawName || 'APhim')} Vietsub Song Ngữ Full HD" loading="${idx < (snNarrow ? 2 : 3) ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer" onload="window.handleSnCardLoad&&window.handleSnCardLoad(this,${needsAutoRepair ? 'true' : 'false'})" onerror="window.handleCardImgError(this)" />
 
                             <div class="phimmoi-play-overlay">
                                 <div class="phimmoi-play-btn">
                                     ${PLAY_SVG_HTML}
                                 </div>
-                            </div>
-
-                            <div class="card-bottom-overlay">
-                                <div class="card-title-vi">${escSn(rawName)}</div>
-                                ${rawOrigin && !sameOrigin ? `<div class="card-title-en">${escSn(rawOrigin)}</div>` : ''}
                             </div>
                         </div>
                         <div class="sn-mob-caption">
@@ -2070,7 +2064,7 @@
 
                             const narrow = snIsNarrow();
                             const showLimit = narrow ? 10 : (row.limit || 15);
-                            const cacheKey = 'aphim_sn_row_cache_v8_' + row.key + (narrow ? '_mob' : '_desk');
+                            const cacheKey = 'aphim_sn_row_cache_v9_' + row.key + (narrow ? '_mob' : '_desk');
 
                             // ⚡ 0ms SWR Instant LocalStorage Cache (legacy v2/v3/v4 cleanup handled once in idle sweep)
                             try {
@@ -2122,16 +2116,34 @@
                             }
                         }
 
+                        let _snCardStepW = 0;
+                        let _snResizeBound = false;
                         window.scrollSnCountryRow = function (key, direction) {
                             const track = document.getElementById('snTrack-' + key);
                             if (!track) return;
-                            const cardEl = track.querySelector('.sn-row-card');
-                            const cardWidth = cardEl ? (cardEl.offsetWidth + 11) : (window.innerWidth < 640 ? 234 : 240);
-                            const scrollStep = direction * (cardWidth * 2);
-                            track.scrollBy({
-                                left: scrollStep,
-                                behavior: 'smooth'
-                            });
+                            if (!_snResizeBound) {
+                                _snResizeBound = true;
+                                window.addEventListener('resize', function () { _snCardStepW = 0; }, { passive: true });
+                            }
+                            if (!_snCardStepW) {
+                                const w = window.innerWidth;
+                                _snCardStepW = w < 640 ? 178 : (w < 1024 ? 198 : (w < 1280 ? 244 : (w < 1600 ? 280 : (w < 1900 ? 312 : 336))));
+                            }
+                            const scrollStep = Math.sign(direction) * (_snCardStepW * 2);
+                            const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+
+                            let target = (track._targetScrollLeft !== undefined) ? track._targetScrollLeft : track.scrollLeft;
+                            target = Math.max(0, Math.min(maxScroll, target + scrollStep));
+                            track._targetScrollLeft = target;
+
+                            track.classList.add('is-scrolling');
+                            clearTimeout(track._navScrollEndTimer);
+                            track._navScrollEndTimer = setTimeout(() => {
+                                track.classList.remove('is-scrolling');
+                                track._targetScrollLeft = undefined;
+                            }, 450);
+
+                            track.scrollTo({ left: target, behavior: 'smooth' });
                         };
 
                         // ⚡ Giãn nhịp tải các hàng below-the-fold SAU KHI màn hình chờ kết thúc để không gây LongTask/429

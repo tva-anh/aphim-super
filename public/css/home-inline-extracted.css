@@ -210,13 +210,35 @@
                         overflow: hidden !important;
                         position: relative !important;
                         background: #141824 !important;
+                        box-shadow: none !important;
+                        contain: paint;
+                        transform: translateZ(0);
+                        backface-visibility: hidden;
+                        -webkit-backface-visibility: hidden;
                     }
                     html.light-mode .sn-country-frame .sn-row-card .landscape-poster-wrap {
                         background: #ede6d8 !important;
-                        box-shadow: 0 4px 12px rgba(28, 25, 23, 0.1), 0 1px 2px rgba(28, 25, 23, 0.05) !important;
+                        border: 1px solid rgba(28, 25, 23, 0.08) !important;
+                        box-shadow: none !important;
                     }
                     .sn-country-frame .sn-row-card .landscape-poster-wrap img {
-                        filter: brightness(1.05) contrast(1.02) !important;
+                        filter: none !important;
+                        transform: translateZ(0);
+                        backface-visibility: hidden;
+                        -webkit-backface-visibility: hidden;
+                    }
+                    @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+                        .sn-country-frame .sn-row-card .landscape-poster-wrap {
+                            transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
+                        }
+                        .sn-country-frame .sn-row-card:hover {
+                            transform: none !important;
+                            box-shadow: none !important;
+                            border-color: transparent !important;
+                        }
+                        .sn-country-frame .sn-row-card:hover .landscape-poster-wrap {
+                            transform: translateY(-4px) scale(1.02) translateZ(0) !important;
+                        }
                     }
                     /* Ẩn chữ đè lên hình trên Desktop để 100% poster sáng/tối đều rõ mặt và dễ đọc */
                     .sn-country-frame .sn-row-card .card-bottom-overlay,
