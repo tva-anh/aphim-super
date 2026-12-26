@@ -34,7 +34,7 @@
                         body:has(#desktopHeroShowcase),
                         html.light-mode body,
                         html.light-mode body:has(#desktopHeroShowcase) {
-                            padding-top: 64px !important;
+                            padding-top: calc(64px + env(safe-area-inset-top, 0px)) !important;
                         }
                     }
 
@@ -44,7 +44,7 @@
                         body:has(#desktopHeroShowcase),
                         html.light-mode body,
                         html.light-mode body:has(#desktopHeroShowcase) {
-                            padding-top: 60px !important;
+                            padding-top: calc(64px + env(safe-area-inset-top, 0px)) !important;
                         }
                     }
 

@@ -4,7 +4,7 @@
  * Features: Static Assets Cache + Ultra-Fast Movie Poster & Image Caching (Cache-First 0ms)
  */
 
-const STATIC_CACHE = 'aphim-static-v138';
+const STATIC_CACHE = 'aphim-static-v139';
 const IMAGE_CACHE = 'aphim-images-v3';
 const MAX_IMAGE_ENTRIES = 120;
 const IMAGE_TRIM_EVERY = 20;

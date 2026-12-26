@@ -419,7 +419,6 @@ body.ap-scroll-locked header#sofa-header {
     html.light-mode body.page-phim-detail header#sofa-header:not(.scrolled),
     html.light-mode body.page-phim-detail #sofa-header:not(.scrolled),
     html.light-mode body.page-detail #sofa-header:not(.scrolled),
-    html.light-mode body.page-watch #sofa-header:not(.scrolled),
     html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) #sofa-header:not(.scrolled),
     html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) header#sofa-header:not(.scrolled),
     html.light-mode body.page-detail-mode #sofa-header:not(.scrolled),
@@ -1785,6 +1784,11 @@ body.ap-scroll-locked header#sofa-header {
 
     /* Mobile & iOS Standalone (Web Clip / PWA): eliminate top frosted/hazy compositor overlay over header */
     @media (max-width: 1023px) {
+        html:not(.light-mode) {
+            background-color: #0b0c10 !important;
+            background: #0b0c10 !important;
+        }
+
         #sofa-header,
         header#sofa-header,
         header {
@@ -1794,13 +1798,33 @@ body.ap-scroll-locked header#sofa-header {
             -webkit-backface-visibility: visible !important;
             backdrop-filter: none !important;
             -webkit-backdrop-filter: none !important;
+            transition: border-bottom-color 180ms ease !important;
         }
 
-        html.light-mode #sofa-header,
-        html.light-mode header#sofa-header,
-        html.light-mode header,
+        html:not(.light-mode) body:not(.page-phim-detail):not(.page-detail):not(.page-detail-mode):not(.page-phim-ngan) #sofa-header,
+        html:not(.light-mode) body:not(.page-phim-detail):not(.page-detail):not(.page-detail-mode):not(.page-phim-ngan) header#sofa-header,
+        html:not(.light-mode) body.page-phim-ngan.page-library-mode #sofa-header,
+        html:not(.light-mode) body.page-phim-ngan.page-search-mode #sofa-header,
+        html:not(.light-mode) #sofa-header.scrolled,
+        html:not(.light-mode) header#sofa-header.scrolled,
+        html:not(.light-mode) body.page-phim-ngan #sofa-header.scrolled,
+        html:not(.light-mode) body.page-phim-ngan header#sofa-header.scrolled,
+        html:not(.light-mode) body.page-detail-mode #sofa-header.scrolled,
+        html:not(.light-mode) body.page-detail-mode header#sofa-header.scrolled {
+            background-color: #0b0c10 !important;
+            background-image: none !important;
+        }
+
+        html.light-mode body:not(.page-phim-detail):not(.page-detail):not(.page-detail-mode):not(.page-phim-ngan) #sofa-header,
+        html.light-mode body:not(.page-phim-detail):not(.page-detail):not(.page-detail-mode):not(.page-phim-ngan) header#sofa-header,
+        html.light-mode body.page-phim-ngan.page-library-mode #sofa-header,
+        html.light-mode body.page-phim-ngan.page-search-mode #sofa-header,
         html.light-mode #sofa-header.scrolled,
-        html.light-mode header#sofa-header.scrolled {
+        html.light-mode header#sofa-header.scrolled,
+        html.light-mode body.page-phim-ngan #sofa-header.scrolled,
+        html.light-mode body.page-phim-ngan header#sofa-header.scrolled,
+        html.light-mode body.page-detail-mode #sofa-header.scrolled,
+        html.light-mode body.page-detail-mode header#sofa-header.scrolled {
             background-color: #faf7f2 !important;
             background-image: none !important;
         }
@@ -1819,7 +1843,7 @@ body.ap-scroll-locked header#sofa-header {
             -webkit-transform: none !important;
             backdrop-filter: none !important;
             -webkit-backdrop-filter: none !important;
-            transition: background-color 180ms ease, border-bottom-color 180ms ease !important;
+            transition: border-bottom-color 180ms ease !important;
         }
 
         #sofa-header .sofa-header-container,
@@ -1886,7 +1910,7 @@ body.ap-scroll-locked header#sofa-header {
 
     .sofa-mobile-search-head {
         flex-shrink: 0 !important;
-        padding: max(12px, env(safe-area-inset-top)) 14px 12px !important;
+        padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 12px !important;
         border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
     }
 
@@ -2225,7 +2249,7 @@ body.ap-scroll-locked header#sofa-header {
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
         border-right: 1px solid rgba(255, 255, 255, 0.1) !important;
-        padding: max(20px, env(safe-area-inset-top, 0px)) 18px max(24px, env(safe-area-inset-bottom, 0px)) !important;
+        padding: calc(18px + env(safe-area-inset-top, 0px)) 18px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
         overflow-y: auto !important;
         overflow-x: hidden !important;
         overscroll-behavior: contain !important;

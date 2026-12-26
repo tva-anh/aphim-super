@@ -32,7 +32,9 @@
             document.documentElement.classList.remove('light-mode');
             document.documentElement.classList.add('dark');
             var themeMeta = document.getElementById('aphim-theme-color') || document.querySelector('meta[name="theme-color"]');
+            var iosBarMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
             if (themeMeta) themeMeta.setAttribute('content', '#06080f');
+            if (iosBarMeta) iosBarMeta.setAttribute('content', 'black');
         } catch (e) { }
     })();
 </script>
@@ -93,7 +95,11 @@
 </script>
 <style id="aphim-page-enter-css">
     /* ── Critical Light Mode Paint Guard (0ms no dark flash before light-mode.css) ── */
-    html.light-mode,
+    html.light-mode {
+        background-color: #faf7f2 !important;
+        background: #faf7f2 !important;
+        color: #1c1917 !important;
+    }
     html.light-mode body {
         background-color: #f5f0e6 !important;
         background: #f5f0e6 !important;
@@ -436,8 +442,8 @@
         <!-- TailwindCSS + Header Shell + Bell + Full Typography (Deferred Non-Blocking) -->
         <link rel="stylesheet" href="/css/tailwind.min.css?v=25">
         <% if (!_isReelsPage) { %>
-        <link rel="stylesheet" href="/css/header-shell.css?v=20261220mob2">
-        <link rel="stylesheet" href="/css/header-bell-notif.css?v=20261218ui1">
+        <link rel="stylesheet" href="/css/header-shell.css?v=20261226ios1">
+        <link rel="stylesheet" href="/css/header-bell-notif.css?v=20261226ios1">
         <link rel="stylesheet" href="/css/bottom-nav.css?v=20261225noel10" media="(max-width: 1023px)">
         <% } %>
         <link rel="stylesheet"
@@ -813,18 +819,18 @@
             }
         </style>
         <% if (!_isPhimNganPage) { %>
-        <link rel="stylesheet" href="/css/movie-cards-v2.css?v=20261221poster2">
+        <link rel="stylesheet" href="/css/movie-cards-v2.css?v=20261226ios1">
         <% } %>
-        <link rel="stylesheet" href="/css/light-mode.css?v=20261224noel6">
+        <link rel="stylesheet" href="/css/light-mode.css?v=20261226ios1">
         <link rel="stylesheet" href="/css/toast-system.css?v=20261218ui1" media="print" onload="this.media='all'" data-defer-css="1">
-        <link rel="stylesheet" href="/css/profile-banner-aura.css?v=20261220mob2" media="print" onload="this.media='all'" data-defer-css="1">
+        <link rel="stylesheet" href="/css/profile-banner-aura.css?v=20261226ios1" media="print" onload="this.media='all'" data-defer-css="1">
         <link rel="stylesheet" href="/css/playlist-modal.css?v=20261218ui1" media="print" onload="this.media='all'" data-defer-css="1">
-        <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20261205" media="print" onload="this.media='all'" data-defer-css="1">
+        <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20261226ios1" media="print" onload="this.media='all'" data-defer-css="1">
         <noscript>
             <link rel="stylesheet" href="/css/toast-system.css?v=20261218ui1">
-            <link rel="stylesheet" href="/css/profile-banner-aura.css?v=20261220mob2">
+            <link rel="stylesheet" href="/css/profile-banner-aura.css?v=20261226ios1">
             <link rel="stylesheet" href="/css/playlist-modal.css?v=20261218ui1">
-            <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20261205">
+            <link rel="stylesheet" href="/css/mobile-interaction-pro.css?v=20261226ios1">
         </noscript>
         <% } %>
         <script src="/js/config.js?v=20261205" defer></script>

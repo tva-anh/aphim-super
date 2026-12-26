@@ -28,8 +28,8 @@ body {
     }
 }
 @media (max-width: 1280px) {
-    body:not(.has-desktop-hero):not(:has(#desktopHeroShowcase)):not(.is-reels-page):not(.page-reels):not(:has(.reels-page-wrapper)):not(.page-phim-ngan):not(.page-detail-mode):not(:has(#asHeroSection)):not(:has(#asDramaDetailView)) {
-        padding-top: 60px !important;
+    body:not(.page-phim-detail):not(.page-detail):not(.has-desktop-hero):not(:has(#desktopHeroShowcase)):not(.is-reels-page):not(.page-reels):not(:has(.reels-page-wrapper)):not(.page-phim-ngan):not(.page-detail-mode):not(:has(#asHeroSection)):not(:has(#asDramaDetailView)) {
+        padding-top: calc(64px + env(safe-area-inset-top, 0px)) !important;
     }
 }
 

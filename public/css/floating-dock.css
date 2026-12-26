@@ -207,7 +207,12 @@
 /* ==========================================================================
    LIGHT MODE THEME OVERRIDES
    ========================================================================== */
-html.light-mode,
+html.light-mode {
+    background-color: #faf7f2 !important;
+    background: #faf7f2 !important;
+    color: #1c1917 !important;
+}
+
 html.light-mode body {
     background-color: #f5f0e6 !important;
     background: #f5f0e6 !important;

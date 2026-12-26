@@ -1510,13 +1510,15 @@
             @media (max-width: 1023.98px) {
                 body.page-phim-detail #sofa-header.scrolled,
                 body.page-phim-detail header#sofa-header.scrolled {
-                    background: rgba(13, 18, 30, 0.96) !important;
+                    background: #0b0c10 !important;
+                    background-color: #0b0c10 !important;
                     backdrop-filter: none !important;
                     -webkit-backdrop-filter: none !important;
                 }
                 html.light-mode body.page-phim-detail #sofa-header.scrolled,
                 html.light-mode body.page-phim-detail header#sofa-header.scrolled {
-                    background: rgba(248, 243, 234, 0.97) !important;
+                    background: #faf7f2 !important;
+                    background-color: #faf7f2 !important;
                     backdrop-filter: none !important;
                     -webkit-backdrop-filter: none !important;
                 }

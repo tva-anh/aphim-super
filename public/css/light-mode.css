@@ -4,8 +4,8 @@
    ========================================================================== */
 
 html.light-mode {
-    background-color: #f5f0e6 !important;
-    background: #f5f0e6 !important;
+    background-color: #faf7f2 !important;
+    background: #faf7f2 !important;
     color: #1c1917 !important;
 }
 
@@ -29,8 +29,8 @@ html.light-mode body {
 }
 
 @media (max-width: 1280px) {
-    html.light-mode body:not(.page-phim-detail):not(.has-desktop-hero):not(.page-home):not(.is-reels-page):not(.page-reels):not(.page-reels):not(.page-phim-ngan):not(.page-detail-mode):not(.page-phim-ngan):not(.page-detail-mode) {
-        padding-top: 60px !important;
+    html.light-mode body:not(.page-phim-detail):not(.page-detail):not(.has-desktop-hero):not(.page-home):not(.is-reels-page):not(.page-reels):not(.page-reels):not(.page-phim-ngan):not(.page-detail-mode):not(.page-phim-ngan):not(.page-detail-mode) {
+        padding-top: calc(64px + env(safe-area-inset-top, 0px)) !important;
     }
 }
 
@@ -161,8 +161,6 @@ html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mod
 html.light-mode body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode):not(.page-recommend-mode) header#sofa-header:not(.scrolled),
 html.light-mode body.page-detail-mode #sofa-header:not(.scrolled),
 html.light-mode body.page-detail-mode header#sofa-header:not(.scrolled),
-html.light-mode body.page-watch #sofa-header:not(.scrolled),
-html.light-mode body.page-watch header#sofa-header:not(.scrolled),
 html.light-mode body.page-detail #sofa-header:not(.scrolled),
 html.light-mode body.page-detail header#sofa-header:not(.scrolled) {
     background-color: transparent !important;

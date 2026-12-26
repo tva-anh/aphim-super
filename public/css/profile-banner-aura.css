@@ -823,6 +823,45 @@ html.light-mode #ap-banner-preview-toast button:hover {
     .shop-banner-try-btn { font-size: 8.5px; padding: 1.5px 6px; }
 }
 
+/* ── Mobile / iOS Standalone: Keep solid seamless header matching native status bar ── */
+@media (max-width: 1023px) {
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) #sofa-header,
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) header#sofa-header,
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) #sofa-header.scrolled,
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) header#sofa-header.scrolled {
+        background-image: none !important;
+        border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+    }
+    html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) #sofa-header,
+    html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) header#sofa-header,
+    html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) #sofa-header.scrolled,
+    html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) header#sofa-header.scrolled {
+        background-image: none !important;
+        border-bottom-color: #e7e0d3 !important;
+    }
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-phim-detail #sofa-header:not(.scrolled),
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-phim-detail header#sofa-header:not(.scrolled),
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-detail #sofa-header:not(.scrolled),
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-detail header#sofa-header:not(.scrolled),
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) #sofa-header:not(.scrolled),
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) header#sofa-header:not(.scrolled),
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-detail-mode #sofa-header:not(.scrolled),
+    html[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-detail-mode header#sofa-header:not(.scrolled),
+    html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-phim-detail #sofa-header:not(.scrolled),
+    html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-phim-detail header#sofa-header:not(.scrolled),
+    html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-detail #sofa-header:not(.scrolled),
+    html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-detail header#sofa-header:not(.scrolled),
+    html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) #sofa-header:not(.scrolled),
+    html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) header#sofa-header:not(.scrolled),
+    html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-detail-mode #sofa-header:not(.scrolled),
+    html.light-mode[data-ap-banner]:not([data-ap-banner='banner_default']):not([data-ap-banner='']) body.page-detail-mode header#sofa-header:not(.scrolled) {
+        border-bottom-color: transparent !important;
+    }
+    body:has(#sofa-header.scrolled) #ap-banner-aura {
+        opacity: 0 !important;
+    }
+}
+
 /* Gentle motion slowdown under OS reduced-motion (keeps subtle ambient presence alive!) */
 @media (prefers-reduced-motion: reduce) {
     .ap-banner-surface,
