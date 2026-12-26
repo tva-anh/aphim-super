@@ -21,14 +21,14 @@
             html.light-mode main.movie-content-zone,
             html:not(.light-mode) main.movie-content-zone {
                 background: transparent !important;
-                padding-top: 16px !important;
+                padding-top: calc(80px + env(safe-area-inset-top, 0px)) !important;
             }
 
             @media (min-width: 640px) {
                 main.movie-content-zone,
                 html.light-mode main.movie-content-zone,
                 html:not(.light-mode) main.movie-content-zone {
-                    padding-top: 72px !important;
+                    padding-top: calc(78px + env(safe-area-inset-top, 0px)) !important;
                 }
             }
 
@@ -1741,7 +1741,7 @@
                 html:not(.light-mode) .custom-mobile-poster {
                     max-width: 196px !important;
                     aspect-ratio: 2 / 3 !important;
-                    margin: 80px auto 4px !important;
+                    margin: 28px auto 6px !important;
                     border-radius: 16px !important;
                     border: none !important;
                 }
@@ -1751,9 +1751,11 @@
                 html:not(.light-mode) .custom-mobile-poster {
                     box-shadow: 0 16px 34px rgba(0, 0, 0, 0.48) !important;
                 }
-                .movie-breadcrumb-bar {
-                    margin-top: 52px !important;
-                    margin-bottom: 0 !important;
+                .movie-breadcrumb-bar,
+                html.light-mode .movie-breadcrumb-bar,
+                html:not(.light-mode) .movie-breadcrumb-bar {
+                    margin-top: 0 !important;
+                    margin-bottom: 10px !important;
                 }
             }
 
