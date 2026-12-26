@@ -1352,10 +1352,10 @@
                             lang: 'Vietsub Full',
                             rating: m.rating || '9.6',
                             content: m.synopsis || ''
-                        }).replace(/"/g, '&quot;');
+                        });
 
                         return `
-                            <div onclick="DesktopHeroAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);border-radius:8px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='rgba(245,158,11,0.25)'" onmouseout="this.style.background='rgba(245,158,11,0.08)'">
+                            <div data-movie="${escAttr(jsonStr)}" onclick="DesktopHeroAdmin.selectSearchMovie(this.dataset.movie)" style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);border-radius:8px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='rgba(245,158,11,0.25)'" onmouseout="this.style.background='rgba(245,158,11,0.08)'">
                                 <img src="${escAttr(thumbUrl(poster, 120))}" loading="lazy" decoding="async" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;">
                                 <div style="flex:1;min-width:0;">
                                     <div style="color:#ffffff;font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
@@ -1391,10 +1391,10 @@
                             year: String(m.year || '2026'),
                             quality: m.quality || 'FHD',
                             lang: m.lang || 'Vietsub Full'
-                        }).replace(/"/g, '&quot;');
+                        });
 
                         return `
-                            <div onclick="DesktopHeroAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:rgba(255,255,255,0.06);border-radius:8px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='rgba(56,189,248,0.2)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'">
+                            <div data-movie="${escAttr(jsonStr)}" onclick="DesktopHeroAdmin.selectSearchMovie(this.dataset.movie)" style="display:flex;align-items:center;gap:10px;padding:7px 10px;background:rgba(255,255,255,0.06);border-radius:8px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='rgba(56,189,248,0.2)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'">
                                 <img src="${escAttr(thumbUrl(fullPoster, 120))}" loading="lazy" decoding="async" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;">
                                 <div style="flex:1;min-width:0;">
                                     <div style="color:#ffffff;font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${m.name}</div>
@@ -1471,12 +1471,12 @@
                         lang: m.lang || 'Vietsub Full',
                         rating: m.rating || '',
                         content: m.content || ''
-                    }).replace(/"/g, '&quot;');
+                    });
 
                     const isMomo = !!m.is_momo;
 
                     return `
-                        <div onclick="DesktopHeroAdmin.selectSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:${isMomo ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.06)'};border:${isMomo ? '1px solid rgba(245,158,11,0.4)' : '1px solid transparent'};border-radius:8px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='rgba(245,158,11,0.25)'" onmouseout="this.style.background='${isMomo ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.06)'}'">
+                        <div data-movie="${escAttr(jsonStr)}" onclick="DesktopHeroAdmin.selectSearchMovie(this.dataset.movie)" style="display:flex;align-items:center;gap:10px;padding:8px 12px;background:${isMomo ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.06)'};border:${isMomo ? '1px solid rgba(245,158,11,0.4)' : '1px solid transparent'};border-radius:8px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='rgba(245,158,11,0.25)'" onmouseout="this.style.background='${isMomo ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.06)'}'">
                             <img src="${escAttr(thumbUrl(fullPoster, 120))}" loading="lazy" decoding="async" style="width:34px;height:48px;border-radius:6px;object-fit:cover;background:#000;flex-shrink:0;">
                             <div style="flex:1;min-width:0;">
                                 <div style="color:#ffffff;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
@@ -1499,7 +1499,8 @@
 
         async selectSearchMovie(jsonStr) {
             try {
-                const m = JSON.parse(jsonStr.replace(/&quot;/g, '"'));
+                let m;
+                try { m = JSON.parse(jsonStr); } catch (_) { m = JSON.parse(String(jsonStr || '').replace(/&quot;/g, '"')); }
                 document.getElementById('dhName').value = m.name || '';
                 document.getElementById('dhOriginName').value = m.origin_name || '';
                 document.getElementById('dhSlug').value = m.slug || '';
@@ -2647,10 +2648,10 @@
                             origin_name: m.origin_name || '',
                             slug: m.slug || '',
                             poster: fullPoster
-                        }).replace(/"/g, '&quot;');
+                        });
 
                         return `
-                            <div onclick="DesktopHeroAdmin.selectInterestSearchMovie('${jsonStr}')" style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:rgba(255,255,255,0.06);border-radius:7px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='rgba(168,85,247,0.2)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'">
+                            <div data-movie="${escAttr(jsonStr)}" onclick="DesktopHeroAdmin.selectInterestSearchMovie(this.dataset.movie)" style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:rgba(255,255,255,0.06);border-radius:7px;cursor:pointer;transition:background 0.16s;" onmouseover="this.style.background='rgba(168,85,247,0.2)'" onmouseout="this.style.background='rgba(255,255,255,0.06)'">
                                 <img src="${escAttr(thumbUrl(fullPoster, 100))}" loading="lazy" decoding="async" style="width:28px;height:38px;border-radius:4px;object-fit:cover;background:#000;flex-shrink:0;">
                                 <div style="flex:1;min-width:0;">
                                     <div style="color:#ffffff;font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${m.name}</div>
@@ -2675,7 +2676,8 @@
 
         selectInterestSearchMovie(jsonStr) {
             try {
-                const m = JSON.parse(jsonStr.replace(/&quot;/g, '"'));
+                let m;
+                try { m = JSON.parse(jsonStr); } catch (_) { m = JSON.parse(String(jsonStr || '').replace(/&quot;/g, '"')); }
                 const resultsBox = document.getElementById('intSearchResults');
                 if (resultsBox) resultsBox.style.display = 'none';
 
