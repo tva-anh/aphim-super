@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="referrer" content="no-referrer">
 <% if (!_isReelsPage) { %>
 <link rel="preload" as="image" href="/logo-aphim1.webp" type="image/webp" fetchpriority="high">
@@ -34,7 +34,7 @@
             var themeMeta = document.getElementById('aphim-theme-color') || document.querySelector('meta[name="theme-color"]');
             var iosBarMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
             if (themeMeta) themeMeta.setAttribute('content', '#06080f');
-            if (iosBarMeta) iosBarMeta.setAttribute('content', 'black');
+            if (iosBarMeta) iosBarMeta.setAttribute('content', 'black-translucent');
         } catch (e) { }
     })();
 </script>
@@ -63,11 +63,11 @@
             if (savedTheme === 'dark') {
                 document.documentElement.classList.remove('light-mode');
                 if (themeMeta) themeMeta.setAttribute('content', '#0b0c10');
-                if (iosBarMeta) iosBarMeta.setAttribute('content', 'black');
+                if (iosBarMeta) iosBarMeta.setAttribute('content', 'black-translucent');
             } else {
                 document.documentElement.classList.add('light-mode');
                 if (themeMeta) themeMeta.setAttribute('content', '#faf7f2');
-                if (iosBarMeta) iosBarMeta.setAttribute('content', 'default');
+                if (iosBarMeta) iosBarMeta.setAttribute('content', 'black-translucent');
             }
 
             // ⚡ Chống chớp / giật nút Đăng nhập khi người dùng đã đăng nhập tài khoản
@@ -442,7 +442,7 @@
         <!-- TailwindCSS + Header Shell + Bell + Full Typography (Deferred Non-Blocking) -->
         <link rel="stylesheet" href="/css/tailwind.min.css?v=25">
         <% if (!_isReelsPage) { %>
-        <link rel="stylesheet" href="/css/header-shell.css?v=20261226ios1">
+        <link rel="stylesheet" href="/css/header-shell.css?v=20261226ios2">
         <link rel="stylesheet" href="/css/header-bell-notif.css?v=20261226ios1">
         <link rel="stylesheet" href="/css/bottom-nav.css?v=20261225noel10" media="(max-width: 1023px)">
         <% } %>

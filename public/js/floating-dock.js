@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const meta = document.getElementById('aphim-theme-color') || document.querySelector('meta[name="theme-color"]');
             if (meta) meta.setAttribute('content', isLight ? '#faf7f2' : '#0b0c10');
             const iosBar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-            if (iosBar) iosBar.setAttribute('content', isLight ? 'default' : 'black');
+            if (iosBar) iosBar.setAttribute('content', 'black-translucent');
         } catch (_) {}
     };
 

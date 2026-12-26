@@ -1848,7 +1848,42 @@ body.ap-scroll-locked header#sofa-header {
 
         #sofa-header .sofa-header-container,
         header#sofa-header .sofa-header-container {
+            position: relative !important;
+            z-index: 2 !important;
             height: 64px !important;
+        }
+
+        /* iOS black-translucent standalone: sleek obsidian camera rim behind white clock/battery on solid pages */
+        #sofa-header::before,
+        header#sofa-header::before {
+            content: '' !important;
+            position: absolute !important;
+            top: 0 !important;
+            left: 0 !important;
+            right: 0 !important;
+            height: env(safe-area-inset-top, 0px) !important;
+            background: #0b0c10 !important;
+            pointer-events: none !important;
+            z-index: 1 !important;
+        }
+
+        /* Full-bleed hero pages at top: remove rim so movie poster shines behind Dynamic Island / camera */
+        body.page-phim-detail #sofa-header:not(.scrolled)::before,
+        body.page-phim-detail header#sofa-header:not(.scrolled)::before,
+        body.page-detail #sofa-header:not(.scrolled)::before,
+        body.page-detail header#sofa-header:not(.scrolled)::before,
+        body.page-detail-mode #sofa-header:not(.scrolled)::before,
+        body.page-detail-mode header#sofa-header:not(.scrolled)::before,
+        body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) #sofa-header:not(.scrolled)::before,
+        body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) header#sofa-header:not(.scrolled)::before {
+            display: none !important;
+        }
+
+        /* Light Mode drawers/search sheets keep dark rim at top so white status-bar text stays readable */
+        html.light-mode .sofa-mobile-search-overlay,
+        html.light-mode #sofa-mobile-search-overlay,
+        html.light-mode .mobile-drawer-content {
+            background-image: linear-gradient(to bottom, #0b0c10 0px, #0b0c10 env(safe-area-inset-top, 0px), #faf7f2 env(safe-area-inset-top, 0px), #faf7f2 100%) !important;
         }
 
         body:not(.page-watch):not(.page-phim-ngan):not(.page-reels):not(.page-phim-detail):not(.page-detail) {

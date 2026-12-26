@@ -1680,12 +1680,13 @@
                     display: none !important;
                 }
 
-                /* Gradient Dark Mode: giữ ảnh ngang rõ nét phần trên, tan lợt mượt vào nền tối #1f2331 */
+                /* Gradient Dark Mode: giữ ảnh ngang rõ nét phần trên, thêm bóng tối dịu sau cụm camera cho giờ trắng nổi rõ */
                 .backdrop-gradient,
                 html:not(.light-mode) .backdrop-gradient {
                     background: linear-gradient(180deg,
-                            rgba(15, 18, 28, 0.28) 0%,
-                            rgba(15, 18, 28, 0.04) 22%,
+                            rgba(11, 12, 16, 0.56) 0%,
+                            rgba(11, 12, 16, 0.24) 16%,
+                            rgba(15, 18, 28, 0.04) 28%,
                             rgba(31, 35, 49, 0) 56%,
                             rgba(31, 35, 49, 0.22) 72%,
                             rgba(31, 35, 49, 0.62) 84%,
@@ -1693,11 +1694,12 @@
                             #1f2331 100%) !important;
                 }
 
-                /* Gradient Light Mode: giữ ảnh ngang rõ nét hơn, tan lợt mượt vào nền kem #f5f0e6 */
+                /* Gradient Light Mode: giữ ảnh ngang rõ nét sau cụm camera + giờ trắng dễ đọc, tan mượt vào nền kem #f5f0e6 */
                 html.light-mode .backdrop-gradient {
                     background: linear-gradient(180deg,
-                            rgba(15, 18, 28, 0.22) 0%,
-                            rgba(15, 18, 28, 0.02) 20%,
+                            rgba(11, 12, 16, 0.54) 0%,
+                            rgba(11, 12, 16, 0.22) 16%,
+                            rgba(15, 18, 28, 0.02) 28%,
                             rgba(245, 240, 230, 0) 56%,
                             rgba(245, 240, 230, 0.18) 72%,
                             rgba(245, 240, 230, 0.58) 84%,
@@ -1756,6 +1758,18 @@
                 html:not(.light-mode) .movie-breadcrumb-bar {
                     margin-top: 0 !important;
                     margin-bottom: 10px !important;
+                }
+            }
+
+            @media (display-mode: standalone) and (max-width: 1023.98px) {
+                .movie-hero-backdrop-wrap {
+                    height: calc(440px + env(safe-area-inset-top, 0px)) !important;
+                }
+            }
+
+            @media (display-mode: standalone) and (max-width: 639.98px) {
+                .movie-hero-backdrop-wrap {
+                    height: calc(395px + env(safe-area-inset-top, 0px)) !important;
                 }
             }
 
