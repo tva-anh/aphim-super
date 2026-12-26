@@ -60,7 +60,7 @@
     <link rel="dns-prefetch" href="https://www.youtube.com">
     <link rel="dns-prefetch" href="https://i.ytimg.com">
     <link rel="dns-prefetch" href="https://googlevideo.com">
-    <link rel="stylesheet" href="/css/reels.css?v=20261219pro1" />
+    <link rel="stylesheet" href="/css/reels.css?v=20261226p01" />
 </head>
 
 <body class="page-reels is-reels-page bg-[#06080f] text-gray-100 min-h-screen overflow-hidden w-full select-none">
@@ -164,7 +164,7 @@
         <aside class="reels-desktop-sidebar">
             <div class="sidebar-brand-wrapper">
                 <a href="/" class="sidebar-brand-logo" title="Về trang chủ APhim">
-                    <img src="/logo-aphim1.webp" alt="APhim Logo" onerror="this.src='/android-chrome-192x192.png';" />
+                    <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" data-desktop-src="/logo-aphim1.webp" decoding="async" alt="APhim Logo" onerror="this.onerror=null;this.src='/android-chrome-192x192.png';" />
                     <span class="brand-reels-badge">REELS ULTRA</span>
                 </a>
                 <a href="/" class="sidebar-home-btn" title="Về trang chủ">
@@ -298,7 +298,7 @@
 
                         <div class="sidebar-last-watched-card hidden" id="sidebar-last-watched-card" onclick="openReelsHistoryModal()" title="Xem tiếp phim đã xem">
                             <div class="slw-thumb-wrap">
-                                <img class="slw-thumb" id="slw-thumb-img" src="/android-chrome-192x192.png" alt="Ảnh phim review đã xem gần đây" onerror="this.src='/android-chrome-192x192.png'" />
+                                <img class="slw-thumb" id="slw-thumb-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" data-desktop-src="/android-chrome-192x192.png" loading="lazy" decoding="async" alt="Ảnh phim review đã xem gần đây" onerror="this.onerror=null;this.src='/android-chrome-192x192.png'" />
                                 <div class="slw-play-overlay">
                                     <svg class="w-3 h-3 fill-white ml-px" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                                 </div>
@@ -646,7 +646,7 @@
                                  data-description="<%= item.description %>">
 
                                 <!-- Media Layer Poster Placeholder (Fades out when playing) -->
-                                <div class="reel-thumb-cover" id="thumb-<%= index %>" style="background-image: url('<%= item.poster %>');"></div>
+                                <div class="reel-thumb-cover" id="thumb-<%= index %>" <%- index < 2 ? `style="background-image: url('${String(item.poster || '').replace(/'/g, '&#39;')}');"` : `data-bg="${String(item.poster || '').replace(/"/g, '&quot;')}"` %>></div>
 
                                 <!-- Ambient Top/Bottom Gradient Overlay -->
                                 <div class="reel-gradient-overlay"></div>
@@ -678,7 +678,7 @@
                                 <div class="reels-actions-bar">
                                     <a href="<%= item.watchUrl %>" class="reel-action-btn reel-avatar-btn group" title="Xem phim <%= safeReelMovieAttr %> ngay">
                                         <div class="reel-avatar-disc">
-                                            <img src="<%= item.poster %>" alt="Xem phim <%= safeReelMovieAttr %> Vietsub Full HD" data-yt="<%= item.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
+                                            <img src="<%= item.poster %>" <%- index >= 1 ? 'loading="lazy" ' : '' %>decoding="async" alt="Xem phim <%= safeReelMovieAttr %> Vietsub Full HD" data-yt="<%= item.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.onerror=null; this.src='/android-chrome-192x192.png'; }" />
                                         </div>
                                         <div class="reel-avatar-plus-badge reel-avatar-watch-badge" title="Xem phim <%= safeReelMovieAttr %> ngay">
                                             <svg class="w-3 h-3 text-white fill-white ml-0.5" viewBox="0 0 24 24">
@@ -731,7 +731,7 @@
                                 <div class="reel-bottom-info">
                                     <a href="<%= item.watchUrl %>" class="reel-movie-glass-card" title="Xem phim <%= safeReelMovieAttr %> ngay">
                                         <div class="reel-card-thumb-wrap">
-                                            <img src="<%= item.poster %>" alt="Xem phim <%= safeReelMovieAttr %> Vietsub Full HD" class="reel-card-thumb" data-yt="<%= item.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
+                                            <img src="<%= item.poster %>" <%- index >= 1 ? 'loading="lazy" ' : '' %>decoding="async" alt="Xem phim <%= safeReelMovieAttr %> Vietsub Full HD" class="reel-card-thumb" data-yt="<%= item.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.onerror=null; this.src='/android-chrome-192x192.png'; }" />
                                             <div class="reel-card-thumb-play">
                                                 <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
                                             </div>
@@ -903,7 +903,7 @@
                 <!-- Avatar with '+' Watch Movie Badge -->
                 <a href="<%= first.watchUrl %>" class="desktop-dock-avatar-btn" id="desktop-dock-avatar-btn" title="Xem phim <%= safeFirstMovieAttr %> ngay">
                     <div class="desktop-dock-avatar-disc">
-                        <img id="desktop-dock-avatar-img" src="<%= first.poster %>" alt="Xem phim <%= safeFirstMovieAttr %> Vietsub Full HD" onerror="this.src='/android-chrome-192x192.png';" />
+                        <img id="desktop-dock-avatar-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" data-desktop-src="<%= first.poster %>" decoding="async" alt="Xem phim <%= safeFirstMovieAttr %> Vietsub Full HD" onerror="this.onerror=null;this.src='/android-chrome-192x192.png';" />
                     </div>
                     <div class="desktop-dock-plus-badge" title="Xem phim <%= safeFirstMovieAttr %> ngay">
                         <svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
@@ -983,7 +983,7 @@
                var safePanelMovieAttr = String(first.movieTitle || 'Review Phim').trim();
             %>
                 <div class="info-panel-poster-wrap">
-                    <img src="<%= first.poster %>" alt="Xem phim <%= safePanelMovieAttr %> Vietsub Full HD" class="info-panel-poster-img" id="panel-hero-img" data-yt="<%= first.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-512x512.png'; }" />
+                    <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" data-desktop-src="<%= first.poster %>" data-desktop-min="1280" decoding="async" alt="Xem phim <%= safePanelMovieAttr %> Vietsub Full HD" class="info-panel-poster-img" id="panel-hero-img" data-yt="<%= first.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.onerror=null; this.src='/android-chrome-512x512.png'; }" />
                     <div class="info-panel-badge-overlay">
                         <span class="info-panel-pill gold" id="panel-quality"><%= first.quality %></span>
                         <span class="info-panel-pill" id="panel-year"><%= first.year %></span>
@@ -1030,7 +1030,7 @@
                     %>
                         <div class="info-related-item" onclick="scrollToReelIndex('<%= rIdx + 1 %>')">
                             <div class="info-related-thumb-wrap">
-                                <img src="<%= rel.poster %>" alt="Xem phim <%= safeRelAttr %> Vietsub Full HD" class="info-related-thumb" data-yt="<%= rel.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
+                                <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" data-desktop-src="<%= rel.poster %>" data-desktop-min="1280" loading="lazy" decoding="async" alt="Xem phim <%= safeRelAttr %> Vietsub Full HD" class="info-related-thumb" data-yt="<%= rel.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.onerror=null; this.src='/android-chrome-192x192.png'; }" />
                                 <span class="info-thumb-hd-badge">HD</span>
                             </div>
                             <div class="info-related-text">
@@ -1061,7 +1061,7 @@
                     %>
                         <div class="info-related-item" onclick="scrollToReelIndex('<%= (tIdx + 6) % initialReels.length %>')">
                             <div class="info-related-thumb-wrap relative flex-shrink-0">
-                                <img src="<%= topRel.poster %>" alt="Xem phim <%= safeTopAttr %> Vietsub Full HD" class="info-related-thumb" data-yt="<%= topRel.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.src='/android-chrome-192x192.png'; }" />
+                                <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" data-desktop-src="<%= topRel.poster %>" data-desktop-min="1280" loading="lazy" decoding="async" alt="Xem phim <%= safeTopAttr %> Vietsub Full HD" class="info-related-thumb" data-yt="<%= topRel.yt %>" onerror="if(!this.dataset.triedYt && this.dataset.yt){ this.dataset.triedYt='1'; this.src='https://i.ytimg.com/vi/' + this.dataset.yt + '/hqdefault.jpg'; } else { this.onerror=null; this.src='/android-chrome-192x192.png'; }" />
                                 <span class="info-rank-badge rank-<%= tIdx + 1 %>">#<%= tIdx + 1 %></span>
                             </div>
                             <div class="info-related-text">
@@ -1264,7 +1264,7 @@
                         %>
                             <div class="search-result-card" onclick="filterReelsByQuery('<%= safeSearchJs %>')">
                                 <div class="search-card-thumb-wrap">
-                                    <img src="<%= sItem.poster %>" class="search-card-thumb" alt="Xem phim <%= safeSearchAttr %> Vietsub Full HD" onerror="this.src='/android-chrome-192x192.png';" />
+                                    <img src="<%= sItem.poster %>" loading="lazy" decoding="async" class="search-card-thumb" alt="Xem phim <%= safeSearchAttr %> Vietsub Full HD" onerror="this.onerror=null;this.src='/android-chrome-192x192.png';" />
                                     <span class="search-card-rank-badge rank-<%= sIdx + 1 %>">#<%= sIdx + 1 %></span>
                                 </div>
                                 <div class="flex-1 min-w-0">
@@ -1359,7 +1359,51 @@
     <!-- =========================================================
          🚀 CLIENT CONTROLLER
          ========================================================= -->
-    <script src="/js/reels.js?v=448"></script>
+    <script>
+        (function () {
+            function hydrateDesktopImgs() {
+                var w = window.innerWidth || 0;
+                document.querySelectorAll('img[data-desktop-src]').forEach(function (img) {
+                    var minW = parseInt(img.getAttribute('data-desktop-min') || '1024', 10);
+                    if (w >= minW) {
+                        var ds = img.getAttribute('data-desktop-src');
+                        if (ds) {
+                            img.src = ds;
+                            img.removeAttribute('data-desktop-src');
+                        }
+                    }
+                });
+            }
+            hydrateDesktopImgs();
+            window.addEventListener('resize', hydrateDesktopImgs, { passive: true });
+
+            var lazyBgs = document.querySelectorAll('.reel-thumb-cover[data-bg]');
+            if (lazyBgs.length > 0) {
+                var applyBg = function (el) {
+                    var bg = el.getAttribute('data-bg');
+                    if (bg) {
+                        el.style.backgroundImage = 'url("' + bg.replace(/"/g, '\\"') + '")';
+                        el.removeAttribute('data-bg');
+                    }
+                };
+                if ('IntersectionObserver' in window) {
+                    var feedEl = document.getElementById('reels-feed-container');
+                    var io = new IntersectionObserver(function (entries) {
+                        entries.forEach(function (entry) {
+                            if (entry.isIntersecting) {
+                                applyBg(entry.target);
+                                io.unobserve(entry.target);
+                            }
+                        });
+                    }, { root: feedEl || null, rootMargin: '600px 0px' });
+                    lazyBgs.forEach(function (el) { io.observe(el); });
+                } else {
+                    lazyBgs.forEach(applyBg);
+                }
+            }
+        })();
+    </script>
+    <script src="/js/reels.js?v=20261226p02"></script>
     <% if (typeof schemaData === 'undefined' || !schemaData) {
         const fbReelsList = (typeof initialReels !== 'undefined' && Array.isArray(initialReels)) ? initialReels : [];
         const fbReelsCurrUrl = (typeof canonicalUrl !== 'undefined' && canonicalUrl) ? canonicalUrl : 'https://aphim.store/reels';

@@ -725,11 +725,14 @@ body.page-reels {
     align-items: center;
     justify-content: center;
     opacity: 0;
+    pointer-events: none;
     transition: opacity 0.15s ease;
 }
 
-.sidebar-last-watched-card:hover .slw-play-overlay {
-    opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+    .sidebar-last-watched-card:hover .slw-play-overlay {
+        opacity: 1;
+    }
 }
 
 .slw-info {
@@ -783,8 +786,10 @@ body.page-reels {
     height: 14px;
 }
 
-.sidebar-last-watched-card:hover .slw-arrow {
-    opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+    .sidebar-last-watched-card:hover .slw-arrow {
+        opacity: 1;
+    }
 }
 
 .sidebar-section-title {
@@ -3649,13 +3654,15 @@ body.page-reels {
     flex-shrink: 0;
 }
 
-.search-result-card:hover .search-card-play-arrow {
-    opacity: 1;
-    transform: scale(1);
-    background: rgba(255, 43, 84, 0.25);
-    border-color: rgba(255, 43, 84, 0.5);
-    color: #ffffff;
-    box-shadow: 0 0 12px rgba(255, 43, 84, 0.4);
+@media (hover: hover) and (pointer: fine) {
+    .search-result-card:hover .search-card-play-arrow {
+        opacity: 1;
+        transform: scale(1);
+        background: rgba(255, 43, 84, 0.25);
+        border-color: rgba(255, 43, 84, 0.5);
+        color: #ffffff;
+        box-shadow: 0 0 12px rgba(255, 43, 84, 0.4);
+    }
 }
 
 .search-dialog-footer {

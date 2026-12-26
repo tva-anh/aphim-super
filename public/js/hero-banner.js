@@ -464,34 +464,42 @@ async function loadHeroLogo(movie) {
         return;
     }
 
-    document.querySelectorAll('#heroTitleImg').forEach(el => el.remove());
+    function showHeroTextTitle() {
+        document.querySelectorAll('#heroTitleImg').forEach(el => el.remove());
+        heroTitle.textContent = (movie && movie.name) || '';
+        heroTitle.style.display = 'block';
+    }
 
     if (!movie) {
-        heroTitle.style.display = 'block';
+        showHeroTextTitle();
         return;
     }
 
-    // Đảm bảo tên phim hiển thị chính xác
+    // Cập nhật text dự phòng (chỉ hiện nếu chưa có logo hoặc logo mới lỗi)
     heroTitle.textContent = movie.name || '';
 
     function applyLogoToDOM(url) {
         if (loadId !== currentLogoLoadId) return;
-        document.querySelectorAll('#heroTitleImg').forEach(el => el.remove());
-
-        heroTitle.style.display = 'none';
+        const curLogo = document.getElementById('heroTitleImg');
+        if (curLogo && (curLogo.getAttribute('src') === url || curLogo.src === url)) {
+            heroTitle.style.display = 'none';
+            curLogo.classList.remove('opacity-0');
+            return;
+        }
 
         const img = new Image();
-        img.id = 'heroTitleImg';
         img.src = url;
         img.alt = movie.name || '';
         img.className = 'w-auto h-auto max-h-[75px] md:max-h-[110px] lg:max-h-[130px] object-contain drop-shadow-2xl transition-opacity duration-300 opacity-0';
         img.style.filter = 'drop-shadow(0px 4px 10px rgba(0,0,0,0.8))';
         img.fetchPriority = 'high';
         img.loading = 'eager';
+        img.decoding = 'async';
 
-        img.onload = () => {
+        const commitLogo = () => {
             if (loadId !== currentLogoLoadId) return;
             document.querySelectorAll('#heroTitleImg').forEach(el => el.remove());
+            img.id = 'heroTitleImg';
             if (heroTitle.parentNode) {
                 heroTitle.parentNode.insertBefore(img, heroTitle);
                 heroTitle.style.display = 'none';
@@ -500,16 +508,17 @@ async function loadHeroLogo(movie) {
                 }, 20);
             }
         };
+
+        img.onload = commitLogo;
         img.onerror = () => {
             if (loadId === currentLogoLoadId) {
-                document.querySelectorAll('#heroTitleImg').forEach(el => el.remove());
-                heroTitle.textContent = movie.name || '';
-                heroTitle.style.display = 'block';
+                showHeroTextTitle();
             }
         };
 
         if (img.complete && img.naturalWidth > 0) {
             document.querySelectorAll('#heroTitleImg').forEach(el => el.remove());
+            img.id = 'heroTitleImg';
             if (heroTitle.parentNode) {
                 heroTitle.parentNode.insertBefore(img, heroTitle);
                 heroTitle.style.display = 'none';
@@ -531,8 +540,7 @@ async function loadHeroLogo(movie) {
         if (cachedUrl && cachedUrl !== 'TEXT_ONLY') {
             applyLogoToDOM(cachedUrl);
         } else {
-            heroTitle.textContent = movie.name || '';
-            heroTitle.style.display = 'block';
+            showHeroTextTitle();
         }
         return;
     }
@@ -569,8 +577,7 @@ async function loadHeroLogo(movie) {
         if (!tmdbId) {
             // Không có TMDB ID hoặc không khớp -> Render chữ theo tên phim
             logoCache.set(cacheKey, 'TEXT_ONLY');
-            heroTitle.textContent = movie.name || '';
-            heroTitle.style.display = 'block';
+            showHeroTextTitle();
             return;
         }
 
@@ -579,8 +586,7 @@ async function loadHeroLogo(movie) {
         if (loadId !== currentLogoLoadId) return;
         if (!res.ok) {
             logoCache.set(cacheKey, 'TEXT_ONLY');
-            heroTitle.textContent = movie.name || '';
-            heroTitle.style.display = 'block';
+            showHeroTextTitle();
             return;
         }
 
@@ -603,12 +609,10 @@ async function loadHeroLogo(movie) {
         
         // Không tìm thấy logo hợp lệ của phim này -> Hiển thị text theo đúng tên phim
         logoCache.set(cacheKey, 'TEXT_ONLY');
-        heroTitle.textContent = movie.name || '';
-        heroTitle.style.display = 'block';
+        showHeroTextTitle();
     } catch (e) {
         if (loadId === currentLogoLoadId) {
-            heroTitle.textContent = movie.name || '';
-            heroTitle.style.display = 'block';
+            showHeroTextTitle();
         }
     }
 }
@@ -1456,7 +1460,7 @@ function renderThumbnails(movies) {
                     alt="${(movie.name || '').replace(/"/g, '&quot;')}"
                     loading="${i < 4 ? 'eager' : 'lazy'}"
                     decoding="async"
-                    onerror="this.src='https://phimimg.com/upload/vod/20260620-1/00083387b890aaac69f0490b3fda8c13.jpg'" />
+                    onerror="this.onerror=null;this.src='https://phimimg.com/upload/vod/20260620-1/00083387b890aaac69f0490b3fda8c13.jpg'" />
             </div>`;
         }).join('');
     }
@@ -1615,13 +1619,18 @@ function attachSwipeHandler() {
     let hasTriggered = false;
     let suppressClickUntil = 0;
 
-    // Chặn click nhầm vào các link/nút khi vừa thực hiện thao tác kéo lướt
+    // Chặn click nhầm vào các link/nút BÊN TRONG Hero khi vừa thực hiện thao tác kéo lướt
     document.addEventListener('click', (e) => {
-        if (performance.now() < suppressClickUntil) {
+        if (performance.now() < suppressClickUntil && hero.contains(e.target)) {
             e.preventDefault();
             e.stopPropagation();
         }
     }, true);
+    document.addEventListener('pointerdown', (e) => {
+        if (!hero.contains(e.target)) {
+            suppressClickUntil = 0;
+        }
+    }, { passive: true, capture: true });
 
     // Bắt sự kiện Pointer ở Hero Banner (Dynamic attach on pointerdown, detach on pointerup/cancel)
     const onHeroSwipeMove = (e) => {
@@ -1671,8 +1680,8 @@ function attachSwipeHandler() {
             const elapsed = Math.max(1, performance.now() - startTime);
             const velocityX = Math.abs(deltaX) / elapsed;
 
-            // Nhận diện thao tác vẩy chuột nhẹ dứt khoát
-            if ((Math.abs(deltaX) >= 8 || velocityX > 0.18) && Math.abs(deltaX) > Math.abs(deltaY) && Array.isArray(heroSlides) && heroSlides.length > 1) {
+            // Nhận diện thao tác vẩy chuột/vuốt dứt khoát (tránh nuốt click hoặc nhảy nhầm slide)
+            if ((Math.abs(deltaX) >= 24 || (velocityX > 0.35 && Math.abs(deltaX) >= 14)) && Math.abs(deltaX) > Math.abs(deltaY) && Array.isArray(heroSlides) && heroSlides.length > 1) {
                 hasTriggered = true;
                 suppressClickUntil = performance.now() + 300;
 

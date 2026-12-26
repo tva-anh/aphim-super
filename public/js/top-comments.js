@@ -171,7 +171,13 @@
         hubRefreshing: false,
         hubData: null,
         lastFetchedAt: 0,
-        lastCommentsSig: '',
+        lastCommentsStructSig: '',
+        lastCommentsMetricsSig: '',
+        pendingCommentsData: null,
+        pendingCommentsStructSig: '',
+        pendingCommentsMetricsSig: '',
+        isCarouselBusyFn: null,
+        scheduleCarouselFlushFn: null,
         lastStatsSig: '',
         syncDebounceTimer: null,
         syncChannel: null,
@@ -244,12 +250,53 @@
             .replace(/\)/g, '%29');
     }
 
+    const I0WP_POSTER_HOST_RE = /(?:^|\.)(?:phimimg\.com|phimapi\.com|ophimimg\.com|ophim\.live|oncdn\.vip)$/i;
+    const WSRV_POSTER_HOST_RE = /(?:^|\.)(?:momocdn\.net|nguonc\.com|ibyteimg\.com)$/i;
+
     function downsizeTmdbUrl(raw, targetSize) {
         if (typeof raw !== 'string' || !raw) return raw;
+        const targetW = targetSize === 'w92' ? 92 : (targetSize === 'w185' ? 185 : (targetSize === 'w300' ? 300 : 500));
         return raw.replace(
-            /^(https?:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w1280|w780|w500)\//i,
-            '$1' + targetSize + '/'
+            /^(https?:\/\/image\.tmdb\.org\/t\/p\/)(original|w(\d+))\//i,
+            (match, prefix, token, widthStr) => {
+                if (token.toLowerCase() === 'original') return prefix + targetSize + '/';
+                const w = Number(widthStr);
+                if (Number.isFinite(w) && w > targetW) return prefix + targetSize + '/';
+                return match;
+            }
         );
+    }
+
+    function resizePosterUrl(raw, options) {
+        const clean = sanitizeUrl(raw);
+        if (!clean) return { src: '', fallback: '' };
+        const tmdbSize = (options && options.tmdbSize) || 'w185';
+        const wsrvWidth = (options && options.wsrvWidth) || 160;
+        const tmdbSized = downsizeTmdbUrl(clean, tmdbSize);
+        if (tmdbSized !== clean) {
+            return { src: tmdbSized, fallback: clean };
+        }
+        try {
+            const parsed = new URL(clean);
+            const host = parsed.hostname.toLowerCase();
+            if (host === 'wsrv.nl' || host.endsWith('.wsrv.nl') || host === 'i0.wp.com') {
+                return { src: clean, fallback: '' };
+            }
+            if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && I0WP_POSTER_HOST_RE.test(host)) {
+                const stripped = clean.replace(/^https?:\/\//i, '');
+                const proxied = 'https://i0.wp.com/' + stripped + '?w=' + wsrvWidth + '&quality=78&ssl=1';
+                return { src: proxied, fallback: clean };
+            }
+            if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && WSRV_POSTER_HOST_RE.test(host)) {
+                const proxied =
+                    'https://wsrv.nl/?url=' +
+                    encodeURIComponent(clean) +
+                    '&w=' + wsrvWidth +
+                    '&q=78&output=webp&we';
+                return { src: proxied, fallback: clean };
+            }
+        } catch (_) {}
+        return { src: clean, fallback: '' };
     }
 
     function hydrateBackdropEl(el) {
@@ -575,7 +622,7 @@
         } catch (_) {}
     }
 
-    function computeCommentsSignature(list) {
+    function computeCommentsStructuralSignature(list) {
         if (!Array.isArray(list) || list.length === 0) return 'empty';
         return list
             .map((c) => {
@@ -583,9 +630,6 @@
                 return [
                     c.id || '',
                     c.createdAt || '',
-                    c.likes || 0,
-                    c.dislikes || 0,
-                    c.repliesCount || 0,
                     c.isReply ? '1' : '0',
                     c.replyToName || '',
                     c.userName || '',
@@ -597,10 +641,80 @@
                     c.equippedBadge || c.userBadge || '',
                     c.gender || '',
                     c.nameIcon || '',
-                    c.content || ''
+                    c.content || '',
+                    c.movieSlug || '',
+                    c.moviePoster || '',
+                    c.movieBackdrop || '',
+                    c.episodeName || '',
+                    c.isSpoiler ? '1' : '0',
+                    c.gifUrl || ''
                 ].join('\x1f');
             })
             .join('\x1e');
+    }
+
+    function computeCommentsMetricsSignature(list) {
+        if (!Array.isArray(list) || list.length === 0) return 'empty';
+        return list
+            .map((c) => {
+                if (!c) return '';
+                return [
+                    c.id || '',
+                    Math.max(0, Number(c.likes) || 0),
+                    Math.max(0, Number(c.dislikes) || 0),
+                    Math.max(0, Number(c.repliesCount) || 0)
+                ].join('\x1f');
+            })
+            .join('\x1e');
+    }
+
+    function patchCommentMetricsInPlace(comments) {
+        const track = document.getElementById('tcFeaturedCarousel');
+        if (!track || !Array.isArray(comments) || comments.length === 0) return false;
+        const cards = track.querySelectorAll('.tc-comment-card');
+        if (cards.length !== comments.length) return false;
+
+        const cardById = new Map();
+        for (let i = 0; i < cards.length; i++) {
+            const cid = cards[i].getAttribute('data-tc-comment-id');
+            if (cid) cardById.set(cid, cards[i]);
+        }
+
+        for (let i = 0; i < comments.length; i++) {
+            const c = comments[i];
+            if (!c || typeof c !== 'object') continue;
+            const cid = c.id ? String(c.id) : '';
+            const card = (cid && cardById.get(cid)) || cards[i];
+            if (!card) return false;
+
+            const upSpan = card.querySelector('.tc-metric-up span');
+            const downSpan = card.querySelector('.tc-metric-down span');
+            const replySpan = card.querySelector('.tc-metric-reply span');
+            const upText = formatCompactNumber(Math.max(0, Number(c.likes) || 0));
+            const downText = formatCompactNumber(Math.max(0, Number(c.dislikes) || 0));
+            const replyText = formatCompactNumber(Math.max(0, Number(c.repliesCount) || 0));
+            if (upSpan && upSpan.textContent !== upText) upSpan.textContent = upText;
+            if (downSpan && downSpan.textContent !== downText) downSpan.textContent = downText;
+            if (replySpan && replySpan.textContent !== replyText) replySpan.textContent = replyText;
+        }
+        return true;
+    }
+
+    function flushPendingCommentsRender() {
+        if (!state.pendingCommentsData) return;
+        if (typeof state.isCarouselBusyFn === 'function' && state.isCarouselBusyFn()) {
+            if (typeof state.scheduleCarouselFlushFn === 'function') {
+                state.scheduleCarouselFlushFn();
+            }
+            return;
+        }
+        const pending = state.pendingCommentsData;
+        state.lastCommentsStructSig = state.pendingCommentsStructSig;
+        state.lastCommentsMetricsSig = state.pendingCommentsMetricsSig;
+        state.pendingCommentsData = null;
+        state.pendingCommentsStructSig = '';
+        state.pendingCommentsMetricsSig = '';
+        renderRecentComments(pending);
     }
 
     function computeStatsSignature(s) {
@@ -673,12 +787,20 @@
                 }
 
                 if (
-                    (target.classList.contains('tc-card-poster') ||
-                        target.classList.contains('tc-rank-poster')) &&
-                    target.dataset.tcFallbackApplied !== '1'
+                    target.classList.contains('tc-card-poster') ||
+                    target.classList.contains('tc-rank-poster')
                 ) {
-                    target.dataset.tcFallbackApplied = '1';
-                    target.src = POSTER_PLACEHOLDER;
+                    const directFallback = sanitizeUrl(target.getAttribute('data-fallback') || '');
+                    if (directFallback && target.dataset.tcDirectFallbackTried !== '1') {
+                        target.dataset.tcDirectFallbackTried = '1';
+                        target.removeAttribute('data-fallback');
+                        target.src = directFallback;
+                        return;
+                    }
+                    if (target.dataset.tcFallbackApplied !== '1') {
+                        target.dataset.tcFallbackApplied = '1';
+                        target.src = POSTER_PLACEHOLDER;
+                    }
                 }
             },
             true
@@ -778,7 +900,7 @@
         const html = list
             .map((rawItem, idx) => {
                 if (!rawItem || typeof rawItem !== 'object') return '';
-                const imgLoading = idx < 4 ? 'eager' : 'lazy';
+                const imgLoading = 'lazy';
                 // Instant 0ms local aesthetic sync ONLY when the signed-in user has an active non-expired token
                 let c = rawItem;
                 const itemUid = typeof rawItem.userId === 'string' ? rawItem.userId.trim() : '';
@@ -936,15 +1058,18 @@
                 const sizedBackdrop = downsizeTmdbUrl(rawBackdrop, c.movieBackdrop ? 'w300' : 'w185');
                 const safeBackdropCss = sanitizeCssUrl(sizedBackdrop);
                 const backdropAttr = safeBackdropCss
-                    ? (idx < 4
-                        ? ' style="background-image:url(\'' + escapeAttr(safeBackdropCss) + '\')"'
-                        : ' data-ap-bg="' + escapeAttr(safeBackdropCss) + '"')
+                    ? ' data-ap-bg="' + escapeAttr(safeBackdropCss) + '"'
                     : '';
 
                 const rawPoster = c.moviePoster || c.movieBackdrop || '';
-                const sizedPoster = downsizeTmdbUrl(rawPoster, c.moviePoster ? 'w185' : 'w300');
-                const safePoster = sanitizeUrl(sizedPoster);
-                const posterSrc = safePoster || POSTER_PLACEHOLDER;
+                const posterRes = resizePosterUrl(rawPoster, {
+                    tmdbSize: c.moviePoster ? 'w185' : 'w300',
+                    wsrvWidth: 160
+                });
+                const posterSrc = posterRes.src || POSTER_PLACEHOLDER;
+                const posterFallbackAttr = (posterRes.fallback && posterRes.fallback !== posterRes.src)
+                    ? ' data-fallback="' + escapeAttr(posterRes.fallback) + '"'
+                    : '';
 
                 const rawContent = typeof c.content === 'string' ? c.content.trim() : '';
                 let displayContent = rawContent;
@@ -974,7 +1099,7 @@
                 const replies = Math.max(0, Number(c.repliesCount) || 0);
 
                 return (
-                    '<article class="tc-comment-card' + (c.isReply ? ' is-reply-card' : '') + '">' +
+                    '<article class="tc-comment-card' + (c.isReply ? ' is-reply-card' : '') + '" data-tc-comment-id="' + escapeAttr(String(c.id || '')) + '">' +
                         '<div class="tc-card-backdrop"' + backdropAttr + '></div>' +
                         '<div class="tc-card-scrim"></div>' +
                         '<div class="tc-card-inner">' +
@@ -1001,13 +1126,13 @@
                                         '<p class="tc-card-text">' +
                                             replyPrefixHtml +
                                             (typeof window.renderAnimatedTextEmojis === 'function'
-                                                ? window.renderAnimatedTextEmojis(escapeHtml(displayContent), { eager: idx < 4 })
+                                                ? window.renderAnimatedTextEmojis(escapeHtml(displayContent), { eager: false })
                                                 : escapeHtml(displayContent)) +
                                         '</p>' +
                                     '</a>' +
                                 '</div>' +
                                 '<a class="tc-card-poster-link" href="' + escapeAttr(movieHref) + '" title="' + escapeAttr(movieName) + '">' +
-                                    '<img class="tc-card-poster" src="' + escapeAttr(posterSrc) + '" alt="' + escapeAttr(movieName) + '" width="58" height="84" loading="' + imgLoading + '" decoding="async" referrerpolicy="no-referrer">' +
+                                    '<img class="tc-card-poster" src="' + escapeAttr(posterSrc) + '"' + posterFallbackAttr + ' alt="' + escapeAttr(movieName) + '" width="58" height="84" loading="lazy" decoding="async" referrerpolicy="no-referrer">' +
                                 '</a>' +
                             '</div>' +
                             '<a class="tc-card-movie-pill" href="' + escapeAttr(movieHref) + '" title="' + escapeAttr(movieName) + '">' +
@@ -1132,8 +1257,14 @@
                 const rank = Number(item.rank) > 0 ? Number(item.rank) : idx + 1;
                 const href = buildMovieUrl(item.slug);
                 const title = String(item.name || item.originName || 'Đang cập nhật').trim();
-                const safePoster = sanitizeUrl(item.poster || item.thumb || '');
-                const posterSrc = safePoster || POSTER_PLACEHOLDER;
+                const posterRes = resizePosterUrl(item.poster || item.thumb || '', {
+                    tmdbSize: 'w92',
+                    wsrvWidth: 96
+                });
+                const posterSrc = posterRes.src || POSTER_PLACEHOLDER;
+                const posterFallbackAttr = (posterRes.fallback && posterRes.fallback !== posterRes.src)
+                    ? ' data-fallback="' + escapeAttr(posterRes.fallback) + '"'
+                    : '';
 
                 let subHtml = '';
                 if (showMeta) {
@@ -1208,7 +1339,7 @@
                         '<span class="tc-rank-num' + getRankClass(rank) + '">' + rank + '.</span>' +
                         renderTrendIcon(item.trend) +
                         '<span class="tc-rank-poster-wrap">' +
-                            '<img class="tc-rank-poster" src="' + escapeAttr(posterSrc) + '" alt="' + escapeAttr(title) + '" width="' + posterW + '" height="' + posterH + '" loading="' + (showMeta ? 'lazy' : 'eager') + '" decoding="async" referrerpolicy="no-referrer">' +
+                            '<img class="tc-rank-poster" src="' + escapeAttr(posterSrc) + '"' + posterFallbackAttr + ' alt="' + escapeAttr(title) + '" width="' + posterW + '" height="' + posterH + '" loading="lazy" decoding="async" referrerpolicy="no-referrer">' +
                         '</span>' +
                         '<div class="tc-rank-info">' +
                             '<div class="tc-rank-title">' + escapeHtml(title) + '</div>' +
@@ -1444,11 +1575,64 @@
             e.preventDefault();
         });
 
+        let isHovering = false;
+        let isTouching = false;
+        let isScrolling = false;
+        let scrollIdleTimer = 0;
+        let pendingFlushTimer = 0;
+
+        const isCarouselBusy = () =>
+            isHovering ||
+            isTouching ||
+            isScrolling ||
+            isGliding ||
+            track.classList.contains('is-smooth-dragging');
+
+        const schedulePendingFlush = (delayMs) => {
+            if (!state.pendingCommentsData) return;
+            if (pendingFlushTimer) window.clearTimeout(pendingFlushTimer);
+            pendingFlushTimer = window.setTimeout(() => {
+                pendingFlushTimer = 0;
+                flushPendingCommentsRender();
+            }, Math.max(120, Number(delayMs) || 350));
+        };
+
+        state.isCarouselBusyFn = isCarouselBusy;
+        state.scheduleCarouselFlushFn = schedulePendingFlush;
+
+        track.addEventListener('pointerenter', (e) => {
+            if (e && e.pointerType === 'mouse') {
+                isHovering = true;
+            }
+        }, { passive: true });
+        track.addEventListener('pointerleave', (e) => {
+            if (!e || e.pointerType === 'mouse') {
+                isHovering = false;
+                schedulePendingFlush(350);
+            }
+        }, { passive: true });
+        track.addEventListener('touchstart', () => {
+            isTouching = true;
+        }, { passive: true });
+        const onTouchDone = () => {
+            isTouching = false;
+            schedulePendingFlush(450);
+        };
+        track.addEventListener('touchend', onTouchDone, { passive: true });
+        track.addEventListener('touchcancel', onTouchDone, { passive: true });
+
         let scrollRaf = 0;
         let scrollSettleTimer = 0;
         track.addEventListener(
             'scroll',
             () => {
+                isScrolling = true;
+                if (scrollIdleTimer) window.clearTimeout(scrollIdleTimer);
+                scrollIdleTimer = window.setTimeout(() => {
+                    scrollIdleTimer = 0;
+                    isScrolling = false;
+                    schedulePendingFlush(300);
+                }, 600);
                 if (isGliding) return;
                 if (track.classList.contains('is-smooth-dragging')) {
                     if (scrollSettleTimer) window.clearTimeout(scrollSettleTimer);
@@ -1731,27 +1915,61 @@
                 clearCommentsDirtyIfUnchanged(dirtyAtBefore);
             }
             writeHubLocalCache(data);
-            const nextCommentsSig = computeCommentsSignature(data.recentComments);
+            const nextStructSig = computeCommentsStructuralSignature(data.recentComments);
+            const nextMetricsSig = computeCommentsMetricsSignature(data.recentComments);
             const nextStatsSig = computeStatsSignature(data.statsSummary);
 
             if (!state.hubLoaded) {
                 state.hubLoaded = true;
                 state.hubData = data;
-                state.lastCommentsSig = nextCommentsSig;
+                state.lastCommentsStructSig = nextStructSig;
+                state.lastCommentsMetricsSig = nextMetricsSig;
                 state.lastStatsSig = nextStatsSig;
                 renderHub(data);
             } else {
-                const commentsChanged = nextCommentsSig !== state.lastCommentsSig;
+                const structChanged = nextStructSig !== state.lastCommentsStructSig;
+                const metricsChanged = nextMetricsSig !== state.lastCommentsMetricsSig;
                 const statsChanged = nextStatsSig !== state.lastStatsSig;
                 state.hubData = data;
                 if (statsChanged) {
                     state.lastStatsSig = nextStatsSig;
                     renderStatsSummary(data.statsSummary);
                 }
-                if (commentsChanged) {
-                    state.lastCommentsSig = nextCommentsSig;
+                if (structChanged) {
                     state.expandedData = null;
-                    renderRecentComments(data.recentComments);
+                    if (typeof state.isCarouselBusyFn === 'function' && state.isCarouselBusyFn()) {
+                        state.pendingCommentsData = data.recentComments;
+                        state.pendingCommentsStructSig = nextStructSig;
+                        state.pendingCommentsMetricsSig = nextMetricsSig;
+                        if (typeof state.scheduleCarouselFlushFn === 'function') {
+                            state.scheduleCarouselFlushFn(600);
+                        }
+                    } else {
+                        state.pendingCommentsData = null;
+                        state.pendingCommentsStructSig = '';
+                        state.pendingCommentsMetricsSig = '';
+                        state.lastCommentsStructSig = nextStructSig;
+                        state.lastCommentsMetricsSig = nextMetricsSig;
+                        renderRecentComments(data.recentComments);
+                    }
+                } else if (metricsChanged) {
+                    state.pendingCommentsData = null;
+                    state.pendingCommentsStructSig = '';
+                    state.pendingCommentsMetricsSig = '';
+                    if (patchCommentMetricsInPlace(data.recentComments)) {
+                        state.lastCommentsMetricsSig = nextMetricsSig;
+                        refreshRelativeTimesInPlace();
+                    } else if (typeof state.isCarouselBusyFn === 'function' && state.isCarouselBusyFn()) {
+                        state.pendingCommentsData = data.recentComments;
+                        state.pendingCommentsStructSig = nextStructSig;
+                        state.pendingCommentsMetricsSig = nextMetricsSig;
+                        if (typeof state.scheduleCarouselFlushFn === 'function') {
+                            state.scheduleCarouselFlushFn(600);
+                        }
+                    } else {
+                        state.lastCommentsMetricsSig = nextMetricsSig;
+                        renderRecentComments(data.recentComments);
+                    }
                 } else {
                     refreshRelativeTimesInPlace();
                 }
@@ -1959,7 +2177,8 @@
             state.hubLoaded = true;
             state.hubData = cachedHub.data;
             state.lastFetchedAt = cachedHub.savedAt || 0;
-            state.lastCommentsSig = computeCommentsSignature(cachedHub.data.recentComments);
+            state.lastCommentsStructSig = computeCommentsStructuralSignature(cachedHub.data.recentComments);
+            state.lastCommentsMetricsSig = computeCommentsMetricsSignature(cachedHub.data.recentComments);
             state.lastStatsSig = computeStatsSignature(cachedHub.data.statsSummary);
             renderHub(cachedHub.data);
         }

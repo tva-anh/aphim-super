@@ -6,10 +6,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="referrer" content="no-referrer">
 <% if (!_isReelsPage) { %>
-<link rel="preload" as="image" href="/logo-aphim1.webp" type="image/webp" fetchpriority="high">
+<link rel="preload" as="image" href="/logo-aphim1.webp" type="image/webp">
 <% } %>
 
 <!-- ⚡ Tối ưu mạng: Preconnect tinh gọn cho CDN ảnh & Font chính; preconnect stream chỉ nạp ở trang xem phim -->
@@ -34,7 +34,7 @@
             var themeMeta = document.getElementById('aphim-theme-color') || document.querySelector('meta[name="theme-color"]');
             var iosBarMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
             if (themeMeta) themeMeta.setAttribute('content', '#06080f');
-            if (iosBarMeta) iosBarMeta.setAttribute('content', 'black-translucent');
+            if (iosBarMeta) iosBarMeta.setAttribute('content', 'default');
         } catch (e) { }
     })();
 </script>
@@ -63,11 +63,11 @@
             if (savedTheme === 'dark') {
                 document.documentElement.classList.remove('light-mode');
                 if (themeMeta) themeMeta.setAttribute('content', '#0b0c10');
-                if (iosBarMeta) iosBarMeta.setAttribute('content', 'black-translucent');
+                if (iosBarMeta) iosBarMeta.setAttribute('content', 'default');
             } else {
                 document.documentElement.classList.add('light-mode');
                 if (themeMeta) themeMeta.setAttribute('content', '#faf7f2');
-                if (iosBarMeta) iosBarMeta.setAttribute('content', 'black-translucent');
+                if (iosBarMeta) iosBarMeta.setAttribute('content', 'default');
             }
 
             // ⚡ Chống chớp / giật nút Đăng nhập khi người dùng đã đăng nhập tài khoản
@@ -442,9 +442,9 @@
         <!-- TailwindCSS + Header Shell + Bell + Full Typography (Deferred Non-Blocking) -->
         <link rel="stylesheet" href="/css/tailwind.min.css?v=25">
         <% if (!_isReelsPage) { %>
-        <link rel="stylesheet" href="/css/header-shell.css?v=20261226ios2">
-        <link rel="stylesheet" href="/css/header-bell-notif.css?v=20261226ios1">
-        <link rel="stylesheet" href="/css/bottom-nav.css?v=20261225noel10" media="(max-width: 1023px)">
+        <link rel="stylesheet" href="/css/header-shell.css?v=20261226p04">
+        <link rel="stylesheet" href="/css/header-bell-notif.css?v=20261226p01">
+        <link rel="stylesheet" href="/css/bottom-nav.css?v=20261226bn1" media="(max-width: 1023px)">
         <% } %>
         <link rel="stylesheet"
             href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Inter:wght@400;500;600;700&family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=Nunito:wght@700;800;900&family=Montserrat:wght@800;900&display=swap"
@@ -490,6 +490,9 @@
             button:not([class*="material-icons"]),
             input, textarea, select {
                 font-family: 'Be Vietnam Pro', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+            }
+            a, button, [role="button"], .cinema-hot-card {
+                touch-action: manipulation;
             }
             @media (max-width: 1023px), (hover: none) and (pointer: coarse) {
                 html, body {
@@ -783,6 +786,9 @@
             }
 
             /* 📱 Chống tuyệt đối iOS Safari tự zoom khi chạm vào ô bình luận / ô nhập liệu & chống double-tap zoom mọi thành phần */
+            a, button, [role="button"], .cinema-hot-card {
+                touch-action: manipulation;
+            }
             @media (max-width: 1023px), (hover: none) and (pointer: coarse) {
                 html, body {
                     touch-action: manipulation !important;
@@ -840,7 +846,7 @@
         <script src="/js/bilingual-slugs.js?v=20261212seo" defer></script>
         <% } %>
         <% } %>
-        <script src="/js/aphim-core-api.js?v=20261217a" defer></script>
+        <script src="/js/aphim-core-api.js?v=20261226p01" defer></script>
         <% if (!_isReelsPage && !_isPhimNganPage) { %>
         <script src="/js/nav-instant-suggest.js?v=20261217a" defer></script>
         <% } %>

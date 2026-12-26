@@ -7,7 +7,7 @@
 <link rel="dns-prefetch" href="//s5.phim1280.tv">
 <link rel="dns-prefetch" href="//p25.streamvsmov.com">
 <link rel="dns-prefetch" href="//vicdn.cc">
-<link rel="stylesheet" href="/css/phim-detail-extracted.css?v=20261226ios3">
+<link rel="stylesheet" href="/css/phim-detail-extracted.css?v=20261226p03">
 </head>
 <body class="page-phim-detail bg-[#1f2331] text-gray-100 font-display min-h-screen w-full <%= typeof bodyPageClass !== 'undefined' && bodyPageClass ? bodyPageClass : 'page-detail' %>">
 <!-- Full-Bleed Movie Backdrop Hero Image Behind Header (Top 0 Pinned to Viewport Top) -->
@@ -35,7 +35,9 @@ return 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=' + width + '&q=' +
 return u;
 }
 let ssrBackdropUrl = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-let ssrBackdropSrcset = '';
+let ssrBd780 = '';
+let ssrBd1280 = '';
+let ssrBdOrig = '';
 let rawOriginBd = '';
 if (typeof movie !== 'undefined' && movie) {
 if (movie.backdrop_url) {
@@ -63,27 +65,45 @@ ssrBackdropUrl = rawOriginBd;
 }
 }
 if (rawOriginBd && rawOriginBd.indexOf('image.tmdb.org/t/p/') !== -1) {
-const bdOrig = rawOriginBd.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/original/');
-const bd780 = rawOriginBd.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/w780/');
-ssrBackdropUrl = bdOrig;
-ssrBackdropSrcset = bd780 + ' 780w, ' + bdOrig + ' 1920w';
+ssrBdOrig = rawOriginBd.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/original/');
+ssrBd1280 = rawOriginBd.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/w1280/');
+ssrBd780 = rawOriginBd.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/w780/');
+ssrBackdropUrl = ssrBd1280;
+} else if (rawOriginBd && /^https?:\/\/(?:[^/]+\.)?(?:nguonc\.com|ibyteimg\.com|momocdn\.net)\//i.test(rawOriginBd)) {
+ssrBdOrig = rawOriginBd;
+ssrBd1280 = 'https://wsrv.nl/?url=' + encodeURIComponent(rawOriginBd) + '&w=1280&q=82&output=webp&we';
+ssrBd780 = 'https://wsrv.nl/?url=' + encodeURIComponent(rawOriginBd) + '&w=780&q=82&output=webp&we';
+ssrBackdropUrl = ssrBd1280;
+} else if (rawOriginBd && /^https?:\/\/(?:[^/]+\.)?(?:phimimg\.com|phimapi\.com|ophimimg\.com|ophim\.live|oncdn\.vip)\//i.test(rawOriginBd)) {
+const _bdCleanHost = rawOriginBd.replace(/^https?:\/\//i, '');
+ssrBdOrig = rawOriginBd;
+ssrBd1280 = 'https://i0.wp.com/' + _bdCleanHost + '?w=1280&quality=82&ssl=1';
+ssrBd780 = 'https://i0.wp.com/' + _bdCleanHost + '?w=780&quality=82&ssl=1';
+ssrBackdropUrl = ssrBd1280;
 }
 }
 %>
+<picture id="movieHeroBackdropPic" class="block w-full h-full">
+<% if (ssrBd780) { %>
+<source id="movieHeroSrcMobile" media="(max-width: 767px)" srcset="<%= ssrBd1280 %>" />
+<source id="movieHeroSrcTablet" media="(max-width: 1440px)" srcset="<%= ssrBd1280 %>" />
+<source id="movieHeroSrcDesktop" media="(min-width: 1441px)" srcset="<%= ssrBdOrig %>" />
+<% } %>
 <img id="movieHeroBackdrop" alt="Xem phim <%= (typeof movie !== 'undefined' && movie && movie.name) ? String(movie.name) : 'APhim' %> Vietsub Full HD"
 class="w-full h-full object-cover object-top transition-opacity duration-300 opacity-70 lg:opacity-40"
 src="<%= ssrBackdropUrl %>"
-<% if (ssrBackdropSrcset) { %>srcset="<%= ssrBackdropSrcset %>" sizes="(max-width: 767px) 390px, 100vw"<% } %>
-data-fallback="<%= rawOriginBd %>"
-onerror="this.removeAttribute('srcset');if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}"
+data-fallback="<%= ssrBd1280 || rawOriginBd %>"
+onerror="this.removeAttribute('srcset');var p=this.parentElement;if(p&&p.tagName==='PICTURE'){p.querySelectorAll('source').forEach(function(s){s.remove();});}if(!this.dataset.tried&&this.dataset.fallback&&this.currentSrc!==this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}else{this.onerror=null;this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 9%27%3E%3Crect width=%2716%27 height=%279%27 fill=%27%23141720%27/%3E%3C/svg%3E';}"
 decoding="async"
 fetchpriority="high" />
+</picture>
 <!-- ⚡ Zero-Latency Hydration: Nếu đã có ảnh sắc nét trong cache thì nạp tức thì 0ms không phải chờ -->
 <script>
 (function(){
 try {
 var slug = '<%= slug %>';
 var el = document.getElementById('movieHeroBackdrop');
+var pic = document.getElementById('movieHeroBackdropPic');
 try {
 localStorage.removeItem('tmdb_hero_v4_' + slug);
 localStorage.removeItem('tmdb_hero_v5_' + slug);
@@ -92,22 +112,46 @@ sessionStorage.removeItem('tmdb_hero_v4_' + slug);
 sessionStorage.removeItem('tmdb_hero_v5_' + slug);
 sessionStorage.removeItem('tmdb_hero_v6_' + slug);
 } catch (_) {}
-if (el && el.src && el.src.indexOf('image.tmdb.org') !== -1) return;
+if (!el) return;
+var curMobSrc = document.getElementById('movieHeroSrcMobile');
+var existingUrl = (curMobSrc && curMobSrc.getAttribute('srcset')) || el.currentSrc || el.getAttribute('src') || '';
+if (existingUrl.indexOf('image.tmdb.org') !== -1) return;
 var c = sessionStorage.getItem('tmdb_hero_v7_' + slug) || localStorage.getItem('tmdb_hero_v7_' + slug);
 if (c) {
 var d = JSON.parse(c);
-if (d && d.backdrop && el) {
+if (d && d.backdrop) {
 var bd = String(d.backdrop);
+var existingFile = existingUrl.split('?')[0].split('/').pop();
+var nextFile = bd.split('?')[0].split('/').pop();
+if (existingFile && nextFile && existingFile === nextFile) return;
 if (bd.indexOf('image.tmdb.org/t/p/') !== -1) {
 var bOrig = bd.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/original/');
+var b1280 = bd.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/w1280/');
 var b780 = (d.backdrop780 && String(d.backdrop780).indexOf('image.tmdb.org/t/p/') !== -1)
-? d.backdrop780
+? String(d.backdrop780)
 : bd.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/w780/');
-el.dataset.fallback = bOrig;
-el.setAttribute('srcset', b780 + ' 780w, ' + bOrig + ' 1920w');
-el.setAttribute('sizes', '(max-width: 767px) 390px, 100vw');
-el.src = bOrig;
+if (pic) {
+var mkSrc = function(id, media, url) {
+var s = document.getElementById(id);
+if (!s) {
+s = document.createElement('source');
+s.id = id;
+pic.insertBefore(s, el);
+}
+s.media = media;
+s.srcset = url;
+};
+mkSrc('movieHeroSrcMobile', '(max-width: 767px)', b1280);
+mkSrc('movieHeroSrcTablet', '(max-width: 1440px)', b1280);
+mkSrc('movieHeroSrcDesktop', '(min-width: 1441px)', bOrig);
+}
+el.removeAttribute('srcset');
+el.removeAttribute('sizes');
+el.dataset.fallback = b1280;
+var vw = window.innerWidth || 1280;
+el.src = vw <= 1440 ? b1280 : bOrig;
 } else {
+if (pic) pic.querySelectorAll('source').forEach(function(s){ s.remove(); });
 el.removeAttribute('srcset');
 el.dataset.fallback = bd;
 el.src = bd;
@@ -205,9 +249,8 @@ ssrPosterUrl = __aphimSsrThumbUrl(rawOriginPoster, 480, 85) || rawOriginPoster;
 class="w-full h-full object-cover transform group-hover:scale-105 transition-transform duration-700"
 src="<%= ssrPosterUrl %>"
 data-fallback="<%= rawOriginPoster %>"
-onerror="this.removeAttribute('srcset');if(!this.dataset.tried && this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}"
-decoding="async"
-fetchpriority="high" />
+onerror="this.removeAttribute('srcset');if(!this.dataset.tried&&this.dataset.fallback&&this.currentSrc!==this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}else{this.onerror=null;this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 2 3%27%3E%3Crect width=%272%27 height=%273%27 fill=%27%23181b26%27/%3E%3C/svg%3E';}"
+decoding="async" />
 <div id="posterQualityBadge"
 class="absolute top-4 left-4 text-xs font-bold px-3 py-1 rounded shadow-lg uppercase tracking-wider cinematic-gold-badge">
 Full HD</div>
@@ -343,6 +386,7 @@ directWatchUrl = (epClean.toLowerCase() === 'full')
 }
 %>
 <a href="<%= directWatchUrl %>" id="watchNowBtn" onclick="try{sessionStorage.setItem('aphim_direct_play','1');}catch(e){}"
+style="min-height: 36px;"
 class="group relative px-6 md:px-7 h-11 sm:h-12 rounded-full transition-all duration-200 flex items-center justify-center gap-2 flex-shrink-0 hover:scale-105 active:scale-95 shadow-lg shadow-[rgba(254,207,89,0.35)]">
 <svg class="w-4 h-4 sm:w-5 sm:h-5 shrink-0" fill="#0f1115" viewBox="0 0 24 24">
 <path d="M8 5c0-.8.9-1.3 1.6-.9l9 6c.6.4.6 1.4 0 1.8l-9 6c-.7.4-1.6-.1-1.6-.9V5z"></path>
@@ -351,6 +395,7 @@ class="group relative px-6 md:px-7 h-11 sm:h-12 rounded-full transition-all dura
 </a>
 <div class="hidden md:block w-px h-7 bg-white/20 mx-1 flex-shrink-0"></div>
 <button id="favoriteMovieBtn"
+style="min-height: 36px;"
 class="h-11 sm:h-12 px-3 sm:px-4 md:px-2 rounded-full transition-all duration-200 hover:-translate-y-0.5 active:scale-95 flex items-center justify-center gap-1.5 flex-shrink-0 cursor-pointer select-none"
 title="Lưu phim">
 <svg class="w-4 h-4 sm:w-6 sm:h-6 shrink-0 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
@@ -480,7 +525,7 @@ const rawEpSlug = String(ep.slug || '1').replace(/^tap-/i, '').replace(/-song-ng
 const isSingleEp = (rawEpSlug.toLowerCase() === 'full' || (typeof movie !== 'undefined' && movie && movie.type === 'single'));
 const epHref = isSingleEp ? `/xem-phim/${slug}/full` : `/xem-phim/${slug}/tap-${rawEpSlug}`;
 %>
-<a href="<%= epHref %>" class="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-center text-xs font-bold text-white hover:border-[#fcd576]">Tập <%= ep.name || rawEpSlug %></a>
+<a href="<%= epHref %>" style="min-height: 36px;" class="px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-center text-xs font-bold text-white hover:border-[#fcd576]">Tập <%= ep.name || rawEpSlug %></a>
 <% }); %>
 <% } %>
 </div>
@@ -708,7 +753,7 @@ window.__SSR_IS_BILINGUAL__ = <%- JSON.stringify(Boolean(ssrDetailHasBilingualSe
 window.__WATCH_ASSETS__ = <%- JSON.stringify(typeof watchAssetVersions !== 'undefined' && watchAssetVersions ? watchAssetVersions : { watchCss: '20261218ui3', watchJs: '20261218audio1', hlsJs: '1.5.20', earlyJs: '20261217p1' }).replace(/</g, '\\u003c').replace(/>/g, '\\u003e') %>;
 </script>
 <script src="/js/phim-detail-ui.js?v=20261217t1" defer></script>
-<script src="/js/movie-detail.js?v=20261225poster1" defer></script>
+<script src="/js/movie-detail.js?v=20261226p03" defer></script>
 <!-- ====== MOBILE SWIPE GUARD ====== -->
 </body>
 </html>

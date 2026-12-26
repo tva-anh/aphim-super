@@ -4,9 +4,9 @@
  * Features: Static Assets Cache + Ultra-Fast Movie Poster & Image Caching (Cache-First 0ms)
  */
 
-const STATIC_CACHE = 'aphim-static-v141';
+const STATIC_CACHE = 'aphim-static-v146';
 const IMAGE_CACHE = 'aphim-images-v3';
-const MAX_IMAGE_ENTRIES = 120;
+const MAX_IMAGE_ENTRIES = 350;
 const IMAGE_TRIM_EVERY = 20;
 let _imageCacheWriteCount = 0;
 
@@ -23,12 +23,20 @@ const IMAGE_HOSTS = [
   'phimimg.com',
   'img.phimapi.com',
   'img.ophimimg.com',
+  'img.ophim.live',
+  'phim.nguonc.com',
   'image.tmdb.org',
   'vsmov.com',
   'oncdn.vip',
   'tophim.vip',
-  'image-fworker.momocdn.net',
-  'img.nartodrama-api.online'
+  'momocdn.net',
+  'static-cgv.vncdn.vn',
+  'pub-8f3b918d77aa4174a8b7af09fda29a8a.r2.dev',
+  'img.nartodrama-api.online',
+  'wsrv.nl',
+  'i0.wp.com',
+  'cdn.jsdelivr.net',
+  'i.ytimg.com'
 ];
 
 // Helper: Trim cache to prevent taking excess storage (batched every N writes to avoid scanning keys on every single poster)
@@ -129,12 +137,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 🚀 PIPELINE 1A: USER AVATARS & COVERS (R2 /avatars/, /covers/, or cache-busted ?v= / ?t=)
+  // 🚀 PIPELINE 1A: USER AVATARS & COVERS (R2 /avatars/, /covers/, or same-origin/R2 mutable ?v= / ?t=)
   // Use Network-First with cache fallback so newly uploaded avatars/banners appear immediately!
-  const isImageHost = IMAGE_HOSTS.some(host => url.hostname.includes(host));
+  const isImageHost = IMAGE_HOSTS.some(host => url.hostname === host || url.hostname.endsWith('.' + host));
   const isImageFile = /\.(?:jpg|jpeg|png|webp|avif|gif)(?:\?.*)?$/i.test(url.pathname);
+  const isSameOriginOrR2 = url.origin === self.location.origin || url.hostname === 'pub-8f3b918d77aa4174a8b7af09fda29a8a.r2.dev';
   const isUserMediaPath = /\/(?:avatars|covers)\//i.test(url.pathname);
-  const isCacheBustedImageQuery = url.searchParams.has('v') || url.searchParams.has('t');
+  const isCacheBustedImageQuery = isSameOriginOrR2 && (url.searchParams.has('v') || url.searchParams.has('t'));
 
   if (req.destination === 'image' && (isUserMediaPath || isCacheBustedImageQuery)) {
     let trimResolve;

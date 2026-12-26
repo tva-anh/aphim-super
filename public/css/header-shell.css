@@ -915,14 +915,22 @@ body.ap-scroll-locked header#sofa-header {
 
     /* Chỉ mở dropdown khi ở trang Phim Ngắn (Hover trên Desktop HOẶC Click/Touch trên Mobile) */
     #sofa-header.is-phim-ngan .sofa-logo-box.is-open .sofa-logo-dropdown,
-    #sofa-header.is-phim-ngan .sofa-logo-box:hover .sofa-logo-dropdown,
     #sofa-header.is-phim-ngan .sofa-logo-box:focus-within .sofa-logo-dropdown,
-    body.page-phim-ngan .sofa-logo-box.is-open .sofa-logo-dropdown,
-    body.page-phim-ngan .sofa-logo-box:hover .sofa-logo-dropdown {
+    body.page-phim-ngan .sofa-logo-box.is-open .sofa-logo-dropdown {
         opacity: 1 !important;
         visibility: visible !important;
         transform: translateY(0) scale(1) !important;
         pointer-events: auto !important;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+        #sofa-header.is-phim-ngan .sofa-logo-box:hover .sofa-logo-dropdown,
+        body.page-phim-ngan .sofa-logo-box:hover .sofa-logo-dropdown {
+            opacity: 1 !important;
+            visibility: visible !important;
+            transform: translateY(0) scale(1) !important;
+            pointer-events: auto !important;
+        }
     }
 
     @media (max-width: 640px) {
@@ -1210,7 +1218,6 @@ body.ap-scroll-locked header#sofa-header {
         background: transparent;
     }
 
-    .sofa-dropdown:hover .sofa-dropdown-menu,
     .sofa-dropdown:focus-within .sofa-dropdown-menu,
     .sofa-dropdown.is-open .sofa-dropdown-menu {
         opacity: 1 !important;
@@ -1218,6 +1225,16 @@ body.ap-scroll-locked header#sofa-header {
         pointer-events: auto !important;
         transform: translate3d(0, 0, 0) !important;
         transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1) 0s, transform 180ms cubic-bezier(0.16, 1, 0.3, 1) 0s, visibility 0s linear 0s !important;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+        .sofa-dropdown:hover .sofa-dropdown-menu {
+            opacity: 1 !important;
+            visibility: visible !important;
+            pointer-events: auto !important;
+            transform: translate3d(0, 0, 0) !important;
+            transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1) 0s, transform 180ms cubic-bezier(0.16, 1, 0.3, 1) 0s, visibility 0s linear 0s !important;
+        }
     }
 
     .sofa-dropdown-menu.grid-4 {
@@ -1853,37 +1870,11 @@ body.ap-scroll-locked header#sofa-header {
             height: 64px !important;
         }
 
-        /* iOS black-translucent standalone: sleek obsidian camera rim behind white clock/battery on solid pages */
-        #sofa-header::before,
-        header#sofa-header::before {
-            content: '' !important;
-            position: absolute !important;
-            top: 0 !important;
-            left: 0 !important;
-            right: 0 !important;
-            height: env(safe-area-inset-top, 0px) !important;
-            background: #0b0c10 !important;
-            pointer-events: none !important;
-            z-index: 1 !important;
-        }
-
-        /* Full-bleed hero pages at top: remove rim so movie poster shines behind Dynamic Island / camera */
-        body.page-phim-detail #sofa-header:not(.scrolled)::before,
-        body.page-phim-detail header#sofa-header:not(.scrolled)::before,
-        body.page-detail #sofa-header:not(.scrolled)::before,
-        body.page-detail header#sofa-header:not(.scrolled)::before,
-        body.page-detail-mode #sofa-header:not(.scrolled)::before,
-        body.page-detail-mode header#sofa-header:not(.scrolled)::before,
-        body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) #sofa-header:not(.scrolled)::before,
-        body.page-phim-ngan:not(.page-library-mode):not(.page-search-mode) header#sofa-header:not(.scrolled)::before {
-            display: none !important;
-        }
-
-        /* Light Mode drawers/search sheets keep dark rim at top so white status-bar text stays readable */
+        /* Keep standalone Light Mode header/drawers seamlessly cream without dark top rim */
         html.light-mode .sofa-mobile-search-overlay,
         html.light-mode #sofa-mobile-search-overlay,
         html.light-mode .mobile-drawer-content {
-            background-image: linear-gradient(to bottom, #0b0c10 0px, #0b0c10 env(safe-area-inset-top, 0px), #faf7f2 env(safe-area-inset-top, 0px), #faf7f2 100%) !important;
+            background-image: none !important;
         }
 
         body:not(.page-watch):not(.page-phim-ngan):not(.page-reels):not(.page-phim-detail):not(.page-detail) {
@@ -3274,12 +3265,20 @@ body.ap-scroll-locked header#sofa-header {
     }
 
     /* Hover trigger mở popover */
-    .as-pn-back-main-wrap:hover .as-pn-back-main-popover,
     .as-pn-back-main-wrap:focus-within .as-pn-back-main-popover {
         opacity: 1 !important;
         visibility: visible !important;
         transform: translateX(-50%) translateY(0) scale(1) !important;
         pointer-events: auto !important;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+        .as-pn-back-main-wrap:hover .as-pn-back-main-popover {
+            opacity: 1 !important;
+            visibility: visible !important;
+            transform: translateX(-50%) translateY(0) scale(1) !important;
+            pointer-events: auto !important;
+        }
     }
 
     .as-pn-popover-header {
@@ -3668,6 +3667,65 @@ body.ap-scroll-locked header#sofa-header {
         .sofa-header-container {
             padding-left: 12px !important;
             padding-right: 12px !important;
+        }
+    }
+
+    @media (max-width: 390px) {
+        .sofa-header-container {
+            padding-left: 8px !important;
+            padding-right: 8px !important;
+            gap: 6px !important;
+        }
+        .sofa-header-left-group {
+            gap: 4px !important;
+        }
+        .sofa-left-section {
+            gap: 4px !important;
+        }
+        .sofa-menu-btn {
+            padding: 2px !important;
+        }
+        .sofa-menu-btn svg {
+            width: 24px !important;
+            height: 24px !important;
+        }
+        .sofa-logo-stack,
+        .sofa-logo-img {
+            height: 30px !important;
+        }
+        .sofa-right-section {
+            gap: 5px !important;
+        }
+        .sofa-icon-circle-btn,
+        #sofa-header .nav-bell-trigger {
+            width: 34px !important;
+            height: 34px !important;
+        }
+        #sofa-header .sofa-icon-circle-btn::after,
+        #sofa-header .nav-bell-trigger::after {
+            content: '';
+            position: absolute;
+            inset: -5px;
+        }
+        .sofa-icon-circle-btn svg,
+        #sofa-header .nav-bell-icon,
+        #sofa-header .nav-bell-trigger svg {
+            width: 18px !important;
+            height: 18px !important;
+        }
+        html #sofa-header #authContainer a.sofa-login-rect-btn,
+        html.light-mode #sofa-header #authContainer a.sofa-login-rect-btn {
+            height: 32px !important;
+            padding: 0 9px 0 20px !important;
+            font-size: 12px !important;
+        }
+        html #sofa-header #authContainer a.sofa-login-rect-btn::before,
+        html.light-mode #sofa-header #authContainer a.sofa-login-rect-btn::before {
+            left: 10px !important;
+        }
+        html #sofa-header #authContainer a.sofa-login-rect-btn::after,
+        html.light-mode #sofa-header #authContainer a.sofa-login-rect-btn::after {
+            left: 3px !important;
         }
     }
 

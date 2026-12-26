@@ -2,8 +2,8 @@
 <html class="dark" lang="vi">
 <head>
 <%- include('partials/head') %>
-<link rel="stylesheet" href="/css/phim-ngan-shell.css?v=20261219pn5">
-<link rel="preload" href="/js/phim-ngan-shell.js?v=20261219pn4" as="script">
+<link rel="stylesheet" href="/css/phim-ngan-shell.css?v=20261226p01">
+<link rel="preload" href="/js/phim-ngan-shell.js?v=20261226p01" as="script">
 </head>
 <body
 class="<%= ['page-phim-ngan', (typeof pnView !== 'undefined' && pnView === 'recommend') ? 'page-recommend-mode' : '', (typeof pnView !== 'undefined' && pnView === 'search') ? 'page-search-mode' : '', (typeof pnView !== 'undefined' && pnView === 'library') ? 'page-library-mode' : '', (typeof viewMode !== 'undefined' && viewMode === 'detail') ? 'page-detail-mode' : '', (typeof viewMode !== 'undefined' && viewMode === 'player') ? 'page-player-mode' : ''].filter(Boolean).join(' ') %>"
@@ -55,6 +55,7 @@ if (typeof showPhimNganView === 'function') showPhimNganView(<%- JSON.stringify(
 <%- include('partials/header') %>
 <%
 const _pnBlankImg = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
+const _pnFallbackSvg = "data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 2 3%27%3E%3Crect width=%272%27 height=%273%27 fill=%27%23181b26%27/%3E%3C/svg%3E";
 const _isHomeSsr = (typeof pnView === 'undefined' || !pnView || pnView === 'home') && (typeof viewMode === 'undefined' || !viewMode);
 const _isSearchSsr = (typeof pnView !== 'undefined' && pnView === 'search');
 const _isRecSsr = (typeof pnView !== 'undefined' && pnView === 'recommend');
@@ -108,6 +109,7 @@ const primaryHero = heroDramas[0];
 <section class="as-hero-section" id="asHeroSection">
 <div class="as-hero-mobile-poster-wrap">
 <img id="asHeroMobileCover" src="<%= primaryHero.cover %>" <%- _isHomeSsr ? 'fetchpriority="high"' : 'loading="lazy"' %> decoding="async"
+onerror="this.onerror=null;this.src='<%= _pnFallbackSvg %>';"
 alt="Xem phim <%= String(primaryHero.title || 'Phim Ngắn') %> Vietsub Full HD">
 <div class="as-hero-mobile-gradient"></div>
 </div>
@@ -155,7 +157,7 @@ stroke="currentColor" stroke-width="2.5">
 <% heroDramas.slice(0, 6).forEach((h, idx)=> { %>
 <div class="as-thumb-item <%= idx === 0 ? 'active' : '' %>"
 id="asThumb_<%= idx %>" onclick="selectHeroSlide(<%= idx %>)">
-<img src="<%= h.cover %>" alt="<%= h.title %>" loading="lazy" decoding="async">
+<img src="<%= h.cover %>" alt="<%= h.title %>" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='<%= _pnFallbackSvg %>';">
 </div>
 <% }); %>
 <span class="as-slide-counter" id="asSlideCounter">01 / <%=
@@ -166,7 +168,7 @@ String(Math.min(heroDramas.length, 6)).padStart(2, '0' ) %></span>
 <% heroDramas.slice(0, 3).forEach((h, idx)=> { %>
 <div class="as-stack-card pos-<%= idx %>" id="asStackCard_<%= idx %>"
 onclick="openDramaDetail('<%= h.id %>')">
-<img src="<%= h.cover %>" alt="<%= h.title %>" <%- (idx === 0 && _isHomeSsr) ? 'fetchpriority="high"' : 'loading="lazy"' %> decoding="async">
+<img src="<%= h.cover %>" alt="<%= h.title %>" <%- (idx === 0 && _isHomeSsr) ? '' : 'loading="lazy" ' %>decoding="async" onerror="this.onerror=null;this.src='<%= _pnFallbackSvg %>';">
 </div>
 <% }); %>
 </div>
@@ -199,7 +201,7 @@ data-ep="<%= item.currentEp %>"
 onclick="openDramaPlayer('<%= item.id %>', <%= item.currentEp %>)">
 <div class="as-continue-poster">
 <img id="asContinueCover_<%= idx %>" src="<%= item.cover %>"
-alt="<%= item.title %>" loading="lazy" decoding="async">
+alt="<%= item.title %>" decoding="async" onerror="this.onerror=null;this.src='<%= _pnFallbackSvg %>';">
 <div class="as-continue-play-overlay">
 <svg width="15" height="15" style="color:#fff"><use href="#pn-ico-play"/></svg>
 </div>
@@ -248,7 +250,7 @@ tập</span>
 <div class="as-hollow-number"><%= idx + 1 %></div>
 <div class="as-top10-poster-wrap">
 <% if (_pnIsDub(d)) { %><span class="as-badge-dub">🎙️ LỒNG TIẾNG</span><% } else { %><span class="as-badge-sub">CC VIETSUB</span><% } %>
-<img src="<%= d.cover %>" alt="<%= d.title %>" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://wsrv.nl/?url=https%3A%2F%2Faphim.store%2Fimages%2Fphim-ngan%2Fnha-co-nam-con-gai.jpg&w=420&q=80&output=webp&we';">
+<img src="<%= d.cover %>" alt="<%= d.title %>" <%- idx < 4 ? '' : 'loading="lazy" ' %>decoding="async" onerror="this.onerror=null;this.src='<%= _pnFallbackSvg %>';">
 <div class="as-card-bottom-stats">
 <span><span class="as-stat-ico" style="background:rgba(163,230,53,0.22);color:#a3e635;"><svg class="pn-stat-ico" width="9" height="9"><use href="#pn-ico-eye"/></svg></span><%= d.stats ? (d.stats.views >= 1000 ? (d.stats.views / 1000).toFixed(1) + 'k' : d.stats.views) : (20 + idx) %></span>
 <span><span class="as-stat-ico" style="background:rgba(244,114,182,0.2);color:#f472b6;"><svg class="pn-stat-ico" width="9" height="9"><use href="#pn-ico-heart"/></svg></span><%= d.stats ? d.stats.likes : 1 %></span>
@@ -302,6 +304,7 @@ onclick="scrollToShelf('<%= g.targetId %>')">
 </div>
 <% if (g.cover) { %>
 <img class="as-genre-peek-img" src="<%= g.cover %>" loading="lazy" decoding="async"
+onerror="this.onerror=null;this.src='<%= _pnFallbackSvg %>';"
 alt="Thể loại <%= g.title %> - Phim Ngắn APhim">
 <% } %>
 </div>
@@ -325,7 +328,7 @@ latestDramas : (trendingDramas ? trendingDramas.slice(0, 8) :
 <div class="as-release-row<%= idx >= 4 ? ' as-release-row-extra' : '' %>"
 onclick="openDramaDetail('<%= d.id %>')" <%- idx >= 4 ? 'style="display:none;"' : '' %>>
 <div class="as-release-row-left">
-<img class="as-release-thumb" src="<%= d.cover %>" alt="<%= d.title %>" loading="lazy" decoding="async">
+<img class="as-release-thumb" src="<%= d.cover %>" alt="<%= d.title %>" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='<%= _pnFallbackSvg %>';">
 <div class="as-release-info">
 <div class="as-release-title"><%= d.title %></div>
 <div class="as-release-subrow">
@@ -477,7 +480,7 @@ onclick="openDramaDetail('<%= d.id %>')">
 </span>
 </div>
 <% if (_pnIsDub(d)) { %><span class="as-badge-dub">🎙️ LỒNG TIẾNG</span><% } else { %><span class="as-badge-sub">CC VIETSUB</span><% } %>
-<img src="<%= d.cover %>" alt="<%= d.title %>" loading="lazy" decoding="async">
+<img src="<%= d.cover %>" alt="<%= d.title %>" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='<%= _pnFallbackSvg %>';">
 <div class="as-card-bottom-stats">
 <span><%= d.stats ? d.stats.views : 22 %><span class="as-stat-ico" style="background:rgba(163,230,53,0.22);color:#a3e635;"><svg class="pn-stat-ico" width="9" height="9"><use href="#pn-ico-eye"/></svg></span></span>
 <span><%= d.stats ? d.stats.likes : 1 %><span class="as-stat-ico" style="background:rgba(244,114,182,0.2);color:#f472b6;"><svg class="pn-stat-ico" width="9" height="9"><use href="#pn-ico-heart"/></svg></span></span>
@@ -522,7 +525,7 @@ const _initShelfCount = _ssrShelves.length;
 const _totalShelvesVal = (typeof totalShelves !== 'undefined' && totalShelves !== null) ? Number(totalShelves) : (_initShelfCount === 0 ? -1 : _initShelfCount);
 %>
 <% if (_initShelfCount > 0) { %>
-<% _ssrShelves.forEach(shelf => { %>
+<% _ssrShelves.forEach((shelf, shelfIdx) => { %>
 <section class="as-shelf-section" id="shelf_section_<%= shelf.id %>">
 <div class="as-shelf-header">
 <a class="as-shelf-title-link" onclick="scrollCarousel('shelf_<%= shelf.id %>',320)">
@@ -538,10 +541,10 @@ const _totalShelvesVal = (typeof totalShelves !== 'undefined' && totalShelves !=
 </div>
 </div>
 <div class="as-shelf-carousel" id="shelf_<%= shelf.id %>">
-<% (shelf.items || []).forEach(d => { %>
+<% (shelf.items || []).forEach((d, cardIdx) => { %>
 <div class="as-shelf-card" onclick="openDramaDetail('<%= d.id %>')">
 <div class="as-shelf-poster-wrap">
-<img src="<%= d.cover %>" alt="<%= d.title %>" loading="lazy" decoding="async">
+<img src="<%= d.cover %>" alt="<%= d.title %>" <%- (shelfIdx === 0 && cardIdx < 4) ? '' : 'loading="lazy" ' %>decoding="async" onerror="this.onerror=null;this.src='<%= _pnFallbackSvg %>';">
 <% if (_pnIsDub(d)) { %><span class="as-badge-dub">🎙️ LỒNG TIẾNG</span><% } else { %><span class="as-badge-sub">CC VIETSUB</span><% } %>
 <div class="as-card-bottom-stats">
 <span><%= d.stats ? d.stats.views : 15 %><span class="as-stat-ico" style="background:rgba(163,230,53,0.22);color:#a3e635;"><svg class="pn-stat-ico" width="9" height="9"><use href="#pn-ico-eye"/></svg></span></span>
@@ -613,7 +616,7 @@ Chi tiết
 <div class="as-rec-stage" id="asRecStage">
 <div class="as-rec-video-frame" id="asRecVideoFrame" onclick="toggleRecPlayPause(event)">
 <% const _isRecActive = (typeof pnView !== 'undefined' && pnView === 'recommend');
-const _recFallbackCover = 'https://wsrv.nl/?url=' + encodeURIComponent('https://aphim.store/images/phim-ngan/nha-co-nam-con-gai.jpg') + '&w=540&q=82&output=webp&we';
+const _recFallbackCover = _pnFallbackSvg;
 const _recInitPoster = (safeRecObj && safeRecObj.cover) ? safeRecObj.cover : ((typeof heroDramas !== 'undefined' && heroDramas && heroDramas[0] && heroDramas[0].cover) ? heroDramas[0].cover : _recFallbackCover); %>
 <img class="as-rec-video-poster" id="asRecVideoPoster"
 src="<%= _recInitPoster %>"
@@ -2491,7 +2494,7 @@ initialEpisode:<%= (typeof initialEpisode!=='undefined'&&Number(initialEpisode))
 viewMode:<%- typeof viewMode!=='undefined'?JSON.stringify(viewMode).replace(/</g,'\\u003c'):'"player"' %>
 };
 </script>
-<script src="/js/phim-ngan-shell.js?v=20261219pn4" defer></script>
+<script src="/js/phim-ngan-shell.js?v=20261226p01" defer></script>
 <script src="/js/playlist-service.js?v=20261017" defer></script>
 <script src="/js/playlist-modal.js?v=20261217t1" defer></script>
 <nav aria-label="Khám phá danh mục phim APhim" class="sr-only">

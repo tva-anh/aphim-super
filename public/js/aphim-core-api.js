@@ -189,7 +189,7 @@
                     const k = localStorage.key(i);
                     if (!k) continue;
                     const isStaleDeCu = k.startsWith('aphim_de_cu_slider_trends_') && k !== 'aphim_de_cu_slider_trends_v44';
-                    const isStaleCinema = (k.startsWith('aphim_cinema_hot_html_') || k.startsWith('aphim_cinema_hot_momo_live_')) && k !== 'aphim_cinema_hot_html_v15' && k !== 'aphim_cinema_hot_momo_live_v15';
+                    const isStaleCinema = (k.startsWith('aphim_cinema_hot_html_') || k.startsWith('aphim_cinema_hot_momo_live_')) && k !== 'aphim_cinema_hot_html_v15' && k !== 'aphim_cinema_hot_html_v15_mob' && k !== 'aphim_cinema_hot_html_v15_desk' && k !== 'aphim_cinema_hot_momo_live_v15';
                     const isStaleSn = k.startsWith('aphim_sn_row_cache_v2_') || k.startsWith('aphim_sn_row_cache_v3_') || k.startsWith('aphim_sn_row_cache_v4_');
                     if (isStaleDeCu || isStaleCinema || isStaleSn) {
                         localStorage.removeItem(k);

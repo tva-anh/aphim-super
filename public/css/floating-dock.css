@@ -46,6 +46,12 @@
     outline: none !important;
 }
 
+.fd-btn-top::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+}
+
 .fd-btn-top.show {
     opacity: 1 !important;
     visibility: visible !important;
@@ -449,6 +455,12 @@ html.light-mode .fd-handle .fd-handle-icon {
     pointer-events: auto !important;
     padding: 0 0 0 3px !important;
     margin: 0 !important;
+}
+
+.theme-toggle-fab::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
 }
 
 @media (hover: hover) and (pointer: fine) {

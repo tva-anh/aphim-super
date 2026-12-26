@@ -24,18 +24,33 @@
                 padding-top: calc(80px + env(safe-area-inset-top, 0px)) !important;
             }
 
+            body.page-phim-detail.aphim-has-catfish-top main.movie-content-zone,
+            html.light-mode body.page-phim-detail.aphim-has-catfish-top main.movie-content-zone,
+            html:not(.light-mode) body.page-phim-detail.aphim-has-catfish-top main.movie-content-zone {
+                padding-top: calc(138px + env(safe-area-inset-top, 0px)) !important;
+            }
+
             @media (min-width: 640px) {
                 main.movie-content-zone,
                 html.light-mode main.movie-content-zone,
                 html:not(.light-mode) main.movie-content-zone {
                     padding-top: calc(78px + env(safe-area-inset-top, 0px)) !important;
                 }
+
+                body.page-phim-detail.aphim-has-catfish-top main.movie-content-zone,
+                html.light-mode body.page-phim-detail.aphim-has-catfish-top main.movie-content-zone,
+                html:not(.light-mode) body.page-phim-detail.aphim-has-catfish-top main.movie-content-zone {
+                    padding-top: calc(138px + env(safe-area-inset-top, 0px)) !important;
+                }
             }
 
             @media (min-width: 1024px) {
                 main.movie-content-zone,
                 html.light-mode main.movie-content-zone,
-                html:not(.light-mode) main.movie-content-zone {
+                html:not(.light-mode) main.movie-content-zone,
+                body.page-phim-detail.aphim-has-catfish-top main.movie-content-zone,
+                html.light-mode body.page-phim-detail.aphim-has-catfish-top main.movie-content-zone,
+                html:not(.light-mode) body.page-phim-detail.aphim-has-catfish-top main.movie-content-zone {
                     padding-top: 88px !important;
                 }
             }
@@ -1647,20 +1662,8 @@
                     left: 0 !important;
                     right: 0 !important;
                     height: 440px !important;
-                    -webkit-mask-image: linear-gradient(to bottom,
-                            black 0%,
-                            black 58%,
-                            rgba(0, 0, 0, 0.78) 72%,
-                            rgba(0, 0, 0, 0.36) 85%,
-                            rgba(0, 0, 0, 0.08) 95%,
-                            transparent 100%) !important;
-                    mask-image: linear-gradient(to bottom,
-                            black 0%,
-                            black 58%,
-                            rgba(0, 0, 0, 0.78) 72%,
-                            rgba(0, 0, 0, 0.36) 85%,
-                            rgba(0, 0, 0, 0.08) 95%,
-                            transparent 100%) !important;
+                    -webkit-mask-image: none !important;
+                    mask-image: none !important;
                 }
 
                 #movieHeroBackdrop {
@@ -1668,10 +1671,14 @@
                     object-position: center 18% !important;
                     display: block !important;
                     opacity: 1 !important;
+                    filter: none !important;
+                    -webkit-filter: none !important;
                 }
 
                 html.light-mode #movieHeroBackdrop {
                     opacity: 1 !important;
+                    filter: none !important;
+                    -webkit-filter: none !important;
                 }
 
                 /* Tắt chấm bi trên Mobile để ảnh ngang của phim nét căng chuẩn điện ảnh */
@@ -1680,30 +1687,26 @@
                     display: none !important;
                 }
 
-                /* Gradient Dark Mode: giữ ảnh ngang rõ nét phần trên, thêm bóng tối dịu sau cụm camera cho giờ trắng nổi rõ */
+                /* Gradient Dark Mode: giữ ảnh rõ nét, bỏ lớp mờ dày; chỉ giữ bóng nhẹ sau cụm camera & tan gọn ở mép dưới */
                 .backdrop-gradient,
                 html:not(.light-mode) .backdrop-gradient {
                     background: linear-gradient(180deg,
-                            rgba(11, 12, 16, 0.56) 0%,
-                            rgba(11, 12, 16, 0.24) 16%,
-                            rgba(15, 18, 28, 0.04) 28%,
-                            rgba(31, 35, 49, 0) 56%,
-                            rgba(31, 35, 49, 0.22) 72%,
-                            rgba(31, 35, 49, 0.62) 84%,
-                            rgba(31, 35, 49, 0.90) 94%,
+                            rgba(11, 12, 16, 0.44) 0%,
+                            rgba(11, 12, 16, 0.16) 15%,
+                            rgba(15, 18, 28, 0) 26%,
+                            rgba(31, 35, 49, 0) 82%,
+                            rgba(31, 35, 49, 0.55) 92%,
                             #1f2331 100%) !important;
                 }
 
-                /* Gradient Light Mode: giữ ảnh ngang rõ nét sau cụm camera + giờ trắng dễ đọc, tan mượt vào nền kem #f5f0e6 */
+                /* Gradient Light Mode: giữ ảnh rõ nét hoàn toàn, bỏ mờ kem dày; chỉ tan gọn 18% cuối vào nền kem #f5f0e6 */
                 html.light-mode .backdrop-gradient {
                     background: linear-gradient(180deg,
-                            rgba(11, 12, 16, 0.54) 0%,
-                            rgba(11, 12, 16, 0.22) 16%,
-                            rgba(15, 18, 28, 0.02) 28%,
-                            rgba(245, 240, 230, 0) 56%,
-                            rgba(245, 240, 230, 0.18) 72%,
-                            rgba(245, 240, 230, 0.58) 84%,
-                            rgba(245, 240, 230, 0.90) 94%,
+                            rgba(11, 12, 16, 0.44) 0%,
+                            rgba(11, 12, 16, 0.16) 15%,
+                            rgba(15, 18, 28, 0) 26%,
+                            rgba(245, 240, 230, 0) 82%,
+                            rgba(245, 240, 230, 0.55) 92%,
                             #f5f0e6 100%) !important;
                 }
 

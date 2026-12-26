@@ -162,6 +162,7 @@
                             border: none !important;
                             text-decoration: none !important;
                             display: block !important;
+                            touch-action: manipulation;
                             contain: paint;
                             content-visibility: visible !important;
                             backface-visibility: hidden;
@@ -238,15 +239,16 @@
                             }
 
                             /* ⚡ Khóa 100% hover và transition khi thanh trượt đang lướt ngang: Triệt tiêu hoàn toàn rung giật/chập chờn */
-                            .cinema-hot-slider.is-scrolling,
                             .cinema-hot-slider.is-smooth-dragging {
                                 pointer-events: none !important;
                             }
-                            .cinema-hot-slider.is-scrolling .cinema-hot-card,
-                            .cinema-hot-slider.is-scrolling .cinema-hot-poster-wrap,
                             .cinema-hot-slider.is-smooth-dragging .cinema-hot-card,
                             .cinema-hot-slider.is-smooth-dragging .cinema-hot-poster-wrap {
                                 pointer-events: none !important;
+                                transition: none !important;
+                            }
+                            .cinema-hot-slider.is-scrolling .cinema-hot-card,
+                            .cinema-hot-slider.is-scrolling .cinema-hot-poster-wrap {
                                 transition: none !important;
                             }
                             .cinema-hot-slider.is-scrolling .cinema-hot-card:hover .cinema-hot-poster-wrap,
@@ -348,23 +350,21 @@
                             scroll-snap-type: none !important;
                             cursor: pointer !important;
                         }
-                        .is-smooth-dragging a,
-                        .de-cu-slider.is-scrolling a,
-                        .sn-track.is-scrolling a,
-                        .cinema-hot-slider.is-scrolling a,
-                        .home-comments-track.is-scrolling a {
+                        .is-smooth-dragging a {
                             pointer-events: none !important;
                         }
                         .is-smooth-dragging .de-cu-card,
                         .is-smooth-dragging .cinema-hot-card,
                         .is-smooth-dragging .de-cu-poster-wrap,
-                        .is-smooth-dragging .cinema-hot-poster-wrap,
+                        .is-smooth-dragging .cinema-hot-poster-wrap {
+                            transition: none !important;
+                            pointer-events: none !important;
+                        }
                         .de-cu-slider.is-scrolling .de-cu-card,
                         .cinema-hot-slider.is-scrolling .cinema-hot-card,
                         .de-cu-slider.is-scrolling .de-cu-poster-wrap,
                         .cinema-hot-slider.is-scrolling .cinema-hot-poster-wrap {
                             transition: none !important;
-                            pointer-events: none !important;
                         }
                         .is-smooth-dragging .de-cu-card:hover .de-cu-poster-wrap,
                         .de-cu-slider.is-scrolling .de-cu-card:hover .de-cu-poster-wrap,
@@ -3181,17 +3181,19 @@ html.light-mode .de-cu-poster-wrap.aphim-poster-loaded {
     transition-duration: 80ms !important;
 }
 
-.sn-track.is-scrolling .sn-row-card,
 .sn-track.is-smooth-dragging .sn-row-card,
-.sn-track.is-scrolling .sn-row-card a,
 .sn-track.is-smooth-dragging .sn-row-card a,
-.sn-track.is-scrolling .sn-row-card .landscape-poster-wrap,
 .sn-track.is-smooth-dragging .sn-row-card .landscape-poster-wrap,
-.sn-track.is-scrolling .sn-row-card .landscape-poster-wrap img,
 .sn-track.is-smooth-dragging .sn-row-card .landscape-poster-wrap img,
-.top10-platforms-scroll.is-scrolling .top10-card,
 .top10-platforms-scroll.is-smooth-dragging .top10-card {
     pointer-events: none !important;
+    transition: none !important;
+}
+.sn-track.is-scrolling .sn-row-card,
+.sn-track.is-scrolling .sn-row-card a,
+.sn-track.is-scrolling .sn-row-card .landscape-poster-wrap,
+.sn-track.is-scrolling .sn-row-card .landscape-poster-wrap img,
+.top10-platforms-scroll.is-scrolling .top10-card {
     transition: none !important;
 }
 .sn-track.is-scrolling .sn-row-card:hover .landscape-poster-wrap,

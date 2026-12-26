@@ -1839,7 +1839,7 @@
 
                 setTimeout(function () {
                     document.addEventListener('click', closeDropdown, true);
-                    document.addEventListener('touchend', closeDropdown, true);
+                    document.addEventListener('touchend', closeDropdown, { capture: true, passive: true });
                 }, 50);
             }
         }

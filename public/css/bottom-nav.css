@@ -131,13 +131,13 @@
     100%         { opacity: 0; }
 }
 
-/* Seamless Safe-Area Bottom Apron (iOS / Gesture Navigation Bar) */
+/* Seamless Safe-Area Bottom Apron (iOS / Gesture Navigation Bar + subpixel/bounce bleed guard) */
 #bottom-nav-dock .bn-safe-apron {
     position: absolute;
-    top: 61px;
+    top: 60px;
     left: 0;
     right: 0;
-    bottom: 0;
+    bottom: -24px !important;
     z-index: 1;
     pointer-events: none;
     background: #0d111b;

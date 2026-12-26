@@ -1464,10 +1464,11 @@ results.innerHTML = '<div class="as-search-empty"><svg width="44" height="44" vi
 if (pagWrap) pagWrap.style.display = 'none';
 return;
 }
+const SEARCH_POSTER_FALLBACK = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300" width="200" height="300"><rect width="200" height="300" fill="#141824"/><rect x="64" y="118" width="72" height="52" rx="8" fill="none" stroke="#334155" stroke-width="4"/><polygon points="91,132 91,156 115,144" fill="#475569"/></svg>');
 results.innerHTML = pageItems.map(d => {
 const titleEsc = (d.title || '').replace(/"/g, '&quot;');
 const dramaIdEsc = String(d.id || '').replace(/'/g, "\\'");
-const coverUrl = d.cover || 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=500&auto=format&fit=crop';
+const coverUrl = d.cover || SEARCH_POSTER_FALLBACK;
 const epCount = d.totalEpisodes ? (d.totalEpisodes + ' tập') : '';
 const viewsCount = (d.stats && d.stats.views) ? (d.stats.views >= 1000 ? (d.stats.views / 1000).toFixed(1) + 'k' : d.stats.views) : '';
 const genreBadge = d.genre ? d.genre.split(/[,/&]/)[0].trim() : '';
@@ -1475,7 +1476,7 @@ const subBadgeHtml = pnIsDubDrama(d) ? `<span class="as-badge-dub">🎙️ LỒN
 return `
 <div class="as-search-result-item" onclick="openDramaDetail('${dramaIdEsc}')" title="${titleEsc}">
 <div class="as-search-result-poster">
-<img src="${coverUrl}" alt="${titleEsc}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=500&auto=format&fit=crop';">
+<img src="${coverUrl}" alt="${titleEsc}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${SEARCH_POSTER_FALLBACK}';">
 <div class="as-search-result-play-overlay">
 <div class="as-search-play-btn"><svg width="22" height="22"><use href="#pn-ico-play"/></svg></div>
 </div>
@@ -1991,7 +1992,7 @@ subVi.style.display = 'none';
 recCues = [];
 if (descEl) descEl.style.webkitLineClamp = '3';
 // Poster
-const fallbackPoster = 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=500&auto=format&fit=crop';
+const fallbackPoster = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 300'%3E%3Crect width='200' height='300' fill='%23181a24'/%3E%3Ctext x='100' y='155' fill='%2364748b' font-family='sans-serif' font-size='14' text-anchor='middle'%3EAPhim%3C/text%3E%3C/svg%3E";
 if (posterEl) {
 posterEl.classList.remove('hidden');
 posterEl.src = d.cover || fallbackPoster;
@@ -2262,7 +2263,7 @@ document.removeEventListener('touchstart', unlockSound);
 document.removeEventListener('keydown', unlockSound);
 };
 document.addEventListener('click', unlockSound, { once: true });
-document.addEventListener('touchstart', unlockSound, { once: true });
+document.addEventListener('touchstart', unlockSound, { once: true, passive: true });
 });
 }
 updateRecSoundIcon();
@@ -2986,14 +2987,12 @@ if (!recView || !frame) return;
 if (typeof applyRecSavedSubtitleStyle === 'function') {
 applyRecSavedSubtitleStyle();
 }
-// 1. Cuộn chuột (Wheel) trên trang đề xuất — Chỉ bắt sự kiện khi ĐANG Ở VIEW ĐỀ XUẤT
-window.addEventListener('wheel', (e) => {
-const recViewEl = document.getElementById('asRecommendView');
-if (!recViewEl) return;
+// 1. Cuộn chuột (Wheel) trên trang đề xuất — Gắn trực tiếp vào #asRecommendView để không cản cuộn compositor toàn trang
+recView.addEventListener('wheel', (e) => {
 const isRecVisible = document.body.classList.contains('page-recommend-mode') ||
-(recViewEl.style.display !== 'none' && recViewEl.style.display !== '' && recViewEl.offsetParent !== null);
+(recView.style.display !== 'none' && recView.style.display !== '' && recView.offsetParent !== null);
 if (!isRecVisible) return;
-if (e.target.closest('#asRecEpNums') || e.target.closest('#asRecNextList') || e.target.closest('#asRecSheetDrawer')) return;
+if (e.target && e.target.closest && (e.target.closest('#asRecEpNums') || e.target.closest('#asRecNextList') || e.target.closest('#asRecSheetDrawer'))) return;
 e.preventDefault();
 const now = Date.now();
 if (now - lastWheelTime < 400 || isReelsSliding) return;
@@ -3983,40 +3982,11 @@ e.preventDefault();
 e.stopPropagation();
 }
 const btn = document.getElementById('asDetailBackBtn');
-if (!btn) {
-backToDramaHub();
-return;
-}
-// Trên mobile (màn hình <= 1023px)
-if (window.innerWidth <= 1023) {
-const isExpanded = btn.classList.contains('is-expanded');
-if (!isExpanded) {
-// Lần ấn 1: Đổ ra dài để hiển thị nhãn quay lại
-btn.classList.add('is-expanded');
-// Tự động thu gọn lại icon sau 4.5 giây nếu không ấn tiếp
 clearTimeout(detailBackAutoCollapseTimer);
-detailBackAutoCollapseTimer = setTimeout(() => {
+if (btn) {
 btn.classList.remove('is-expanded');
-}, 4500);
-// Bắt sự kiện click ra ngoài màn hình để thu gọn lại icon
-const onOutsideClick = (evt) => {
-if (!btn.contains(evt.target)) {
-btn.classList.remove('is-expanded');
-clearTimeout(detailBackAutoCollapseTimer);
-document.removeEventListener('click', onOutsideClick, true);
-document.removeEventListener('touchstart', onOutsideClick, true);
 }
-};
-setTimeout(() => {
-document.addEventListener('click', onOutsideClick, true);
-document.addEventListener('touchstart', onOutsideClick, true);
-}, 50);
-return;
-}
-}
-// Lần ấn 2 (hoặc trên desktop): Thực hiện quay về trang chủ/trang trước
-clearTimeout(detailBackAutoCollapseTimer);
-btn.classList.remove('is-expanded');
+// Quay về ngay từ lần chạm đầu tiên trên cả mobile lẫn desktop
 backToDramaHub();
 }
 window.handleDetailBackClick = handleDetailBackClick;
@@ -6462,7 +6432,7 @@ document.removeEventListener('touchstart', restoreSound);
 document.removeEventListener('keydown', restoreSound);
 };
 document.addEventListener('click', restoreSound, { once: true });
-document.addEventListener('touchstart', restoreSound, { once: true });
+document.addEventListener('touchstart', restoreSound, { once: true, passive: true });
 document.addEventListener('keydown', restoreSound, { once: true });
 });
 }

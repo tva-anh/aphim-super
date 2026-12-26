@@ -288,6 +288,7 @@
             '</div>';
 
         document.body.appendChild(bar);
+        document.body.classList.add('aphim-has-catfish-top');
 
         requestAnimationFrame(function () {
             requestAnimationFrame(function () {
@@ -300,6 +301,7 @@
             closeBtn.addEventListener('click', function (e) {
                 e.stopPropagation();
                 bar.classList.remove('visible');
+                document.body.classList.remove('aphim-has-catfish-top');
                 setTimeout(function () {
                     if (bar.parentNode) bar.parentNode.removeChild(bar);
                 }, 400);

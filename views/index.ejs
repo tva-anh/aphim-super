@@ -9,6 +9,14 @@ if (!u || typeof u !== 'string') return '';
 // Giữ nguyên 100% ảnh gốc (/original/ trên TMDB tự trả WebP 2K/4K siêu nét)
 return u.trim();
 };
+const _optDesktopHero1280Url = (u) => {
+if (!u || typeof u !== 'string') return '';
+const s = u.trim();
+if (s.includes('image.tmdb.org/t/p/')) {
+return s.replace(/image\.tmdb\.org\/t\/p\/(?:original|w\d+)\//, 'image.tmdb.org/t/p/w1280/');
+}
+return s;
+};
 const _optMobileHeroUrl = (u) => {
 if (!u || typeof u !== 'string') return '';
 const s = u.trim();
@@ -46,8 +54,15 @@ imageUrl: crispBg || h.imageUrl
 })
 : null;
 const _hero0Img = (_normHeroSlides && _normHeroSlides[0]) ? (_normHeroSlides[0].rawImageUrl || _normHeroSlides[0].imageUrl) : null;
+const _hero0IsTmdb = Boolean(_hero0Img && _hero0Img.includes('image.tmdb.org/t/p/'));
+const _hero0Img1280 = _hero0IsTmdb ? _optDesktopHero1280Url(_hero0Img) : _hero0Img;
 if (_hero0Img) { %>
+<% if (_hero0IsTmdb && _hero0Img1280 !== _hero0Img) { %>
+<link rel="preload" as="image" href="<%= _hero0Img1280 %>" media="(min-width: 1024px) and (max-width: 1440px)" fetchpriority="high">
+<link rel="preload" as="image" href="<%= _hero0Img %>" media="(min-width: 1441px)" fetchpriority="high">
+<% } else { %>
 <link rel="preload" as="image" href="<%= _hero0Img %>" media="(min-width: 1024px)" fetchpriority="high">
+<% } %>
 <% } %>
 <% const _mobileList = (typeof mobileShowcase !== 'undefined' && Array.isArray(mobileShowcase) && mobileShowcase.length > 0)
 ? mobileShowcase.map((m) => {
@@ -69,7 +84,7 @@ if (_mob0Poster) { %>
 <link rel="stylesheet" href="/css/mobile-3d-showcase.css?v=44" media="(max-width: 1023px)">
 <link rel="stylesheet" href="/css/hero-banner.css?v=20261218ui1" media="(min-width: 1024px)">
 <link rel="stylesheet" href="/css/interests-section.css?v=173" media="(min-width: 1024px)">
-<link rel="stylesheet" href="/css/home-layout.css?v=20261226sn6">
+<link rel="stylesheet" href="/css/home-layout.css?v=20261226p01">
 <link rel="stylesheet" href="/css/top-comments.css?v=20261226fix1" media="print" onload="this.media='all'" data-defer-css="1">
 <noscript><link rel="stylesheet" href="/css/top-comments.css?v=20261226fix1"></noscript>
 <style id="home-cls-perf-stabilizer">
@@ -77,7 +92,7 @@ if (_mob0Poster) { %>
 #slider-de-cu { min-height: 298px; }
 @media (min-width: 640px) { #slider-de-cu { min-height: 368px; } }
 @media (max-width: 639px) {
-#slider-cinema-hot { min-height: 362px !important; }
+#slider-cinema-hot { min-height: 312px !important; }
 .rap-hero-skeleton .rap-hero-body { min-height: 196px; }
 }
 @media (max-width: 1023px) {
@@ -132,8 +147,10 @@ let rawBgImg = ssrHero0 ? (ssrHero0.rawImageUrl || ssrHero0.imageUrl || ssrHero0
 ssrHero0.thumbUrl || ssrHero0.poster_url || ssrHero0.posterUrl) :
 'https://phimimg.com/upload/vod/20260620-1/00083387b890aaac69f0490b3fda8c13.jpg';
 rawBgImg = _optDesktopHeroUrl(rawBgImg);
-// ⚡ Ảnh đầu tiên (Slide 0): Ưu tiên 100% chất lượng gốc / w1280 sắc nét trên Desktop
+// ⚡ Ảnh đầu tiên (Slide 0): Desktop <=1440px dùng w1280 qua srcset, màn lớn/Retina dùng original
 const ssrBgImg = rawBgImg;
+const ssrBgIsTmdb = Boolean(rawBgImg && rawBgImg.includes('image.tmdb.org/t/p/'));
+const ssrBgImg1280 = ssrBgIsTmdb ? _optDesktopHero1280Url(rawBgImg) : rawBgImg;
 // ⚡ Ảnh kế tiếp (Slide 1): Nạp sẵn trên Desktop qua media hydration (tránh mobile tải ảnh nền ẩn)
 const ssrHero1 = (ssrHeroList && ssrHeroList.length > 1) ? ssrHeroList[1] : null;
 let rawBgImg1 = ssrHero1 ? (ssrHero1.rawImageUrl || ssrHero1.imageUrl || ssrHero1.thumb_url ||
@@ -178,9 +195,12 @@ APhim - Xem Phim Online Miễn Phí Full HD Vietsub Song Ngữ Mới Nhất 2026
 <!-- Dual Layer Hero Images for Flawless Cinematic Crossfade & Slide Transitions (lazy-hydrated on mobile <1024px so mobile never downloads desktop hero) -->
 <picture style="display:contents;">
 <source media="(max-width: 1023px)" srcset="<%= _TRANSPARENT_1PX %>">
+<% if (ssrBgIsTmdb && ssrBgImg1280 !== ssrBgImg) { %>
+<source media="(min-width: 1441px)" srcset="<%= ssrBgImg %>">
+<% } %>
 <img id="heroImageLayerA" class="hero-bg-layer is-active" alt="Xem phim <%= String(ssrTitle) %> Vietsub Full HD"
-src="<%= ssrBgImg %>" data-desktop-src="<%= ssrBgImg %>" data-original-src="<%= rawBgImg %>" data-movie-slug="<%= ssrSlug %>"
-loading="eager" fetchpriority="high" decoding="sync" />
+src="<%= ssrBgImg1280 %>" data-desktop-src="<%= ssrBgImg1280 %>" data-original-src="<%= rawBgImg %>" data-movie-slug="<%= ssrSlug %>"
+loading="eager" fetchpriority="high" decoding="async" />
 </picture>
 <img id="heroImageLayerB" class="hero-bg-layer" alt="Xem phim <%= String(ssrTitle1 || ssrTitle) %> Vietsub Full HD" src="<%= _TRANSPARENT_1PX %>"
 data-desktop-src="<%= rawBgImg1 %>" data-original-src="<%= rawBgImg1 %>" data-movie-slug="<%= ssrSlug1 %>"
@@ -190,7 +210,7 @@ style="opacity: 0; visibility: hidden;" loading="lazy" decoding="async" />
 function applyDesktopHero(){
 if (window.innerWidth < 1024) return;
 var layerA = document.getElementById('heroImageLayerA');
-if (layerA && layerA.dataset.desktopSrc && layerA.getAttribute('src') !== layerA.dataset.desktopSrc) {
+if (layerA && !layerA.hasAttribute('srcset') && layerA.dataset.desktopSrc && layerA.getAttribute('src') !== layerA.dataset.desktopSrc) {
 layerA.src = layerA.dataset.desktopSrc;
 }
 var layerB = document.getElementById('heroImageLayerB');
@@ -276,7 +296,7 @@ else if (mq.addListener) mq.addListener(function(e){ if (e.matches) applyDesktop
 <% if (ssrLogo) { %>
 <img id="heroTitleImg" src="<%= _TRANSPARENT_1PX %>" data-desktop-src="<%= ssrLogo %>" alt="<%= ssrTitle %>"
 class="w-auto h-auto max-h-[75px] md:max-h-[110px] lg:max-h-[130px] object-contain drop-shadow-2xl transition-opacity duration-300"
-style="filter: drop-shadow(0px 4px 10px rgba(0,0,0,0.8));">
+style="filter: drop-shadow(0px 4px 10px rgba(0,0,0,0.8));" decoding="async">
 <h2 id="heroTitle" style="display: none;">
 <%= ssrTitle %>
 </h2>
@@ -691,7 +711,7 @@ cardClass += ' is-hidden';
 <% if (idx === 0) { %>
 <picture style="display:contents;">
 <source media="(min-width: 1024px)" srcset="<%= _TRANSPARENT_1PX %>">
-<img src="<%= rawImg %>" data-mobile-src="<%= rawImg %>" data-original-src="<%= rawImg %>" data-fallback="<%= fallbackImg %>" alt="Xem phim <%= String(item.name || 'Phim Mới') %> Vietsub Full HD" loading="eager" fetchpriority="high" decoding="sync" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
+<img src="<%= rawImg %>" data-mobile-src="<%= rawImg %>" data-original-src="<%= rawImg %>" data-fallback="<%= fallbackImg %>" alt="Xem phim <%= String(item.name || 'Phim Mới') %> Vietsub Full HD" loading="eager" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
 </picture>
 <% } else { %>
 <img src="<%= _TRANSPARENT_1PX %>" data-mobile-src="<%= rawImg %>" data-original-src="<%= rawImg %>" data-fallback="<%= fallbackImg %>" alt="Xem phim <%= String(item.name || 'Phim Mới') %> Vietsub Full HD" loading="<%= loadingMode %>" fetchpriority="<%= priority %>" decoding="<%= decodingMode %>" referrerpolicy="no-referrer" onerror="window.handleCardImgError ? window.handleCardImgError(this) : (this.src='/images/comment-mascot.webp')">
@@ -1055,6 +1075,23 @@ Xem toàn bộ
 <% }); %>
 </div>
 </section>
+<script>
+(function () {
+try {
+var snNarrow = window.matchMedia ? window.matchMedia('(max-width: 1023px)').matches : (window.innerWidth < 1024);
+var snSuffix = snNarrow ? '_mob' : '_desk';
+var snKeys = ['han-quoc', 'trung-quoc', 'au-my'];
+for (var si = 0; si < snKeys.length; si++) {
+var trk = document.getElementById('snTrack-' + snKeys[si]);
+if (!trk) continue;
+var cachedSn = localStorage.getItem('aphim_sn_row_cache_v9_' + snKeys[si] + snSuffix);
+if (cachedSn && !cachedSn.includes('/quangcao/no-cover.png') && !cachedSn.includes('example.jpg')) {
+trk.innerHTML = cachedSn;
+}
+}
+} catch (e) { }
+})();
+</script>
 <!-- ==============================================
 SECTION 0.2: ĐÁNG XEM TUẦN NÀY 🔥 (MOMO CINEMA HOT SHOWCASE)
 ============================================== -->
@@ -1129,11 +1166,27 @@ deCuEl.innerHTML = cachedDeCu;
 } catch (e) { }
 try {
 var cinemaEl = document.getElementById('slider-cinema-hot');
-var cachedCinemaHtml = localStorage.getItem('aphim_cinema_hot_html_v15');
+var isCinemaMob = window.innerWidth < 640;
+var cachedCinemaHtml = localStorage.getItem(isCinemaMob ? 'aphim_cinema_hot_html_v15_mob' : 'aphim_cinema_hot_html_v15_desk');
 if (cinemaEl && cachedCinemaHtml) {
 cinemaEl.innerHTML = cachedCinemaHtml;
-if (window.innerWidth < 640) {
+if (isCinemaMob) {
 cinemaEl.classList.add('cinema-hot-stage-mobile');
+var cCards = cinemaEl.querySelectorAll('.cinema-hot-card');
+var cTotal = cCards.length;
+if (cTotal > 0 && !cinemaEl.querySelector('.cinema-hot-card.is-center')) {
+for (var ci = 0; ci < cTotal; ci++) {
+var cDiff = ci;
+if (cDiff > cTotal / 2) cDiff -= cTotal;
+cCards[ci].classList.remove('is-center', 'is-left', 'is-right', 'is-far-left', 'is-far-right', 'is-hidden');
+if (cDiff === 0) cCards[ci].classList.add('is-center');
+else if (cDiff === -1) cCards[ci].classList.add('is-left');
+else if (cDiff === 1) cCards[ci].classList.add('is-right');
+else if (cDiff === -2) cCards[ci].classList.add('is-far-left');
+else if (cDiff === 2) cCards[ci].classList.add('is-far-right');
+else cCards[ci].classList.add('is-hidden');
+}
+}
 }
 }
 } catch (e) { }
@@ -1674,9 +1727,9 @@ SECTION 7: CÂU HỎI THƯỜNG GẶP (FAQ)
 <link rel="preconnect" href="https://pub-8f3b918d77aa4174a8b7af09fda29a8a.r2.dev">
 <link rel="stylesheet" href="/css/aphim-greeting.css?v=20261225g8" media="print" onload="this.media='all'" data-defer-css="1">
 <noscript><link rel="stylesheet" href="/css/aphim-greeting.css?v=20261225g8"></noscript>
-<script src="/js/home-page-core.js?v=20261226sn1" defer></script>
-<script src="/js/hero-banner.js?v=20261217a" defer></script>
-<script src="/js/top-comments.js?v=20261226fix1" defer></script>
+<script src="/js/home-page-core.js?v=20261226p01" defer></script>
+<script src="/js/hero-banner.js?v=20261226p01" defer></script>
+<script src="/js/top-comments.js?v=20261226p02" defer></script>
 <script src="/js/aphim-greeting.js?v=20261225g9" defer></script>
 </body>
 </html>

@@ -773,16 +773,23 @@ html.light-mode #navNotifPanel .nav-notif-icon-box.coin {
     z-index: 3 !important;
 }
 
-#navNotifPanel .nav-notif-item:hover .nav-notif-dismiss-btn,
 #navNotifPanel .nav-notif-dismiss-btn:focus-visible {
     opacity: 1 !important;
     pointer-events: auto !important;
     transform: translateY(-50%) scale(1) !important;
 }
 
-#navNotifPanel .nav-notif-item:hover .nav-notif-item-time,
-#navNotifPanel .nav-notif-item:hover .nav-notif-unread-dot {
-    opacity: 0 !important;
+@media (hover: hover) and (pointer: fine) {
+    #navNotifPanel .nav-notif-item:hover .nav-notif-dismiss-btn {
+        opacity: 1 !important;
+        pointer-events: auto !important;
+        transform: translateY(-50%) scale(1) !important;
+    }
+
+    #navNotifPanel .nav-notif-item:hover .nav-notif-item-time,
+    #navNotifPanel .nav-notif-item:hover .nav-notif-unread-dot {
+        opacity: 0 !important;
+    }
 }
 
 #navNotifPanel .nav-notif-dismiss-btn:hover {

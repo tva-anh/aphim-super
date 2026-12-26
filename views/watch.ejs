@@ -88,6 +88,26 @@ style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#f
 <div id="main-player-box"
 class="relative w-full bg-black rounded-2xl overflow-hidden shadow-2xl border border-white/10 z-[9990] group">
 <%
+function __aphimWatchResizeUrl(rawUrl, width, quality) {
+    if (!rawUrl || typeof rawUrl !== 'string') return '';
+    const u = rawUrl.trim();
+    if (!u || u.startsWith('/') || u.startsWith('data:') || u.includes('i0.wp.com/') || u.includes('wsrv.nl/')) return u;
+    if (u.indexOf('image.tmdb.org/t/p/') !== -1) {
+        const size = width <= 820 ? 'w780' : 'w1280';
+        return u.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/' + size + '/');
+    }
+    try {
+        const parsed = new URL(u);
+        const host = parsed.hostname.toLowerCase();
+        if (host.includes('phimimg.com') || host.includes('oncdn.vip') || host.startsWith('img.ophim')) {
+            return 'https://i0.wp.com/' + parsed.host + parsed.pathname + parsed.search + (parsed.search ? '&' : '?') + 'w=' + width + '&quality=' + quality + '&ssl=1';
+        }
+        if (host.includes('ibyteimg.com') || host.includes('img.nguonc.com')) {
+            return 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=' + width + '&q=' + quality + '&output=webp&we';
+        }
+    } catch (_) {}
+    return u;
+}
 let ssrWatchBackdrop = '';
 if (typeof movie !== 'undefined' && movie) {
     let rawBg = String(movie.thumb_url || movie.poster_url || '').trim();
@@ -107,6 +127,8 @@ if (typeof movie !== 'undefined' && movie) {
         }
     }
 }
+const ssrWatchBg780 = ssrWatchBackdrop ? (__aphimWatchResizeUrl(ssrWatchBackdrop, 780, 82) || ssrWatchBackdrop) : '';
+const ssrWatchBg1280 = ssrWatchBackdrop ? (__aphimWatchResizeUrl(ssrWatchBackdrop, 1280, 85) || ssrWatchBackdrop) : '';
 %>
 <div class="relative w-full aspect-video bg-black overflow-hidden">
 <div id="playerPlaceholder"
@@ -114,13 +136,18 @@ class="absolute inset-0 w-full h-full flex flex-col items-center justify-center 
 style="z-index: 35; color: #ffffff; transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);"
 onclick="window.startActualPlayback && window.startActualPlayback()">
 <% if (ssrWatchBackdrop) { %>
+<picture class="absolute inset-0 block w-full h-full pointer-events-none">
+<source media="(max-width: 767px)" srcset="<%= ssrWatchBg780 %>" />
+<source media="(min-width: 768px)" srcset="<%= ssrWatchBg1280 %>" />
 <img id="playerPlaceholderBackdrop"
 class="poster absolute inset-0 w-full h-full object-cover select-none pointer-events-none"
-src="<%= ssrWatchBackdrop %>"
+src="<%= ssrWatchBg1280 %>"
+data-fallback="<%= ssrWatchBackdrop %>"
 fetchpriority="high"
 decoding="async"
 alt="<%= (typeof movie !== 'undefined' && movie && movie.name) ? ('Xem phim ' + movie.name) : 'APhim Player' %>"
-onerror="this.style.display='none'" />
+onerror="var p=this.parentElement;if(p&&p.tagName==='PICTURE'){p.querySelectorAll('source').forEach(function(s){s.remove();});}if(!this.dataset.tried&&this.dataset.fallback&&this.currentSrc!==this.dataset.fallback){this.dataset.tried='1';this.src=this.dataset.fallback;}else{this.onerror=null;this.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 9%27%3E%3Cdefs%3E%3CradialGradient id=%27g%27 cx=%2750%25%27 cy=%2750%25%27 r=%2770%25%27%3E%3Cstop offset=%270%25%27 stop-color=%27%231e2438%27/%3E%3Cstop offset=%27100%25%27 stop-color=%27%230a0c10%27/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width=%2716%27 height=%279%27 fill=%27url(%23g)%27/%3E%3C/svg%3E';}" />
+</picture>
 <div class="absolute inset-0 pointer-events-none"
 style="background: radial-gradient(circle at 50% 45%, rgba(10,12,20,0.28) 0%, rgba(10,12,20,0.68) 68%, rgba(5,7,12,0.92) 100%);"></div>
 <% } else { %>
@@ -910,18 +937,18 @@ Máy chủ • Ping HTTP
 </div>
 <div class="flex items-center gap-1">
 <button type="button" id="btnRefreshServerPing" onclick="refreshServerPings(event)"
-class="w-5 h-5 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+class="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
 style="border: none !important;"
 title="Đo lại tốc độ ping tất cả máy chủ">
-<svg id="serverPingRefreshSvg" class="transition-transform duration-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #ffffff !important; stroke: #ffffff !important; width: 11px; height: 11px;">
+<svg id="serverPingRefreshSvg" class="transition-transform duration-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #ffffff !important; stroke: #ffffff !important; width: 14px; height: 14px;">
 <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
 </svg>
 </button>
 <button type="button" onclick="closeServerPingModal()"
-class="w-5 h-5 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+class="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
 style="border: none !important;"
 title="Đóng">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #ffffff !important; stroke: #ffffff !important; width: 11px; height: 11px;">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #ffffff !important; stroke: #ffffff !important; width: 14px; height: 14px;">
 <line x1="18" y1="6" x2="6" y2="18"></line>
 <line x1="6" y1="6" x2="18" y2="18"></line>
 </svg>

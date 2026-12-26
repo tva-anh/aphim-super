@@ -740,7 +740,11 @@
         if (heroImg && poster) {
             heroImg.dataset.triedYt = '';
             heroImg.dataset.yt = itemElement.getAttribute('data-yt') || '';
-            heroImg.src = poster;
+            if (window.innerWidth >= 1280) {
+                heroImg.src = poster;
+            } else {
+                heroImg.setAttribute('data-desktop-src', poster);
+            }
         }
         if (pTitle) pTitle.textContent = movieTitle;
         if (pSub) {
@@ -821,8 +825,12 @@
             avatarBtn.title = `Xem phim ${movieTitle} ngay`;
         }
         if (avatarImg && poster) {
-            avatarImg.src = poster;
             avatarImg.alt = movieTitle;
+            if (window.innerWidth >= 1024) {
+                avatarImg.src = poster;
+            } else {
+                avatarImg.setAttribute('data-desktop-src', poster);
+            }
         }
         if (likeCountEl) {
             const internalBtn = document.getElementById(`btn-like-${state.currentIndex}`);
@@ -1790,7 +1798,7 @@
         track.addEventListener('touchend', () => {
             isDragging = false;
             cachedTrackRect = null;
-        });
+        }, { passive: true });
 
         wrap.addEventListener('wheel', (e) => {
             e.preventDefault();

@@ -3881,10 +3881,13 @@ display: flex !important;
 align-items: center !important;
 justify-content: center !important;
 opacity: 0 !important;
+pointer-events: none !important;
 transition: opacity 0.2s ease !important;
 }
+@media (hover: hover) and (pointer: fine) {
 .as-search-result-item:hover .as-search-result-play-overlay {
 opacity: 1 !important;
+}
 }
 .as-search-play-btn {
 width: 44px !important;
@@ -4428,6 +4431,7 @@ transition: transform 0.2s ease, opacity 0.2s ease, background-color 0.2s ease, 
 z-index: 3;
 opacity: 0;
 }
+@media (hover: hover) and (pointer: fine) {
 .as-library-card:hover .as-pl-remove-movie-btn {
 opacity: 1;
 }
@@ -4435,6 +4439,7 @@ opacity: 1;
 background: #ef4444;
 border-color: #ef4444;
 transform: scale(1.1);
+}
 }
 @media (max-width: 1023px) {
 .as-pl-remove-movie-btn {
@@ -4476,8 +4481,10 @@ transition: opacity 0.2s ease;
 z-index: 2;
 pointer-events: none;
 }
+@media (hover: hover) and (pointer: fine) {
 .as-library-card:hover .as-library-card-play-overlay {
 opacity: 1;
+}
 }
 .as-library-play-btn {
 width: 44px;

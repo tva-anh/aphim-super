@@ -72,14 +72,44 @@ function _aphimDetailThumbUrl(rawUrl, width = 360, quality = 82) {
 function _aphimApplyHeroSrc(imgEl, url, wrapEl) {
     if (!imgEl || !url) return;
     if (wrapEl) wrapEl.classList.remove('is-vertical-bg');
+    const pic = (imgEl.parentElement && imgEl.parentElement.tagName === 'PICTURE') ? imgEl.parentElement : null;
     if (url.includes('image.tmdb.org/t/p/')) {
         const bOrig = url.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/original/');
+        const b1280 = url.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/w1280/');
         const b780 = url.replace(/\/t\/p\/(original|w\d+)\//, '/t/p/w780/');
-        imgEl.dataset.fallback = bOrig;
-        imgEl.setAttribute('srcset', `${b780} 780w, ${bOrig} 1920w`);
-        imgEl.setAttribute('sizes', '(max-width: 767px) 390px, 100vw');
-        imgEl.src = bOrig;
+        const curMobSrc = pic ? pic.querySelector('#movieHeroSrcMobile') : null;
+        const curUrl = (curMobSrc && curMobSrc.getAttribute('srcset')) || imgEl.currentSrc || imgEl.getAttribute('src') || '';
+        const curFile = curUrl.split('?')[0].split('/').pop();
+        const nextFile = b1280.split('?')[0].split('/').pop();
+        if (curMobSrc && curFile && nextFile && curFile === nextFile) return;
+        if (pic) {
+            const setSource = (id, media, srcset) => {
+                let s = pic.querySelector(`#${id}`);
+                if (!s) {
+                    s = document.createElement('source');
+                    s.id = id;
+                    pic.insertBefore(s, imgEl);
+                }
+                s.media = media;
+                s.srcset = srcset;
+            };
+            setSource('movieHeroSrcMobile', '(max-width: 767px)', b1280);
+            setSource('movieHeroSrcTablet', '(max-width: 1440px)', b1280);
+            setSource('movieHeroSrcDesktop', '(min-width: 1441px)', bOrig);
+            imgEl.removeAttribute('srcset');
+            imgEl.removeAttribute('sizes');
+            imgEl.dataset.fallback = b1280;
+            const vw = window.innerWidth || 1280;
+            imgEl.src = vw <= 1440 ? b1280 : bOrig;
+        } else {
+            imgEl.dataset.fallback = b1280;
+            imgEl.setAttribute('srcset', `${b1280} 1280w, ${bOrig} 1920w`);
+            imgEl.setAttribute('sizes', '(max-width: 1440px) 1280px, 100vw');
+            const vw = window.innerWidth || 1280;
+            imgEl.src = vw <= 1440 ? b1280 : bOrig;
+        }
     } else {
+        if (pic) pic.querySelectorAll('source').forEach(s => s.remove());
         imgEl.removeAttribute('srcset');
         imgEl.dataset.fallback = url;
         imgEl.src = url;
@@ -843,8 +873,7 @@ function renderMovieDetail(movie) {
         const handleBgAspectRatio = (imgElement) => {
             if (!wrap || !imgElement.naturalWidth || !imgElement.naturalHeight) return;
             if (imgElement.naturalHeight >= imgElement.naturalWidth) {
-                imgElement.classList.add('blur-xl', 'lg:blur-2xl');
-                imgElement.classList.remove('blur-none', 'lg:blur-none');
+                imgElement.classList.remove('blur-xl', 'blur-2xl', 'lg:blur-2xl', 'lg:blur-3xl');
                 wrap.classList.add('is-vertical-bg');
             } else {
                 imgElement.classList.remove('blur-xl', 'blur-2xl', 'lg:blur-2xl', 'lg:blur-3xl');
@@ -1090,10 +1119,13 @@ function renderMovieDetail(movie) {
 
     // 🖼️ Ảnh nền hero sắc nét từ TMDB: skip nếu đã có ảnh TMDB hợp lệ hoặc phim tự up/backdrop custom
     const heroElNow = document.getElementById('movieHeroBackdrop');
-    const heroSrcNow = (heroElNow && (heroElNow.getAttribute('src') || heroElNow.src)) || '';
+    const heroMobSrcNow = document.getElementById('movieHeroSrcMobile');
+    const heroSrcNow = (heroMobSrcNow && heroMobSrcNow.getAttribute('srcset')) || (heroElNow && (heroElNow.getAttribute('src') || heroElNow.src)) || '';
     const alreadyHasTmdbHero = heroSrcNow.includes('image.tmdb.org/t/p/');
     if (alreadyHasTmdbHero && heroElNow) {
-        _aphimApplyHeroSrc(heroElNow, heroSrcNow, document.querySelector('.movie-hero-backdrop-wrap'));
+        if (!heroMobSrcNow) {
+            _aphimApplyHeroSrc(heroElNow, heroSrcNow, document.querySelector('.movie-hero-backdrop-wrap'));
+        }
     } else if (typeof getHeroImagesFromTMDB === 'function' && !movie.is_custom && !movie.backdrop_url) {
         getHeroImagesFromTMDB(movie).then(function (result) {
             if (!result || !result.backdrop) return;
@@ -1117,7 +1149,7 @@ function renderMovieDetail(movie) {
                 const applyReady = () => {
                     const wrap = document.querySelector('.movie-hero-backdrop-wrap');
                     if (probe.naturalHeight >= probe.naturalWidth) {
-                        heroBackdrop.classList.add('blur-xl', 'lg:blur-2xl');
+                        heroBackdrop.classList.remove('blur-xl', 'blur-2xl', 'lg:blur-2xl', 'lg:blur-3xl');
                         if (wrap) wrap.classList.add('is-vertical-bg');
                     } else {
                         heroBackdrop.classList.remove('blur-xl', 'blur-2xl', 'lg:blur-2xl', 'lg:blur-3xl');
@@ -1136,7 +1168,7 @@ function renderMovieDetail(movie) {
                     applyReady();
                 }
             };
-            probe.src = (window.innerWidth < 768 && result.backdrop780) ? result.backdrop780 : result.backdrop;
+            probe.src = result.backdrop;
         }).catch(function () {});
     }
 }
@@ -2201,6 +2233,7 @@ function renderEpisodes(episodes) {
         return `
             <a href="${watchHref}"
                 onclick="try{sessionStorage.setItem('aphim_direct_play','1');}catch(e){};if(typeof savePreloadedMovieData==='function'&&currentMovie)savePreloadedMovieData(currentMovie);"
+                style="min-height: 36px;"
                 class="group ${isActive ? 'bg-[#282c3f] border-[#fcd576] text-[#fcd576] font-bold shadow-[0_0_12px_rgba(252,213,118,0.25)]' : 'bg-[#212534] border-white/10 text-white hover:bg-[#2c3144] hover:border-white/20 font-medium'} border rounded-lg py-2.5 px-3 flex items-center justify-center gap-2 transition-all duration-200 w-full text-sm">
                 <svg style="width: 14px !important; height: 14px !important; min-width: 14px !important; flex-shrink: 0 !important; display: inline-block !important; fill: currentColor !important;" viewBox="0 0 24 24">
                     <path d="M8 5v14l11-7z"/>
@@ -3045,15 +3078,16 @@ function renderCastMarkup(castData) {
     const sideCastSection = document.getElementById('movie-cast-side-section');
     if (sideCastGrid && castData.length > 0) {
         if (sideCastSection) sideCastSection.classList.remove('hidden');
-        sideCastGrid.innerHTML = castData.map(actor => {
+        sideCastGrid.innerHTML = castData.map((actor, idx) => {
             const safeFb = ((actor.directPhotoUrl && actor.directPhotoUrl !== actor.photoUrl) ? actor.directPhotoUrl : actor.fallbackUrl).replace(/"/g, '&quot;');
             const initialsFb = String(actor.fallbackUrl || '').replace(/"/g, '&quot;');
             const safeName = String(actor.name || '').replace(/"/g, '&quot;');
             const safeChar = String(actor.character || '').replace(/"/g, '&quot;');
+            const loadingAttr = idx >= 6 ? 'lazy' : 'eager';
             return `
                 <div class="ap-cast-card group cursor-pointer flex-shrink-0">
                     <div class="ap-cast-photo">
-                        <img src="${actor.photoUrl}" data-safe-fb="${safeFb}" data-fallback="${initialsFb}" alt="${safeName}" loading="eager" decoding="async" onerror="if(!this.dataset.tried && this.dataset.safeFb && this.src!==this.dataset.safeFb){this.dataset.tried='1';this.src=this.dataset.safeFb;}else{this.onerror=null;this.src=this.dataset.fallback;}" />
+                        <img src="${actor.photoUrl}" data-safe-fb="${safeFb}" data-fallback="${initialsFb}" alt="${safeName}" loading="${loadingAttr}" decoding="async" onerror="if(!this.dataset.tried && this.dataset.safeFb && this.src!==this.dataset.safeFb){this.dataset.tried='1';this.src=this.dataset.safeFb;}else{this.onerror=null;this.src=this.dataset.fallback;}" />
                     </div>
                     <h3 class="ap-cast-name" title="${safeName}">${actor.name}</h3>
                     ${actor.character && actor.character.trim().toLowerCase() !== 'diễn viên' ? `<p class="ap-cast-role" title="${safeChar}">${actor.character}</p>` : ''}

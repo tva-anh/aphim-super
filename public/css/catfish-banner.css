@@ -128,6 +128,12 @@
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 
+#aphim-catfish-close::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+}
+
 #aphim-catfish-close:hover {
     background: #ff0000;
     color: #ffffff;
@@ -140,7 +146,11 @@
         max-width: 100vw;
         left: 0;
         right: 0;
-        bottom: 0;
+        bottom: calc(62px + env(safe-area-inset-bottom, 0px));
+        transform: translateY(calc(115% + 72px + env(safe-area-inset-bottom, 0px)));
+    }
+    #aphim-catfish.visible {
+        transform: translateY(0);
     }
     .catfish-row-stake {
         width: 100% !important;
@@ -269,6 +279,12 @@
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
+#aphim-catfish-top-close::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+}
+
 #aphim-catfish-top-close:hover {
     background: #ff0000;
     color: #ffffff;
@@ -278,9 +294,13 @@
 /* Mobile: Xếp hàng lên nhau theo đúng yêu cầu */
 @media (max-width: 768px) {
     #aphim-catfish-top {
-        top: 56px;
+        top: calc(64px + env(safe-area-inset-top, 0px)) !important;
         width: 100vw;
         max-width: 100vw;
+        transform: translateY(calc(-100% - 76px - env(safe-area-inset-top, 0px)));
+    }
+    #aphim-catfish-top.visible {
+        transform: translateY(0);
     }
     .catfish-top-row {
         flex-direction: column !important;
@@ -300,6 +320,19 @@
     #aphim-catfish-top-close {
         bottom: -10px;
         right: 6px;
+    }
+}
+
+@media (min-width: 769px) and (max-width: 1023px) {
+    #aphim-catfish {
+        bottom: calc(62px + env(safe-area-inset-bottom, 0px));
+        transform: translateY(calc(115% + 72px + env(safe-area-inset-bottom, 0px)));
+    }
+    #aphim-catfish.visible {
+        transform: translateY(0);
+    }
+    #aphim-catfish-top {
+        top: calc(64px + env(safe-area-inset-top, 0px)) !important;
     }
 }
 
@@ -416,6 +449,12 @@
     padding: 0;
     font-family: Arial, sans-serif;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+#aphim-popup-close-btn::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
 }
 
 #aphim-popup-close-btn:hover {

@@ -3170,9 +3170,14 @@ html:not(.light-mode) .tv-cat-pill--fav.is-active svg { color: #141722; }
   transition: color 0.14s ease, background-color 0.14s ease;
 }
 
-.tv-channel-list.is-tile-grid .tv-ch-item:hover .tv-ch-fav-btn,
 .tv-channel-list.is-tile-grid .tv-ch-fav-btn.is-fav {
   display: inline-flex;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tv-channel-list.is-tile-grid .tv-ch-item:hover .tv-ch-fav-btn {
+    display: inline-flex;
+  }
 }
 
 @media (max-width: 1023px) {
@@ -3192,6 +3197,10 @@ html:not(.light-mode) .tv-cat-pill--fav.is-active svg { color: #141722; }
   .tv-channel-list.is-tile-grid .tv-ch-fav-btn.is-fav {
     width: 16px;
     height: 16px;
+  }
+
+  .tv-channel-list.is-tile-grid .tv-ch-fav-btn.is-fav::after {
+    inset: -10px;
   }
 
   .tv-channel-list.is-tile-grid .tv-ch-fav-btn.is-fav svg {
@@ -3339,6 +3348,7 @@ html:not(.light-mode) .tv-cat-pill--fav.is-active svg { color: #141722; }
 }
 
 .tv-ch-fav-btn {
+  position: relative;
   width: 30px;
   height: 30px;
   border-radius: 8px;
@@ -3351,6 +3361,12 @@ html:not(.light-mode) .tv-cat-pill--fav.is-active svg { color: #141722; }
   cursor: pointer;
   touch-action: manipulation;
   transition: color 0.14s ease, background-color 0.14s ease, transform 0.1s ease;
+}
+
+.tv-ch-fav-btn::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
 }
 
 .tv-ch-fav-btn svg { width: 15px; height: 15px; }

@@ -117,6 +117,7 @@
     let dragRafId = null;
     let momentumAnimId = null;
     let suppressClickUntil = 0;
+    let lastDraggedContainer = null;
     let moveHistory = [];
 
     function stopMomentum() {
@@ -136,7 +137,7 @@
     // ── 1. BẢO VỆ CHỐNG CLICK NHẦM KHI KÉO LƯỚT (CHỈ DESKTOP) ──
     document.addEventListener('click', function (e) {
         if (!isDesktopDevice()) return;
-        if (performance.now() < suppressClickUntil) {
+        if (performance.now() < suppressClickUntil && lastDraggedContainer && lastDraggedContainer.contains(e.target)) {
             e.preventDefault();
             e.stopPropagation();
             e.stopImmediatePropagation();
@@ -149,6 +150,11 @@
         // CHUYÊN BIỆT CHO DESKTOP MOUSE: Tuyệt đối không can thiệp vào touch di động
         if (e.pointerType === 'touch' || !isDesktopDevice()) return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+        if (lastDraggedContainer && !lastDraggedContainer.contains(e.target)) {
+            suppressClickUntil = 0;
+            lastDraggedContainer = null;
+        }
 
         const container = getScrollContainer(e.target);
         if (!container) return;
@@ -282,11 +288,13 @@
         isDragging = false;
         activeContainer = null;
 
-        // Xử lý chặn click nhầm: Nếu đã kéo hơn 5px, chặn click vào link phim
-        if (wasDragging && totalMoved > 5) {
+        // Xử lý chặn click nhầm: Nếu đã kéo hơn 5px, chặn click vào link phim trong container vừa kéo
+        if (wasDragging && totalMoved > 5 && container) {
             suppressClickUntil = performance.now() + 250;
+            lastDraggedContainer = container;
         } else {
             suppressClickUntil = 0;
+            lastDraggedContainer = null;
         }
 
         // Tính toán vận tốc thả tay dựa trên các điểm gần nhất (trong 100ms)
@@ -583,12 +591,15 @@
             .is-smooth-dragging .tc-comment-card,
             .is-smooth-dragging .de-cu-poster-wrap,
             .is-smooth-dragging .cinema-hot-poster-wrap,
-            .is-smooth-dragging .sn-row-card .landscape-poster-wrap,
+            .is-smooth-dragging .sn-row-card .landscape-poster-wrap {
+                transition: none !important;
+                pointer-events: none !important;
+            }
+
             .sn-track.is-scrolling .sn-row-card,
             .sn-track.is-scrolling .sn-row-card .landscape-poster-wrap,
             .sn-track.is-scrolling .sn-row-card .landscape-poster-wrap img {
                 transition: none !important;
-                pointer-events: none !important;
             }
 
             .is-smooth-dragging .de-cu-card:hover .de-cu-poster-wrap,

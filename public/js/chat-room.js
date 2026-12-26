@@ -1266,8 +1266,8 @@ class APFilmChat {
             }
         }, { passive: true });
 
-        bubble.addEventListener('touchend', () => clearTimeout(touchTimer));
-        bubble.addEventListener('touchmove', () => clearTimeout(touchTimer));
+        bubble.addEventListener('touchend', () => clearTimeout(touchTimer), { passive: true });
+        bubble.addEventListener('touchmove', () => clearTimeout(touchTimer), { passive: true });
 
         bubble.addEventListener('dblclick', e => {
             e.preventDefault();
